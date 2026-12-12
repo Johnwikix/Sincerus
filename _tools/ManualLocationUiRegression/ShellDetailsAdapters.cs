@@ -34,7 +34,6 @@ public sealed partial class MainPage : Page
     public BrowseHost ShellFrame => MainFrame;
     public NavigationView ShellNavigation => NavigationViewControl;
     public MusicBrowsePage? CurrentLibraryPage => MainFrame.Content as MusicBrowsePage;
-    public ContentDialog EqualizerDialog { get; } = new();
     public bool HasMusicDetails => _detailsPresenter.IsOpen;
     public int ReturnedToPlaying { get; private set; }
     public MainPage()

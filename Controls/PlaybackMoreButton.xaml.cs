@@ -15,7 +15,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     private readonly string _outputDeviceGroup = Guid.NewGuid().ToString("N");
     private IDisposable? _session;
     private bool _menuOpen;
-    private bool _editingCurve;
+    private bool _editingEqualizer;
 
     public DspSettingsViewModel ViewModel { get; } = App.Services.GetRequiredService<DspSettingsViewModel>();
     public FavoriteM3u8TransferViewModel FavoriteTransfer { get; } = App.Services.GetRequiredService<FavoriteM3u8TransferViewModel>();
@@ -115,7 +115,7 @@ public sealed partial class PlaybackMoreButton : UserControl
 
     private async Task EndSessionIfIdleAsync()
     {
-        if (_menuOpen || _editingCurve || _session is not { } session) return;
+        if (_menuOpen || _editingEqualizer || _session is not { } session) return;
 
         _session = null;
         try { await ViewModel.OnViewUnloadedAsync(); }
@@ -132,9 +132,6 @@ public sealed partial class PlaybackMoreButton : UserControl
         if (XamlRoot is { } root) await FavoriteTransfer.ExportAsync(new FavoriteM3u8Dialogs(root));
     }
 
-    private async void OpenEqualizer_Click(object sender, RoutedEventArgs args) =>
-        await App.Services.GetRequiredService<LibraryNavigationService>().ShowEqualizerAsync();
-
     private void ApplyPreset_Click(object sender, RoutedEventArgs args) =>
         ViewModel.QuickPresetIndex = QuickPresets.Items.IndexOf((MenuFlyoutItemBase)sender);
 
@@ -144,19 +141,18 @@ public sealed partial class PlaybackMoreButton : UserControl
     private void SelectPlaybackRate_Click(object sender, RoutedEventArgs args) =>
         ViewModel.SelectPlaybackRate(PlaybackRateOptions.Items.IndexOf((MenuFlyoutItemBase)sender));
 
-    private async void EditCurve_Click(object sender, RoutedEventArgs args)
+    private async void OpenEqualizer_Click(object sender, RoutedEventArgs args)
     {
-        if (_editingCurve || !ViewModel.CanEditCorrection || XamlRoot is null) return;
+        if (_editingEqualizer || XamlRoot is null) return;
 
-        _editingCurve = true;
+        _editingEqualizer = true;
         try
         {
-            _ = ViewModel.StartTrackingCorrectionDevicesAsync();
-            await ConvolutionCurveDialog.ShowEditorAsync(ViewModel, this);
+            await EqualizerDialog.ShowEditorAsync(ViewModel, this);
         }
         finally
         {
-            _editingCurve = false;
+            _editingEqualizer = false;
             await EndSessionIfIdleAsync();
         }
     }

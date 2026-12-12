@@ -109,7 +109,8 @@ While restricted, your existing settings are never modified or erased — comple
   - Supports 12+ audio formats including DSD, FLAC, WAV, MP3
   - Audio conversion: WAV, FLAC, ALAC, MP3, AAC, OGG, OPUS with selectable lossy bitrate
   - Built-in 10-band equalizer (per-band gain and Q) with multiple presets. Quick sound presets include Concert Hall reverb, clear vocals, and warm bass
-  - Open EQ, correction curves, sound presets, upsampling, and speed controls from the playback bar
+  - Open Equalizer and correction from the playback bar to switch between the 10-band EQ and curve editing on one graph. The playback bar also offers sound presets, upsampling and speed controls
+  - Click the curve to add points, or choose a matching pair from [734 headphone measurements and six targets](Libraries/AutoEq/README.md). Preview and apply the correction, then fine-tune it
   - Convolution correction: draw a correction curve (2–32 draggable control points with named presets that can be updated or deleted in place) or import a headphone/room-correction WAV impulse response (IR); rendered into a minimum-phase FIR for real-time convolution, resampled to the output rate automatically; correction curves can be bound per output device and are applied automatically when devices are plugged, removed, or switched; edits take effect instantly with auto-save, and offline editing is supported when no audio output is active; live combined EQ/convolution response preview in the editor
   - Unified preamp: applied to EQ and convolution together — set manually or auto-compensated from the combined response peak (1 dB headroom, normalized to −1 dB) to prevent clipping from correction boosts
   - Loudness normalization: background EBU R128 analysis per track, smooth fixed gain applied once complete and cached — files untouched, dynamics uncompressed (target −24 to −12 LUFS, default −18)

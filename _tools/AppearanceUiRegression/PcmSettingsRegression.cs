@@ -46,6 +46,9 @@ internal static class PcmSettingsRegression
             Check(!ceiling.IsEnabled, "All three peak consumers off must disable ceiling");
             vm.NormalizeLoudness = true;
             Check(ceiling.IsEnabled, "Normalization alone must enable shared ceiling");
+            Check(ceiling.Maximum == 0 && ceiling.Value == -1, "Shared ceiling range or default changed");
+            ceiling.Value = 0;
+            Check(vm.TruePeakCeilingDb == 0, "0 dB was rejected");
             ceiling.Value = -6;
             Check(vm.TruePeakCeilingDb == -6, "Ceiling input did not reach the production ViewModel");
             vm.NormalizeLoudness = false;

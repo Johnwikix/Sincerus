@@ -91,7 +91,7 @@ public sealed record DspSettings
     {
         var mode = Enum.IsDefined(ResampleMode) ? ResampleMode : PcmResampleMode.Source;
         int targetRate = PcmResampling.ValidateTarget(ResampleTargetRate);
-        double ceiling = Finite(TruePeakCeilingDb, -12, -0.1, -1);
+        double ceiling = Finite(TruePeakCeilingDb, -12, 0, -1);
         double cutoff = Finite(CrossfeedCutoffHz, 200, 2000, 700);
         string curve;
         try { curve = CorrectionCurve.Encode(CorrectionCurve.Parse(CurvePoints)); } catch (ArgumentException) { curve = CorrectionCurve.Flat; }

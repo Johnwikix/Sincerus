@@ -371,6 +371,8 @@
     </Content>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Libraries\AutoEq\Headphones.tsv" LogicalName="AutoEq.Headphones.tsv" />
+    <None Update="Libraries\AutoEq\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Licenses\AutoEq.txt" />
     <Content Include="UpdateNotes.json" />
     <Content Include="Legal\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

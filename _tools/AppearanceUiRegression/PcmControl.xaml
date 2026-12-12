@@ -32,7 +32,7 @@
         <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.TruePeakLimiterEnabled, Mode=TwoWay}" x:Name="Limiter" />
     </controls:SettingsCard>
     <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" Description="{x:Bind tool:ToolUtils.GetString('DspPeakCeilingHelp')}" IsEnabled="{x:Bind ViewModel.PeakCeilingEditable, Mode=OneWay}" x:Name="CeilingCard">
-        <NumberBox Width="220" Minimum="-12" Maximum="-0.1" SmallChange="0.1" SpinButtonPlacementMode="Inline" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" Value="{x:Bind ViewModel.TruePeakCeilingDb, Mode=TwoWay}" x:Name="Ceiling" />
+        <NumberBox Width="220" Minimum="-12" Maximum="0" SmallChange="0.1" SpinButtonPlacementMode="Inline" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" Value="{x:Bind ViewModel.TruePeakCeilingDb, Mode=TwoWay}" x:Name="Ceiling" />
     </controls:SettingsCard>
     <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspCrossfeedDescription')}" Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}" IsEnabled="{x:Bind ViewModel.CrossfeedControlsEditable, Mode=OneWay}" x:Name="CrossfeedPresetCard">
         <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.CrossfeedIndex, Mode=TwoWay}" PlaceholderText="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCustom')}" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}" x:Name="CrossfeedPreset">

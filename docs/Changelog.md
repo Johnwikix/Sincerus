@@ -1,3 +1,10 @@
+## 2026-12-12 合并均衡器与校正编辑器，支持耳机测量和目标曲线
+
+- `EqualizerDialog`、`PlaybackMoreButton`、`DspSettingsControl` 将两个入口合为「均衡器与校正」。十段 EQ 和校正曲线共用频响图，保留各自的处理和预设。
+- `FrequencyResponseControl`、`ConvolutionCurveViewModel` 支持单击设定曲线插入控制点并直接拖动，点击已有点只选中。
+- `CurveEditor`、`HeadphoneCatalog`、`Libraries/AutoEq` 内置 734 份 oratory1990 测量和 6 条目标曲线。选择时仅预览，应用后生成 23 个可编辑控制点。
+- `DspSettings.cs`、`DspSettingsControl.xaml`、`Player/AudioPlayer.exe` 将共用峰值上限范围改为 −12 至 0 dB，默认仍为 −1 dB，已有设置保持不变。
+
 ## 2026-12-12 修复统计首屏跳动，减少重开播放页后切歌的长帧
 
 - `StatsPage.xaml(.cs)`、`StatsViewModel.cs` 在首次查询完成后一起显示统计卡片，提前设置星期标签，避免时段活跃和榜单先占用热度图的位置。刷新时保留上次结果。

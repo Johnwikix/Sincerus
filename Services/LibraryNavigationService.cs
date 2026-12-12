@@ -20,12 +20,6 @@ public sealed class LibraryNavigationService(Func<MainPage> getShell, ILogger<Li
 
     public void ShowPlayingDetail() => getShell().NavigateToPlayingDetailPage();
 
-    public async Task ShowEqualizerAsync()
-    {
-        var shell = getShell();
-        await shell.EqualizerDialog.ShowThemedAsync(shell.XamlRoot);
-    }
-
     public void ShowFolders() => getShell().NavigateToFoldersPage();
 
     public void Back() => getShell().CurrentLibraryPage?.BackButton();

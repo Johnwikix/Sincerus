@@ -92,14 +92,6 @@
                         IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 8), Mode=OneWay}"
                         Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetCustom')}" />
                 </MenuFlyoutSubItem>
-                <MenuFlyoutItem
-                    Click="EditCurve_Click"
-                    IsEnabled="{x:Bind ViewModel.CanEditCorrection, Mode=OneWay}"
-                    Text="{x:Bind tools:ToolUtils.GetString('DspEditCorrectionCurve')}">
-                    <MenuFlyoutItem.Icon>
-                        <SymbolIcon Symbol="Edit" />
-                    </MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
                 <MenuFlyoutSubItem
                     x:Name="UpsamplingOptions"
                     IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}"

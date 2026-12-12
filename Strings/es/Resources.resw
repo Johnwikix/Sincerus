@@ -700,9 +700,6 @@
   <data name="SettingDSDGain.Text" xml:space="preserve">
     <value>Ganancia DSD (+db)</value>
   </data>
-  <data name="EqualizerDialogTitle.Text" xml:space="preserve">
-    <value>Igualador (db)</value>
-  </data>
   <data name="EqCustom.Content" xml:space="preserve">
     <value>Personalizado</value>
   </data>
@@ -1760,15 +1757,9 @@
   <data name="DspIntro.Text" xml:space="preserve">
     <value>Los efectos solo se aplican a PCM. DoP / Native DSD omite todos los efectos y conserva los ajustes.</value>
   </data>
-  <data name="DspEqualizer" xml:space="preserve">
-    <value>Ecualizador</value>
-  </data>
-  <data name="DspEqualizerDescription" xml:space="preserve">
-    <value>Ajusta el ecualizador de 10 bandas y los preajustes.</value>
-  </data>
-  <data name="DspOpenEqualizer.Content" xml:space="preserve">
-    <value>Abrir ecualizador</value>
-  </data>
+  <data name="DspEqualizer" xml:space="preserve"><value>Ecualizador y corrección</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>Ajusta el ecualizador de 10 bandas, dibuja una curva o corrige tus auriculares en una misma gráfica.</value></data>
+  <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Abrir editor</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Normalización de sonoridad</value>
   </data>
@@ -1898,9 +1889,20 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseScope.Text" xml:space="preserve"><value>Combined = EQ + convolution + shared preamp. Auto compensation uses their combined peak. Excludes loudness normalization, channel mixing and master volume. The gain axis scales with the response.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
-  <data name="CurveEditorTitle" xml:space="preserve"><value>Draw correction curve</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Los cambios se aplican automáticamente. Las ediciones globales se guardan automáticamente; en modo de dispositivo, usa Vincular / Actualizar vínculo para guardar la corrección. Al cambiar de salida se restaura el vínculo guardado. Ajusta las ganancias para generar un FIR de fase mínima sin WAV; no se miden auriculares ni salas.</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>The dotted line with nodes is the requested curve; Convolution shows the realized FIR including gain. Drag nodes or use the numeric fields below.</value></data>
+  <data name="EqBands" xml:space="preserve"><value>EQ de 10 bandas</value></data>
+  <data name="CurveTab.Text" xml:space="preserve"><value>Curva de corrección</value></data>
+  <data name="CurveHeadphones.Header" xml:space="preserve"><value>Mediciones de auriculares y curvas objetivo</value></data>
+  <data name="CurveHeadphone.Header" xml:space="preserve"><value>Modelo de auriculares</value></data>
+  <data name="CurveTarget.Header" xml:space="preserve"><value>Curva objetivo</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Aplicar a la curva actual</value></data>
+  <data name="CurveLegend.Text" xml:space="preserve"><value>Línea continua para la medición, discontinua para el objetivo y color de énfasis para la corrección propuesta (dB).</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>Mediciones de AutoEq · oratory1990. Alineadas a 1 kHz, con realce de hasta 6 dB y menor corrección por encima de 8 kHz. Al aplicar se sustituyen los puntos actuales.</value></data>
+  <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · Corrección de {1:0.##} a {2:0.##} dB</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>No se pudieron cargar las mediciones. Contrae y vuelve a abrir para reintentar.</value></data>
+  <data name="CurveNoMatch" xml:space="preserve"><value>No hay auriculares coincidentes.</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>Escribe una marca o modelo y selecciona los auriculares de la lista.</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Pulsa la línea de puntos para añadir un punto. Arrástralo o introduce valores. Al editar se activa la curva en lugar de la corrección WAV.</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Control point</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frequency (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Gain (dB)</value></data>
@@ -1919,8 +1921,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Draw curve</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>Import WAV</value></data>
-  <data name="CurveEditorDescription" xml:space="preserve"><value>No IR file needed. Edit frequency and gain, and preview the response combined with EQ.</value></data>
-  <data name="CurveEdit.Content" xml:space="preserve"><value>Edit curve…</value></data>
   <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Combined</value></data>
   <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
   <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
@@ -3169,9 +3169,6 @@ Consulta el registro para ver todos los detalles.</value></data>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
     <value>Más opciones</value>
-  </data>
-  <data name="DspEditCorrectionCurve" xml:space="preserve">
-    <value>Editar curva de corrección</value>
   </data>
   <data name="PlaylistOriginM3u8" xml:space="preserve"><value>Importada de un archivo M3U8</value></data>
   <data name="PlaylistOriginLabelLocal" xml:space="preserve">

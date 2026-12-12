@@ -35,7 +35,6 @@ namespace WinUIMusicPlayer.View
     {
         public MainViewModel ViewModel { get; }
         // 首次打开时才创建并缓存，某个对话框加载失败时也可在下次打开时重试。
-        public EqualizerDialog EqualizerDialog { get => field ??= CreateEqualizerDialog(); set; }
         public SettingsDialog SettingsDialog { get => field ??= new SettingsDialog(ViewModel.AppViewModel); set; }
         public AddPlayListDialog AddPlayListDialog { get => field ??= new AddPlayListDialog(); set; }
         /// <summary>系统文本缩放绑定根：ActualHeight 无变更通知，经此 INPC 服务随系统设置联动。</summary>
@@ -125,13 +124,6 @@ namespace WinUIMusicPlayer.View
             {
                 _ = App.Current_Exit();
             }
-        }
-
-        private EqualizerDialog CreateEqualizerDialog()
-        {
-            var dialog = new EqualizerDialog();
-            dialog.EqualizerCommitted += (s, e) => ViewModel.PlayerCommandService.EqUpdate();
-            return dialog;
         }
 
         private static Page CreateBrowsePage(Type type)

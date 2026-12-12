@@ -38,7 +38,16 @@
                 PointerMoved="PlotMoved"
                 PointerPressed="PlotPressed"
                 PointerReleased="PlotReleased"
-                SizeChanged="PlotSizeChanged" />
+                SizeChanged="PlotSizeChanged">
+                <Canvas x:Name="ResponseLayer" IsHitTestVisible="False" />
+                <Polyline
+                    x:Name="EditorLine"
+                    IsHitTestVisible="False"
+                    Stroke="{StaticResource ResponseSecondary}"
+                    StrokeDashArray="2,3"
+                    StrokeThickness="1.5" />
+                <Canvas x:Name="NodeLayer" IsHitTestVisible="False" />
+            </Canvas>
         </Border>
         <Grid ColumnDefinitions="*,Auto">
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
@@ -67,7 +76,7 @@
             </Grid>
         </Grid>
         <TextBlock
-            x:Name="StatusText"
+            Text="{x:Bind ViewModel.Status, Mode=OneWay}"
             FontSize="12"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             TextWrapping="Wrap" />

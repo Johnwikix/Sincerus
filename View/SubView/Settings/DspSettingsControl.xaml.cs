@@ -38,9 +38,6 @@ public sealed partial class DspSettingsControl : UserControl
         finally { session?.Dispose(); }
     }
 
-    private async void EditCurve_Click(object sender, RoutedEventArgs args) =>
-        await ConvolutionCurveDialog.ShowEditorAsync(ViewModel, this);
-
     private async void ManageDeviceBindings_Click(object sender, RoutedEventArgs args)
     {
         if (!ViewModel.CanEditCorrection) return;
@@ -70,10 +67,6 @@ public sealed partial class DspSettingsControl : UserControl
 
     private async void Reset_Click(object sender, RoutedEventArgs args) => await ViewModel.ResetAsync();
 
-    private async void OpenEqualizer_Click(object sender, RoutedEventArgs args)
-    {
-        var dialog = new EqualizerDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
-        dialog.EqualizerCommitted += static (_, _) => App.Services.GetRequiredService<IpcService>().UpdateEq();
-        await dialog.ShowWithLayoutAsync();
-    }
+    private async void OpenEqualizer_Click(object sender, RoutedEventArgs args) =>
+        await EqualizerDialog.ShowEditorAsync(ViewModel, this);
 }

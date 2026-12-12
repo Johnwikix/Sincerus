@@ -143,11 +143,6 @@ namespace WinUIMusicPlayer.Services
             public void Dispose() { }
         }
     }
-
-    public sealed class LibraryNavigationService
-    {
-        public Task ShowEqualizerAsync() => Task.CompletedTask;
-    }
 }
 
 namespace WinUIMusicPlayer.ViewModel.Controls
@@ -158,7 +153,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
     public sealed class DspSettingsViewModel(WinUIMusicPlayer.ViewModel.AppViewModel app) : ObservableObject
     {
         public WinUIMusicPlayer.ViewModel.AppViewModel AppViewModel => app;
-        public bool CanEditCorrection => false;
         public bool ClubPresetEditable => true;
         public bool EffectsActive => true;
         public bool GraphicEqPresetEditable => true;
@@ -174,7 +168,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public static string GetPlaybackRateOptionText(int index) => index.ToString();
         public Task OnViewLoadedAsync(bool trackCorrectionDevices) => Task.CompletedTask;
         public Task OnViewUnloadedAsync() => Task.CompletedTask;
-        public Task StartTrackingCorrectionDevicesAsync() => Task.CompletedTask;
         public Task StopAsync() => Task.CompletedTask;
         public void SelectPlaybackRate(int index) { }
         public void SelectUpsampling(int index) { }
@@ -185,7 +178,7 @@ namespace WinUIMusicPlayer.View.SubView
 {
     using WinUIMusicPlayer.ViewModel.Controls;
 
-    internal static class ConvolutionCurveDialog
+    internal static class EqualizerDialog
     {
         internal static Task ShowEditorAsync(DspSettingsViewModel viewModel, FrameworkElement owner) =>
             Task.CompletedTask;

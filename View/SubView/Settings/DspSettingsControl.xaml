@@ -126,8 +126,7 @@
                 </controls:SettingsCard>
                 <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspEqualizerDescription')}"
-                    Header="{x:Bind tool:ToolUtils.GetString('DspEqualizer')}"
-                    IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
+                    Header="{x:Bind tool:ToolUtils.GetString('DspEqualizer')}">
                     <Button x:Uid="DspOpenEqualizer" Click="OpenEqualizer_Click" />
                 </controls:SettingsCard>
                 <controls:SettingsCard
@@ -186,7 +185,7 @@
                 <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}"
                     Description="{x:Bind tool:ToolUtils.GetString('DspPeakCeilingHelp')}"
                     IsEnabled="{x:Bind ViewModel.PeakCeilingEditable, Mode=OneWay}">
-                    <NumberBox Width="220" Minimum="-12" Maximum="-0.1" SmallChange="0.1"
+                    <NumberBox Width="220" Minimum="-12" Maximum="0" SmallChange="0.1"
                         SpinButtonPlacementMode="Inline" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}"
                         Value="{x:Bind ViewModel.TruePeakCeilingDb, Mode=TwoWay}" />
                 </controls:SettingsCard>
@@ -231,13 +230,6 @@
                         <ComboBoxItem x:Uid="CurveSourceDraw" />
                         <ComboBoxItem x:Uid="CurveSourceWave" />
                     </ComboBox>
-                </controls:SettingsCard>
-                <controls:SettingsCard
-                    Description="{x:Bind tool:ToolUtils.GetString('CurveEditorDescription')}"
-                    Header="{x:Bind tool:ToolUtils.GetString('CurveEditorTitle')}"
-                    IsEnabled="{x:Bind ViewModel.CanEditCorrection, Mode=OneWay}"
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CurveMode), Mode=OneWay}">
-                    <Button x:Uid="CurveEdit" Click="EditCurve_Click" />
                 </controls:SettingsCard>
                 <TextBlock
                     x:Uid="DspIrDescription"

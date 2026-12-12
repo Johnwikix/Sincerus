@@ -32,7 +32,7 @@ internal static unsafe partial class Program
                     "NativeAOT player rejected long Unicode cache location");
                 byte[] payload = new byte[DspProtocol.SettingsSize];
                 DspProtocol.WriteSettings(payload, new() { ResampleMode = PcmResampleMode.DownsampleAboveLimit,
-                    ResampleTargetRate = 192000, TruePeakLimiterEnabled = true, DitherEnabled = true, CrossfeedCutoffHz = 1200,
+                    ResampleTargetRate = 192000, TruePeakLimiterEnabled = true, TruePeakCeilingDb = 0, DitherEnabled = true, CrossfeedCutoffHz = 1200,
                     TransitionStyle = TrackTransitionStyle.Crossfade, CrossfadeMilliseconds = 1300, ConcertHallEnabled = true });
                 Require(client.RequestAsync(CommandId.UpdateDsp, payload, response).GetAwaiter().GetResult().Type == MessageTypeId.Success,
                     "NativeAOT player rejected DSP v10");
@@ -107,7 +107,7 @@ internal static unsafe partial class Program
         Run("DSP v7: fields, legacy v6 defaults and malformed flags", () =>
         {
             var settings = new DspSettings { ResampleMode = PcmResampleMode.DownsampleAboveLimit, ResampleTargetRate = 96000,
-                TruePeakLimiterEnabled = true, TruePeakCeilingDb = -2, DitherEnabled = true, CrossfeedCutoffHz = 1400 };
+                TruePeakLimiterEnabled = true, TruePeakCeilingDb = 0, DitherEnabled = true, CrossfeedCutoffHz = 1400 };
             byte[] bytes = new byte[DspProtocol.SettingsSize]; DspProtocol.WriteSettings(bytes, settings);
             Require(bytes[1630] == 3 && DspProtocol.ReadSettings(bytes) == settings, "New DSP fields lost");
             bytes[1630] = 255;
@@ -118,7 +118,11 @@ internal static unsafe partial class Program
             byte[] old = bytes[..1630]; old[0] = 6;
             var legacy = DspProtocol.ReadSettings(old);
             Require(legacy.ResampleMode == PcmResampleMode.Source && !legacy.TruePeakLimiterEnabled
-                && !legacy.DitherEnabled && legacy.CrossfeedCutoffHz == 700, "Legacy defaults changed");
+                && !legacy.DitherEnabled && legacy.CrossfeedCutoffHz == 700 && legacy.TruePeakCeilingDb == -1, "Legacy defaults changed");
+            Require(new DspSettings().TruePeakCeilingDb == -1
+                && (settings with { TruePeakCeilingDb = 1 }).Sanitize().TruePeakCeilingDb == 0
+                && (settings with { TruePeakCeilingDb = -13 }).Sanitize().TruePeakCeilingDb == -12,
+                "Shared ceiling must default to -1 dB and clamp to [-12, 0] dB");
             bytes[1631] = 2; bool rejected = false;
             try { DspProtocol.ReadSettings(bytes); } catch (ArgumentException) { rejected = true; }
             Require(rejected, "Invalid limiter flag accepted");
@@ -159,7 +163,7 @@ internal static unsafe partial class Program
         Run("Shared peak ceiling: normalization, final limiter and state use the saved value", () =>
         {
             var measurement = new LoudnessMeasurement(-20, 0.5, 0.8);
-            foreach (double ceiling in new[] { -12.0, -6, -1, -0.1 })
+            foreach (double ceiling in new[] { -12.0, -6, -1, -0.1, 0 })
             foreach (bool limiter in new[] { false, true })
             {
                 using var effects = new PcmEffects(48000, 2);

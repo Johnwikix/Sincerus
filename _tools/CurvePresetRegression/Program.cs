@@ -20,6 +20,85 @@ WinUIMusicPlayer.App.Services = new Dictionary<Type, object>
     [typeof(IpcService)] = ipc,
     [typeof(LicenseService)] = responseLicense
 };
+await CheckHeadphonesAndInsertion();
+
+async Task CheckHeadphonesAndInsertion()
+{
+    var catalog = HeadphoneCatalog.Load();
+    var models = catalog.Search("");
+    Check(models.Length == 734, "Unexpected measurement count");
+    Check(catalog.Search("hd600").Contains("Sennheiser HD 600"), "Model search should tolerate punctuation and spacing");
+    Check(catalog.Compare("FiiO FH5", "Harman over-ear 2018") == null, "Wrong target type accepted");
+    int comparisons = 0;
+    foreach (string model in models)
+    {
+        var targets = catalog.TargetsFor(model);
+        Check(targets.Length == 3, $"Missing targets for {model}");
+        foreach (string target in targets)
+        {
+            var pair = catalog.Compare(model, target)!;
+            var correction = CorrectionCurve.Parse(CorrectionCurve.Encode(pair.Correction));
+            Check(correction.Length < CorrectionCurve.MaxPoints && correction.All(p => p.GainDb is >= -12 and <= 6)
+                && correction[^1].GainDb == 0 && correction[^2].GainDb == 0
+                && correction.Single(p => p.Frequency == 1000).GainDb == 0, $"Bad correction for {model}");
+            double difference = pair.Target.Samples[0].GainDb - pair.Measurement.Samples[0].GainDb;
+            Check(Math.Abs(correction[0].GainDb - Math.Clamp(difference, -12, 6)) < 0.001, "Correction sign or clamp");
+            comparisons++;
+        }
+    }
+
+    var saved = AppSettings.Dsp;
+    AppSettings.Dsp = saved with { ConvolutionSource = ConvolutionSource.Wave, ImpulsePath = "example.wav",
+        ConvolutionEnabled = true, AutoPreamp = false, HeadroomDb = -3 };
+    var editor = new ConvolutionCurveViewModel(ipc, store, database, responseLicense);
+    Check(!editor.InsertPoint(500), "Closed editor accepted click");
+    await editor.OpenAsync();
+    var wave = AppSettings.Dsp;
+    await editor.LoadHeadphonesAsync();
+    editor.SearchHeadphones("FiiO");
+    Check(editor.Suggestions.Contains("FiiO FT1") && !editor.CanApplyHeadphones, "Incomplete model selection");
+    editor.SelectHeadphone("FiiO FT1");
+    Check(editor.Target == "Harman over-ear 2018" && editor.CanApplyHeadphones, "Over-ear default target");
+    var first = editor.Comparison!.Correction;
+    editor.Target = "Harman over-ear 2015";
+    Check(!editor.Comparison!.Correction.SequenceEqual(first), "Changing the target must refresh the preview");
+    editor.SearchHeadphones("not-a-model");
+    Check(!editor.CanApplyHeadphones && editor.Comparison == null, "A stale match could be applied");
+    editor.SelectHeadphone("FiiO FH5");
+    Check(editor.Target == "Harman in-ear 2019" && AppSettings.Dsp == wave, "Selection changed settings or mixed form factors");
+    responseLicense.SetRestricted(LicenseFeature.Convolution);
+    editor.ApplyHeadphonesCommand.Execute(null);
+    Check(!editor.InsertPoint(100) && AppSettings.Dsp == wave, "Restricted editor changed DSP");
+    responseLicense.SetRestricted(LicenseFeature.None);
+    editor.ApplyHeadphonesCommand.Execute(null);
+    Check(AppSettings.Dsp is { ConvolutionSource: ConvolutionSource.Curve, ConvolutionEnabled: true, AutoPreamp: false,
+        HeadroomDb: -3, ImpulsePath: "example.wav" } && editor.Points.SequenceEqual(editor.Comparison!.Correction)
+        && store.Saved.SequenceEqual([original]), "Generated correction altered existing preferences");
+    double expectedGain = CorrectionCurve.Evaluate(editor.Points, 410);
+    Check(editor.InsertPoint(410) && editor.Frequency == 410 && editor.Gain == expectedGain
+        && editor.Points[editor.SelectedNode].Frequency == 410, "Click did not select the interpolated point");
+    Check(!editor.InsertPoint(410) && !editor.InsertPoint(410.01) && !editor.InsertPoint(double.NaN)
+        && !editor.InsertPoint(20001) && !editor.InsertPoint(0), "Invalid or duplicate click accepted");
+    editor.MovePoint(editor.SelectedNode, 420, 8);
+    Check(editor.Points[editor.SelectedNode] == new CurvePoint(420, 8), "Inserted node did not drag");
+    while (editor.CanAdd)
+    {
+        int count = editor.Points.Length;
+        editor.AddPointCommand.Execute(null);
+        Check(editor.Points.Length == count + 1, "Keyboard add failed");
+    }
+    Check(editor.Points.Length == CorrectionCurve.MaxPoints && !editor.InsertPoint(1100), "Control point cap exceeded");
+    editor.ResetFlatCommand.Execute(null);
+    editor.MovePoint(0, 200, 4);
+    editor.MovePoint(1, 8000, -3);
+    Check(editor.InsertPoint(30) && editor.SelectedNode == 0 && editor.Gain == 4
+        && editor.InsertPoint(18000) && editor.SelectedNode == 3 && editor.Gain == -3, "Extension at either end failed");
+    Check(await editor.CloseAsync() && database.SavedDsp!.CurvePoints == editor.Draft.CurvePoints
+        && !editor.InsertPoint(900), "Close failed to commit or allowed late input");
+    AppSettings.Dsp = saved;
+    Console.WriteLine($"PASS: {models.Length} measurements, {comparisons} compatible targets, preview, apply and point insertion.");
+}
+
 var vm = new ConvolutionCurveViewModel(ipc, store, database, new LicenseService());
 var beforeOpen = AppSettings.Dsp;
 await vm.OpenAsync();

@@ -700,9 +700,6 @@
   <data name="SettingDSDGain.Text" xml:space="preserve">
     <value>DSD kazancı (+db)</value>
   </data>
-  <data name="EqualizerDialogTitle.Text" xml:space="preserve">
-    <value>Ekolayzer (db)</value>
-  </data>
   <data name="EqCustom.Content" xml:space="preserve">
     <value>Özel</value>
   </data>
@@ -1763,15 +1760,9 @@
   <data name="DspIntro.Text" xml:space="preserve">
     <value>Efektler yalnızca PCM için geçerlidir. DoP / Native DSD tüm efektleri atlar ve tercihlerinizi korur.</value>
   </data>
-  <data name="DspEqualizer" xml:space="preserve">
-    <value>Ekolayzer</value>
-  </data>
-  <data name="DspEqualizerDescription" xml:space="preserve">
-    <value>10 bantlı EQ ve hazır ayarları ayarlayın.</value>
-  </data>
-  <data name="DspOpenEqualizer.Content" xml:space="preserve">
-    <value>Ekolayzeri aç</value>
-  </data>
+  <data name="DspEqualizer" xml:space="preserve"><value>Ekolayzır ve düzeltme</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>Aynı frekans grafiğinde 10 bantlı EQ’yu ayarlayın, eğri çizin veya kulaklık düzeltmesi uygulayın.</value></data>
+  <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Düzenleyiciyi aç</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Ses düzeyi normalizasyonu</value>
   </data>
@@ -1901,9 +1892,20 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Atlanmış veya etkin değil; {0:0.##} kHz'de önizleme. Kazanç dengelemesi {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseScope.Text" xml:space="preserve"><value>Birleşik = EQ + evrişim + ortak ön yükseltme. Otomatik dengeleme, bunların birleşik tepe değerini kullanır. Ses düzeyi normalizasyonu, kanal karıştırma ve ana ses düzeyi hariç tutulur. Kazanç ekseni yanıta göre ölçeklenir.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Bu IR yanıtı hesaplanamıyor. Dosya kullanılamaz durumda olabilir veya yeniden örnekleme sonrasında uzunluk sınırını aşıyor olabilir. Eski yanıt gösterilmez.</value></data>
-  <data name="CurveEditorTitle" xml:space="preserve"><value>Düzeltme eğrisi çiz</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Değişiklikler otomatik olarak geçerli olur. Genel düzenlemeler otomatik kaydedilir; cihaz modunda düzeltmeyi kaydetmek için Bağla / Bağlamayı güncelleştir seçeneğini kullanın. Çıkışlar arasında geçiş yapıldığında kayıtlı bağlamalar geri yüklenir. WAV dosyası olmadan minimum fazlı bir FIR oluşturmak için frekans kazançlarını ayarlayın; bu, kulaklık veya oda ölçümü yapmaz.</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Düğümlü kesikli çizgi istenen eğridir; Evrişim, kazanç dahil gerçekleşen FIR yanıtını gösterir. Düğümleri sürükleyin veya aşağıdaki sayısal alanları kullanın.</value></data>
+  <data name="EqBands" xml:space="preserve"><value>10 bantlı EQ</value></data>
+  <data name="CurveTab.Text" xml:space="preserve"><value>Düzeltme eğrisi</value></data>
+  <data name="CurveHeadphones.Header" xml:space="preserve"><value>Kulaklık ölçümleri ve hedef eğriler</value></data>
+  <data name="CurveHeadphone.Header" xml:space="preserve"><value>Kulaklık modeli</value></data>
+  <data name="CurveTarget.Header" xml:space="preserve"><value>Hedef eğri</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Geçerli eğriye uygula</value></data>
+  <data name="CurveLegend.Text" xml:space="preserve"><value>Düz çizgi ölçümü, kesikli çizgi hedefi, vurgu rengi önerilen düzeltmeyi gösterir (dB).</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq · oratory1990 ölçümleri 1 kHz’de hizalanır. Artış en fazla 6 dB’dir ve 8 kHz üzerinde düzeltme azalır. Uygulamak mevcut noktaları değiştirir.</value></data>
+  <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · Düzeltme aralığı {1:0.##} ile {2:0.##} dB</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>Kulaklık verileri yüklenemedi. Daraltıp yeniden açın.</value></data>
+  <data name="CurveNoMatch" xml:space="preserve"><value>Eşleşen kulaklık bulunamadı.</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>Marka veya model yazıp listeden kulaklık seçin.</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Nokta eklemek için noktalı çizgiye tıklayın. Sürükleyin veya değer girin. Düzenleme, WAV yerine eğri düzeltmesini etkinleştirir.</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Denetim noktası</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frekans (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Kazanç (dB)</value></data>
@@ -1922,8 +1924,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Düzeltme kaynağı</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Eğri çiz</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>WAV içe aktar</value></data>
-  <data name="CurveEditorDescription" xml:space="preserve"><value>IR dosyası gerekmez. Frekans ve kazancı düzenleyin, yanıtı EQ ile birlikte önizleyin.</value></data>
-  <data name="CurveEdit.Content" xml:space="preserve"><value>Eğriyi düzenle…</value></data>
   <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Birleşik</value></data>
   <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
   <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
@@ -3169,9 +3169,6 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
     <value>Diğer seçenekler</value>
-  </data>
-  <data name="DspEditCorrectionCurve" xml:space="preserve">
-    <value>Düzeltme eğrisini düzenle</value>
   </data>
   <data name="PlaylistOriginM3u8" xml:space="preserve"><value>M3U8 dosyasından içe aktarıldı</value></data>
   <data name="PlaylistOriginLabelLocal" xml:space="preserve">
