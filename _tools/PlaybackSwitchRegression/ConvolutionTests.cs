@@ -64,12 +64,12 @@ internal static unsafe partial class Program
                 effects.Configure(new() { ConvolutionEnabled = true, ImpulsePath = path, ConvolutionTrimDb = 0 });
                 Require(SpinWait.SpinUntil(() => effects.GetState(0, false).Convolution == ConvolutionStatus.Active, 3000), "IR load timed out");
                 double[] samples = new double[2400];
-                effects.ApplyInput(samples, 1200); effects.ApplyConvolution(samples, 1200); // finish wet ramp
+                effects.ApplyInput(samples, 1200); effects.ApplyFrequencyResponse(samples, 1200); // finish wet ramp
                 samples[0] = 0.25; samples[1] = -0.5;
-                effects.ApplyInput(samples, 1200); effects.ApplyConvolution(samples, 1200);
+                effects.ApplyInput(samples, 1200); effects.ApplyFrequencyResponse(samples, 1200);
                 Require(samples[0] == 0 && samples[1] == 0 && samples[2] == 0.25 && samples[3] == -0.5, "Delayed IR wrong");
                 effects.RequestReset(); Array.Clear(samples);
-                effects.ApplyInput(samples, 1200); effects.ApplyConvolution(samples, 1200);
+                effects.ApplyInput(samples, 1200); effects.ApplyFrequencyResponse(samples, 1200);
                 Require(samples.All(x => x == 0), "Seek leaked convolution history");
                 effects.Configure(new() { ConvolutionEnabled = true, ImpulsePath = path + ".missing" });
                 Require(SpinWait.SpinUntil(() => effects.GetState(0, false).Convolution == ConvolutionStatus.Failed, 3000), "Missing file failure was not reported");

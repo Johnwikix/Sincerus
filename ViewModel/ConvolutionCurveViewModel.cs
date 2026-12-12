@@ -40,6 +40,25 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     public CurvePoint[] Points => _points.ToArray();
     public bool CanEdit => !_stopped && !_license.IsFeatureRestricted(LicenseFeature.Convolution);
     public bool IsOfflineEditing => _offlineEditing;
+    public bool CurveEnabled
+    {
+        get => field;
+        set
+        {
+            if (!_syncing && (!_open || !CanEdit)) return;
+            if (!SetProperty(ref field, value) || _syncing) return;
+            if (value)
+            {
+                Changed(custom: AppSettings.IsCustomCorrectionDraft);
+                return;
+            }
+            // Leave the current points, bindings, preset and preamp intact for A/B comparisons.
+            _writingSettings = true;
+            try { AppSettings.Dsp = AppSettings.Dsp with { ConvolutionEnabled = false }; }
+            finally { _writingSettings = false; }
+            ScheduleCommit();
+        }
+    }
     public string OfflineEditingText => ToolUtils.GetString("CurveOfflineEditing");
     public string PresetPlaceholder => ToolUtils.GetString(Presets.Count > 0 ? "CurveCustom" : "CurvePresetEmpty");
     public bool CanAdd => _open && CanEdit && _points.Count < CorrectionCurve.MaxPoints;
@@ -113,6 +132,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _offlineEditing = false;
         _deviceMode = false;
         _open = true; _ipc.DspStateChanged += PlaybackChanged;
+        OnPropertyChanged(nameof(CanAdjustTone));
         _license.StateChanged += LicenseChanged;
         AppSettings.AudioResponseChanged += SettingsChanged;
         ApplyPlaybackState(force: true);
@@ -184,6 +204,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     {
         if (!_open) return;
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanAdjustTone));
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(CanRemove));
         OnPropertyChanged(nameof(ManualGainEnabled));
@@ -221,6 +242,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         // 会话层统一解析：自定义草稿跨输出，显式应用的预设只覆盖当前输出代次。
         var effective = AppSettings.ResolveResponseSettings(id, generation).ToUnifiedGain();
         _syncing = true;
+        CurveEnabled = effective.ConvolutionEnabled && CorrectionCurve.UsesCurve(effective);
         AutoPreamp = effective.AutoPreamp == true;
         PreampDb = effective.HeadroomDb;
         _syncing = false;
@@ -262,6 +284,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _syncing = false;
         OnPropertyChanged(nameof(CanAdd)); OnPropertyChanged(nameof(CanRemove));
         AddPointCommand.NotifyCanExecuteChanged(); RemovePointCommand.NotifyCanExecuteChanged();
+        SyncTone();
         PreviewChanged?.Invoke();
     }
     private string NodeLabel(int index) => $"{index + 1} · {_points[index].Frequency:0.##} Hz";
@@ -288,6 +311,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _syncing = false;
         if (previous != moved)
         {
+            SyncTone();
             Changed();
             PreviewChanged?.Invoke();
         }
@@ -313,15 +337,21 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
             else AppSettings.Dsp = draft;
         }
         finally { _writingSettings = false; }
+        _syncing = true;
+        CurveEnabled = true;
+        _syncing = false;
         // 离线拖动仅更新已有草稿，不触发磁盘或 IPC；全局预放大变化仍须保存。
         if (!_deviceMode || !string.IsNullOrEmpty(_ipc.CurrentDspState?.State.OutputDeviceId) || AppSettings.Dsp != previous)
-        {
-            _dirty = true;
-            _timer.Stop();
-            _timer.Start();
-        }
+            ScheduleCommit();
         ErrorMessage = "";
         NotifyPresetActions();
+    }
+
+    private void ScheduleCommit()
+    {
+        _dirty = true;
+        _timer.Stop();
+        _timer.Start();
     }
 
     /// <summary>Coalesce edits, publish the latest shared state, then save it without restoring stale snapshots.</summary>
@@ -394,7 +424,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         InsertPoint(Math.Sqrt(_points[left].Frequency * _points[left + 1].Frequency));
     }
 
-    // Both the keyboard command and a hit on the dashed line start at the existing response.
+    // Both the keyboard command and a hit on the editable line start at the existing response.
     public bool InsertPoint(double frequency)
     {
         if (!CanAdd || !double.IsFinite(frequency) || frequency is < 20 or > 20000) return false;

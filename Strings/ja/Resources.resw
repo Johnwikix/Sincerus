@@ -1758,7 +1758,7 @@
     <value>効果は PCM にのみ適用されます。DoP / Native DSD では設定を保持してすべての効果をバイパスします。</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>イコライザーと補正</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>同じ周波数特性グラフで、10 バンド EQ、カーブの作成、ヘッドホン別の補正を行います。</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>ヘッドホンとターゲットを選び、曲線のドラッグや低・中・高域の調整ができます。</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>エディターを開く</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>ラウドネス正規化</value>
@@ -1878,31 +1878,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>Convolution is inactive. Import an IR and enable correction to apply it during PCM playback.</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>チャンネル数、時間、タップ数の上限を満たす有効な WAV IR を選択してください。</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>Combined frequency response</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ and convolution frequency response. Frequency in Hz, gain in dB.</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>周波数応答の編集、横軸 Hz、縦軸 dB</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>Left</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>Right</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ Convolution</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ 合成</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>Calculating the filter response…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>Output {0:0.##} kHz · Gain compensation {1:+0.0;-0.0;0.0} dB · Steady-state response</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>Combined = EQ + convolution + shared preamp. Auto compensation uses their combined peak. Excludes loudness normalization, channel mixing and master volume. The gain axis scales with the response.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>変更は自動的に適用されます。グローバルモードでは自動保存され、デバイスモードでは「関連付け / 関連付けを更新」で補正を保存します。出力を切り替えると保存済みの補正に戻ります。周波数ゲインから最小位相 FIR を生成でき、WAV は不要です。ヘッドホンや部屋の自動測定は行いません。</value></data>
-  <data name="EqBands" xml:space="preserve"><value>10 バンド EQ</value></data>
-  <data name="CurveTab.Text" xml:space="preserve"><value>補正カーブ</value></data>
-  <data name="CurveHeadphones.Header" xml:space="preserve"><value>ヘッドホンの測定値と目標カーブ</value></data>
+  <data name="EqBands" xml:space="preserve"><value>従来のプリセットと入出力</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>ヘッドホンの機種</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>目標カーブ</value></data>
-  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>現在のカーブに適用</value></data>
-  <data name="CurveLegend.Text" xml:space="preserve"><value>実線は測定値、破線は目標、アクセント色は適用予定の補正量（dB）です。</value></data>
-  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq · oratory1990 の測定値を 1 kHz で揃え、最大 6 dB まで増幅し、8 kHz 以上で補正を弱めます。適用すると現在の制御点が置き換わります。</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>補正を適用</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq の測定と目標は 1 kHz 基準です。適用時に点を置換し、最大 +6 dB、8 kHz 以上では補正を弱めます。実線はプリアンプ前、出力はプリアンプ後です。</value></data>
   <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · 補正範囲 {1:0.##} ～ {2:0.##} dB</value></data>
-  <data name="CurveCatalogError" xml:space="preserve"><value>測定データを読み込めません。折りたたんで再度開いてください。</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>読み込みに失敗しました。検索欄を選んで再試行してください。</value></data>
   <data name="CurveNoMatch" xml:space="preserve"><value>該当する機種がありません。</value></data>
-  <data name="CurveChooseModel" xml:space="preserve"><value>メーカー名または機種名を入力し、一覧から選択してください。</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>点線をクリックすると制御点が追加されます。ドラッグまたは数値入力で微調整できます。編集すると WAV 補正からカーブ補正に切り替わります。</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>ブランドまたは型番を検索</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>実線をクリックして点を追加し、ドラッグして調整します。編集すると WAV 補正から曲線に切り替わります。</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Control point</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frequency (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Gain (dB)</value></data>
@@ -1911,7 +1905,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>Flatten</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>Automatic gain/attenuation (EQ + convolution, 1 dB margin)</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>Shared preamp gain (dB)</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
@@ -1921,9 +1914,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Draw curve</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>Import WAV</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>Custom curve</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>No saved curves</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>Automatic gain/attenuation</value></data>
@@ -3626,4 +3616,13 @@ SHA-256: {5}
   <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
     <value>この削除は再確認が必要です。ローカルのプレイリストを残すか、プレイリストの管理で両方の削除を再確認してください。</value>
   </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ 実測</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ 目標</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>出力</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>低音</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>中音</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>高音</value></data>
+  <data name="ToneDetails.Header" xml:space="preserve"><value>制御点とプリアンプ</value></data>
+  <data name="TonePresets.Header" xml:space="preserve"><value>曲線プリセットとデバイスの割り当て</value></data>
+  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>一部の点を削除すると、3 帯域の調整が使えます。</value></data>
 </root>

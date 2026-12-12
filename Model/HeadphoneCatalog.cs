@@ -7,10 +7,10 @@ using System.Linq;
 
 namespace WinUIMusicPlayer.Model;
 
-/// <summary>Offline oratory1990 measurements and compatible AutoEq targets, referenced to 1 kHz.</summary>
+/// <summary>Offline measurements and compatible AutoEq targets, referenced to 1 kHz.</summary>
 internal sealed class HeadphoneCatalog
 {
-    internal sealed record Response(string Name, string Form, CurvePoint[] Samples);
+    internal sealed record Response(string Name, string Group, string Source, string Form, CurvePoint[] Samples);
     internal sealed record Comparison(Response Measurement, Response Target, CurvePoint[] Correction);
 
     private readonly Dictionary<string, Response> _measurements = new(StringComparer.OrdinalIgnoreCase);
@@ -34,7 +34,7 @@ internal sealed class HeadphoneCatalog
         while (reader.ReadLine() is { } line)
         {
             string[] fields = line.Split('\t');
-            if (fields.Length != frequencies.Length + 3 || fields[1] is not ("in-ear" or "over-ear"))
+            if (fields.Length != frequencies.Length + 5 || fields[4] is not ("in-ear" or "over-ear" or "earbud"))
                 throw new InvalidDataException("Unknown headphone type.");
             double[] gains = ReadSamples(fields);
             var samples = new CurvePoint[gains.Length];
@@ -44,7 +44,7 @@ internal sealed class HeadphoneCatalog
                     throw new InvalidDataException("Invalid response.");
                 samples[i] = new(frequencies[i], gains[i]);
             }
-            var response = new Response(fields[2], fields[1], samples);
+            var response = new Response(fields[2], fields[1], fields[3], fields[4], samples);
             if (fields[0] == "target") catalog._targets.Add(response.Name, response);
             else if (fields[0] == "measurement")
             {
@@ -58,24 +58,24 @@ internal sealed class HeadphoneCatalog
     }
 
     private static double[] ReadSamples(string[] fields) =>
-        fields.Skip(3).Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+        fields.Skip(5).Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
 
     private static string SearchKey(string text) => new(text.Where(char.IsLetterOrDigit).ToArray());
 
-    internal string[] Search(string query)
+    internal string[] Search(string query, int limit = int.MaxValue)
     {
         string key = SearchKey(query);
         return _search.Where(item => item.Key.Contains(key, StringComparison.OrdinalIgnoreCase))
-            .Select(item => item.Name).ToArray();
+            .Take(limit).Select(item => item.Name).ToArray();
     }
 
     internal string[] TargetsFor(string name) => _measurements.TryGetValue(name, out var measurement)
-        ? _targets.Values.Where(t => t.Form == measurement.Form).Select(t => t.Name).ToArray() : [];
+        ? _targets.Values.Where(t => t.Group == measurement.Group).Select(t => t.Name).ToArray() : [];
 
     internal Comparison? Compare(string name, string? target)
     {
         if (target == null || !_measurements.TryGetValue(name, out var measurement)
-            || !_targets.TryGetValue(target, out var goal) || goal.Form != measurement.Form) return null;
+            || !_targets.TryGetValue(target, out var goal) || goal.Group != measurement.Group) return null;
 
         // Leave spare nodes for manual edits. Limit boosts into dips and taper treble correction.
         ReadOnlySpan<double> anchors = [20, 31.5, 50, 80, 125, 200, 315, 500, 800, 1000, 1250, 1600, 2000,

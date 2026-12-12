@@ -1,3 +1,10 @@
+## 2026-12-12 用一张可编辑频响图调音，扩充耳机与目标库
+
+- `EqualizerDialog`、`CurveEditor`、`FrequencyResponseControl` 取消十段滑杆和分页，耳机实测、目标与合成曲线在同图显示。可直接点线增添节点，开关曲线对比效果。
+- `ConvolutionCurveViewModel` 将低音、中音、高音调整写入当前控制点，沿用曲线预设和设备绑定。旧预设导入导出及 Q 值调整放入折叠区。
+- `CorrectionCurve`、`PcmEffects`、`FrequencyResponseViewModel` 和 `Player/AudioPlayer.exe` 将经典预设和绘制曲线编译为同一个 FIR，统一播放和预览。WAV、独立旧预设及超过 FIR 衰减预算的窄峰保留原处理。
+- `HeadphoneCatalog`、`Libraries/AutoEq` 扩充至 22 个来源的 4,796 份测量与 40 条目标，按测量体系提供兼容目标。
+
 ## 2026-12-12 合并均衡器与校正编辑器，支持耳机测量和目标曲线
 
 - `EqualizerDialog`、`PlaybackMoreButton`、`DspSettingsControl` 将两个入口合为「均衡器与校正」。十段 EQ 和校正曲线共用频响图，保留各自的处理和预设。

@@ -55,14 +55,14 @@ internal static unsafe partial class Program
             foreach (var effects in new[] { first, reference })
             {
                 var input = (double[])prefix.Clone();
-                effects.ApplyInput(input, input.Length / 2); effects.ApplyConvolution(input, input.Length / 2);
+                effects.ApplyInput(input, input.Length / 2); effects.ApplyFrequencyResponse(input, input.Length / 2);
             }
             var transferred = DspField(first, "_renderFilter");
             next.ContinueFrom(first);
             next.CompleteContinuation();
             var actual = new double[1024]; var expected = new double[1024];
-            next.ApplyInput(actual, 512); next.ApplyConvolution(actual, 512);
-            reference.ApplyInput(expected, 512); reference.ApplyConvolution(expected, 512);
+            next.ApplyInput(actual, 512); next.ApplyFrequencyResponse(actual, 512);
+            reference.ApplyInput(expected, 512); reference.ApplyFrequencyResponse(expected, 512);
             Require(actual.Zip(expected).All(pair => Math.Abs(pair.First - pair.Second) < 1e-12), "Adoption reset the transferred FIR history");
             Require(ReferenceEquals(DspField(next, "_filter"), transferred) && DspField(next, "_continuedTargetFilter") == null,
                 "Adoption retained the unused new filter workspace");

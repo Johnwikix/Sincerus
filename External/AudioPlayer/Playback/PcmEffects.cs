@@ -19,6 +19,7 @@ internal sealed class PcmEffects : IDisposable
     // 缓存弱引用分析结果；只有需要自动前级/旧版余量的会话强持有完整频谱。
     private PreparedCorrectionCache.Prepared? _prepared;
     private PeakCoefficients[] _equalizer = [];
+    private PeakCoefficients[] _curveBands = [];
     private double _preampDb = -1;
     private int _preampVersion;
     private CancellationTokenSource? _preampCancellation;
@@ -28,7 +29,10 @@ internal sealed class PcmEffects : IDisposable
         lock (_control)
         {
             if (_disposed) return;
+            if (_channels > 2 || coefficients.AsSpan().SequenceEqual(_equalizer)) return;
             _equalizer = coefficients;
+            if (!_standby && _settings.ConvolutionEnabled && CorrectionCurve.UsesCurve(_settings))
+                ConfigureConvolution();
             Publish();
         }
     }
@@ -160,6 +164,8 @@ internal sealed class PcmEffects : IDisposable
                 _convolutionStatus = active._convolutionStatus;
                 _impulsePath = active._impulsePath;
                 _curveKey = active._curveKey;
+                _equalizer = active._equalizer;
+                _curveBands = active._curveBands;
                 _autoHeadroom = active._autoHeadroom;
                 _requiresSpectrum = active._requiresSpectrum;
                 _autoGainDb = active._autoGainDb;
@@ -179,6 +185,7 @@ internal sealed class PcmEffects : IDisposable
         {
             bool curve = next != null && CorrectionCurve.UsesCurve(next);
             if (next != null && _filter != null
+                && (!curve || _curveBands.AsSpan().SequenceEqual(_equalizer))
                 && _curveKey == (curve ? next.CurvePoints : null)
                 && _impulsePath == (curve ? null : next.ImpulsePath)
                 && _autoHeadroom == (!next.AutoPreamp.HasValue && curve && next.AutoConvolutionHeadroom)
@@ -221,7 +228,10 @@ internal sealed class PcmEffects : IDisposable
         string? path = curve ? null : _settings.ImpulsePath;
         bool autoHeadroom = !_settings.AutoPreamp.HasValue && curve && _settings.AutoConvolutionHeadroom;
         bool requiresSpectrum = _settings.AutoPreamp == true || autoHeadroom;
-        if (_impulsePath == path && _curveKey == curveKey && _autoHeadroom == autoHeadroom && _requiresSpectrum == requiresSpectrum) return;
+        PeakCoefficients[] bands = curve ? _equalizer : [];
+        if (_impulsePath == path && _curveKey == curveKey && _autoHeadroom == autoHeadroom
+            && _requiresSpectrum == requiresSpectrum && bands.AsSpan().SequenceEqual(_curveBands)) return;
+        _curveBands = bands;
         _impulsePath = path; _curveKey = curveKey; _autoHeadroom = autoHeadroom;
         _requiresSpectrum = requiresSpectrum;
         _prepareCancellation?.Cancel();
@@ -235,6 +245,7 @@ internal sealed class PcmEffects : IDisposable
         if (_channels is < 1 or > 8) { _filter = null; _convolutionStatus = ConvolutionStatus.Unsupported; return; }
         _convolutionStatus = ConvolutionStatus.Loading;
         var settings = _settings;
+        bool merge = curve && CorrectionCurve.CanCompose(_rate, bands);
         _ = Task.Run(() =>
         {
             ConvolutionFilter? filter = null;
@@ -243,11 +254,11 @@ internal sealed class PcmEffects : IDisposable
             PreparedCorrectionCache.Prepared? prepared = null;
             try
             {
-                prepared = PreparedCorrectionCache.Get(settings, _rate, _channels, token, _channelMask);
+                prepared = PreparedCorrectionCache.Get(settings, _rate, _channels, token, _channelMask, merge ? bands : []);
                 spectra = prepared.Spectra;
                 if (autoHeadroom) autoGain = prepared.AutoGainDb;
                 token.ThrowIfCancellationRequested();
-                filter = new ConvolutionFilter(prepared.Coefficients);
+                filter = new ConvolutionFilter(prepared.Coefficients) { IncludesPreset = merge };
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { Console.WriteLine($"[convolution] IR load failed: {ex.Message}"); }
@@ -299,7 +310,7 @@ internal sealed class PcmEffects : IDisposable
         if (_standby || !_settings.IsEnabled || _settings.AutoPreamp != true) return;
         _preampCancellation = new CancellationTokenSource();
         var cancellation = _preampCancellation.Token;
-        var eq = _channels <= 2 ? _equalizer : [];
+        var eq = _filter?.IncludesPreset == true ? [] : _equalizer;
         var spectra = _settings.ConvolutionEnabled ? _spectra : null;
         _ = Task.Run(() =>
         {
@@ -550,7 +561,9 @@ internal sealed class PcmEffects : IDisposable
         else if (_limiterActive) { limiter?.Reset(); _limiterActive = false; }
     }
 
-    internal void ApplyConvolution(Span<double> samples, int frames)
+    // Compiled curves already include the preset. Preserve the recursive realization
+    // for WAV, bypass and very long decays, including their side of a crossfade.
+    internal void ApplyFrequencyResponse(Span<double> samples, int frames, Equalizer? preset = null)
     {
         var filter = _renderTarget?.Filter;
         if (_continuedTargetFilter != null)
@@ -560,6 +573,7 @@ internal sealed class PcmEffects : IDisposable
         }
         if (!ReferenceEquals(filter, _renderFilter))
         {
+            if (_renderFilter?.IncludesPreset == true && filter?.IncludesPreset != true) preset?.ResetHistory();
             _oldFilter = _renderFilter;
             _oldMix = _convolutionMix;
             _oldGain = _convolutionGain;
@@ -568,22 +582,43 @@ internal sealed class PcmEffects : IDisposable
             _convolutionMix = 0;
             _convolutionGain = _renderTarget?.ConvolutionGain ?? 1;
         }
-        if (filter == null && _oldFilter == null) return;
+        if (filter == null && _oldFilter == null)
+        {
+            preset?.Process(samples, frames, _channels);
+            return;
+        }
         double gain = _renderTarget?.ConvolutionGain ?? 1;
         for (int offset = 0; offset < frames; offset += 512)
         {
             int count = Math.Min(512, frames - offset);
             var block = samples.Slice(offset * _channels, count * _channels);
-            if (_oldFilter != null)
+            var dry = _dryConvolution.AsSpan(0, block.Length);
+            var old = _oldConvolution.AsSpan(0, block.Length);
+            bool merged = filter?.IncludesPreset == true;
+            bool oldMerged = _oldFilter?.IncludesPreset == true;
+            bool transition = merged != oldMerged && (_oldFilter != null || _convolutionMix < 1);
+            if (transition)
             {
-                block.CopyTo(_dryConvolution);
-                block.CopyTo(_oldConvolution);
+                block.CopyTo(dry);
+                preset?.Process(dry, count, _channels);
+                if (_oldFilter != null) (oldMerged ? block : dry).CopyTo(old);
+                if (!merged) dry.CopyTo(block);
             }
-            filter?.Process(block, count, gain, ref _convolutionMix, ref _convolutionGain, _parameterStep);
+            else
+            {
+                if (!merged) preset?.Process(block, count, _channels);
+                if (_oldFilter != null)
+                {
+                    block.CopyTo(dry);
+                    block.CopyTo(old);
+                }
+            }
+            filter?.Process(block, count, gain, ref _convolutionMix, ref _convolutionGain, _parameterStep,
+                mixReference: transition ? dry : default);
             if (_oldFilter != null)
             {
-                _oldFilter.Process(_oldConvolution, count, _oldGain, ref _oldMix, ref _oldGain, _parameterStep, false);
-                for (int i = 0; i < block.Length; i++) block[i] += _oldConvolution[i] - _dryConvolution[i];
+                _oldFilter.Process(old, count, _oldGain, ref _oldMix, ref _oldGain, _parameterStep, false, dry);
+                for (int i = 0; i < block.Length; i++) block[i] += old[i] - dry[i];
                 if (_oldMix == 0) _oldFilter = null;
             }
         }

@@ -25,7 +25,12 @@ public sealed partial class ConvolutionCurveViewModel
             if (SetProperty(ref field, value)) UpdateComparison();
         }
     }
-    public string ProfileDescription { get => field; private set => SetProperty(ref field, value); } = "";
+    public string ProfileDescription
+    {
+        get => field;
+        private set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasProfileDescription)); }
+    } = "";
+    public bool HasProfileDescription => ProfileDescription.Length > 0;
     internal HeadphoneCatalog.Comparison? Comparison { get; private set; }
     internal event Action? ComparisonChanged;
     public bool CanApplyHeadphones => _open && CanEdit && !IsPresetBusy && Comparison != null;
@@ -54,14 +59,14 @@ public sealed partial class ConvolutionCurveViewModel
     public void SearchHeadphones(string text)
     {
         _query = text;
-        if (_catalog == null) return;
-        Suggestions = _catalog.Search(text);
+        if (!_open || _catalog == null || !CanEdit) return;
+        Suggestions = _catalog.Search(text, 80);
         SelectHeadphone(text);
     }
 
     public void SelectHeadphone(string text)
     {
-        if (!_open || _catalog == null) return;
+        if (!_open || _catalog == null || !CanEdit) return;
         _query = text;
         var targets = _catalog.TargetsFor(text);
         _headphone = targets.Length > 0 ? text : "";
@@ -75,8 +80,8 @@ public sealed partial class ConvolutionCurveViewModel
     {
         Comparison = _catalog?.Compare(_headphone, Target);
         ProfileDescription = Comparison == null
-            ? ToolUtils.GetString(Suggestions.Length == 0 ? "CurveNoMatch" : "CurveChooseModel")
-            : string.Format(ToolUtils.GetString("CurveProfileSummary"), Comparison.Measurement.Name,
+            ? (Suggestions.Length == 0 ? ToolUtils.GetString("CurveNoMatch") : "")
+            : string.Format(ToolUtils.GetString("CurveProfileSummary"), Comparison.Measurement.Name + " · " + Comparison.Measurement.Source,
                 Comparison.Correction.Min(p => p.GainDb), Comparison.Correction.Max(p => p.GainDb));
         OnPropertyChanged(nameof(CanApplyHeadphones));
         ApplyHeadphonesCommand.NotifyCanExecuteChanged();
@@ -88,11 +93,11 @@ public sealed partial class ConvolutionCurveViewModel
     {
         if (!CanApplyHeadphones || Comparison is not { } comparison) return;
 
-        // Keep EQ, preamp, saved presets and device bindings intact. Only edit the working points.
+        // Replace only the working curve. Device bindings change on an explicit save.
         _points.Clear();
         _points.AddRange(comparison.Correction);
         string name = $"{comparison.Measurement.Name} · {comparison.Target.Name}";
-        PresetName = name.Length <= 80 ? name : comparison.Measurement.Name;
+        PresetName = name.Length <= 80 ? name : comparison.Measurement.Name[..Math.Min(80, comparison.Measurement.Name.Length)];
         SyncNodes();
         Changed();
     }

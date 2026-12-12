@@ -26,17 +26,23 @@ async Task CheckHeadphonesAndInsertion()
 {
     var catalog = HeadphoneCatalog.Load();
     var models = catalog.Search("");
-    Check(models.Length == 734, "Unexpected measurement count");
+    Check(models.Length == 4796, "Unexpected measurement count");
     Check(catalog.Search("hd600").Contains("Sennheiser HD 600"), "Model search should tolerate punctuation and spacing");
     Check(catalog.Compare("FiiO FH5", "Harman over-ear 2018") == null, "Wrong target type accepted");
+    var profiles = new HashSet<string>();
+    var sources = new HashSet<string>();
     int comparisons = 0;
     foreach (string model in models)
     {
         var targets = catalog.TargetsFor(model);
-        Check(targets.Length == 3, $"Missing targets for {model}");
+        Check(targets.Length >= 2, $"Missing targets for {model}");
         foreach (string target in targets)
         {
             var pair = catalog.Compare(model, target)!;
+            profiles.Add(pair.Target.Name);
+            sources.Add(pair.Measurement.Source);
+            Check(pair.Target.Group == pair.Measurement.Group && !string.IsNullOrWhiteSpace(pair.Measurement.Source),
+                "Wrong rig or missing source");
             var correction = CorrectionCurve.Parse(CorrectionCurve.Encode(pair.Correction));
             Check(correction.Length < CorrectionCurve.MaxPoints && correction.All(p => p.GainDb is >= -12 and <= 6)
                 && correction[^1].GainDb == 0 && correction[^2].GainDb == 0
@@ -47,6 +53,9 @@ async Task CheckHeadphonesAndInsertion()
         }
     }
 
+    Check(profiles.Count == 40 && sources.Count == 22 && comparisons == 36849, "Missing profile or provider");
+    Check(catalog.Compare("FiiO FT1", "Innerfidelity Harman over-ear 2018") == null, "Mixed measurement rigs");
+    Check(catalog.Search("", 80).Length == 80, "Search must bound the suggestion list");
     var saved = AppSettings.Dsp;
     AppSettings.Dsp = saved with { ConvolutionSource = ConvolutionSource.Wave, ImpulsePath = "example.wav",
         ConvolutionEnabled = true, AutoPreamp = false, HeadroomDb = -3 };
@@ -68,12 +77,31 @@ async Task CheckHeadphonesAndInsertion()
     Check(editor.Target == "Harman in-ear 2019" && AppSettings.Dsp == wave, "Selection changed settings or mixed form factors");
     responseLicense.SetRestricted(LicenseFeature.Convolution);
     editor.ApplyHeadphonesCommand.Execute(null);
-    Check(!editor.InsertPoint(100) && AppSettings.Dsp == wave, "Restricted editor changed DSP");
+    editor.Bass = 4;
+    Check(editor.Bass == 0 && !editor.InsertPoint(100) && AppSettings.Dsp == wave, "Restricted editor changed DSP");
     responseLicense.SetRestricted(LicenseFeature.None);
     editor.ApplyHeadphonesCommand.Execute(null);
     Check(AppSettings.Dsp is { ConvolutionSource: ConvolutionSource.Curve, ConvolutionEnabled: true, AutoPreamp: false,
         HeadroomDb: -3, ImpulsePath: "example.wav" } && editor.Points.SequenceEqual(editor.Comparison!.Correction)
         && store.Saved.SequenceEqual([original]), "Generated correction altered existing preferences");
+    var originalCurve = editor.Draft.CurvePoints;
+    Check(editor.CurveEnabled, "Generated curve switch stayed off");
+    editor.CurveEnabled = false;
+    Check(!AppSettings.Dsp.ConvolutionEnabled && editor.Draft.CurvePoints == originalCurve, "Bypass changed the working curve");
+    editor.CurveEnabled = true;
+    Check(AppSettings.Dsp.ConvolutionEnabled && AppSettings.Dsp.CurvePoints == originalCurve, "Reactivation dropped the curve");
+    double bass = editor.Bass;
+    editor.Bass = 12;
+    editor.Midrange = -3;
+    editor.Treble = 4;
+    var adjusted = CorrectionCurve.Parse(editor.Draft.CurvePoints);
+    Check(adjusted.Length == 23 && CorrectionCurve.Evaluate(adjusted, 80) == 12
+        && CorrectionCurve.Evaluate(adjusted, 1000) == -3 && CorrectionCurve.Evaluate(adjusted, 8000) == 4,
+        "Tone adjustments must be part of the working curve");
+    editor.Bass = bass;
+    editor.Midrange = 0;
+    editor.Treble = CorrectionCurve.Evaluate(CorrectionCurve.Parse(originalCurve), 8000);
+    Check(editor.Draft.CurvePoints == originalCurve, "Tone clipping must be reversible");
     double expectedGain = CorrectionCurve.Evaluate(editor.Points, 410);
     Check(editor.InsertPoint(410) && editor.Frequency == 410 && editor.Gain == expectedGain
         && editor.Points[editor.SelectedNode].Frequency == 410, "Click did not select the interpolated point");
@@ -88,6 +116,12 @@ async Task CheckHeadphonesAndInsertion()
         Check(editor.Points.Length == count + 1, "Keyboard add failed");
     }
     Check(editor.Points.Length == CorrectionCurve.MaxPoints && !editor.InsertPoint(1100), "Control point cap exceeded");
+    editor.ResetFlatCommand.Execute(null);
+    editor.Bass = 5;
+    Check(editor.Points.Length == 5 && editor.Points[0].GainDb == 5 && editor.Midrange == 0 && editor.Treble == 0,
+        "Flat curve bass shelf not created");
+    editor.MovePoint(1, 80, 2);
+    Check(editor.Bass == 2, "Dragging an anchor did not refresh the slider");
     editor.ResetFlatCommand.Execute(null);
     editor.MovePoint(0, 200, 4);
     editor.MovePoint(1, 8000, -3);
@@ -280,6 +314,15 @@ await live.OpenAsync();
 before = eqResponse.Current!.Combined[0].ToArray();
 live.MovePoint(0, 20, -9);
 await CheckResponses("convolution edit");
+var composed = CorrectionCurve.Compose(CorrectionCurve.Generate(live.Draft.CurvePoints, eqResponse.Current!.Rate),
+    [PeakCoefficients.Create(1000, 8, 3, eqResponse.Current.Rate)]);
+var combinedSpectrum = ResponseMath.Spectrum(composed.Channels[0]);
+for (int i = 0; i < eqResponse.Current.Frequencies.Length; i++)
+{
+    double level = ResponseMath.MagnitudeDb(combinedSpectrum, eqResponse.Current.Rate, eqResponse.Current.Frequencies[i]);
+    Check(Math.Abs(eqResponse.Current.Combined[0][i] - eqResponse.Current.Preamp - level) < 1e-6,
+        "The preview counted the legacy preset twice");
+}
 Check(!before.SequenceEqual(eqResponse.Current!.Combined[0]), "Convolution edit must refresh the EQ curve without Apply.");
 before = eqResponse.Current!.Combined[0].ToArray();
 live.AutoPreamp = false;

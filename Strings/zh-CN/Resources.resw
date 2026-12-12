@@ -1760,7 +1760,7 @@
     <value>音效设置仅应用于 PCM。DoP / Native DSD 播放时全部旁路，并保留你的设置。</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>均衡器与校正</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>在同一张频响图中调节十段 EQ、绘制曲线或按耳机型号校正。</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>选择耳机和目标，直接拖动频响曲线或调整低、中、高音。</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>打开编辑器</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>音量均一化</value>
@@ -1880,31 +1880,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>卷积校正未生效。导入 IR 并启用校正后，将在 PCM 播放时应用。</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>请选择符合声道、时长和抽头预算的有效 WAV IR。</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>合成频响</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ 与卷积合成频响图，横轴频率，纵轴分贝</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>可编辑合成频响图，横轴频率，纵轴分贝</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>左声道</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>右声道</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ 合成</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ 卷积</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ 合成曲线</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>正在计算实际滤波响应…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>输出 {0:0.##} kHz · 增益补偿 {1:+0.0;-0.0;0.0} dB · 稳态响应预览</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>当前未应用或处于旁路；按 {0:0.##} kHz 预览。增益补偿 {1:+0.0;-0.0;0.0} dB。</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>合成 = EQ + 卷积 + 统一前级增益。自动模式按两者的合成峰值计算补偿。不含响度均一化、声道混合和主音量；纵轴随响应自动缩放。</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>无法计算此 IR 的响应。文件可能不可用，或重采样后超过长度限制；未显示过期曲线。</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>修改自动生效。全局模式自动保存；设备模式需点击“绑定 / 更新绑定”保存校正，切换输出时恢复绑定。直接调整各频率增益即可生成最小相位 FIR，无需 WAV 文件；此功能不会自动测量耳机或房间。</value></data>
-  <data name="EqBands" xml:space="preserve"><value>十段均衡器</value></data>
-  <data name="CurveTab.Text" xml:space="preserve"><value>校正曲线</value></data>
-  <data name="CurveHeadphones.Header" xml:space="preserve"><value>耳机测量与目标曲线</value></data>
+  <data name="EqBands" xml:space="preserve"><value>经典预设与导入导出</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>耳机型号</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>目标曲线</value></data>
-  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>应用到当前曲线</value></data>
-  <data name="CurveLegend.Text" xml:space="preserve"><value>实线为实测，虚线为目标，强调色为待应用的校正（dB）。</value></data>
-  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>测量来自 AutoEq · oratory1990。以 1 kHz 对齐，最多提升 6 dB，8 kHz 以上逐渐减弱。应用后替换当前控制点。</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>应用校正</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq 测量与目标以 1 kHz 对齐。应用时替换当前控制点，最多提升 6 dB，8 kHz 以上逐渐减弱。实线显示前级增益前的编辑结果，输出预览包含前级增益。</value></data>
   <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · 校正范围 {1:0.##} 至 {2:0.##} dB</value></data>
-  <data name="CurveCatalogError" xml:space="preserve"><value>无法载入耳机数据，请收起后重试。</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>耳机库载入失败，点击搜索框重试。</value></data>
   <data name="CurveNoMatch" xml:space="preserve"><value>未找到匹配的耳机。</value></data>
-  <data name="CurveChooseModel" xml:space="preserve"><value>输入品牌或型号，从列表选择耳机。</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>单击带节点的虚线添加控制点，拖动或输入数值微调。编辑曲线会启用曲线校正，取代当前的 WAV 校正。</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>搜索品牌或型号</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>点击实线添加控制点，拖动微调。编辑会开启曲线并替换当前 WAV 校正。</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>控制点</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>频率（Hz）</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>增益（dB）</value></data>
@@ -1913,7 +1907,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>恢复平直</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>自动增益/衰减（EQ＋卷积，预留 1 dB）</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>统一前级增益（dB）</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>曲线预设</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>曲线预设</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>保存预设…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>预设名称</value></data>
@@ -1923,9 +1916,6 @@
   <data name="CurveSource" xml:space="preserve"><value>校正来源</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>绘制曲线</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>导入 WAV</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ 合成</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ 卷积</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>自定义曲线</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>尚无保存的曲线</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>自动增益/衰减</value></data>
@@ -3625,4 +3615,13 @@ SHA-256：{5}
   <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
     <value>此删除请求需要重新确认。你可以保留本地歌单，或在“管理歌单”中重新确认删除两端歌单。</value>
   </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ 耳机实测</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ 目标</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>输出预览</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>低音</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>中音</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>高音</value></data>
+  <data name="ToneDetails.Header" xml:space="preserve"><value>控制点与前级增益</value></data>
+  <data name="TonePresets.Header" xml:space="preserve"><value>曲线预设与设备绑定</value></data>
+  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>控制点已接近上限。请移除部分控制点，为三段调音留出位置。</value></data>
 </root>

@@ -664,8 +664,8 @@ internal sealed class Session : IRenderSource, IDisposable
         if (enabled)
         {
             if (!inputGainApplied) Effects?.ApplyInput(buffer, frames);
-            Eq.Process(buffer, frames, _channels);
-            Effects?.ApplyConvolution(buffer, frames);
+            if (Effects != null) Effects.ApplyFrequencyResponse(buffer, frames, Eq);
+            else Eq.Process(buffer, frames, _channels);
             Effects?.ApplyConcertHall(buffer, frames);
             Effects?.ApplyStereo(buffer, frames);
             Effects?.ApplyDynamics(buffer, frames);

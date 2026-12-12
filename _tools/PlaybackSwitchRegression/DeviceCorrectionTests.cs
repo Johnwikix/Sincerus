@@ -202,11 +202,11 @@ internal static unsafe partial class Program
             effects.Configure(a);
             Require(ReferenceEquals(preparedFilter, filterField.GetValue(effects)), "same-profile output reset rebuilt the filter");
             var samples = new double[4096]; samples.AsSpan().Fill(1);
-            effects.ApplyInput(samples, 2048); effects.ApplyConvolution(samples, 2048);
+            effects.ApplyInput(samples, 2048); effects.ApplyFrequencyResponse(samples, 2048);
             effects.ResetForOutput();
             effects.Configure(a with { ConvolutionEnabled = false });
             samples.AsSpan().Fill(1);
-            effects.ApplyInput(samples, 2048); effects.ApplyConvolution(samples, 2048);
+            effects.ApplyInput(samples, 2048); effects.ApplyFrequencyResponse(samples, 2048);
             Require(samples.All(x => x == 1), "old correction or tail leaked into unbound device");
         });
 

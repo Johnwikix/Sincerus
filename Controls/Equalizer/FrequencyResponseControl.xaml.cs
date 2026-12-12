@@ -6,9 +6,9 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using System;
-using System.Linq;
 using Windows.Foundation;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Controls.Equalizer;
@@ -24,7 +24,8 @@ public sealed partial class FrequencyResponseControl : UserControl
     private uint? _dragPointer;
     private Point? _pressPosition;
     private int _rate = 48000;
-    private double _axisLimit = 24;
+    private double _axisLimit = 12;
+    private HeadphoneCatalog.Comparison? _comparison;
     public string PlotName => ToolUtils.GetString("ResponsePlotName");
     public event Action<int>? PointSelected;
     public event Func<double, bool>? PointInserted;
@@ -49,12 +50,20 @@ public sealed partial class FrequencyResponseControl : UserControl
             if (_preview != null)
             {
                 _rate = _preview.Rate;
-                _axisLimit = Math.Max(24, Math.Ceiling(_preview.Combined.Concat(_preview.Fir).Append(_preview.Eq).SelectMany(x => x).Max(Math.Abs) / 12) * 12);
+                ChannelPicker.Visibility = _preview.IsWave ? Visibility.Visible : Visibility.Collapsed;
+                Actual.Visibility = _preview.IsWave || _points.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             }
             Draw();
         };
         ActualThemeChanged += (_, _) => Draw();
     }
+    internal void SetComparison(HeadphoneCatalog.Comparison? comparison)
+    {
+        _comparison = comparison;
+        Measured.Visibility = Target.Visibility = comparison == null ? Visibility.Collapsed : Visibility.Visible;
+        Draw();
+    }
+
     public void SetPoints(CurvePoint[] points, int selected)
     {
         if (_dragPointer != null && (_points.Length != points.Length || _selected != selected))
@@ -63,8 +72,10 @@ public sealed partial class FrequencyResponseControl : UserControl
             Plot.ReleasePointerCaptures();
         }
         _points = points;
+        Actual.Visibility = _preview?.IsWave == true || _points.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _selected = selected;
-        DrawEditor();
+        if (_dragPointer == null && UpdateRange()) Draw();
+        else DrawEditor();
     }
     public void Refresh() => ViewModel.Refresh();
 
@@ -81,9 +92,54 @@ public sealed partial class FrequencyResponseControl : UserControl
     private double X(double hz) => 42 + Math.Log(hz / 20) / Math.Log(MaxFrequency / 20) * Math.Max(1, Plot.ActualWidth - 56);
     private double AxisLimit => _axisLimit;
     private double Y(double db) => 18 + (AxisLimit - Math.Clamp(db, -AxisLimit, AxisLimit)) / (AxisLimit * 2) * 180;
+    private double MeasuredDb(double hz) =>
+        _comparison == null ? 0 : CorrectionCurve.Evaluate(_comparison.Measurement.Samples, hz);
+
+    // Preset and measurement are read-only offsets. The inverse transform on drag edits
+    // only the correction, so applying it again on playback cannot double either response.
+    private double Baseline(double hz)
+    {
+        double level = MeasuredDb(hz);
+        if (_preview == null) return level;
+        double bin = Math.Clamp(Math.Log(hz / 20) / Math.Log(MaxFrequency / 20), 0, 1) * (_preview.Eq.Length - 1);
+        int index = (int)bin;
+        double a = _preview.Eq[index];
+        double b = _preview.Eq[Math.Min(index + 1, _preview.Eq.Length - 1)];
+        return level + a + (b - a) * (bin - index);
+    }
+
+    private double EditedDb(double hz) => Baseline(hz) + CorrectionCurve.Evaluate(_points, hz);
+
+    private bool UpdateRange()
+    {
+        if (_dragPointer != null) return false;
+        double max = 12;
+        if (_comparison != null)
+        {
+            foreach (var point in _comparison.Measurement.Samples) max = Math.Max(max, Math.Abs(point.GainDb));
+            foreach (var point in _comparison.Target.Samples) max = Math.Max(max, Math.Abs(point.GainDb));
+        }
+        foreach (var point in _points) max = Math.Max(max, Math.Abs(EditedDb(point.Frequency)));
+        if (_preview != null)
+        {
+            for (int i = 0; i < _preview.Frequencies.Length; i++)
+            {
+                double hz = _preview.Frequencies[i];
+                if (_points.Length > 0) max = Math.Max(max, Math.Abs(EditedDb(hz)));
+                if (Actual.IsChecked == true || _points.Length == 0 || _preview.IsWave)
+                    max = Math.Max(max, Math.Abs(MeasuredDb(hz) + _preview.Combined[Math.Max(0, ChannelPicker.SelectedIndex)][i]));
+            }
+        }
+        double next = Math.Ceiling(max / 6) * 6;
+        if (_axisLimit == next) return false;
+        _axisLimit = next;
+        return true;
+    }
+
     private void Draw()
     {
         if (NodeLayer == null || Plot.ActualWidth < 100) return;
+        UpdateRange();
         ResponseLayer.Children.Clear();
         foreach (double db in new[] { -AxisLimit, -AxisLimit / 2, 0, AxisLimit / 2, AxisLimit })
         {
@@ -93,17 +149,29 @@ public sealed partial class FrequencyResponseControl : UserControl
         }
         foreach (double hz in new[] { 20.0, 100, 1000, 10000, 20000 })
         {
-            if (hz > MaxFrequency) continue;
+            if (hz > MaxFrequency || (hz == 10000 && Plot.ActualWidth < 380)) continue;
             ResponseLayer.Children.Add(new Line { X1 = X(hz), X2 = X(hz), Y1 = 18, Y2 = 198,
                 Stroke = Brush("ControlStrongStrokeColorDefaultBrush"), StrokeThickness = 0.5 });
             Label(hz >= 1000 ? hz / 1000 + "k" : hz.ToString(), X(hz) - 10, 205);
         }
-        if (_preview != null)
+        if (_comparison != null)
         {
-            int ch = Math.Max(0, ChannelPicker.SelectedIndex);
-            if (ShowEq.IsChecked == true) Curve(_preview.Eq, "TextFillColorPrimaryBrush", 1.3, [5, 3]);
-            if (ShowFir.IsChecked == true) Curve(_preview.Fir[ch], "TextFillColorSecondaryBrush", 1.5, [1, 3]);
-            if (ShowCombined.IsChecked == true) Curve(_preview.Combined[ch], "SystemControlForegroundAccentBrush", 2.5, null);
+            if (Measured.IsChecked == true)
+                Reference(_comparison.Measurement.Samples, "TextFillColorSecondaryBrush", [1, 2]);
+            if (Target.IsChecked == true)
+                Reference(_comparison.Target.Samples, "TextFillColorPrimaryBrush", [6, 3]);
+        }
+        if (_preview != null && (Actual.IsChecked == true || _points.Length == 0 || _preview.IsWave))
+        {
+            var values = _preview.Combined[Math.Max(0, ChannelPicker.SelectedIndex)];
+            var line = new Polyline { Stroke = Brush("SystemControlForegroundAccentBrush"), StrokeThickness = 1.5 };
+            if (_points.Length > 0) line.StrokeDashArray = [3, 2];
+            for (int i = 0; i < values.Length; i++)
+            {
+                double hz = _preview.Frequencies[i];
+                line.Points.Add(new(X(hz), Y(values[i] + MeasuredDb(hz))));
+            }
+            ResponseLayer.Children.Add(line);
         }
         DrawEditor();
     }
@@ -115,10 +183,16 @@ public sealed partial class FrequencyResponseControl : UserControl
         EditorLine.Points.Clear();
         if (_points.Length > 0)
         {
+            int next = 0;
             for (int i = 0; i < 256; i++)
             {
                 double hz = 20 * Math.Pow(MaxFrequency / 20, i / 255.0);
-                EditorLine.Points.Add(new(X(hz), Y(CorrectionCurve.Evaluate(_points, hz))));
+                while (next < _points.Length && _points[next].Frequency <= hz)
+                {
+                    double anchor = _points[next++].Frequency;
+                    EditorLine.Points.Add(new(X(anchor), Y(EditedDb(anchor))));
+                }
+                EditorLine.Points.Add(new(X(hz), Y(EditedDb(hz))));
             }
         }
 
@@ -133,17 +207,21 @@ public sealed partial class FrequencyResponseControl : UserControl
             node.Visibility = _points[i].Frequency > MaxFrequency ? Visibility.Collapsed : Visibility.Visible;
             node.Fill = Brush(i == _selected ? "SystemControlForegroundAccentBrush" : "ControlFillColorDefaultBrush");
             Canvas.SetLeft(node, X(_points[i].Frequency) - 6);
-            Canvas.SetTop(node, Y(_points[i].GainDb) - 6);
+            Canvas.SetTop(node, Y(EditedDb(_points[i].Frequency)) - 6);
         }
     }
 
-    private void Curve(double[] values, string brush, double width, DoubleCollection? dash)
+    private void Reference(CurvePoint[] samples, string brush, DoubleCollection dash)
     {
-        var line = new Polyline { Stroke = Brush(brush), StrokeThickness = width };
-        if (dash != null) line.StrokeDashArray = dash;
-        for (int i = 0; i < values.Length; i++) line.Points.Add(new(X(_preview!.Frequencies[i]), Y(values[i])));
+        var line = new Polyline { Stroke = Brush(brush), StrokeThickness = 1.6, StrokeDashArray = dash };
+        for (int i = 0; i < 256; i++)
+        {
+            double hz = 20 * Math.Pow(MaxFrequency / 20, i / 255.0);
+            line.Points.Add(new(X(hz), Y(CorrectionCurve.Evaluate(samples, hz))));
+        }
         ResponseLayer.Children.Add(line);
     }
+
     private void Label(string text, double x, double y)
     {
         var label = new TextBlock { Text = text, FontSize = 11, Foreground = Brush("TextFillColorSecondaryBrush") };
@@ -170,7 +248,7 @@ public sealed partial class FrequencyResponseControl : UserControl
         {
             if (_points[i].Frequency > MaxFrequency) break;
             double dx = position.X - X(_points[i].Frequency);
-            double dy = position.Y - Y(_points[i].GainDb);
+            double dy = position.Y - Y(EditedDb(_points[i].Frequency));
             double distance = dx * dx + dy * dy;
             if (distance < distanceSquared)
             {
@@ -185,7 +263,7 @@ public sealed partial class FrequencyResponseControl : UserControl
         }
         if (position.X < 42 || position.X > Plot.ActualWidth - 14) return false;
         double hz = FrequencyAt(position.X);
-        return Math.Abs(position.Y - Y(CorrectionCurve.Evaluate(_points, hz))) <= 9
+        return Math.Abs(position.Y - Y(EditedDb(hz))) <= 9
             && PointInserted?.Invoke(hz) == true;
     }
 
@@ -195,8 +273,13 @@ public sealed partial class FrequencyResponseControl : UserControl
         var p = e.GetCurrentPoint(Plot).Position;
         if (_pressPosition is { } start && Math.Abs(p.X - start.X) < 2 && Math.Abs(p.Y - start.Y) < 2) return;
         _pressPosition = null;
-        double db = Math.Clamp(AxisLimit - (p.Y - 18) / 180 * (AxisLimit * 2), -12, 12);
-        PointMoved?.Invoke(_selected, FrequencyAt(p.X), db);
+        double hz = FrequencyAt(p.X);
+        double min = _selected == 0 ? 20 : _points[_selected - 1].Frequency + 0.05;
+        double max = _selected + 1 == _points.Length ? 20000 : _points[_selected + 1].Frequency - 0.05;
+        if (min > max) return;
+        hz = Math.Clamp(hz, min, max);
+        double db = AxisLimit - (p.Y - 18) / 180 * (AxisLimit * 2) - Baseline(hz);
+        PointMoved?.Invoke(_selected, hz, db);
         e.Handled = true;
     }
 
@@ -205,6 +288,7 @@ public sealed partial class FrequencyResponseControl : UserControl
         if (_dragPointer != e.Pointer.PointerId) return;
         _dragPointer = null;
         Plot.ReleasePointerCapture(e.Pointer);
+        if (UpdateRange()) Draw();
     }
 
     private void PlotSizeChanged(object sender, SizeChangedEventArgs e) => Draw();

@@ -1,7 +1,5 @@
-using BassPlayerIpc.Shared;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using System;
 using WinUIMusicPlayer.View.SubView.Settings;
 using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.ViewModel.Controls;
@@ -19,7 +17,18 @@ public sealed partial class CurveEditor : UserControl
         DeviceBindingsHost.Content = new DspDeviceBindingsControl(bindings);
         ViewModel.PresetSaved += () => SaveFlyout.Hide();
         ViewModel.PresetDeleted += () => DeleteFlyout.Hide();
-        ViewModel.ComparisonChanged += DrawComparison;
+        ViewModel.PreviewChanged += RefreshPoints;
+        ViewModel.ComparisonChanged += RefreshComparison;
+        Response.PointSelected += index => ViewModel.SelectedNode = index;
+        Response.PointInserted += ViewModel.InsertPoint;
+        Response.PointMoved += ViewModel.MovePoint;
+        ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(ViewModel.CanEdit)) return;
+            RefreshPoints();
+            RefreshComparison();
+        };
+        Loaded += async (_, _) => await ViewModel.LoadHeadphonesAsync();
         SizeChanged += OnSizeChanged;
     }
 
@@ -29,11 +38,14 @@ public sealed partial class CurveEditor : UserControl
         var orientation = narrow ? Orientation.Vertical : Orientation.Horizontal;
         PresetActions.Orientation = orientation;
         PointActions.Orientation = orientation;
+        PointSummary.Orientation = orientation;
+        PointSummary.Spacing = narrow ? 0 : 12;
         ArrangeFields(PointFields, narrow);
-        ArrangeFields(ProfileFields, narrow);
+        ArrangeFields(ProfileFields, narrow, autoLast: true);
+        ArrangeFields(ToneFields, args.NewSize.Width < 600);
     }
 
-    private static void ArrangeFields(Grid grid, bool narrow)
+    private static void ArrangeFields(Grid grid, bool narrow, bool autoLast = false)
     {
         int count = grid.Children.Count;
         int columns = narrow ? 1 : count;
@@ -41,6 +53,7 @@ public sealed partial class CurveEditor : UserControl
         grid.ColumnDefinitions.Clear();
         grid.RowDefinitions.Clear();
         for (int i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+        if (autoLast && !narrow) grid.ColumnDefinitions[columns - 1].Width = GridLength.Auto;
         for (int i = 0; i < (narrow ? count : 1); i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int i = 0; i < count; i++)
         {
@@ -49,51 +62,19 @@ public sealed partial class CurveEditor : UserControl
         }
     }
 
-    private void ComparisonPlot_SizeChanged(object sender, SizeChangedEventArgs args) => DrawComparison();
+    internal void RefreshResponse() => Response.Refresh();
 
-    private void DrawComparison()
+    private void RefreshComparison() => Response.SetComparison(ViewModel.CanEdit ? ViewModel.Comparison : null);
+
+    private void RefreshPoints() =>
+        Response.SetPoints(ViewModel.CanEdit ? ViewModel.Points : [], ViewModel.SelectedNode);
+
+    private async void HeadphoneSearch_GotFocus(object sender, RoutedEventArgs args)
     {
-        var comparison = ViewModel.Comparison;
-        ComparisonPanel.Visibility = comparison == null ? Visibility.Collapsed : Visibility.Visible;
-        if (comparison == null || ComparisonPlot.ActualWidth < 100) return;
-
-        var measured = comparison.Measurement.Samples;
-        var target = comparison.Target.Samples;
-        double limit = 12;
-        for (int i = 0; i < measured.Length; i++)
-            limit = Math.Max(limit, Math.Max(Math.Abs(measured[i].GainDb), Math.Abs(target[i].GainDb)));
-        limit = Math.Ceiling(limit / 6) * 6;
-        double width = ComparisonPlot.ActualWidth - 40;
-        double X(double hz) => 32 + Math.Log10(hz / 20) / 3 * width;
-        double Y(double db) => 64 - 56 * db / limit;
-        UpperLimit.Text = $"+{limit}";
-        LowerLimit.Text = $"−{limit}";
-        ZeroLine.X1 = X(20);
-        ZeroLine.X2 = X(20000);
-        ZeroLine.Y1 = ZeroLine.Y2 = Y(0);
-        Canvas.SetLeft(ReferenceLabel, X(1000) - 12);
-        Canvas.SetLeft(EndLabel, X(20000) - 34);
-        MeasuredLine.Points.Clear();
-        TargetLine.Points.Clear();
-        CorrectionLine.Points.Clear();
-        for (int i = 0; i < measured.Length; i++)
-        {
-            double x = X(measured[i].Frequency);
-            MeasuredLine.Points.Add(new(x, Y(measured[i].GainDb)));
-            TargetLine.Points.Add(new(x, Y(target[i].GainDb)));
-        }
-        for (int i = 0; i <= 180; i++)
-        {
-            double hz = 20 * Math.Pow(1000, i / 180.0);
-            CorrectionLine.Points.Add(new(X(hz), Y(CorrectionCurve.Evaluate(comparison.Correction, hz))));
-        }
-    }
-
-    private async void Headphones_Expanding(Expander sender, ExpanderExpandingEventArgs args) =>
         await ViewModel.LoadHeadphonesAsync();
-
-    private void HeadphoneSearch_GotFocus(object sender, RoutedEventArgs args) =>
-        HeadphoneSearch.IsSuggestionListOpen = ViewModel.Suggestions.Length > 0;
+        if (HeadphoneSearch.FocusState != FocusState.Unfocused)
+            HeadphoneSearch.IsSuggestionListOpen = ViewModel.Suggestions.Length > 0;
+    }
 
     private void HeadphoneSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {

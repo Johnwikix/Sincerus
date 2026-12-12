@@ -18,10 +18,7 @@ using WinUIMusicPlayer.ViewModel.Controls;
 
 namespace WinUIMusicPlayer.View.SubView
 {
-    /// <summary>
-    /// 十段 EQ 与校正曲线共用频响图。首次切换到曲线时才加载预设和设备，
-    /// 切回 EQ 时保留编辑草稿，关闭时分别提交待保存的修改。
-    /// </summary>
+    /// <summary>曲线为主编辑器。旧预设和场景保留原始增益、Q 和导入导出格式。</summary>
     public sealed partial class EqualizerDialog : ContentDialog
     {
         private const string TagIdPrefix = "id:";
@@ -46,12 +43,11 @@ namespace WinUIMusicPlayer.View.SubView
         private List<SaveEqualizerPreset> _customPresets = new();
         private bool _isSyncingUi;
         private bool _isLoaded;
-        /// <summary>滑条修改待写回的自定义预设 Id（防抖提交时落盘）。</summary>
+        /// <summary>参数修改待写回的自定义预设 Id（防抖提交时落盘）。</summary>
         private int? _pendingDirtyCustomId;
 
         private CurveEditor? _curveEditor;
         private IDisposable? _curveSession;
-        private bool EditingCurve => EditorMode.SelectedItem == CurveTab;
         public DspSettingsViewModel SceneViewModel { get; }
 
         internal static async Task ShowEditorAsync(DspSettingsViewModel bindings, FrameworkElement owner)
@@ -97,6 +93,13 @@ namespace WinUIMusicPlayer.View.SubView
             _stateTimer = DispatcherQueue.CreateTimer();
             _stateTimer.Interval = TimeSpan.FromMilliseconds(500);
             _stateTimer.Tick += async (_, _) => await RefreshPlaybackStateAsync();
+            ClassicPresets.Expanding += async (_, _) =>
+            {
+                if (!_isLoaded || !_dialogOpen) return;
+                _stateTimer.Start();
+                await RefreshPlaybackStateAsync();
+            };
+            ClassicPresets.Collapsed += (_, _) => _stateTimer.Stop();
             Opened += async (_, _) =>
             {
                 _dialogOpen = true;
@@ -109,9 +112,14 @@ namespace WinUIMusicPlayer.View.SubView
                 ToggleSwitchEqualizer.IsEnabled = false;
                 ToggleSwitchEqualizer.IsOn = false;
                 _isSyncingUi = false;
-                await InitializeAsync();
-                if (!_dialogOpen || EditingCurve) return;
-                _stateTimer.Start();
+                var vm = App.Services.GetRequiredService<ConvolutionCurveViewModel>();
+                _curveEditor = new CurveEditor(vm, SceneViewModel);
+                CurveHost.Content = _curveEditor;
+                ClassicPresets.IsExpanded = !vm.CanEdit;
+                _curveSession = App.Services.GetRequiredService<EditorSessions>().Attach(vm.StopAsync);
+                SceneViewModel.BeginCorrectionEditing(() => vm.Draft, vm.LoadCorrectionDraft, vm.RefreshOutputCorrection);
+                await Task.WhenAll(InitializeAsync(), vm.OpenAsync(), SceneViewModel.StartTrackingCorrectionDevicesAsync());
+                if (_dialogOpen && ClassicPresets.IsExpanded) _stateTimer.Start();
             };
             Closed += (_, _) =>
             {
@@ -139,7 +147,6 @@ namespace WinUIMusicPlayer.View.SubView
             try
             {
                 args.Cancel = !await _curveEditor.ViewModel.CloseAsync();
-                if (args.Cancel) EditorMode.SelectedItem = CurveTab;
             }
             finally { deferral.Complete(); }
         }
@@ -156,46 +163,7 @@ namespace WinUIMusicPlayer.View.SubView
             Grid.SetColumnSpan(PersonalPresetControls, narrow ? 2 : 1);
             Grid.SetRow(PersonalPresetControls, narrow ? 1 : 0);
             PersonalPresetControls.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            ComboBoxPresets.Width = Math.Clamp(width - 160, 80, 200);
-        }
-
-        private async void EditorMode_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
-        {
-            if (!_dialogOpen) return;
-            bool curve = EditingCurve;
-            BandEditor.Visibility = curve ? Visibility.Collapsed : Visibility.Visible;
-            CurveHost.Visibility = curve ? Visibility.Visible : Visibility.Collapsed;
-            EqScroll.ChangeView(null, 0, null, true);
-            if (!curve)
-            {
-                Response.SetPoints([], -1);
-                _stateTimer.Start();
-                await RefreshPlaybackStateAsync();
-                return;
-            }
-
-            _stateTimer.Stop();
-            if (_curveEditor == null)
-            {
-                var vm = App.Services.GetRequiredService<ConvolutionCurveViewModel>();
-                _curveEditor = new CurveEditor(vm, SceneViewModel);
-                CurveHost.Content = _curveEditor;
-                _curveSession = App.Services.GetRequiredService<EditorSessions>().Attach(vm.StopAsync);
-                SceneViewModel.BeginCorrectionEditing(() => vm.Draft, vm.LoadCorrectionDraft, vm.RefreshOutputCorrection);
-                vm.PreviewChanged += RefreshCurve;
-                Response.PointSelected += index => vm.SelectedNode = index;
-                Response.PointInserted += vm.InsertPoint;
-                Response.PointMoved += vm.MovePoint;
-                await Task.WhenAll(vm.OpenAsync(), SceneViewModel.StartTrackingCorrectionDevicesAsync());
-            }
-            RefreshCurve();
-        }
-
-        private void RefreshCurve()
-        {
-            if (!_dialogOpen || !EditingCurve || _curveEditor == null) return;
-            var vm = _curveEditor.ViewModel;
-            Response.SetPoints(vm.Points, vm.SelectedNode);
+            ComboBoxPresets.Width = Math.Clamp(width - 212, 64, 200);
         }
 
         private async Task InitializeAsync()
@@ -237,7 +205,7 @@ namespace WinUIMusicPlayer.View.SubView
         /// <summary>按真实会话刷新显示；旁路仅影响界面，不覆盖保存的 EQ 偏好。</summary>
         private async Task RefreshPlaybackStateAsync()
         {
-            if (!_dialogOpen || EditingCurve || !_isLoaded || _refreshingState || _eqCommitInFlight) return;
+            if (!_dialogOpen || !_isLoaded || _refreshingState || _eqCommitInFlight) return;
             _refreshingState = true;
             int generation = _stateGeneration;
             try
@@ -376,7 +344,7 @@ namespace WinUIMusicPlayer.View.SubView
             }
         }
 
-        /// <summary>把预设增益写入运行时频段状态并刷新滑条（数组引用不变，IPC 侧始终读同一状态）。</summary>
+        /// <summary>把预设增益写入运行时频段状态并刷新参数（数组引用不变，IPC 侧始终读同一状态）。</summary>
         private void ApplyPreset(EqPreset preset)
         {
             // 唯一会用新预设覆盖增益的入口：先把挂起的自定义预设修改落盘，防止串写
@@ -388,7 +356,7 @@ namespace WinUIMusicPlayer.View.SubView
                 bands[i].Q = preset.Bands[i].Q;
             }
             Equalizer.SetBands(bands);
-            Response.Refresh();
+            _curveEditor?.RefreshResponse();
         }
 
         private string SerializeCurrent(string name)
@@ -404,7 +372,7 @@ namespace WinUIMusicPlayer.View.SubView
         {
             if (!_isLoaded || _isSyncingUi) return;
 
-            Response.Refresh();
+            _curveEditor?.RefreshResponse();
             // 选中的是自定义预设：修改自动写回该预设（防抖落盘），下拉选项保持不变；
             // 选中的是内置预设：仅更新当前状态，内置预设不被隐式覆盖
             if (TryParseIdTag(GetSelectedTag(), out int id) && FindCustom(id) is not null)
@@ -430,7 +398,7 @@ namespace WinUIMusicPlayer.View.SubView
             FlushPendingCustomEdit();
         }
 
-        /// <summary>把挂起的滑条修改写回来源自定义预设行（以当前增益为准）。</summary>
+        /// <summary>把挂起的参数修改写回来源自定义预设行（以当前增益为准）。</summary>
         private void FlushPendingCustomEdit()
         {
             if (_pendingDirtyCustomId is int id)
@@ -450,7 +418,7 @@ namespace WinUIMusicPlayer.View.SubView
 
             AppSettings.IsEqualizerEnabled = ToggleSwitchEqualizer.IsOn;
             Equalizer.IsEnabled = ToggleSwitchEqualizer.IsOn;
-            Response.Refresh();
+            _curveEditor?.RefreshResponse();
             _stateGeneration++;
             _eqCommitInFlight = true;
             ToggleSwitchEqualizer.IsEnabled = false;

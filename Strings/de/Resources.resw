@@ -1758,7 +1758,7 @@
     <value>Effekte gelten nur für PCM. DoP / Native DSD umgeht alle Effekte und behält die Einstellungen.</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>Equalizer und Korrektur</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>10-Band-EQ, eigene Kurven und Kopfhörerkorrektur mit gemeinsamer Frequenzanzeige.</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>Kopfhörer und Ziel wählen, die Kurve ziehen oder Bässe, Mitten und Höhen einstellen.</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Editor öffnen</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Lautheitsnormalisierung</value>
@@ -1878,31 +1878,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>Convolution is inactive. Import an IR and enable correction to apply it during PCM playback.</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>Wählen Sie eine gültige WAV-IR innerhalb der Kanal-, Zeit- und Tap-Grenzen.</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>Combined frequency response</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ and convolution frequency response. Frequency in Hz, gain in dB.</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>Frequenzgang in Hz und dB bearbeiten</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>Left</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>Right</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ Convolution</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Summe</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>Calculating the filter response…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>Output {0:0.##} kHz · Gain compensation {1:+0.0;-0.0;0.0} dB · Steady-state response</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>Combined = EQ + convolution + shared preamp. Auto compensation uses their combined peak. Excludes loudness normalization, channel mixing and master volume. The gain axis scales with the response.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Änderungen werden automatisch wirksam. Globale Änderungen werden automatisch gespeichert; im Gerätemodus erfolgt das Speichern über Zuordnen / Zuordnung aktualisieren. Beim Ausgabegerätewechsel wird die gespeicherte Zuordnung geladen. Frequenzverstärkungen erzeugen einen minimalphasigen FIR ohne WAV-Datei; Kopfhörer und Räume werden nicht gemessen.</value></data>
-  <data name="EqBands" xml:space="preserve"><value>10-Band-EQ</value></data>
-  <data name="CurveTab.Text" xml:space="preserve"><value>Korrekturkurve</value></data>
-  <data name="CurveHeadphones.Header" xml:space="preserve"><value>Kopfhörermessungen und Zielkurven</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Klassische Presets und Import/Export</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>Kopfhörermodell</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>Zielkurve</value></data>
-  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Auf aktuelle Kurve anwenden</value></data>
-  <data name="CurveLegend.Text" xml:space="preserve"><value>Durchgezogen für Messung, gestrichelt für Ziel, Akzentfarbe für geplante Korrektur (dB).</value></data>
-  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>Messungen von AutoEq · oratory1990. Abgleich bei 1 kHz, Anhebung bis 6 dB, weniger Korrektur über 8 kHz. Anwenden ersetzt die aktuellen Punkte.</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Anwenden</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq bei 1 kHz abgeglichen. Anwenden ersetzt die Punkte, maximal +6 dB, ab 8 kHz abnehmend. Die Linie zeigt die Kurve vor dem Vorverstärker, die Ausgabe enthält ihn.</value></data>
   <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · Korrektur von {1:0.##} bis {2:0.##} dB</value></data>
-  <data name="CurveCatalogError" xml:space="preserve"><value>Kopfhörerdaten konnten nicht geladen werden. Zum Wiederholen zu- und aufklappen.</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>Katalog nicht verfügbar. Zum erneuten Laden ins Suchfeld klicken.</value></data>
   <data name="CurveNoMatch" xml:space="preserve"><value>Keine passenden Kopfhörer gefunden.</value></data>
-  <data name="CurveChooseModel" xml:space="preserve"><value>Marke oder Modell eingeben und Kopfhörer auswählen.</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Auf die gepunktete Linie klicken, um einen Punkt hinzuzufügen. Ziehen oder Werte eingeben. Änderungen aktivieren die Kurve anstelle der WAV-Korrektur.</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>Marke oder Modell suchen</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Auf die Linie klicken und Punkte ziehen. Änderungen aktivieren die Kurve und ersetzen die WAV-Korrektur.</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Control point</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frequency (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Gain (dB)</value></data>
@@ -1911,7 +1905,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>Flatten</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>Automatic gain/attenuation (EQ + convolution, 1 dB margin)</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>Shared preamp gain (dB)</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
@@ -1921,9 +1914,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Draw curve</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>Import WAV</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>Custom curve</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>No saved curves</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>Automatic gain/attenuation</value></data>
@@ -3626,4 +3616,13 @@ Server: {1}</value>
   <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
     <value>Diese Löschung muss erneut bestätigt werden. Sie können die lokale Wiedergabeliste behalten oder die Löschung beider Kopien in der Wiedergabelistenverwaltung erneut bestätigen.</value>
   </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ Messung</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ Ziel</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>Ausgabe</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>Bässe</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>Mitten</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>Höhen</value></data>
+  <data name="ToneDetails.Header" xml:space="preserve"><value>Kontrollpunkte und Vorverstärker</value></data>
+  <data name="TonePresets.Header" xml:space="preserve"><value>Kurven und Gerätezuordnung</value></data>
+  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>Für die Klangregler bitte einige Punkte entfernen.</value></data>
 </root>
