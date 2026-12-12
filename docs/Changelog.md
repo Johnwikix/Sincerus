@@ -1,3 +1,9 @@
+## 2026-12-12 修复统计首屏跳动，减少重开播放页后切歌的长帧
+
+- `StatsPage.xaml(.cs)`、`StatsViewModel.cs` 在首次查询完成后一起显示统计卡片，提前设置星期标签，避免时段活跃和榜单先占用热度图的位置。刷新时保留上次结果。
+- `LyricsRenderCoordinator.cs`、`RenderLyricsAuxiliaryLayer.cs`、`RenderLyricsLine.cs` 和 `LyricsGlyphClusterCapture.cs` 在歌词淡入前分帧准备当前行的逐字蒙版和可见行的译文、注音缓存，切歌、跳转或重排时清理未完成的蒙版。
+- `StatsCoverUiRegression` 和 `LyricsRenderRegression` 增加慢查询离页重进、字形蒙版中断及像素一致性检查。`PlaybackHdrProbe --check-track-switch --reopen` 记录播放控件重建后的首次切歌。
+
 ## 2026-12-12 减少短时间往返曲库时的控件重建
 
 - `BrowseHost.cs`、`MusicBrowsePage.xaml.cs` 在离开曲库后停用页签和封面请求，保留原控件树 8 秒。经过其他页面不延长时限，返回时可直接复用。最近离开的普通页面仍单独保留 2.5 秒，宿主卸载或关闭时清空两处缓存。

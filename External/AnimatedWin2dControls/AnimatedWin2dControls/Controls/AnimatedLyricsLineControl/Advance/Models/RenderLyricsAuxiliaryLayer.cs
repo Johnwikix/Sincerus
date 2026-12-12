@@ -111,6 +111,12 @@ public sealed class RenderLyricsAuxiliaryLayer
         ds.DrawImage(_opacity, target, source);
     }
 
+    internal void PrepareEntrance(ICanvasResourceCreator creator)
+    {
+        if (Layout is null || Reveal.Value <= 0) return;
+        EnsureCache(creator, 0);
+    }
+
     private void EnsureCache(ICanvasResourceCreator creator, double strokeWidth)
     {
         if (_fill is not null) return;

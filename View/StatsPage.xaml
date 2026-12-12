@@ -117,7 +117,7 @@
                         x:Name="StatsScroll"
                         Grid.Row="2"
                         Padding="16,0,16,0">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" Visibility="{x:Bind ViewModel.ShowResults, Mode=OneWay}">
 
                             <!--  顶部汇总卡片  -->
                             <Grid Grid.Row="0" ColumnDefinitions="*,*,*">

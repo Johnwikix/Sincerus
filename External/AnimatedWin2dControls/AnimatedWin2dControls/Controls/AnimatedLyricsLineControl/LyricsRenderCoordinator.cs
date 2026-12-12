@@ -238,6 +238,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 // Retain layout and playback state, and rebuild transient drawing resources on demand.
                 foreach (var line in _previousGlyphEffectLines)
                     line.DisposeGlyphClusterMasks();
+                foreach (var line in _drawnGlyphEffectLines)
+                    line.DisposeGlyphClusterMasks();
                 ClearDrawTracking();
                 ResetEdgeFadeMask();
                 ReleaseLyricsPerspective();
@@ -994,7 +996,25 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 EnsureChars(line);
                 if (!_preparingEntrance || line.CachedFill is not null) continue;
                 line.EnsureCaches(sender, _cachedStrokeWidth);
+                line.TranslationLayer.PrepareEntrance(sender);
+                line.PronunciationLayer.PrepareEntrance(sender);
                 if (i < last && Stopwatch.GetElapsedTime(start).TotalMilliseconds >= budgetMs) return;
+            }
+
+            // The current line also needs independent masks for word effects. Track
+            // partial work like a drawn line so a seek can retire it before the fade.
+            if (_preparingEntrance && _currentLineIndex >= first && _currentLineIndex <= last &&
+                (_cachedCharFloatAmount > 0 || _cachedGlowAmount > 0 || IsWordScaleEnabled))
+            {
+                var current = _renderLines[_currentLineIndex];
+                if (current.GetIsHighlighted(_internalTimeMs - _cachedOffsetMs) &&
+                    current.UsesWordAnimation(_cachedWordByWordEffectMode) && current.RenderLyricsRegions is not null)
+                {
+                    _drawnGlyphEffectLines.Add(current);
+                    double frameMs = 1000 / Math.Max(1, _cachedTargetFrameRate);
+                    double glyphBudgetMs = Math.Clamp(frameMs * 0.22, 1, 4);
+                    if (!current.PrepareGlyphClusterMasks(sender, _cachedStrokeWidth, glyphBudgetMs)) return;
+                }
             }
             _preparingEntrance = false;
 

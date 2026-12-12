@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using AnimatedWin2dControls.Controls.AnimatedLyricsLineControl;
 using AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance;
 using AnimatedWin2dControls.Enums;
@@ -18,6 +19,10 @@ internal static class GlyphClusterChecks
     private const int Lift = -102;
     private const string Font = "Times New Roman";
     private const string RightToLeftText = "سلام عليكم  ";
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "PrepareGlyphClusterMasks")]
+    private static extern bool PrepareMasks(RenderLyricsLine line, ICanvasResourceCreator creator,
+        double strokeWidth, double budgetMs);
 
     internal static void Run(ICanvasResourceCreator creator)
     {
@@ -107,6 +112,21 @@ internal static class GlyphClusterChecks
             int missingNeighbor = 0;
             var owner = line.PrimaryRenderChars.Single(character => character.StartIndex == start);
             var settled = DrawPixels(creator, target, renderer);
+            int expectedClusters = line.PrimaryGlyphClusters.Count;
+            line.DisposeGlyphClusterMasks();
+            // Force a yield after shaping and after each cluster, including a cancelled attempt.
+            Check(!PrepareMasks(line, creator, 0, double.Epsilon), "the first slice stops after shaping");
+            Check(!PrepareMasks(line, creator, 0, double.Epsilon), "a partial mask set can be cancelled");
+            line.DisposeGlyphClusterMasks();
+            int slices = 0;
+            while (!PrepareMasks(line, creator, 0, double.Epsilon))
+            {
+                Check(line.PrimaryGlyphClusters.Count == 0, "partial masks must stay private");
+                Check(++slices <= text.Length + 1, "mask preparation must make progress");
+            }
+            Check(expectedClusters > 0 && line.PrimaryGlyphClusters.Count == expectedClusters &&
+                settled.SequenceEqual(DrawPixels(creator, target, renderer)),
+                "staged masks must reproduce the immediate rendering pixel for pixel");
             owner.FloatTransition.JumpTo(Lift);
             var floated = DrawPixels(creator, target, renderer);
             for (int i = 0; i < selectedInk.Length; i++)

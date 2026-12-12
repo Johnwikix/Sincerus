@@ -22,6 +22,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         public IReadOnlyList<RenderLyricsGlyphCluster> PrimaryGlyphClusters =>
             _primaryGlyphClusters ?? (IReadOnlyList<RenderLyricsGlyphCluster>)Array.Empty<RenderLyricsGlyphCluster>();
         private List<RenderLyricsGlyphCluster>? _primaryGlyphClusters;
+        private LyricsGlyphClusterCapture? _pendingMasks;
         private float? _glyphMaskStrokeWidth;
         private float _cachedStrokeWidth;
 
@@ -460,28 +461,48 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
         public bool EnsureGlyphClusterMasks(ICanvasResourceCreator resourceCreator, double strokeWidth)
         {
+            PrepareGlyphClusterMasks(resourceCreator, strokeWidth, 0);
+            return _primaryGlyphClusters is { Count: > 0 };
+        }
+
+        internal bool PrepareGlyphClusterMasks(ICanvasResourceCreator creator, double strokeWidth, double budgetMs)
+        {
             if (CachedFill is null || !RenderCharsReady || PrimaryTextLayout is not { } layout
                 || PrimaryTextRegions is not { } regions || PrimaryRenderChars.Count == 0)
-                return false;
+                return true;
 
             float width = (float)Math.Max(0, strokeWidth);
-            if (_glyphMaskStrokeWidth != width)
+            if (_glyphMaskStrokeWidth == width) return true;
+            if (_pendingMasks?.StrokeWidth != width)
             {
                 DisposeGlyphClusterMasks();
-                _primaryGlyphClusters = LyricsGlyphClusterCapture.Capture(resourceCreator,
-                    layout, PrimaryRenderChars, regions, CachedPrimaryPosition, width);
+                _pendingMasks = new(creator, layout, PrimaryRenderChars, regions, CachedPrimaryPosition, width);
+            }
+            try
+            {
+                if (!_pendingMasks.TryFinish(budgetMs, out _primaryGlyphClusters)) return false;
                 _glyphMaskStrokeWidth = width;
             }
-
-            return _primaryGlyphClusters is { Count: > 0 };
+            catch
+            {
+                DisposeGlyphClusterMasks();
+                throw;
+            }
+            var finished = _pendingMasks;
+            _pendingMasks = null;
+            finished.Dispose();
+            return true;
         }
 
         public void DisposeGlyphClusterMasks()
         {
+            var pending = _pendingMasks;
+            _pendingMasks = null;
             var clusters = _primaryGlyphClusters;
             _primaryGlyphClusters = null;
             _glyphMaskStrokeWidth = null;
-            RenderLyricsGlyphCluster.DisposeAllMasks(clusters);
+            try { pending?.Dispose(); }
+            finally { RenderLyricsGlyphCluster.DisposeAllMasks(clusters); }
         }
 
         public void DisposeGlyphClusterShadows()

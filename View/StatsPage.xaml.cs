@@ -22,6 +22,7 @@ namespace WinUIMusicPlayer.View
         {
             ViewModel = App.Services.GetRequiredService<StatsViewModel>();
             this.InitializeComponent();
+            SetHeatmapWeekdayLabels();
         }
 
         void IBrowsePage.Enter(BrowseHost host, bool returning)
@@ -49,7 +50,7 @@ namespace WinUIMusicPlayer.View
         void IBrowsePage.Release() => Bindings.StopTracking();
 
         /// <summary>按当前 UI 文化设置热度图左侧 7 个星期刻度（首日起，逐行递增）。</summary>
-        private void StatsPage_Loaded(object sender, RoutedEventArgs e)
+        private void SetHeatmapWeekdayLabels()
         {
             var dtfi = CultureInfo.CurrentUICulture.DateTimeFormat;
             int first = (int)dtfi.FirstDayOfWeek;
@@ -60,6 +61,10 @@ namespace WinUIMusicPlayer.View
             HeatmapLabel4.Text = dtfi.GetDayName((DayOfWeek)((first + 4) % 7));
             HeatmapLabel5.Text = dtfi.GetDayName((DayOfWeek)((first + 5) % 7));
             HeatmapLabel6.Text = dtfi.GetDayName((DayOfWeek)((first + 6) % 7));
+        }
+
+        private void StatsPage_Loaded(object sender, RoutedEventArgs e)
+        {
             if (!_restoreReportScroll) return;
             _restoreReportScroll = false;
             DispatcherQueue.TryEnqueue(() =>

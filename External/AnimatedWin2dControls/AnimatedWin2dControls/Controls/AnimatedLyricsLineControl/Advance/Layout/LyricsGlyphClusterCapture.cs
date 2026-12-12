@@ -5,14 +5,24 @@ using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Numerics;
 using Windows.Foundation;
 
 namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance;
 
 // DirectWrite supplies the baseline, fallback face and positions for the entire shaped run.
-internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer
+internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer, IDisposable
 {
+    // A run may mix fallback fonts, ligatures and RTL cells. Keep DirectWrite's
+    // shaped inputs until the last mask is recorded on this same render thread.
+    private readonly record struct Cluster(int SourceStart, int SourceLength, Vector2 Baseline,
+        Matrix3x2 Orientation, CanvasFontFace Face, float Size, CanvasGlyph[] Glyphs, int Start, int Count,
+        bool Sideways, uint BidiLevel, CanvasTextMeasuringMode MeasuringMode, CanvasGlyphOrientation GlyphOrientation);
+
+    private List<Cluster>? _pending;
+    private int _next;
+    private bool _completed;
     private readonly ICanvasResourceCreator _creator;
     private readonly CanvasTextLayout _layout;
     private readonly List<RenderLyricsChar> _characters;
@@ -25,16 +35,13 @@ internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer
     private readonly List<RenderLyricsGlyphCluster> _clusters = [];
     private bool _unsupportedRun;
 
-    private LyricsGlyphClusterCapture(ICanvasResourceCreator creator, CanvasTextLayout layout,
-        List<RenderLyricsChar> characters, CanvasTextLayoutRegion[] regions, Vector2 origin,
-        CanvasSolidColorBrush fillBrush, CanvasStrokeStyle? strokeStyle, float strokeWidth)
+    internal LyricsGlyphClusterCapture(ICanvasResourceCreator creator, CanvasTextLayout layout,
+        List<RenderLyricsChar> characters, CanvasTextLayoutRegion[] regions, Vector2 origin, float strokeWidth)
     {
         _creator = creator;
         _layout = layout;
         _characters = characters;
         _origin = origin;
-        _fillBrush = fillBrush;
-        _strokeStyle = strokeStyle;
         _strokeWidth = strokeWidth;
         _regionIndices = new int[characters.Count];
         Array.Fill(_regionIndices, -1);
@@ -45,43 +52,57 @@ internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer
             int end = Math.Min(characters.Count, region.CharacterIndex + region.CharacterCount);
             _regionIndices.AsSpan(start, Math.Max(0, end - start)).Fill(i);
         }
-    }
-
-    public float Dpi => 96;
-    public bool PixelSnappingDisabled => true;
-    public Matrix3x2 Transform => Matrix3x2.Identity;
-
-    internal static List<RenderLyricsGlyphCluster>? Capture(ICanvasResourceCreator creator,
-        CanvasTextLayout layout, List<RenderLyricsChar> characters, CanvasTextLayoutRegion[] regions,
-        Vector2 origin, float strokeWidth)
-    {
-        using var fillBrush = new CanvasSolidColorBrush(creator, Microsoft.UI.Colors.White);
-        using var strokeStyle = strokeWidth > 0 ? new CanvasStrokeStyle
+        _strokeStyle = strokeWidth > 0 ? new CanvasStrokeStyle
         {
             LineJoin = CanvasLineJoin.Round,
             StartCap = CanvasCapStyle.Round,
             EndCap = CanvasCapStyle.Round,
         } : null;
-
-        var capture = new LyricsGlyphClusterCapture(creator, layout, characters, regions,
-            origin, fillBrush, strokeStyle, strokeWidth);
-        try
-        {
-            layout.DrawToTextRenderer(capture, Vector2.Zero);
-            if (capture._unsupportedRun)
-            {
-                RenderLyricsGlyphCluster.DisposeAllMasks(capture._clusters);
-                return null;
-            }
-
-            capture._clusters.Sort(static (left, right) => left.SourceStart.CompareTo(right.SourceStart));
-            return capture._clusters;
-        }
+        try { _fillBrush = new CanvasSolidColorBrush(creator, Microsoft.UI.Colors.White); }
         catch
         {
-            RenderLyricsGlyphCluster.DisposeAllMasks(capture._clusters);
+            _strokeStyle?.Dispose();
             throw;
         }
+    }
+
+    internal float StrokeWidth => _strokeWidth;
+    public float Dpi => 96;
+    public bool PixelSnappingDisabled => true;
+    public Matrix3x2 Transform => Matrix3x2.Identity;
+
+    internal bool TryFinish(double budgetMs, out List<RenderLyricsGlyphCluster>? result)
+    {
+        result = null;
+        long start = budgetMs > 0 ? Stopwatch.GetTimestamp() : 0;
+        if (_pending is null)
+        {
+            // Regular playback, seeks and desktop lyrics need an immediate result.
+            if (budgetMs > 0) _pending = new(_characters.Count);
+            _layout.DrawToTextRenderer(this, Vector2.Zero);
+            if (!_unsupportedRun && _pending is { Count: > 0 } &&
+                Stopwatch.GetElapsedTime(start).TotalMilliseconds >= budgetMs) return false;
+        }
+        // Always finish at least one cluster per subsequent update. Never publish a partial list.
+        while (!_unsupportedRun && _pending is { } pending && _next < pending.Count)
+        {
+            RecordCluster(pending[_next++]);
+            if (!_unsupportedRun && _next < pending.Count && budgetMs > 0 &&
+                Stopwatch.GetElapsedTime(start).TotalMilliseconds >= budgetMs) return false;
+        }
+        if (_unsupportedRun) return true;
+
+        _clusters.Sort(static (left, right) => left.SourceStart.CompareTo(right.SourceStart));
+        result = _clusters;
+        _completed = true;
+        return true;
+    }
+
+    public void Dispose()
+    {
+        if (!_completed) RenderLyricsGlyphCluster.DisposeAllMasks(_clusters);
+        try { _strokeStyle?.Dispose(); }
+        finally { _fillBrush.Dispose(); }
     }
 
     public void DrawGlyphRun(Vector2 point, CanvasFontFace fontFace, float fontSize, CanvasGlyph[] glyphs,
@@ -134,13 +155,11 @@ internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer
                 sourceEndInRun++;
 
             var baseline = point + new Vector2(rightToLeft ? -advance : advance, 0);
-            _singleGlyph[0] = glyphs[glyphStart];
-            var clusterGlyphs = glyphEnd - glyphStart == 1
-                ? _singleGlyph
-                : glyphs.AsSpan(glyphStart, glyphEnd - glyphStart).ToArray();
-            RecordCluster((int)characterIndex + sourceStartInRun, sourceEndInRun - sourceStartInRun,
-                baseline, orientation, fontFace, fontSize, clusterGlyphs,
+            var cluster = new Cluster((int)characterIndex + sourceStartInRun, sourceEndInRun - sourceStartInRun,
+                baseline, orientation, fontFace, fontSize, glyphs, glyphStart, glyphEnd - glyphStart,
                 isSideways, bidiLevel, measuringMode, glyphOrientation);
+            if (_pending is not null) _pending.Add(cluster);
+            else RecordCluster(cluster);
             if (_unsupportedRun) return;
 
             for (int i = glyphStart; i < glyphEnd; i++)
@@ -149,10 +168,12 @@ internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer
         }
     }
 
-    private void RecordCluster(int sourceStart, int sourceLength, Vector2 baseline, Matrix3x2 orientation,
-        CanvasFontFace fontFace, float fontSize, CanvasGlyph[] glyphs, bool isSideways, uint bidiLevel,
-        CanvasTextMeasuringMode measuringMode, CanvasGlyphOrientation glyphOrientation)
+    private void RecordCluster(in Cluster cluster)
     {
+        var (sourceStart, sourceLength, baseline, orientation, fontFace, fontSize, run, start, count,
+            isSideways, bidiLevel, measuringMode, glyphOrientation) = cluster;
+        _singleGlyph[0] = run[start];
+        var glyphs = count == 1 ? _singleGlyph : run.AsSpan(start, count).ToArray();
         // CreateGlyphRun rotates about the supplied baseline. Rotate the baseline about the
         // original run origin first so it agrees with the full run's orientation.
         using var geometry = _strokeStyle is null

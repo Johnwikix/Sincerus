@@ -204,10 +204,57 @@ public sealed partial class App : Application
         }
     }
 
+    private async Task<StatsPage> OpenColdStatsAsync(BrowseHost frame, SQLiteAsyncConnection db, StatsViewModel stats)
+    {
+        // Keep the first query in flight through layout and a quick leave/return.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var connection = db.GetConnection();
+        // FullMutex normally lets SQLite serialize individual statements, so an open
+        // transaction alone cannot reliably hold a reader on the same connection.
+        bool skipLock = connection.SkipLock;
+        var blocker = Task.Run(() =>
+        {
+            connection.SkipLock = false;
+            try
+            {
+                using var hold = connection.Lock();
+                entered.TrySetResult();
+                if (!release.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("stats query gate");
+            }
+            finally { connection.SkipLock = skipLock; }
+        });
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            for (int visit = 0; visit < 2; visit++)
+            {
+                frame.Navigate(typeof(StatsPage));
+                var page = (StatsPage)frame.Content;
+                await Until(() => page.IsLoaded && stats.IsLoading, "pending initial query");
+                page.UpdateLayout();
+                var scroll = (ScrollViewer)page.FindName("StatsScroll");
+                Check(scroll.Content is Grid { Visibility: Visibility.Collapsed } &&
+                    ((BreadcrumbBar)page.FindName("StatsTitleBar")).ActualHeight > 0,
+                    "initial load keeps the header visible without presenting incomplete charts");
+                if (visit == 0) frame.Navigate(typeof(Page));
+            }
+        }
+        finally
+        {
+            release.Set();
+            await blocker;
+        }
+        var current = (StatsPage)frame.Content;
+        var results = (Grid)((ScrollViewer)current.FindName("StatsScroll")).Content;
+        await Until(() => !stats.IsLoading && results.Visibility == Visibility.Visible && results.ActualHeight > 0,
+            "first completed query displays the result cards");
+        return current;
+    }
+
     private async Task CheckHeatmapAsync(BrowseHost frame, SQLiteAsyncConnection db, StatsViewModel stats, PlaybackStatsService service, Music track)
     {
-        frame.Navigate(typeof(StatsPage));
-        var page = (StatsPage)frame.Content;
+        var page = await OpenColdStatsAsync(frame, db, stats);
         await Until(() => page.IsLoaded && !stats.IsLoading, "initial empty statistics query");
         var host = (Grid)page.FindName("HeatmapHost");
         var chart = (Viewbox)page.FindName("HeatmapScaled");
@@ -229,6 +276,7 @@ public sealed partial class App : Application
         };
         await db.InsertAsync(CreatePlay(start));
         stats.SelectedTimeRangeIndex = (int)StatsRange.PastMonth;
+        Check(scroll.Content is Grid { Visibility: Visibility.Visible }, "range refresh keeps the previous results visible");
         await Until(() => !stats.IsLoading, "past-month statistics refresh with an older play");
         page.UpdateLayout();
         var cells = ((Grid)chart.Child).Children.OfType<ItemsControl>().Single(control => Grid.GetRow(control) == 1);
@@ -521,8 +569,7 @@ public sealed partial class App : Application
             });
         }
         app.Publish(songs);
-        frame.Navigate(typeof(StatsPage));
-        var page = (StatsPage)frame.Content;
+        var page = await OpenColdStatsAsync(frame, db, stats);
         var scroll = (ScrollViewer)page.FindName("StatsScroll");
         await Until(() => !stats.IsLoading && stats.TopSongsSecond.Count == 1, "six tracks fill both song rankings");
 

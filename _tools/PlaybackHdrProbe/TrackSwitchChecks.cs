@@ -25,6 +25,17 @@ public sealed partial class ProbeApp
 
     private static async Task CheckTrackSwitchAsync(Window window)
     {
+        if (Environment.GetCommandLineArgs().Contains("--reopen"))
+        {
+            await RunTrackSwitchesAsync(window, primeOnly: true);
+            window.Content = null;
+            await Task.Delay(250);
+        }
+        await RunTrackSwitchesAsync(window, primeOnly: false);
+    }
+
+    private static async Task RunTrackSwitchesAsync(Window window, bool primeOnly)
+    {
         const int rounds = 16;
         string Cover(string color) => Path.Combine(AppContext.BaseDirectory, "Assets", $"default_cover_{color}.png");
         var covers = new[] { Cover("black"), Cover("white") };
@@ -100,8 +111,17 @@ public sealed partial class ProbeApp
                     first < 0 || opacity[end - 1] < .99f ||
                     visible[end - 1]?.StartsWith(prefix, StringComparison.Ordinal) != true)
                     throw new InvalidOperationException($"Track {index} did not settle at round {round} ({end - start} frames)");
-                if (round < 0) continue;
                 double firstVisible = Stopwatch.GetElapsedTime(stamp, ticks[first]).TotalMilliseconds;
+                if (round < 0)
+                {
+                    // Preserve the first switch for every new renderer, separately from steady-state samples.
+                    double maxGap = 0;
+                    for (int i = start; i < end; i++)
+                        maxGap = Math.Max(maxGap, Stopwatch.GetElapsedTime(ticks[i - 1], ticks[i]).TotalMilliseconds);
+                    Console.WriteLine(FormattableString.Invariant($"WARMUP,{primeOnly},{round},{firstVisible:F3},{maxGap:F3}"));
+                    if (primeOnly) return;
+                    continue;
+                }
                 Console.WriteLine(FormattableString.Invariant($"TRACK,{round},{track.Count},{ui:F3},{firstVisible:F3}"));
                 for (int i = start; i < end; i++)
                 {
