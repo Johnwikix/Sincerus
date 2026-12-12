@@ -1,3 +1,12 @@
+## 2026-12-12 均衡器与耳机校正页边距对齐
+
+- `EqualizerDialog.xaml` 去掉均衡器额外的左右和底部边距，沿用耳机校正页的留白。
+
+## 2026-12-12 均衡器与耳机校正默认显示合成曲线和输出预览
+
+- `FrequencyResponseControl`、`FrequencyResponseViewModel` 在两页默认勾选合成曲线和输出预览。EQ 页单独叠加合成结果，校正页取消勾选可独立编辑校正曲线。
+- `EqualizerDialog`、`EqualizerControl` 固定同一窗口下两页的内容高度，超出部分在页内滚动，切换后停止隐藏页的频响计算。
+
 ## 2026-12-12 分开均衡器与耳机校正，按输出设备恢复校正预设
 
 - `EqualizerDialog`、`EqualizerControl`、`EqualizerPointViewModel` 将点式 EQ 和低、中、高音滑杆放在同一页，预设与参数直接可见。个人调音不再修改耳机校正草稿。

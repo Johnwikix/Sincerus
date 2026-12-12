@@ -29,6 +29,11 @@ public sealed partial class EqualizerControl : UserControl
         ViewModel.CanEdit = IsEnabled;
     }
 
+    internal void SetPreviewActive(bool active, HeadphoneCatalog.Comparison? comparison) =>
+        Response.SetPreviewActive(active, comparison);
+
+    internal void RefreshPreview() => Response.Refresh();
+
     internal void SetRate(int rate)
     {
         rate = rate is >= 8000 and <= 768000 ? rate : 48000;

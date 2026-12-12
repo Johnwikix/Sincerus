@@ -26,6 +26,11 @@
                 SizeChanged="PlotSizeChanged">
                 <Canvas x:Name="ResponseLayer" IsHitTestVisible="False" />
                 <Polyline
+                    x:Name="EqCombinedLine"
+                    IsHitTestVisible="False"
+                    Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                    StrokeThickness="1.6" />
+                <Polyline
                     x:Name="EditorLine"
                     IsHitTestVisible="False"
                     Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
@@ -44,13 +49,16 @@
                     <ComboBoxItem x:Uid="ResponseLeft" />
                     <ComboBoxItem x:Uid="ResponseRight" />
                 </ComboBox>
-                <TextBlock x:Name="ShowCombined" x:Uid="ResponseCombinedLegend"
-                           VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <CheckBox x:Name="ShowCombined" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowCombined, Mode=TwoWay}">
+                    <TextBlock x:Name="CombinedLegend" x:Uid="ResponseCombinedLegend" FontWeight="SemiBold"
+                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </CheckBox>
                 <CheckBox x:Name="Measured" x:Uid="ResponseMeasured" Visibility="Collapsed"
                           MinWidth="0" Click="LayerChanged" IsChecked="True" />
                 <CheckBox x:Name="Target" x:Uid="ResponseTarget" Visibility="Collapsed"
                           MinWidth="0" Click="LayerChanged" IsChecked="True" />
-                <CheckBox x:Name="Actual" x:Uid="ResponseActual" MinWidth="0" Click="LayerChanged" />
+                <CheckBox x:Name="Actual" x:Uid="ResponseActual" MinWidth="0"
+                          IsChecked="{x:Bind ViewModel.ShowOutput, Mode=TwoWay}" />
             </StackPanel>
         </ScrollViewer>
         <TextBlock

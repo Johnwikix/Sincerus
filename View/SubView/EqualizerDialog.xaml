@@ -169,7 +169,7 @@
                                 Content="{x:Bind tool:ToolUtils.GetString('DspSceneUsePersonalEqualizer')}" />
                         </InfoBar.ActionButton>
                     </InfoBar>
-                    <controls:EqualizerControl x:Name="Equalizer" Margin="4,0,4,8" IsEnabled="False" />
+                    <controls:EqualizerControl x:Name="Equalizer" IsEnabled="False" />
                 </StackPanel>
                 <ContentPresenter x:Name="CurveHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
             </StackPanel>

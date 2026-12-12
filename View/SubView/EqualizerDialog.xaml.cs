@@ -54,6 +54,7 @@ namespace WinUIMusicPlayer.View.SubView
         {
             if (owner.XamlRoot is not { } root) return;
             var dialog = new EqualizerDialog(bindings) { XamlRoot = root, RequestedTheme = owner.ActualTheme };
+            dialog.ResizeEditor();
             try
             {
                 await dialog.ShowWithLayoutAsync();
@@ -145,7 +146,8 @@ namespace WinUIMusicPlayer.View.SubView
         {
             double width = Math.Clamp(XamlRoot.Size.Width - 108, 240, 800);
             EditorPanel.Width = width;
-            EqScroll.MaxHeight = Math.Max(180, XamlRoot.Size.Height - 160);
+            // Both tabs use the same viewport, including while the headphone catalog loads.
+            EqScroll.Height = Math.Clamp(XamlRoot.Size.Height - 160, 180, 640);
             bool narrow = width < 540;
             Grid.SetColumn(PersonalPresetControls, narrow ? 0 : 1);
             Grid.SetColumnSpan(PersonalPresetControls, narrow ? 2 : 1);
@@ -163,6 +165,7 @@ namespace WinUIMusicPlayer.View.SubView
             EqPage.Visibility = correction ? Visibility.Collapsed : Visibility.Visible;
             CurveHost.Visibility = correction ? Visibility.Visible : Visibility.Collapsed;
             EqScroll.ChangeView(null, 0, null, true);
+            Equalizer.SetPreviewActive(!correction, _curveEditor?.ViewModel is { CanEdit: true } editor ? editor.Comparison : null);
             if (!correction)
             {
                 // Unloading the graph stops its FFT preview. Retain the draft and the model selection.
@@ -444,6 +447,7 @@ namespace WinUIMusicPlayer.View.SubView
             try
             {
                 await App.Services.GetRequiredService<BassPlayerCommandService>().UpdateEqStateAsync();
+                Equalizer.RefreshPreview();
                 PersistAll();
             }
             finally { _eqCommitInFlight = false; }

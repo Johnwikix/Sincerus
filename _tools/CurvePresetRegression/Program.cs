@@ -304,6 +304,8 @@ Console.WriteLine("PASS: retry visibility and actual retry commands for save/syn
 // Exercise both production response VMs, with real FIR and EQ math.
 var eqResponse = new FrequencyResponseViewModel();
 var convolutionResponse = new FrequencyResponseViewModel();
+Check(eqResponse.ShowCombined && eqResponse.ShowOutput && convolutionResponse.ShowCombined && convolutionResponse.ShowOutput,
+    "Both editors should start with combined and output curves visible.");
 eqResponse.Load(); convolutionResponse.Load();
 async Task CheckResponses(string reason)
 {
@@ -316,6 +318,9 @@ async Task CheckResponses(string reason)
     Check(eqResponse.Current!.Combined[0].SequenceEqual(convolutionResponse.Current!.Combined[0]), reason + ": curves differ");
 }
 await CheckResponses("initial");
+var disabled = eqResponse.Current!;
+Check(!disabled.EqEnabled && disabled.BeforePreamp(0, 0, 9) == disabled.BeforePreamp(0, 0, 0),
+    "Disabled EQ must not affect the combined overlay.");
 var before = eqResponse.Current!.Combined[0].ToArray();
 AppSettings.IsEqualizerEnabled = true;
 AppSettings.EqualizerBands[0].GainDb = 8;
@@ -335,18 +340,36 @@ await CheckResponses("convolution edit");
 var composed = CorrectionCurve.Compose(CorrectionCurve.Generate(live.Draft.CurvePoints, eqResponse.Current!.Rate),
     [PeakCoefficients.Create(1000, 8, 3, eqResponse.Current.Rate)]);
 var combinedSpectrum = ResponseMath.Spectrum(composed.Channels[0]);
+var design = CorrectionCurve.Parse(live.Draft.CurvePoints);
 for (int i = 0; i < eqResponse.Current.Frequencies.Length; i++)
 {
     double level = ResponseMath.MagnitudeDb(combinedSpectrum, eqResponse.Current.Rate, eqResponse.Current.Frequencies[i]);
     Check(Math.Abs(eqResponse.Current.Combined[0][i] - eqResponse.Current.Preamp - level) < 1e-6,
         "The preview counted the legacy preset twice");
+    var preview = eqResponse.Current;
+    double intended = CorrectionCurve.Evaluate(design, preview.Frequencies[i]) + preview.Eq[i];
+    Check(Math.Abs(preview.BeforePreamp(0, i, preview.Eq[i]) - intended) < 1e-6
+        && Math.Abs(preview.BeforePreamp(0, i, preview.Eq[i] + 3) - intended - 3) < 1e-6,
+        "The EQ overlay must substitute a live edit only once, including for merged FIRs.");
 }
 Check(!before.SequenceEqual(eqResponse.Current!.Combined[0]), "Convolution edit must refresh the EQ curve without Apply.");
 before = eqResponse.Current!.Combined[0].ToArray();
 live.AutoPreamp = false;
 live.PreampDb = -11;
 await CheckResponses("preamp edit");
+var attenuated = eqResponse.Current!;
+Check(Math.Abs(attenuated.BeforePreamp(0, 0, attenuated.Eq[0]) - design[0].GainDb - attenuated.Eq[0]) < 1e-6
+    && Math.Abs(attenuated.Combined[0][0] - ResponseMath.MagnitudeDb(combinedSpectrum, attenuated.Rate, 20) + 11) < 1e-6,
+    "Only output preview should include the -11 dB preamp.");
 Check(!before.SequenceEqual(eqResponse.Current!.Combined[0]), "Preamp changes must refresh both curves.");
+var unifiedDsp = AppSettings.Dsp;
+AppSettings.Dsp = unifiedDsp with { AutoPreamp = null, HeadroomDb = 0, ConvolutionTrimDb = -6, AutoConvolutionHeadroom = false };
+await CheckResponses("legacy trim");
+var legacyPreview = eqResponse.Current!;
+Check(Math.Abs(legacyPreview.BeforePreamp(0, 0, 0) - design[0].GainDb) < 1e-6
+    && Math.Abs(legacyPreview.Combined[0][0] - ResponseMath.MagnitudeDb(combinedSpectrum, legacyPreview.Rate, 20) + 6) < 1e-6,
+    "Legacy trim belongs to output preview only.");
+AppSettings.Dsp = unifiedDsp;
 AppSettings.DeviceCorrections = AppSettings.DeviceCorrections with { Enabled = true };
 ipc.ChangeOutput("a");
 await CheckResponses("device A");
@@ -390,8 +413,12 @@ Check(eqResponse.Current.Eq.Any(x => Math.Abs(x) > 0.01)
     && eqResponse.Current.Combined[0].Zip(eqResponse.Current.Eq).All(x => Math.Abs(x.First - x.Second - savedResponseSettings.HeadroomDb) < 1e-9),
     "Expiration must preserve free EQ and manual preamp contributions.");
 Check(AppSettings.Dsp == savedResponseSettings, "Response gating must not overwrite saved preferences.");
+eqResponse.ShowCombined = false;
+convolutionResponse.ShowOutput = false;
 eqResponse.Unload(); convolutionResponse.Unload();
 eqResponse.Load(); convolutionResponse.Load();
+Check(!eqResponse.ShowCombined && eqResponse.ShowOutput && convolutionResponse.ShowCombined && !convolutionResponse.ShowOutput,
+    "Reopening a tab must preserve its own layer choices.");
 await CheckResponses("open response after expiration");
 Check(eqResponse.Current!.Fir.SelectMany(x => x).All(x => x == 0), "Opening an expired response must keep convolution bypassed.");
 responseLicense.SetRestricted(LicenseFeature.None);

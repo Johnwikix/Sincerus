@@ -19,6 +19,7 @@ public sealed partial class FrequencyResponseControl : UserControl
     public WinUIMusicPlayer.ViewModel.FrequencyResponseViewModel ViewModel { get; } = new();
     private WinUIMusicPlayer.ViewModel.FrequencyResponseViewModel.Preview? _preview => ViewModel.Current;
     private IDisposable? _session;
+    private bool _previewActive = true;
     private CurvePoint[] _points = [];
     private PeakCoefficients[]? _peaks;
     private int _selected = -1;
@@ -34,39 +35,49 @@ public sealed partial class FrequencyResponseControl : UserControl
     public FrequencyResponseControl()
     {
         InitializeComponent();
-        Loaded += (_, _) =>
-        {
-            if (_peaks != null) return;
-            _session ??= App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
-            ViewModel.Load();
-        };
-        Unloaded += async (_, _) =>
-        {
-            if (_peaks != null) return;
-            var session = _session;
-            _session = null;
-            try { await ViewModel.StopAsync(); }
-            finally { session?.Dispose(); }
-        };
+        Loaded += (_, _) => StartPreview();
+        Unloaded += (_, _) => StopPreview();
         ViewModel.Updated += () =>
         {
-            if (_preview != null)
-            {
-                _rate = _preview.Rate;
-                ChannelPicker.Visibility = _preview.IsWave ? Visibility.Visible : Visibility.Collapsed;
-                Actual.Visibility = _preview.IsWave || _points.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            }
+            if (_peaks == null && _preview != null) _rate = _preview.Rate;
+            ChannelPicker.Visibility = _preview?.IsWave == true ? Visibility.Visible : Visibility.Collapsed;
             Draw();
         };
         ActualThemeChanged += (_, _) => Draw();
     }
-    // The EQ page draws its own filter response synchronously. No FIR, headphone or
-    // output-gain preview work is needed while the correction page is closed.
+
+    // Collapsing the EQ tab keeps the editor loaded. Only the visible graph needs FFT work.
+    internal void SetPreviewActive(bool active, HeadphoneCatalog.Comparison? comparison)
+    {
+        _previewActive = active;
+        if (active)
+        {
+            SetComparison(comparison);
+            if (IsLoaded) StartPreview();
+        }
+        else StopPreview();
+    }
+
+    private void StartPreview()
+    {
+        if (!_previewActive || _session != null) return;
+        _session = App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
+        ViewModel.Load();
+    }
+
+    private async void StopPreview()
+    {
+        if (_session is not { } session) return;
+        _session = null;
+        try { await ViewModel.StopAsync(); }
+        finally { session.Dispose(); }
+    }
+
     internal void SetEqualizer(ReadOnlySpan<EqBand> bands, int selected, int rate)
     {
         if (_peaks == null)
         {
-            Layers.Visibility = Status.Visibility = Visibility.Collapsed;
+            CombinedLegend.Foreground = EqCombinedLine.Stroke;
             _peaks = [];
         }
         bool resize = _rate != rate;
@@ -98,7 +109,7 @@ public sealed partial class FrequencyResponseControl : UserControl
             Plot.ReleasePointerCaptures();
         }
         _points = points;
-        Actual.Visibility = _preview?.IsWave == true || _points.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ShowCombined.Visibility = Actual.Visibility = _points.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _selected = selected;
         if (_dragPointer == null && UpdateRange()) Draw();
         else DrawEditor();
@@ -111,8 +122,7 @@ public sealed partial class FrequencyResponseControl : UserControl
         "TextFillColorSecondaryBrush" => (Brush)Resources["ResponseSecondary"],
         "ControlStrongStrokeColorDefaultBrush" => (Brush)Resources["ResponseGrid"],
         "ControlFillColorDefaultBrush" => (Brush)Resources["ResponseNode"],
-        // Reuse the theme-bound control brush; AccentTextFillColorPrimary is not a Color resource.
-        _ => ShowCombined.Foreground
+        _ => EditorLine.Stroke
     };
     private double MaxFrequency => Math.Min(20000, _rate * 0.499);
     private double X(double hz) => 42 + Math.Log(hz / 20) / Math.Log(MaxFrequency / 20) * Math.Max(1, Plot.ActualWidth - 56);
@@ -125,6 +135,7 @@ public sealed partial class FrequencyResponseControl : UserControl
     // only the correction, so applying it again on playback cannot double either response.
     private double Baseline(double hz)
     {
+        if (!ViewModel.ShowCombined) return 0;
         double level = MeasuredDb(hz);
         if (_preview == null) return level;
         double bin = Math.Clamp(Math.Log(hz / 20) / Math.Log(MaxFrequency / 20), 0, 1) * (_preview.Eq.Length - 1);
@@ -145,6 +156,10 @@ public sealed partial class FrequencyResponseControl : UserControl
     private double EditedDb(double hz) => _peaks != null
         ? EqualizerDb(hz) : Baseline(hz) + CorrectionCurve.Evaluate(_points, hz);
 
+    private int Channel => Math.Max(0, ChannelPicker.SelectedIndex);
+    private bool ShowOutput => _points.Length == 0 || ViewModel.ShowOutput;
+    private bool ShowEqCombined => _peaks != null && ViewModel.ShowCombined && _preview?.Rate == _rate;
+
     private bool UpdateRange()
     {
         if (_dragPointer != null) return false;
@@ -155,14 +170,18 @@ public sealed partial class FrequencyResponseControl : UserControl
             foreach (var point in _comparison.Target.Samples) max = Math.Max(max, Math.Abs(point.GainDb));
         }
         foreach (var point in _points) max = Math.Max(max, Math.Abs(EditedDb(point.Frequency)));
-        if (_preview != null)
+        if (_preview != null && _preview.Rate == _rate)
         {
+            int channel = Channel;
+            bool combined = ShowEqCombined, output = ShowOutput;
             for (int i = 0; i < _preview.Frequencies.Length; i++)
             {
                 double hz = _preview.Frequencies[i];
-                if (_points.Length > 0) max = Math.Max(max, Math.Abs(EditedDb(hz)));
-                if (Actual.IsChecked == true || _points.Length == 0 || _preview.IsWave)
-                    max = Math.Max(max, Math.Abs(MeasuredDb(hz) + _preview.Combined[Math.Max(0, ChannelPicker.SelectedIndex)][i]));
+                double edited = _points.Length > 0 ? EditedDb(hz) : 0;
+                max = Math.Max(max, Math.Abs(edited));
+                double measurement = MeasuredDb(hz);
+                if (combined) max = Math.Max(max, Math.Abs(measurement + _preview.BeforePreamp(channel, i, edited)));
+                if (output) max = Math.Max(max, Math.Abs(measurement + _preview.Combined[channel][i]));
             }
         }
         double next = Math.Ceiling(max / 6) * 6;
@@ -196,9 +215,9 @@ public sealed partial class FrequencyResponseControl : UserControl
             if (Target.IsChecked == true)
                 Reference(_comparison.Target.Samples, "TextFillColorPrimaryBrush", [6, 3]);
         }
-        if (_preview != null && (Actual.IsChecked == true || _points.Length == 0 || _preview.IsWave))
+        if (_preview != null && _preview.Rate == _rate && ShowOutput)
         {
-            var values = _preview.Combined[Math.Max(0, ChannelPicker.SelectedIndex)];
+            var values = _preview.Combined[Channel];
             var line = new Polyline { Stroke = Brush("SystemControlForegroundAccentBrush"), StrokeThickness = 1.5 };
             if (_points.Length > 0) line.StrokeDashArray = [3, 2];
             for (int i = 0; i < values.Length; i++)
@@ -216,18 +235,26 @@ public sealed partial class FrequencyResponseControl : UserControl
     {
         if (Plot.ActualWidth < 100) return;
         EditorLine.Points.Clear();
+        EqCombinedLine.Points.Clear();
         if (_points.Length > 0)
         {
+            var combined = ShowEqCombined ? _preview : null;
+            int samples = combined?.Frequencies.Length ?? 256;
+            int channel = Channel;
             int next = 0;
-            for (int i = 0; i < 256; i++)
+            for (int i = 0; i < samples; i++)
             {
-                double hz = 20 * Math.Pow(MaxFrequency / 20, i / 255.0);
+                double hz = combined?.Frequencies[i] ?? 20 * Math.Pow(MaxFrequency / 20, i / 255.0);
                 while (next < _points.Length && _points[next].Frequency <= hz)
                 {
                     double anchor = _points[next++].Frequency;
                     EditorLine.Points.Add(new(X(anchor), Y(EditedDb(anchor))));
                 }
-                EditorLine.Points.Add(new(X(hz), Y(EditedDb(hz))));
+                double x = X(hz);
+                double edited = EditedDb(hz);
+                EditorLine.Points.Add(new(x, Y(edited)));
+                if (combined != null)
+                    EqCombinedLine.Points.Add(new(x, Y(MeasuredDb(hz) + combined.BeforePreamp(channel, i, edited))));
             }
         }
 

@@ -18,7 +18,35 @@ public sealed class FrequencyResponseViewModel : ObservableObject
     public static string FormatPoint(double frequency, double gain) => $"{frequency:0.##} Hz   {FormatLevel(gain)}";
     public static string FormatLevel(double value) => $"{value:+0.0;-0.0;0.0} dB";
 
-    public sealed record Preview(double[] Frequencies, double[] Eq, double[][] Fir, double[][] Combined, int Rate, double AutoGain, double Preamp, bool IsWave);
+    public sealed record Preview(double[] Frequencies, double[] Eq, double[][] Fir, double[][] Combined,
+        int Rate, double AutoGain, double Preamp, bool IsWave)
+    {
+        internal bool EqEnabled { get; init; }
+        internal CurvePoint[] ActiveCurve { get; init; } = [];
+        internal double WaveTrim { get; init; }
+
+        // Use the same design curve as the correction editor. The rendered FIR may
+        // already contain both EQ and legacy attenuation, which belong to output preview.
+        internal double BeforePreamp(int channel, int bin, double editedEq)
+        {
+            double correction = ActiveCurve.Length > 0 ? CorrectionCurve.Evaluate(ActiveCurve, Frequencies[bin])
+                : IsWave ? Fir[channel][bin] - WaveTrim : 0;
+            return correction + (EqEnabled ? editedEq : 0);
+        }
+    }
+
+    public bool ShowCombined
+    {
+        get => field;
+        set { if (SetProperty(ref field, value)) Updated?.Invoke(); }
+    } = true;
+
+    public bool ShowOutput
+    {
+        get => field;
+        set { if (SetProperty(ref field, value)) Updated?.Invoke(); }
+    } = true;
+
     private Preview? _preview;
     public Preview? Current => _preview;
     private CancellationTokenSource? _cancellation;
@@ -131,8 +159,14 @@ public sealed class FrequencyResponseViewModel : ObservableObject
                         combined[ch][i] = (merged ? 0 : equalizer[i]) + fir[ch][i] + preamp;
                     }
                 }
-                return (Preview: new Preview(frequencies, equalizer, fir, combined, rate,
-                    dsp.AutoPreamp.HasValue ? preamp : automatic, preamp, !curve && dsp.ConvolutionEnabled), Impulse: impulse, Spectra: spectra);
+                var preview = new Preview(frequencies, equalizer, fir, combined, rate,
+                    dsp.AutoPreamp.HasValue ? preamp : automatic, preamp, !curve && dsp.ConvolutionEnabled)
+                {
+                    EqEnabled = eqEnabled,
+                    ActiveCurve = curve && dsp.ConvolutionEnabled ? CorrectionCurve.Parse(dsp.CurvePoints) : [],
+                    WaveTrim = !curve && dsp.ConvolutionEnabled && spectra != null ? trim : 0
+                };
+                return (Preview: preview, Impulse: impulse, Spectra: spectra);
             }, token);
             if (token.IsCancellationRequested || !_loaded) return;
             _preview = result.Preview;
