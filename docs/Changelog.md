@@ -1,3 +1,13 @@
+## 2026-12-12 改善播放页拖窗和密集歌词流畅度，增强 HDR 频谱辉光
+
+- `MainWindow`、`WindowCaptionDrag`、`MainPage.Startup` 将标题栏按钮留在可点击区域，HDR 下按住空白处时保持绘制，超过拖动阈值后交给系统移动。
+- `LyricsRenderCoordinator`、`LyricsLineRenderer` 对所有字在行首同时完成的歌词复用整行绘制，对正常逐字歌词分帧准备接下来 250 毫秒内最多两行的字形蒙版。
+- `PlaybackSpectrumRenderer` 将 HDR 曲线辉光集中到波峰，限制曲线和柱状辉光增益，避免大面积泛白和轮廓发暗，保留 SDR 表现。
+
+## 2026-12-12 均衡器与耳机校正的频响图置顶对齐
+
+- `EqualizerDialog`、`EqualizerControl`、`CurveEditor` 将两页频响图统一放在页签下方，开关、预设、耳机选择和提示移到图下。
+
 ## 2026-12-12 均衡器与耳机校正页边距对齐
 
 - `EqualizerDialog.xaml` 去掉均衡器额外的左右和底部边距，沿用耳机校正页的留白。

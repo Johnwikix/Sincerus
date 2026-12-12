@@ -47,7 +47,8 @@
         </Grid>
         <ScrollViewer x:Name="EqScroll" Grid.Row="1" Padding="15,0" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="EditorPanel" Spacing="8">
-                <StackPanel x:Name="EqPage" Spacing="8">
+                <StackPanel x:Name="EqPage" Spacing="10">
+                    <controls:FrequencyResponseControl x:Name="EqResponse" IsEnabled="{x:Bind Equalizer.IsEnabled, Mode=OneWay}" />
                     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
                         <ToggleSwitch
                             x:Name="ToggleSwitchEqualizer"

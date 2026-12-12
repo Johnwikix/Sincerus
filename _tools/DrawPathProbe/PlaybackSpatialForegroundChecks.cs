@@ -60,7 +60,8 @@ internal sealed partial class ProbeApplication
         using var target = new CanvasRenderTarget(device, width * scale, height * scale, dpi,
             DirectXPixelFormat.R16G16B16A16Float, CanvasAlphaMode.Premultiplied);
         int pixelWidth = (int)target.SizeInPixels.Width;
-        var frame = new PlaybackCanvasFrame(device, new Size(width, height), dpi, hdr ? PaperWhite : default);
+        PlaybackCanvasFrame CreateFrame(PlaybackHdrColor color) => new(device, new Size(width, height), dpi, color);
+        var frame = CreateFrame(hdr ? PaperWhite : default);
         var center = new Vector2(width / 2, height / 2);
         var pose = PlaybackSpatialProjection.CreatePerspective(center, new(13, -19, 14), 800, center);
         var silent = Draw(pose);
@@ -140,6 +141,73 @@ internal sealed partial class ProbeApplication
                 throw new InvalidOperationException($"AroundArtwork Curve ({coverLabel}) produced insufficient spectrum pixels.");
         }
 
+        // Change only peak luminance on a live device, with identical signal, opacity and paper white.
+        if (hdr)
+        {
+            foreach (var placement in Enum.GetValues<SpectrumPlacement>())
+            foreach (var style in styles)
+            {
+                var options = baseBarsOptions with { Placement = placement, Style = style, Opacity = 50 };
+                optionsField.SetValue(scene, options);
+                updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(16)]);
+                var baseline = Draw(Matrix4x4.Identity);
+                var bright = PlaybackHdrColor.FromNits(200, 800);
+                frame = CreateFrame(bright);
+                if (!baseline.AsSpan().SequenceEqual(Draw(Matrix4x4.Identity)))
+                    throw new InvalidOperationException($"Peak changed unlit spectrum ink for {placement}/{style}.");
+
+                optionsField.SetValue(scene, options with { Glow = true });
+                var lit = Draw(Matrix4x4.Identity);
+                frame = CreateFrame(PaperWhite);
+                var reference = Draw(Matrix4x4.Identity);
+                float targetGreen = bright.White * (style == SpectrumStyle.Curve ? 1.8f : 1.4f);
+                int verified = 0;
+                float brightest = 0, halo = 0;
+                for (int offset = 0; offset < lit.Length; offset += 8)
+                {
+                    float green = ReadChannel(lit, offset + 2);
+                    float alpha = ReadChannel(lit, offset + 6);
+                    if (green < ReadChannel(reference, offset + 2) - .005f ||
+                        Math.Abs(alpha - ReadChannel(reference, offset + 6)) > .002f)
+                        throw new InvalidOperationException($"HDR glow changed coverage or dimmed {placement}/{style}.");
+
+                    brightest = MathF.Max(brightest, green);
+                    // Recover the linear channel from premultiplied pixels outside the sharp spectrum.
+                    if (alpha > .01f && ReadChannel(baseline, offset + 6) == 0)
+                    {
+                        halo = MathF.Max(halo, green);
+                        if (Math.Abs(green / alpha - targetGreen) < .1f) verified++;
+                    }
+                }
+                if (verified < 100)
+                    throw new InvalidOperationException($"Unverified HDR glow gain for {placement}/{style} ({verified} pixels).");
+                if (style == SpectrumStyle.Curve && halo > brightest * .35f)
+                    throw new InvalidOperationException($"HDR haze overpowered the crest for {placement} ({halo} vs {brightest}).");
+            }
+
+            // A light-colored edge on a bright gold background must not turn into a dark band.
+            var gold = Windows.UI.Color.FromArgb(255, 200, 178, 110);
+            frame = CreateFrame(PlaybackHdrColor.FromNits(310, 1500));
+            var backgroundColor = frame.Hdr.GetRgb(gold);
+            optionsField.SetValue(scene, baseBarsOptions with
+            {
+                Placement = SpectrumPlacement.Bottom, Style = SpectrumStyle.Curve,
+                CustomArgb = 0xffffffff, Opacity = 50, Glow = true
+            });
+            updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(16)]);
+            var bottom = Draw(Matrix4x4.Identity, gold);
+            float darkestRed = float.MaxValue, brightestRed = 0;
+            for (int offset = bottom.Length - (int)(45 * pixelsPerDip) * pixelWidth * 8; offset < bottom.Length; offset += 8)
+            {
+                float red = ReadChannel(bottom, offset);
+                darkestRed = Math.Min(darkestRed, red);
+                brightestRed = Math.Max(brightestRed, red);
+            }
+            if (darkestRed < backgroundColor.X - .01f || brightestRed <= frame.Hdr.White)
+                throw new InvalidOperationException($"Bottom curve at {dpi} DPI on gold {backgroundColor.X}: {darkestRed}..{brightestRed}.");
+            frame = CreateFrame(PaperWhite);
+        }
+
         // 3. 边界条数 Count = 1 / 128 与关闭辉光后的资源释放验证。
         var spectrumField = sceneType.GetField("_spectrum", privateInstance)!;
         var rendererType = spectrumField.FieldType;
@@ -178,7 +246,7 @@ internal sealed partial class ProbeApplication
             Background = new { background.Count, X = background.Center.X, Y = background.Center.Y },
         };
 
-        byte[] Draw(Matrix4x4 projection)
+        byte[] Draw(Matrix4x4 projection, Windows.UI.Color? field = null)
         {
             using (var drawing = target.CreateDrawingSession())
             {
@@ -186,6 +254,12 @@ internal sealed partial class ProbeApplication
                 drawing.EffectBufferPrecision = CanvasBufferPrecision.Precision16Float;
                 drawing.Transform = Matrix3x2.CreateScale(scale);
                 using var scope = CanvasDrawingSessionScope.Borrow(drawing);
+                if (field is { } backgroundTint)
+                {
+                    using var brush = CanvasSolidColorBrush.CreateHdr(device, frame.Hdr.GetColor(backgroundTint));
+                    // At fractional scale the rounded texture can include one extra pixel.
+                    drawing.FillRectangle(new Rect(0, 0, width + 1, height + 1), brush);
+                }
                 if (!DrawSpatialScene(scene, frame, scope.Context, projection))
                     throw new InvalidOperationException("The production route did not report a drawn cover.");
             }

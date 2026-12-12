@@ -167,9 +167,9 @@ internal sealed partial class ProbeApplication
             }
 
             var result = new LineGlowEnvelope(motionTick, fadeInTick, peakTick, releaseTick, settledTick, heldRadius, tailRadius);
-            if (fadeInTick == 0 || fadeInTick != motionTick || peakTick - fadeInTick is < 490 or > 510
-                || releaseTick - peakTick is < 190 or > 210 || settledTick - releaseTick is < 1480 or > 1510
-                || !Near(heldRadius, 10) || tailRadius is < 4f or > 5f)
+            if (fadeInTick == 0 || fadeInTick != motionTick || peakTick - fadeInTick is < 340 or > 360
+                || releaseTick - peakTick is < 240 or > 260 || settledTick - releaseTick is < 1480 or > 1510
+                || !Near(heldRadius, 10) || tailRadius is < 4.8f or > 5.1f)
             {
                 throw new InvalidOperationException($"Invalid shared fade, hold or tail (FlowWave {flowWave}): {result}.");
             }
@@ -185,7 +185,7 @@ internal sealed partial class ProbeApplication
             var seek = MeasureInterruption("seek");
             var pending = MeasureInterruption("pending");
             var hold = MeasureInterruption("hold");
-            if (rapid.BeforeCut is < .75 or > .83 || hold.BeforeCut != 1 || !ContinuesFromCurrent(hold)
+            if (rapid.BeforeCut is < .94 or > .99 || hold.BeforeCut != 1 || !ContinuesFromCurrent(hold)
                 || pending.BeforeCut != 0 || pending.AfterCut != 0 || pending.After100 != 0 || pending.Settled != 0
                 || !ContinuesFromCurrent(rapid) || !ContinuesFromCurrent(scroll) || !ContinuesFromCurrent(seek))
             {
@@ -205,7 +205,8 @@ internal sealed partial class ProbeApplication
             UILyricsBus.Publish([MakeLine(0, start, "Previous verse"),
                 MakeLine(start, end, "Interrupted row"), MakeLine(end, 6000, "Next row")], animateChange: false);
             position = 900;
-            int framesBeforeCut = pending ? 10 : hold ? 70 : 39;
+            // The first 100 ms precede the entrance. Interrupt 500 ms into its 350 + 250 ms rise/hold.
+            int framesBeforeCut = pending ? 10 : hold ? 60 : 39;
             for (int i = 0; i < framesBeforeCut; i++) Advance();
 
             const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;

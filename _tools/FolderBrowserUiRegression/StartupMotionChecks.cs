@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using WinUIMusicPlayer;
 using WinUIMusicPlayer.Behaviors;
 using WinUIMusicPlayer.View;
@@ -27,10 +28,20 @@ internal sealed partial class RegressionApp
         Check(shell.Attempts is ["Folders", "Home"] && shell.IsMenuVisible,
             "Failed default page falls back to Home with visible navigation and a native caption rectangle");
 
+        shell.ShowPlayback(true);
+        await Wait(() => shell.HasCaption(input) && shell.ButtonsHitTest());
+        shell.SetFullScreenLayout(true);
+        await Wait(() => shell.HasCaption(input) && shell.ButtonsHitTest());
+        shell.SetFullScreenLayout(false);
+        await Wait(() => shell.HasCaption(input) && shell.ButtonsHitTest());
+        Check(shell.ButtonsHitTest(), "Playback back and four window buttons stay outside the native caption, including full screen");
+
         int width = shell.CaptionWidth;
         window.Resize(new(window.Size.Width - 120, window.Size.Height));
         await Wait(() => shell.CaptionWidth < width && shell.HasCaption(input));
         Check(shell.HasCaption(input), "Native caption rectangle follows the resized title bar after navigation failure");
+        shell.ShowPlayback(false);
+        await Wait(() => shell.HasCaption(input) && shell.ButtonsHitTest());
         frame.Content = new Grid();
         await Wait(() => !shell.IsLoaded);
         frame.Content = shell;
@@ -59,6 +70,10 @@ namespace WinUIMusicPlayer.View
     public sealed partial class MainPage : Page
     {
         private readonly Grid AppTitleBar = new() { Height = 40, VerticalAlignment = VerticalAlignment.Top };
+        private readonly Button CancelPlayingDetailButton = new()
+            { Width = 44, Height = 36, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+        private readonly StackPanel TopRightButtons = new()
+            { HorizontalAlignment = HorizontalAlignment.Right, Orientation = Orientation.Horizontal };
         private readonly NavigationView NavigationViewControl = new() { Visibility = Visibility.Collapsed };
         private readonly ListViewCentering _queueCentering = new(new ListView());
         private readonly BrowseHost _frame = new() { CreatePage = type => type == typeof(FolderBrowsePage) ? new FolderBrowsePage() : new Page() };
@@ -72,15 +87,56 @@ namespace WinUIMusicPlayer.View
 
         public MainPage()
         {
+            for (int i = 0; i < 4; i++) TopRightButtons.Children.Add(new Button { Width = 42, Height = 36 });
+            AppTitleBar.Children.Add(CancelPlayingDetailButton);
+            AppTitleBar.Children.Add(TopRightButtons);
             Content = new Grid { Children = { NavigationViewControl, _frame, AppTitleBar } };
             Loaded += MainPage_Loaded;
             Unloaded += MainPage_Unloaded;
         }
 
-        internal bool HasCaption(InputNonClientPointerSource input) =>
-            XamlRoot is not null && CaptionWidth > 0 && input.GetRegionRects(NonClientRegionKind.Caption)
-                .Any(rect => rect.X == 0 && rect.Y == 0 && rect.Width == CaptionWidth
-                    && rect.Height == (int)(AppTitleBar.ActualHeight * XamlRoot.RasterizationScale));
+        internal void ShowPlayback(bool visible) =>
+            CancelPlayingDetailButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+
+        internal void SetFullScreenLayout(bool fullScreen)
+        {
+            for (int i = 1; i <= 2; i++)
+                TopRightButtons.Children[i].Visibility = fullScreen ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, ref Windows.Graphics.PointInt32 point);
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern nint SendHitTest(nint hwnd, uint msg, nint wParam, nint lParam);
+
+        internal bool ButtonsHitTest()
+        {
+            foreach (var button in TopRightButtons.Children.OfType<Button>().Append(CancelPlayingDetailButton))
+            {
+                if (button.Visibility != Visibility.Visible) continue;
+                var center = button.TransformToVisual(null).TransformPoint(new(20, 18));
+                if (!Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(center, AppTitleBar)
+                    .Contains(button)) return false;
+                var hwnd = Utils.AppData.HWnd;
+                double scale = XamlRoot.RasterizationScale;
+                var point = new Windows.Graphics.PointInt32((int)(center.X * scale), (int)(center.Y * scale));
+                if (!ClientToScreen(hwnd, ref point)) throw new InvalidOperationException("Cannot locate title button.");
+                nint hit = SendHitTest(hwnd, 0x84, 0, (ushort)point.X | (point.Y << 16)); // WM_NCHITTEST
+                if (hit != 1) throw new InvalidOperationException($"Expected client input at {center}, received {hit}.");
+            }
+            return true;
+        }
+
+        internal bool HasCaption(InputNonClientPointerSource input)
+        {
+            if (XamlRoot is null || CaptionWidth <= 0) return false;
+            double scale = XamlRoot.RasterizationScale;
+            double back = CancelPlayingDetailButton.Visibility == Visibility.Visible ? 44 : 0;
+            double buttons = TopRightButtons.Children[1].Visibility == Visibility.Visible ? 168 : 84;
+            var rects = input.GetRegionRects(NonClientRegionKind.Caption);
+            return rects.Length == 1 && rects[0].X == (int)Math.Ceiling(back * scale) && rects[0].Y == 0
+                && rects[0].X + rects[0].Width == (int)Math.Floor((AppTitleBar.ActualWidth - buttons) * scale)
+                && rects[0].Height == (int)(AppTitleBar.ActualHeight * scale);
+        }
 
         private void NavigateToStartupEntry(string entry)
         {

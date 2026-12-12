@@ -53,6 +53,7 @@ namespace WinUIMusicPlayer
         private ILogger<MainWindow> _logger;
         private readonly object _trimLock = new();
         private readonly PlaybackHdrDisplay _hdrDisplay;
+        private readonly WindowCaptionDrag _captionDrag = new();
 
         public MainWindow()
         {
@@ -215,6 +216,9 @@ namespace WinUIMusicPlayer
         {
             try
             {
+                if (_captionDrag.TryHandle(hWnd, msg, wParam, lParam, defaultWndProc,
+                    msg == WindowCaptionDrag.NonClientLeftButtonDown && ViewModel.PlaybackHdrActive))
+                    return IntPtr.Zero;
                 if (msg == 0x0312) // WM_HOTKEY
                 {
                     int id = (int)wParam;

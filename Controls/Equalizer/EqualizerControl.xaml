@@ -2,7 +2,6 @@
     x:Class="WinUIMusicPlayer.Controls.Equalizer.EqualizerControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:WinUIMusicPlayer.Controls.Equalizer"
     xmlns:vm="using:WinUIMusicPlayer.ViewModel"
     xmlns:tool="using:WinUIMusicPlayer.Utils">
     <UserControl.Resources>
@@ -23,7 +22,6 @@
                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                        Text="{x:Bind vm:FrequencyResponseViewModel.FormatPoint(ViewModel.Frequency, ViewModel.Gain), Mode=OneWay}" />
         </Grid>
-        <controls:FrequencyResponseControl x:Name="Response" />
         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="14,10,14,4" CornerRadius="8">
             <Grid x:Name="ToneFields" ColumnDefinitions="*,*,*" ColumnSpacing="22">
                 <StackPanel Grid.Column="0">

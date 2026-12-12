@@ -75,6 +75,12 @@ public sealed partial class ProbeApp : Application
         try
         {
             VerifyPublishedControls();
+            if (Environment.GetCommandLineArgs().Contains("--check-window-move"))
+            {
+                window = new Window { Title = "Isolated playback window drag" };
+                await CheckWindowMoveAsync(window);
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--check-track-switch"))
             {
                 window = new Window { Title = "Isolated playback track switch" };

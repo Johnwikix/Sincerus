@@ -71,13 +71,13 @@ internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer, I
     public bool PixelSnappingDisabled => true;
     public Matrix3x2 Transform => Matrix3x2.Identity;
 
-    internal bool TryFinish(double budgetMs, out List<RenderLyricsGlyphCluster>? result)
+    internal bool TryFinish(double budgetMs, RenderLyricsRegion[]? regions, out List<RenderLyricsGlyphCluster>? result)
     {
         result = null;
         long start = budgetMs > 0 ? Stopwatch.GetTimestamp() : 0;
         if (_pending is null)
         {
-            // Regular playback, seeks and desktop lyrics need an immediate result.
+            // Only collect shaped runs when the render loop can continue the work on a later frame.
             if (budgetMs > 0) _pending = new(_characters.Count);
             _layout.DrawToTextRenderer(this, Vector2.Zero);
             if (!_unsupportedRun && _pending is { Count: > 0 } &&
@@ -86,7 +86,14 @@ internal sealed partial class LyricsGlyphClusterCapture : ICanvasTextRenderer, I
         // Always finish at least one cluster per subsequent update. Never publish a partial list.
         while (!_unsupportedRun && _pending is { } pending && _next < pending.Count)
         {
+            int before = _clusters.Count;
             RecordCluster(pending[_next++]);
+            if (regions is not null && _clusters.Count > before)
+            {
+                // Prepare the per-glyph effect alongside its mask, before the first timed draw.
+                var cluster = _clusters[^1];
+                cluster.PrepareColoredInk(regions[cluster.RegionIndex]);
+            }
             if (!_unsupportedRun && _next < pending.Count && budgetMs > 0 &&
                 Stopwatch.GetElapsedTime(start).TotalMilliseconds >= budgetMs) return false;
         }

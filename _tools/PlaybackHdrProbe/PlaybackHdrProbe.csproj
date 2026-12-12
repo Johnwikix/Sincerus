@@ -33,7 +33,7 @@
     <Compile Include="../../Helper/PlaybackCoverImage.cs;../../Helper/PlaybackCoverCache.cs" />
     <Compile Include="../../Helper/CustomAcrylicSystemBackdrop.cs" />
     <Compile Include="../../DesktopLyrics/DesktopLyricsMode.cs;../../DesktopLyrics/TaskbarDesktopLyricsHost.cs" />
-    <Compile Include="../../Helper/WindowHelper.cs" />
+    <Compile Include="../../Helper/WindowHelper.cs;../../Helper/WindowCaptionDrag.cs" />
     <Compile Include="../../Model/DesktopLyricsMode.cs;../../Model/SaveDesktopLyricsState.cs" />
     <Compile Include="../../State/AppearancePreferencesState.cs;../../State/PlaybackSpectrumPreferencesState.cs" />
     <Compile Include="../../Model/EffectComboBoxItem.cs" />

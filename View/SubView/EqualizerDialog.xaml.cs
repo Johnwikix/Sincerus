@@ -40,6 +40,7 @@ namespace WinUIMusicPlayer.View.SubView
         private readonly DispatcherQueueTimer _stateTimer;
         private bool _dialogOpen, _refreshingState, _eqCommitInFlight;
         private int _stateGeneration;
+        private int _eqRate = 48000;
         private List<SaveEqualizerPreset> _customPresets = new();
         private bool _isSyncingUi;
         private bool _isLoaded;
@@ -119,8 +120,16 @@ namespace WinUIMusicPlayer.View.SubView
             };
 
             Closing += OnClosing;
+            RefreshEqualizerPoints();
+            Equalizer.ViewModel.PreviewChanged += RefreshEqualizerPoints;
+            EqResponse.PointSelected += index => Equalizer.ViewModel.Selected = index;
+            EqResponse.PointInserted += Equalizer.ViewModel.InsertPoint;
+            EqResponse.PointMoved += Equalizer.ViewModel.MovePoint;
             Equalizer.ViewModel.Edited += OnBandEdited;
         }
+
+        private void RefreshEqualizerPoints() =>
+            EqResponse.SetEqualizer(Equalizer.ViewModel.Bands, Equalizer.ViewModel.Selected, _eqRate);
 
         private async void OnClosing(ContentDialog sender, ContentDialogClosingEventArgs args)
         {
@@ -165,7 +174,7 @@ namespace WinUIMusicPlayer.View.SubView
             EqPage.Visibility = correction ? Visibility.Collapsed : Visibility.Visible;
             CurveHost.Visibility = correction ? Visibility.Visible : Visibility.Collapsed;
             EqScroll.ChangeView(null, 0, null, true);
-            Equalizer.SetPreviewActive(!correction, _curveEditor?.ViewModel is { CanEdit: true } editor ? editor.Comparison : null);
+            EqResponse.SetPreviewActive(!correction, _curveEditor?.ViewModel is { CanEdit: true } editor ? editor.Comparison : null);
             if (!correction)
             {
                 // Unloading the graph stops its FFT preview. Retain the draft and the model selection.
@@ -242,7 +251,12 @@ namespace WinUIMusicPlayer.View.SubView
                 var state = await App.Services.GetRequiredService<IpcService>().GetDspStateAsync();
                 if (!_dialogOpen || _eqCommitInFlight || generation != _stateGeneration) return;
                 _isSyncingUi = true;
-                Equalizer.SetRate(state?.SampleRate ?? 48000);
+                int rate = state is { SampleRate: >= 8000 and <= 768000 } output ? output.SampleRate : 48000;
+                if (_eqRate != rate)
+                {
+                    _eqRate = rate;
+                    RefreshEqualizerPoints();
+                }
                 bool available = state is { RenderKind: 0, Channels: <= 2, IsEnabled: true };
                 bool editable = available && !SceneViewModel.HasSceneEqualizer;
                 ToggleSwitchEqualizer.IsEnabled = editable;
@@ -447,7 +461,7 @@ namespace WinUIMusicPlayer.View.SubView
             try
             {
                 await App.Services.GetRequiredService<BassPlayerCommandService>().UpdateEqStateAsync();
-                Equalizer.RefreshPreview();
+                EqResponse.Refresh();
                 PersistAll();
             }
             finally { _eqCommitInFlight = false; }

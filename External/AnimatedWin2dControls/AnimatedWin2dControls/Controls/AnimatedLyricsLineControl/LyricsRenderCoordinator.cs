@@ -968,7 +968,11 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 {
                     if (_edgeFadeBounds != default && (!_cachedIsLyricsEdgeFeatheringEffectEnabled || _renderLines.Count == 0))
                         ResetEdgeFadeMask();
-                    if (_renderLines.Count > 0 && _lyricsOpacity > 0) DrawCore(sender, ds, hdr);
+                    if (_renderLines.Count > 0 && _lyricsOpacity > 0)
+                    {
+                        DrawCore(sender, ds, hdr);
+                        PrepareUpcomingGlyphs(sender);
+                    }
                 }
                 finally
                 {
@@ -979,6 +983,36 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                     _previousGlyphEffectLines.Clear();
                     (_previousGlyphEffectLines, _drawnGlyphEffectLines) = (_drawnGlyphEffectLines, _previousGlyphEffectLines);
                 }
+            }
+        }
+
+        // A fixed-step canvas can update several times before drawing. Spend the lookahead
+        // budget once per draw, on the thread that owns the active line's native masks.
+        private void PrepareUpcomingGlyphs(ICanvasResourceCreator sender)
+        {
+            if (!_cachedIsPlaying || _userScrolling || _fadingOut || _currentLineIndex < 0 ||
+                (_cachedCharFloatAmount <= 0 && _cachedGlowAmount <= 0 && !IsWordScaleEnabled)) return;
+
+            // Limit residency to two imminent rows already cached by the visible draw pass.
+            double now = _internalTimeMs - _cachedOffsetMs;
+            double horizon = now + 250;
+            int last = Math.Min(_currentLineIndex + 2, Math.Min(_cachedVisibleEnd + 3, _renderLines.Count - 1));
+            if (_currentLineIndex >= last || _renderLines[_currentLineIndex + 1].StartMs > horizon) return;
+
+            double frameMs = 1000 / Math.Max(1, _cachedTargetFrameRate);
+            double budgetMs = Math.Clamp(frameMs * 0.2, 0.75, 2);
+            long start = Stopwatch.GetTimestamp();
+            for (int i = _currentLineIndex + 1; i <= last; i++)
+            {
+                var line = _renderLines[i];
+                if (line.StartMs > horizon) break;
+                if (line.StartMs <= now || line.WordsCompleteAtStart || line.RenderLyricsRegions is null ||
+                    !line.UsesWordAnimation(_cachedWordByWordEffectMode)) continue;
+
+                // Track partially recorded masks too. Seek, pause and relayout retire stale work.
+                _drawnGlyphEffectLines.Add(line);
+                double remaining = budgetMs - Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                if (remaining <= 0 || !line.PrepareGlyphClusterMasks(sender, _cachedStrokeWidth, remaining)) break;
             }
         }
 
@@ -1007,7 +1041,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 (_cachedCharFloatAmount > 0 || _cachedGlowAmount > 0 || IsWordScaleEnabled))
             {
                 var current = _renderLines[_currentLineIndex];
-                if (current.GetIsHighlighted(_internalTimeMs - _cachedOffsetMs) &&
+                if (!current.WordsCompleteAtStart && current.GetIsHighlighted(_internalTimeMs - _cachedOffsetMs) &&
                     current.UsesWordAnimation(_cachedWordByWordEffectMode) && current.RenderLyricsRegions is not null)
                 {
                     _drawnGlyphEffectLines.Add(current);

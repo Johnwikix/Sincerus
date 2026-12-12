@@ -7,6 +7,7 @@
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils">
     <StackPanel Spacing="10">
+        <controls:FrequencyResponseControl x:Name="Response" />
         <InfoBar
             IsClosable="False"
             IsOpen="{x:Bind ViewModel.IsOfflineEditing, Mode=OneWay}"
@@ -57,7 +58,6 @@
                           Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CanEdit), Mode=OneWay}"
                           IsOn="{x:Bind ViewModel.CurveEnabled, Mode=TwoWay}" />
         </Grid>
-        <controls:FrequencyResponseControl x:Name="Response" />
         <StackPanel Spacing="10" Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CanEdit), Mode=OneWay}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock x:Uid="CurveNodeHint" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />

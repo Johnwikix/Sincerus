@@ -42,6 +42,7 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
     private CanvasLinearGradientBrush? _edgeBarBrush;
     private Color _brushColor;
     private PlaybackHdrColor _brushHdr;
+    private bool _brushHdrGlow;
     private CanvasRenderTarget? _surface;
     private Size _surfaceSize;
     private GaussianBlurEffect? _glow;
@@ -77,7 +78,7 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
 
         var color = ResolveColor(options, palette, dark);
         if (color.A == 0) return;
-        EnsureBrushes(canvas, color);
+        EnsureBrushes(canvas, color, options.Glow && canvas.Hdr.IsEnabled);
 
         if (options.Placement == SpectrumPlacement.AroundArtwork)
             DrawRing(canvas, session, options, artwork, radius, color);
@@ -178,8 +179,19 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
 
         try
         {
-            if (options.Glow && primaryFillGeometry is not null)
-                DrawGlow(canvas, session, primaryFillGeometry, Math.Clamp(baseExtent * .34f, 12f, 22f));
+            using var crestGeometry = primaryOpenGeometry?.Stroke(1.5f);
+            float crestFadeSpan = MathF.Max(1f, MathF.Min(14f, baseExtent * .30f));
+            _edgeCrestBrush!.StartPoint = new Vector2(0f, edge);
+            _edgeCrestBrush.EndPoint = new Vector2(0f, edge + direction * crestFadeSpan);
+            if (options.Glow && primaryFillGeometry is not null && crestGeometry is not null)
+            {
+                // A bright blurred fill washes out the entire band and leaves a dark-looking crest.
+                // Reuse the fading open contour so the light also vanishes at silent endpoints.
+                if (canvas.Hdr.IsEnabled)
+                    DrawGlow(canvas, session, crestGeometry, 4.5f, _edgeCrestBrush);
+                else
+                    DrawGlow(canvas, session, primaryFillGeometry, Math.Clamp(baseExtent * .34f, 12f, 22f));
+            }
 
             if (trailGeometry is not null)
             {
@@ -189,17 +201,13 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
                 session.FillGeometry(trailGeometry, _edgeTrailBrush);
             }
 
-            if (primaryFillGeometry is not null && primaryOpenGeometry is not null)
+            if (primaryFillGeometry is not null && crestGeometry is not null)
             {
                 float primarySpan = MathF.Max(1f, MathF.Max(baseExtent * .95f, maxPrimary));
                 _edgeCurveBrush!.StartPoint = new Vector2(0f, edge);
                 _edgeCurveBrush.EndPoint = new Vector2(0f, edge + direction * primarySpan);
                 session.FillGeometry(primaryFillGeometry, _edgeCurveBrush);
 
-                float crestFadeSpan = MathF.Max(1f, MathF.Min(14f, baseExtent * .30f));
-                _edgeCrestBrush!.StartPoint = new Vector2(0f, edge);
-                _edgeCrestBrush.EndPoint = new Vector2(0f, edge + direction * crestFadeSpan);
-                using var crestGeometry = primaryOpenGeometry.Stroke(1.5f);
                 session.FillGeometry(crestGeometry, _edgeCrestBrush);
             }
         }
@@ -289,8 +297,14 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         primaryBuilder.AddGeometry(inner);
         using var primaryGeometry = CanvasGeometry.CreatePath(primaryBuilder);
 
+        using var crestGeometry = primaryOuterPath.Stroke(1.5f);
         if (options.Glow)
-            DrawGlow(canvas, session, primaryGeometry, Math.Clamp(baseExtent * .42f, 14f, 26f));
+        {
+            if (canvas.Hdr.IsEnabled)
+                DrawGlow(canvas, session, crestGeometry, 4.5f, _crestBrush);
+            else
+                DrawGlow(canvas, session, primaryGeometry, Math.Clamp(baseExtent * .42f, 14f, 26f));
+        }
 
         session.FillGeometry(trailGeometry, _trailBrush!);
 
@@ -308,7 +322,6 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
             session.FillGeometry(primaryGeometry, _ringBaseNoGlowBrush!);
         }
 
-        using var crestGeometry = primaryOuterPath.Stroke(1.5f);
         session.FillGeometry(crestGeometry, _crestBrush!);
     }
 
@@ -632,7 +645,8 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         }
     }
 
-    private void DrawGlow(PlaybackCanvasFrame frame, CanvasDrawContext session, CanvasGeometry geometry, float blurAmount)
+    private void DrawGlow(PlaybackCanvasFrame frame, CanvasDrawContext session, CanvasGeometry geometry, float blurAmount,
+        ICanvasBrush? lightSource = null)
     {
         var format = frame.Hdr.IsEnabled ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized;
         // 半分辨率纹理只用于辉光，频谱轮廓直接画在主会话。
@@ -651,7 +665,7 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         {
             var layer = drawing.Context;
             layer.Clear(default);
-            layer.FillGeometry(geometry, _glowBrush!);
+            layer.FillGeometry(geometry, lightSource ?? _glowBrush!);
         }
 
         _glow ??= new GaussianBlurEffect
@@ -731,44 +745,51 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         _collarHdr = frame.Hdr;
     }
 
-    private void EnsureBrushes(PlaybackCanvasFrame canvas, Color color)
+    private void EnsureBrushes(PlaybackCanvasFrame canvas, Color color, bool hdrGlow)
     {
-        if (_brush is not null && _brushColor == color && _brushHdr == canvas.Hdr) return;
+        if (_brush is not null && _brushColor == color && _brushHdr == canvas.Hdr && _brushHdrGlow == hdrGlow) return;
+
+        // Compress display headroom. Bars illuminate a broad area, so use a lower ceiling
+        // than the narrow curve. The body, trail and inner artwork collar stay at paper white.
+        float gain = hdrGlow ? MathF.Sqrt(canvas.Hdr.Peak / canvas.Hdr.White) : 1f;
+        float crestGain = MathF.Min(1.8f, gain);
 
         UpdateSolidBrush(canvas, ref _brush, color);
-        UpdateSolidBrush(canvas, ref _crestBrush, ScaleAlpha(color, .76f));
+        UpdateSolidBrush(canvas, ref _crestBrush, ScaleAlpha(color, .76f), crestGain);
         UpdateSolidBrush(canvas, ref _trailBrush, ScaleAlpha(color, .16f));
         UpdateSolidBrush(canvas, ref _ringBaseBrush, ScaleAlpha(color, .15f));
         UpdateSolidBrush(canvas, ref _ringBaseNoGlowBrush, ScaleAlpha(color, .26f));
-        UpdateSolidBrush(canvas, ref _glowBrush, ScaleAlpha(color, .56f));
+        UpdateSolidBrush(canvas, ref _glowBrush, ScaleAlpha(color, .56f), MathF.Min(1.4f, gain));
 
         DisposeGradientBrushes();
-        _edgeCurveBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color,
+        _edgeCurveBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color, hdrGlow,
             [(0f, .62f), (.38f, .34f), (.76f, .12f), (1f, .02f)]);
-        _edgeTrailBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color,
+        _edgeTrailBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color, hdrGlow,
             [(0f, .24f), (.48f, .10f), (1f, .01f)]);
-        _edgeCrestBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color,
-            [(0f, 0f), (.18f, .78f), (1f, .86f)]);
-        _edgeBarBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color,
+        _edgeCrestBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color, hdrGlow,
+            [(0f, 0f), (.18f, .78f), (1f, .86f)], crestGain);
+        _edgeBarBrush = CreateGradientBrush(canvas.Device, canvas.Hdr, color, hdrGlow,
             [(0f, 1f), (.62f, .80f), (1f, .48f)]);
 
         _brushColor = color;
         _brushHdr = canvas.Hdr;
+        _brushHdrGlow = hdrGlow;
     }
 
-    private static void UpdateSolidBrush(PlaybackCanvasFrame canvas, ref CanvasSolidColorBrush? brush, Color color)
+    private static void UpdateSolidBrush(PlaybackCanvasFrame canvas, ref CanvasSolidColorBrush? brush, Color color,
+        float gain = 1f)
     {
         brush ??= new CanvasSolidColorBrush(canvas.Device, color);
-        if (canvas.Hdr.IsEnabled) brush.ColorHdr = canvas.Hdr.GetColor(color);
+        if (canvas.Hdr.IsEnabled) brush.ColorHdr = new Vector4(canvas.Hdr.GetRgb(color) * gain, color.A / 255f);
         else brush.Color = color;
     }
 
     private static CanvasLinearGradientBrush CreateGradientBrush(CanvasDevice device, PlaybackHdrColor hdr, Color color,
-        ReadOnlySpan<(float Position, float Alpha)> stops)
+        bool hdrGlow, ReadOnlySpan<(float Position, float Alpha)> stops, float gain = 1f)
     {
         if (hdr.IsEnabled)
         {
-            var rgb = hdr.GetRgb(color);
+            var rgb = hdr.GetRgb(color) * gain;
             float baseAlpha = color.A / 255f;
             var hdrStops = new CanvasGradientStopHdr[stops.Length];
             for (int i = 0; i < stops.Length; i++)
@@ -777,7 +798,13 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
                     Position = stops[i].Position,
                     Color = new Vector4(rgb, baseAlpha * stops[i].Alpha)
                 };
-            return CanvasLinearGradientBrush.CreateHdr(device, hdrStops);
+            // Default gradient interpolation clips channels above 1, which makes the
+            // illuminated outline and even translucent white fills darken a bright backdrop.
+            return hdrGlow
+                ? CanvasLinearGradientBrush.CreateHdr(device, hdrStops, CanvasEdgeBehavior.Clamp,
+                    CanvasAlphaMode.Straight, CanvasColorSpace.ScRgb, CanvasColorSpace.ScRgb,
+                    CanvasBufferPrecision.Precision16Float)
+                : CanvasLinearGradientBrush.CreateHdr(device, hdrStops);
         }
 
         var sdrStops = new CanvasGradientStop[stops.Length];

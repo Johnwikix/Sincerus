@@ -116,6 +116,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
         public bool IsPrimaryHasRealSyllableInfo { get; set; }
         internal bool WasWordAnimationEnabled { get; set; }
+        // The line-end margin can collapse every word to the line start. A later zero-length
+        // word still has its own highlight boundary and must go through the normal sweep.
+        internal bool WordsCompleteAtStart { get; private set; }
 
         internal bool UsesWordAnimation(WordByWordEffectMode mode) => mode switch
         {
@@ -140,18 +143,18 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         public OpacityEffect? CachedOpacityEffect { get; private set; }
         private PixelShaderEffect<ScRgbPlaybackEffect>? _hdrUnplayed;
         private float _hdrUnplayedWhite;
-        private ColorMatrixEffect? _entryGlowInk;
+        private ColorMatrixEffect? _solidFill;
         private GaussianBlurEffect? _entryGlowHalo;
         private PixelShaderEffect<PlaybackTextGlowCoreEffect>? _hdrEntryGlowInk;
         private bool _entryGlowUsesHdr;
 
-        internal ICanvasImage GetEntryGlowFill(Matrix5x4 color)
+        internal ICanvasImage GetSolidFill(Matrix5x4 color, bool hdr)
         {
-            var fill = _entryGlowInk ??= new ColorMatrixEffect
+            var fill = _solidFill ??= new ColorMatrixEffect
             {
                 Source = CachedFill,
-                BufferPrecision = _entryGlowUsesHdr ? CanvasBufferPrecision.Precision16Float : null
             };
+            fill.BufferPrecision = hdr ? CanvasBufferPrecision.Precision16Float : null;
             fill.ColorMatrix = color;
             return fill;
         }
@@ -165,8 +168,6 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             if (_entryGlowUsesHdr != hdr.IsEnabled)
             {
                 CanvasBufferPrecision? precision = hdr.IsEnabled ? CanvasBufferPrecision.Precision16Float : null;
-                if (_entryGlowInk is { } fill)
-                    fill.BufferPrecision = precision;
                 _entryGlowHalo.BufferPrecision = precision;
                 _entryGlowUsesHdr = hdr.IsEnabled;
             }
@@ -255,8 +256,10 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
             int charIndex = 0;
             bool hasRealSyllable = false;
+            WordsCompleteAtStart = words.Length > 0;
             foreach (var word in lyricLine.Words)
             {
+                WordsCompleteAtStart &= word.StartMs == StartMs && word.DurationMs == 0;
                 var wordText = word.Word ?? "null";
                 var syllable = new RenderLyricsSyllable
                 {
@@ -276,6 +279,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             {
                 // A line-only projection may have no positive word spans after timing compensation.
                 // Give Always mode a sweep over the line's own interval without extending its highlight.
+                WordsCompleteAtStart = false;
                 double msPerCharacter = DurationMs / totalLen;
                 foreach (var syllable in PrimaryRenderSyllables)
                 {
@@ -480,7 +484,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             }
             try
             {
-                if (!_pendingMasks.TryFinish(budgetMs, out _primaryGlyphClusters)) return false;
+                if (!_pendingMasks.TryFinish(budgetMs, RenderLyricsRegions, out _primaryGlyphClusters)) return false;
                 _glyphMaskStrokeWidth = width;
             }
             catch
@@ -657,8 +661,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             _entryGlowHalo = null;
             _hdrEntryGlowInk?.Dispose();
             _hdrEntryGlowInk = null;
-            _entryGlowInk?.Dispose();
-            _entryGlowInk = null;
+            _solidFill?.Dispose();
+            _solidFill = null;
             _entryGlowUsesHdr = false;
             UnplayedComposite?.Dispose();
             UnplayedStrokeTint?.Dispose();

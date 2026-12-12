@@ -9,16 +9,10 @@ namespace WinUIMusicPlayer.Controls.Equalizer;
 public sealed partial class EqualizerControl : UserControl
 {
     public EqualizerPointViewModel ViewModel { get; } = new();
-    private int _rate = 48000;
 
     public EqualizerControl()
     {
         InitializeComponent();
-        RefreshPoints();
-        ViewModel.PreviewChanged += RefreshPoints;
-        Response.PointSelected += index => ViewModel.Selected = index;
-        Response.PointInserted += ViewModel.InsertPoint;
-        Response.PointMoved += ViewModel.MovePoint;
         IsEnabledChanged += (_, _) => ViewModel.CanEdit = IsEnabled;
         SizeChanged += OnSizeChanged;
     }
@@ -28,21 +22,6 @@ public sealed partial class EqualizerControl : UserControl
         ViewModel.SetBands(bands);
         ViewModel.CanEdit = IsEnabled;
     }
-
-    internal void SetPreviewActive(bool active, HeadphoneCatalog.Comparison? comparison) =>
-        Response.SetPreviewActive(active, comparison);
-
-    internal void RefreshPreview() => Response.Refresh();
-
-    internal void SetRate(int rate)
-    {
-        rate = rate is >= 8000 and <= 768000 ? rate : 48000;
-        if (rate == _rate) return;
-        _rate = rate;
-        RefreshPoints();
-    }
-
-    private void RefreshPoints() => Response.SetEqualizer(ViewModel.Bands, ViewModel.Selected, _rate);
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
     {
