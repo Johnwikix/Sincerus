@@ -13,13 +13,14 @@ using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Controls.Equalizer;
 
-/// <summary>Shared EQ + FIR preview. All DSP work is off the UI thread; stale work cannot redraw a newer edit.</summary>
+/// <summary>Interactive EQ response or the shared asynchronous headphone and FIR preview.</summary>
 public sealed partial class FrequencyResponseControl : UserControl
 {
     public WinUIMusicPlayer.ViewModel.FrequencyResponseViewModel ViewModel { get; } = new();
     private WinUIMusicPlayer.ViewModel.FrequencyResponseViewModel.Preview? _preview => ViewModel.Current;
     private IDisposable? _session;
     private CurvePoint[] _points = [];
+    private PeakCoefficients[]? _peaks;
     private int _selected = -1;
     private uint? _dragPointer;
     private Point? _pressPosition;
@@ -35,11 +36,13 @@ public sealed partial class FrequencyResponseControl : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
+            if (_peaks != null) return;
             _session ??= App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
             ViewModel.Load();
         };
         Unloaded += async (_, _) =>
         {
+            if (_peaks != null) return;
             var session = _session;
             _session = null;
             try { await ViewModel.StopAsync(); }
@@ -57,6 +60,29 @@ public sealed partial class FrequencyResponseControl : UserControl
         };
         ActualThemeChanged += (_, _) => Draw();
     }
+    // The EQ page draws its own filter response synchronously. No FIR, headphone or
+    // output-gain preview work is needed while the correction page is closed.
+    internal void SetEqualizer(ReadOnlySpan<EqBand> bands, int selected, int rate)
+    {
+        if (_peaks == null)
+        {
+            Layers.Visibility = Status.Visibility = Visibility.Collapsed;
+            _peaks = [];
+        }
+        bool resize = _rate != rate;
+        _rate = rate;
+        if (_peaks.Length != bands.Length) _peaks = new PeakCoefficients[bands.Length];
+        var points = _points.Length == bands.Length ? _points : new CurvePoint[bands.Length];
+        for (int i = 0; i < bands.Length; i++)
+        {
+            var band = bands[i];
+            points[i] = new(band.FrequencyHz, band.GainDb);
+            _peaks[i] = band.ToPoint().Coefficients(rate);
+        }
+        SetPoints(points, selected);
+        if (resize) Draw();
+    }
+
     internal void SetComparison(HeadphoneCatalog.Comparison? comparison)
     {
         _comparison = comparison;
@@ -108,7 +134,16 @@ public sealed partial class FrequencyResponseControl : UserControl
         return level + a + (b - a) * (bin - index);
     }
 
-    private double EditedDb(double hz) => Baseline(hz) + CorrectionCurve.Evaluate(_points, hz);
+    private double EqualizerDb(double hz, int exclude = -1)
+    {
+        double db = 0;
+        for (int i = 0; i < _peaks!.Length; i++)
+            if (i != exclude) db += _peaks[i].ResponseDb(hz, _rate);
+        return db;
+    }
+
+    private double EditedDb(double hz) => _peaks != null
+        ? EqualizerDb(hz) : Baseline(hz) + CorrectionCurve.Evaluate(_points, hz);
 
     private bool UpdateRange()
     {
@@ -241,7 +276,7 @@ public sealed partial class FrequencyResponseControl : UserControl
 
     private bool SelectOrInsert(Point position)
     {
-        if (_points.Length == 0) return false;
+        if (!IsEnabled || _points.Length == 0) return false;
         int nearest = -1;
         double distanceSquared = 12 * 12;
         for (int i = 0; i < _points.Length; i++)
@@ -269,7 +304,7 @@ public sealed partial class FrequencyResponseControl : UserControl
 
     private void PlotMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragPointer != e.Pointer.PointerId || _selected < 0) return;
+        if (!IsEnabled || _dragPointer != e.Pointer.PointerId || _selected < 0) return;
         var p = e.GetCurrentPoint(Plot).Position;
         if (_pressPosition is { } start && Math.Abs(p.X - start.X) < 2 && Math.Abs(p.Y - start.Y) < 2) return;
         _pressPosition = null;
@@ -278,7 +313,10 @@ public sealed partial class FrequencyResponseControl : UserControl
         double max = _selected + 1 == _points.Length ? 20000 : _points[_selected + 1].Frequency - 0.05;
         if (min > max) return;
         hz = Math.Clamp(hz, min, max);
-        double db = AxisLimit - (p.Y - 18) / 180 * (AxisLimit * 2) - Baseline(hz);
+        // A parametric point sits on the sum. At its new centre the selected peak
+        // contributes precisely its own gain, so subtract the other peaks first.
+        double baseline = _peaks == null ? Baseline(hz) : EqualizerDb(hz, _selected);
+        double db = AxisLimit - (p.Y - 18) / 180 * (AxisLimit * 2) - baseline;
         PointMoved?.Invoke(_selected, hz, db);
         e.Handled = true;
     }

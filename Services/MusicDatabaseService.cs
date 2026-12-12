@@ -1122,7 +1122,7 @@ namespace WinUIMusicPlayer.Services
             {
                 AppSettings.IsEqualizerEnabled = equalizerSettings.IsEqualizerEnabled;
                 AppSettings.EqualizerPreset = equalizerSettings.EqualizerPreset;
-                // 只认 EqPreset v1 结构；旧版频段字典数据不迁移，直接重置为默认增益
+                // v1 固定频段和 v2 自由频率点共用现有 JSON 列。
                 var preset = EqualizerHelper.Parse(equalizerSettings.EqualizerStr, equalizerSettings.EqualizerPreset)
                              ?? EqualizerHelper.Normalize(null);
                 AppSettings.EqualizerBands = preset.Bands.ToArray();

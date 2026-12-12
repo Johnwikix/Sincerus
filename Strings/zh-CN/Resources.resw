@@ -1760,7 +1760,7 @@
     <value>音效设置仅应用于 PCM。DoP / Native DSD 播放时全部旁路，并保留你的设置。</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>均衡器与校正</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>选择耳机和目标，直接拖动频响曲线或调整低、中、高音。</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>在均衡器中拖动控制点或调整低、中、高音。耳机校正可单独按设备设置。</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>打开编辑器</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>音量均一化</value>
@@ -1889,7 +1889,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>当前未应用或处于旁路；按 {0:0.##} kHz 预览。增益补偿 {1:+0.0;-0.0;0.0} dB。</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>无法计算此 IR 的响应。文件可能不可用，或重采样后超过长度限制；未显示过期曲线。</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>修改自动生效。全局模式自动保存；设备模式需点击“绑定 / 更新绑定”保存校正，切换输出时恢复绑定。直接调整各频率增益即可生成最小相位 FIR，无需 WAV 文件；此功能不会自动测量耳机或房间。</value></data>
-  <data name="EqBands" xml:space="preserve"><value>经典预设与导入导出</value></data>
+  <data name="EqBands" xml:space="preserve"><value>均衡器</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>耳机型号</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>目标曲线</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>应用校正</value></data>
@@ -2030,9 +2030,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>用户协议</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>隐私政策</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>在线查看</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>当前尚无音频输出。自定义草稿将在播放开始后实时生效，并跟随输出设备切换。选择或重新应用预设后恢复按设备自动绑定。未保存草稿在退出应用时失效。</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>当前没有音频输出。离线新建的草稿将在首次播放时应用。重连同一设备会保留草稿，切换设备会恢复相应绑定。</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>无法播放文件</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>无法解析或打开所选音乐文件：{0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3621,7 +3619,8 @@ SHA-256：{5}
   <data name="ToneBass" xml:space="preserve"><value>低音</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>中音</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>高音</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>控制点与前级增益</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>曲线预设与设备绑定</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>控制点已接近上限。请移除部分控制点，为三段调音留出位置。</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>控制点与前级增益</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>曲线预设与设备绑定</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>耳机校正</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>单击曲线添加控制点，拖动调节频率和增益。Q 越大，影响的频段越窄。</value></data>
 </root>

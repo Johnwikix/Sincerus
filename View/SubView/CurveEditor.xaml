@@ -6,16 +6,6 @@
     xmlns:vm="using:WinUIMusicPlayer.ViewModel"
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils">
-    <UserControl.Resources>
-        <Style x:Key="ToneSlider" TargetType="Slider">
-            <Setter Property="Minimum" Value="-12" />
-            <Setter Property="Maximum" Value="12" />
-            <Setter Property="StepFrequency" Value="0.1" />
-            <Setter Property="SmallChange" Value="0.5" />
-            <Setter Property="LargeChange" Value="2" />
-            <Setter Property="MinWidth" Value="40" />
-        </Style>
-    </UserControl.Resources>
     <StackPanel Spacing="10">
         <InfoBar
             IsClosable="False"
@@ -38,6 +28,7 @@
                     QuerySubmitted="HeadphoneSearch_QuerySubmitted" />
                 <ComboBox
                     x:Name="TargetPicker"
+                    IsEnabled="{x:Bind ViewModel.CanSelectTarget, Mode=OneWay}"
                     x:Uid="CurveTarget"
                     Grid.Column="1"
                     HorizontalAlignment="Stretch"
@@ -57,7 +48,7 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <StackPanel VerticalAlignment="Center" x:Name="PointSummary" Orientation="Horizontal" Spacing="12">
                 <TextBlock x:Uid="ResponseTitle" FontWeight="SemiBold" />
-                <TextBlock Text="{x:Bind vm:ConvolutionCurveViewModel.FormatPoint(ViewModel.Frequency, ViewModel.Gain), Mode=OneWay}"
+                <TextBlock Text="{x:Bind vm:FrequencyResponseViewModel.FormatPoint(ViewModel.Frequency, ViewModel.Gain), Mode=OneWay}"
                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                            Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CanEdit), Mode=OneWay}" />
             </StackPanel>
@@ -68,159 +59,114 @@
         </Grid>
         <controls:FrequencyResponseControl x:Name="Response" />
         <StackPanel Spacing="10" Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CanEdit), Mode=OneWay}">
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="14,10,14,4" CornerRadius="8">
-                <Grid x:Name="ToneFields" ColumnDefinitions="*,*,*" ColumnSpacing="22">
-                    <StackPanel Grid.Column="0">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ToneBass')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Text="{x:Bind vm:ConvolutionCurveViewModel.FormatLevel(ViewModel.Bass), Mode=OneWay}" />
-                        </Grid>
-                        <Slider x:Name="BassSlider" Style="{StaticResource ToneSlider}"
-                                IsEnabled="{x:Bind ViewModel.CanAdjustTone, Mode=OneWay}"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ToneBass')}"
-                                Value="{x:Bind ViewModel.Bass, Mode=TwoWay}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ToneMidrange')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Text="{x:Bind vm:ConvolutionCurveViewModel.FormatLevel(ViewModel.Midrange), Mode=OneWay}" />
-                        </Grid>
-                        <Slider x:Name="MidrangeSlider" Style="{StaticResource ToneSlider}"
-                                IsEnabled="{x:Bind ViewModel.CanAdjustTone, Mode=OneWay}"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ToneMidrange')}"
-                                Value="{x:Bind ViewModel.Midrange, Mode=TwoWay}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ToneTreble')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Text="{x:Bind vm:ConvolutionCurveViewModel.FormatLevel(ViewModel.Treble), Mode=OneWay}" />
-                        </Grid>
-                        <Slider x:Name="TrebleSlider" Style="{StaticResource ToneSlider}"
-                                IsEnabled="{x:Bind ViewModel.CanAdjustTone, Mode=OneWay}"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ToneTreble')}"
-                                Value="{x:Bind ViewModel.Treble, Mode=TwoWay}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-            <TextBlock x:Uid="ToneNeedsRoom" FontSize="12" TextWrapping="Wrap"
-                       Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.ToneNeedsRoom), Mode=OneWay}" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock x:Uid="CurveNodeHint" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <Button Grid.Column="1" x:Uid="CurveFlat" Command="{x:Bind ViewModel.ResetFlatCommand}" />
             </Grid>
-            <Expander x:Uid="ToneDetails" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="10">
-                    <Grid
-                        x:Name="PointFields"
-                        ColumnDefinitions="*,*,*"
-                        ColumnSpacing="12"
-                        RowSpacing="8">
-                        <ComboBox
-                            x:Name="NodePicker"
-                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
-                            x:Uid="CurveNodePicker"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{x:Bind ViewModel.Nodes}" SelectedIndex="{x:Bind ViewModel.SelectedNode, Mode=TwoWay}" />
-                        <NumberBox
-                            x:Name="FrequencyInput"
-                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
-                            x:Uid="CurveFrequency"
-                            Grid.Column="1"
-                            Maximum="20000"
-                            Minimum="20"
-                            SmallChange="1"
-                            SpinButtonPlacementMode="Inline"
-                            Value="{x:Bind ViewModel.Frequency, Mode=TwoWay}" />
-                        <NumberBox
-                            x:Name="GainInput"
-                            IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
-                            x:Uid="CurveGain"
-                            Grid.Column="2"
-                            Maximum="12"
-                            Minimum="-12"
-                            SmallChange="0.1"
-                            SpinButtonPlacementMode="Inline"
-                            Value="{x:Bind ViewModel.Gain, Mode=TwoWay}" />
-                    </Grid>
-                    <StackPanel x:Name="PointActions" Orientation="Horizontal" Spacing="8">
-                        <Button
-                            x:Name="AddPointButton"
-                            x:Uid="CurveAdd"
-                            Command="{x:Bind ViewModel.AddPointCommand}" />
-                        <Button
-                            x:Name="RemovePointButton"
-                            x:Uid="CurveRemove"
-                            Command="{x:Bind ViewModel.RemovePointCommand}" />
-                    </StackPanel>
-                    <CheckBox
-                        x:Uid="CurveAutoHeadroom"
-                        IsEnabled="{x:Bind ViewModel.PreampEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind ViewModel.AutoPreamp, Mode=TwoWay}" />
-                    <NumberBox
-                        x:Name="TrimInput"
-                        x:Uid="CurveTrim"
-                        Width="220"
-                        HorizontalAlignment="Left"
-                        Maximum="24"
-                        Minimum="-48"
-                        SmallChange="0.5"
-                        SpinButtonPlacementMode="Inline"
-                        Value="{x:Bind ViewModel.PreampDb, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.ManualGainEnabled, Mode=OneWay}" />
-                    <TextBlock x:Uid="CurveMeasureHint" FontSize="12" TextWrapping="Wrap" />
-                </StackPanel>
-            </Expander>
-            <Expander x:Uid="TonePresets" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="10">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <ComboBox
-                            x:Name="Presets"
-                            x:Uid="CurvePresets"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{x:Bind ViewModel.Presets}"
-                            IsEnabled="{x:Bind ViewModel.CanSavePreset, Mode=OneWay}"
-                            SelectedItem="{x:Bind ViewModel.SelectedPreset, Mode=TwoWay}"
-                            PlaceholderText="{x:Bind ViewModel.PresetPlaceholder, Mode=OneWay}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="model:CurvePreset">
-                                    <TextBlock Text="{x:Bind Name}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <Button x:Uid="CurveSavePreset" Grid.Column="1" IsEnabled="{x:Bind ViewModel.CanSavePreset, Mode=OneWay}">
-                            <Button.Flyout>
-                                <Flyout x:Name="SaveFlyout">
-                                    <StackPanel Width="240" Spacing="8">
-                                        <TextBox
-                                            x:Name="PresetName"
-                                            x:Uid="CurvePresetName"
-                                            MaxLength="80" Text="{x:Bind ViewModel.PresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                        <Button x:Uid="CurveSaveNewPreset" Command="{x:Bind ViewModel.SavePresetCommand}" />
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </Grid>
-                    <StackPanel x:Name="PresetActions" Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="CurveApplyPreset" Command="{x:Bind ViewModel.ApplyPresetCommand}" />
-                        <Button x:Uid="CurveUpdatePreset" Command="{x:Bind ViewModel.UpdatePresetCommand}" />
-                        <Button x:Uid="CurveDeletePreset" IsEnabled="{x:Bind ViewModel.CanDeletePreset, Mode=OneWay}">
-                            <Button.Flyout>
-                                <Flyout x:Name="DeleteFlyout">
-                                    <StackPanel MaxWidth="280" Spacing="12">
-                                        <TextBlock Text="{x:Bind ViewModel.DeletePresetConfirmation, Mode=OneWay}" TextWrapping="Wrap" />
-                                        <Button x:Uid="CurveDeletePreset" Command="{x:Bind ViewModel.DeletePresetCommand}" />
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </StackPanel>
-                    <TextBlock x:Uid="CurveIntro" FontSize="12" TextWrapping="Wrap" />
-                    <ContentPresenter x:Name="DeviceBindingsHost" />
-                </StackPanel>
-            </Expander>
+            <TextBlock x:Uid="ToneDetails" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <Grid
+                x:Name="PointFields"
+                ColumnDefinitions="*,*,*"
+                ColumnSpacing="12"
+                RowSpacing="8">
+                <ComboBox
+                    x:Name="NodePicker"
+                    IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                    x:Uid="CurveNodePicker"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{x:Bind ViewModel.Nodes}" SelectedIndex="{x:Bind ViewModel.SelectedNode, Mode=TwoWay}" />
+                <NumberBox
+                    x:Name="FrequencyInput"
+                    IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                    x:Uid="CurveFrequency"
+                    Grid.Column="1"
+                    Maximum="20000"
+                    Minimum="20"
+                    SmallChange="1"
+                    SpinButtonPlacementMode="Inline"
+                    Value="{x:Bind ViewModel.Frequency, Mode=TwoWay}" />
+                <NumberBox
+                    x:Name="GainInput"
+                    IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"
+                    x:Uid="CurveGain"
+                    Grid.Column="2"
+                    Maximum="12"
+                    Minimum="-12"
+                    SmallChange="0.1"
+                    SpinButtonPlacementMode="Inline"
+                    Value="{x:Bind ViewModel.Gain, Mode=TwoWay}" />
+            </Grid>
+            <StackPanel x:Name="PointActions" Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="AddPointButton"
+                    x:Uid="CurveAdd"
+                    Command="{x:Bind ViewModel.AddPointCommand}" />
+                <Button
+                    x:Name="RemovePointButton"
+                    x:Uid="CurveRemove"
+                    Command="{x:Bind ViewModel.RemovePointCommand}" />
+            </StackPanel>
+            <CheckBox
+                x:Uid="CurveAutoHeadroom"
+                IsEnabled="{x:Bind ViewModel.PreampEditable, Mode=OneWay}"
+                IsChecked="{x:Bind ViewModel.AutoPreamp, Mode=TwoWay}" />
+            <NumberBox
+                x:Name="TrimInput"
+                x:Uid="CurveTrim"
+                Width="220"
+                HorizontalAlignment="Left"
+                Maximum="24"
+                Minimum="-48"
+                SmallChange="0.5"
+                SpinButtonPlacementMode="Inline"
+                Value="{x:Bind ViewModel.PreampDb, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.ManualGainEnabled, Mode=OneWay}" />
+            <TextBlock x:Uid="CurveMeasureHint" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock x:Uid="TonePresets" FontWeight="SemiBold" Margin="0,6,0,0" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox
+                    x:Name="Presets"
+                    x:Uid="CurvePresets"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{x:Bind ViewModel.Presets}"
+                    IsEnabled="{x:Bind ViewModel.CanSavePreset, Mode=OneWay}"
+                    SelectedItem="{x:Bind ViewModel.SelectedPreset, Mode=TwoWay}"
+                    PlaceholderText="{x:Bind ViewModel.PresetPlaceholder, Mode=OneWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="model:CurvePreset">
+                            <TextBlock Text="{x:Bind Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button x:Uid="CurveSavePreset" Grid.Column="1" IsEnabled="{x:Bind ViewModel.CanSavePreset, Mode=OneWay}">
+                    <Button.Flyout>
+                        <Flyout x:Name="SaveFlyout">
+                            <StackPanel Width="240" Spacing="8">
+                                <TextBox
+                                    x:Name="PresetName"
+                                    x:Uid="CurvePresetName"
+                                    MaxLength="80" Text="{x:Bind ViewModel.PresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button x:Uid="CurveSaveNewPreset" Command="{x:Bind ViewModel.SavePresetCommand}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+            <StackPanel x:Name="PresetActions" Orientation="Horizontal" Spacing="8">
+                <Button x:Uid="CurveApplyPreset" Command="{x:Bind ViewModel.ApplyPresetCommand}" />
+                <Button x:Uid="CurveUpdatePreset" Command="{x:Bind ViewModel.UpdatePresetCommand}" />
+                <Button x:Uid="CurveDeletePreset" IsEnabled="{x:Bind ViewModel.CanDeletePreset, Mode=OneWay}">
+                    <Button.Flyout>
+                        <Flyout x:Name="DeleteFlyout">
+                            <StackPanel MaxWidth="280" Spacing="12">
+                                <TextBlock Text="{x:Bind ViewModel.DeletePresetConfirmation, Mode=OneWay}" TextWrapping="Wrap" />
+                                <Button x:Uid="CurveDeletePreset" Command="{x:Bind ViewModel.DeletePresetCommand}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+            <TextBlock x:Uid="CurveIntro" FontSize="12" TextWrapping="Wrap" />
+            <ContentPresenter x:Name="DeviceBindingsHost" />
         </StackPanel>
         <InfoBar
             x:Name="Notice"

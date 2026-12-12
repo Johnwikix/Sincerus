@@ -2,14 +2,80 @@
     x:Class="WinUIMusicPlayer.Controls.Equalizer.EqualizerControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinUIMusicPlayer.Controls.Equalizer"
+    xmlns:vm="using:WinUIMusicPlayer.ViewModel"
     xmlns:tool="using:WinUIMusicPlayer.Utils">
-    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-        <ComboBox x:Name="Band" x:Uid="CurveFrequency" HorizontalAlignment="Stretch"
-                  SelectionChanged="BandChanged" />
-        <NumberBox x:Name="Gain" Grid.Column="1" x:Uid="CurveGain" Minimum="-12" Maximum="12"
-                   SmallChange="0.1" SpinButtonPlacementMode="Compact" ValueChanged="ValueChanged" />
-        <NumberBox x:Name="Quality" Grid.Column="2" Header="Q" Minimum="0.1" Maximum="20"
-                   SmallChange="0.1" SpinButtonPlacementMode="Compact" ValueChanged="ValueChanged"
-                   ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('EqQDescription')}" />
-    </Grid>
+    <UserControl.Resources>
+        <Style x:Key="ToneSlider" TargetType="Slider">
+            <Setter Property="Minimum" Value="-12" />
+            <Setter Property="Maximum" Value="12" />
+            <Setter Property="StepFrequency" Value="0.1" />
+            <Setter Property="SmallChange" Value="0.5" />
+            <Setter Property="LargeChange" Value="2" />
+            <Setter Property="MinWidth" Value="40" />
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock x:Uid="EqPointHint" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Grid.Column="1" FontWeight="SemiBold" VerticalAlignment="Center"
+                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                       Text="{x:Bind vm:FrequencyResponseViewModel.FormatPoint(ViewModel.Frequency, ViewModel.Gain), Mode=OneWay}" />
+        </Grid>
+        <controls:FrequencyResponseControl x:Name="Response" />
+        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="14,10,14,4" CornerRadius="8">
+            <Grid x:Name="ToneFields" ColumnDefinitions="*,*,*" ColumnSpacing="22">
+                <StackPanel Grid.Column="0">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ToneBass')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind vm:FrequencyResponseViewModel.FormatLevel(ViewModel.Bass), Mode=OneWay}" />
+                    </Grid>
+                    <Slider x:Name="BassSlider" Style="{StaticResource ToneSlider}"
+                            IsEnabled="{x:Bind ViewModel.CanAdjustBass, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ToneBass')}"
+                            Value="{x:Bind ViewModel.Bass, Mode=TwoWay}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ToneMidrange')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind vm:FrequencyResponseViewModel.FormatLevel(ViewModel.Midrange), Mode=OneWay}" />
+                    </Grid>
+                    <Slider x:Name="MidrangeSlider" Style="{StaticResource ToneSlider}"
+                            IsEnabled="{x:Bind ViewModel.CanAdjustMidrange, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ToneMidrange')}"
+                            Value="{x:Bind ViewModel.Midrange, Mode=TwoWay}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ToneTreble')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind vm:FrequencyResponseViewModel.FormatLevel(ViewModel.Treble), Mode=OneWay}" />
+                    </Grid>
+                    <Slider x:Name="TrebleSlider" Style="{StaticResource ToneSlider}"
+                            IsEnabled="{x:Bind ViewModel.CanAdjustTreble, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ToneTreble')}"
+                            Value="{x:Bind ViewModel.Treble, Mode=TwoWay}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid x:Name="PointFields" ColumnDefinitions="*,*,*,*" ColumnSpacing="10" RowSpacing="6">
+            <ComboBox x:Name="Band" x:Uid="CurveNodePicker" HorizontalAlignment="Stretch"
+                      ItemsSource="{x:Bind ViewModel.Nodes}" SelectedIndex="{x:Bind ViewModel.Selected, Mode=TwoWay}" />
+            <NumberBox x:Name="Frequency" x:Uid="CurveFrequency" Grid.Column="1" Minimum="20" Maximum="20000"
+                       SmallChange="1" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Frequency, Mode=TwoWay}" />
+            <NumberBox x:Name="Gain" x:Uid="CurveGain" Grid.Column="2" Minimum="-12" Maximum="12"
+                       SmallChange="0.1" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Gain, Mode=TwoWay}" />
+            <NumberBox x:Name="Quality" Grid.Column="3" Header="Q" Minimum="0.1" Maximum="20"
+                       SmallChange="0.1" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.Quality, Mode=TwoWay}"
+                       ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('EqQDescription')}" />
+        </Grid>
+        <StackPanel x:Name="PointActions" Orientation="Horizontal" Spacing="8">
+            <Button x:Uid="CurveAdd" Command="{x:Bind ViewModel.AddPointCommand}" />
+            <Button x:Uid="CurveRemove" Command="{x:Bind ViewModel.RemovePointCommand}" />
+            <Button x:Uid="CurveFlat" Command="{x:Bind ViewModel.ResetFlatCommand}" />
+        </StackPanel>
+    </StackPanel>
 </UserControl>

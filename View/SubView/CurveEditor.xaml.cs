@@ -42,7 +42,6 @@ public sealed partial class CurveEditor : UserControl
         PointSummary.Spacing = narrow ? 0 : 12;
         ArrangeFields(PointFields, narrow);
         ArrangeFields(ProfileFields, narrow, autoLast: true);
-        ArrangeFields(ToneFields, args.NewSize.Width < 600);
     }
 
     private static void ArrangeFields(Grid grid, bool narrow, bool autoLast = false)
@@ -61,8 +60,6 @@ public sealed partial class CurveEditor : UserControl
             Grid.SetRow((FrameworkElement)grid.Children[i], narrow ? i : 0);
         }
     }
-
-    internal void RefreshResponse() => Response.Refresh();
 
     private void RefreshComparison() => Response.SetComparison(ViewModel.CanEdit ? ViewModel.Comparison : null);
 

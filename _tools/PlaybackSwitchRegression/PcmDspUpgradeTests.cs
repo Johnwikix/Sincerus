@@ -30,6 +30,13 @@ internal static unsafe partial class Program
                 int settingSize = BinarySerializer.WriteIpcSetting(settings, new() { OutputMode = "DirectSound", CacheRoot = cacheRoot });
                 Require(settingSize > IpcConstants.MaxRequestSize && client.RequestAsync(CommandId.UpdateSettings, settings.AsSpan(0, settingSize), response).GetAwaiter().GetResult().Type == MessageTypeId.Success,
                     "NativeAOT player rejected long Unicode cache location");
+                byte[] eq = new byte[BinarySerializer.MaxEqRequestSize];
+                int eqSize = BinarySerializer.WriteEqPoints(eq, true, [new(80, 4.2f, 0.65f), new(735, -3, 6)]);
+                Require(client.RequestAsync(CommandId.UpdateEq, eq.AsSpan(0, eqSize), response).GetAwaiter().GetResult().Type == MessageTypeId.EqState,
+                    "NativeAOT player rejected variable EQ points");
+                eqSize = BinarySerializer.WriteUpdateEqRequest(eq, new() { IsEnabled = false });
+                Require(client.RequestAsync(CommandId.UpdateEq, eq.AsSpan(0, eqSize), response).GetAwaiter().GetResult().Type == MessageTypeId.EqState,
+                    "NativeAOT player rejected legacy EQ");
                 byte[] payload = new byte[DspProtocol.SettingsSize];
                 DspProtocol.WriteSettings(payload, new() { ResampleMode = PcmResampleMode.DownsampleAboveLimit,
                     ResampleTargetRate = 192000, TruePeakLimiterEnabled = true, TruePeakCeilingDb = 0, DitherEnabled = true, CrossfeedCutoffHz = 1200,

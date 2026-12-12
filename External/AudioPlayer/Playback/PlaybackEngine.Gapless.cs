@@ -327,7 +327,7 @@ public sealed partial class PlaybackEngine
             if (!next.ConfigureStandbyDsp(preparation.Current)) return false;
         }
         else next.ConfigureDsp(ResolveDsp(_output?.DeviceId));
-        next.Eq.Configure(next.SampleRate, IsEqualizerEnabled, EqGains, EqQ);
+        next.Eq.ConfigurePoints(next.SampleRate, IsEqualizerEnabled, _eqPoints);
         var style = _manualTransitionPending ? _dspSettings?.TransitionStyle ?? TrackTransitionStyle.Gapless
             : ResolveTransitionStyle(preparation.Request, _dspSettings);
         if (_manualTransitionPending && style == TrackTransitionStyle.Gapless) return false;

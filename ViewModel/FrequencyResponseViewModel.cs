@@ -15,6 +15,9 @@ namespace WinUIMusicPlayer.ViewModel;
 
 public sealed class FrequencyResponseViewModel : ObservableObject
 {
+    public static string FormatPoint(double frequency, double gain) => $"{frequency:0.##} Hz   {FormatLevel(gain)}";
+    public static string FormatLevel(double value) => $"{value:+0.0;-0.0;0.0} dB";
+
     public sealed record Preview(double[] Frequencies, double[] Eq, double[][] Fir, double[][] Combined, int Rate, double AutoGain, double Preamp, bool IsWave);
     private Preview? _preview;
     public Preview? Current => _preview;
@@ -82,7 +85,7 @@ public sealed class FrequencyResponseViewModel : ObservableObject
         bool eqEnabled = AppSettings.IsEffectiveEqualizerEnabled && state is not { Channels: > 2 };
         PeakCoefficients[] eq = eqEnabled ? AppSettings.EffectiveEqualizerBands
             .Where(b => Math.Abs((float)b.GainDb) >= 0.01 && b.FrequencyHz < rate * 0.5)
-            .Select(b => PeakCoefficients.Create(b.FrequencyHz, (float)b.GainDb, (float)b.Q, rate)).ToArray() : [];
+            .Select(b => b.ToPoint().Coefficients(rate)).ToArray() : [];
         bool curve = CorrectionCurve.UsesCurve(dsp);
         bool merge = curve && CorrectionCurve.CanCompose(rate, eq);
         PeakCoefficients[] bands = merge ? eq : [];

@@ -1758,7 +1758,7 @@
     <value>Эффекты применяются только к PCM. DoP / Native DSD обходит все эффекты, сохраняя настройки.</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>Эквалайзер и коррекция</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>Выберите наушники и цель, измените кривую или настройте низкие, средние и высокие частоты.</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>Перетаскивайте точки эквалайзера или настройте низкие, средние и высокие частоты. Коррекция наушников задаётся для каждого устройства.</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Открыть редактор</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Нормализация громкости</value>
@@ -1887,7 +1887,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Изменения применяются автоматически. Глобальные изменения сохраняются автоматически; в режиме устройства используйте привязку или её обновление для сохранения коррекции. При смене выхода восстанавливается сохранённая привязка. Усиление частот задаёт минимально-фазовый FIR без WAV; измерение наушников или комнаты не выполняется.</value></data>
-  <data name="EqBands" xml:space="preserve"><value>Классические пресеты, импорт и экспорт</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Эквалайзер</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>Модель наушников</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>Целевая кривая</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Применить</value></data>
@@ -2031,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>Пользовательское соглашение</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Политика конфиденциальности</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Читать онлайн</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>Аудиовыход пока отсутствует. Черновик кривой будет применён при запуске воспроизведения и последует за сменой выхода. Выберите или повторно примените пресет, чтобы восстановить автоматические привязки устройств. Несохранённые черновики теряются при выходе.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>Нет аудиовыхода. Новый черновик применится при первом воспроизведении. Повторное подключение того же устройства сохранит черновик, а смена устройства восстановит его привязку.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>Не удалось воспроизвести файл</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>Не удалось обработать или открыть выбранный музыкальный файл: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3622,7 +3620,8 @@ SHA-256: {5}
   <data name="ToneBass" xml:space="preserve"><value>Низкие</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>Средние</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>Высокие</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>Точки и предусилитель</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>Пресеты кривых и привязка устройств</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>Удалите несколько точек для настройки трёх полос.</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Точки и предусилитель</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Пресеты кривых и привязка устройств</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Коррекция наушников</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Щёлкните по кривой, чтобы добавить точку. Перетащите её для изменения частоты и усиления. Чем выше Q, тем уже полоса.</value></data>
 </root>

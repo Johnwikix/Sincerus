@@ -8,6 +8,7 @@ namespace WinUIMusicPlayer.Model
     /// </summary>
     public sealed class EqBand
     {
+        public BassPlayerIpc.Shared.EqPoint ToPoint() => new((float)FrequencyHz, (float)GainDb, (float)Q);
         public double FrequencyHz { get; set; }
         public double GainDb { get; set; }
         public double Q { get; set; } = EqPreset.DefaultQ;
@@ -18,7 +19,7 @@ namespace WinUIMusicPlayer.Model
     /// </summary>
     public sealed class EqPreset
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
         /// <summary>峰值滤波器默认 Q，低频近似一倍频程带宽。</summary>
         public const double DefaultQ = BassPlayerIpc.Shared.EqParameters.DefaultQ;
         public const double MinQ = BassPlayerIpc.Shared.EqParameters.MinQ;
@@ -26,7 +27,8 @@ namespace WinUIMusicPlayer.Model
         public const double MinGainDb = -12;
         public const double MaxGainDb = 12;
 
-        public int Version { get; set; } = CurrentVersion;
+        // Files predating the version field use the fixed ten-band format.
+        public int Version { get; set; } = 1;
         public string Name { get; set; } = string.Empty;
         public List<EqBand> Bands { get; set; } = new();
     }

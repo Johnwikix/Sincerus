@@ -116,8 +116,7 @@ public sealed partial class PlaybackEngine : IDisposable
     private string? _previewDeviceId;
     private DspSettings? _previewSettings;
 
-    public readonly float[] EqGains = new float[10];
-    public readonly float[] EqQ = Enumerable.Repeat(EqParameters.DefaultQ, 10).ToArray();
+    private EqPoint[] _eqPoints = [];
 
     private static readonly string DsfExtension = ".dsf";
     private static readonly string DffExtension = ".dff";
@@ -467,7 +466,7 @@ public sealed partial class PlaybackEngine : IDisposable
                 if (IsFadingEnabled) session.Gain.RampTo(gainTarget, FadeMs);
             }
             if (session.Kind == RenderKind.Pcm)
-                session.Eq.Configure(session.SampleRate, IsEqualizerEnabled, EqGains, EqQ);
+                session.Eq.ConfigurePoints(session.SampleRate, IsEqualizerEnabled, _eqPoints);
         }
         if (session == null) Console.WriteLine($"[engine] OpenSession failed: kind={kind} url={url}");
         return session;
@@ -1090,28 +1089,7 @@ public sealed partial class PlaybackEngine : IDisposable
     {
         lock (_streamLock)
         {
-            EqGains[0] = req.Band0;
-            EqGains[1] = req.Band1;
-            EqGains[2] = req.Band2;
-            EqGains[3] = req.Band3;
-            EqGains[4] = req.Band4;
-            EqGains[5] = req.Band5;
-            EqGains[6] = req.Band6;
-            EqGains[7] = req.Band7;
-            EqGains[8] = req.Band8;
-            EqGains[9] = req.Band9;
-            EqQ[0] = (float)EqParameters.NormalizeQ(req.Q0);
-            EqQ[1] = (float)EqParameters.NormalizeQ(req.Q1);
-            EqQ[2] = (float)EqParameters.NormalizeQ(req.Q2);
-            EqQ[3] = (float)EqParameters.NormalizeQ(req.Q3);
-            EqQ[4] = (float)EqParameters.NormalizeQ(req.Q4);
-            EqQ[5] = (float)EqParameters.NormalizeQ(req.Q5);
-            EqQ[6] = (float)EqParameters.NormalizeQ(req.Q6);
-            EqQ[7] = (float)EqParameters.NormalizeQ(req.Q7);
-            EqQ[8] = (float)EqParameters.NormalizeQ(req.Q8);
-            EqQ[9] = (float)EqParameters.NormalizeQ(req.Q9);
-
-
+            _eqPoints = req.ResolvePoints();
             bool requested = req.IsEnabled;
             // 位流模式（DoP/NativeDSD）不应用 EQ，响应仍报告实际是否可用。
             bool accepted = requested && (_dspSettings?.IsEnabled ?? true) && EffectiveKind == RenderKind.Pcm;
@@ -1127,10 +1105,10 @@ public sealed partial class PlaybackEngine : IDisposable
     private void ApplyEqToSession()
     {
         if (_gaplessSource?.Pending is { } next)
-            next.Eq.Configure(next.SampleRate, IsEqualizerEnabled, EqGains, EqQ);
+            next.Eq.ConfigurePoints(next.SampleRate, IsEqualizerEnabled, _eqPoints);
         var session = _gaplessSource?.Current ?? _session;
         if (session == null || session.Kind != RenderKind.Pcm) return;
-        session.Eq.Configure(session.SampleRate, IsEqualizerEnabled, EqGains, EqQ);
+        session.Eq.ConfigurePoints(session.SampleRate, IsEqualizerEnabled, _eqPoints);
     }
 
     /// <summary>更新 PCM 音效；倍速变化保进度重建会话，其他参数实时发布。位流旁路。</summary>

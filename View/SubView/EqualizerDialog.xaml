@@ -28,11 +28,13 @@
     </ContentDialog.Resources>
     <Grid RowDefinitions="Auto,*" RowSpacing="8">
         <Grid ColumnDefinitions="*,Auto">
-            <TextBlock
-                FontSize="20"
-                FontWeight="SemiBold"
-                VerticalAlignment="Center"
-                Text="{x:Bind tool:ToolUtils.GetString('DspEqualizer')}" />
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                <SelectorBar x:Name="EditorMode" SelectionChanged="EditorMode_SelectionChanged">
+                    <SelectorBarItem x:Name="EqualizerTab" Text="{x:Bind tool:ToolUtils.GetString('EqBands')}" IsSelected="True" />
+                    <SelectorBarItem x:Name="CorrectionTab" Text="{x:Bind tool:ToolUtils.GetString('EqCorrectionTab')}"
+                                     IsEnabled="{x:Bind SceneViewModel.CanEditCorrection, Mode=OneWay}" />
+                </SelectorBar>
+            </ScrollViewer>
             <Button
                 x:Name="CloseButton"
                 Grid.Column="1"
@@ -45,137 +47,131 @@
         </Grid>
         <ScrollViewer x:Name="EqScroll" Grid.Row="1" Padding="15,0" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="EditorPanel" Spacing="8">
-                <ContentPresenter x:Name="CurveHost" HorizontalContentAlignment="Stretch" />
-                <Expander
-                    x:Name="ClassicPresets"
-                    Header="{x:Bind tool:ToolUtils.GetString('EqBands')}"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
-                            <ToggleSwitch
-                                x:Name="ToggleSwitchEqualizer"
-                                MinWidth="0"
+                <StackPanel x:Name="EqPage" Spacing="8">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                        <ToggleSwitch
+                            x:Name="ToggleSwitchEqualizer"
+                            MinWidth="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('EqBands')}"
+                            Toggled="ToggleSwitchEqualizer_Toggled" />
+                        <StackPanel
+                            x:Name="PersonalPresetControls"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            Orientation="Horizontal"
+                            Spacing="4">
+                            <ComboBox
+                                x:Name="ComboBoxPresets"
+                                Width="200"
                                 VerticalAlignment="Center"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('EqBands')}"
-                                Toggled="ToggleSwitchEqualizer_Toggled" />
-                            <StackPanel
-                                x:Name="PersonalPresetControls"
-                                Grid.Column="1"
-                                HorizontalAlignment="Right"
-                                Orientation="Horizontal"
-                                Spacing="4">
-                                <ComboBox
-                                    x:Name="ComboBoxPresets"
-                                    Width="200"
-                                    VerticalAlignment="Center"
-                                    IsEnabled="{x:Bind ToggleSwitchEqualizer.IsOn, Mode=OneWay}"
-                                    SelectionChanged="ComboBoxPresets_SelectionChanged" />
-                                <Button x:Name="AddPresetButton" Style="{StaticResource EqIconButtonStyle}">
-                                    <FontIcon FontSize="14" Glyph="&#xE710;" />
-                                    <Button.Flyout>
-                                        <Flyout
-                                            x:Name="AddPresetFlyout"
-                                            Opening="AddPresetFlyout_Opening"
-                                            Placement="Bottom">
-                                            <StackPanel Width="240" Spacing="8">
-                                                <TextBlock
-                                                    x:Name="AddPresetFlyoutTitle"
-                                                    FontSize="14"
-                                                    FontWeight="SemiBold" />
-                                                <TextBox
-                                                    x:Name="AddPresetNameBox"
-                                                    KeyDown="AddPresetNameBox_KeyDown"
-                                                    TextChanged="AddPresetNameBox_TextChanged" />
-                                                <TextBlock
-                                                    x:Name="AddPresetOverwriteHint"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                                                    TextWrapping="Wrap"
-                                                    Visibility="Collapsed" />
-                                                <Button
-                                                    x:Name="AddPresetConfirmButton"
-                                                    HorizontalAlignment="Right"
-                                                    Click="AddPresetConfirmButton_Click"
-                                                    Style="{StaticResource FluentAccentButtonStyle}" />
-                                            </StackPanel>
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                                <Button
-                                    x:Name="SavePresetButton"
-                                    Click="SavePresetButton_Click"
-                                    IsEnabled="False"
-                                    Style="{StaticResource EqIconButtonStyle}">
-                                    <FontIcon FontSize="14" Glyph="&#xE74E;" />
-                                </Button>
-                                <Button
-                                    x:Name="DeletePresetButton"
-                                    IsEnabled="False"
-                                    Style="{StaticResource EqIconButtonStyle}">
-                                    <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                                    <Button.Flyout>
-                                        <Flyout
-                                            x:Name="DeletePresetFlyout"
-                                            Opening="DeletePresetFlyout_Opening"
-                                            Placement="Bottom">
-                                            <StackPanel Width="240" Spacing="8">
-                                                <TextBlock
-                                                    x:Name="DeletePresetTargetText"
-                                                    FontSize="14"
-                                                    FontWeight="SemiBold"
-                                                    TextWrapping="Wrap" />
-                                                <TextBlock
-                                                    x:Name="DeletePresetConfirmText"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    TextWrapping="Wrap" />
-                                                <Button
-                                                    x:Name="DeletePresetConfirmButton"
-                                                    HorizontalAlignment="Right"
-                                                    Click="DeletePresetConfirmButton_Click" />
-                                            </StackPanel>
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                                <Button x:Name="MoreOptionsButton" Style="{StaticResource EqIconButtonStyle}">
-                                    <FontIcon FontSize="14" Glyph="&#xE712;" />
-                                    <Button.Flyout>
-                                        <MenuFlyout>
-                                            <MenuFlyoutItem x:Uid="EqImportItem" Click="ImportPresetItem_Click" />
-                                            <MenuFlyoutItem x:Uid="EqExportItem" Click="ExportPresetItem_Click" />
-                                        </MenuFlyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                        <InfoBar
-                            x:Name="EqNotifyBar"
-                            Margin="0,4,0,0"
-                            IsClosable="True"
-                            IsOpen="False"
-                            Severity="Error" />
-                        <InfoBar
-                            x:Name="DspAvailabilityBar"
-                            Margin="0,4,0,0"
-                            IsClosable="False"
-                            IsOpen="False"
-                            Severity="Informational" />
-                        <InfoBar
-                            Margin="0,4,0,0"
-                            IsClosable="False"
-                            IsOpen="{x:Bind SceneViewModel.HasSceneEqualizer, Mode=OneWay}"
-                            Message="{x:Bind SceneViewModel.SceneEqualizerMessage, Mode=OneWay}"
-                            Severity="Informational">
-                            <InfoBar.ActionButton>
-                                <Button
-                                    Command="{x:Bind SceneViewModel.UsePersonalEqualizerCommand}"
-                                    Content="{x:Bind tool:ToolUtils.GetString('DspSceneUsePersonalEqualizer')}" />
-                            </InfoBar.ActionButton>
-                        </InfoBar>
-                        <controls:EqualizerControl x:Name="Equalizer" Margin="4,0,4,8" IsEnabled="False" />
-                    </StackPanel>
-                </Expander>
+                                IsEnabled="{x:Bind ToggleSwitchEqualizer.IsOn, Mode=OneWay}"
+                                SelectionChanged="ComboBoxPresets_SelectionChanged" />
+                            <Button x:Name="AddPresetButton" Style="{StaticResource EqIconButtonStyle}">
+                                <FontIcon FontSize="14" Glyph="&#xE710;" />
+                                <Button.Flyout>
+                                    <Flyout
+                                        x:Name="AddPresetFlyout"
+                                        Opening="AddPresetFlyout_Opening"
+                                        Placement="Bottom">
+                                        <StackPanel Width="240" Spacing="8">
+                                            <TextBlock
+                                                x:Name="AddPresetFlyoutTitle"
+                                                FontSize="14"
+                                                FontWeight="SemiBold" />
+                                            <TextBox
+                                                x:Name="AddPresetNameBox"
+                                                KeyDown="AddPresetNameBox_KeyDown"
+                                                TextChanged="AddPresetNameBox_TextChanged" />
+                                            <TextBlock
+                                                x:Name="AddPresetOverwriteHint"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                TextWrapping="Wrap"
+                                                Visibility="Collapsed" />
+                                            <Button
+                                                x:Name="AddPresetConfirmButton"
+                                                HorizontalAlignment="Right"
+                                                Click="AddPresetConfirmButton_Click"
+                                                Style="{StaticResource FluentAccentButtonStyle}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button
+                                x:Name="SavePresetButton"
+                                Click="SavePresetButton_Click"
+                                IsEnabled="False"
+                                Style="{StaticResource EqIconButtonStyle}">
+                                <FontIcon FontSize="14" Glyph="&#xE74E;" />
+                            </Button>
+                            <Button
+                                x:Name="DeletePresetButton"
+                                IsEnabled="False"
+                                Style="{StaticResource EqIconButtonStyle}">
+                                <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                                <Button.Flyout>
+                                    <Flyout
+                                        x:Name="DeletePresetFlyout"
+                                        Opening="DeletePresetFlyout_Opening"
+                                        Placement="Bottom">
+                                        <StackPanel Width="240" Spacing="8">
+                                            <TextBlock
+                                                x:Name="DeletePresetTargetText"
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                x:Name="DeletePresetConfirmText"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                TextWrapping="Wrap" />
+                                            <Button
+                                                x:Name="DeletePresetConfirmButton"
+                                                HorizontalAlignment="Right"
+                                                Click="DeletePresetConfirmButton_Click" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button x:Name="MoreOptionsButton" Style="{StaticResource EqIconButtonStyle}">
+                                <FontIcon FontSize="14" Glyph="&#xE712;" />
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem x:Uid="EqImportItem" Click="ImportPresetItem_Click" />
+                                        <MenuFlyoutItem x:Uid="EqExportItem" Click="ExportPresetItem_Click" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <InfoBar
+                        x:Name="EqNotifyBar"
+                        Margin="0,4,0,0"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Severity="Error" />
+                    <InfoBar
+                        x:Name="DspAvailabilityBar"
+                        Margin="0,4,0,0"
+                        IsClosable="False"
+                        IsOpen="False"
+                        Severity="Informational" />
+                    <InfoBar
+                        Margin="0,4,0,0"
+                        IsClosable="False"
+                        IsOpen="{x:Bind SceneViewModel.HasSceneEqualizer, Mode=OneWay}"
+                        Message="{x:Bind SceneViewModel.SceneEqualizerMessage, Mode=OneWay}"
+                        Severity="Informational">
+                        <InfoBar.ActionButton>
+                            <Button
+                                Command="{x:Bind SceneViewModel.UsePersonalEqualizerCommand}"
+                                Content="{x:Bind tool:ToolUtils.GetString('DspSceneUsePersonalEqualizer')}" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+                    <controls:EqualizerControl x:Name="Equalizer" Margin="4,0,4,8" IsEnabled="False" />
+                </StackPanel>
+                <ContentPresenter x:Name="CurveHost" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

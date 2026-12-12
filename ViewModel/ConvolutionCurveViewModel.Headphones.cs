@@ -15,7 +15,12 @@ public sealed partial class ConvolutionCurveViewModel
     private string _query = "";
 
     public string[] Suggestions { get => field; private set => SetProperty(ref field, value); } = [];
-    public string[] Targets { get => field; private set => SetProperty(ref field, value); } = [];
+    public string[] Targets
+    {
+        get => field;
+        private set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanSelectTarget)); }
+    } = [];
+    public bool CanSelectTarget => _open && CanEdit && Targets.Length > 0;
     public string? Target
     {
         get => field;

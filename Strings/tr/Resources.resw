@@ -1761,7 +1761,7 @@
     <value>Efektler yalnızca PCM için geçerlidir. DoP / Native DSD tüm efektleri atlar ve tercihlerinizi korur.</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>Ekolayzır ve düzeltme</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>Kulaklık ve hedef seçin, eğriyi sürükleyin veya bas, orta ve tiz sesleri ayarlayın.</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>EQ noktalarını sürükleyin veya bas, orta ve tizleri ayarlayın. Kulaklık düzeltmesini her cihaz için ayrı belirleyin.</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Düzenleyiciyi aç</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Ses düzeyi normalizasyonu</value>
@@ -1890,7 +1890,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Atlanmış veya etkin değil; {0:0.##} kHz'de önizleme. Kazanç dengelemesi {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Bu IR yanıtı hesaplanamıyor. Dosya kullanılamaz durumda olabilir veya yeniden örnekleme sonrasında uzunluk sınırını aşıyor olabilir. Eski yanıt gösterilmez.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Değişiklikler otomatik olarak geçerli olur. Genel düzenlemeler otomatik kaydedilir; cihaz modunda düzeltmeyi kaydetmek için Bağla / Bağlamayı güncelleştir seçeneğini kullanın. Çıkışlar arasında geçiş yapıldığında kayıtlı bağlamalar geri yüklenir. WAV dosyası olmadan minimum fazlı bir FIR oluşturmak için frekans kazançlarını ayarlayın; bu, kulaklık veya oda ölçümü yapmaz.</value></data>
-  <data name="EqBands" xml:space="preserve"><value>Klasik ön ayarlar ve içe/dışa aktarma</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Ekolayzır</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>Kulaklık modeli</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>Hedef eğri</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Uygula</value></data>
@@ -2031,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>Kullanıcı Sözleşmesi</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Gizlilik Politikası</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Çevrimiçi oku</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>Henüz ses çıkışı yok. Özel eğriniz çalma başladığında uygulanır ve çıkış değişikliklerini izler. Otomatik cihaz bağlamalarını sürdürmek için bir hazır ayar seçin veya yeniden uygulayın. Kaydedilmemiş taslaklar uygulamadan çıkınca geçersiz olur.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>Ses çıkışı yok. Yeni taslak ilk çalmada uygulanır. Aynı cihaz yeniden bağlandığında taslak korunur. Cihaz değiştiğinde kayıtlı ayarlar geri yüklenir.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>Dosya oynatılamıyor</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>Seçilen müzik dosyası ayrıştırılamadı veya açılamadı: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3622,7 +3620,8 @@ Sunucu: {1}</value>
   <data name="ToneBass" xml:space="preserve"><value>Bas</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>Orta</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>Tiz</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>Kontrol noktaları ve ön kazanç</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>Eğri ön ayarları ve cihaz eşleştirme</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>Üç ses ayarı için birkaç noktayı kaldırın.</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Kontrol noktaları ve ön kazanç</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Eğri ön ayarları ve cihaz eşleştirme</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Kulaklık düzeltmesi</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Nokta eklemek için çizgiye tıklayın. Frekans ve kazanç için sürükleyin. Yüksek Q bandı daraltır.</value></data>
 </root>

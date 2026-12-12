@@ -1,52 +1,63 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.Controls.Equalizer;
 
-/// <summary>Compact parameter inspector for imported and legacy presets.</summary>
 public sealed partial class EqualizerControl : UserControl
 {
-    private EqBand[] _bands = [];
-    private bool _syncing;
-    public event EventHandler<int>? BandEdited;
+    public EqualizerPointViewModel ViewModel { get; } = new();
+    private int _rate = 48000;
 
-    public EqualizerControl() => InitializeComponent();
-
-    public void SetBands(EqBand[] bands)
+    public EqualizerControl()
     {
-        _bands = bands;
-        if (Band.Items.Count == 0)
-        {
-            foreach (var band in bands) Band.Items.Add($"{band.FrequencyHz:0}");
-            Band.SelectedIndex = 0;
-        }
-        RefreshBand();
+        InitializeComponent();
+        RefreshPoints();
+        ViewModel.PreviewChanged += RefreshPoints;
+        Response.PointSelected += index => ViewModel.Selected = index;
+        Response.PointInserted += ViewModel.InsertPoint;
+        Response.PointMoved += ViewModel.MovePoint;
+        IsEnabledChanged += (_, _) => ViewModel.CanEdit = IsEnabled;
+        SizeChanged += OnSizeChanged;
     }
 
-    private void BandChanged(object sender, SelectionChangedEventArgs args) => RefreshBand();
-
-    private void RefreshBand()
+    internal void SetBands(EqBand[] bands)
     {
-        if ((uint)Band.SelectedIndex >= (uint)_bands.Length) return;
-        var band = _bands[Band.SelectedIndex];
-        _syncing = true;
-        Gain.Value = band.GainDb;
-        Quality.Value = band.Q;
-        _syncing = false;
+        ViewModel.SetBands(bands);
+        ViewModel.CanEdit = IsEnabled;
     }
 
-    private void ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    internal void SetRate(int rate)
     {
-        if (_syncing || !IsEnabled || (uint)Band.SelectedIndex >= (uint)_bands.Length) return;
-        if (!double.IsFinite(args.NewValue))
+        rate = rate is >= 8000 and <= 768000 ? rate : 48000;
+        if (rate == _rate) return;
+        _rate = rate;
+        RefreshPoints();
+    }
+
+    private void RefreshPoints() => Response.SetEqualizer(ViewModel.Bands, ViewModel.Selected, _rate);
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        ArrangeFields(ToneFields, args.NewSize.Width < 600 ? 1 : 3);
+        ArrangeFields(PointFields, args.NewSize.Width < 340 ? 1 : args.NewSize.Width < 640 ? 2 : 4);
+        PointActions.Orientation = args.NewSize.Width < 520 ? Orientation.Vertical : Orientation.Horizontal;
+    }
+
+    private static void ArrangeFields(Grid grid, int columns)
+    {
+        if (grid.ColumnDefinitions.Count == columns) return;
+        grid.ColumnDefinitions.Clear();
+        grid.RowDefinitions.Clear();
+        for (int i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int i = 0; i < grid.Children.Count; i++)
         {
-            RefreshBand();
-            return;
+            if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var child = (FrameworkElement)grid.Children[i];
+            Grid.SetColumn(child, i % columns);
+            Grid.SetRow(child, i / columns);
         }
-        var band = _bands[Band.SelectedIndex];
-        if (sender == Gain) band.GainDb = args.NewValue;
-        else band.Q = args.NewValue;
-        BandEdited?.Invoke(this, Band.SelectedIndex);
     }
 }

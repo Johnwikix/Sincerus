@@ -33,7 +33,7 @@
                 <Canvas x:Name="NodeLayer" IsHitTestVisible="False" />
             </Canvas>
         </Border>
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="Layers" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
             <StackPanel Orientation="Horizontal" Spacing="14">
                 <ComboBox
                     x:Name="ChannelPicker"
@@ -54,6 +54,7 @@
             </StackPanel>
         </ScrollViewer>
         <TextBlock
+            x:Name="Status"
             Text="{x:Bind ViewModel.Status, Mode=OneWay}"
             FontSize="12"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"

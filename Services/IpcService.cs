@@ -542,10 +542,9 @@ namespace WinUIMusicPlayer.Services
         /// <summary>Fire-and-forget full equalizer state sync (slider drags, startup).</summary>
         public void UpdateEq()
         {
-            var req = ConvertBandsToUpdateEqRequest();
-            Span<byte> buf = stackalloc byte[BinarySerializer.UpdateEqRequestSize];
-            BinarySerializer.WriteUpdateEqRequest(buf, req);
-            Publish(CommandId.UpdateEq, buf);
+            Span<byte> buf = stackalloc byte[BinarySerializer.MaxEqRequestSize];
+            int length = WriteEqualizer(buf);
+            Publish(CommandId.UpdateEq, buf[..length]);
         }
 
         /// <summary>
@@ -556,14 +555,13 @@ namespace WinUIMusicPlayer.Services
         /// </summary>
         public async Task<bool?> UpdateEqAsync()
         {
-            var req = ConvertBandsToUpdateEqRequest();
-            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.UpdateEqRequestSize);
+            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.MaxEqRequestSize);
             var response = ArrayPool<byte>.Shared.Rent(BinarySerializer.EqStateResponseSize);
             try
             {
-                BinarySerializer.WriteUpdateEqRequest(buf, req);
+                int requestLength = WriteEqualizer(buf);
                 var (resType, length) = await SendWithResponseAsync(CommandId.UpdateEq,
-                    new ReadOnlyMemory<byte>(buf, 0, BinarySerializer.UpdateEqRequestSize),
+                    new ReadOnlyMemory<byte>(buf, 0, requestLength),
                     response, timeoutMs: 1000);
                 return resType == MessageTypeId.EqState && length == BinarySerializer.EqStateResponseSize
                     ? BinarySerializer.ReadEqStateResponse(response).IsEnabled
@@ -572,37 +570,12 @@ namespace WinUIMusicPlayer.Services
             finally { ArrayPool<byte>.Shared.Return(buf); ArrayPool<byte>.Shared.Return(response); }
         }
 
-        /// <summary>
-        /// 频段数组 → IPC 请求。协议传输每段增益和 Q（float32）。
-        /// </summary>
-        private static UpdateEqRequest ConvertBandsToUpdateEqRequest()
+        private static int WriteEqualizer(Span<byte> buffer)
         {
             var bands = AppSettings.EffectiveEqualizerBands;
-            return new UpdateEqRequest
-            {
-                IsEnabled = AppSettings.IsEffectiveEqualizerEnabled,
-                Band0 = (float)bands[0].GainDb,
-                Band1 = (float)bands[1].GainDb,
-                Band2 = (float)bands[2].GainDb,
-                Band3 = (float)bands[3].GainDb,
-                Band4 = (float)bands[4].GainDb,
-                Band5 = (float)bands[5].GainDb,
-                Band6 = (float)bands[6].GainDb,
-                Band7 = (float)bands[7].GainDb,
-                Band8 = (float)bands[8].GainDb,
-                Band9 = (float)bands[9].GainDb,
-                Q0 = (float)EqParameters.NormalizeQ(bands[0].Q),
-                Q1 = (float)EqParameters.NormalizeQ(bands[1].Q),
-                Q2 = (float)EqParameters.NormalizeQ(bands[2].Q),
-                Q3 = (float)EqParameters.NormalizeQ(bands[3].Q),
-                Q4 = (float)EqParameters.NormalizeQ(bands[4].Q),
-                Q5 = (float)EqParameters.NormalizeQ(bands[5].Q),
-                Q6 = (float)EqParameters.NormalizeQ(bands[6].Q),
-                Q7 = (float)EqParameters.NormalizeQ(bands[7].Q),
-                Q8 = (float)EqParameters.NormalizeQ(bands[8].Q),
-                Q9 = (float)EqParameters.NormalizeQ(bands[9].Q),
-
-            };
+            Span<EqPoint> points = stackalloc EqPoint[EqParameters.MaxPoints];
+            for (int i = 0; i < bands.Length; i++) points[i] = bands[i].ToPoint();
+            return BinarySerializer.WriteEqPoints(buffer, AppSettings.IsEffectiveEqualizerEnabled, points[..bands.Length]);
         }
 
         private async Task SetAudioInput(AudioInput input)

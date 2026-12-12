@@ -1758,7 +1758,7 @@
     <value>Los efectos solo se aplican a PCM. DoP / Native DSD omite todos los efectos y conserva los ajustes.</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>Ecualizador y corrección</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>Elige los auriculares y el objetivo, arrastra la curva o ajusta graves, medios y agudos.</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>Arrastra puntos o ajusta graves, medios y agudos. Configura la corrección de auriculares por dispositivo.</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Abrir editor</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Normalización de sonoridad</value>
@@ -1887,7 +1887,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Los cambios se aplican automáticamente. Las ediciones globales se guardan automáticamente; en modo de dispositivo, usa Vincular / Actualizar vínculo para guardar la corrección. Al cambiar de salida se restaura el vínculo guardado. Ajusta las ganancias para generar un FIR de fase mínima sin WAV; no se miden auriculares ni salas.</value></data>
-  <data name="EqBands" xml:space="preserve"><value>Ajustes clásicos e importación y exportación</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Ecualizador</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>Modelo de auriculares</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>Curva objetivo</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Aplicar</value></data>
@@ -2031,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>Acuerdo de usuario</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Política de privacidad</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Leer en línea</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>Aún no hay salida de audio. El borrador se aplicará al iniciar la reproducción y seguirá los cambios de salida. Selecciona o vuelve a aplicar un preajuste para recuperar las asignaciones automáticas por dispositivo. Los borradores sin guardar se pierden al salir.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>Sin salida de audio. El borrador nuevo se aplica al iniciar la reproducción. Se conserva al reconectar el mismo dispositivo. Al cambiar de dispositivo se recupera su ajuste guardado.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>No se puede reproducir el archivo</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>No se pudo analizar o abrir el archivo de música seleccionado: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3622,7 +3620,8 @@ Servidor: {1}</value>
   <data name="ToneBass" xml:space="preserve"><value>Graves</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>Medios</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>Agudos</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>Puntos de control y preamplificación</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>Curvas y dispositivos</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>Elimina algunos puntos para usar los tres controles de tono.</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Puntos de control y preamplificación</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Curvas y dispositivos</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Corrección de auriculares</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Pulsa la línea para añadir un punto. Arrastra para ajustar frecuencia y ganancia. Un Q mayor estrecha el pico.</value></data>
 </root>

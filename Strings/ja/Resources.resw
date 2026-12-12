@@ -1758,7 +1758,7 @@
     <value>効果は PCM にのみ適用されます。DoP / Native DSD では設定を保持してすべての効果をバイパスします。</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>イコライザーと補正</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>ヘッドホンとターゲットを選び、曲線のドラッグや低・中・高域の調整ができます。</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>EQ の点をドラッグしたり、低・中・高音を調整したりできます。ヘッドホン補正は機器ごとに設定できます。</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>エディターを開く</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>ラウドネス正規化</value>
@@ -1887,7 +1887,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>変更は自動的に適用されます。グローバルモードでは自動保存され、デバイスモードでは「関連付け / 関連付けを更新」で補正を保存します。出力を切り替えると保存済みの補正に戻ります。周波数ゲインから最小位相 FIR を生成でき、WAV は不要です。ヘッドホンや部屋の自動測定は行いません。</value></data>
-  <data name="EqBands" xml:space="preserve"><value>従来のプリセットと入出力</value></data>
+  <data name="EqBands" xml:space="preserve"><value>イコライザー</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>ヘッドホンの機種</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>目標カーブ</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>補正を適用</value></data>
@@ -2031,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>利用規約</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>プライバシーポリシー</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>オンラインで読む</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>音声出力はまだありません。カスタムカーブは再生開始時に適用され、出力デバイスの切り替えにも追従します。プリセットを選択または再適用すると、デバイスごとの自動割り当てに戻ります。未保存の草稿はアプリ終了時に失われます。</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>音声出力がありません。新しい下書きは再生開始時に適用されます。同じ機器の再接続では下書きを保持し、機器の切り替えでは保存した設定を復元します。</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>ファイルを再生できません</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>選択した音楽ファイルを解析または開けませんでした：{0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3622,7 +3620,8 @@ SHA-256: {5}
   <data name="ToneBass" xml:space="preserve"><value>低音</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>中音</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>高音</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>制御点とプリアンプ</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>曲線プリセットとデバイスの割り当て</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>一部の点を削除すると、3 帯域の調整が使えます。</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>制御点とプリアンプ</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>曲線プリセットとデバイスの割り当て</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>ヘッドホン補正</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>曲線をクリックして点を追加し、ドラッグして周波数とゲインを調整します。Q が大きいほど帯域が狭くなります。</value></data>
 </root>

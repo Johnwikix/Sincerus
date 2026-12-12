@@ -1761,7 +1761,7 @@
     <value>Effects apply to PCM only. DoP / Native DSD bypasses all effects and keeps your preferences.</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>Equalizer and correction</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>Match your headphones to a target, drag the curve or adjust bass, mids and treble.</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>Drag EQ points or adjust bass, mids and treble. Set headphone correction separately for each device.</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Open editor</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Loudness normalization</value>
@@ -1890,7 +1890,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Changes take effect automatically. Global edits are saved automatically; in device mode, use Bind / Update binding to save a correction. Switching outputs restores saved bindings. Adjust frequency gains to generate a minimum-phase FIR without a WAV file; this does not measure headphones or rooms.</value></data>
-  <data name="EqBands" xml:space="preserve"><value>Classic presets and import/export</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Equalizer</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>Headphone model</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>Target curve</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Apply correction</value></data>
@@ -2031,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>User Agreement</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Privacy Policy</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Read online</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>No audio output yet. Your custom curve will apply when playback starts and follow output changes. Select or reapply a preset to resume automatic device bindings. Unsaved drafts expire when the app exits.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>No audio output. A new offline draft applies on first playback. Reconnecting the same device keeps the draft. Switching devices restores the saved binding.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>Unable to play file</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>The selected music file could not be parsed or opened: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3622,7 +3620,8 @@ Server: {1}</value>
   <data name="ToneBass" xml:space="preserve"><value>Bass</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>Mids</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>Treble</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>Control points and preamp</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>Curve presets and device bindings</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>Remove some points to make room for the three tone controls.</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Control points and preamp</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Curve presets and device bindings</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Headphone correction</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Click the line to add a point. Drag to set frequency and gain. Higher Q narrows the peak.</value></data>
 </root>

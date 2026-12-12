@@ -1758,7 +1758,7 @@
     <value>Effekte gelten nur für PCM. DoP / Native DSD umgeht alle Effekte und behält die Einstellungen.</value>
   </data>
   <data name="DspEqualizer" xml:space="preserve"><value>Equalizer und Korrektur</value></data>
-  <data name="DspEqualizerDescription" xml:space="preserve"><value>Kopfhörer und Ziel wählen, die Kurve ziehen oder Bässe, Mitten und Höhen einstellen.</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>EQ-Punkte ziehen oder Bässe, Mitten und Höhen einstellen. Kopfhörerkorrektur je Gerät einrichten.</value></data>
   <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Editor öffnen</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Lautheitsnormalisierung</value>
@@ -1887,7 +1887,7 @@
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Änderungen werden automatisch wirksam. Globale Änderungen werden automatisch gespeichert; im Gerätemodus erfolgt das Speichern über Zuordnen / Zuordnung aktualisieren. Beim Ausgabegerätewechsel wird die gespeicherte Zuordnung geladen. Frequenzverstärkungen erzeugen einen minimalphasigen FIR ohne WAV-Datei; Kopfhörer und Räume werden nicht gemessen.</value></data>
-  <data name="EqBands" xml:space="preserve"><value>Klassische Presets und Import/Export</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Equalizer</value></data>
   <data name="CurveHeadphone.Header" xml:space="preserve"><value>Kopfhörermodell</value></data>
   <data name="CurveTarget.Header" xml:space="preserve"><value>Zielkurve</value></data>
   <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Anwenden</value></data>
@@ -2031,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>Nutzungsvereinbarung</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Datenschutzerklärung</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Online lesen</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>Noch keine Audioausgabe. Der Kurvenentwurf wird beim Wiedergabestart aktiv und folgt dem Ausgabegerät. Ein Preset auswählen oder erneut anwenden, um automatische Gerätezuordnungen wiederherzustellen. Ungespeicherte Entwürfe verfallen beim Beenden der App.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>Keine Audioausgabe. Neue Entwürfe gelten ab der ersten Wiedergabe. Beim erneuten Verbinden desselben Geräts bleibt der Entwurf erhalten, bei einem Gerätewechsel gilt die gespeicherte Zuordnung.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>Datei kann nicht wiedergegeben werden</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>Die ausgewählte Musikdatei konnte nicht gelesen oder geöffnet werden: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -3622,7 +3620,8 @@ Server: {1}</value>
   <data name="ToneBass" xml:space="preserve"><value>Bässe</value></data>
   <data name="ToneMidrange" xml:space="preserve"><value>Mitten</value></data>
   <data name="ToneTreble" xml:space="preserve"><value>Höhen</value></data>
-  <data name="ToneDetails.Header" xml:space="preserve"><value>Kontrollpunkte und Vorverstärker</value></data>
-  <data name="TonePresets.Header" xml:space="preserve"><value>Kurven und Gerätezuordnung</value></data>
-  <data name="ToneNeedsRoom.Text" xml:space="preserve"><value>Für die Klangregler bitte einige Punkte entfernen.</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Kontrollpunkte und Vorverstärker</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Kurven und Gerätezuordnung</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Kopfhörerkorrektur</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Klicken fügt einen Punkt hinzu. Ziehen ändert Frequenz und Pegel. Ein höheres Q verengt den Bereich.</value></data>
 </root>

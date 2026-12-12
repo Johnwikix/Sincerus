@@ -132,7 +132,6 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _offlineEditing = false;
         _deviceMode = false;
         _open = true; _ipc.DspStateChanged += PlaybackChanged;
-        OnPropertyChanged(nameof(CanAdjustTone));
         _license.StateChanged += LicenseChanged;
         AppSettings.AudioResponseChanged += SettingsChanged;
         ApplyPlaybackState(force: true);
@@ -204,7 +203,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     {
         if (!_open) return;
         OnPropertyChanged(nameof(CanEdit));
-        OnPropertyChanged(nameof(CanAdjustTone));
+        OnPropertyChanged(nameof(CanSelectTarget));
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(CanRemove));
         OnPropertyChanged(nameof(ManualGainEnabled));
@@ -229,17 +228,20 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         string id = state?.OutputDeviceId ?? "";
         bool mode = AppSettings.DeviceCorrections.Enabled;
         long generation = state?.OutputGeneration ?? 0;
-        bool outputChanged = !string.Equals(id, _editorOutputId, StringComparison.OrdinalIgnoreCase)
-            || generation != _editorOutputGeneration;
+        bool offline = mode && id.Length == 0;
+        // 断开后继续修改已有草稿时，仍归原设备。仅新建离线草稿等待第一个输出。
+        string editorId = offline ? AppSettings.CustomCorrectionOutputId : id;
+        bool outputChanged = !string.Equals(editorId, _editorOutputId, StringComparison.OrdinalIgnoreCase)
+            || generation != _editorOutputGeneration || offline != _offlineEditing;
         bool changed = force || outputChanged || mode != _deviceMode;
-        _editorOutputId = id;
+        _editorOutputId = editorId;
         _editorOutputGeneration = generation;
         _deviceMode = mode;
-        _offlineEditing = mode && string.IsNullOrEmpty(id);
+        _offlineEditing = offline;
         OnPropertyChanged(nameof(IsOfflineEditing));
         if (!changed) return;
 
-        // 会话层统一解析：自定义草稿跨输出，显式应用的预设只覆盖当前输出代次。
+        // 草稿只随相同端点重建。实际端点变化时，重新匹配新绑定的点和预设名。
         var effective = AppSettings.ResolveResponseSettings(id, generation).ToUnifiedGain();
         _syncing = true;
         CurveEnabled = effective.ConvolutionEnabled && CorrectionCurve.UsesCurve(effective);
@@ -265,7 +267,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         string encoded = CorrectionCurve.Encode(_points);
         if (AppSettings.IsCustomCorrectionDraft && AppSettings.CustomCorrectionPresetName.Length > 0)
             SelectedPreset = Presets.FirstOrDefault(p => p.Name == AppSettings.CustomCorrectionPresetName);
-        else if (SelectedPreset?.Points != encoded) SelectedPreset = Presets.FirstOrDefault(p => p.Points == encoded && p.Name == _preferredPresetName)
+        else SelectedPreset = Presets.FirstOrDefault(p => p.Points == encoded && p.Name == _preferredPresetName)
             ?? Presets.FirstOrDefault(p => p.Points == encoded);
         _syncing = false;
     }
@@ -284,7 +286,6 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _syncing = false;
         OnPropertyChanged(nameof(CanAdd)); OnPropertyChanged(nameof(CanRemove));
         AddPointCommand.NotifyCanExecuteChanged(); RemovePointCommand.NotifyCanExecuteChanged();
-        SyncTone();
         PreviewChanged?.Invoke();
     }
     private string NodeLabel(int index) => $"{index + 1} · {_points[index].Frequency:0.##} Hz";
@@ -311,7 +312,6 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _syncing = false;
         if (previous != moved)
         {
-            SyncTone();
             Changed();
             PreviewChanged?.Invoke();
         }
@@ -319,6 +319,15 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     private void Changed(bool custom = true)
     {
         if (_syncing || !_open || !CanEdit) return;
+        var state = _ipc.CurrentDspState?.State;
+        string outputId = state?.OutputDeviceId ?? "";
+        // IPC 可能先于 UI 队列切换输出，旧图上最后一次拖动不能覆盖新设备。
+        if (_deviceMode && outputId.Length > 0 && !string.IsNullOrEmpty(_editorOutputId)
+            && !string.Equals(outputId, _editorOutputId, StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyPlaybackState(force: true);
+            return;
+        }
         var previous = AppSettings.Dsp;
         var draft = LicensePolicy.PreserveRestrictedPreferences(Draft.Sanitize(), AppSettings.Dsp, _license.RestrictedFeatures);
         _writingSettings = true;
@@ -326,11 +335,10 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         {
             if (_deviceMode)
             {
-                var state = _ipc.CurrentDspState?.State;
                 if (custom)
-                    AppSettings.SetCustomCorrectionDraft(draft, SelectedPreset?.Name ?? "");
+                    AppSettings.SetCustomCorrectionDraft(outputId.Length > 0 ? outputId : _editorOutputId ?? "", draft, SelectedPreset?.Name ?? "");
                 else
-                    AppSettings.SetLiveCorrection(state?.OutputDeviceId ?? "", state?.OutputGeneration ?? 0, draft);
+                    AppSettings.SetLiveCorrection(outputId, state?.OutputGeneration ?? 0, draft);
                 AppSettings.Dsp = AppSettings.Dsp.ToUnifiedGain() with { ConvolutionEnabled = true,
                     AutoPreamp = draft.AutoPreamp, HeadroomDb = draft.HeadroomDb };
             }

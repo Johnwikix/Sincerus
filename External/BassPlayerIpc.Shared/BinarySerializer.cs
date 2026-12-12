@@ -192,8 +192,58 @@ public static class BinarySerializer
 
     // ──────────────────────── UpdateEqRequest ────────────────────────
 
+    // The 4-byte header keeps all valid point packets distinct from the 41/81-byte legacy formats.
+    private const int EqHeaderSize = 4;
+    private const int EqPointSize = 12;
+    public const int MaxEqRequestSize = EqHeaderSize + EqParameters.MaxPoints * EqPointSize;
+
+    public static int WriteEqPoints(Span<byte> dest, bool enabled, ReadOnlySpan<EqPoint> points)
+    {
+        int length = EqHeaderSize + points.Length * EqPointSize;
+        if (points.Length is < 1 or > EqParameters.MaxPoints || dest.Length < length)
+            throw new ArgumentException("Invalid EQ point count or buffer length.");
+        dest[0] = 0x45;
+        dest[1] = 2;
+        dest[2] = enabled ? (byte)1 : (byte)0;
+        dest[3] = (byte)points.Length;
+        dest = dest[EqHeaderSize..];
+        float previous = 0;
+        foreach (var point in points)
+        {
+            if (!point.IsValid || point.FrequencyHz <= previous) throw new ArgumentException("Invalid EQ point.");
+            previous = point.FrequencyHz;
+            BinaryPrimitives.WriteSingleLittleEndian(dest, point.FrequencyHz);
+            BinaryPrimitives.WriteSingleLittleEndian(dest[4..], point.GainDb);
+            BinaryPrimitives.WriteSingleLittleEndian(dest[8..], point.Q);
+            dest = dest[EqPointSize..];
+        }
+        return length;
+    }
+
+    private static UpdateEqRequest ReadEqPoints(ReadOnlySpan<byte> src)
+    {
+        if (src.Length < EqHeaderSize || src[0] != 0x45 || src[1] != 2 || src[2] > 1
+            || src[3] is < 1 or > EqParameters.MaxPoints || src.Length != EqHeaderSize + src[3] * EqPointSize)
+            throw new ArgumentException("Invalid EQ points header.");
+        var points = new EqPoint[src[3]];
+        bool enabled = src[2] != 0;
+        src = src[EqHeaderSize..];
+        float previous = 0;
+        for (int i = 0; i < points.Length; i++)
+        {
+            var point = new EqPoint(BinaryPrimitives.ReadSingleLittleEndian(src),
+                BinaryPrimitives.ReadSingleLittleEndian(src[4..]), BinaryPrimitives.ReadSingleLittleEndian(src[8..]));
+            if (!point.IsValid || point.FrequencyHz <= previous) throw new ArgumentException("Invalid EQ point.");
+            previous = point.FrequencyHz;
+            points[i] = point;
+            src = src[EqPointSize..];
+        }
+        return new() { IsEnabled = enabled, Points = points };
+    }
+
     public static int WriteUpdateEqRequest(Span<byte> dest, UpdateEqRequest req)
     {
+        if (req.Points != null) return WriteEqPoints(dest, req.IsEnabled, req.Points);
         int offset = 0;
         dest[offset++] = req.IsEnabled ? (byte)1 : (byte)0;
         BinaryPrimitives.WriteSingleLittleEndian(dest[offset..], req.Band0); offset += 4;
@@ -221,6 +271,7 @@ public static class BinarySerializer
 
     public static UpdateEqRequest ReadUpdateEqRequest(ReadOnlySpan<byte> src)
     {
+        if (!src.IsEmpty && src[0] == 0x45) return ReadEqPoints(src);
         if (src.Length != 41 && src.Length != UpdateEqRequestSize)
             throw new ArgumentException("Invalid EQ payload length", nameof(src));
         return new()

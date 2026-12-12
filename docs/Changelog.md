@@ -1,3 +1,10 @@
+## 2026-12-12 分开均衡器与耳机校正，按输出设备恢复校正预设
+
+- `EqualizerDialog`、`EqualizerControl`、`EqualizerPointViewModel` 将点式 EQ 和低、中、高音滑杆放在同一页，预设与参数直接可见。个人调音不再修改耳机校正草稿。
+- `EqualizerHelper`、`BinarySerializer`、`PlaybackEngine`、`Player/AudioPlayer.exe` 支持 1 至 16 个可移动频率点，保留旧十段预设读取，新预设按 v2 保存频率、增益和 Q。
+- `CurveEditor`、`ConvolutionCurveViewModel` 单独展示耳机校正，未选型号时禁用目标列表，选定后仅显示兼容目标。
+- `AppSettings.AudioResponse`、`IpcService.CorrectionState` 将校正草稿限定在当前输出设备，重连同一设备保留草稿，切换设备后恢复各自绑定。
+
 ## 2026-12-12 用一张可编辑频响图调音，扩充耳机与目标库
 
 - `EqualizerDialog`、`CurveEditor`、`FrequencyResponseControl` 取消十段滑杆和分页，耳机实测、目标与合成曲线在同图显示。可直接点线增添节点，开关曲线对比效果。
