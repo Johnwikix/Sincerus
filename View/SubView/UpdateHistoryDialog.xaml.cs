@@ -14,8 +14,8 @@ public sealed partial class UpdateHistoryDialog : ContentDialog
         RtssWarningBody.Text = ToolUtils.GetString("RtssWarningBody");
         GitHubLink.Content = "⭐ Star on GitHub";
         GitHubLink.NavigateUri = new System.Uri(githubUrl);
-        GuideLink.NavigateUri = new System.Uri("https://johnwikix.github.io/original-sound-player-page/guide");
-        FaqLink.NavigateUri = new System.Uri("https://johnwikix.github.io/original-sound-player-page/faq");
+        GuideLink.NavigateUri = new System.Uri("https://johnwikix.github.io/sincerus-lightrhymes/guide/sincerus");
+        FaqLink.NavigateUri = new System.Uri("https://johnwikix.github.io/sincerus-lightrhymes/faq/sincerus");
         CloseButtonText = ToolUtils.GetString("DialogClose");
     }
 }

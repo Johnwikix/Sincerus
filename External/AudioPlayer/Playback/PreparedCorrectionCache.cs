@@ -58,7 +58,8 @@ internal static class PreparedCorrectionCache
         }
     }
 
-    internal static Prepared Get(DspSettings settings, int rate, int channels, CancellationToken token, uint channelMask = 0)
+    internal static Prepared Get(DspSettings settings, int rate, int channels, CancellationToken token, uint channelMask = 0,
+        ReadOnlySpan<PeakCoefficients> bands = default)
     {
         token.ThrowIfCancellationRequested();
         long generation = Volatile.Read(ref _generation);
@@ -67,6 +68,8 @@ internal static class PreparedCorrectionCache
         // 同一只读句柄用于哈希和解析，避免两次打开之间换文件后缓存错误内容。
         using var stream = curve ? null : File.OpenRead(settings.ImpulsePath);
         string identity = curve ? settings.CurvePoints : HashFile(stream!, token);
+        if (curve && !bands.IsEmpty)
+            identity += (settings.AutoPreamp.HasValue ? "|" : "~") + Convert.ToHexString(System.Runtime.InteropServices.MemoryMarshal.AsBytes(bands));
         var key = new Key(curve, identity, rate, channels, channelMask);
         if (Find(key, analysis) is { } hit) return hit;
         Preparation.Wait(token);
@@ -78,6 +81,15 @@ internal static class PreparedCorrectionCache
             if (stream != null) stream.Position = 0;
             var impulse = curve ? CorrectionCurve.Generate(settings.CurvePoints, rate, token)
                 : ImpulseResponse.Read(stream!, token).AtRate(rate, token);
+            // Legacy automatic headroom measures the original curve only. Unified preamp
+            // instead uses the compiled spectrum, so it never counts the preset twice.
+            double? legacyGain = null;
+            if (curve && !bands.IsEmpty)
+            {
+                if (!settings.AutoPreamp.HasValue && analysis)
+                    legacyGain = ResponseMath.AutoAttenuationDb(impulse);
+                impulse = CorrectionCurve.Compose(impulse, bands, token);
+            }
             plain ??= new(ConvolutionFilter.Prepare(impulse, rate, channels, channelMask, token), null, 0);
             Prepared result = plain;
             if (analysis)
@@ -90,7 +102,7 @@ internal static class PreparedCorrectionCache
                     spectra[ch] = ResponseMath.Spectrum(impulse.Channels[ch]);
                     for (int i = 0; i <= spectra[ch].Length / 2; i++) peak = Math.Max(peak, spectra[ch][i].Magnitude);
                 }
-                result = new(plain.Coefficients, spectra, -20 * Math.Log10(peak));
+                result = new(plain.Coefficients, spectra, legacyGain ?? -20 * Math.Log10(peak));
             }
             token.ThrowIfCancellationRequested();
             Store(key, plain, result, generation);

@@ -12,6 +12,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
+using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model.Stats;
 using WinUIMusicPlayer.Services;
 using static WinUIMusicPlayer.Utils.ToolUtils;

@@ -88,6 +88,12 @@ public partial class MusicDatabaseService
     public Task<List<Music>> GetVisibleMusicAsync() => _dbConnection.QueryAsync<Music>(
         "SELECT Music.* FROM Music WHERE IsDetached=0 ORDER BY Title");
     public Task<RemoteTrack?> GetRemoteTrackAsync(int musicId) => _dbConnection.FindAsync<RemoteTrack>(musicId)!;
+    internal Task<RemoteTrack?> GetRemoteCoverTrackAsync(int musicId, int sourceId, string path, string hash, string overridePath) =>
+        _dbConnection.FindWithQueryAsync<RemoteTrack>("""
+            SELECT r.* FROM RemoteTrack r JOIN Music m ON r.MusicId=m.Id
+            WHERE m.Id=? AND m.SourceId=? AND r.SourceId=m.SourceId AND m.Path=? AND coalesce(m.CoverOverridePath,'')=?
+              AND (coalesce(m.ImageHash,'')=? OR (?='' AND coalesce(r.CoverId,'')=''))
+            """, musicId, sourceId, path, overridePath, hash, hash)!;
     public Task<List<RemoteTrack>> GetVisibleRemoteTracksAsync() => _dbConnection.QueryAsync<RemoteTrack>(
         "SELECT r.* FROM RemoteTrack r WHERE EXISTS(SELECT 1 FROM Music m WHERE m.Id=r.MusicId AND m.IsDetached=0)");
     public Task<Music?> GetRemoteMusicAsync(int sourceId, string href) =>
@@ -95,12 +101,21 @@ public partial class MusicDatabaseService
     public async Task<WebDavCacheSettings> GetWebDavCacheSettingsAsync()
     {
         await WhenInitialized;
-        return await _dbConnection.FindAsync<WebDavCacheSettings>(1) ?? new();
+        var rows = await _dbConnection.QueryAsync<WebDavCacheSettings>("SELECT * FROM WebDavCacheSettings WHERE Id IN (1,2)");
+        var playback = rows.Find(static row => row.Id == 1) ?? new WebDavCacheSettings();
+        // Until the first edit, both switches inherit the old playback preference.
+        var disk = rows.Find(static row => row.Id == 2) ?? playback;
+        playback.DiskLimitEnabled = disk.Enabled;
+        playback.LimitGiB = Math.Clamp(disk.LimitGiB, 1, 1024);
+        return playback;
     }
     public Task UpdateWebDavScanTimeAsync(int sourceId, DateTime scanned) =>
         _dbConnection.ExecuteAsync("UPDATE WebDavSource SET LastScanUtc=? WHERE Id=?", scanned, sourceId);
 
-    public Task SaveWebDavCacheSettingsAsync(WebDavCacheSettings settings) => _dbConnection.InsertOrReplaceAsync(settings);
+    // One atomic statement keeps both switches consistent and preserves the previous client's capacity field.
+    public Task SaveWebDavCacheSettingsAsync(WebDavCacheSettings settings) => _dbConnection.ExecuteAsync(
+        "INSERT OR REPLACE INTO WebDavCacheSettings (Id, Enabled, LimitGiB) VALUES (1, ?, ?), (2, ?, ?)",
+        settings.Enabled, settings.LimitGiB, settings.DiskLimitEnabled, settings.LimitGiB);
 
     private sealed class SourceTrackCount
     {

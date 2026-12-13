@@ -216,7 +216,6 @@ namespace WinUIMusicPlayer.ViewModel
                 : PlayingDetailAlignment;
 
         public bool IsMusicInfoVisible { get => State.Preferences.IsMusicInfoVisible; set => State.Preferences.IsMusicInfoVisible = value; }
-        public bool ShowAudioQualityBadges { get => State.Preferences.ShowAudioQualityBadges; set => State.Preferences.ShowAudioQualityBadges = value; }
 
         public bool IsGlobalFontSizeEnabled { get => State.Preferences.IsGlobalFontSizeEnabled; set => State.Preferences.IsGlobalFontSizeEnabled = value; }
 
@@ -354,7 +353,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         ];
 
-        public Task GetWasapiDeviceAsync(bool restoreSavedDevice = false) =>
+        public Task RefreshOutputDevicesAsync(bool restoreSavedDevice = false) =>
             App.Services.GetRequiredService<OutputDeviceService>().RefreshAsync(restoreSavedDevice);
 
         public IRelayCommand<string> BackdropTypeChangedCommand => App.Services.GetRequiredService<SettingsActions>().BackdropTypeChangedCommand;

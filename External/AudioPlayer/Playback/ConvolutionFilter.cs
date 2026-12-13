@@ -9,11 +9,12 @@ internal sealed class ConvolutionFilter
 {
     internal sealed record Coefficients(ConvolutionTier.Coefficients[] Tiers, int Channels, int TailFrames, string Identity);
     internal Coefficients Prepared { get; }
+    internal bool IncludesPreset { get; init; }
     internal int TailFrames => Prepared.TailFrames;
     private readonly ConvolutionTier[] _tiers;
     private readonly double[] _dry, _sum, _scratch;
-    internal bool HasSameCoefficients(ConvolutionFilter other) => ReferenceEquals(Prepared, other.Prepared)
-        || Prepared.Identity == other.Prepared.Identity;
+    internal bool HasSameCoefficients(ConvolutionFilter other) => IncludesPreset == other.IncludesPreset
+        && (ReferenceEquals(Prepared, other.Prepared) || Prepared.Identity == other.Prepared.Identity);
 
     internal ConvolutionFilter(ImpulseResponse impulse, int rate, int channels, bool useSimd = true)
         : this(Prepare(impulse, rate, channels), useSimd) { }
@@ -53,7 +54,8 @@ internal sealed class ConvolutionFilter
 
     internal void Reset() { foreach (var tier in _tiers) tier.Reset(); }
 
-    internal void Process(Span<double> samples, int frames, double gain, ref double mix, ref double currentGain, double step, bool enabled = true)
+    internal void Process(Span<double> samples, int frames, double gain, ref double mix, ref double currentGain, double step, bool enabled = true,
+        ReadOnlySpan<double> mixReference = default)
     {
         // .NET 11：固定工作区，任意回调大小按 512 帧切片，无托管分配。
         int channels = Prepared.Channels;
@@ -78,7 +80,8 @@ internal sealed class ConvolutionFilter
                 {
                     int i = frame * channels + ch;
                     double output = _sum[i] * currentGain;
-                    block[i] = double.IsFinite(output) ? _dry[i] + (output - _dry[i]) * mix : 0;
+                    double dry = mixReference.IsEmpty ? _dry[i] : mixReference[offset * channels + i];
+                    block[i] = double.IsFinite(output) ? dry + (output - dry) * mix : 0;
                 }
             }
         }

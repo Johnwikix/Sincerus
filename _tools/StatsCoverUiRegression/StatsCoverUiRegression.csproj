@@ -15,6 +15,7 @@
     <StatsViewModelSource Condition="'$(StatsViewModelSource)' == ''">../../ViewModel/StatsViewModel.cs</StatsViewModelSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../View/BrowseHost.cs" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.WinUI.Managed" Version="3.0.1" />
@@ -26,11 +27,12 @@
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <Compile Include="$(StatsViewModelSource)" Link="StatsViewModel.cs" />
     <Compile Include="../../Model/Stats/*.cs;../../Services/PlaybackStatsService.cs;../../Services/ShutdownCoordinator.cs;../../Services/AppLifecycle.cs" />
-    <Compile Include="../../Behaviors/AlbumCoverBehavior.cs;../../Utils/CoverLoadQueue.cs;../../View/StatsPage.xaml.cs;../../Controls/Charts/HourlyBarChartControl.xaml.cs" />
+    <Compile Include="../../Behaviors/AlbumCoverBehavior.cs;../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Helper/PlaybackCoverCache.cs;../../Helper/PlaybackCoverImage.cs;../../View/StatsPage.xaml.cs;../../Controls/Charts/HourlyBarChartControl.xaml.cs" />
     <Compile Include="../../View/Controls/NavigationSettingsCard.cs" />
     <Page Include="../../View/StatsPage.xaml" Link="View/StatsPage.xaml" />
     <ProjectReference Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/AnimatedWin2dControls.csproj" />
     <Compile Include="../../Helper/ContentDialogLayout.cs;../../Services/ListeningReport*.cs;../../ViewModel/ListeningReport*.cs;../../View/ListeningReportPage.xaml.cs;../../View/ListeningReportPreviewDialog.xaml.cs" />
+    <Compile Include="../../Helper/ImageHelper.cs" />
     <Page Include="../../View/ListeningReportPage.xaml" Link="View/ListeningReportPage.xaml" />
     <Page Include="../../View/ListeningReportPreviewDialog.xaml" Link="View/ListeningReportPreviewDialog.xaml" />
     <Page Include="../../Controls/Charts/HourlyBarChartControl.xaml" Link="Controls/Charts/HourlyBarChartControl.xaml" />

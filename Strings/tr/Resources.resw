@@ -700,9 +700,6 @@
   <data name="SettingDSDGain.Text" xml:space="preserve">
     <value>DSD kazancı (+db)</value>
   </data>
-  <data name="EqualizerDialogTitle.Text" xml:space="preserve">
-    <value>Ekolayzer (db)</value>
-  </data>
   <data name="EqCustom.Content" xml:space="preserve">
     <value>Özel</value>
   </data>
@@ -1054,6 +1051,19 @@
   <data name="ImportM3u8" xml:space="preserve">
     <value>Çalma listesini m3u8'den içe aktar</value>
   </data>
+  <data name="M3u8ImportInProgress" xml:space="preserve"><value>M3U8 çalma listeleri içe aktarılıyor…</value></data>
+  <data name="M3u8ImportResult" xml:space="preserve"><value>M3U8 içe aktarma sonuçları</value></data>
+  <data name="M3u8ImportResultCounts" xml:space="preserve"><value>{0} içe aktarıldı · {1} güncellendi · {2} değişmedi · {3} atlandı · {4} çakışma · {5} başarısız</value></data>
+  <data name="M3u8ImportUnavailableCount" xml:space="preserve"><value>Kullanılamayan {0} parça çalma listelerinde tutuldu.</value></data>
+  <data name="M3u8ImportFailed" xml:space="preserve"><value>M3U8 içe aktarma tamamlanamadı. Ayrıntılar için uygulama günlüğüne bakın.</value></data>
+  <data name="M3u8UpdateTitle" xml:space="preserve"><value>İçe aktarılan çalma listesi güncellensin mi?</value></data>
+  <data name="M3u8UpdateDescription" xml:space="preserve"><value>Kaynak dosya değişti. “{0}” listesindeki parçalar bu dosyanın içeriğiyle değiştirilsin mi?</value></data>
+  <data name="M3u8UpdateLocalChanges" xml:space="preserve"><value>Uygulamada parça listesinde yaptığınız değişiklikler de silinecektir.</value></data>
+  <data name="M3u8UpdateButton" xml:space="preserve"><value>Çalma listesini güncelle</value></data>
+  <data name="M3u8KeepPlaylist" xml:space="preserve"><value>Geçerli çalma listesini koru</value></data>
+  <data name="M3u8UnavailableTrack" xml:space="preserve"><value>Dosya kullanılamıyor</value></data>
+  <data name="M3u8FileType" xml:space="preserve"><value>M3U8 çalma listeleri</value></data>
+  <data name="M3u8ExportFailed" xml:space="preserve"><value>M3U8 çalma listesi kaydedilemedi. Ayrıntılar için uygulama günlüğüne bakın.</value></data>
   <data name="ExportM3u8.Content" xml:space="preserve">
     <value>m3u8 olarak dışa aktar</value>
   </data>
@@ -1106,7 +1116,7 @@
     <value>Şarkı sözleri kenar boşluğu</value>
   </data>
   <data name="SpectrumVisualization.Header" xml:space="preserve">
-    <value>LightRhymes</value>
+    <value>LightRhymes — Müziğe duyarlı duvar kâğıdı</value>
   </data>
   <data name="LyricsFontSize.Text" xml:space="preserve">
     <value>Şarkı sözleri yazı tipi boyutu</value>
@@ -1750,15 +1760,9 @@
   <data name="DspIntro.Text" xml:space="preserve">
     <value>Efektler yalnızca PCM için geçerlidir. DoP / Native DSD tüm efektleri atlar ve tercihlerinizi korur.</value>
   </data>
-  <data name="DspEqualizer" xml:space="preserve">
-    <value>Ekolayzer</value>
-  </data>
-  <data name="DspEqualizerDescription" xml:space="preserve">
-    <value>10 bantlı EQ ve hazır ayarları ayarlayın.</value>
-  </data>
-  <data name="DspOpenEqualizer.Content" xml:space="preserve">
-    <value>Ekolayzeri aç</value>
-  </data>
+  <data name="DspEqualizer" xml:space="preserve"><value>Ekolayzır ve düzeltme</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>EQ noktalarını sürükleyin veya bas, orta ve tizleri ayarlayın. Kulaklık düzeltmesini her cihaz için ayrı belirleyin.</value></data>
+  <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Düzenleyiciyi aç</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Ses düzeyi normalizasyonu</value>
   </data>
@@ -1877,20 +1881,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>Evrişim etkin değil. PCM çalma sırasında uygulamak için bir IR içe aktarın ve düzeltmeyi etkinleştirin.</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>Kanal, süre ve tap sınırlarına uyan geçerli bir WAV IR seçin.</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>Birleşik frekans yanıtı</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ ve evrişim frekans yanıtı. Frekans Hz, kazanç dB cinsindendir.</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>Düzenlenebilir frekans yanıtı, Hz ve dB</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>Sol</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>Sağ</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Birleşik</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ Evrişim</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Bileşik</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>Filtre yanıtı hesaplanıyor…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>Çıkış {0:0.##} kHz · Kazanç dengelemesi {1:+0.0;-0.0;0.0} dB · Kararlı durum yanıtı</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>Atlanmış veya etkin değil; {0:0.##} kHz'de önizleme. Kazanç dengelemesi {1:+0.0;-0.0;0.0} dB.</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>Birleşik = EQ + evrişim + ortak ön yükseltme. Otomatik dengeleme, bunların birleşik tepe değerini kullanır. Ses düzeyi normalizasyonu, kanal karıştırma ve ana ses düzeyi hariç tutulur. Kazanç ekseni yanıta göre ölçeklenir.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Bu IR yanıtı hesaplanamıyor. Dosya kullanılamaz durumda olabilir veya yeniden örnekleme sonrasında uzunluk sınırını aşıyor olabilir. Eski yanıt gösterilmez.</value></data>
-  <data name="CurveEditorTitle" xml:space="preserve"><value>Düzeltme eğrisi çiz</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Değişiklikler otomatik olarak geçerli olur. Genel düzenlemeler otomatik kaydedilir; cihaz modunda düzeltmeyi kaydetmek için Bağla / Bağlamayı güncelleştir seçeneğini kullanın. Çıkışlar arasında geçiş yapıldığında kayıtlı bağlamalar geri yüklenir. WAV dosyası olmadan minimum fazlı bir FIR oluşturmak için frekans kazançlarını ayarlayın; bu, kulaklık veya oda ölçümü yapmaz.</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Düğümlü kesikli çizgi istenen eğridir; Evrişim, kazanç dahil gerçekleşen FIR yanıtını gösterir. Düğümleri sürükleyin veya aşağıdaki sayısal alanları kullanın.</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Ekolayzır</value></data>
+  <data name="CurveHeadphone.Header" xml:space="preserve"><value>Kulaklık modeli</value></data>
+  <data name="CurveTarget.Header" xml:space="preserve"><value>Hedef eğri</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Uygula</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq 1 kHz’de hizalanır. Uygulamak noktaları değiştirir, artış en çok 6 dB olur ve 8 kHz üzerinde azalır. Düz çizgi ön yükseltme öncesini, çıkış sonrasını gösterir.</value></data>
+  <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · Düzeltme aralığı {1:0.##} ile {2:0.##} dB</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>Katalog yüklenemedi. Tekrar denemek için arama alanına dokunun.</value></data>
+  <data name="CurveNoMatch" xml:space="preserve"><value>Eşleşen kulaklık bulunamadı.</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>Marka veya model ara</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Nokta eklemek için düz çizgiye tıklayın ve sürükleyin. Düzenleme WAV düzeltmesini eğriyle değiştirir.</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Denetim noktası</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frekans (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Kazanç (dB)</value></data>
@@ -1899,7 +1908,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>Düzleştir</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>Otomatik kazanç/zayıflatma (EQ + evrişim, 1 dB pay)</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>Paylaşılan ön yükseltme kazancı (dB)</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>Eğri hazır ayarları</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>Eğri hazır ayarları</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Hazır ayarı kaydet…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Hazır ayar adı</value></data>
@@ -1909,11 +1917,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Düzeltme kaynağı</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Eğri çiz</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>WAV içe aktar</value></data>
-  <data name="CurveEditorDescription" xml:space="preserve"><value>IR dosyası gerekmez. Frekans ve kazancı düzenleyin, yanıtı EQ ile birlikte önizleyin.</value></data>
-  <data name="CurveEdit.Content" xml:space="preserve"><value>Eğriyi düzenle…</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Birleşik</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>Özel eğri</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>Kaydedilmiş eğri yok</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>Otomatik kazanç/zayıflatma</value></data>
@@ -2028,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>Kullanıcı Sözleşmesi</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Gizlilik Politikası</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Çevrimiçi oku</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>Henüz ses çıkışı yok. Özel eğriniz çalma başladığında uygulanır ve çıkış değişikliklerini izler. Otomatik cihaz bağlamalarını sürdürmek için bir hazır ayar seçin veya yeniden uygulayın. Kaydedilmemiş taslaklar uygulamadan çıkınca geçersiz olur.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>Ses çıkışı yok. Yeni taslak ilk çalmada uygulanır. Aynı cihaz yeniden bağlandığında taslak korunur. Cihaz değiştiğinde kayıtlı ayarlar geri yüklenir.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>Dosya oynatılamıyor</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>Seçilen müzik dosyası ayrıştırılamadı veya açılamadı: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -2274,13 +2275,13 @@
     <value>Üst klasör</value>
   </data>
 <data name="WebDavCacheTitle.Text" xml:space="preserve">
-    <value>WebDAV çalma önbelleği</value>
+    <value>WebDAV sesini çalarken otomatik olarak önbelleğe al</value>
   </data>
   <data name="WebDavCacheCard.Header" xml:space="preserve">
     <value>Çalarken önbelleğe al</value>
   </data>
 <data name="WebDavCacheHelp.Text" xml:space="preserve">
-    <value>Çalınan özgün sesi önbelleğe alır. Sınıra ulaşıldığında eski girdiler çıkarılır. Bunu kapatmak doldurmayı durdurur; tamamen önbelleğe alınmış parçalar çalınmaya devam eder.</value>
+    <value>Kapatıldığında otomatik indirmeler durur. Tamamen indirilmiş parçalar çalınabilir.</value>
   </data>
   <data name="WebDavClearCacheButton.Content" xml:space="preserve">
     <value>Oynatma önbelleğini temizle</value>
@@ -2311,10 +2312,19 @@
     <value>Çalarken müziği kaydedin; indirmeleri ve depolamayı yönetin.</value>
   </data>
   <data name="WebDavCacheToggleLabel" xml:space="preserve">
-    <value>Çalma sırasında müziği önbelleğe al</value>
+    <value>WebDAV sesini çalarken otomatik olarak önbelleğe al</value>
   </data>
-  <data name="WebDavCacheLimitLabel" xml:space="preserve">
-    <value>Önbellek boyutu sınırı (GiB)</value>
+  <data name="DiskCacheLimitCard.Header" xml:space="preserve">
+    <value>Toplam disk önbelleği sınırı</value>
+  </data>
+  <data name="DiskCacheLimitCard.Description" xml:space="preserve">
+    <value>Kapaklar, ses ve analiz verileri bu sınırı paylaşır. Kapatıldığında boyuta göre temizlik yapılmaz.</value>
+  </data>
+  <data name="DiskCacheLimitToggleLabel" xml:space="preserve">
+    <value>Toplam disk önbelleği boyutunu sınırla</value>
+  </data>
+  <data name="DiskCacheLimitLabel" xml:space="preserve">
+    <value>Toplam disk önbelleği sınırı (GiB)</value>
   </data>
   <data name="WebDavCacheCleanupCard.Header" xml:space="preserve">
     <value>İndirilen sesi temizle</value>
@@ -2591,7 +2601,9 @@ SHA-256: {5}
   <data name="DspPcmSourceRate" xml:space="preserve"><value>Kaynak örnekleme hızı</value></data>
   <data name="DspPcmFixedRate" xml:space="preserve"><value>Sabit örnekleme hızı</value></data>
   <data name="DspPcmIntegerRate" xml:space="preserve"><value>Kaynağın tam katı</value></data>
+  <data name="DspPcmDownsampleAboveLimit" xml:space="preserve"><value>Yalnızca sınır aşılırsa düşür</value></data>
   <data name="DspPcmTargetRate" xml:space="preserve"><value>Hedef örnekleme hızı</value></data>
+  <data name="DspPcmSampleRateLimit" xml:space="preserve"><value>Örnekleme hızı sınırı</value></data>
   <data name="DspTruePeakLimiter" xml:space="preserve"><value>True Peak koruması</value></data>
   <data name="DspTruePeakHelp" xml:space="preserve"><value>Son PCM için 4× enterpolasyon ve 5 ms öngörü; sistem karıştırıcısı ve aygıt işlemesi kapsam dışıdır.</value></data>
   <data name="DspTruePeakCeiling" xml:space="preserve"><value>Ortak tepe sınırı (dB)</value></data>
@@ -2732,11 +2744,13 @@ SHA-256: {5}
   <data name="LocateCurrentTrackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Çalan parçayı bul</value></data>
   <data name="AnalysisTitle" xml:space="preserve"><value>Arka planda müzik analizi</value></data>
   <data name="AnalysisDescription" xml:space="preserve"><value>Benzer tarzdaki şarkıları keşfetmek ve ana sayfa önerilerini iyileştirmek için tını, ritim ve diğer müzik özelliklerini analiz eder.</value></data>
+  <data name="AnalysisRetryFailed" xml:space="preserve"><value>Başarısız öğeleri yeniden dene</value></data>
   <data name="AnalysisProgress" xml:space="preserve"><value>Tamamlanan {0} / bulunan {1} · sırada {2} · başarısız {3}</value></data>
   <data name="AnalysisIdle" xml:space="preserve"><value>Yeni müzik bekleniyor</value></data>
   <data name="AnalysisDisabled" xml:space="preserve"><value>Analiz kapalı</value></data>
   <data name="AnalysisScanning" xml:space="preserve"><value>Uygun dosyalar denetleniyor</value></data>
   <data name="AnalysisRunning" xml:space="preserve"><value>Analiz ediliyor</value></data>
+  <data name="AnalysisRetrying" xml:space="preserve"><value>Başarısız öğeler yeniden deneniyor</value></data>
   <data name="AnalysisError" xml:space="preserve"><value>Analiz kesildi; yeniden denenecek</value></data>
   <data name="HomeReasonAudio" xml:space="preserve"><value>Benzer müzik tarzı</value></data>
   <data name="HomeReasonCommunity" xml:space="preserve"><value>Last.fm benzer önerileri</value></data>
@@ -3142,11 +3156,9 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
     <value>Arka plan gölgeleyicisi</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
-    <value>Diğer oynatma seçenekleri</value>
+    <value>Diğer seçenekler</value>
   </data>
-  <data name="DspEditCorrectionCurve" xml:space="preserve">
-    <value>Düzeltme eğrisini düzenle</value>
-  </data>
+  <data name="PlaylistOriginM3u8" xml:space="preserve"><value>M3U8 dosyasından içe aktarıldı</value></data>
   <data name="PlaylistOriginLabelLocal" xml:space="preserve">
     <value>Yerel</value>
   </data>
@@ -3516,9 +3528,6 @@ Sunucu: {1}</value>
   <data name="OutputChannels" xml:space="preserve">
     <value>{0} kanal</value>
   </data>
-  <data name="ShowAudioQualityBadges" xml:space="preserve">
-    <value>Ses kalitesi rozetleri</value>
-  </data>
   <data name="AudioQualityBadgeCd" xml:space="preserve">
     <value>CD kalitesi</value>
   </data>
@@ -3540,4 +3549,79 @@ Sunucu: {1}</value>
   <data name="TaskbarPlaybackControls" xml:space="preserve">
     <value>Oynatma denetimleri</value>
   </data>
+  <data name="FavoriteM3u8ImportMenu" xml:space="preserve"><value>M3U8’den favorileri içe aktar…</value></data>
+  <data name="FavoriteM3u8ExportMenu" xml:space="preserve"><value>Tüm favorileri dışa aktar…</value></data>
+  <data name="FavoriteM3u8ImportTitle" xml:space="preserve"><value>Favorilere içe aktar</value></data>
+  <data name="FavoriteM3u8ExportTitle" xml:space="preserve"><value>Tüm favorileri dışa aktar</value></data>
+  <data name="FavoriteM3u8Cancel" xml:space="preserve"><value>İptal</value></data>
+  <data name="FavoriteM3u8Details" xml:space="preserve"><value>Ayrıntıları göster</value></data>
+  <data name="FavoriteM3u8FileName" xml:space="preserve"><value>Favorilerim</value></data>
+  <data name="FavoriteM3u8New" xml:space="preserve"><value>Eklenecek</value></data>
+  <data name="FavoriteM3u8Already" xml:space="preserve"><value>Zaten favorilerde</value></data>
+  <data name="FavoriteM3u8Unresolved" xml:space="preserve"><value>Eşleşmeyen veya doğrulanmayan</value></data>
+  <data name="FavoriteM3u8Sync" xml:space="preserve"><value>Uzak favoriler ve Last.fm, mevcut ayarlarınıza göre eşitlenebilir.</value></data>
+  <data name="FavoriteM3u8MergeCount" xml:space="preserve"><value>{0} şarkıyı birleştir</value></data>
+  <data name="FavoriteM3u8Merge" xml:space="preserve"><value>Favorilerle birleştir</value></data>
+  <data name="FavoriteM3u8ContinueSave" xml:space="preserve"><value>Kaydetmeye devam et…</value></data>
+  <data name="FavoriteM3u8ExportSummary" xml:space="preserve"><value>Kitaplıkta {0} favori var. {1} tanesi favori sırasıyla kaydedilebilir. {2} tanesinde dışa aktarılabilir dosya veya kaynak bilgisi eksik. Filtreler yalnızca görünümü etkiler.</value></data>
+  <data name="FavoriteM3u8NoLocator" xml:space="preserve"><value>Dışa aktarılabilir dosya yolu veya kaynak bilgisi yok.</value></data>
+  <data name="FavoriteM3u8MergeSummary" xml:space="preserve"><value>Yeni favoriler dosyadaki sırasıyla başa eklenir. Mevcut sıra ve tercih edilen sürümler korunur. Bir şarkının tüm sürümleri aynı favori durumunu paylaşır.</value></data>
+  <data name="FavoriteM3u8NoMatches" xml:space="preserve"><value>Eklenecek şarkı yok. Eşleşmeyen şarkıları kitaplığa ekleyin veya klasör eşlemesini ayarlayın.</value></data>
+  <data name="FavoriteM3u8NoNew" xml:space="preserve"><value>Eşleşen şarkılar zaten favorilerde.</value></data>
+  <data name="FavoriteM3u8Duplicates" xml:space="preserve"><value>{0} yinelenen girdi birleştirildi.</value></data>
+  <data name="FavoriteM3u8Ambiguous" xml:space="preserve"><value>Birden çok şarkı eşleşebilir. Girdi atlandı.</value></data>
+  <data name="FavoriteM3u8UnverifiedRemote" xml:space="preserve"><value>Uzak parçanın kaynağı doğrulanamadı. Girdi atlandı.</value></data>
+  <data name="FavoriteM3u8Unmatched" xml:space="preserve"><value>Kitaplıkta eşleşen şarkı yok.</value></data>
+  <data name="FavoriteM3u8MappingSource" xml:space="preserve"><value>Özgün klasör yolu öneki</value></data>
+  <data name="FavoriteM3u8MappingDestination" xml:space="preserve"><value>Yeni klasörü seç</value></data>
+  <data name="FavoriteM3u8MapAndPreview" xml:space="preserve"><value>Klasörü seç ve yeniden önizle…</value></data>
+  <data name="FavoriteM3u8MappingApplied" xml:space="preserve"><value>Önizleme {0} → {1} ile güncellendi.</value></data>
+  <data name="FavoriteM3u8MappingFailed" xml:space="preserve"><value>Klasör eşlemesi uygulanamadı. Klasörü kontrol edip yeniden deneyin.</value></data>
+  <data name="FavoriteM3u8Reading" xml:space="preserve"><value>M3U8 okunuyor…</value></data>
+  <data name="FavoriteM3u8Applying" xml:space="preserve"><value>Favoriler birleştiriliyor…</value></data>
+  <data name="FavoriteM3u8Writing" xml:space="preserve"><value>M3U8 yazılıyor…</value></data>
+  <data name="FavoriteM3u8ImportResultCounts" xml:space="preserve"><value>Eklenen: {0} · Zaten favorilerde: {1} · Atlanan: {2} · Birleştirilen tekrar: {3}</value></data>
+  <data name="FavoriteM3u8Changed" xml:space="preserve"><value>Önizlemeden sonra bazı şarkılar değişti. Güncel sonuçları görmek için yeniden içe aktarın.</value></data>
+  <data name="FavoriteM3u8ReviewVersionChanged" xml:space="preserve"><value>Önizlemeden sonra şarkı veya dosya sürümü değişti.</value></data>
+  <data name="FavoriteM3u8ReviewFavoriteChanged" xml:space="preserve"><value>Önizlemeden sonra favori durumu veya şarkı kaydı değişti.</value></data>
+  <data name="FavoriteM3u8ImportDone" xml:space="preserve"><value>Favoriler içe aktarıldı</value></data>
+  <data name="FavoriteM3u8ExportDone" xml:space="preserve"><value>Favoriler dışa aktarıldı</value></data>
+  <data name="FavoriteM3u8ExportNotificationBody" xml:space="preserve"><value>{1} favori {0} dosyasına kaydedildi.</value></data>
+  <data name="FavoriteM3u8ExportNotificationPartialBody" xml:space="preserve"><value>{1} favori kaydedildi, {2} atlandı. Dosya: {0}</value></data>
+  <data name="FavoriteM3u8Empty" xml:space="preserve"><value>Dışa aktarılacak favori yok.</value></data>
+  <data name="FavoriteM3u8ImportFailed" xml:space="preserve"><value>Favoriler içe aktarılamadı. M3U8 dosyasının okunabilir ve geçerli olduğunu kontrol edin.</value></data>
+  <data name="FavoriteM3u8ExportFailed" xml:space="preserve"><value>Favoriler dışa aktarılamadı. Kayıt konumunu kontrol edip yeniden deneyin.</value></data>
+  <data name="FavoriteM3u8DetailsFailed" xml:space="preserve"><value>Ayrıntılar açılamadı. Yeniden deneyin.</value></data>
+  <data name="RemoteSyncMode" xml:space="preserve"><value>Eşitleme modu</value></data>
+  <data name="RemoteSyncModePullOnly" xml:space="preserve"><value>Yalnızca otomatik al</value></data>
+  <data name="RemoteSyncModeBidirectional" xml:space="preserve"><value>Çift yönlü</value></data>
+  <data name="RemoteSyncModePullOnlyHelp" xml:space="preserve"><value>Favoriler ve çalma listeleri sunucudan yalnızca otomatik olarak alınır. Yerel değişiklikler siz elle gönderene kadar bu cihazda kalır. Çalma bildirimi etkinse devam eder.</value></data>
+  <data name="RemoteSyncModeBidirectionalHelp" xml:space="preserve"><value>Favori ve çalma listesi değişikliklerini otomatik olarak alır ve gönderir. Birden fazla cihazda düzenleme yapmak değişikliklerin üzerine yazabilir.</value></data>
+  <data name="RemoteSyncPullNow" xml:space="preserve"><value>Şimdi al</value></data>
+  <data name="RemoteSyncPushHeading" xml:space="preserve"><value>Elle gönder</value></data>
+  <data name="RemoteSyncPushNow" xml:space="preserve"><value>Sunucuya gönder</value></data>
+  <data name="RemoteSyncPushHelp" xml:space="preserve"><value>Yerel favorileri, eşleştirilmiş çalma listesi değişikliklerini ve yayınlanmamış yerel çalma listelerini sunucuya elle gönderin.</value></data>
+  <data name="RemoteSyncPushBidirectionalHelp" xml:space="preserve"><value>Çift yönlü eşitleme açık ve yerel değişiklikleri otomatik olarak yükler. Şimdi elle de gönderebilirsiniz.</value></data>
+  <data name="RemoteSyncPushConfirm" xml:space="preserve"><value>Yerel favori ve çalma listesi değişiklikleri “{0}” bağlantısına gönderilsin mi?&#10;&#10;Bu işlem eklenen veya kaldırılan favorileri, eşleştirilmiş çalma listesi değişikliklerini ve yayınlanmamış yerel çalma listelerini yükler. Çoklu cihaz kullanımında diğer cihazlardaki değişikliklerin üzerine yazılabilir.</value></data>
+  <data name="RemoteSyncSameNamePullHelp" xml:space="preserve"><value>Her iki tarafta da tam olarak aynı ada sahip tekil çalma listelerini eşleştirir ve parçaları yalnızca sunucudan alır. Yerel parçaları yüklemek için elle gönderi kullanın.</value></data>
+  <data name="RemoteSyncPublishPendingPush" xml:space="preserve"><value>Yayınlanmak üzere sıraya alındı. Yüklemek için bu pencereyi kapatıp “Sunucuya gönder”i seçin.</value></data>
+  <data name="RemoteSyncDeletePendingPush" xml:space="preserve"><value>Her iki çalma listesinin silinmesi sıraya alındı. Tamamlamak için “Sunucuya gönder”i seçin.</value></data>
+  <data name="RemoteSyncPushCompleted" xml:space="preserve"><value>Gönderme tamamlandı.</value></data>
+  <data name="RemoteSyncManualCompleted" xml:space="preserve"><value>Eşitleme tamamlandı.</value></data>
+  <data name="RemoteSyncManualNoChanges" xml:space="preserve"><value>Eşitlenecek değişiklik yok.</value></data>
+  <data name="RemoteSyncManualPartial" xml:space="preserve"><value>Bazı değişiklikler bekliyor veya onay gerektiriyor.</value></data>
+  <data name="RemoteSyncManualCancelled" xml:space="preserve"><value>Eşitleme iptal edildi.</value></data>
+  <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
+    <value>Bu silme işlemini yeniden onaylayın. Yerel çalma listesini tutabilir veya çalma listelerini yönetme ekranında her iki kopyanın silinmesini yeniden onaylayabilirsiniz.</value>
+  </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ Ölçüm</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ Hedef</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>Çıkış</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>Bas</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>Orta</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>Tiz</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Kontrol noktaları ve ön kazanç</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Eğri ön ayarları ve cihaz eşleştirme</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Kulaklık düzeltmesi</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Nokta eklemek için çizgiye tıklayın. Frekans ve kazanç için sürükleyin. Yüksek Q bandı daraltır.</value></data>
 </root>

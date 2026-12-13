@@ -7,7 +7,14 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
 }
 namespace Microsoft.UI { public readonly record struct WindowId(ulong Value); }
-namespace WinUIMusicPlayer.Model { public static class AppData { public static IntPtr HWnd => new(1); } }
+namespace WinUIMusicPlayer.Model
+{
+    public static class AppData
+    {
+        public static IntPtr HWnd => new(1);
+        public static List<PlayListMusic> AllPlayListMusics { get; set; } = [];
+    }
+}
 namespace WinUIMusicPlayer.Model { public sealed class FolderBrowserNode { public bool IsExpanded { get; set; } } }
 namespace WinRT.Interop
 {
@@ -36,15 +43,22 @@ namespace CommunityToolkit.WinUI
 {
     public static class DispatcherExtensions
     {
-        public static Task EnqueueAsync(this TestDispatcher dispatcher, Func<Task> action) => action();
+        public static Task EnqueueAsync(this TestDispatcher dispatcher, Func<Task> action)
+        {
+            dispatcher.RunBeforeNextEnqueue();
+            return action();
+        }
         public static Task EnqueueAsync(this TestDispatcher dispatcher, Action action)
         {
+            dispatcher.RunBeforeNextEnqueue();
             action();
             return Task.CompletedTask;
         }
     }
     public class TestDispatcher
     {
+        public Action? BeforeNextEnqueue;
+        internal void RunBeforeNextEnqueue() => Interlocked.Exchange(ref BeforeNextEnqueue, null)?.Invoke();
         public bool HasThreadAccess => true;
         public bool TryEnqueue(Action action) { action(); return true; }
     }
@@ -95,7 +109,7 @@ namespace WinUIMusicPlayer.ViewModel
         public void CollapseFolder(FolderBrowserNode node) => node.IsExpanded = false;
         public void ExpandFolder(FolderBrowserNode node) => node.IsExpanded = true;
     }
-    public class AppViewModel : System.ComponentModel.INotifyPropertyChanged
+    public partial class AppViewModel : System.ComponentModel.INotifyPropertyChanged
     {
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public bool IsFolderWatchEnabled
@@ -135,6 +149,7 @@ namespace WinUIMusicPlayer.ViewModel
             SongsSource.AddRange(batch);
             BatchApplied?.Invoke(batch);
         }
+        public Task RefreshLibraryChangesAsync() => RefreshSongsSourceAsync();
         public async Task RefreshSongsSourceAsync()
         {
             FullRefreshes++;
@@ -152,9 +167,8 @@ namespace WinUIMusicPlayer.Services
         private readonly Microsoft.Extensions.Logging.ILogger<MusicDatabaseService> _logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<MusicDatabaseService>.Instance;
         public Task<LyricsDocument> GetLyricsDocumentAsync(Music music) => Task.FromResult(LyricsDocument.Empty);
         internal int WatchPublications;
-        internal Task PublishLibrarySnapshotAsync(CancellationToken token, bool preserveRows)
+        internal Task PublishLibraryChangesAsync(CancellationToken token = default)
         {
-            if (!preserveRows) throw new InvalidOperationException("Expected an incremental library publication");
             Interlocked.Increment(ref WatchPublications);
             return Task.CompletedTask;
         }
@@ -167,10 +181,11 @@ namespace WinUIMusicPlayer.Services
             "SELECT * FROM Music WHERE IsDetached=0 AND COALESCE(CueTrackNo,0)=0 AND Path = ? COLLATE NOCASE LIMIT 1", path)!;
         public Lyrics.LyricsRepository Lyrics { get; }
         public SongVersionStore Versions { get; set; } = null!;
-        private ViewModel.AppViewModel? AppViewModel => null;
+        private ViewModel.AppViewModel AppViewModel { get; set; } = null!;
         public MusicDatabaseService(string path)
         {
             _dbConnection = new(path);
+            _playlistAudioCache = new();
             Lyrics = new(_dbConnection, new Lyrics.LyricsParser());
         }
         public async Task InitializeAsync()
@@ -179,11 +194,15 @@ namespace WinUIMusicPlayer.Services
             await CueLibrarySchema.InitializeAsync(_dbConnection);
             await CueMetadataOverrides.EnsureSchemaAsync(_dbConnection);
             await _dbConnection.CreateTableAsync<PendingMetadataWrite>();
+            await EnsurePendingMetadataRetryIndexAsync(_dbConnection);
             await _dbConnection.CreateTableAsync<Folder>();
             await _dbConnection.CreateTableAsync<SubFolder>();
             await _dbConnection.CreateTableAsync<MusicLyrics>();
             await Lyrics.InitializeAsync();
             await _dbConnection.ExecuteAsync("CREATE INDEX IX_Music_Path_NoCase ON Music(Path COLLATE NOCASE)");
+            await _dbConnection.ExecuteAsync(LocalFolderQuery.CreateIndexSql);
+            await _dbConnection.ExecuteAsync("CREATE INDEX IX_Music_LocalLocatorKey ON Music(LocalLocatorKey)");
+            await _dbConnection.ExecuteAsync("CREATE INDEX IX_Music_CueLocatorKey ON Music(CueLocatorKey)");
         }
         public Task<List<Folder>> GetFolders() => _dbConnection.Table<Folder>().ToListAsync();
         public Task<List<Music>> GetMusicListAsync() => _dbConnection.Table<Music>().Where(m => !m.IsDetached).ToListAsync();

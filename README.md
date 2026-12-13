@@ -16,8 +16,8 @@
     <img src="https://img.shields.io/badge/语言-C%23-purple" alt="C#">
     <img src="https://img.shields.io/badge/框架-WinUI%203-blue" alt="WinUI 3">
     <img src="https://img.shields.io/badge/许可证-AGPL--3.0-blue" alt="License">
-    <a href="https://github.com/Johnwikix/original-sound-hq-player/stargazers"><img src="https://img.shields.io/github/stars/Johnwikix/original-sound-hq-player?label=%E6%98%9F%E6%A0%87%E6%95%B0" alt="Star"></a>
-    <a href="https://github.com/Johnwikix/original-sound-hq-player/releases/latest"><img src="https://img.shields.io/github/downloads/Johnwikix/original-sound-hq-player/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F" alt="Downloads"></a>
+    <a href="https://github.com/Johnwikix/Sincerus/stargazers"><img src="https://img.shields.io/github/stars/Johnwikix/Sincerus?label=%E6%98%9F%E6%A0%87%E6%95%B0" alt="Star"></a>
+    <a href="https://github.com/Johnwikix/Sincerus/releases/latest"><img src="https://img.shields.io/github/downloads/Johnwikix/Sincerus/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F" alt="Downloads"></a>
   </div>
 
   <br>
@@ -28,7 +28,7 @@
 
 <div align="center">
 
-[**🏠 产品主页/使用说明**](https://johnwikix.github.io/original-sound-player-page) | [**🎬 宣传视频**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 反馈问题**](https://github.com/Johnwikix/original-sound-hq-player/issues)
+[**🏠 产品主页/使用说明**](https://johnwikix.github.io/sincerus-lightrhymes) | [**🎬 宣传视频**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 反馈问题**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 
@@ -75,7 +75,7 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 目录树浏览选择扫描根，增量扫描；可配置启动时自动更新目录
   - 自动读取远程元数据（标题/艺术家/专辑等）与内嵌封面，自动匹配同名 `.lrc` 歌词
   - HTTP Range 流式播放，断流恢复后从上次进度继续；来源离线实时标记与探活，离线曲目弱化显示、需联网的操作自动置灰
-  - 可选音频缓存：完整缓存的歌曲离线也能播放，支持容量上限与一键清理
+  - WebDAV 播放时可自动缓存音频，完整缓存的歌曲可离线播放。磁盘缓存总上限可单独开启，封面、音频和分析缓存共用额度。
   - 本地与 WebDAV 的同名专辑合并展示，专辑详情跨来源显示全部歌曲
   - HTTPS 自签名证书指纹确认；按来源筛选浏览（全部/本地/单个 WebDAV 来源），来源卡片显示曲目数
 
@@ -109,7 +109,8 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 支持 DSD、FLAC、WAV、MP3 等 12 种以上音乐格式
   - 音频转换：WAV、FLAC、ALAC、MP3、AAC、OGG、OPUS，有损格式可指定码率
   - 内置自定义十段均衡器（各频段增益与 Q 可调）与多种预设。快速音效提供音乐厅混响、清晰人声、温暖低频等场景
-  - 从播放栏直接打开均衡器、校正曲线、快速音效、升频和倍速设置
+  - 从播放栏打开「均衡器与校正」，在同一张频响图中切换十段 EQ 和曲线编辑。播放栏还可设置快速音效、升频和倍速
+  - 单击曲线添加控制点，或从 [734 份耳机测量和 6 条目标曲线](Libraries/AutoEq/README.md)中选择匹配的组合，预览后应用并微调
   - 卷积校正：绘制校正曲线（2–32 个可拖动控制点，支持保存、更新与删除命名预设）或导入耳机/房间校正 WAV 脉冲响应（IR），生成最小相位 FIR 实时卷积，按输出采样率自动重采样；支持按输出设备绑定独立校正曲线，插拔或切换输出设备时自动应用对应校正；编辑即时生效并自动保存，无音频输出时也可离线编辑草稿；编辑器内置 EQ 与卷积合成频响实时预览
   - 统一前级增益：作用于 EQ 与卷积，手动设定或按合成频响峰值自动补偿（预留 1 dB 余量、归一至 −1 dB），避免校正提升造成削波
   - 音量均一化：按 EBU R128 后台分析整曲响度，完成后平滑应用固定增益并缓存结果，不改文件、不压缩动态（目标 −24～−12 LUFS，默认 −18）
@@ -191,16 +192,31 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 ## 🖼️ 软件截图
 
-<img src="doc/img/zh/1.png" width="50%"><img src="doc/img/zh/2.png" width="50%">
-<img src="doc/img/zh/3.png" width="50%"><img src="doc/img/zh/4.png" width="50%">
-<img src="doc/img/zh/5.png" width="50%"><img src="doc/img/zh/6.png" width="50%">
-<img src="doc/img/zh/7.png" width="50%"><img src="doc/img/zh/8.png" width="50%">
-<img src="doc/img/zh/9.png" width="50%"><img src="doc/img/zh/10.png" width="50%">
-<img src="doc/img/zh/11.png" width="50%"><img src="doc/img/zh/12.png" width="50%">
-<img src="doc/img/zh/13.png" width="50%"><img src="doc/img/zh/14.png" width="50%">
-<img src="doc/img/zh/15.png" width="50%"><img src="doc/img/zh/16.png" width="50%">
-<img src="doc/img/zh/17.png" width="50%"><img src="doc/img/zh/18.png" width="50%">
-<img src="doc/img/zh/19.png" width="50%"><img src="doc/img/zh/20.png" width="50%">
+<img src="doc/img/zh/playback.png" width="100%" alt="播放详情页与逐字歌词">
+
+<img src="doc/img/zh/library-home.png" width="49%" alt="首页推荐"><img src="doc/img/zh/library-albums.png" width="49%" alt="专辑浏览">
+
+<img src="doc/img/zh/library-album.png" width="49%" alt="专辑详情"><img src="doc/img/zh/library-sources.png" width="49%" alt="本地与远程音乐来源">
+
+<img src="doc/img/zh/library-quality.png" width="49%" alt="曲库音质标记"><img src="doc/img/zh/library-spectrogram.png" width="49%" alt="整曲声谱图与播放游标">
+
+<img src="doc/img/zh/audio-output.png" width="49%" alt="音频输出设备与模式"><img src="doc/img/zh/dsp-equalizer.png" width="49%" alt="十段均衡器与合成频响">
+
+<img src="doc/img/zh/dsp-convolution.png" width="49%" alt="卷积校正曲线编辑器"><img src="doc/img/zh/dsp-loudness.png" width="49%" alt="响度归一化与目标响度">
+
+<img src="doc/img/zh/playback-translation.png" width="49%" alt="逐字歌词与双语译文"><img src="doc/img/zh/playback-shader.png" width="49%" alt="实时着色器背景">
+
+<img src="doc/img/zh/desktop-lyrics.png" width="49%" alt="悬浮桌面歌词"><img src="doc/img/zh/taskbar-lyrics.png" width="49%" alt="任务栏歌词与实时频谱">
+
+<img src="doc/img/zh/listening-stats.png" width="49%" alt="播放统计"><img src="doc/img/zh/listening-report.png" width="49%" alt="年度听歌报告">
+
+<img src="doc/img/zh/library-search.png" width="49%" alt="跨音源搜索歌曲"><img src="doc/img/zh/library-source-filter.png" width="49%" alt="按音源筛选曲库">
+
+<img src="doc/img/zh/playback-queue.png" width="49%" alt="播放队列"><img src="doc/img/zh/audio-transitions.png" width="49%" alt="曲间过渡与淡入淡出">
+
+<img src="doc/img/zh/library-versions.png" width="49%" alt="同一首歌的多个版本"><img src="doc/img/zh/lyrics-sources.png" width="49%" alt="歌词来源优先级">
+
+<img src="doc/img/zh/listening-report-preview.png" width="49%" alt="年度听歌报告预览"><img src="doc/img/zh/audio-convert.png" width="49%" alt="转码格式菜单">
 
 ## ✍️ 贡献与构建
 
@@ -218,7 +234,7 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 1. 克隆仓库：
    ```bash
-   git clone https://github.com/Johnwikix/original-sound-hq-player.git
+   git clone https://github.com/Johnwikix/Sincerus.git
    ```
 2. 安装私有包 `Microsoft.Windows.CsWinRT 2.3.2-prerelease.261026.1-nogcpressure`：项目引用的是作者自行修改的版本，未发布到任何 NuGet 仓库，需从 [CsWinRT Release 页面](https://github.com/Johnwikix/CsWinRT/releases/tag/2.3.2-prerelease.261026.1) 下载 `Microsoft.Windows.CsWinRT.2.3.2-prerelease.261026.1-nogcpressure.nupkg`，放入本地任意文件夹（如 `C:\nuget-local`）作为本地 nupkg 仓库，并将其注册为 NuGet 包源后再还原：
    ```powershell
@@ -265,7 +281,7 @@ Add-AppxPackage -Register "$layout\AppxManifest.xml"
 
 | 支付宝 | 微信 |
 | :---: | :---: |
-| <img src="doc/img/donation/alipay.jpg" width="240" alt="支付宝收款码"> | <img src="doc/img/donation/wechat.png" width="240" alt="微信收款码"> |
+| <img src="doc/img/donation/alipay.png" width="240" alt="支付宝收款码"> | <img src="doc/img/donation/wechat.png" width="240" alt="微信收款码"> |
 
 ## 💖 依赖与致谢
 

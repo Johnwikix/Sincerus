@@ -1,3 +1,4 @@
+using AnimatedWin2dControls.Impressionist;
 using System;
 using System.Buffers.Binary;
 using System.IO;
@@ -20,8 +21,9 @@ internal sealed record PlaybackSceneCover(byte[] Pixels, int Width, int Height, 
     }
 
     internal static Task<PlaybackSceneCover?> ReadPlaybackAsync(string rawPath, CancellationToken token,
-        uint maxPixelSize = PlaybackCoverImage.MaxPixelSize) =>
-        ReadCoreAsync(rawPath, true, PlaybackCoverImage.GetCachePath(rawPath), token, maxPixelSize);
+        uint maxPixelSize = PlaybackCoverImage.MaxPixelSize, string? displayPath = null) =>
+        string.IsNullOrEmpty(rawPath) ? Task.FromResult<PlaybackSceneCover?>(null) :
+        ReadCoreAsync(rawPath, true, displayPath ?? PlaybackCoverImage.GetCachePath(rawPath), token, maxPixelSize);
 
     internal static Task<PlaybackSceneCover?> ReadAsync(string path, bool includeSdr, CancellationToken token,
         uint maxPixelSize = PlaybackCoverImage.MaxPixelSize) =>
@@ -35,26 +37,30 @@ internal sealed record PlaybackSceneCover(byte[] Pixels, int Width, int Height, 
         try
         {
             using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            bool isPq = HasSupportedColorEncoding(input);
-            if (!includeSdr && !isPq) return null;
-            // A valid display cache is already sized and color-managed. The raw PQ source
-            // keeps its highlight information and only uses this cache if decoding fails.
-            if (!isPq && cachePath is not null && PlaybackCoverImage.IsCurrent(cachePath, path))
+            if (CoverImageLimits.IsEncodedSizeSupported(input.Length))
             {
-                triedCache = true;
-                if (await ReadAsync(cachePath, true, token, maxPixelSize).ConfigureAwait(false) is { } cached)
-                    return cached;
+                bool isPq = HasSupportedColorEncoding(input);
+                if (!includeSdr && !isPq) return null;
+                // A valid display cache is already sized and color-managed. The raw PQ source
+                // keeps its highlight information and only uses this cache if decoding fails.
+                if (!isPq && cachePath is not null && PlaybackCoverImage.IsCurrent(cachePath, path))
+                {
+                    triedCache = true;
+                    if (await ReadAsync(cachePath, true, token, maxPixelSize).ConfigureAwait(false) is { } cached)
+                        return cached;
+                }
+                if (await DecodeAsync(input, isPq, token, maxPixelSize).ConfigureAwait(false) is { } artwork)
+                    return artwork;
             }
-            if (await DecodeAsync(input, isPq, token, maxPixelSize).ConfigureAwait(false) is { } artwork)
-                return artwork;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException ||
             ((uint)ex.HResult & 0xffffff00u) == 0x88982f00u) // WIC cannot decode this image.
         {
             token.ThrowIfCancellationRequested();
         }
-        return cachePath is not null && !triedCache
-            ? await ReadAsync(cachePath, true, token, maxPixelSize).ConfigureAwait(false) : null;
+        if (cachePath is null) return null;
+        string? displayPath = PlaybackCoverImage.FindExistingDisplayPath(cachePath, path, allowCurrent: !triedCache);
+        return displayPath is null ? null : await ReadAsync(displayPath, true, token, maxPixelSize).ConfigureAwait(false);
     }
 
     private static async Task<PlaybackSceneCover?> DecodeAsync(Stream input, bool isPq, CancellationToken token, uint maxPixelSize)
@@ -64,7 +70,7 @@ internal sealed record PlaybackSceneCover(byte[] Pixels, int Width, int Height, 
         var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(token).ConfigureAwait(false);
         uint width = decoder.PixelWidth, height = decoder.PixelHeight;
         // Bound the native decoder's working set as well as the final texture.
-        if (width == 0 || height == 0 || (ulong)width * height > 64_000_000) return null;
+        if (!CoverImageLimits.IsSourceSizeSupported(width, height)) return null;
         var transform = ImageHelper.CreateLongestSideTransform(width, height, maxPixelSize);
         uint w = transform.ScaledWidth == 0 ? width : transform.ScaledWidth;
         uint h = transform.ScaledHeight == 0 ? height : transform.ScaledHeight;

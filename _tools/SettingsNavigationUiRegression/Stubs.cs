@@ -6,10 +6,6 @@ namespace WinUIMusicPlayer
 {
     internal static class App { public static IServiceProvider Services { get; set; } = null!; }
 }
-namespace WinUIMusicPlayer.Services
-{
-    internal static class UiLayoutDiagnostics { public static void Track(FrameworkElement element) { } }
-}
 namespace WinUIMusicPlayer.ViewModel
 {
     public sealed class SettingsViewModel
@@ -22,7 +18,7 @@ namespace WinUIMusicPlayer.ViewModel
     {
         public bool IsRealDevceChange { get; set; }
         public int RefreshCount { get; private set; }
-        public Task GetWasapiDeviceAsync() { RefreshCount++; return Task.CompletedTask; }
+        public Task RefreshOutputDevicesAsync() { RefreshCount++; return Task.CompletedTask; }
     }
 }
 namespace WinUIMusicPlayer.View.SubView.Settings

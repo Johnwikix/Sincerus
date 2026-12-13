@@ -18,7 +18,7 @@ public sealed partial class UserAgreementViewModel : ObservableObject
     public string[] Languages { get; } = ["简体中文", "English"];
     public LegalDocument[] Documents => _bundles[LanguageIndex].Documents;
     public LegalDocument Document => Documents[Math.Clamp(DocumentIndex, 0, Documents.Length - 1)];
-    public Uri DocumentUri => new($"https://johnwikix.github.io/original-sound-player-page/{Document.Id}");
+    public Uri DocumentUri => new($"https://johnwikix.github.io/sincerus-lightrhymes/{Document.Id}");
     public string Version => _bundles[LanguageIndex].Version;
     public int LanguageIndex
     {

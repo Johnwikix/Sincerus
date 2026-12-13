@@ -7,20 +7,18 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using WinRT;
 using WinUIMusicPlayer.Behaviors;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
-using WinUIMusicPlayer.Services.NavigationService;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.View
 {
-    public sealed partial class PlayListPage : Page, INavigatable
+    public sealed partial class PlayListPage : Page, IBrowsePage
     {
         private readonly ConnectedAnimationScope _coverAnimation;
         private readonly CoverGridItemHover.Tracker _hover;
@@ -39,7 +37,6 @@ namespace WinUIMusicPlayer.View
             _coverAnimation = new ConnectedAnimationScope(this, "PlaylistCover");
             _hover = CoverGridItemHover.For(PlayListGridView);
             DataContext = this;
-            NavigationCacheMode = NavigationCacheMode.Enabled;
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
         }
@@ -83,6 +80,7 @@ namespace WinUIMusicPlayer.View
 
         private void DetachViewHandlers()
         {
+            ViewModel.AppViewModel.EndPlayListReorder();
             CancelDetailHeaderWait();
             _coverAnimation.Cancel();
             DetailView.ViewModel.IsClosingForTransition = false;
@@ -117,15 +115,19 @@ namespace WinUIMusicPlayer.View
             }
         }
 
-        public void ReceiveNavigationParameter(object parameter)
+        void IBrowsePage.Release()
         {
-            ViewModel.ReceiveNavigation();
+            Bindings.StopTracking();
+            PlayListGridView.ItemsSource = null;
+            DetailView.ReleaseView();
         }
 
-        protected override void OnNavigatedTo(NavigationEventArgs e)
+        bool IBrowsePage.ReuseOnReturn => true;
+
+        void IBrowsePage.Enter(BrowseHost host, bool returning)
         {
-            base.OnNavigatedTo(e);
             _isCurrent = true;
+            Bindings.Initialize();
             DetailView.ViewModel.IsClosingForTransition = false;
             ViewModel.ReceiveNavigation();
             ViewModel.SetEditMode(false);
@@ -320,12 +322,12 @@ namespace WinUIMusicPlayer.View
             DetailView.ViewModel.RefreshFromAppState();
         }
 
-        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        void IBrowsePage.Leave()
         {
             _isCurrent = false;
             _resetScrollOnEntry = true;
             DetachViewHandlers();
-            base.OnNavigatedFrom(e);
+            Bindings.StopTracking();
         }
 
         public void RefreshDetailView() { }
@@ -387,8 +389,14 @@ namespace WinUIMusicPlayer.View
             }
         }
 
+        private void PlayListGridView_DragItemsStarting(object sender, DragItemsStartingEventArgs args)
+        {
+            if (ViewModel.CanReorderPlayLists) ViewModel.AppViewModel.BeginPlayListReorder();
+        }
+
         private async void PlayListGridView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
         {
+            ViewModel.AppViewModel.EndPlayListReorder();
             if (!ViewModel.IsEditMode) return;
             try
             {
@@ -441,13 +449,18 @@ namespace WinUIMusicPlayer.View
 
         private async void AddPlayList_Click(object sender, RoutedEventArgs e)
         {
+            if (!ViewModel.CanAddPlayList) return;
             var mainPage = App.Services.GetRequiredService<MainPage>();
-            var playlistName = await mainPage.AddPlayListDialog.ShowAndGetNameAsync(this.XamlRoot);
-            if (playlistName is not null)
+            var root = XamlRoot;
+            var (name, importRequested) = await mainPage.AddPlayListDialog.ShowForActionAsync(root);
+            if (importRequested)
             {
-                PlayList newPlaylist = new() { Name = playlistName };
-                await ViewModel.InsertPlayList(newPlaylist);
-                ViewModel.AppViewModel.AllPlayList.Add(newPlaylist);
+                await ViewModel.ImportM3u8Async((conflict, token) =>
+                    SubView.AddPlayListDialog.ConfirmM3u8UpdateAsync(root, conflict, token));
+            }
+            else if (name is not null)
+            {
+                await ViewModel.InsertPlayList(new PlayList { Name = name });
             }
         }
     }

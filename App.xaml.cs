@@ -6,10 +6,12 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.Globalization;
 using Serilog;
+using Serilog.Events;
 using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -19,7 +21,6 @@ using WinUIMusicPlayer.DesktopLyrics;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
-using WinUIMusicPlayer.Services.NavigationService;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel;
@@ -37,24 +38,36 @@ namespace WinUIMusicPlayer
         internal static readonly string LogDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OriginalSoundPlayer", "Logs");
 
+        private static bool IsAnalysisFailure(LogEvent entry) =>
+            entry.Properties.TryGetValue("SourceContext", out var context) &&
+            context is ScalarValue { Value: string category } &&
+            category == typeof(Services.AudioAnalysis.AudioAnalysisFailureLog).FullName;
+
+        internal static Serilog.Core.Logger CreateFileLogger(string logDirectory)
+        {
+            Directory.CreateDirectory(logDirectory);
+            return new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .WriteTo.Logger(config => config.Filter.ByExcluding(IsAnalysisFailure).WriteTo.File(
+                    Path.Combine(logDirectory, "WinUIMusicPlayer-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    retainedFileCountLimit: 30,
+                    outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}"))
+                .WriteTo.Logger(config => config.Filter.ByIncludingOnly(IsAnalysisFailure).WriteTo.File(
+                    Path.Combine(logDirectory, "AudioAnalysisFailures-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    fileSizeLimitBytes: 2 * 1024 * 1024,
+                    rollOnFileSizeLimit: true,
+                    retainedFileCountLimit: 14,
+                    outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}"))
+                .CreateLogger();
+        }
+
         internal static IHost Build(AudioProcessService audio) => Host.CreateDefaultBuilder()
             .ConfigureLogging((context, logging) =>
             {
                 logging.ClearProviders();
-                var logDirectory = LogDirectory;
-                if (!Directory.Exists(logDirectory))
-                {
-                    Directory.CreateDirectory(logDirectory);
-                }
-                var logFilePath = Path.Combine(logDirectory, "WinUIMusicPlayer-.log");
-                Serilog.Log.Logger = new LoggerConfiguration()
-                     .MinimumLevel.Information()
-                     .WriteTo.File(
-                         logFilePath,
-                         rollingInterval: RollingInterval.Day,
-                         retainedFileCountLimit: 30,
-                         outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}")
-                     .CreateLogger();
+                Serilog.Log.Logger = CreateFileLogger(LogDirectory);
                 logging.AddSerilog(Serilog.Log.Logger);
                 // 设置日志级别
                 logging.SetMinimumLevel(LogLevel.Information);
@@ -78,7 +91,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton(sp => new WinUIMusicPlayer.Services.LastFm.LastFmFavoriteStore(
                      sp.GetRequiredService<MusicDatabaseService>().GetDbConnection,
                      new System.Collections.Generic.HashSet<string>(AppData.UnknownArtists) { ToolUtils.GetString("UnknownArtist") },
-                     static (db, change) => RemoteSyncStore.RecordFavoriteEdit(db, change.MusicId, change.Loved)));
+                     static (db, change) => RemoteSyncStore.RecordFavoriteEdit(db, change.MusicId, change.Loved),
+                     static (db, changes) => RemoteSyncStore.RecordFavoriteAdds(db, changes.Select(static change => change.MusicId).ToArray())));
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.LastFmService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.LastFmPlaybackBridge>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.ILastFmHistorySource>(sp =>
@@ -117,6 +131,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<ShutdownCoordinator>();
                  services.AddSingleton(audio);
                  services.AddSingleton<PlaybackStatePersistence>();
+                 services.AddSingleton<PlaybackCheckpointCoordinator>();
                  services.AddSingleton<PlaybackCommands>();
                  services.AddSingleton<OneShotPlaybackService>();
                  services.AddSingleton<TrayViewModel>();
@@ -124,18 +139,10 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<AudioSettingsSynchronizer>();
                  services.AddSingleton<AudioConversionViewModel>();
                  services.AddHostedService<MetadataWriteService>();
-                 services.AddTransient<INavigationService, NavigationService>();
                  services.AddSingleton(sp => new LibraryNavigationService(
                      () => sp.GetRequiredService<MainPage>(), sp.GetRequiredService<ILogger<LibraryNavigationService>>()));
-                 services.AddSingleton<INavigationServiceFactory, NavigationServiceFactory>();
                  services.AddSingleton<MainWindow>();
                  services.AddSingleton<MainPage>();
-                 services.AddSingleton<PlayingDetailPage>(sp =>
-                 {
-                     var page = new PlayingDetailPage(sp.GetRequiredService<PlayingDetailViewModel>());
-                     sp.GetRequiredService<ShutdownCoordinator>().RegisterCleanup(page.Dispose);
-                     return page;
-                 });
                  services.AddSingleton<MainViewModel>();
                  services.AddSingleton<AppViewModel>();
                  services.AddSingleton<MusicBrowseViewModel>();
@@ -161,11 +168,12 @@ namespace WinUIMusicPlayer
                  services.AddTransient<ConvolutionCurveViewModel>();
                  services.AddSingleton<AlbumViewModel>();
                  services.AddSingleton<FavouritePlayListViewModel>();
+                 services.AddSingleton<FavoriteM3u8TransferViewModel>();
                  services.AddSingleton<ArtistViewModel>();
                  services.AddSingleton<FolderViewModel>();
                  services.AddSingleton<PlayListViewModel>();
                  services.AddSingleton<SongListViewModel>();
-                 services.AddSingleton<PlayingDetailViewModel>();
+                 services.AddTransient<PlayingDetailViewModel>();
                  services.AddSingleton<StatsViewModel>();
                  services.AddSingleton<ListeningReportQuery>();
                  services.AddSingleton(sp =>
@@ -309,6 +317,8 @@ namespace WinUIMusicPlayer
                 var shutdown = Services.GetRequiredService<ShutdownCoordinator>();
                 shutdown.RegisterStop(_activation.StopAsync);
                 shutdown.RegisterCleanup(Services.GetRequiredService<AudioProcessService>().StopAsync);
+                var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+                Services.GetRequiredService<NotificationService>().Initialize(() => dispatcher.TryEnqueue(() => HandleActivation(null)));
                 string? activatedFilePath = ActivationFileResolver.CapturePath();
                 if (activatedFilePath is not null)
                 {

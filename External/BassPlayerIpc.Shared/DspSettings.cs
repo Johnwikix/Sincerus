@@ -91,7 +91,7 @@ public sealed record DspSettings
     {
         var mode = Enum.IsDefined(ResampleMode) ? ResampleMode : PcmResampleMode.Source;
         int targetRate = PcmResampling.ValidateTarget(ResampleTargetRate);
-        double ceiling = Finite(TruePeakCeilingDb, -12, -0.1, -1);
+        double ceiling = Finite(TruePeakCeilingDb, -12, 0, -1);
         double cutoff = Finite(CrossfeedCutoffHz, 200, 2000, 700);
         string curve;
         try { curve = CorrectionCurve.Encode(CorrectionCurve.Parse(CurvePoints)); } catch (ArgumentException) { curve = CorrectionCurve.Flat; }
@@ -246,7 +246,7 @@ public static class DspProtocol
         bool v9 = (data.Length == SettingsV9Size && data[0] == 9) || v10;
         bool v8 = data.Length == SettingsV8Size && data[0] == 8 || v9;
         bool v7 = (data.Length == SettingsV7Size && data[0] == 7) || v8;
-        if (v7 && (data[1630] > 2 || data[1631] > 1 || data[1632] > 1 || data[1633] != 0))
+        if (v7 && (!Enum.IsDefined((PcmResampleMode)data[1630]) || data[1631] > 1 || data[1632] > 1 || data[1633] != 0))
             throw new ArgumentException("Invalid PCM DSP settings.");
         bool v6 = (data.Length == 1630 && data[0] == 6) || v7;
         if (v6 && (data[1596] > 1 || data[1597] > 1)) throw new ArgumentException("Invalid playback effects flags.");

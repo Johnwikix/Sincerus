@@ -20,6 +20,7 @@ internal static class CueFolderChecks
 
     internal static async Task RunAsync(string fixture)
     {
+        await PendingSourceWritesCheckAsync(fixture);
         string directory = Directory.CreateDirectory(Path.Combine(fixture, "CUE [disc]")).FullName;
         string source = Path.Combine(directory, "歌 [mirror].wav");
         string cue = Path.Combine(directory, "disc.cue");
@@ -74,14 +75,40 @@ internal static class CueFolderChecks
         Check(originalAudio.AsSpan().SequenceEqual(afterBlockedWrites), "blocked metadata writes leave the entire physical image intact");
 
         await database.Connection.ExecuteAsync("UPDATE Music SET ImageHash='old' WHERE Id=?", first[0].Id);
+        var beforeDirectoryChange = await database.Connection.GetAsync<Music>(first[0].Id);
         await database.Connection.ExecuteAsync("UPDATE Music SET ImageHash='custom',CoverOverridePath='version.bin' WHERE Id=?", first[1].Id);
         await File.WriteAllTextAsync(Path.Combine(directory, "cover.jpg"), "new revision");
         Check(await database.ReconcileLocalCoversAsync(directory, default) &&
             (await database.Connection.GetAsync<Music>(first[0].Id)).ImageHash == "" &&
             (await database.Connection.GetAsync<Music>(first[1].Id)).ImageHash == "custom",
             "directory replacement invalidates inherited images while keeping a sibling's manual cover");
-        Check(!await database.UpdateCoverSourceAsync(first[0], "", "", "", "late", 0, 1),
+        long audioTicks = File.GetLastWriteTimeUtc(source).Ticks;
+        Check(!await SaveResolvedCoverAsync(database, beforeDirectoryChange, "0000000000000001", audioTicks),
             "a late old-cover read cannot overwrite the new directory revision");
+        var unresolved = await database.Connection.GetAsync<Music>(first[0].Id);
+        const string firstHash = "1122334455667788";
+        Check(await SaveResolvedCoverAsync(database, unresolved, firstHash, audioTicks) &&
+            (await database.Connection.GetAsync<Music>(unresolved.Id)) is { ImageHash: firstHash } generated &&
+            generated.CoverAudioWriteTicks == audioTicks && generated.CoverSourceStamp == unresolved.CoverSourceStamp,
+            "the first resolved image publishes from an empty hash and retains the captured directory revision");
+
+        var queued = await database.Connection.GetAsync<Music>(unresolved.Id);
+        const string newerHash = "8877665544332211";
+        await database.Connection.ExecuteAsync("UPDATE Music SET ImageHash=? WHERE Id=?", newerHash, queued.Id);
+        Check(!await SaveResolvedCoverAsync(database, queued, "0000000000000002", audioTicks) &&
+            (await database.Connection.GetAsync<Music>(queued.Id)).ImageHash == newerHash,
+            "a read captured before an image revision cannot overwrite the replacement hash");
+
+        queued = await database.Connection.GetAsync<Music>(unresolved.Id);
+        string movedPath = queued.Path + ".moved";
+        await database.Connection.ExecuteAsync("UPDATE Music SET Path=? WHERE Id=?", movedPath, queued.Id);
+        try
+        {
+            Check(!await SaveResolvedCoverAsync(database, queued, "0000000000000003", audioTicks) &&
+                (await database.Connection.GetAsync<Music>(queued.Id)) is { ImageHash: newerHash } moved && moved.Path == movedPath,
+                "a read captured before a path change cannot overwrite artwork for the moved version");
+        }
+        finally { await database.Connection.ExecuteAsync("UPDATE Music SET Path=? WHERE Id=?", queued.Path, queued.Id); }
 
         before = ToolUtils.Reads;
         Check(await database.ScanChangedFolderAsync(directory) == 0 && ToolUtils.Reads == before, "unchanged CUE does not reopen the audio source");
@@ -175,6 +202,55 @@ internal static class CueFolderChecks
         var afterRemoval = await database.GetMusicByPhysicalPathAsync(freshSource);
         Check(afterRemoval.Count == 3 && afterRemoval.Count(track => !track.IsMissing && !track.IsCueTrack) == 1 &&
             afterRemoval.Where(track => track.IsCueTrack).All(track => track.IsMissing), "retirement creates the replacement whole in one commit and keeps child history");
+    }
+
+    private static Task<bool> SaveResolvedCoverAsync(MusicDatabaseService database, Music captured, string imageHash, long audioTicks) =>
+        database.UpdateCoverSourceAsync(captured.Id, captured.Path, captured.CoverSourceStamp ?? "", captured.CoverOverridePath ?? "",
+            captured.ImageHash ?? "", captured.CoverSourceStamp ?? "", imageHash, captured.CoverAudioWriteTicks, audioTicks,
+            captured.Title ?? "", captured.Author ?? "", captured.Album ?? "");
+
+    internal static async Task PendingSourceWritesCheckAsync(string fixture)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(fixture, "CUE with pending write")).FullName;
+        string source = Path.Combine(directory, "mirror.wav");
+        string cue = Path.Combine(directory, "disc.cue");
+        WriteWave(source, 144_137);
+        var database = new MusicDatabaseService(Path.Combine(fixture, "cue-pending.db"));
+        await database.InitializeAsync();
+        var writer = ToolUtils.WriteMetadata;
+        try
+        {
+            await database.CheckFolderBeforeAdd(new StorageFolder(directory));
+            var whole = (await database.GetMusicListAsync()).Single();
+            var unrelated = new Music { Path = Path.Combine(fixture, "unrelated-queued.mp3"), Title = "unrelated" };
+            await File.WriteAllTextAsync(unrelated.Path, "original");
+            await database.Connection.InsertAsync(unrelated);
+            foreach (var edit in new[] { whole, unrelated })
+                await database.QueueMetadataWriteAsync(edit, null, LyricsDocument.Empty, (await database.Lyrics.GetAsync(edit.Id)).Revision);
+            await database.Connection.ExecuteAsync("UPDATE PendingMetadataWrite SET RetryAfterUtcTicks=?", DateTime.UtcNow.AddMinutes(4).Ticks);
+
+            WriteSheet(cue, Path.GetFileName(source), "First", "Second", "00:01:00");
+            using (var held = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await database.ScanChangedFolderAsync(directory);
+                Check(await database.FindCueTrackAsync(cue, 1) is null &&
+                    await database.Connection.FindAsync<PendingMetadataWrite>(source) is { RetryCount: 1 },
+                    "CUE attempts its backed-off source and defers mapping while the file is still shared");
+            }
+
+            ToolUtils.WriteMetadata = (_, file) => File.SetLastWriteTimeUtc(file.SafeFileHandle, DateTime.UtcNow.AddSeconds(-3));
+            await database.ScanChangedFolderAsync(directory);
+            Check(await database.FindCueTrackAsync(cue, 1) is not null &&
+                await database.Connection.FindAsync<PendingMetadataWrite>(source) is null &&
+                await database.Connection.FindAsync<PendingMetadataWrite>(unrelated.Path) is { RetryCount: null },
+                "CUE reparses the just-written source and leaves unrelated pending tasks alone");
+            Console.WriteLine("PASS: CUE force-flushes only related sources and waits for durable tags before mapping.");
+        }
+        finally
+        {
+            ToolUtils.WriteMetadata = writer;
+            await database.Connection.CloseAsync();
+        }
     }
 
     internal static async Task CheckAdditionalFormatsAsync(string fixture)
@@ -297,7 +373,7 @@ internal static class CueFolderChecks
         void WriteInt16(short value) => writer.Write(BinaryPrimitives.ReverseEndianness(value));
     }
 
-    private static void WriteSheet(string path, string source, string first, string second, string secondStart) => File.WriteAllText(path, $"""
+    internal static void WriteSheet(string path, string source, string first, string second, string secondStart) => File.WriteAllText(path, $"""
         REM DATE 2011
         REM GENRE "J-Pop / Utaite / Doujin"
         TITLE "Sample"
@@ -312,7 +388,7 @@ internal static class CueFolderChecks
                 INDEX 01 {secondStart}
         """);
 
-    private static void WriteWave(string path, int samples, ushort bits = 16, ushort validBits = 0)
+    internal static void WriteWave(string path, int samples, ushort bits = 16, ushort validBits = 0)
     {
         using var writer = new BinaryWriter(File.Create(path));
         int blockAlign = bits / 8;

@@ -32,13 +32,14 @@ try
     var legacyHdr = JsonSerializer.Deserialize("""{"PlaybackHdrEnabled":true,"PlaybackHdrPeakNits":420}""", SettingsJsonContext.Default.SaveSettings)!;
     Check(legacyHdr.PlaybackHdrEnabled && legacyHdr.PlaybackHdrPeakNits == 420 && legacyHdr.PlaybackHdrReferenceWhiteNits == 300, "Legacy peak was lost.");
     var previousPlaybackSettings = JsonSerializer.Deserialize(
-        """{"IsWin2dAnimatedText":false,"IsHoverScrollEnabled":false,"EnableAdvancedLyricsEffect":false,"PlaybackHdrPeakNits":530,"GlowAmount":7.5,"PlaybackHdrGlowBoostPercent":75,"PlaybackHdrHaloStrengthPercent":225}""",
+        """{"IsWin2dAnimatedText":false,"IsHoverScrollEnabled":false,"EnableAdvancedLyricsEffect":false,"PlaybackHdrPeakNits":530,"GlowAmount":7.5,"ShowAudioQualityBadges":false,"PlaybackHdrGlowBoostPercent":75,"PlaybackHdrHaloStrengthPercent":225}""",
         SettingsJsonContext.Default.SaveSettings)!;
     using var migratedPlaybackSettings = JsonDocument.Parse(JsonSerializer.Serialize(previousPlaybackSettings, SettingsJsonContext.Default.SaveSettings));
     Check(previousPlaybackSettings.PlaybackHdrPeakNits == 530 && previousPlaybackSettings.GlowAmount == 7.5
         && !migratedPlaybackSettings.RootElement.TryGetProperty("IsWin2dAnimatedText", out _)
         && !migratedPlaybackSettings.RootElement.TryGetProperty("IsHoverScrollEnabled", out _)
         && !migratedPlaybackSettings.RootElement.TryGetProperty("EnableAdvancedLyricsEffect", out _)
+        && !migratedPlaybackSettings.RootElement.TryGetProperty("ShowAudioQualityBadges", out _)
         && !migratedPlaybackSettings.RootElement.TryGetProperty("PlaybackHdrGlowBoostPercent", out _)
         && !migratedPlaybackSettings.RootElement.TryGetProperty("PlaybackHdrHaloStrengthPercent", out _),
         "Old playback settings must preserve the common glow control and omit retired keys on save.");
@@ -156,7 +157,8 @@ try
         Dsp = new()
         {
             GaplessPlayback = false, TransitionStyle = TrackTransitionStyle.Smart, CrossfadeMilliseconds = 1300,
-            PlaybackRate = 1.25, CompressorEnabled = true, CompressorThresholdDb = -22,
+            PlaybackRate = 1.25, ResampleMode = PcmResampleMode.DownsampleAboveLimit, ResampleTargetRate = 176400,
+            CompressorEnabled = true, CompressorThresholdDb = -22,
             CompressorRatio = 3.5, CompressorMakeupDb = 8
         }
     };
@@ -168,6 +170,8 @@ try
         var dsp = saved.RootElement.GetProperty("Preferences").GetProperty("Dsp");
         Check(dsp.GetProperty("CrossfadeMilliseconds").GetInt32() == 1300 && !dsp.TryGetProperty("CrossfadeSeconds", out _),
             "New settings must write the millisecond duration once.");
+        Check(dsp.GetProperty("ResampleMode").GetInt32() == 3 && dsp.GetProperty("ResampleTargetRate").GetInt32() == 176400,
+            "The PCM limit mode and target were not saved with the expected values.");
     }
     Check(legacy.Dsp is { GaplessPlayback: true, TransitionStyle: TrackTransitionStyle.Gapless, CrossfadeMilliseconds: 1000,
         PlaybackRate: 1, CompressorEnabled: false }, "Old settings changed the automatic transition or playback effects.");
@@ -306,7 +310,8 @@ static void TestTransitionProtocol(DspSettings settings)
     Check(DspProtocol.ReadSettings(settingsPayload.AsSpan(0, legacyDspSize)) == legacySettings,
         "v7 must preserve the old toggle and DSP settings with legacy transition defaults.");
     settingsPayload[0] = 6;
-    Check(DspProtocol.ReadSettings(settingsPayload.AsSpan(0, 1630)) == legacySettings,
+    Check(DspProtocol.ReadSettings(settingsPayload.AsSpan(0, 1630)) == (legacySettings with
+        { ResampleMode = PcmResampleMode.Source, ResampleTargetRate = 192000 }),
         "v6 must preserve the old toggle and DSP settings with legacy transition defaults.");
     settingsPayload[0] = 5;
     Check(DspProtocol.ReadSettings(settingsPayload.AsSpan(0, 1596)) is

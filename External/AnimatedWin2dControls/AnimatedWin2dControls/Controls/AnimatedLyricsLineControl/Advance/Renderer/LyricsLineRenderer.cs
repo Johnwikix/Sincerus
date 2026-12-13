@@ -49,7 +49,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         /// <summary>Paint the outline from the same shaped glyph cluster as the animated ink.</summary>
         public bool IsStrokeEnabled { get; set; }
 
-        public bool UsesGlyphEffects => IsPlaying && Line?.UsesWordAnimation(WordByWordEffectMode) == true
+        public bool UsesGlyphEffects => IsPlaying && Line is { WordsCompleteAtStart: false } line
+            && line.UsesWordAnimation(WordByWordEffectMode)
             && (IsFloatEnabled || IsGlowEnabled || IsScaleEnabled);
 
         /// <summary>Prepare the current line's independent ink masks when glyph effects are active.</summary>
@@ -163,11 +164,17 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             if (double.IsNaN(playedOpacity) || double.IsNaN(unplayedOpacity)) return;
             if (playedOpacity <= 0 && unplayedOpacity <= 0) return;
 
-            if (entryGlowStrength > 0)
+            bool completeAtStart = Line.WordsCompleteAtStart && Line.UsesWordAnimation(WordByWordEffectMode);
+            if (completeAtStart || entryGlowStrength > 0)
             {
                 var color = BuildSolidMatrix(_hdr.GetRgb(PlayedFillColor), (float)playedOpacity);
-                var ink = Line.GetEntryGlowFill(color);
-                ds.DrawImage(DrawEntryGlowHalo(ds, ink, srcRect, entryGlowStrength));
+                var ink = Line.GetSolidFill(color, _hdr.IsEnabled);
+                if (completeAtStart && IsStrokeEnabled && Line.UnplayedStrokeTint is { } stroke)
+                {
+                    stroke.ColorHdr = _hdr.GetColor(UnplayedFillColor);
+                    ds.DrawImage(stroke);
+                }
+                ds.DrawImage(completeAtStart ? ink : DrawEntryGlowHalo(ds, ink, srcRect, entryGlowStrength));
                 return;
             }
 

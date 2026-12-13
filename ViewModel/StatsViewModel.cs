@@ -73,7 +73,14 @@ namespace WinUIMusicPlayer.ViewModel
 
         // ───────────────────────── 汇总数据 ─────────────────────────
 
-        public bool IsLoading { get => field; set => SetProperty(ref field, value); }
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ShowResults))]
+        public partial bool IsLoading { get; private set; }
+
+        // Only the first query has no layout to show. Keep the last snapshot during refresh
+        // and allow the existing placeholders to appear if the initial query fails.
+        public bool ShowResults => HeatmapData is not null || !IsLoading;
+
         public string TotalDurationText { get => field; set => SetProperty(ref field, value); } = "--";
         public int TracksPlayedCount { get => field; set => SetProperty(ref field, value); }
 
@@ -85,7 +92,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         /// <summary>热度图每列 7 天，用空格子对齐一周的首日。首次查询完成前为 null。</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(HasHeatmapData), nameof(IsHeatmapEmpty))]
+        [NotifyPropertyChangedFor(nameof(HasHeatmapData), nameof(IsHeatmapEmpty), nameof(ShowResults))]
         public partial ObservableCollection<HeatmapNode>? HeatmapData { get; private set; }
 
         public bool HasHeatmapData => HeatmapData is { Count: > 0 };

@@ -15,13 +15,44 @@ namespace WinUIMusicPlayer.ViewModel;
 
 public sealed class FrequencyResponseViewModel : ObservableObject
 {
-    public sealed record Preview(double[] Frequencies, double[] Eq, double[][] Fir, double[][] Combined, int Rate, double AutoGain);
+    public static string FormatPoint(double frequency, double gain) => $"{frequency:0.##} Hz   {FormatLevel(gain)}";
+    public static string FormatLevel(double value) => $"{value:+0.0;-0.0;0.0} dB";
+
+    public sealed record Preview(double[] Frequencies, double[] Eq, double[][] Fir, double[][] Combined,
+        int Rate, double AutoGain, double Preamp, bool IsWave)
+    {
+        internal bool EqEnabled { get; init; }
+        internal CurvePoint[] ActiveCurve { get; init; } = [];
+        internal double WaveTrim { get; init; }
+
+        // Use the same design curve as the correction editor. The rendered FIR may
+        // already contain both EQ and legacy attenuation, which belong to output preview.
+        internal double BeforePreamp(int channel, int bin, double editedEq)
+        {
+            double correction = ActiveCurve.Length > 0 ? CorrectionCurve.Evaluate(ActiveCurve, Frequencies[bin])
+                : IsWave ? Fir[channel][bin] - WaveTrim : 0;
+            return correction + (EqEnabled ? editedEq : 0);
+        }
+    }
+
+    public bool ShowCombined
+    {
+        get => field;
+        set { if (SetProperty(ref field, value)) Updated?.Invoke(); }
+    } = true;
+
+    public bool ShowOutput
+    {
+        get => field;
+        set { if (SetProperty(ref field, value)) Updated?.Invoke(); }
+    } = true;
+
     private Preview? _preview;
     public Preview? Current => _preview;
     private CancellationTokenSource? _cancellation;
     private bool _loaded;
     private Task _refreshTask = Task.CompletedTask;
-    private int _rate = 48000;
+    private PeakCoefficients[] _cachedBands = [];
     private string? _cacheKey;
     private ImpulseResponse? _cacheImpulse;
     private Complex[][]? _cacheSpectra;
@@ -58,6 +89,7 @@ public sealed class FrequencyResponseViewModel : ObservableObject
         if (_loaded) return;
         _preview = null;
         _cacheKey = null;
+        _cachedBands = [];
         _cacheImpulse = null;
         _cacheSpectra = null;
     }
@@ -74,16 +106,20 @@ public sealed class FrequencyResponseViewModel : ObservableObject
         var token = cancellation.Token;
         var state = App.Services.GetRequiredService<IpcService>().CurrentDspState?.State;
         int rate = state is { SampleRate: >= 8000 } value ? value.SampleRate : 48000;
-        _rate = rate;
         // Apply the playback policy after resolving saved/device/live corrections.
         var dsp = LicensePolicy.ApplyDspRestrictions(
             AppSettings.ResolveResponseSettings(state?.OutputDeviceId, state?.OutputGeneration ?? 0),
             App.Services.GetRequiredService<LicenseService>().RestrictedFeatures);
-        bool eqEnabled = AppSettings.IsEffectiveEqualizerEnabled;
-        var eq = AppSettings.EffectiveEqualizerBands.Select(b => PeakCoefficients.Create(b.FrequencyHz, (float)b.GainDb, (float)b.Q, rate)).ToArray();
+        bool eqEnabled = AppSettings.IsEffectiveEqualizerEnabled && state is not { Channels: > 2 };
+        PeakCoefficients[] eq = eqEnabled ? AppSettings.EffectiveEqualizerBands
+            .Where(b => Math.Abs((float)b.GainDb) >= 0.01 && b.FrequencyHz < rate * 0.5)
+            .Select(b => b.ToPoint().Coefficients(rate)).ToArray() : [];
+        bool curve = CorrectionCurve.UsesCurve(dsp);
+        bool merge = curve && CorrectionCurve.CanCompose(rate, eq);
+        PeakCoefficients[] bands = merge ? eq : [];
         string key = rate + ":" + (CorrectionCurve.UsesCurve(dsp) ? "curve:" + dsp.CurvePoints : "wave:" + dsp.ImpulsePath);
         var cachedImpulse = key == _cacheKey ? _cacheImpulse : null;
-        var cachedSpectra = key == _cacheKey ? _cacheSpectra : null;
+        var cachedSpectra = key == _cacheKey && bands.AsSpan().SequenceEqual(_cachedBands) ? _cacheSpectra : null;
         Status = ToolUtils.GetString("ResponsePreparing");
         try
         {
@@ -94,15 +130,19 @@ public sealed class FrequencyResponseViewModel : ObservableObject
                 ImpulseResponse? impulse = cachedImpulse;
                 Complex[][]? spectra = cachedSpectra;
                 bool hasIr = CorrectionCurve.UsesCurve(dsp) || !string.IsNullOrEmpty(dsp.ImpulsePath);
-                if (dsp.ConvolutionEnabled && hasIr && impulse == null)
+                if (dsp.ConvolutionEnabled && hasIr && spectra == null)
                 {
-                    impulse = CorrectionCurve.Prepare(dsp, rate, token);
-                    spectra = impulse.Channels.Select(ResponseMath.Spectrum).ToArray();
+                    impulse ??= CorrectionCurve.Prepare(dsp, rate, token);
+                    var compiled = curve ? CorrectionCurve.Compose(impulse, bands, token) : impulse;
+                    spectra = compiled.Channels.Select(ResponseMath.Spectrum).ToArray();
                 }
                 token.ThrowIfCancellationRequested();
-                double automatic = dsp.ConvolutionEnabled && !dsp.AutoPreamp.HasValue && dsp.AutoConvolutionHeadroom && CorrectionCurve.UsesCurve(dsp) && spectra != null
-                    ? -20 * Math.Log10(Math.Max(1, spectra.SelectMany(x => x.Take(x.Length / 2 + 1)).Max(x => x.Magnitude))) : 0;
-                double preamp = dsp.AutoPreamp == true ? ResponseMath.AutoPreampDb(eqEnabled ? eq : [], dsp.ConvolutionEnabled ? spectra : null, rate) : dsp.HeadroomDb;
+                bool merged = dsp.ConvolutionEnabled && merge && spectra != null;
+                double automatic = dsp.ConvolutionEnabled && curve && !dsp.AutoPreamp.HasValue && dsp.AutoConvolutionHeadroom
+                    ? ResponseMath.AutoAttenuationDb(impulse!) : 0;
+                double preamp = dsp.AutoPreamp == true
+                    ? ResponseMath.AutoPreampDb(merged ? [] : eq, dsp.ConvolutionEnabled ? spectra : null, rate, token)
+                    : dsp.HeadroomDb;
                 double trim = dsp.AutoPreamp.HasValue ? 0 : dsp.ConvolutionTrimDb + automatic;
                 double[] frequencies = new double[384], equalizer = new double[384];
                 double[][] fir = [new double[384], new double[384]], combined = [new double[384], new double[384]];
@@ -111,19 +151,27 @@ public sealed class FrequencyResponseViewModel : ObservableObject
                 {
                     double hz = 20 * Math.Pow(maximum / 20, i / (double)(frequencies.Length - 1));
                     frequencies[i] = hz;
-                    equalizer[i] = eqEnabled ? eq.Sum(b => b.ResponseDb(hz, rate)) : 0;
+                    foreach (var band in eq) equalizer[i] += band.ResponseDb(hz, rate);
                     for (int ch = 0; ch < 2; ch++)
                     {
                         fir[ch][i] = dsp.ConvolutionEnabled && spectra != null
                             ? ResponseMath.MagnitudeDb(spectra[Math.Min(ch, spectra.Length - 1)], rate, hz) + trim : 0;
-                        combined[ch][i] = equalizer[i] + fir[ch][i] + preamp;
+                        combined[ch][i] = (merged ? 0 : equalizer[i]) + fir[ch][i] + preamp;
                     }
                 }
-                return (Preview: new Preview(frequencies, equalizer, fir, combined, rate, dsp.AutoPreamp == true ? preamp : (dsp.AutoPreamp.HasValue ? preamp : automatic)), Impulse: impulse, Spectra: spectra);
+                var preview = new Preview(frequencies, equalizer, fir, combined, rate,
+                    dsp.AutoPreamp.HasValue ? preamp : automatic, preamp, !curve && dsp.ConvolutionEnabled)
+                {
+                    EqEnabled = eqEnabled,
+                    ActiveCurve = curve && dsp.ConvolutionEnabled ? CorrectionCurve.Parse(dsp.CurvePoints) : [],
+                    WaveTrim = !curve && dsp.ConvolutionEnabled && spectra != null ? trim : 0
+                };
+                return (Preview: preview, Impulse: impulse, Spectra: spectra);
             }, token);
             if (token.IsCancellationRequested || !_loaded) return;
             _preview = result.Preview;
 
+            _cachedBands = bands;
             _cacheKey = key; _cacheImpulse = result.Impulse; _cacheSpectra = result.Spectra;
             bool bypass = state == null || state.Value.SampleRate <= 0 || state.Value.RenderKind != 0 || !state.Value.IsEnabled || state.Value.Channels > 2;
             Status = string.Format(ToolUtils.GetString(bypass ? "ResponseBypass" : "ResponseReady"), rate / 1000.0, result.Preview.AutoGain);

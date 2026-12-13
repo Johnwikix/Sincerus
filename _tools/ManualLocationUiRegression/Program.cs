@@ -20,6 +20,7 @@ using Windows.Graphics.Imaging;
 using WinUIMusicPlayer;
 using WinUIMusicPlayer.Behaviors;
 using WinUIMusicPlayer.Helper;
+using WinUIMusicPlayer.Helper.Animations;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.View;
@@ -49,11 +50,34 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
     public IXamlType GetXamlType(Type type) => _local.GetXamlType(type) ?? _native.GetXamlType(type);
     public IXamlType GetXamlType(string name) => _local.GetXamlType(name) ?? _native.GetXamlType(name);
     public XmlnsDefinition[] GetXmlnsDefinitions() => [];
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/FloatingCommandStyle.xaml") });
-        UnhandledException += (_, error) => File.WriteAllText(Path.Combine(Program.Output, "unhandled.txt"), error.Exception.ToString());
+#if LIBRARY_COVER_CHECK
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/BtnStyle.xaml") });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Generic.xaml") });
+        Resources["CollectionViewGroupsConverter"] = new WinUIMusicPlayer.Converters.CollectionViewGroupsConverter();
+        Resources["NoBorderGridViewHeaderItemStyle"] = new Style(typeof(GridViewHeaderItem));
+#endif
+        UiLayoutDiagnostics.Initialize(Program.Output, () => App.MainWindow?.Content, _ => { });
+        UnhandledException += (_, error) =>
+        {
+            UiLayoutDiagnostics.Capture(error.Exception);
+            File.WriteAllText(Path.Combine(Program.Output, "unhandled.txt"), error.Exception.ToString());
+        };
+        if (Environment.GetCommandLineArgs().Contains("--library-header"))
+        {
+            string result = Path.Combine(Program.Output, "library-header.txt");
+            try { await LibraryHeaderChecks.RunAsync(result); }
+            catch (Exception error)
+            {
+                File.AppendAllText(result, "FAIL " + error + Environment.NewLine);
+                Environment.ExitCode = 1;
+            }
+            finally { Exit(); }
+            return;
+        }
         new TestWindow().ShowInBackground();
     }
 }
@@ -86,6 +110,9 @@ internal sealed partial class TestWindow : Window
         services.AddSingleton<BassPlayerCommandService>().AddSingleton<SystemMediaControlsService>().AddSingleton<MusicDatabaseService>()
             .AddSingleton<UsbDeviceService>().AddSingleton<PlaybackCoordinator>().AddSingleton<PlaybackCommands>().AddSingleton<CoverPresentationService>()
             .AddSingleton<AddFolderViewModel>();
+#if LIBRARY_COVER_CHECK
+        services.AddSingleton<WebDavSourcesViewModel>();
+#endif
         services.AddSingleton(provider => new LibraryNavigationService(() => _shell, NullLogger<LibraryNavigationService>.Instance));
         App.Services = services.BuildServiceProvider();
         App.MainWindow = this;
@@ -111,14 +138,28 @@ internal sealed partial class TestWindow : Window
         _root.Loaded += async (_, _) => await Run("ready", async () =>
         {
             await _app.ListSongs.ReplaceAllAsync(_all);
-            await _app.FavoriteSongs.ReplaceAllAsync(_all);
+            if (Environment.GetEnvironmentVariable("LIBRARY_COVER_CHECK") != "1")
+                await _app.FavoriteSongs.ReplaceAllAsync(_all);
             _app.SongsSource.AddRange(_all);
             PrepareGroupSources();
-            await _app.AlbumSongs.ReplaceAllAsync(_all);
-            await _app.ArtistSongs.ReplaceAllAsync(_all);
+            // Overview-only memory runs have no selected album or artist. Production
+            // binds an empty collection until a group is actually opened.
+            if (Environment.GetEnvironmentVariable("FRAME_CACHE_MEMORY") != "1")
+            {
+                await _app.AlbumSongs.ReplaceAllAsync(_all);
+                await _app.ArtistSongs.ReplaceAllAsync(_all);
+            }
             await _app.FolderSongs.ReplaceAllAsync(_all);
             _shell.NavigateToMusicBrowsePage();
             await Wait(() => _shell.CurrentLibraryPage?.IsLoaded == true);
+#if LIBRARY_COVER_CHECK
+            if (Environment.GetEnvironmentVariable("LIBRARY_COVER_CHECK") == "1")
+            {
+                try { await CheckLibraryCovers(); }
+                finally { if (!_coverWindowClosed) DispatcherQueue.TryEnqueue(Close); }
+                return;
+            }
+#endif
             await Task.Delay(400);
             if (Environment.GetEnvironmentVariable("FRAME_CACHE_MEMORY") == "1")
             {
@@ -130,13 +171,35 @@ internal sealed partial class TestWindow : Window
             _songPage = ActiveTab as SongListPage;
             Check(_songPage is not null, "initial browser defaults to the actual songs page");
             Check(Selector.SelectedItem?.Tag?.ToString() == "song", "selector visually selects initial string tag");
+            if (Environment.GetEnvironmentVariable("FAVORITE_ORDER_CHECK") == "1")
+            {
+                await CheckFavoriteOrderDropAsync();
+                DispatcherQueue.TryEnqueue(Close);
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("LIBRARY_EXPIRY_CHECK") == "1")
+            {
+                await CheckColdReturn();
+                CheckLibraryShutdown();
+                DispatcherQueue.TryEnqueue(Close);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("LIBRARY_PRESENTER_CHECK") == "1")
             {
                 await CheckTabPresenter();
                 await CheckNavigation();
                 await CheckCrossDetailsNavigation();
                 await CheckBrowsePositions();
+                await CheckColdReturn();
                 await CheckEmptyAndFavourite();
+                await CheckSelectorLayoutStressAsync();
+                await UiLayoutDiagnostics.StopAsync();
+                DispatcherQueue.TryEnqueue(Close);
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("FOLDER_DETAILS_PLAYBACK_CHECK") == "1")
+            {
+                await CheckFolderDetailsPlaybackAsync();
                 DispatcherQueue.TryEnqueue(Close);
                 return;
             }
@@ -210,13 +273,39 @@ internal sealed partial class TestWindow : Window
         Measurements = _measurements, ForegroundViolations = _foregroundViolations,
         Hwnd = $"0x{_hwnd:X}"
     }, new JsonSerializerOptions { WriteIndented = true }));
+    private async Task CheckFolderDetailsPlaybackAsync()
+    {
+        var first = new Music { Id = 2001, SongId = 2001, SourceId = 7, Title = "One song", Path = @"A\track.flac" };
+        var second = new Music { Id = 2002, SongId = first.SongId, SourceId = first.SourceId, Title = first.Title, Path = @"A\track.mp3" };
+        var playback = App.Services.GetRequiredService<PlaybackCoordinator>();
+        var request = new MusicDetailsRequest(second, typeof(FolderBrowsePage), ExactVersion: false, IsFileDetails: true);
+
+        AppData.CurrentPage = typeof(FolderBrowsePage);
+        await _app.FolderSongs.ReplaceAllAsync([first, second]);
+        await MusicCommands.DetailsPlayCommand.ExecuteAsync(request);
+        Check(_app.SequentialPlayingList.SequenceEqual([first, second]) && ReferenceEquals(playback.LastMusic, second)
+            && playback.LastExactVersion && playback.LastEntryId == _app.Queue.SequentialEntryIdAt(1)
+            && _app.Queue.RequestedVersion(playback.LastEntryId) == second.Id
+            && _app.Queue.SourceScope(playback.LastEntryId) == second.SourceId,
+            "folder details playback selects the exact file occurrence within the existing folder");
+
+        AppData.CurrentPage = typeof(SongListPage);
+        await _app.FolderSongs.ReplaceAllAsync([first]);
+        await MusicCommands.DetailsPlayCommand.ExecuteAsync(request);
+        Check(_app.SequentialPlayingList.SequenceEqual([second]) && ReferenceEquals(playback.LastMusic, second)
+            && playback.LastExactVersion && playback.LastEntryId == _app.Queue.SequentialEntryIdAt(0)
+            && _app.Queue.RequestedVersion(playback.LastEntryId) == second.Id
+            && _app.Queue.SourceScope(playback.LastEntryId) == second.SourceId,
+            "folder details playback initializes an exact file queue after leaving the selected folder");
+    }
+
     private void CheckFloatingButton(Page page, string label)
     {
         var button = Locate(page);
         var list = Songs(page);
         var position = button.TransformToVisual(list).TransformPoint(new Point());
-        Check(button.ActualWidth == 44 && button.ActualHeight == 44 && button.CornerRadius.TopLeft == 22,
-            label + " uses the custom circular floating command style");
+        Check(button.ActualWidth == 38 && button.ActualHeight == 38 && button.CornerRadius.TopLeft == 19,
+            label + " uses a compact circular locate button");
         Check(Math.Abs(list.ActualWidth - position.X - button.ActualWidth - 16) < 1.5
             && Math.Abs(list.ActualHeight - position.Y - button.ActualHeight - 16) < 1.5,
             label + " overlays the list lower-right corner with a 16-DIP inset");
@@ -224,7 +313,16 @@ internal sealed partial class TestWindow : Window
             && ReferenceEquals(VisualTreeHelper.GetParent(surface), VisualTreeHelper.GetParent(list)),
             label + " uses a hit-test surface in the same list grid without consuming a toolbar row");
         Check(button.UseSystemFocusVisuals, label + " keeps native keyboard focus visuals");
-        Check(button.Background is SolidColorBrush brush && brush.Color.A == 255, label + " has an opaque themed floating surface");
+        Check(button.Background is SolidColorBrush brush && brush.Color.A == 255,
+            label + " uses the opaque themed button fill");
+        var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(button, 0);
+        var states = VisualStateManager.GetVisualStateGroups(templateRoot).Single(group => group.Name == "CommonStates");
+        Check(Equals(FluentAnimation.GetPointerOver(states), templateRoot.Name)
+            && Equals(FluentAnimation.GetPressed(states), templateRoot.Name),
+            label + " hooks hover and press animation to the visible surface");
+        Check(button.Content is BitmapIcon { ShowAsMonochrome: true, ActualWidth: 16, ActualHeight: 16 } icon
+            && icon.UriSource?.AbsolutePath == "/Assets/LocateCurrentTrack.png",
+            label + " realizes the 16-DIP target icon");
     }
     private async Task PrepareSongs()
     {
@@ -232,7 +330,7 @@ internal sealed partial class TestWindow : Window
         CheckFloatingButton(page, "songs");
         var disabled = Locate(page);
         Check(!disabled.IsEnabled, "the absent playing track leaves the actual floating button disabled");
-        var point = disabled.TransformToVisual(_root).TransformPoint(new Point(22, 22));
+        var point = disabled.TransformToVisual(_root).TransformPoint(new Point(disabled.ActualWidth / 2, disabled.ActualHeight / 2));
         var hit = VisualTreeHelper.FindElementsInHostCoordinates(point, _root, false).FirstOrDefault();
         bool inList = false;
         for (DependencyObject? current = hit; current is not null; current = VisualTreeHelper.GetParent(current))
@@ -350,7 +448,7 @@ internal sealed partial class TestWindow : Window
         vm.SelectedPageTag = "folder";
         await Task.Delay(150);
         Check(_shell.ShellFrame.Content is FolderBrowsePage && _shell.CurrentLibraryPage is null,
-            "folder navigation uses the main shell Frame and updates the active browser");
+            "folder navigation uses the browse host and updates the active browser");
         _app.PageType = "folder";
         _app.IsBackBtnEnable = true;
         _shell.NavigateToMusicBrowsePage();
@@ -363,8 +461,7 @@ internal sealed partial class TestWindow : Window
         vm.AlbumButtonCommand.Execute(_all[0].Album);
         await Task.Delay(150);
         Check(ReferenceEquals(browser, _shell.CurrentLibraryPage), "cross-link reuses the cached outer browser");
-        Check(browser.NavigationCacheMode == Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled,
-            "outer browser opts into navigation caching");
+        Check(_shell.ShellFrame.HasPendingPage, "short returns retain at most the last inactive view");
         Check(ActiveTab is AlbumPage { ViewModel.IsInDetailMode: true } && vm.SelectedPageTag == "album"
             && ReferenceEquals(_app.CurrentAlbumObj, _all[0]), "playbar cross-link opens the requested album detail");
         Check(Equals(Selector.SelectedItem?.Tag, "album")
@@ -528,7 +625,9 @@ internal sealed partial class TestWindow : Window
     {
         nint hwnd = _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         Native.SetWindowLongPtr(hwnd, -20, (nint)((Native.GetWindowLongPtr(hwnd, -20).ToInt64() | 0x08000000L | 0x80L) & ~0x40000L));
-        AppWindow.IsShownInSwitchers = false;
+        // WS_EX_TOOLWINDOW already hides the fixture window from switchers when SetShownInSwitchers returns E_NOTIMPL.
+        try { AppWindow.IsShownInSwitchers = false; }
+        catch (Exception ex) when (ex is NotImplementedException or COMException) { }
         AppWindow.MoveAndResize(new RectInt32(-20000, -20000, 1060, 780));
         AppWindow.Show(false);
     }

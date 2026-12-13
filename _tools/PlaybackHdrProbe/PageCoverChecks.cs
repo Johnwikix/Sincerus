@@ -4,9 +4,11 @@ using Microsoft.Graphics.Display;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Foundation;
 using Windows.Graphics;
+using Windows.Graphics.Imaging;
 using WinUIMusicPlayer;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.View;
@@ -110,7 +112,7 @@ public sealed partial class ProbeApp
                 PlaybackHdrEffectivePeakNits = peak,
                 PlaybackHdrDisplayId = output.DisplayId.Value
             };
-            using var page = new PlayingDetailPage(vm);
+            using var page = new PlayingDetailControl(vm);
             (Rect Slot, bool Portrait)? first = null;
             int previewReveals = 0;
             long observer = page.Cover.RegisterPropertyChangedCallback(UIElement.OpacityProperty, (_, _) =>
@@ -194,7 +196,7 @@ public sealed partial class ProbeApp
                 PlaybackHdrEffectivePeakNits = peak,
                 PlaybackHdrDisplayId = output.DisplayId.Value
             };
-            using var page = new PlayingDetailPage(vm);
+            using var page = new PlayingDetailControl(vm);
             window.Content = page;
             try
             {
@@ -239,7 +241,7 @@ public sealed partial class ProbeApp
                 IsFluidBackgroundEnabled = true,
                 LyricPageBackgroundHash = Path.Combine(AppContext.BaseDirectory, "Assets", "default_cover_white.png")
             };
-            using var page = new PlayingDetailPage(vm) { Width = 1000, Height = 1320 };
+            using var page = new PlayingDetailControl(vm) { Width = 1000, Height = 1320 };
             var host = new Canvas();
             host.Children.Add(page);
             window.Content = host;
@@ -266,7 +268,7 @@ public sealed partial class ProbeApp
             // The Canvas measures an explicit page viewport even when its bottom is outside the test window.
             // This reaches the portrait text/cover breakpoint on both short and tall test displays.
             var vm = new AppViewModel { LyricPageBackgroundHash = coverPath };
-            using var page = new PlayingDetailPage(vm) { Width = 1000, Height = 1320 };
+            using var page = new PlayingDetailControl(vm) { Width = 1000, Height = 1320 };
             var host = new Canvas();
             host.Children.Add(page);
             window.Content = host;
@@ -302,11 +304,17 @@ public sealed partial class ProbeApp
         try
         {
             await File.WriteAllBytesAsync(path, jpeg);
-            using var fromFile = await ImageHelper.DecodeFileToBitmapAsync(path, default) as SoftwareBitmapSource
+            using var fromFile = await ImageHelper.DecodeFileToBitmapAsync(path, default, dispatcher: window.DispatcherQueue) as SoftwareBitmapSource
                 ?? throw new InvalidOperationException("The JPEG file did not decode into a XAML source.");
-            using var fromBytes = await ImageHelper.DecodeToBitmapAsync(jpeg) as SoftwareBitmapSource
-                ?? throw new InvalidOperationException("The JPEG bytes did not decode into a XAML source.");
-            using var placeholder = await ImageHelper.DecodeApplicationAssetAsync("default_cover_black.png", default) as SoftwareBitmapSource
+            WriteableBitmap fromBytes;
+            using (var file = new MemoryStream(jpeg, writable: false))
+            using (var stream = file.AsRandomAccessStream())
+            {
+                var decoder = await BitmapDecoder.CreateAsync(stream);
+                using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                fromBytes = ImageHelper.CopyToImageSource(bitmap);
+            }
+            using var placeholder = await ImageHelper.DecodeApplicationAssetAsync("default_cover_black.png", default, window.DispatcherQueue) as SoftwareBitmapSource
                 ?? throw new InvalidOperationException("The packaged placeholder did not decode into a XAML source.");
             var root = new Canvas { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black) };
             Add(fromFile, 20, 20, 180, 60);
@@ -323,10 +331,10 @@ public sealed partial class ProbeApp
             if (!pixels.Take(9).Zip(pixels.Skip(9).Take(9)).All(pair => Math.Abs(pair.First - pair.Second) < .025f) ||
                 pixels[0] < .10f || pixels[6] < pixels[0] * 2 || pixels[3] <= pixels[4] * 1.32f ||
                 pixels[18] / pixels[6] is < .006f or > .020f || Math.Abs(pixels[18] - pixels[19]) > .01f)
-                throw new InvalidOperationException($"SoftwareBitmapSource did not retain the JPEG and placeholder pixels: {string.Join(", ", pixels)}.");
+                throw new InvalidOperationException($"SoftwareBitmapSource/WriteableBitmap did not retain the JPEG and placeholder pixels: {string.Join(", ", pixels)}.");
             Console.WriteLine($"PASS XAML rendered file/byte JPEG and themed PNG after input bitmaps were disposed, JPEG white {pixels[6]:F3}, PNG background {pixels[18]:F3} scRGB");
 
-            void Add(SoftwareBitmapSource source, int left, int top, int width, int height)
+            void Add(ImageSource source, int left, int top, int width, int height)
             {
                 var image = new Image { Source = source, Width = width, Height = height };
                 Canvas.SetLeft(image, left);

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Helper;
@@ -39,6 +40,9 @@ public sealed partial class RemoteSyncSettingsControl : UserControl
 
     private async void OnManagePlaylists(object sender, RoutedEventArgs args) =>
         await OpenDialogAsync(session => ShowPlaylistsAsync(session));
+
+    private async void OnPushNow(object sender, RoutedEventArgs args) =>
+        await OpenDialogAsync(ShowPushConfirmAsync);
 
     private async void OnIssueAction(object sender, RoutedEventArgs args)
     {
@@ -115,6 +119,26 @@ public sealed partial class RemoteSyncSettingsControl : UserControl
         finally { ViewModel.ClosePlaylistManager(); }
     }
 
+    private async Task ShowPushConfirmAsync(long session)
+    {
+        if (ViewModel.GetPushTarget() is not { } target || XamlRoot is not { } root) return;
+        string label = Text("RemoteSyncPushNow");
+        var message = new ScrollViewer
+        {
+            MaxHeight = 280,
+            Content = new TextBlock
+            {
+                Text = string.Format(CultureInfo.CurrentCulture, Text("RemoteSyncPushConfirm"), target.SourceName),
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        var confirmation = NewDialog(root, label, message);
+        confirmation.PrimaryButtonText = label;
+        if (await ShowOwnedDialogAsync(session, confirmation, root) == ContentDialogResult.Primary
+            && IsCurrent(session))
+            await ViewModel.PushNowAsync(target);
+    }
+
     private async Task ShowTrackChoicesAsync(long session, RemoteSyncIssueRow row)
     {
         var tracks = await ViewModel.GetTrackChoicesAsync(row);
@@ -172,13 +196,15 @@ public sealed partial class RemoteSyncSettingsControl : UserControl
 
         var issue = row.Issue;
         if (issue.Kind == "Create") AddAction("RemoteSyncChoosePlaylists", () => findPlaylist = true);
+        if (issue.Kind == "Delete" && !issue.CanRetry && ViewModel.CanManagePlaylists)
+            AddAction("RemoteSyncOtherPlaylists", () => findPlaylist = true);
         if (issue.CanKeepLocal) AddAction("RemoteSyncKeepLocal", () => resolution = RemoteIssueResolution.KeepLocal);
         if (issue.CanUseRemote) AddAction("RemoteSyncUseRemote", () => resolution = RemoteIssueResolution.UseRemote);
         if (issue.CanRetry) AddAction("RemoteSyncRetryIssue", () => resolution = RemoteIssueResolution.Retry);
 
         await ShowOwnedDialogAsync(session, dialog, root);
         if (!IsCurrent(session)) return;
-        if (findPlaylist) await ShowPlaylistsAsync(session, row);
+        if (findPlaylist) await ShowPlaylistsAsync(session, issue.Kind == "Delete" ? null : row);
         else if (resolution is { } choice) await ViewModel.ResolveIssueAsync(row, choice);
     }
 

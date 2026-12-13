@@ -50,6 +50,68 @@ public static class CorrectionCurve
     public static ImpulseResponse Prepare(DspSettings settings, int rate, CancellationToken cancellation = default) =>
         UsesCurve(settings) ? Generate(settings.CurvePoints, rate, cancellation) : ImpulseResponse.Read(settings.ImpulsePath).AtRate(rate);
 
+    private static double PoleRadius(ReadOnlySpan<PeakCoefficients> bands)
+    {
+        double radius = 0;
+        foreach (var band in bands)
+        {
+            double discriminant = band.A1 * band.A1 - 4 * band.A2;
+            double pole = discriminant < 0 ? Math.Sqrt(band.A2)
+                : (Math.Abs(band.A1) + Math.Sqrt(discriminant)) * 0.5;
+            radius = Math.Max(radius, pole);
+        }
+        return radius;
+    }
+
+    // A very narrow bass peak may still be ringing at the maximum FIR length, especially
+    // at 384/768 kHz. Keep the original recursive realization if the residual exceeds 1%.
+    public static bool CanCompose(int rate, ReadOnlySpan<PeakCoefficients> bands)
+    {
+        int available = Math.Min(ImpulseResponse.MaxTaps, rate * 2) - CurveTaps - 512;
+        return bands.IsEmpty || Math.Pow(PoleRadius(bands), available) <= 0.01;
+    }
+
+    private const int CurveTaps = 8192;
+
+    // Compile the legacy preset into the mono curve once. Filtering the impulse preserves the
+    // biquads' phase and narrow peaks without quantizing their centres to a frequency grid.
+    public static ImpulseResponse Compose(ImpulseResponse curve, ReadOnlySpan<PeakCoefficients> bands,
+        CancellationToken cancellation = default)
+    {
+        if (bands.IsEmpty) return curve;
+        if (curve.Channels.Length != 1) throw new ArgumentException("Expected a mono curve.", nameof(curve));
+        double radius = PoleRadius(bands);
+        if (radius == 0) return curve;
+        if (!(radius < 1)) throw new ArgumentException("Unstable preset.", nameof(bands));
+
+        // Decay to -120 dB where possible. Respect the same per-output budget as imported IRs.
+        int limit = Math.Min(ImpulseResponse.MaxTaps, curve.SampleRate * 2);
+        int tail = (int)Math.Min(limit, Math.Ceiling(Math.Log(1e-6) / Math.Log(radius)));
+        var source = curve.Channels[0];
+        int length = Math.Min(limit, source.Length + tail);
+        var taps = new double[length];
+        source.CopyTo(taps, 0);
+        foreach (var b in bands)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            for (int i = 0; i < length; i++)
+            {
+                double x = taps[i];
+                double y = b.B0 * x + b.B1 * x1 + b.B2 * x2 - b.A1 * y1 - b.A2 * y2;
+                taps[i] = y;
+                x2 = x1;
+                x1 = x;
+                y2 = y1;
+                y1 = y;
+            }
+        }
+        int fade = Math.Min(512, (length - source.Length) / 4);
+        for (int i = 0; i < fade; i++)
+            taps[length - 1 - i] *= 0.5 - 0.5 * Math.Cos(Math.PI * i / fade);
+        return new(curve.SampleRate, [taps]);
+    }
+
     public static ImpulseResponse Generate(string text, int rate, CancellationToken cancellation = default)
     {
         if (rate is < 8000 or > 768000) throw new ArgumentOutOfRangeException(nameof(rate));
@@ -72,7 +134,7 @@ public static class CorrectionCurve
         for (int i = 0; i < size; i++) spectrum[i] = Complex.Exp(spectrum[i]);
         ResponseMath.Fft(spectrum, true);
         cancellation.ThrowIfCancellationRequested();
-        var taps = new double[8192];
+        var taps = new double[CurveTaps];
         for (int i = 0; i < taps.Length; i++)
         {
             double window = i < taps.Length - 512 ? 1 : 0.5 + 0.5 * Math.Cos(Math.PI * (i - (taps.Length - 512)) / 511);

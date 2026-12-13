@@ -700,9 +700,6 @@
   <data name="SettingDSDGain.Text" xml:space="preserve">
     <value>DSDゲイン(+db)</value>
   </data>
-  <data name="EqualizerDialogTitle.Text" xml:space="preserve">
-    <value>イコライザ (db)</value>
-  </data>
   <data name="EqCustom.Content" xml:space="preserve">
     <value>カスタム</value>
   </data>
@@ -1054,6 +1051,19 @@
   <data name="ImportM3u8" xml:space="preserve">
     <value>m3u8からプレイリストを読み込む</value>
   </data>
+  <data name="M3u8ImportInProgress" xml:space="preserve"><value>M3U8 プレイリストをインポート中…</value></data>
+  <data name="M3u8ImportResult" xml:space="preserve"><value>M3U8 のインポート結果</value></data>
+  <data name="M3u8ImportResultCounts" xml:space="preserve"><value>インポート {0} 件 · 更新 {1} 件 · 変更なし {2} 件 · スキップ {3} 件 · 競合 {4} 件 · 失敗 {5} 件</value></data>
+  <data name="M3u8ImportUnavailableCount" xml:space="preserve"><value>利用できない {0} 曲をプレイリストに残しました。</value></data>
+  <data name="M3u8ImportFailed" xml:space="preserve"><value>M3U8 のインポートを完了できませんでした。詳しくはアプリのログを確認してください。</value></data>
+  <data name="M3u8UpdateTitle" xml:space="preserve"><value>インポート済みのプレイリストを更新しますか？</value></data>
+  <data name="M3u8UpdateDescription" xml:space="preserve"><value>元のファイルが変更されました。「{0}」の曲を、このファイルの内容で置き換えますか？</value></data>
+  <data name="M3u8UpdateLocalChanges" xml:space="preserve"><value>アプリで曲の一覧に加えた変更も上書きされます。</value></data>
+  <data name="M3u8UpdateButton" xml:space="preserve"><value>プレイリストを更新</value></data>
+  <data name="M3u8KeepPlaylist" xml:space="preserve"><value>現在のプレイリストを保持</value></data>
+  <data name="M3u8UnavailableTrack" xml:space="preserve"><value>ファイルを利用できません</value></data>
+  <data name="M3u8FileType" xml:space="preserve"><value>M3U8 プレイリスト</value></data>
+  <data name="M3u8ExportFailed" xml:space="preserve"><value>M3U8 プレイリストを保存できませんでした。詳しくはアプリのログを確認してください。</value></data>
   <data name="ExportM3u8.Content" xml:space="preserve">
     <value>m3u8としてエクスポート</value>
   </data>
@@ -1106,7 +1116,7 @@
     <value>歌詞 マージン</value>
   </data>
   <data name="SpectrumVisualization.Header" xml:space="preserve">
-    <value>LightRhymes</value>
+    <value>LightRhymes — 音楽連動ライブ壁紙</value>
   </data>
   <data name="LyricsFontSize.Text" xml:space="preserve">
     <value>歌詞のフォントサイズ</value>
@@ -1747,15 +1757,9 @@
   <data name="DspIntro.Text" xml:space="preserve">
     <value>効果は PCM にのみ適用されます。DoP / Native DSD では設定を保持してすべての効果をバイパスします。</value>
   </data>
-  <data name="DspEqualizer" xml:space="preserve">
-    <value>イコライザー</value>
-  </data>
-  <data name="DspEqualizerDescription" xml:space="preserve">
-    <value>10 バンド EQ とプリセットを調整します。</value>
-  </data>
-  <data name="DspOpenEqualizer.Content" xml:space="preserve">
-    <value>イコライザーを開く</value>
-  </data>
+  <data name="DspEqualizer" xml:space="preserve"><value>イコライザーと補正</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>EQ の点をドラッグしたり、低・中・高音を調整したりできます。ヘッドホン補正は機器ごとに設定できます。</value></data>
+  <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>エディターを開く</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>ラウドネス正規化</value>
   </data>
@@ -1874,20 +1878,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>Convolution is inactive. Import an IR and enable correction to apply it during PCM playback.</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>チャンネル数、時間、タップ数の上限を満たす有効な WAV IR を選択してください。</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>Combined frequency response</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ and convolution frequency response. Frequency in Hz, gain in dB.</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>周波数応答の編集、横軸 Hz、縦軸 dB</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>Left</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>Right</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ Convolution</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ 合成</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>Calculating the filter response…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>Output {0:0.##} kHz · Gain compensation {1:+0.0;-0.0;0.0} dB · Steady-state response</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>Combined = EQ + convolution + shared preamp. Auto compensation uses their combined peak. Excludes loudness normalization, channel mixing and master volume. The gain axis scales with the response.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
-  <data name="CurveEditorTitle" xml:space="preserve"><value>Draw correction curve</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>変更は自動的に適用されます。グローバルモードでは自動保存され、デバイスモードでは「関連付け / 関連付けを更新」で補正を保存します。出力を切り替えると保存済みの補正に戻ります。周波数ゲインから最小位相 FIR を生成でき、WAV は不要です。ヘッドホンや部屋の自動測定は行いません。</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>The dotted line with nodes is the requested curve; Convolution shows the realized FIR including gain. Drag nodes or use the numeric fields below.</value></data>
+  <data name="EqBands" xml:space="preserve"><value>イコライザー</value></data>
+  <data name="CurveHeadphone.Header" xml:space="preserve"><value>ヘッドホンの機種</value></data>
+  <data name="CurveTarget.Header" xml:space="preserve"><value>目標カーブ</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>補正を適用</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq の測定と目標は 1 kHz 基準です。適用時に点を置換し、最大 +6 dB、8 kHz 以上では補正を弱めます。実線はプリアンプ前、出力はプリアンプ後です。</value></data>
+  <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · 補正範囲 {1:0.##} ～ {2:0.##} dB</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>読み込みに失敗しました。検索欄を選んで再試行してください。</value></data>
+  <data name="CurveNoMatch" xml:space="preserve"><value>該当する機種がありません。</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>ブランドまたは型番を検索</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>実線をクリックして点を追加し、ドラッグして調整します。編集すると WAV 補正から曲線に切り替わります。</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Control point</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frequency (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Gain (dB)</value></data>
@@ -1896,7 +1905,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>Flatten</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>Automatic gain/attenuation (EQ + convolution, 1 dB margin)</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>Shared preamp gain (dB)</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
@@ -1906,11 +1914,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Draw curve</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>Import WAV</value></data>
-  <data name="CurveEditorDescription" xml:space="preserve"><value>No IR file needed. Edit frequency and gain, and preview the response combined with EQ.</value></data>
-  <data name="CurveEdit.Content" xml:space="preserve"><value>Edit curve…</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>Custom curve</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>No saved curves</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>Automatic gain/attenuation</value></data>
@@ -2028,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>利用規約</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>プライバシーポリシー</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>オンラインで読む</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>音声出力はまだありません。カスタムカーブは再生開始時に適用され、出力デバイスの切り替えにも追従します。プリセットを選択または再適用すると、デバイスごとの自動割り当てに戻ります。未保存の草稿はアプリ終了時に失われます。</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>音声出力がありません。新しい下書きは再生開始時に適用されます。同じ機器の再接続では下書きを保持し、機器の切り替えでは保存した設定を復元します。</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>ファイルを再生できません</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>選択した音楽ファイルを解析または開けませんでした：{0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -2274,13 +2275,13 @@
     <value>上の階層</value>
   </data>
 <data name="WebDavCacheTitle.Text" xml:space="preserve">
-    <value>WebDAV 再生キャッシュ</value>
+    <value>WebDAV の音声を再生時に自動キャッシュ</value>
   </data>
   <data name="WebDavCacheCard.Header" xml:space="preserve">
     <value>再生中に自動キャッシュ</value>
   </data>
 <data name="WebDavCacheHelp.Text" xml:space="preserve">
-    <value>再生する元音源を保存します。上限に達すると古いキャッシュを削除します。オフにすると補完を停止し、保存済みの曲は再生できます。</value>
+    <value>オフにすると自動ダウンロードが停止します。保存済みの曲は引き続き再生できます。</value>
   </data>
   <data name="WebDavClearCacheButton.Content" xml:space="preserve">
     <value>再生キャッシュを削除</value>
@@ -2311,10 +2312,19 @@
     <value>再生中の音楽を保存し、ダウンロードと容量を管理します。</value>
   </data>
   <data name="WebDavCacheToggleLabel" xml:space="preserve">
-    <value>再生中にキャッシュする</value>
+    <value>WebDAV の音声を再生時に自動キャッシュ</value>
   </data>
-  <data name="WebDavCacheLimitLabel" xml:space="preserve">
-    <value>キャッシュ容量の上限（GiB）</value>
+  <data name="DiskCacheLimitCard.Header" xml:space="preserve">
+    <value>ディスクキャッシュの合計上限</value>
+  </data>
+  <data name="DiskCacheLimitCard.Description" xml:space="preserve">
+    <value>カバー、音声、解析データの合計に適用します。オフにすると容量による削除を行いません。</value>
+  </data>
+  <data name="DiskCacheLimitToggleLabel" xml:space="preserve">
+    <value>ディスクキャッシュの合計容量を制限する</value>
+  </data>
+  <data name="DiskCacheLimitLabel" xml:space="preserve">
+    <value>ディスクキャッシュの合計上限（GiB）</value>
   </data>
   <data name="WebDavCacheCleanupCard.Header" xml:space="preserve">
     <value>ダウンロードした音声を削除</value>
@@ -2591,7 +2601,9 @@ SHA-256: {5}
   <data name="DspPcmSourceRate" xml:space="preserve"><value>元のサンプルレート</value></data>
   <data name="DspPcmFixedRate" xml:space="preserve"><value>指定サンプルレート</value></data>
   <data name="DspPcmIntegerRate" xml:space="preserve"><value>元の整数倍</value></data>
+  <data name="DspPcmDownsampleAboveLimit" xml:space="preserve"><value>上限を超える場合のみダウン</value></data>
   <data name="DspPcmTargetRate" xml:space="preserve"><value>目標サンプリング周波数</value></data>
+  <data name="DspPcmSampleRateLimit" xml:space="preserve"><value>サンプリング周波数の上限</value></data>
   <data name="DspTruePeakLimiter" xml:space="preserve"><value>True Peak 保護</value></data>
   <data name="DspTruePeakHelp" xml:space="preserve"><value>4 倍補間と 5 ms 先読みによる最終 PCM の保護。システムミキサーや機器内部の処理は対象外です。</value></data>
   <data name="DspTruePeakCeiling" xml:space="preserve"><value>共通ピーク上限（dB）</value></data>
@@ -2732,11 +2744,13 @@ SHA-256: {5}
   <data name="LocateCurrentTrackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>再生中の曲を表示</value></data>
   <data name="AnalysisTitle" xml:space="preserve"><value>バックグラウンド音楽分析</value></data>
   <data name="AnalysisDescription" xml:space="preserve"><value>音色やリズムなどを分析して、似たスタイルの曲を見つけ、ホームのおすすめを改善します。</value></data>
+  <data name="AnalysisRetryFailed" xml:space="preserve"><value>失敗した項目を再試行</value></data>
   <data name="AnalysisProgress" xml:space="preserve"><value>完了 {0} / 検出 {1} · 待機 {2} · 失敗 {3}</value></data>
   <data name="AnalysisIdle" xml:space="preserve"><value>新しい曲を待機中</value></data>
   <data name="AnalysisDisabled" xml:space="preserve"><value>分析は無効です</value></data>
   <data name="AnalysisScanning" xml:space="preserve"><value>分析可能なファイルを確認中</value></data>
   <data name="AnalysisRunning" xml:space="preserve"><value>分析中</value></data>
+  <data name="AnalysisRetrying" xml:space="preserve"><value>失敗した項目を再試行中</value></data>
   <data name="AnalysisError" xml:space="preserve"><value>分析が中断されました。後で再試行します</value></data>
   <data name="HomeReasonAudio" xml:space="preserve"><value>音楽スタイルが似ています</value></data>
   <data name="HomeReasonCommunity" xml:space="preserve"><value>Last.fmの類似推薦</value></data>
@@ -3142,11 +3156,9 @@ SHA-256: {5}
     <value>背景シェーダー</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
-    <value>その他の再生オプション</value>
+    <value>その他のオプション</value>
   </data>
-  <data name="DspEditCorrectionCurve" xml:space="preserve">
-    <value>補正カーブを編集</value>
-  </data>
+  <data name="PlaylistOriginM3u8" xml:space="preserve"><value>M3U8 ファイルからインポート</value></data>
   <data name="PlaylistOriginLabelLocal" xml:space="preserve">
     <value>ローカル</value>
   </data>
@@ -3516,9 +3528,6 @@ SHA-256: {5}
   <data name="OutputChannels" xml:space="preserve">
     <value>{0} ch</value>
   </data>
-  <data name="ShowAudioQualityBadges" xml:space="preserve">
-    <value>音質バッジ</value>
-  </data>
   <data name="AudioQualityBadgeCd" xml:space="preserve">
     <value>CD 音質</value>
   </data>
@@ -3540,4 +3549,79 @@ SHA-256: {5}
   <data name="TaskbarPlaybackControls" xml:space="preserve">
     <value>再生コントロール</value>
   </data>
+  <data name="FavoriteM3u8ImportMenu" xml:space="preserve"><value>M3U8 からお気に入りをインポート…</value></data>
+  <data name="FavoriteM3u8ExportMenu" xml:space="preserve"><value>すべてのお気に入りをエクスポート…</value></data>
+  <data name="FavoriteM3u8ImportTitle" xml:space="preserve"><value>お気に入りにインポート</value></data>
+  <data name="FavoriteM3u8ExportTitle" xml:space="preserve"><value>すべてのお気に入りをエクスポート</value></data>
+  <data name="FavoriteM3u8Cancel" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="FavoriteM3u8Details" xml:space="preserve"><value>詳細を表示</value></data>
+  <data name="FavoriteM3u8FileName" xml:space="preserve"><value>お気に入り</value></data>
+  <data name="FavoriteM3u8New" xml:space="preserve"><value>追加予定</value></data>
+  <data name="FavoriteM3u8Already" xml:space="preserve"><value>すでにお気に入り</value></data>
+  <data name="FavoriteM3u8Unresolved" xml:space="preserve"><value>一致なし・未確認</value></data>
+  <data name="FavoriteM3u8Sync" xml:space="preserve"><value>リモートのお気に入りと Last.fm は、現在の設定に従って同期されることがあります。</value></data>
+  <data name="FavoriteM3u8MergeCount" xml:space="preserve"><value>{0} 曲を追加</value></data>
+  <data name="FavoriteM3u8Merge" xml:space="preserve"><value>お気に入りに追加</value></data>
+  <data name="FavoriteM3u8ContinueSave" xml:space="preserve"><value>保存に進む…</value></data>
+  <data name="FavoriteM3u8ExportSummary" xml:space="preserve"><value>ライブラリのお気に入りは {0} 曲です。{1} 曲をお気に入り順で保存できます。{2} 曲はファイルやソース情報が不足しています。フィルターは表示だけに適用されます。</value></data>
+  <data name="FavoriteM3u8NoLocator" xml:space="preserve"><value>エクスポートできるファイルパスやソース情報がありません。</value></data>
+  <data name="FavoriteM3u8MergeSummary" xml:space="preserve"><value>新しいお気に入りをファイルの順に先頭へ追加します。既存の順序と優先バージョンは維持されます。同じ曲の各バージョンはお気に入り状態を共有します。</value></data>
+  <data name="FavoriteM3u8NoMatches" xml:space="preserve"><value>追加できる曲がありません。一致しない曲をライブラリへ追加するか、フォルダーの対応付けを見直してください。</value></data>
+  <data name="FavoriteM3u8NoNew" xml:space="preserve"><value>一致した曲はすでにお気に入りにあります。</value></data>
+  <data name="FavoriteM3u8Duplicates" xml:space="preserve"><value>重複する {0} 件を統合しました。</value></data>
+  <data name="FavoriteM3u8Ambiguous" xml:space="preserve"><value>複数の曲が候補にあるため、この項目をスキップしました。</value></data>
+  <data name="FavoriteM3u8UnverifiedRemote" xml:space="preserve"><value>リモート曲のソースを確認できなかったため、スキップしました。</value></data>
+  <data name="FavoriteM3u8Unmatched" xml:space="preserve"><value>ライブラリに一致する曲がありません。</value></data>
+  <data name="FavoriteM3u8MappingSource" xml:space="preserve"><value>元のフォルダーパス</value></data>
+  <data name="FavoriteM3u8MappingDestination" xml:space="preserve"><value>置換先のフォルダーを選択</value></data>
+  <data name="FavoriteM3u8MapAndPreview" xml:space="preserve"><value>フォルダーを選んで再プレビュー…</value></data>
+  <data name="FavoriteM3u8MappingApplied" xml:space="preserve"><value>{0} → {1} でプレビューを更新しました。</value></data>
+  <data name="FavoriteM3u8MappingFailed" xml:space="preserve"><value>フォルダーの対応付けを適用できませんでした。フォルダーを確認して再試行してください。</value></data>
+  <data name="FavoriteM3u8Reading" xml:space="preserve"><value>M3U8 を読み込み中…</value></data>
+  <data name="FavoriteM3u8Applying" xml:space="preserve"><value>お気に入りを統合中…</value></data>
+  <data name="FavoriteM3u8Writing" xml:space="preserve"><value>M3U8 を書き込み中…</value></data>
+  <data name="FavoriteM3u8ImportResultCounts" xml:space="preserve"><value>追加 {0} · 登録済み {1} · スキップ {2} · 重複統合 {3}</value></data>
+  <data name="FavoriteM3u8Changed" xml:space="preserve"><value>プレビュー後に一部の曲が変更されました。再インポートして最新の結果を確認してください。</value></data>
+  <data name="FavoriteM3u8ReviewVersionChanged" xml:space="preserve"><value>プレビュー後に楽曲またはファイルのバージョンが変更されました。</value></data>
+  <data name="FavoriteM3u8ReviewFavoriteChanged" xml:space="preserve"><value>プレビュー後にお気に入りの状態または楽曲情報が変更されました。</value></data>
+  <data name="FavoriteM3u8ImportDone" xml:space="preserve"><value>お気に入りをインポートしました</value></data>
+  <data name="FavoriteM3u8ExportDone" xml:space="preserve"><value>お気に入りをエクスポートしました</value></data>
+  <data name="FavoriteM3u8ExportNotificationBody" xml:space="preserve"><value>お気に入り {1} 曲を {0} に保存しました。</value></data>
+  <data name="FavoriteM3u8ExportNotificationPartialBody" xml:space="preserve"><value>お気に入り {1} 曲を保存しました（未保存 {2} 曲）。ファイル: {0}</value></data>
+  <data name="FavoriteM3u8Empty" xml:space="preserve"><value>エクスポートできるお気に入りがありません。</value></data>
+  <data name="FavoriteM3u8ImportFailed" xml:space="preserve"><value>お気に入りをインポートできませんでした。M3U8 ファイルが有効で読み取れることを確認してください。</value></data>
+  <data name="FavoriteM3u8ExportFailed" xml:space="preserve"><value>お気に入りをエクスポートできませんでした。保存先を確認して再試行してください。</value></data>
+  <data name="FavoriteM3u8DetailsFailed" xml:space="preserve"><value>詳細を開けませんでした。再試行してください。</value></data>
+  <data name="RemoteSyncMode" xml:space="preserve"><value>同期モード</value></data>
+  <data name="RemoteSyncModePullOnly" xml:space="preserve"><value>自動取得のみ</value></data>
+  <data name="RemoteSyncModeBidirectional" xml:space="preserve"><value>双方向</value></data>
+  <data name="RemoteSyncModePullOnlyHelp" xml:space="preserve"><value>お気に入りとプレイリストをサーバーから自動取得のみ行います。ローカルの変更は手動で送信するまでアップロードされません。再生履歴の送信は現在の設定のまま継続します。</value></data>
+  <data name="RemoteSyncModeBidirectionalHelp" xml:space="preserve"><value>お気に入りとプレイリストの変更を自動で取得・送信します。複数端末で同時に編集すると上書きされる場合があります。</value></data>
+  <data name="RemoteSyncPullNow" xml:space="preserve"><value>今すぐ取得</value></data>
+  <data name="RemoteSyncPushHeading" xml:space="preserve"><value>手動送信</value></data>
+  <data name="RemoteSyncPushNow" xml:space="preserve"><value>サーバーへ送信</value></data>
+  <data name="RemoteSyncPushHelp" xml:space="preserve"><value>ローカルのお気に入り、紐付け済みプレイリストの変更、未公開のローカルプレイリストを手動でサーバーへ送信します。</value></data>
+  <data name="RemoteSyncPushBidirectionalHelp" xml:space="preserve"><value>双方向同期が有効なためローカルの変更は自動送信されます。今すぐ手動で送信することもできます。</value></data>
+  <data name="RemoteSyncPushConfirm" xml:space="preserve"><value>ローカルのお気に入りとプレイリストの変更を「{0}」へ送信しますか？&#10;&#10;追加・解除したお気に入り、紐付け済みプレイリストの変更、未公開のローカルプレイリストがアップロードされます。複数端末で使用している場合、他端末の変更を上書きすることがあります。</value></data>
+  <data name="RemoteSyncSameNamePullHelp" xml:space="preserve"><value>両端に同名のプレイリストが1件ずつある場合に自動で紐付け、サーバーからの取得のみ行います。ローカル曲のアップロードには手動送信を使用してください。</value></data>
+  <data name="RemoteSyncPublishPendingPush" xml:space="preserve"><value>公開待ちとして登録しました。このウィンドウを閉じて「サーバーへ送信」をクリックするとアップロードされます。</value></data>
+  <data name="RemoteSyncDeletePendingPush" xml:space="preserve"><value>両端のプレイリスト削除を登録しました。「サーバーへ送信」をクリックすると実行されます。</value></data>
+  <data name="RemoteSyncPushCompleted" xml:space="preserve"><value>送信が完了しました。</value></data>
+  <data name="RemoteSyncManualCompleted" xml:space="preserve"><value>同期が完了しました。</value></data>
+  <data name="RemoteSyncManualNoChanges" xml:space="preserve"><value>同期する変更はありません。</value></data>
+  <data name="RemoteSyncManualPartial" xml:space="preserve"><value>保留中または確認が必要な変更があります。</value></data>
+  <data name="RemoteSyncManualCancelled" xml:space="preserve"><value>同期をキャンセルしました。</value></data>
+  <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
+    <value>この削除は再確認が必要です。ローカルのプレイリストを残すか、プレイリストの管理で両方の削除を再確認してください。</value>
+  </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ 実測</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ 目標</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>出力</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>低音</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>中音</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>高音</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>制御点とプリアンプ</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>曲線プリセットとデバイスの割り当て</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>ヘッドホン補正</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>曲線をクリックして点を追加し、ドラッグして周波数とゲインを調整します。Q が大きいほど帯域が狭くなります。</value></data>
 </root>

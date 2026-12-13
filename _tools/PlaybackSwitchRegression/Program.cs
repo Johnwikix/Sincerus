@@ -176,6 +176,7 @@ internal static unsafe partial class Program
             return _failures == 0 ? 0 : 1;
         }
         if (args.Length == 1 && args[0] == "--test-device-corrections") { RunDeviceCorrectionTests(); return _failures == 0 ? 0 : 1; }
+        if (args.Length == 1 && args[0] == "--test-eq-points") { RunEqualizerQTests(); return _failures == 0 ? 0 : 1; }
         if (args.Length == 1 && args[0] == "--test-curves") { RunCurveTests(); return _failures == 0 ? 0 : 1; }
         if (args.Length == 1 && args[0] == "--test-convolution") { RunConvolutionTests(); return _failures == 0 ? 0 : 1; }
         if (args.Length == 2 && args[0] == "--dsp-writer") return DspWriter(args[1]);
@@ -293,8 +294,6 @@ internal static unsafe partial class Program
         Set(engine, "_fftAnalyzer", new FftAnalyzer(static _ => { }));
         Set(engine, "_deviceCorrections", new BassPlayerIpc.Shared.DeviceCorrections());
         engine.BassOutputDeviceId = -1;
-        SetPublicArray(engine, "EqGains", new float[10]);
-        SetPublicArray(engine, "EqQ", Enumerable.Repeat(BassPlayerIpc.Shared.EqParameters.DefaultQ, 10).ToArray());
         return engine;
     }
 

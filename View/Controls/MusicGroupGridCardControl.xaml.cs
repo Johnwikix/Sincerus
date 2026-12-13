@@ -53,6 +53,7 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     private CornerRadius GetCoverCornerRadius(bool isArtist) => new(isArtist ? 79 : 10);
     private double GetCardHeight(bool isArtist) => isArtist ? 200 : 210;
     private string GetCoverGlyph(bool isArtist) => isArtist ? "\uE77B" : "\uE93C";
+    private Music? GetCoverSource(Music? group, Music? artistSource) => artistSource ?? group;
     private string? GetTitle(string? album, string? artist, bool isArtist) => isArtist ? artist : album;
     private string GetAlbumSongCount(string? album, bool isArtist) =>
         isArtist || album is null ? string.Empty : BindUtils.AlbumSongsConverter(album);
@@ -98,11 +99,17 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     private void UpdateActions()
     {
         bool show = _actionsActive || _menuOpen;
-        if (ActionOverlay.IsHitTestVisible == show) return;
+        // Inactive and recycled cards must not create a flyout just to hide it.
+        var overlay = ActionOverlay;
+        if (overlay is null)
+        {
+            if (!show) return;
+            overlay = (Grid)FindName(nameof(ActionOverlay));
+        }
+        if (overlay.IsHitTestVisible == show) return;
 
-        ActionOverlay.IsHitTestVisible = show;
-        ActionOverlay.Opacity = show ? 1 : 0;
-        CoverHoverTint.Opacity = show ? 0.58 : 0;
+        overlay.IsHitTestVisible = show;
+        overlay.Opacity = show ? 1 : 0;
         DeviceBadge.Opacity = show ? 0 : 1;
         SetButtonActive(PlayBtn, show);
         SetButtonActive(MoreBtn, show);

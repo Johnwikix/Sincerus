@@ -71,9 +71,33 @@ public sealed partial class ProbeApp : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         Window? window = null;
+        bool taskbarHostCheck = Environment.GetCommandLineArgs().Contains("--check-taskbar-host");
         try
         {
             VerifyPublishedControls();
+            if (Environment.GetCommandLineArgs().Contains("--check-window-move"))
+            {
+                window = new Window { Title = "Isolated playback window drag" };
+                await CheckWindowMoveAsync(window);
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--check-track-switch"))
+            {
+                window = new Window { Title = "Isolated playback track switch" };
+                await CheckTrackSwitchAsync(window);
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--check-playback-overlay"))
+            {
+                window = new Window { Title = "Isolated playback overlay" };
+                await CheckPlaybackOverlayAsync(window);
+                return;
+            }
+            if (taskbarHostCheck)
+            {
+                await CheckTaskbarHostAsync();
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--check-lyrics-parallax"))
             {
                 window = new Window { Title = "Isolated playback lyric pointer check" };
@@ -190,7 +214,9 @@ public sealed partial class ProbeApp : Application
         finally
         {
             window?.Close();
-            Exit();
+            // The player uses process exit after a window is destroyed outside WinUI.
+            if (taskbarHostCheck) Environment.Exit(Environment.ExitCode);
+            else Exit();
         }
     }
 

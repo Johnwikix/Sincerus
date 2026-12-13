@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -37,14 +38,31 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     public ObservableCollection<string> Nodes { get; } = [];
     public ObservableCollection<CurvePreset> Presets { get; } = [];
     public CurvePoint[] Points => _points.ToArray();
-    public string TitleText => ToolUtils.GetString("CurveEditorTitle");
-    public string CloseText => ToolUtils.GetString("CloseButton");
     public bool CanEdit => !_stopped && !_license.IsFeatureRestricted(LicenseFeature.Convolution);
     public bool IsOfflineEditing => _offlineEditing;
+    public bool CurveEnabled
+    {
+        get => field;
+        set
+        {
+            if (!_syncing && (!_open || !CanEdit)) return;
+            if (!SetProperty(ref field, value) || _syncing) return;
+            if (value)
+            {
+                Changed(custom: AppSettings.IsCustomCorrectionDraft);
+                return;
+            }
+            // Leave the current points, bindings, preset and preamp intact for A/B comparisons.
+            _writingSettings = true;
+            try { AppSettings.Dsp = AppSettings.Dsp with { ConvolutionEnabled = false }; }
+            finally { _writingSettings = false; }
+            ScheduleCommit();
+        }
+    }
     public string OfflineEditingText => ToolUtils.GetString("CurveOfflineEditing");
     public string PresetPlaceholder => ToolUtils.GetString(Presets.Count > 0 ? "CurveCustom" : "CurvePresetEmpty");
-    public bool CanAdd => CanEdit && _points.Count < CorrectionCurve.MaxPoints;
-    public bool CanRemove => CanEdit && _points.Count > 2;
+    public bool CanAdd => _open && CanEdit && _points.Count < CorrectionCurve.MaxPoints;
+    public bool CanRemove => _open && CanEdit && _points.Count > 2;
     public bool PreampEditable => CanEdit && !_license.IsFeatureRestricted(LicenseFeature.Preamp);
     public bool ManualGainEnabled => PreampEditable && !AutoPreamp;
     public bool CanSavePreset => CanEdit && !IsPresetBusy;
@@ -155,7 +173,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _ipc.DspStateChanged -= PlaybackChanged;
         _license.StateChanged -= LicenseChanged;
         AppSettings.AudioResponseChanged -= SettingsChanged;
-        await Task.WhenAll(_openTask,
+        await Task.WhenAll(_openTask, _catalogTask,
             SavePresetCommand.ExecutionTask ?? Task.CompletedTask,
             UpdatePresetCommand.ExecutionTask ?? Task.CompletedTask,
             DeletePresetCommand.ExecutionTask ?? Task.CompletedTask,
@@ -167,7 +185,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     public async Task<bool> CloseAsync()
     {
         _timer.Stop();
-        await Task.WhenAll(_openTask,
+        await Task.WhenAll(_openTask, _catalogTask,
             SavePresetCommand.ExecutionTask ?? Task.CompletedTask,
             UpdatePresetCommand.ExecutionTask ?? Task.CompletedTask,
             DeletePresetCommand.ExecutionTask ?? Task.CompletedTask,
@@ -185,6 +203,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     {
         if (!_open) return;
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanSelectTarget));
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(CanRemove));
         OnPropertyChanged(nameof(ManualGainEnabled));
@@ -209,19 +228,23 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         string id = state?.OutputDeviceId ?? "";
         bool mode = AppSettings.DeviceCorrections.Enabled;
         long generation = state?.OutputGeneration ?? 0;
-        bool outputChanged = !string.Equals(id, _editorOutputId, StringComparison.OrdinalIgnoreCase)
-            || generation != _editorOutputGeneration;
+        bool offline = mode && id.Length == 0;
+        // 断开后继续修改已有草稿时，仍归原设备。仅新建离线草稿等待第一个输出。
+        string editorId = offline ? AppSettings.CustomCorrectionOutputId : id;
+        bool outputChanged = !string.Equals(editorId, _editorOutputId, StringComparison.OrdinalIgnoreCase)
+            || generation != _editorOutputGeneration || offline != _offlineEditing;
         bool changed = force || outputChanged || mode != _deviceMode;
-        _editorOutputId = id;
+        _editorOutputId = editorId;
         _editorOutputGeneration = generation;
         _deviceMode = mode;
-        _offlineEditing = mode && string.IsNullOrEmpty(id);
+        _offlineEditing = offline;
         OnPropertyChanged(nameof(IsOfflineEditing));
         if (!changed) return;
 
-        // 会话层统一解析：自定义草稿跨输出，显式应用的预设只覆盖当前输出代次。
+        // 草稿只随相同端点重建。实际端点变化时，重新匹配新绑定的点和预设名。
         var effective = AppSettings.ResolveResponseSettings(id, generation).ToUnifiedGain();
         _syncing = true;
+        CurveEnabled = effective.ConvolutionEnabled && CorrectionCurve.UsesCurve(effective);
         AutoPreamp = effective.AutoPreamp == true;
         PreampDb = effective.HeadroomDb;
         _syncing = false;
@@ -244,34 +267,67 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         string encoded = CorrectionCurve.Encode(_points);
         if (AppSettings.IsCustomCorrectionDraft && AppSettings.CustomCorrectionPresetName.Length > 0)
             SelectedPreset = Presets.FirstOrDefault(p => p.Name == AppSettings.CustomCorrectionPresetName);
-        else if (SelectedPreset?.Points != encoded) SelectedPreset = Presets.FirstOrDefault(p => p.Points == encoded && p.Name == _preferredPresetName)
+        else SelectedPreset = Presets.FirstOrDefault(p => p.Points == encoded && p.Name == _preferredPresetName)
             ?? Presets.FirstOrDefault(p => p.Points == encoded);
         _syncing = false;
     }
-    private void SyncNodes()
+    private void SyncNodes(int? selection = null)
     {
         _syncing = true;
-        int selected = Math.Clamp(SelectedNode, 0, _points.Count - 1);
-        Nodes.Clear(); for (int i = 0; i < _points.Count; i++) Nodes.Add($"{i + 1} · {_points[i].Frequency:0.#} Hz");
-        SelectedNode = selected; Frequency = _points[selected].Frequency; Gain = _points[selected].GainDb;
+        int selected = Math.Clamp(selection ?? SelectedNode, 0, _points.Count - 1);
+        while (Nodes.Count > _points.Count) Nodes.RemoveAt(Nodes.Count - 1);
+        for (int i = 0; i < _points.Count; i++)
+        {
+            string label = NodeLabel(i);
+            if (i == Nodes.Count) Nodes.Add(label);
+            else if (Nodes[i] != label) Nodes[i] = label;
+        }
+        SyncSelection(selected);
         _syncing = false;
         OnPropertyChanged(nameof(CanAdd)); OnPropertyChanged(nameof(CanRemove));
         AddPointCommand.NotifyCanExecuteChanged(); RemovePointCommand.NotifyCanExecuteChanged();
         PreviewChanged?.Invoke();
     }
+    private string NodeLabel(int index) => $"{index + 1} · {_points[index].Frequency:0.##} Hz";
+
+    private void SyncSelection(int index)
+    {
+        SelectedNode = index;
+        Frequency = _points[index].Frequency;
+        Gain = _points[index].GainDb;
+    }
+
     public void MovePoint(int index, double frequency, double gain)
     {
-        if (!CanEdit || index < 0 || index >= _points.Count || !double.IsFinite(frequency) || !double.IsFinite(gain)) return;
+        if (!_open || !CanEdit || index < 0 || index >= _points.Count || !double.IsFinite(frequency) || !double.IsFinite(gain)) return;
         double min = index == 0 ? 20 : _points[index - 1].Frequency + 0.05;
         double max = index == _points.Count - 1 ? 20000 : _points[index + 1].Frequency - 0.05;
         if (min > max) return;
-        _points[index] = new(Math.Clamp(Math.Round(frequency, 2), min, max), Math.Round(Math.Clamp(gain, -12, 12), 2));
-        _syncing = true; SelectedNode = index; _syncing = false;
-        SyncNodes(); Changed();
+        var previous = _points[index];
+        var moved = new CurvePoint(Math.Clamp(Math.Round(frequency, 2), min, max), Math.Round(Math.Clamp(gain, -12, 12), 2));
+        _points[index] = moved;
+        _syncing = true;
+        if (previous.Frequency != moved.Frequency) Nodes[index] = NodeLabel(index);
+        SyncSelection(index);
+        _syncing = false;
+        if (previous != moved)
+        {
+            Changed();
+            PreviewChanged?.Invoke();
+        }
     }
     private void Changed(bool custom = true)
     {
         if (_syncing || !_open || !CanEdit) return;
+        var state = _ipc.CurrentDspState?.State;
+        string outputId = state?.OutputDeviceId ?? "";
+        // IPC 可能先于 UI 队列切换输出，旧图上最后一次拖动不能覆盖新设备。
+        if (_deviceMode && outputId.Length > 0 && !string.IsNullOrEmpty(_editorOutputId)
+            && !string.Equals(outputId, _editorOutputId, StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyPlaybackState(force: true);
+            return;
+        }
         var previous = AppSettings.Dsp;
         var draft = LicensePolicy.PreserveRestrictedPreferences(Draft.Sanitize(), AppSettings.Dsp, _license.RestrictedFeatures);
         _writingSettings = true;
@@ -279,27 +335,31 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         {
             if (_deviceMode)
             {
-                var state = _ipc.CurrentDspState?.State;
                 if (custom)
-                    AppSettings.SetCustomCorrectionDraft(draft, SelectedPreset?.Name ?? "");
+                    AppSettings.SetCustomCorrectionDraft(outputId.Length > 0 ? outputId : _editorOutputId ?? "", draft, SelectedPreset?.Name ?? "");
                 else
-                    AppSettings.SetLiveCorrection(state?.OutputDeviceId ?? "", state?.OutputGeneration ?? 0, draft);
+                    AppSettings.SetLiveCorrection(outputId, state?.OutputGeneration ?? 0, draft);
                 AppSettings.Dsp = AppSettings.Dsp.ToUnifiedGain() with { ConvolutionEnabled = true,
                     AutoPreamp = draft.AutoPreamp, HeadroomDb = draft.HeadroomDb };
             }
             else AppSettings.Dsp = draft;
         }
         finally { _writingSettings = false; }
+        _syncing = true;
+        CurveEnabled = true;
+        _syncing = false;
         // 离线拖动仅更新已有草稿，不触发磁盘或 IPC；全局预放大变化仍须保存。
         if (!_deviceMode || !string.IsNullOrEmpty(_ipc.CurrentDspState?.State.OutputDeviceId) || AppSettings.Dsp != previous)
-        {
-            _dirty = true;
-            _timer.Stop();
-            _timer.Start();
-        }
+            ScheduleCommit();
         ErrorMessage = "";
         NotifyPresetActions();
-        PreviewChanged?.Invoke();
+    }
+
+    private void ScheduleCommit()
+    {
+        _dirty = true;
+        _timer.Stop();
+        _timer.Start();
     }
 
     /// <summary>Coalesce edits, publish the latest shared state, then save it without restoring stale snapshots.</summary>
@@ -337,6 +397,8 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     }
     private void NotifyPresetActions()
     {
+        OnPropertyChanged(nameof(CanApplyHeadphones));
+        ApplyHeadphonesCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanSavePreset));
         OnPropertyChanged(nameof(CanUpdatePreset));
         OnPropertyChanged(nameof(CanApplyPreset));
@@ -367,15 +429,45 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         int left = 0;
         for (int i = 1; i < _points.Count - 1; i++)
             if (_points[i + 1].Frequency / _points[i].Frequency > _points[left + 1].Frequency / _points[left].Frequency) left = i;
-        double hz = Math.Round(Math.Sqrt(_points[left].Frequency * _points[left + 1].Frequency), 2);
-        if (hz - _points[left].Frequency < 0.02 || _points[left + 1].Frequency - hz < 0.02) return;
-        _points.Insert(left + 1, new(hz, CorrectionCurve.Evaluate(Points, hz)));
-        SelectedNode = left + 1; SyncNodes(); Changed();
+        InsertPoint(Math.Sqrt(_points[left].Frequency * _points[left + 1].Frequency));
     }
+
+    // Both the keyboard command and a hit on the editable line start at the existing response.
+    public bool InsertPoint(double frequency)
+    {
+        if (!CanAdd || !double.IsFinite(frequency) || frequency is < 20 or > 20000) return false;
+        double hz = Math.Round(frequency, 2);
+        int index = 0;
+        while (index < _points.Count && _points[index].Frequency < hz) index++;
+        if ((index > 0 && hz - _points[index - 1].Frequency < 0.05)
+            || (index < _points.Count && _points[index].Frequency - hz < 0.05)) return false;
+
+        double gain = CorrectionCurve.Evaluate(CollectionsMarshal.AsSpan(_points), hz);
+        _points.Insert(index, new(hz, gain));
+        SyncNodes(index);
+        Changed();
+        return true;
+    }
+
     [RelayCommand(CanExecute = nameof(CanRemove))]
-    private void RemovePoint() { if (!CanRemove) return; _points.RemoveAt(SelectedNode); SyncNodes(); Changed(); }
+    private void RemovePoint()
+    {
+        if (!CanRemove) return;
+        _points.RemoveAt(SelectedNode);
+        SyncNodes();
+        Changed();
+    }
+
     [RelayCommand(CanExecute = nameof(CanEdit))]
-    private void ResetFlat() { if (!CanEdit) return; _points.Clear(); _points.AddRange(CorrectionCurve.Parse(CorrectionCurve.Flat)); SyncNodes(); Changed(); }
+    private void ResetFlat()
+    {
+        if (!_open || !CanEdit) return;
+        _points.Clear();
+        _points.AddRange(CorrectionCurve.Parse(CorrectionCurve.Flat));
+        SyncNodes();
+        Changed();
+    }
+
     [RelayCommand(CanExecute = nameof(CanSavePreset))]
     private async Task SavePresetAsync()
     {

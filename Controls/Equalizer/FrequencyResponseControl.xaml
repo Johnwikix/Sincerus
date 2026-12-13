@@ -9,23 +9,8 @@
         <SolidColorBrush x:Key="ResponseNode" Color="{ThemeResource ControlFillColorDefault}" />
     </UserControl.Resources>
     <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,Auto">
-            <TextBlock
-                x:Uid="ResponseTitle"
-                VerticalAlignment="Center"
-                FontWeight="SemiBold" />
-            <ComboBox
-                x:Name="ChannelPicker"
-                Grid.Column="1"
-                MinWidth="90"
-                SelectedIndex="0"
-                SelectionChanged="ChannelChanged">
-                <ComboBoxItem x:Uid="ResponseLeft" />
-                <ComboBoxItem x:Uid="ResponseRight" />
-            </ComboBox>
-        </Grid>
         <Border
-            Padding="16"
+            Padding="8,2"
             Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
             CornerRadius="8">
             <Canvas
@@ -38,41 +23,47 @@
                 PointerMoved="PlotMoved"
                 PointerPressed="PlotPressed"
                 PointerReleased="PlotReleased"
-                SizeChanged="PlotSizeChanged" />
+                SizeChanged="PlotSizeChanged">
+                <Canvas x:Name="ResponseLayer" IsHitTestVisible="False" />
+                <Polyline
+                    x:Name="EqCombinedLine"
+                    IsHitTestVisible="False"
+                    Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                    StrokeThickness="1.6" />
+                <Polyline
+                    x:Name="EditorLine"
+                    IsHitTestVisible="False"
+                    Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    StrokeThickness="2.5" />
+                <Canvas x:Name="NodeLayer" IsHitTestVisible="False" />
+            </Canvas>
         </Border>
-        <Grid ColumnDefinitions="*,Auto">
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                <CheckBox
-                    x:Name="ShowCombined"
-                    x:Uid="ResponseCombinedToggle"
-                    MinWidth="0"
-                    Click="LayerChanged"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                    IsChecked="True" />
-                <CheckBox
-                    x:Name="ShowEq"
-                    x:Uid="ResponseEqToggle"
-                    Grid.Column="1"
-                    MinWidth="0"
-                    Click="LayerChanged"
-                    IsChecked="True" />
-                <CheckBox
-                    x:Name="ShowFir"
-                    x:Uid="ResponseFirToggle"
-                    Grid.Column="2"
-                    MinWidth="0"
-                    Click="LayerChanged"
-                    IsChecked="True" />
-            </Grid>
-        </Grid>
+        <ScrollViewer x:Name="Layers" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <ComboBox
+                    x:Name="ChannelPicker"
+                    Visibility="Collapsed"
+                    MinWidth="90"
+                    SelectedIndex="0"
+                    SelectionChanged="ChannelChanged">
+                    <ComboBoxItem x:Uid="ResponseLeft" />
+                    <ComboBoxItem x:Uid="ResponseRight" />
+                </ComboBox>
+                <CheckBox x:Name="ShowCombined" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowCombined, Mode=TwoWay}">
+                    <TextBlock x:Name="CombinedLegend" x:Uid="ResponseCombinedLegend" FontWeight="SemiBold"
+                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </CheckBox>
+                <CheckBox x:Name="Measured" x:Uid="ResponseMeasured" Visibility="Collapsed"
+                          MinWidth="0" Click="LayerChanged" IsChecked="True" />
+                <CheckBox x:Name="Target" x:Uid="ResponseTarget" Visibility="Collapsed"
+                          MinWidth="0" Click="LayerChanged" IsChecked="True" />
+                <CheckBox x:Name="Actual" x:Uid="ResponseActual" MinWidth="0"
+                          IsChecked="{x:Bind ViewModel.ShowOutput, Mode=TwoWay}" />
+            </StackPanel>
+        </ScrollViewer>
         <TextBlock
-            x:Name="StatusText"
-            FontSize="12"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            TextWrapping="Wrap" />
-        <TextBlock
-            x:Uid="ResponseScope"
+            x:Name="Status"
+            Text="{x:Bind ViewModel.Status, Mode=OneWay}"
             FontSize="12"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             TextWrapping="Wrap" />

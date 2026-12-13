@@ -1,3 +1,302 @@
+## 2026-12-13 优化播放页标题滚动与频谱换色
+
+- `AnimatedTextBlock.Layout`、`AnimatedTextBlock.Document` 在 Win2D 标题滚动时羽化左右边缘，扩大循环滚动时首尾之间的间距。
+- `NowPlayingCanvas.Spectrum`、`PlaybackSpectrumRenderer` 让自适应彩色频谱在切歌时从当前颜色平滑过渡到新配色。
+
+## 2026-12-12 改善播放页拖窗和密集歌词流畅度，增强 HDR 频谱辉光
+
+- `MainWindow`、`WindowCaptionDrag`、`MainPage.Startup` 将标题栏按钮留在可点击区域，HDR 下按住空白处时保持绘制，超过拖动阈值后交给系统移动。
+- `LyricsRenderCoordinator`、`LyricsLineRenderer` 对所有字在行首同时完成的歌词复用整行绘制，对正常逐字歌词分帧准备接下来 250 毫秒内最多两行的字形蒙版。
+- `PlaybackSpectrumRenderer` 将 HDR 曲线辉光集中到波峰，限制曲线和柱状辉光增益，避免大面积泛白和轮廓发暗，保留 SDR 表现。
+
+## 2026-12-12 均衡器与耳机校正的频响图置顶对齐
+
+- `EqualizerDialog`、`EqualizerControl`、`CurveEditor` 将两页频响图统一放在页签下方，开关、预设、耳机选择和提示移到图下。
+
+## 2026-12-12 均衡器与耳机校正页边距对齐
+
+- `EqualizerDialog.xaml` 去掉均衡器额外的左右和底部边距，沿用耳机校正页的留白。
+
+## 2026-12-12 均衡器与耳机校正默认显示合成曲线和输出预览
+
+- `FrequencyResponseControl`、`FrequencyResponseViewModel` 在两页默认勾选合成曲线和输出预览。EQ 页单独叠加合成结果，校正页取消勾选可独立编辑校正曲线。
+- `EqualizerDialog`、`EqualizerControl` 固定同一窗口下两页的内容高度，超出部分在页内滚动，切换后停止隐藏页的频响计算。
+
+## 2026-12-12 分开均衡器与耳机校正，按输出设备恢复校正预设
+
+- `EqualizerDialog`、`EqualizerControl`、`EqualizerPointViewModel` 将点式 EQ 和低、中、高音滑杆放在同一页，预设与参数直接可见。个人调音不再修改耳机校正草稿。
+- `EqualizerHelper`、`BinarySerializer`、`PlaybackEngine`、`Player/AudioPlayer.exe` 支持 1 至 16 个可移动频率点，保留旧十段预设读取，新预设按 v2 保存频率、增益和 Q。
+- `CurveEditor`、`ConvolutionCurveViewModel` 单独展示耳机校正，未选型号时禁用目标列表，选定后仅显示兼容目标。
+- `AppSettings.AudioResponse`、`IpcService.CorrectionState` 将校正草稿限定在当前输出设备，重连同一设备保留草稿，切换设备后恢复各自绑定。
+
+## 2026-12-12 用一张可编辑频响图调音，扩充耳机与目标库
+
+- `EqualizerDialog`、`CurveEditor`、`FrequencyResponseControl` 取消十段滑杆和分页，耳机实测、目标与合成曲线在同图显示。可直接点线增添节点，开关曲线对比效果。
+- `ConvolutionCurveViewModel` 将低音、中音、高音调整写入当前控制点，沿用曲线预设和设备绑定。旧预设导入导出及 Q 值调整放入折叠区。
+- `CorrectionCurve`、`PcmEffects`、`FrequencyResponseViewModel` 和 `Player/AudioPlayer.exe` 将经典预设和绘制曲线编译为同一个 FIR，统一播放和预览。WAV、独立旧预设及超过 FIR 衰减预算的窄峰保留原处理。
+- `HeadphoneCatalog`、`Libraries/AutoEq` 扩充至 22 个来源的 4,796 份测量与 40 条目标，按测量体系提供兼容目标。
+
+## 2026-12-12 合并均衡器与校正编辑器，支持耳机测量和目标曲线
+
+- `EqualizerDialog`、`PlaybackMoreButton`、`DspSettingsControl` 将两个入口合为「均衡器与校正」。十段 EQ 和校正曲线共用频响图，保留各自的处理和预设。
+- `FrequencyResponseControl`、`ConvolutionCurveViewModel` 支持单击设定曲线插入控制点并直接拖动，点击已有点只选中。
+- `CurveEditor`、`HeadphoneCatalog`、`Libraries/AutoEq` 内置 734 份 oratory1990 测量和 6 条目标曲线。选择时仅预览，应用后生成 23 个可编辑控制点。
+- `DspSettings.cs`、`DspSettingsControl.xaml`、`Player/AudioPlayer.exe` 将共用峰值上限范围改为 −12 至 0 dB，默认仍为 −1 dB，已有设置保持不变。
+
+## 2026-12-12 修复统计首屏跳动，减少重开播放页后切歌的长帧
+
+- `StatsPage.xaml(.cs)`、`StatsViewModel.cs` 在首次查询完成后一起显示统计卡片，提前设置星期标签，避免时段活跃和榜单先占用热度图的位置。刷新时保留上次结果。
+- `LyricsRenderCoordinator.cs`、`RenderLyricsAuxiliaryLayer.cs`、`RenderLyricsLine.cs` 和 `LyricsGlyphClusterCapture.cs` 在歌词淡入前分帧准备当前行的逐字蒙版和可见行的译文、注音缓存，切歌、跳转或重排时清理未完成的蒙版。
+- `StatsCoverUiRegression` 和 `LyricsRenderRegression` 增加慢查询离页重进、字形蒙版中断及像素一致性检查。`PlaybackHdrProbe --check-track-switch --reopen` 记录播放控件重建后的首次切歌。
+
+## 2026-12-12 减少短时间往返曲库时的控件重建
+
+- `BrowseHost.cs`、`MusicBrowsePage.xaml.cs` 在离开曲库后停用页签和封面请求，保留原控件树 8 秒。经过其他页面不延长时限，返回时可直接复用。最近离开的普通页面仍单独保留 2.5 秒，宿主卸载或关闭时清空两处缓存。
+- `_tools/ManualLocationUiRegression` 检查跨页复用、逐帧滚动位置和封面恢复、到期重建及退出清理，同步调整回归等待时间。
+
+## 2026-12-12 降低播放页过期重建时的图形内存占用
+
+- `NowPlayingCanvas.cs` 在播放页最终销毁、释放渲染资源后清理 SDR 设备缓存。保留原有 2.5 秒快速返回复用，播放和切歌时不触发清理。
+
+## 2026-12-12 减少曲库连续快速滚动时的封面加载
+
+- `LibraryCoverScope.cs`、`VisibleCoverLoader.cs`、`CoverScrollViewport.cs` 合并连续大幅滚动时的封面请求，停止约 120 毫秒后按当前可见项和封面版本加载。持续快速滚动时每批最多等待 300 毫秒，首次跳转和普通滚动仍立即加载，切页取消待处理的刷新。
+- `LibraryCoverChecks.cs` 验证专辑和艺人列表连续跳屏后，无需再次滚动即可显示正确的封面。
+
+## 2026-12-12 降低曲库切页和滚动的内存峰值，修复返回时列表跳动
+
+- `SongListPage.xaml`、`FavouritePlayListPage.xaml`、`AlbumPage.xaml`、`ArtistPage.xaml` 将屏外缓存长度从 1 调至 0.3，减少同时保留的歌曲行和封面卡片。
+- `MusicBrowsePage.xaml.cs` 重建页签时先对齐上次可见项，再显示列表并加载对应封面。中途切页保留原位置，快速返回仍复用已有视图。
+- `LibraryPresenterChecks.cs` 逐帧检查四个页签的恢复位置，并验证跳过列表顶部的临时封面请求。
+
+## 2026-12-12 减少浏览曲库时的音源磁盘访问
+
+- `LibraryWatcherService`、`LocalCoverSource`、`CoverRequest` 和 `ToolUtils.Covers` 在文件和目录监视均正常时直接复用缩略图和已缓存的原图。音频、同目录封面或目录变更时按路径失效。
+- `MusicDatabaseService.Scanning` 在手动重扫和启动扫描发现变更时重新校验封面。未监视的目录或监视异常时保留原有的 10 秒元数据校验策略。
+
+## 2026-12-12 统一磁盘缓存上限
+
+- `AboutSettingsControl.xaml`、`WebDavSourcesViewModel` 和各语言资源将 WebDAV 自动缓存与磁盘总上限分开。旧用户的两个开关沿用原开关状态和容量，新用户默认均关闭。
+- `DiskCacheMaintenance`、`CoverDiskMaintenance` 和 `RemoteAudioCache` 取消各项独立额度。开启后封面、缩略图、播放音频和分析缓存共用总上限，关闭后不按容量淘汰。保留使用中的音频、分析数据库和手动清理功能。
+
+## 2026-12-12 将浏览区切页动画调整为 450 毫秒
+
+- `View/BrowseHost.cs` 将侧栏切页、进入听歌报告和返回统计页的位移与淡入时长统一为 400 毫秒。
+
+## 2026-12-12 固定统计页入场时的卡片间距
+
+- `View/StatsPage.xaml` 将听歌报告、时间范围和统计结果放在同一容器内入场，修复时间范围下方的间隙先变宽再收窄的问题。
+- `_tools/StatsCoverUiRegression/ListeningReportChecks.cs` 检查三块内容共用父容器的入场过渡，防止重新给各控件单独添加动画。
+
+## 2026-12-12 统一统计页与设置页的入场动画
+
+- `View/StatsPage.xaml` 中的听歌报告入口、时间范围和统计结果一起使用设置页的入场过渡，标题保留原有切页动画。
+
+## 2026-12-12 减少播放详情切歌时的歌词绘制长帧
+
+- `LyricsRenderCoordinator`、`LyricsLayoutManager` 在渲染线程分帧测量新歌词，沿用原有淡入淡出时长。连续切歌时丢弃未完成的旧排版，字号和区域变化时重新测量。
+- `RenderLyricsLine`、`RenderLyricsAuxiliaryLayer` 按绘制范围创建描边，复用译文和注音的测量结果，行高不变时跳过逐帧重排。
+- `PlaybackHdrProbe --check-track-switch` 记录切歌后的 Win2D 绘制间隔、GC 暂停与新歌词首次绘制时间。支持 `--stroke` 和 `--fast-handoff`。
+
+## 2026-12-12 减少曲库浏览时的常驻控件和屏外缓存
+
+- `AlbumPage`、`ArtistPage` 首次进入详情或恢复选中项时创建详情控件，随页签释放。两处网格与歌曲、收藏、分组及歌单详情列表的 `CacheLength` 统一设为 1。
+- `MusicGroupGridCardControl` 在首次悬停、聚焦或触摸长按时创建遮罩、播放按钮和菜单。`MusicListRowControl` 改为复用 `Themes/Generic.xaml` 中的文字和滚动样式。
+
+## 2026-12-12 缩短离页视图的保留时间，改用按需创建的播放详情控件
+
+- 主窗口和浏览区改用内容宿主。离页时停用列表与封面请求，最多保留最近离开的一个浏览页 2.5 秒，再次切换时提前清理。报告返回只记录目标页类型和滚动位置。
+- 曲库停止切换页签 8 秒后释放隐藏页签。重新打开时按可见项索引与相对位置恢复列表，保留语义缩放状态。释放详情控件时解除歌曲集合订阅、列表数据源以及已创建的行和封面引用，内存由运行时自然回收。
+- 播放详情从单例页面改为按需创建的 `PlayingDetailControl`。保留底栏和详情栏各自布局，共用播放命令、进度拖动、音量滚轮及一个播放队列弹层。退出时暂停 Win2D、停止绑定跟踪，2.5 秒内重开可以复用，超时释放绘制资源。
+- 播放详情进出由合成器执行。SDR 首帧准备与短距离滑动、淡入同时进行，仅在透明歌词模式下同时淡出浏览区，HDR 保留不透明首帧交接。支持中途取消和系统关闭动画设置。
+
+## 2026-12-10 延迟释放切换离页时列表与网格已显示的封面
+
+- `Utils/VisibleCoverLoader.cs`、`Utils/LibraryCoverScope.cs`：曲库页签停用或页面切走时仍立即取消在途/排队封面请求并停止监听属性变更，但不再在点击切换瞬间清空已显示的 `ImageSource`，而是延迟到页面实际卸载脱离视觉树（或宿主隐藏、最小化、祖先折叠）时释放；卸载前同轮切回且封面版本未变化时直接沿用原图，避免闪烁与重复解码。
+- `Utils/CoverScrollViewport.cs`：区分列表视口在页面退场过渡中暂时脱离根视觉树与宿主/祖先折叠状态，使非作用域页面切页期间同样保留已显示封面直至卸载完成。
+
+## 2026-12-10 统一 GitHub 仓库地址为 Sincerus
+
+- `Services/SettingsActions.cs`、`Services/StartupCoordinator.cs`：「关于」页的 GitHub 入口和更新历史对话框的发布页链接改为 `https://github.com/Johnwikix/Sincerus`。
+- `README.md`、`README.en.md`：星标/下载徽章、问题反馈、克隆命令与 CsWinRT 私有包说明中的仓库地址同步更新；产品主页与许可等外部链接不变。
+- `_tools/update_store_listing.py`：三语商店说明的“主程序”仓库链接同步更新。
+- `doc/GC卡顿诊断报告.md`、`doc/issue-windowsappsdk-periodic-gc.md`、`docs/LyricsUnificationPlan.md`：项目地址与 issue 链接同步更新。
+
+## 2026-12-10 将大图封面最长边限制为 1280px
+
+- 封面解码和展示缓存按原比例限制最长边为 1280px，小图保持原尺寸，匹配及曲库原图保留完整字节和哈希。
+- 封面缓存使用新版展示文件。原图无法读取时，旧展示图和超标缩略图可按需重建，确认有同一封面的有效替代后再清理旧文件。
+
+## 2026-12-10 修复匹配封面在播放界面回退到默认图
+
+- `Utils/ToolUtils.Covers.cs` 在本地曲目的匹配图命中旧版或新版缓存时补齐原图缓存，供正在播放页、主播放栏和任务栏显示。
+
+## 2026-12-09 优化播放页频谱显示、平滑算法与视差行为
+
+- `PlaybackSpectrumSignal`：改用基于 60 Hz 的非对称起落阻尼（主曲线与余韵拖尾独立响应）、RMS 与峰值混合的频段聚合、按频率递进的感知高频增益及 `Tanh` 软上限压缩，并对曲线与柱状分别施加多轮空间二项滤波，消除剧烈跳变与低频闷满。
+- `PlaybackSpectrumRenderer`：重做环绕封面波形的顺时针细分采样（统一从底边中点出发、每圆角 14 段精细插值并向封面内缩 0.75 DIP 消除暗缝）、三次 B 样条插值与向心 Catmull-Rom 曲线拟合，避免拐角折线与过冲；曲线与柱状改用分层透明度、渐变淡出、主波形边缘高亮线与圆角柱顶，顶部/底部波形两端平滑收束到窗口边缘。
+- `NowPlayingCanvas.Spectrum`：保持 `AroundArtwork` 频谱随封面参与前景 3D 视差投影，使 `Top` 与 `Bottom` 频谱锁定窗口边缘基线不再随视差倾斜悬浮。
+- `PlaybackSpatialForegroundChecks`：补充 `Top`/`Bottom` 视差豁免、环绕封面曲线（圆角/直角）视差跟踪，以及边界条数与关闭辉光资源释放的回归校验。
+
+## 2026-12-09 恢复封面列表滚动流畅度并保留后台与折叠恢复
+
+- `CoverLoadQueue`、`AlbumCoverBehavior`：普通和前台封面请求恢复同步创建独立 `WriteableBitmap`，切换新图时直接替换 `Image.Source`，减少滚动期间 `SoftwareBitmap` 拷贝、`SetBitmapAsync` 续体及多余 DP 变更；听歌报告、播放栏与详情页等低频大图解码继续保留 `SoftwareBitmapSource` 与显式 `Dispose()`。
+- `CoverScrollViewport`、`VisibleCoverLoader`：移除逐项进出视口时全链增删祖先 `Visibility` 回调的开销，改为按滚动容器（无滚动容器的固定封面在 `Attach` 时）共享监听公共祖先并缓存 `IsVisible` 与单次发布裁剪矩形；`Attach()` 恢复一次性布局观察，仅在窗口隐藏/最小化恢复、祖先展开及页签激活时触发有限 400 ms 收敛等待，`ScrollView`/`ItemsRepeater` 日常滚动走 `EffectiveViewportChanged` 快速路径。
+- `CoverRootObserver`、`LibraryCoverChecks`、`StatsCoverUiRegression`：修复 `AppWindow` 延迟绑定与 `OverlappedPresenter` 最小化/恢复识别（最小化取消加载并清屏显封面，保留 8 MiB 内存像素缓存直至隐藏到托盘）；回归测试恢复 `WriteableBitmap` 像素断言，补充最小化恢复用例及列表缩略图退役后的 `WeakReference` 回收验证。
+
+## 2026-12-09 修复窗口缩放重试与稳态祖先折叠释放
+
+- `CoverScrollViewport`、`VisibleCoverLoader`：区分真实根/窗口变更与内部布局收敛通知，让首次失败或回退缩略图的可见封面在调整窗口大小后恢复重试且不在收敛期内重复请求；封面可见/加载中持续通过共享 `CoverVisibilityObserver` 监听祖先 `Visibility`，越过 400 ms 布局观察期后折叠祖先也能立即取消加载并释放图片。
+
+## 2026-12-09 修复页面切换与后台恢复封面空白及释放回收
+
+- `VisibleCoverLoader`、`CoverScrollViewport`、`MainWindow`：监听祖先 `Visibility` 与窗口隐藏/恢复，支持 `ScrollView`/`ItemsRepeater` 多级实时视口裁剪并延长页面/转场布局收敛等待，修复切页（含播放页）和托盘恢复后封面需滚动才显示的问题；隐藏到后台时清空 `CoverLoadQueue` 内存像素缓存。
+- `CoverLoadQueue`、`ImageHelper`、`AlbumCoverBehavior`、`FadeImageBehavior`、`ImageSwitcher`、`ListeningReportViewModel`：普通封面恢复使用可确定性释放的 `SoftwareBitmapSource` 并在替换、隐藏与卸载时立即 `Dispose()`，去掉 `ImageHelper` 解码时的额外 LOH `byte[]` 拷贝。
+
+## 2026-12-09 修复封面复用与媒体歌单删除重试
+
+- `VisibleCoverLoader` 按嵌套滚动视口的交集加载封面，文件夹切入和返回时无需滚动即可显示首屏图片。
+- `MusicGroupGridCardControl`、`MusicGroupDetailViewModel` 的艺人图片使用代表歌曲的实时封面。
+- `CoverLoadQueue`、`ToolUtils`、`ListeningReportImages` 在原图不可用时复用历史尺寸的缩略图，并保留可用于重开的封面哈希。
+- `RemoteSyncStore`、`RemoteSyncService` 和同步设置保留已有双向配置。缺少明确授权的旧删除须在原来源重新确认，重试仍按授权时的同步模式执行。
+
+## 2026-12-08 修复音乐库切换标签后封面等待滚动
+
+- `MusicBrowsePage`、`VisibleCoverLoader` 在切换标签后主动检查当前滚动视口并加载可见封面。离开标签时取消未完成的封面请求，返回时按当前视口重新加载。
+- `CoverLoadQueue` 将缩略图读取与原图读取分开调度，让缓存命中和新标签可见行尽早显示，并复用旧目录中的同尺寸缩略图。
+- `LocalCoverSource`、`ToolUtils` 短期复用已校验的文件状态，曲库监视器发现变更时立即失效。本地音源离线时可继续使用封面缓存，也可复用旧版在线匹配缓存。
+- `CoverDiskMaintenance` 后台首次整理时扫描缓存目录，此后按写入记录更新缓存大小，避免反复扫描。手动清除后停止回读旧版在线匹配缓存。
+
+## 2026-12-08 修复封面加载、媒体同步和标签页切换
+
+- `CoverLoadQueue`、`AlbumCoverBehavior`、`MusicCoverControl` 按当前封面版本和可见范围加载，给前台留出队列容量，独立取消等待并在退出时异步收尾。缩略图按屏幕像素解码，小图在内存中按字节限额复用，控件各自拥有位图。
+- `VisibleCoverLoader` 按窗口边界加载固定页头封面，并在控件进入滚动容器后按滚动视口判定可见性。
+- `ToolUtils`、`ImageHelper`、`CoverPresentationService` 校验封面文件、版本和尺寸，隔离新旧缩略图缓存。
+- `CoverDiskMaintenance` 后台合并整理请求。本地缓存按 512 MiB、远程缓存按 256 MiB 整理，远程优先淘汰可重建的展示副本。曲库中的覆盖原件保留。
+- `LibraryDatabaseMigration` 升级曲库至 v22。歌单双端删除沿用审批时的同步模式，仅自动拉取模式须在原来源手动推送。发送删除请求前重新核对本地和远端快照，删除冲突按原来源显示。同步服务逐项确认未验证歌单的添加，设置页反馈完成、无变更、部分完成、失败或取消。
+- `RemotePlaybackStore` 在领取待发送的播放事件时按事务内的时间判断有效性，避免 SQLite 等待期间新写入的有效事件被误判为不可发送。
+- `MusicBrowsePage` 合并同一调度轮内的标签选择，只预热最终标签。`SettingsPage` 等已缓存页面加载后恢复标签高亮。`UiLayoutDiagnostics` 记录标签和布局状态，提供可选的 UI 卡顿诊断。
+
+## 2026-12-08 媒体服务同步默认改为仅自动拉取
+
+- `RemoteSyncService`、`RemoteSyncStore` 默认同步模式改为「仅自动拉取（`PullOnly`）」：自动与「立即拉取」只从服务器拉取收藏、歌单和解决 `UseRemote` 冲突，不自动推送本地改动；`PushNowAsync` 显式推送本地收藏、已配对歌单改动及待发布歌单。升级至曲库 v21 后，新增连接及存量连接默认均为「仅自动拉取」，保留原有功能开关与修订号，用户可在设置页切换回双向同步或手动推送。
+- `RemoteSyncSettingsControl`、`RemoteSyncViewModel` 与七语资源新增「同步模式」（仅自动拉取 / 双向同步）和带确认弹窗的「手动推送（推送到服务器）」，仅自动拉取模式下队列发布与删单提示等待手动推送。
+- `LibraryDatabaseMigration` 升级曲库版本至 v21，为 `RemoteSyncSource` 幂等补齐 `SyncMode` 列，并为 `RemoteSyncPlaylistBinding` 补齐 `DeleteSnapshot` 列；待删歌单改用单歌单快照校验，避免无关拉取阻断手动推送删除。
+
+## 2026-12-08 统一输出设备枚举节流
+
+- `IpcService` 统一处理播放菜单、设置、任务栏、DSP 设备校正和启动恢复的输出设备查询。每种设备类型合并在途请求，枚举结束后 10 秒内复用结果；失败也按同一间隔重试。
+
+## 2026-12-07 播放栏快速切换输出设备
+
+- `PlaybackMoreButton` 在主播放栏和播放页的「更多选项」底部加入输出设备子菜单，以分隔线隔开，并标记当前选择。
+
+## 2026-12-07 曲库升级回归检查
+
+- `LibraryDatabaseMigration` 按来源和目标版本执行适用的升级步骤，可复测较早曲库和中断后的重试。
+- `LibraryMigrationGate` 在 Windows 本地和 GitHub Actions 运行迁移回归、重复扫描和 Release/x64 剪裁迁移验收。发布验收使用隔离曲库，校验独立恢复、数据身份、完整性和同代重开。
+
+## 2026-12-07 曲库 v20 存储迁移与增量刷新
+
+- `LibraryDatabaseMigration`、`SongVersionStore` 压缩版本操作快照并兼容既有格式。迁移前保留可独立恢复的备份，迁移中归档未被歌词表覆盖的旧歌词，清理已确认无引用的歌单行和重复索引。
+- `MusicDatabaseService`、`LibraryChanges`、`LibraryState` 按已提交的曲目和歌单变更刷新视图，文件夹筛选使用曲库路径索引，减少扫描和编辑后的整库重载。
+- `MetadataWriteService`、`MusicDatabaseService.Metadata` 在队列提交后唤醒标签回写，记录重试时间，等文件可写时读取封面。CUE 强制刷写关联音源，专辑直写先处理同路径待写任务。
+
+## 2026-12-07 曲库迁移备份最多保留五份
+
+- `LibraryDatabaseMigration` 打开曲库时轮换自动生成的迁移备份，按修改时间保留最近五份；本次迁移的恢复点优先保留，手动备份不参与轮换。
+
+## 2026-12-07 修复任务栏歌词启动时弹出独立窗口
+
+- `DesktopLyricsManager`、`TaskbarDesktopLyricsHost` 让任务栏歌词在成功挂接后再显示。任务栏暂时不可用时保持隐藏，恢复后重新挂接。
+
+## 2026-12-07 修复 M3U8 导入、歌单排序与队列持久化
+
+- `MusicDatabaseService.M3u8` 在批量导入时按路径查询候选。原样重导仍离线的条目时跳过曲库候选查询。远程曲目不可用时仍可播放匹配的完整本地缓存，缓存清空或切换后保留已固定的版本并将条目标为不可用。
+- `MusicPlaylistFile`、`M3u8ImportStore` 校验显式 CUE 的起止时间。轨界不符的条目保持不可用，导出时保留原指令。
+- `RemoteSyncService` 在用户执行「同步同名歌单」时允许唯一、可写的同名 M3U8 歌单配对。歧义、只读和已占用的项目跳过。
+- `FavoriteM3u8Transfer` 通过 v19 曲库迁移加入本地路径和远程曲目标识索引，预览和确认时按候选匹配与复核。
+- `FavoriteM3u8TransferViewModel` 关闭通知时释放详情，合并结果列出预览后变动而略过的曲目。
+- `PlaybackCheckpointCoordinator` 忽略对队列没有影响的曲库对账，避免重写播放状态。
+- `PlayListViewModel` 在歌单卡片拖动时保留现有摘要和封面。`LastFmFavoriteStore` 仅更新顺序有变化的最爱项，保留同曲顺序，避免向 Last.fm 发送收藏状态更新。
+
+## 2026-12-07 音乐分析重试读取修复后的文件
+
+- `AudioAnalysisService` 对同一音源路径的失败项读取当前文件版本，原地修复后可直接重试。
+
+## 2026-12-07 修复音乐库顶栏过早换行
+
+- `MusicBrowsePage` 按页头内容的实际宽度安排标签和筛选器，空间不足时才换行，筛选器的每一行都与页面右边缘保持 16 DIP 间距。
+
+## 2026-12-07 后台音乐分析支持重试失败项
+
+- `AudioAnalysisSettingsControl` 在分析计数旁提供「重试失败项」，将符合条件的失败曲目重新排队。
+- `AudioAnalysisService` 将失败详情单独记录为 `AudioAnalysisFailures-*.log`，可从播放器的「打开日志目录」查看。
+
+## 2026-12-07 对齐歌曲版本详情并调整重启播放行为
+
+- `MusicDetailControl` 将格式与状态文字对齐到同一首行基线，统一状态列起点，允许长文本换行。
+- `PlaybackStatePersistence` 在运行中保存当前曲目、队列和播放偏好。曲内播放位置不保存，重启后按下播放从曲首或 CUE 分轨起点开始。
+
+## 2026-12-07 异常退出后恢复播放状态
+
+- `PlaybackCheckpointCoordinator` 在切歌、队列编辑和偏好变更后保存会话状态。音量、播放模式、排序和窗口位置随同保存。
+- `PlaybackStatePersistence`、`PlaybackCheckpointStore` 以同一快照原子写入队列和当前曲目，兼容旧存档。
+- `StartupCoordinator`、`MusicDatabaseService` 恢复同一曲目及其队列出现项，继续遵循原有启播行为。
+
+## 2026-12-07 从播放栏更多选项导入和导出最爱
+
+- `PlaybackMoreButton` 将最爱的两项 M3U8 操作置于更多选项顶部，与播放相关操作分隔。
+- `NotificationService` 在最爱 M3U8 保存成功后发送 Windows 系统通知，显示文件名、保存数量和未写入数量。
+
+## 2026-12-07 最爱支持 M3U8 导入和导出
+
+- `MusicBrowsePage` 在「音乐库 → 最爱」提供导入和导出。支持预览、目录映射、跳过原因和完成汇总。
+- `FavoriteM3u8Transfer` 按歌曲合并收藏，新收藏按文件顺序排在前面，保留既有收藏顺序和首选版本。导出按全库收藏顺序写入 M3U8。
+
+## 2026-12-07 M3U8 支持直接引用 CUE 文件
+
+- `MusicPlaylistFile`、`MusicDatabaseService` 按 CUE 的曲目顺序展开 `.cue` 条目，保留清单位置、重复引用、各轨的音频源和精确样本范围。
+- `M3u8ImportStore` 在同一清单重导时恢复缺失的 CUE 条目，保留其他曲目及已做的手工编辑。曲库扫描保留直接导入时已有的整轨版本，并在音源重新联机后恢复。
+
+## 2026-12-07 按文件版本导入和导出 M3U8 歌单
+
+- `MusicPlaylistFile`、`MusicDatabaseService` 按原文件或 CUE 分轨导入，保留条目顺序、重复项和不可用文件路径，导出时可完整还原这些条目。
+- `PlayListPage`、`PlaylistDetailControl` 支持批量导入结果、按来源文件确认更新，并显示缺失文件路径。
+
+## 2026-12-07 DSP 增加 PCM 采样率上限模式
+
+- `PcmResampling` 仅在普通 PCM 的源采样率超过上限时降采样，沿用原模式和默认值。
+- `DspSettingsControl`、`DspSettingsViewModel.Pcm` 和多语言资源增加采样率上限选项。
+
+## 2026-12-06 文件夹歌曲详情固定到所选文件
+
+- `MusicGroupDetailControl`、`MusicGroupDetailViewModel`、`MusicDetailsWindow` 将文件夹里的详情和独立属性窗口打开到所选文件。
+- `MusicDetailsPresenter`、`MusicDetailsViewModel`、`MusicDetailControl` 在文件夹入口隐藏「版本」并默认显示歌曲信息。编辑、频谱和文件信息对应所选文件，曲库入口继续提供版本管理。
+- `MusicCommands`、`AppViewModel` 在文件详情中按所选文件播放和加入队列，区分同一首歌的不同文件。
+
+## 2026-12-06 恢复定位按钮的实底与动效
+
+- `FloatingCommandStyle` 将列表定位按钮调整为 38 DIP，恢复不透明底色、鼠标悬浮上浮和按压缩放。
+
+## 2026-12-06 缩小列表定位按钮
+
+- `FloatingCommandStyle` 及各曲目列表、详情和播放队列将定位按钮缩为 32 DIP，采用 WinUI 标准按钮的半透明底色和准星图标。
+
+## 2026-12-06 始终显示音质徽标
+
+- `GeneralSettingsControl` 移除外观设置中的音质徽标开关。
+- `TrackBadges` 在曲库、底部播放栏和播放详情中按曲目的音质信息显示徽标，忽略旧版关闭设置。
+
+## 2026-12-06 本地化关于页的映律入口标题
+
+- Strings 将关于页的映律入口改为音乐动态壁纸短标题，覆盖中、英、德、西、日、俄、土七种界面语言。
+- UpdateNotes 同步中英文更新说明里的入口名称。
+
+## 2026-12-06 修正有损音乐版本的位深显示
+
+- `MusicVersionItem` 为有损版本省略位深，保留采样率、码率和时长。
+
 ## 2026-12-05 放大开始菜单图标并补齐无底板资源
 
 - `Assets/Square44x44Logo` 补齐 Windows 应用列表图标所用的 14 个像素尺寸，各提供默认、深色无底板和浅色无底板资源。图形贴齐画布四边，保留圆角与双音符。

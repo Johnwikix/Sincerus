@@ -98,6 +98,9 @@ namespace WinUIMusicPlayer.Model
         [SQLite.Ignore] public string? EmbeddedLyrics { get; set; }
         [SQLite.PrimaryKey, SQLite.AutoIncrement] public int Id { get; set; }
         public string Path { get; set; } = "";
+        public string? LocalLocatorKey { get => SourceId == 0 ? GetLocalLocatorKey(Path) : null; set { } }
+        public string? CueLocatorKey { get => SourceId == 0 ? GetLocalLocatorKey(CuePath, System.IO.Path.GetDirectoryName(Path)) : null; set { } }
+        internal static string? GetLocalLocatorKey(string? path, string? directory = null) => LocalMusicLocator.GetKey(path, directory);
         public string Title { get; set; } = "";
         public string Author { get; set; } = "";
         public string Album { get; set; } = "";
@@ -135,14 +138,19 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class ToolUtils
     {
-        public static Action<Model.Music, string> WriteMetadata = (music, path) => File.WriteAllText(path, music.Title);
+        public static Action<Model.Music, FileStream> WriteMetadata = (music, file) =>
+        {
+            byte[] data = System.Text.Encoding.UTF8.GetBytes(music.Title);
+            file.Write(data);
+            file.SetLength(file.Position);
+        };
         public static bool LastPreserveLyrics;
         public static Model.Music? LastWrittenMusic;
-        public static void SaveMetaData(Model.Music music, string path, byte[]? cover, string? lyrics, bool preserveLyrics = false)
+        public static void SaveMetaData(Model.Music music, FileStream file, byte[]? cover, string? lyrics, bool preserveLyrics = false)
         {
             LastPreserveLyrics = preserveLyrics;
             LastWrittenMusic = music;
-            WriteMetadata(music, path);
+            WriteMetadata(music, file);
         }
         public static string GetString(string key) => key;
         public static string SanitizeFileName(string name, char[] invalid)
@@ -175,19 +183,6 @@ namespace WinUIMusicPlayer.Utils
                 CodecId = ScanCueSources && file.FileType.Equals(".m4a", StringComparison.OrdinalIgnoreCase) ? "MPEG-4" : "",
                 SampleRate = Path.GetExtension(file.Path).Equals(".flac", StringComparison.OrdinalIgnoreCase) ? 0 : 48_000
             }, "[00:01.00]lyrics");
-        }
-    }
-}
-
-namespace WinUIMusicPlayer.Utils
-{
-    internal static class LocalCoverSource
-    {
-        internal static bool IsCandidate(string path) => Path.GetFileName(path).Equals("cover.jpg", StringComparison.OrdinalIgnoreCase);
-        internal static string GetRevision(string directory, bool verifyContent, CancellationToken token, IReadOnlyList<string>? candidates = null)
-        {
-            string path = Path.Combine(directory, "cover.jpg");
-            return File.Exists(path) ? File.ReadAllText(path) : "";
         }
     }
 }

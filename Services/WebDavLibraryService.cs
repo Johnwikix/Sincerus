@@ -15,6 +15,7 @@ using WinUIMusicPlayer.Reader;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.ViewModel;
+using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Services;
 
@@ -63,7 +64,7 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
     }
 
     private void ConfigureCache() => cache.Configure(_cacheSettings.Enabled, AppSettings.MusicCoverCache,
-        _cacheSettings.LimitGiB * 1024L * 1024 * 1024);
+        _cacheSettings.DiskLimitEnabled ? _cacheSettings.LimitGiB * 1024L * 1024 * 1024 : null);
 
     private void OnLibraryPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -108,18 +109,27 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
                 if (_stop.IsCancellationRequested) return;
                 if (_cacheStatusDirty || _library is null) continue;
                 // 所有绑定对象都在 UI 线程发布，队列可包含不同于曲库的 Music 实例。
-                foreach (var music in _library.SongsSource) RefreshRuntimeAvailability(music, cachedIds);
+                bool playlistAvailabilityChanged = false;
+                foreach (var music in _library.SongsSource) playlistAvailabilityChanged |= RefreshRuntimeAvailability(music, cachedIds);
                 foreach (var music in _library.CurrentPlayingList) RefreshRuntimeAvailability(music, cachedIds);
                 if (_library.CurrentPlayingMusic is { } current) RefreshRuntimeAvailability(current, cachedIds);
+                if (playlistAvailabilityChanged)
+                {
+                    _library.RefreshPlayListSummaries();
+                    await _library.RefreshPlayListSongMapping();
+                }
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
             catch (Exception ex) { logger.LogWarning(ex, "刷新 WebDAV 音频缓存状态失败"); }
         }
     }
-    private void RefreshRuntimeAvailability(Music music, HashSet<int> cachedIds)
+    private bool RefreshRuntimeAvailability(Music music, HashSet<int> cachedIds)
     {
-        music.IsRemoteCached = music.IsRemote && cachedIds.Contains(music.Id);
+        bool cached = music.IsRemote && cachedIds.Contains(music.Id);
+        bool playlistAvailabilityChanged = music.IsMissing && music.IsRemoteCached != cached;
+        music.IsRemoteCached = cached;
         music.IsRemoteOffline = music.IsRemote && IsSourceOffline(music.SourceId);
+        return playlistAvailabilityChanged;
     }
     public async Task StartConfiguredScansAsync()
     {
@@ -186,7 +196,7 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
             lock (_gate) _changingSources.Remove(source.Id);
             _sourceWrites.Release();
         }
-        if (_library is not null && !_stop.IsCancellationRequested) await _library.RefreshSongsSourceAsync().ConfigureAwait(false);
+        if (_library is not null && !_stop.IsCancellationRequested) await _library.RefreshLibraryChangesAsync().ConfigureAwait(false);
         if (!_stop.IsCancellationRequested)
             await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
             {
@@ -206,6 +216,8 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
             var connection = Connect(source);
             await database.RetryDeferredRemoteMetadataAsync(source.Id).ConfigureAwait(false);
             string run = Guid.NewGuid().ToString("N");
+            if (WebDavSource.GetDavCatalogNamespace(source.BaseUri, source.UserName) is { } catalogNamespace)
+                run += "/" + catalogNamespace;
             var directories = new Queue<string>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
             foreach (string root in source.Roots.Split('\n', StringSplitOptions.RemoveEmptyEntries)) directories.Enqueue(WebDavTransport.Resolve(connection, root).AbsolutePath);
@@ -291,9 +303,7 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
         }
         return new(new(source.Id, phase, found, tagged, error), changed);
     }
-    public static WebDavEntry ToEntry(RemoteTrack track) => new(track.Href,
-        string.IsNullOrEmpty(track.ResourcePath) ? Uri.UnescapeDataString(Path.GetFileName(track.Href)) : track.Href, false,
-        track.Length, track.ETag, DateTimeOffset.TryParse(track.Modified, out var date) ? date : null);
+    public static WebDavEntry ToEntry(RemoteTrack track) => RemoteTrackResource.Entry(track);
 
     private Task PublishBatchAsync(IReadOnlyList<Music> batch) => database.PublishRemoteScanBatchAsync(() =>
     {
@@ -305,9 +315,8 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
             var current = _library.FindById(item.Id);
             if (current is null) { added.Add(item); continue; }
             current.IsRemoteOffline = item.IsRemoteOffline;
-            current.SongId = item.SongId;
-            current.SongPreferredMusicId = item.SongPreferredMusicId;
-            current.HasVersionLyrics = item.HasVersionLyrics;
+            // Grouping is reconciled from the committed changes at scan completion.
+            if (current.MetadataRevision >= item.MetadataRevision) continue;
             current.Title = item.Title; current.Author = item.Author; current.Album = item.Album;
             current.TrackNumber = item.TrackNumber; current.DiskNumber = item.DiskNumber; current.Year = item.Year;
             current.BitDepth = item.BitDepth; current.BitRate = item.BitRate; current.SampleRate = item.SampleRate;
@@ -347,101 +356,92 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
             using var input = new HttpRangeReadStream(transport, connection, ToEntry(track), deadline.Token, 8 * 1024 * 1024, 64, 20);
             return AudioCoverReader.ReadCover(input, extension);
         }, deadline.Token).ConfigureAwait(false);
-        if (bytes.Length != 0) return bytes;
+        if (await CoverEncodedData.IsDecodableAsync(bytes, deadline.Token).ConfigureAwait(false)) return bytes;
         await foreach (var entry in transport.ListAsync(connection, track.ParentHref, deadline.Token).ConfigureAwait(false))
         {
             if (!entry.Name.Equals("cover.jpg", StringComparison.OrdinalIgnoreCase) && !entry.Name.Equals("folder.jpg", StringComparison.OrdinalIgnoreCase)) continue;
             if (entry.Length <= 0 || entry.Length > 8 * 1024 * 1024) continue;
             await using var response = await transport.OpenAsync(connection, entry.Href, null, null, false, deadline.Token).ConfigureAwait(false);
-            bytes = new byte[(int)entry.Length];
             deadline.CancelAfter(TimeSpan.FromSeconds(15));
-            await response.Stream.ReadExactlyAsync(bytes, deadline.Token).ConfigureAwait(false);
-            break;
+            bytes = await CoverEncodedData.ReadStreamAsync(response.Stream, response.Message.Content.Headers.ContentLength,
+                CatalogCoverLimit, deadline.Token).ConfigureAwait(false);
+            if (await CoverEncodedData.IsDecodableAsync(bytes, deadline.Token).ConfigureAwait(false)) return bytes;
         }
-        return bytes;
+        return [];
     }
 
     public async Task<byte[]> ReadCoverAsync(Music music, CancellationToken token = default) =>
         (await ReadCoverResultAsync(music, token).ConfigureAwait(false)).Bytes;
 
     /// <summary>CanMatch only permits online matching for a Jellyfin item with a confirmed cover miss.</summary>
-    public async Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(Music music, CancellationToken token = default)
+    public Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(Music music, CancellationToken token = default) =>
+        ReadCoverResultAsync(CoverRequest.Capture(music), token);
+
+    private async Task<(WebDavSource? Source, RemoteTrack? Track)> ResolveCoverAsync(CoverRequest request)
     {
+        var track = await database.GetRemoteCoverTrackAsync(request.Id, request.SourceId, request.Path,
+            request.ImageHash, request.CoverOverridePath).ConfigureAwait(false);
+        if (track is null) return default;
+        var source = await database.GetRemoteSourceAsync(track.SourceId).ConfigureAwait(false);
+        return source is { Enabled: true } ? (source, track) : default;
+    }
+
+    internal async Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(CoverRequest request, CancellationToken token)
+    {
+        int generation = PlaybackCoverCache.Generation;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
         await _coverSlot.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            var (source, track) = await ResolveAsync(music).ConfigureAwait(false);
+            if (!request.IsCurrent()) return ([], false);
+            var (source, track) = await ResolveCoverAsync(request).ConfigureAwait(false);
+            if (source is null || track is null) return ([], false);
             if (source.Kind == RemoteSourceKind.Jellyfin)
-                return await ReadJellyfinCoverAsync(music, source, track, linked.Token).ConfigureAwait(false);
+                return await ReadJellyfinCoverAsync(request, source, track, linked.Token, generation).ConfigureAwait(false);
             bool dav = source.Kind == RemoteSourceKind.WebDav;
             if (!dav && string.IsNullOrEmpty(track.CoverId)) return ([], false);
             string cacheRoot = AppSettings.MusicCoverCache;
-            string folder = WebDavCachePaths.Covers(cacheRoot);
-            string file = WebDavCachePaths.Cover(cacheRoot, music.ImageHash);
-            bool dsf = dav && music.Extension.Equals(".dsf", StringComparison.OrdinalIgnoreCase);
-            long cachedLength = File.Exists(file) ? new FileInfo(file).Length : -1;
-            if (cachedLength is >= 0 and <= 8 * 1024 * 1024 &&
-                (cachedLength > 0 || !dsf || _checkedDsfCoverMisses.Contains(music.ImageHash)))
-                return (await File.ReadAllBytesAsync(file, linked.Token).ConfigureAwait(false), false);
+            string file = WebDavCachePaths.Cover(cacheRoot, request.ImageHash);
+            bool dsf = dav && request.Extension.TrimStart('.').Equals("dsf", StringComparison.OrdinalIgnoreCase);
+            byte[]? cached = await CoverEncodedData.ReadFileAsync(file, linked.Token, allowEmpty: true).ConfigureAwait(false);
+            if (cached is not null && cached.Length <= CatalogCoverLimit &&
+                (cached.Length > 0 || !dsf || _checkedDsfCoverMisses.Contains(request.ImageHash)))
+                return (cached, false);
+            if (track.Missing || IsSourceOffline(source.Id)) return ([], false);
             byte[] bytes = dav
-                ? await ReadDavCoverAsync(source, track, music.Extension, linked).ConfigureAwait(false)
+                ? await ReadDavCoverAsync(source, track, request.Extension, linked).ConfigureAwait(false)
                 : (await ReadCatalogCoverAsync(source, track, linked.Token).ConfigureAwait(false)).Bytes;
+            if (!request.IsCurrent()) return ([], false);
             try
             {
-                // 与详情页按同一个 ImageHash 读写同一文件，发布完整文件后才返回字节。
-                // 空文件记录该版本没有封面，避免每次展示都重复发起网络请求。
-                await PlaybackCoverCache.StoreAsync(file, bytes, linked.Token).ConfigureAwait(false);
-                TrimCovers(folder, file);
-                if (dsf && bytes.Length == 0)
+                await PlaybackCoverCache.StoreAsync(file, bytes, linked.Token, generation).ConfigureAwait(false);
+                if (dsf && bytes.Length == 0 && generation == PlaybackCoverCache.Generation)
                 {
                     if (_checkedDsfCoverMisses.Count >= 256) _checkedDsfCoverMisses.Clear();
-                    _checkedDsfCoverMisses.Add(music.ImageHash);
+                    _checkedDsfCoverMisses.Add(request.ImageHash);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { logger.LogWarning(ex, "写入 WebDAV 封面缓存失败"); }
             return (bytes, false);
         }
-        catch (OperationCanceledException) when (linked.IsCancellationRequested) { return ([], false); }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException or ArgumentException) { return ([], false); }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested && !token.IsCancellationRequested)
+        { return ([], false); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { return ([], false); }
         finally { _coverSlot.Release(); }
     }
-    private static void TrimCovers(string folder, string currentFile)
-    {
-        var files = new DirectoryInfo(folder).GetFiles();
-        Array.Sort(files, static (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
-        long size = 0;
-        foreach (var file in files)
-            if (IsCoverCacheFile(file.Name)) size += file.Length;
-        string currentDisplay = PlaybackCoverImage.GetCachePath(currentFile);
-        foreach (var file in files)
-        {
-            if (size <= 256L * 1024 * 1024) break;
-            if (!IsCoverCacheFile(file.Name) || file.FullName.Equals(currentFile, StringComparison.OrdinalIgnoreCase) ||
-                file.FullName.Equals(currentDisplay, StringComparison.OrdinalIgnoreCase)) continue;
-            long bytes = file.Length;
-            file.Delete();
-            size -= bytes;
-        }
-    }
 
-    private static bool IsCoverCacheFile(string path)
-        => path.EndsWith("_raw.bin", StringComparison.OrdinalIgnoreCase) ||
-            path.EndsWith(PlaybackCoverImage.CacheSuffix, StringComparison.OrdinalIgnoreCase);
+    private static bool IsOwnedCoverDirectory(DirectoryInfo folder) =>
+        folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) == 0 &&
+        folder.Parent is { } parent && (parent.Attributes & FileAttributes.ReparsePoint) == 0;
 
-    // 新生成的展示图也计入远程封面容量；热命中不重复扫描目录。
-    internal async Task TrimCoverCacheAsync(string rawPath, CancellationToken token)
-    {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
-        await _coverSlot.WaitAsync(linked.Token).ConfigureAwait(false);
-        try
-        {
-            await Task.Run(() => TrimCovers(Path.GetDirectoryName(rawPath)!, rawPath), linked.Token)
-                .ConfigureAwait(false);
-        }
-        finally { _coverSlot.Release(); }
-    }
+    private static bool IsDisplayCoverCacheFile(string path) =>
+        PlaybackCoverImage.GetDisplayCacheSuffix(path) is { } suffix &&
+        WebDavCachePaths.IsCoverKey(path[..^suffix.Length]);
+
+    private static bool IsCoverCacheFile(string path) =>
+        IsDisplayCoverCacheFile(path) || path.EndsWith("_raw.bin", StringComparison.OrdinalIgnoreCase) &&
+        WebDavCachePaths.IsCoverKey(path[..^"_raw.bin".Length]);
 
     /// <summary>与原图读写互斥，只清封面，不影响音频租约。</summary>
     public async Task ClearCoverCacheAsync(string cacheRoot)
@@ -449,13 +449,15 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
         await _coverSlot.WaitAsync(_stop.Token).ConfigureAwait(false);
         try
         {
+            _checkedDsfCoverMisses.Clear();
+            if (string.IsNullOrWhiteSpace(cacheRoot)) return;
             await Task.Run(() =>
             {
                 string folder = WebDavCachePaths.Covers(cacheRoot);
-                if (!Directory.Exists(folder)) return;
+                if (!IsOwnedCoverDirectory(new DirectoryInfo(folder))) return;
                 foreach (string file in Directory.EnumerateFiles(folder))
                 {
-                    if (!IsCoverCacheFile(file)) continue;
+                    if (!IsCoverCacheFile(Path.GetFileName(file))) continue;
                     _stop.Token.ThrowIfCancellationRequested();
                     try { File.Delete(file); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

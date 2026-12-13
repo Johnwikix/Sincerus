@@ -33,6 +33,7 @@ namespace WinUIMusicPlayer
     public sealed partial class MainWindow : WindowEx, IDisposable
     {
         public AppViewModel ViewModel => App.Services.GetRequiredService<AppViewModel>();
+        internal event Action? EndingSession;
         public event EventHandler themeChanged;
         public event EventHandler styleChanged;
         public event EventHandler customStyleChanged;
@@ -52,6 +53,7 @@ namespace WinUIMusicPlayer
         private ILogger<MainWindow> _logger;
         private readonly object _trimLock = new();
         private readonly PlaybackHdrDisplay _hdrDisplay;
+        private readonly WindowCaptionDrag _captionDrag = new();
 
         public MainWindow()
         {
@@ -91,6 +93,7 @@ namespace WinUIMusicPlayer
             InitializeApp();
             this.AppWindow.Closing += AppWindow_Closing;
             this.AppWindow.Changed += AppWindow_Changed;
+            this.Activated += MainWindow_Activated;
             uiSettings = new UISettings();
             uiSettings.ColorValuesChanged += UiSettings_ColorValuesChanged;
         }
@@ -141,7 +144,15 @@ namespace WinUIMusicPlayer
             {
                 App.Services.GetRequiredService<DesktopLyrics.DesktopLyricsViewModel>().IsMainWindowShown =
                     sender.IsVisible;
-                if (sender.IsVisible) QueueTaskbarProgressUpdate();
+                if (sender.IsVisible)
+                {
+                    QueueTaskbarProgressUpdate();
+                    VisibleCoverLoader.RefreshRoot(Content?.XamlRoot);
+                }
+                else
+                {
+                    CoverLoadQueue.ClearMemoryCache();
+                }
             }
 
             // 状态切换瞬间 DidPositionChange/DidSizeChange 会先于 DidPresenterChange 到达,
@@ -205,11 +216,20 @@ namespace WinUIMusicPlayer
         {
             try
             {
+                if (_captionDrag.TryHandle(hWnd, msg, wParam, lParam, defaultWndProc,
+                    msg == WindowCaptionDrag.NonClientLeftButtonDown && ViewModel.PlaybackHdrActive))
+                    return IntPtr.Zero;
                 if (msg == 0x0312) // WM_HOTKEY
                 {
                     int id = (int)wParam;
                     Helper.GlobalHotKeyHook.TryInvokeAction(id);
                     return IntPtr.Zero;
+                }
+                if (msg == 0x0011 || (msg == 0x0016 && wParam != IntPtr.Zero)) // WM_QUERYENDSESSION / WM_ENDSESSION
+                {
+                    // Only queue a best-effort checkpoint. Always let the original procedure handle shutdown.
+                    try { EndingSession?.Invoke(); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "Could not queue a session-ending playback checkpoint"); }
                 }
                 if (msg != 0 && msg == TaskbarHelper.TaskbarButtonCreatedMessage)
                     DispatcherQueue.TryEnqueue(OnTaskbarButtonCreated);
@@ -370,6 +390,12 @@ namespace WinUIMusicPlayer
             }
         }
 
+        private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
+        {
+            if (!_disposed && args.WindowActivationState != WindowActivationState.Deactivated)
+                VisibleCoverLoader.RefreshRoot(Content?.XamlRoot);
+        }
+
         private void OnPlaybackHdrPreferenceChanged(object? sender, PropertyChangedEventArgs args)
         {
             if (args.PropertyName == nameof(AppViewModel.PlaybackHdrEnabled))
@@ -387,6 +413,7 @@ namespace WinUIMusicPlayer
             if (dispose && !_disposed)
             {
                 _disposed = true;
+                this.Activated -= MainWindow_Activated;
                 _playbackState.PropertyChanged -= OnTaskbarPlaybackChanged;
                 _taskbarHelper?.Dispose();
                 ViewModel.PropertyChanged -= OnPlaybackHdrPreferenceChanged;

@@ -155,7 +155,7 @@ namespace WinUIMusicPlayer.ViewModel
             LibraryEmptyVisibility = Visibility.Collapsed;
         }
 
-        public async Task RefreshSongsSourceAsync()
+        public async Task RefreshLibraryChangesAsync()
         {
             var db = App.Services.GetRequiredService<Services.MusicDatabaseService>();
             State.Library.Replace(await db.ReadCommittedSongsAsync());
@@ -185,6 +185,7 @@ namespace WinUIMusicPlayer.View.Controls
     public sealed partial class MusicGroupDetailControl : UserControl
     {
         internal void ResetScrollPosition() { }
+        internal void ReleaseView() => Content = null;
         public SongCommands ViewModel { get; } = new();
         public string DetailKind { get; set; } = "";
         public string PlaySourceTag { get; set; } = "";

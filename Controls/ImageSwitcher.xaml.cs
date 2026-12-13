@@ -3,10 +3,8 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.IO;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics.DirectX;
@@ -168,11 +166,7 @@ namespace WinUIMusicPlayer.Controls
             {
                 // The scene already decoded these premultiplied pixels. Show them while
                 // the normal XAML loader resolves the current cover and its cache.
-                var preview = new WriteableBitmap(cover.Width, cover.Height);
-                using (var pixels = preview.PixelBuffer.AsStream())
-                    pixels.Write(cover.Pixels);
-                preview.Invalidate();
-                SetSourceImmediately(preview);
+                SetSourceImmediately(ImageHelper.CopyToImageSource(cover.Width, cover.Height, cover.Pixels));
             }
             catch (Exception ex)
             {
@@ -199,7 +193,10 @@ namespace WinUIMusicPlayer.Controls
             try
             {
                 if (hasData)
-                    imageSource = await Task.Run(() => LoadArtworkAsync(newHash!, token), token);
+                {
+                    var dispatcher = DispatcherQueue;
+                    imageSource = await Task.Run(() => LoadArtworkAsync(newHash!, dispatcher, token), token);
+                }
 
                 token.ThrowIfCancellationRequested();
 
@@ -208,7 +205,7 @@ namespace WinUIMusicPlayer.Controls
                     imageSource = await LoadDefaultCoverAsync(isDark, token);
 
                 token.ThrowIfCancellationRequested();
-                if (!_loadState.IsCurrent(version)) return;
+                if (!_loadState.IsCurrent(version) || !IsActive || !IsLoaded || _scenePreviewSuppressed) return;
 
                 bool animate = imageSource is not null && AlbumArtImage.Source is not null && _loadState.CanAnimateTo(usesDefault);
                 if (!animate)
@@ -219,14 +216,11 @@ namespace WinUIMusicPlayer.Controls
                     UpdateSourceScaleInOut(imageSource);
                 else
                     UpdateSourceCrossfade(imageSource);
-                bool hasImage = imageSource is not null;
-                // Transfer ownership only after the target control actually holds it.
                 if (IsSourceOwned(imageSource))
-                    imageSource = null;
-                if (hasImage && imageSource is null)
                 {
                     _loadState.Commit(version, newHash, usesDefault, isDark);
                     _presentedHash = usesDefault ? null : newHash;
+                    imageSource = null;
                 }
                 else _loadState.Reset();
             }
@@ -242,36 +236,38 @@ namespace WinUIMusicPlayer.Controls
             }
         }
 
-        private static async Task<ImageSource?> LoadArtworkAsync(string hash, CancellationToken token)
+        private static async Task<ImageSource?> LoadArtworkAsync(string hash, DispatcherQueue dispatcher, CancellationToken token)
         {
             string rawPath = ToolUtils.FindRawCachePath(hash);
+            if (string.IsNullOrEmpty(rawPath)) return null;
+            string cachePath = ToolUtils.GetDisplayCoverCachePath(rawPath);
             string? triedPath = null;
             if (File.Exists(rawPath))
             {
                 try
                 {
-                    triedPath = await PlaybackCoverImage.GetOrCreateAsync(rawPath, token).ConfigureAwait(false);
-                    if (await DecodePreviewAsync(triedPath, token).ConfigureAwait(false) is { } image)
+                    triedPath = await PlaybackCoverImage.GetOrCreateAsync(rawPath, token, cachePath).ConfigureAwait(false);
+                    if (await DecodePreviewAsync(triedPath, dispatcher, token).ConfigureAwait(false) is { } image)
                         return image;
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { _logger.LogWarning(ex, "ImageSwitcher 展示缓存不可用，尝试原图"); }
-                if (triedPath != rawPath && await DecodePreviewAsync(rawPath, token).ConfigureAwait(false) is { } original)
+                if (triedPath != rawPath && await DecodePreviewAsync(rawPath, dispatcher, token).ConfigureAwait(false) is { } original)
                     return original;
             }
 
-            string cachePath = PlaybackCoverImage.GetCachePath(rawPath);
-            if (triedPath == cachePath || !File.Exists(cachePath)) return null;
-            return await DecodePreviewAsync(cachePath, token).ConfigureAwait(false);
+            string? displayPath = PlaybackCoverImage.FindExistingDisplayPath(cachePath, rawPath, allowCurrent: triedPath != cachePath);
+            return displayPath is null || displayPath == triedPath
+                ? null : await DecodePreviewAsync(displayPath, dispatcher, token).ConfigureAwait(false);
         }
 
-        private static Task<ImageSource?> DecodePreviewAsync(string path, CancellationToken token) =>
-            ImageHelper.DecodeFileToBitmapAsync(path, token, PlaybackCoverImage.MaxPixelSize, ColorManagementMode.ColorManageToSRgb);
+        private static Task<ImageSource?> DecodePreviewAsync(string path, DispatcherQueue dispatcher, CancellationToken token) =>
+            ImageHelper.DecodeFileToBitmapAsync(path, token, PlaybackCoverImage.MaxPixelSize, ColorManagementMode.ColorManageToSRgb, dispatcher);
 
         private async Task<ImageSource?> LoadDefaultCoverAsync(bool isDark, CancellationToken token)
         {
             string assetName = isDark ? "default_cover_black.png" : "default_cover_white.png";
-            return await ImageHelper.DecodeApplicationAssetAsync(assetName, token);
+            return await ImageHelper.DecodeApplicationAssetAsync(assetName, token, DispatcherQueue, PlaybackCoverImage.MaxPixelSize);
         }
 
         private void SetSourceImmediately(ImageSource? source)
@@ -419,8 +415,8 @@ namespace WinUIMusicPlayer.Controls
 
         private static void DisposeImageSource(ImageSource? source)
         {
-            if (source is IDisposable disposable)
-                disposable.Dispose();
+            try { (source as IDisposable)?.Dispose(); }
+            catch (Exception ex) { _logger.LogDebug(ex, "释放播放封面失败"); }
         }
 
         private bool IsSourceOwned(ImageSource? source) =>

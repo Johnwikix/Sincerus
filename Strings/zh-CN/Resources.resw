@@ -699,9 +699,6 @@
   <data name="SettingDSDGain.Text" xml:space="preserve">
     <value>DSD增益(+db)</value>
   </data>
-  <data name="EqualizerDialogTitle.Text" xml:space="preserve">
-    <value>均衡器（db）</value>
-  </data>
   <data name="EqCustom.Content" xml:space="preserve">
     <value>自定义</value>
   </data>
@@ -1053,6 +1050,19 @@
   <data name="ImportM3u8" xml:space="preserve">
     <value>从m3u8导入播放列表</value>
   </data>
+  <data name="M3u8ImportInProgress" xml:space="preserve"><value>正在导入 M3U8 歌单…</value></data>
+  <data name="M3u8ImportResult" xml:space="preserve"><value>M3U8 导入结果</value></data>
+  <data name="M3u8ImportResultCounts" xml:space="preserve"><value>已导入 {0} 个 · 已更新 {1} 个 · 无变化 {2} 个 · 已跳过 {3} 个 · 冲突 {4} 个 · 失败 {5} 个</value></data>
+  <data name="M3u8ImportUnavailableCount" xml:space="preserve"><value>已在歌单中保留 {0} 首不可用曲目。</value></data>
+  <data name="M3u8ImportFailed" xml:space="preserve"><value>M3U8 导入未能完成，详见应用日志。</value></data>
+  <data name="M3u8UpdateTitle" xml:space="preserve"><value>更新已导入的歌单？</value></data>
+  <data name="M3u8UpdateDescription" xml:space="preserve"><value>源文件已更改。是否用此文件的曲目替换「{0}」中的曲目？</value></data>
+  <data name="M3u8UpdateLocalChanges" xml:space="preserve"><value>此操作也会覆盖在应用中对曲目列表所做的修改。</value></data>
+  <data name="M3u8UpdateButton" xml:space="preserve"><value>更新歌单</value></data>
+  <data name="M3u8KeepPlaylist" xml:space="preserve"><value>保留当前歌单</value></data>
+  <data name="M3u8UnavailableTrack" xml:space="preserve"><value>文件不可用</value></data>
+  <data name="M3u8FileType" xml:space="preserve"><value>M3U8 歌单</value></data>
+  <data name="M3u8ExportFailed" xml:space="preserve"><value>无法保存 M3U8 歌单，详见应用日志。</value></data>
   <data name="ExportM3u8.Content" xml:space="preserve">
     <value>导出为m3u8</value>
   </data>
@@ -1105,7 +1115,7 @@
     <value>歌词边距</value>
   </data>
   <data name="SpectrumVisualization.Header" xml:space="preserve">
-    <value>映律</value>
+    <value>LightRhymes 映律 · 音乐动态壁纸</value>
   </data>
   <data name="LyricsFontSize.Text" xml:space="preserve">
     <value>歌词字号</value>
@@ -1749,15 +1759,9 @@
   <data name="DspIntro.Text" xml:space="preserve">
     <value>音效设置仅应用于 PCM。DoP / Native DSD 播放时全部旁路，并保留你的设置。</value>
   </data>
-  <data name="DspEqualizer" xml:space="preserve">
-    <value>均衡器</value>
-  </data>
-  <data name="DspEqualizerDescription" xml:space="preserve">
-    <value>调节十段 EQ 和预设。</value>
-  </data>
-  <data name="DspOpenEqualizer.Content" xml:space="preserve">
-    <value>打开均衡器</value>
-  </data>
+  <data name="DspEqualizer" xml:space="preserve"><value>均衡器与校正</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>在均衡器中拖动控制点或调整低、中、高音。耳机校正可单独按设备设置。</value></data>
+  <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>打开编辑器</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>音量均一化</value>
   </data>
@@ -1876,20 +1880,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>卷积校正未生效。导入 IR 并启用校正后，将在 PCM 播放时应用。</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>请选择符合声道、时长和抽头预算的有效 WAV IR。</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>合成频响</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ 与卷积合成频响图，横轴频率，纵轴分贝</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>可编辑合成频响图，横轴频率，纵轴分贝</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>左声道</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>右声道</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ 合成</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ 卷积</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ 合成曲线</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>正在计算实际滤波响应…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>输出 {0:0.##} kHz · 增益补偿 {1:+0.0;-0.0;0.0} dB · 稳态响应预览</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>当前未应用或处于旁路；按 {0:0.##} kHz 预览。增益补偿 {1:+0.0;-0.0;0.0} dB。</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>合成 = EQ + 卷积 + 统一前级增益。自动模式按两者的合成峰值计算补偿。不含响度均一化、声道混合和主音量；纵轴随响应自动缩放。</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>无法计算此 IR 的响应。文件可能不可用，或重采样后超过长度限制；未显示过期曲线。</value></data>
-  <data name="CurveEditorTitle" xml:space="preserve"><value>绘制校正曲线</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>修改自动生效。全局模式自动保存；设备模式需点击“绑定 / 更新绑定”保存校正，切换输出时恢复绑定。直接调整各频率增益即可生成最小相位 FIR，无需 WAV 文件；此功能不会自动测量耳机或房间。</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>带节点的虚线是设定曲线；“卷积”线是实际 FIR 响应（含增益）。拖动节点或用下面的数值输入编辑。</value></data>
+  <data name="EqBands" xml:space="preserve"><value>均衡器</value></data>
+  <data name="CurveHeadphone.Header" xml:space="preserve"><value>耳机型号</value></data>
+  <data name="CurveTarget.Header" xml:space="preserve"><value>目标曲线</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>应用校正</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq 测量与目标以 1 kHz 对齐。应用时替换当前控制点，最多提升 6 dB，8 kHz 以上逐渐减弱。实线显示前级增益前的编辑结果，输出预览包含前级增益。</value></data>
+  <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · 校正范围 {1:0.##} 至 {2:0.##} dB</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>耳机库载入失败，点击搜索框重试。</value></data>
+  <data name="CurveNoMatch" xml:space="preserve"><value>未找到匹配的耳机。</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>搜索品牌或型号</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>点击实线添加控制点，拖动微调。编辑会开启曲线并替换当前 WAV 校正。</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>控制点</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>频率（Hz）</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>增益（dB）</value></data>
@@ -1898,7 +1907,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>恢复平直</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>自动增益/衰减（EQ＋卷积，预留 1 dB）</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>统一前级增益（dB）</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>曲线预设</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>曲线预设</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>保存预设…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>预设名称</value></data>
@@ -1908,11 +1916,6 @@
   <data name="CurveSource" xml:space="preserve"><value>校正来源</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>绘制曲线</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>导入 WAV</value></data>
-  <data name="CurveEditorDescription" xml:space="preserve"><value>无需 IR 文件。编辑频率与增益，并查看与 EQ 叠加后的实际响应。</value></data>
-  <data name="CurveEdit.Content" xml:space="preserve"><value>编辑曲线…</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ 合成</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ 卷积</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>自定义曲线</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>尚无保存的曲线</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>自动增益/衰减</value></data>
@@ -2027,9 +2030,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>用户协议</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>隐私政策</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>在线查看</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>当前尚无音频输出。自定义草稿将在播放开始后实时生效，并跟随输出设备切换。选择或重新应用预设后恢复按设备自动绑定。未保存草稿在退出应用时失效。</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>当前没有音频输出。离线新建的草稿将在首次播放时应用。重连同一设备会保留草稿，切换设备会恢复相应绑定。</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>无法播放文件</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>无法解析或打开所选音乐文件：{0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -2273,13 +2274,13 @@
     <value>上一级</value>
   </data>
 <data name="WebDavCacheTitle.Text" xml:space="preserve">
-    <value>WebDAV 播放缓存</value>
+    <value>WebDAV 播放时自动缓存</value>
   </data>
   <data name="WebDavCacheCard.Header" xml:space="preserve">
     <value>播放时自动缓存</value>
   </data>
 <data name="WebDavCacheHelp.Text" xml:space="preserve">
-    <value>只缓存播放的原始音频，达到限额后自动清理旧缓存。关闭开关停止补全，已有完整缓存仍可播放。</value>
+    <value>关闭后停止自动下载，已完整缓存的歌曲仍可播放。</value>
   </data>
   <data name="WebDavClearCacheButton.Content" xml:space="preserve">
     <value>清理播放缓存</value>
@@ -2310,10 +2311,19 @@
     <value>按需保存播放过的音乐，管理下载开关与空间。</value>
   </data>
   <data name="WebDavCacheToggleLabel" xml:space="preserve">
-    <value>播放时自动缓存</value>
+    <value>WebDAV 播放时自动缓存</value>
   </data>
-  <data name="WebDavCacheLimitLabel" xml:space="preserve">
-    <value>缓存容量上限（GiB）</value>
+  <data name="DiskCacheLimitCard.Header" xml:space="preserve">
+    <value>磁盘缓存总上限</value>
+  </data>
+  <data name="DiskCacheLimitCard.Description" xml:space="preserve">
+    <value>封面、播放音频和分析缓存共用此额度。关闭后不按容量清理。</value>
+  </data>
+  <data name="DiskCacheLimitToggleLabel" xml:space="preserve">
+    <value>设置磁盘缓存总上限</value>
+  </data>
+  <data name="DiskCacheLimitLabel" xml:space="preserve">
+    <value>磁盘缓存总上限（GiB）</value>
   </data>
   <data name="WebDavCacheCleanupCard.Header" xml:space="preserve">
     <value>清理下载的音频</value>
@@ -2590,7 +2600,9 @@ SHA-256：{5}
   <data name="DspPcmSourceRate" xml:space="preserve"><value>保持源采样率</value></data>
   <data name="DspPcmFixedRate" xml:space="preserve"><value>指定采样率</value></data>
   <data name="DspPcmIntegerRate" xml:space="preserve"><value>源采样率整数倍</value></data>
+  <data name="DspPcmDownsampleAboveLimit" xml:space="preserve"><value>仅在超过上限时降采样</value></data>
   <data name="DspPcmTargetRate" xml:space="preserve"><value>目标采样率</value></data>
+  <data name="DspPcmSampleRateLimit" xml:space="preserve"><value>采样率上限</value></data>
   <data name="DspTruePeakLimiter" xml:space="preserve"><value>True Peak 保护限幅</value></data>
   <data name="DspTruePeakHelp" xml:space="preserve"><value>四倍插值检测与 5 ms 前瞻；作用于最终 PCM，不能约束系统混音或设备内部处理。</value></data>
   <data name="DspTruePeakCeiling" xml:space="preserve"><value>共用峰值上限（dB）</value></data>
@@ -2731,11 +2743,13 @@ SHA-256：{5}
   <data name="LocateCurrentTrackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>定位当前播放歌曲</value></data>
   <data name="AnalysisTitle" xml:space="preserve"><value>后台音乐分析</value></data>
   <data name="AnalysisDescription" xml:space="preserve"><value>分析音乐的音色、节奏等特征，帮助发现风格相近的歌曲，改善首页推荐。</value></data>
+  <data name="AnalysisRetryFailed" xml:space="preserve"><value>重试失败项</value></data>
   <data name="AnalysisProgress" xml:space="preserve"><value>已完成 {0} / 已发现 {1} · 排队 {2} · 失败 {3}</value></data>
   <data name="AnalysisIdle" xml:space="preserve"><value>等待新增曲目</value></data>
   <data name="AnalysisDisabled" xml:space="preserve"><value>分析已关闭</value></data>
   <data name="AnalysisScanning" xml:space="preserve"><value>正在检查可分析文件</value></data>
   <data name="AnalysisRunning" xml:space="preserve"><value>正在分析</value></data>
+  <data name="AnalysisRetrying" xml:space="preserve"><value>正在重试失败项</value></data>
   <data name="AnalysisError" xml:space="preserve"><value>分析中断，稍后重试</value></data>
   <data name="HomeReasonAudio" xml:space="preserve"><value>音乐风格相似</value></data>
   <data name="HomeReasonCommunity" xml:space="preserve"><value>Last.fm 相似推荐</value></data>
@@ -3141,11 +3155,9 @@ SHA-256：{5}
     <value>背景着色器</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
-    <value>更多播放选项</value>
+    <value>更多选项</value>
   </data>
-  <data name="DspEditCorrectionCurve" xml:space="preserve">
-    <value>编辑校正曲线</value>
-  </data>
+  <data name="PlaylistOriginM3u8" xml:space="preserve"><value>从 M3U8 文件导入</value></data>
   <data name="PlaylistOriginLabelLocal" xml:space="preserve">
     <value>本地</value>
   </data>
@@ -3515,9 +3527,6 @@ SHA-256：{5}
   <data name="OutputChannels" xml:space="preserve">
     <value>{0} 声道</value>
   </data>
-  <data name="ShowAudioQualityBadges" xml:space="preserve">
-    <value>音质徽标</value>
-  </data>
   <data name="AudioQualityBadgeCd" xml:space="preserve">
     <value>CD 音质</value>
   </data>
@@ -3539,4 +3548,79 @@ SHA-256：{5}
   <data name="TaskbarPlaybackControls" xml:space="preserve">
     <value>播放控制</value>
   </data>
+  <data name="FavoriteM3u8ImportMenu" xml:space="preserve"><value>从 M3U8 导入最爱…</value></data>
+  <data name="FavoriteM3u8ExportMenu" xml:space="preserve"><value>导出全部最爱…</value></data>
+  <data name="FavoriteM3u8ImportTitle" xml:space="preserve"><value>导入到最爱</value></data>
+  <data name="FavoriteM3u8ExportTitle" xml:space="preserve"><value>导出全部最爱</value></data>
+  <data name="FavoriteM3u8Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="FavoriteM3u8Details" xml:space="preserve"><value>查看详情</value></data>
+  <data name="FavoriteM3u8FileName" xml:space="preserve"><value>我的最爱</value></data>
+  <data name="FavoriteM3u8New" xml:space="preserve"><value>将新增</value></data>
+  <data name="FavoriteM3u8Already" xml:space="preserve"><value>已在最爱</value></data>
+  <data name="FavoriteM3u8Unresolved" xml:space="preserve"><value>未匹配或待确认</value></data>
+  <data name="FavoriteM3u8Sync" xml:space="preserve"><value>远端收藏与 Last.fm 可能按现有设置同步。</value></data>
+  <data name="FavoriteM3u8MergeCount" xml:space="preserve"><value>合并 {0} 首</value></data>
+  <data name="FavoriteM3u8Merge" xml:space="preserve"><value>合并到最爱</value></data>
+  <data name="FavoriteM3u8ContinueSave" xml:space="preserve"><value>继续保存…</value></data>
+  <data name="FavoriteM3u8ExportSummary" xml:space="preserve"><value>全库共有 {0} 首最爱。按收藏顺序可写入 {1} 首，{2} 首缺少可导出的文件或来源信息。页面筛选只影响显示。</value></data>
+  <data name="FavoriteM3u8NoLocator" xml:space="preserve"><value>缺少可导出的文件路径或来源信息。</value></data>
+  <data name="FavoriteM3u8MergeSummary" xml:space="preserve"><value>新增歌曲按文件顺序排在前面。现有收藏顺序和首选版本保留，同一首歌的不同版本共用收藏。</value></data>
+  <data name="FavoriteM3u8NoMatches" xml:space="preserve"><value>没有可新增的歌曲。请先将未匹配的歌曲加入曲库，或调整目录映射。</value></data>
+  <data name="FavoriteM3u8NoNew" xml:space="preserve"><value>可匹配的歌曲已在最爱中。</value></data>
+  <data name="FavoriteM3u8Duplicates" xml:space="preserve"><value>已合并 {0} 个重复条目。</value></data>
+  <data name="FavoriteM3u8Ambiguous" xml:space="preserve"><value>存在多个可能匹配的歌曲，已跳过。</value></data>
+  <data name="FavoriteM3u8UnverifiedRemote" xml:space="preserve"><value>无法验证该远端曲目的来源，已跳过。</value></data>
+  <data name="FavoriteM3u8Unmatched" xml:space="preserve"><value>曲库中没有匹配的歌曲。</value></data>
+  <data name="FavoriteM3u8MappingSource" xml:space="preserve"><value>原目录前缀</value></data>
+  <data name="FavoriteM3u8MappingDestination" xml:space="preserve"><value>选择替换目录</value></data>
+  <data name="FavoriteM3u8MapAndPreview" xml:space="preserve"><value>选择新目录并重新预览…</value></data>
+  <data name="FavoriteM3u8MappingApplied" xml:space="preserve"><value>已按 {0} → {1} 重新预览。</value></data>
+  <data name="FavoriteM3u8MappingFailed" xml:space="preserve"><value>无法应用目录映射。请检查目录并重试。</value></data>
+  <data name="FavoriteM3u8Reading" xml:space="preserve"><value>正在读取 M3U8…</value></data>
+  <data name="FavoriteM3u8Applying" xml:space="preserve"><value>正在合并收藏…</value></data>
+  <data name="FavoriteM3u8Writing" xml:space="preserve"><value>正在写入 M3U8…</value></data>
+  <data name="FavoriteM3u8ImportResultCounts" xml:space="preserve"><value>新增 {0} 首 · 已在最爱 {1} 首 · 跳过 {2} 项 · 合并重复 {3} 项</value></data>
+  <data name="FavoriteM3u8Changed" xml:space="preserve"><value>部分歌曲在预览后已变化。重新导入可查看当前结果。</value></data>
+  <data name="FavoriteM3u8ReviewVersionChanged" xml:space="preserve"><value>歌曲或文件版本在预览后有变化。</value></data>
+  <data name="FavoriteM3u8ReviewFavoriteChanged" xml:space="preserve"><value>收藏状态或歌曲记录在预览后有变化。</value></data>
+  <data name="FavoriteM3u8ImportDone" xml:space="preserve"><value>最爱导入完成</value></data>
+  <data name="FavoriteM3u8ExportDone" xml:space="preserve"><value>最爱导出完成</value></data>
+  <data name="FavoriteM3u8ExportNotificationBody" xml:space="preserve"><value>已将 {1} 首最爱保存到 {0}。</value></data>
+  <data name="FavoriteM3u8ExportNotificationPartialBody" xml:space="preserve"><value>已保存 {1} 首最爱，另有 {2} 首未写入。文件：{0}</value></data>
+  <data name="FavoriteM3u8Empty" xml:space="preserve"><value>当前没有可导出的收藏。</value></data>
+  <data name="FavoriteM3u8ImportFailed" xml:space="preserve"><value>无法导入最爱。请确认 M3U8 文件可读取且格式正确。</value></data>
+  <data name="FavoriteM3u8ExportFailed" xml:space="preserve"><value>无法导出最爱。请检查保存位置并重试。</value></data>
+  <data name="FavoriteM3u8DetailsFailed" xml:space="preserve"><value>无法打开详情。请重试。</value></data>
+  <data name="RemoteSyncMode" xml:space="preserve"><value>同步模式</value></data>
+  <data name="RemoteSyncModePullOnly" xml:space="preserve"><value>仅自动拉取</value></data>
+  <data name="RemoteSyncModeBidirectional" xml:space="preserve"><value>双向同步</value></data>
+  <data name="RemoteSyncModePullOnlyHelp" xml:space="preserve"><value>仅自动从服务器拉取收藏和歌单，本地改动不会自动上传；需要时可在下方手动推送。播放记录仍按当前设置上报。</value></data>
+  <data name="RemoteSyncModeBidirectionalHelp" xml:space="preserve"><value>自动从服务器拉取并推送本地收藏和歌单改动。多端同时修改时可能相互覆盖。</value></data>
+  <data name="RemoteSyncPullNow" xml:space="preserve"><value>立即拉取</value></data>
+  <data name="RemoteSyncPushHeading" xml:space="preserve"><value>手动推送</value></data>
+  <data name="RemoteSyncPushNow" xml:space="preserve"><value>推送到服务器</value></data>
+  <data name="RemoteSyncPushHelp" xml:space="preserve"><value>手动将本机收藏、已配对歌单改动以及待发布的本机歌单推送到服务器。</value></data>
+  <data name="RemoteSyncPushBidirectionalHelp" xml:space="preserve"><value>当前为双向同步，本地改动会自动上传；也可手动立即推送。</value></data>
+  <data name="RemoteSyncPushConfirm" xml:space="preserve"><value>确定将本机的收藏和歌单改动推送到“{0}”？&#10;&#10;这会上传本机新增或取消的收藏、已配对歌单的改动以及尚未发布的本机歌单。多端使用时可能会覆盖其他设备上的改动。</value></data>
+  <data name="RemoteSyncSameNamePullHelp" xml:space="preserve"><value>两端各有一份同名歌单时自动配对，并仅从服务器拉取曲目；如需上传本地曲目请使用手动推送。</value></data>
+  <data name="RemoteSyncPublishPendingPush" xml:space="preserve"><value>已登记发布。关闭此窗口后点击“推送到服务器”即可上传。</value></data>
+  <data name="RemoteSyncDeletePendingPush" xml:space="preserve"><value>已登记删除两端歌单，请点击“推送到服务器”执行。</value></data>
+  <data name="RemoteSyncPushCompleted" xml:space="preserve"><value>已完成推送。</value></data>
+  <data name="RemoteSyncManualCompleted" xml:space="preserve"><value>同步已完成。</value></data>
+  <data name="RemoteSyncManualNoChanges" xml:space="preserve"><value>没有需要同步的改动。</value></data>
+  <data name="RemoteSyncManualPartial" xml:space="preserve"><value>部分改动仍待同步或需要确认。</value></data>
+  <data name="RemoteSyncManualCancelled" xml:space="preserve"><value>已取消同步。</value></data>
+  <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
+    <value>此删除请求需要重新确认。你可以保留本地歌单，或在“管理歌单”中重新确认删除两端歌单。</value>
+  </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ 耳机实测</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ 目标</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>输出预览</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>低音</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>中音</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>高音</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>控制点与前级增益</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>曲线预设与设备绑定</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>耳机校正</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>单击曲线添加控制点，拖动调节频率和增益。Q 越大，影响的频段越窄。</value></data>
 </root>

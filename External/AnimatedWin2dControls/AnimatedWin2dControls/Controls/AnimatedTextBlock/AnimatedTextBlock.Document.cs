@@ -299,8 +299,7 @@ public sealed partial class AnimatedTextBlock
                     paragraph.NewText, paragraph.Y, (float)paragraph.Paragraph.Opacity, lines);
             if (scrollable)
             {
-                _hoverLines = lines.ToArray();
-                StartRenderingLoop();
+                StartHoverScroll(sender, width, lines);
             }
         }
         finally

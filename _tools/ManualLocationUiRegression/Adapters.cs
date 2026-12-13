@@ -40,9 +40,38 @@ namespace AnimatedWin2dControls.Messages { }
 namespace WinUIMusicPlayer.Reader { public static class Placeholder { } }
 namespace WinUIMusicPlayer.Model
 {
-    public sealed class Music
+    public sealed class Music : ObservableObject
     {
         public string LocalTrackKey => Path;
+#if LIBRARY_COVER_CHECK
+        public Music? ArtistTileSource { get; set => SetProperty(ref field, value); }
+        public ICommand? PlayAlbumCommand => null;
+        public ICommand? PlayArtistCommand => null;
+        public string ImageHash { get; set => SetProperty(ref field, value); } = "";
+        public string CoverSourceStamp { get; set; } = "";
+        public string CoverOverridePath { get; set; } = "";
+        public long CoverAudioWriteTicks { get; set; }
+        public string Extension { get; set; } = ".flac";
+        public string CuePath { get; set; } = "";
+        public int CueTrackNo { get; set; }
+        public long StartSample { get; set; }
+        public long EndSample { get; set; }
+        public int SampleRate { get; set; }
+        public int Year { get; set; }
+        public DateTime CreateTime { get; set; }
+        public DateTime UpdateTime { get; set; }
+        public bool IsPlayable => true;
+        public bool IsLocal => !IsRemote;
+        public bool IsRemoteOffline => false;
+        public bool IsRemoteCached => false;
+        public int IsExistOnDevice => 0;
+        public int DiskNumber => 0;
+        public int TrackNumber => 0;
+        public ICommand? PlayCommand => null;
+        public ICommand? UpdateFavouriteCommand => null;
+        public ICommand? AddMusicToCurrentPlayListCommand => null;
+        public ICommand? OpenSourceCommand => null;
+#endif
         public bool IsCueContainer { get; set; }
         public bool CanEditFile => !IsRemote && !IsCueContainer;
         public bool IsMissing { get; set; }
@@ -69,7 +98,7 @@ namespace WinUIMusicPlayer.Model
         public bool IsUnavailable { get; set; }
         public Music Music { get; set; } = null!;
     }
-    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome }
+    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8 }
     public sealed class PlayList
     {
         public int Id { get; set; }
@@ -89,14 +118,23 @@ namespace WinUIMusicPlayer.Services
     {
         internal void RefreshLegacyWaveMetadata(Music music) { }
         public Task AddMusicListToPlayList(IEnumerable<Music> songs, int id) => Task.CompletedTask;
-        public Task SaveFavoriteOrderAsync(IEnumerable<Music> songs) => Task.CompletedTask;
+        internal Func<IReadOnlyList<LastFm.LastFmFavoriteOrder>, Task>? TestFavoriteOrder { get; set; }
+        public Task SaveFavoriteOrderAsync(IReadOnlyList<LastFm.LastFmFavoriteOrder> orders) =>
+            TestFavoriteOrder?.Invoke(orders) ?? Task.CompletedTask;
         public Task AddToFavourite(Music music) => Task.CompletedTask;
         public Task UpdateLyricsOffsetAsync(int id, int value) => Task.CompletedTask;
         public Task RemoveMusic(int id) => Task.CompletedTask;
     }
     public sealed class BassPlayerCommandService { public void UpdateSettings() { } }
     public sealed class SystemMediaControlsService { public void UpdateTimelineProperties(TimeSpan position, TimeSpan duration) { } }
-    public sealed class UsbDeviceService { }
+    public sealed class UsbDeviceService
+    {
+#if LIBRARY_COVER_CHECK
+        public IReadOnlyList<UsbStorageDevice> Devices { get; } = [];
+        public UsbStorageDevice? SelectedDevice { get; set; }
+        public Visibility DevicesVisibility => Visibility.Collapsed;
+#endif
+    }
     public sealed class CoverPresentationService
     {
         public Task UpdatePlayBar(Music music, CancellationToken token = default) => Task.CompletedTask;
@@ -107,10 +145,12 @@ namespace WinUIMusicPlayer.Services
         public event Action<Music, long, CancellationToken>? TrackStarted;
         public Music? LastMusic;
         public long LastEntryId;
+        public bool LastExactVersion;
         public Task PlayAsync(Music music, long entryId = 0, bool exactVersion = false)
         {
             LastMusic = music;
             LastEntryId = entryId;
+            LastExactVersion = exactVersion;
             TrackStarted?.Invoke(music, 0, default);
             return Task.CompletedTask;
         }
@@ -124,7 +164,6 @@ namespace WinUIMusicPlayer.Services
     public sealed class ApplicationTasks { public Task RunCommittedAsync(Func<Task> operation) => operation(); }
     public static class OffsetMsBus { public static void Publish(int value) { } }
 }
-namespace WinUIMusicPlayer.Services.NavigationService { public interface INavigatable { void ReceiveNavigationParameter(object parameter); } }
 namespace WinUIMusicPlayer.ViewModel
 {
     public sealed class AppViewModel : ObservableObject
@@ -178,6 +217,10 @@ namespace WinUIMusicPlayer.ViewModel
             Queue.Replace(songs, sourceScope ?? State.Browse.SourceFilterId, exactFiles);
         }
         public IReadOnlyList<Music> FindVersions(int songId) => SongsSource.Where(music => music.SongId == songId).ToArray();
+        internal void ApplyManualFavoriteOrder(Music music, int order) => music.Order = order;
+        public string InfoBarTitle { get; set; } = "";
+        public string InfoBarMessage { get; set; } = "";
+        public bool InfoBarIsOpen { get; set; }
         public void NotifyIdIndexChanged() { }
         public void NotifySharedFavoriteChanged() { }
         public void RefreshAllViews() { }
@@ -185,7 +228,7 @@ namespace WinUIMusicPlayer.ViewModel
         internal void CancelSongCollectionRefresh(BulkObservableCollection<Music> target) { }
         public ObservableCollection<PlayList> AllPlayList { get; } = [];
         public ObservableCollection<SortOption> SortOptions { get; } = [];
-        public SortOption SelectedSortOption { get; } = new();
+        public SortOption SelectedSortOption { get; set; } = new();
         public Music? SelectedPlaybackMusic { get; set => SetProperty(ref field, value); }
         public Music? CurrentPlayingMusic => SelectedPlaybackMusic;
         public Music? DisplayedPlaybackMusic => CurrentPlayingMusic;
@@ -222,12 +265,20 @@ namespace WinUIMusicPlayer.ViewModel
         public Task AddFolderWithLoadingAsync() => Task.CompletedTask;
         public Task DropFoldersAsync(IReadOnlyList<Windows.Storage.IStorageItem> items) => Task.CompletedTask;
     }
-    public sealed class WebDavSourcesViewModel { }
+    public sealed class WebDavSourcesViewModel
+    {
+#if LIBRARY_COVER_CHECK
+        public IReadOnlyList<object> Choices { get; } = [];
+        public object? SelectedSource { get; set; }
+#endif
+    }
     public sealed class AudioConversionViewModel { public Task ConvertAsync(IEnumerable<Music> music, string? tag) => Task.CompletedTask; }
 }
 namespace WinUIMusicPlayer.Utils
 {
+#if !LIBRARY_COVER_CHECK
     public static class ArtistHelper { public static string[] GetArtistNames(string value) => value.Split(';'); }
+#endif
     public static class ToolUtils
     {
         public static bool OpenFileInExplorer(string path) => true;
@@ -258,10 +309,16 @@ namespace WinUIMusicPlayer.Helper
     }
 }
 namespace WinUIMusicPlayer.View.SubView { public sealed class MusicDetailsWindow(Music music) : Window { } }
+#if !LIBRARY_COVER_CHECK
 namespace WinUIMusicPlayer.View
 {
-    // 夹具使用带 XAML 类型元数据的页面，让原生 Frame 通过正常入口创建目录页。
-    public sealed partial class FolderBrowsePage : Page { public FolderBrowsePage() => InitializeComponent(); }
+    // The lightweight folder has no subscriptions, but follows the production return policy.
+    public sealed partial class FolderBrowsePage : Page, IBrowsePage
+    {
+        public FolderBrowsePage() => InitializeComponent();
+        bool IBrowsePage.ReuseOnReturn => true;
+        void IBrowsePage.Release() { }
+    }
 }
 namespace WinUIMusicPlayer.View.Controls
 {
@@ -282,4 +339,9 @@ namespace WinUIMusicPlayer.View.Controls
         public event EventHandler<Music>? ArtistInvoked;
         public event EventHandler<Music>? AlbumInvoked;
     }
+}
+#endif
+namespace WinUIMusicPlayer.Services.LastFm
+{
+    public readonly record struct LastFmFavoriteOrder(int MusicId, int Order);
 }

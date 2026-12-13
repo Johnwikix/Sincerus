@@ -131,15 +131,14 @@ public partial class DspSettingsViewModel : ObservableObject
         }
     }
 
-    public bool CurveMode => ConvolutionSourceIndex == 0;
-    public bool WaveMode => !CurveMode;
+    public bool WaveMode => ConvolutionSourceIndex != 0;
     public int ConvolutionSourceIndex
     {
         get => field;
         set
         {
             if (!SetProperty(ref field, value)) return;
-            OnPropertyChanged(nameof(CurveMode)); OnPropertyChanged(nameof(WaveMode));
+            OnPropertyChanged(nameof(WaveMode));
             if (_syncing || !_loaded) return;
             if (ConvolutionRestricted) { LoadValues(); return; }
             AppSettings.Dsp = AppSettings.Dsp with { ConvolutionSource = value == 0 ? ConvolutionSource.Curve : ConvolutionSource.Wave };

@@ -62,6 +62,42 @@ public sealed partial class TestApp : Application
     private static float HoverOffset(AnimatedTextBlock c, int index) =>
         (float)typeof(AnimatedTextBlock).GetMethod("GetHoverOffset", Private).Invoke(c,
             new object[] { LineValue<float>(c, index, "Distance"), LineValue<float>(c, index, "LoopDistance") });
+    private void CheckHoverFeather(AnimatedTextBlock control)
+    {
+        var canvas = (CanvasControl)Field(control, "_canvas");
+        int width = (int)canvas.Size.Width;
+        int height = (int)Math.Ceiling(canvas.Size.Height);
+        using var target = new CanvasRenderTarget(canvas.Device, width, height, 96);
+        var lines = (Array)Field(control, "_hoverLines");
+        float loop = LineValue<float>(control, 0, "LoopDistance");
+        float gap = loop - LineValue<float>(control, 0, "Distance") - width;
+        Check(Math.Abs(gap - 2 * control.FontSize) < 0.01, "Loop gap spans two em at normal widths");
+
+        // Center the gap so both the outgoing and incoming copy touch a viewport edge.
+        typeof(AnimatedTextBlock).GetField("_hoverElapsed", Private).SetValue(control, (loop - (width + gap) / 2) / 36d);
+        using (var drawing = target.CreateDrawingSession())
+        {
+            drawing.Clear(Microsoft.UI.Colors.Transparent);
+            foreach (object line in lines)
+                Invoke(control, "DrawHoverLine", drawing, line, Microsoft.UI.Colors.White);
+        }
+
+        var pixels = target.GetPixelBytes();
+        int PeakAlpha(int x, int y)
+        {
+            int peak = 0;
+            for (int dx = 0; dx < 4; dx++)
+                peak = Math.Max(peak, (int)pixels[(y * width + x + dx) * 4 + 3]);
+            return peak;
+        }
+        int first = height / 4;
+        Check(PeakAlpha(0, first) is > 0 and < 65 && PeakAlpha(width - 4, first) is > 0 and < 65,
+            "Scrolling text fades at both viewport edges");
+        Check(PeakAlpha(24, first) > 240 && PeakAlpha(width - 28, first) > 240 && PeakAlpha(width / 2, first) == 0,
+            "Both copies remain opaque inside the viewport with a clear gap");
+        Check(PeakAlpha(0, height * 3 / 4) > 240, "A short line keeps full opacity at the edge");
+    }
+
     private async Task<string> CheckHdrTitleContrast(AnimatedTextBlock control)
     {
         control.RequestedTheme = ElementTheme.Light;
@@ -593,9 +629,15 @@ public sealed partial class TestApp : Application
             c.OnSharedTick(TimeSpan.FromSeconds(2));
             float offset = HoverOffset(c, 0);
             Check(offset < 0, "Hover must advance text horizontally");
+            c.TextAlignment = TextAlignment.Left;
+            c.Text = new string('█', 40) + "\n██";
+            await Until(() => Field(c, "_hoverLines") is Array { Length: 2 }, "hover mask fixture");
+            CheckHoverFeather(c);
+            c.Text = LongText;
+            await Until(() => Field(c, "_hoverLines") is Array { Length: 1 }, "single line hover resumes");
             c.TextEffect = new TextFadeEffect { AnimationDuration = TimeSpan.FromMilliseconds(160) };
             c.Text = LongText + " updated";
-            Check(Field(c, "_hoverLines") == null, "Text transition resets hover synchronously");
+            Check(Field(c, "_hoverLines") == null && Field(c, "_hoverEdgeMask") == null, "Text transition resets hover synchronously");
             await Until(() => c.IsAnimating, "transition starts");
             Check(Field(c, "_hoverLines") == null, "Transition and marquee must not overlap");
             await Until(() => !c.IsAnimating && Field(c, "_hoverLines") != null, "hover resumes after transition");

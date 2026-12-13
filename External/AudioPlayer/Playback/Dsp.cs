@@ -4,25 +4,12 @@ using BassPlayerIpc.Shared;
 
 namespace AudioPlayer.Playback;
 
-/// <summary>
-/// 10 段峰值 EQ（中心频率 32Hz~16kHz，每段独立 Q，范围 0.1~20）。
-/// RBJ cookbook 峰值滤波器（Direct Form 1），系数与滤波器状态全程 double
-/// （float64）计算与存储：长块级联下累积舍入噪声比 float32 低 ~40dB，
-/// 高 Q/低频段（32Hz@44.1kHz，w0→0）系数敏感度最高，double 消除系数量化失真。
-/// 系数仅在参数变化时重算并原子换快照（持续激活的带继承滤波器状态，调 EQ 不产生状态跳变），
-/// 渲染线程只读快照，无锁无分配。
-/// </summary>
+/// <summary>Parametric peaking EQ. Control-thread snapshots and render-thread histories are independent.</summary>
 internal sealed class Equalizer
 {
     internal event Action<PeakCoefficients[]>? ResponseChanged;
-    public static readonly double[] Frequencies = { 32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
 
-    private struct Band
-    {
-        public double B0, B1, B2, A1, A2; // a0 已归一化（double 全程）
-        public bool Active;
-        public int Rate;
-    }
+    private readonly record struct Band(float Frequency, PeakCoefficients Coefficients, bool Active, int Rate);
 
     private struct History
     {
@@ -30,13 +17,8 @@ internal sealed class Equalizer
         public double X1_1, X2_1, Y1_1, Y2_1;
     }
 
-    // 渲染线程读取的不可变快照（引用原子替换）
-    private volatile Band[] _snapshot = CreateEmptySnapshot();
-    private readonly double[] _gains = new double[10];
-    private readonly double[] _q = new double[10];
-    private volatile bool _enabled;
-    private int _sampleRate;
-    private readonly History[] _history = new History[10];
+    private volatile Band[] _snapshot = [];
+    private readonly History[] _history = new History[EqParameters.MaxPoints];
     private Band[]? _renderSnapshot;
 
     /// <summary>仅由渲染线程清除历史样本，重新启用总开关时避免旧 EQ 尾音泄漏。</summary>
@@ -52,45 +34,22 @@ internal sealed class Equalizer
         _renderSnapshot = previous._renderSnapshot;
     }
 
-    private static Band[] CreateEmptySnapshot()
-    {
-        var bands = new Band[10];
-        return bands;
-    }
+    public void Configure(int sampleRate, bool enabled, ReadOnlySpan<float> gainsDb, ReadOnlySpan<float> qValues = default) =>
+        ConfigurePoints(sampleRate, enabled, EqPoint.FromLegacy(gainsDb, qValues));
 
-    /// <summary>增益来自 IPC 协议（float32，UI 只有一档小数），系数计算在 double 域进行。</summary>
-    public void Configure(int sampleRate, bool enabled, ReadOnlySpan<float> gainsDb, ReadOnlySpan<float> qValues = default)
+    public void ConfigurePoints(int sampleRate, bool enabled, ReadOnlySpan<EqPoint> points)
     {
-        bool changed = _sampleRate != sampleRate || _enabled != enabled;
-        _sampleRate = sampleRate;
-        _enabled = enabled;
-        for (int i = 0; i < 10; i++)
+        if (points.Length > EqParameters.MaxPoints) throw new ArgumentOutOfRangeException(nameof(points));
+        var bands = new Band[points.Length];
+        for (int i = 0; i < bands.Length; i++)
         {
-            double gain = float.IsFinite(gainsDb[i]) ? Math.Clamp(gainsDb[i], -12, 12) : 0;
-            double q = EqParameters.NormalizeQ(i < qValues.Length ? qValues[i] : EqParameters.DefaultQ);
-            changed |= _gains[i] != gain || _q[i] != q;
-            _gains[i] = gain; _q[i] = q;
+            var point = points[i];
+            bool active = enabled && Math.Abs(point.GainDb) >= 0.01f && sampleRate > 0 && point.FrequencyHz < sampleRate * 0.5;
+            bands[i] = new(point.FrequencyHz, active ? point.Coefficients(sampleRate) : default, active, sampleRate);
         }
-        if (changed) RebuildSnapshot();
-    }
-
-    private void RebuildSnapshot()
-    {
-        var rate = _sampleRate;
-        var bands = new Band[10];
-        for (int i = 0; i < 10; i++)
-        {
-            ref var b = ref bands[i];
-            b.Rate = rate;
-            double db = _gains[i];
-            b.Active = _enabled && Math.Abs(db) >= 0.01 && rate > 0 && Frequencies[i] < rate * 0.5;
-            if (!b.Active) continue;
-            var coefficients = PeakCoefficients.Create(Frequencies[i], db, _q[i], rate);
-            b.B0 = coefficients.B0; b.B1 = coefficients.B1; b.B2 = coefficients.B2;
-            b.A1 = coefficients.A1; b.A2 = coefficients.A2;
-        }
+        if (bands.AsSpan().SequenceEqual(_snapshot)) return;
         _snapshot = bands;
-        ResponseChanged?.Invoke(bands.Where(b => b.Active).Select(b => new PeakCoefficients(b.B0, b.B1, b.B2, b.A1, b.A2)).ToArray());
+        ResponseChanged?.Invoke(bands.Where(b => b.Active).Select(b => b.Coefficients).ToArray());
     }
 
     /// <summary>
@@ -102,15 +61,17 @@ internal sealed class Equalizer
     public void Process(Span<double> interleaved, int frames, int channels)
     {
         var bands = _snapshot;
-        if (bands == null || channels is < 1 or > 2) return;
+        if (channels is < 1 or > 2) return;
         for (int index = 0; index < bands.Length; index++)
         {
-            ref readonly var band = ref bands[index];
+            ref readonly var current = ref bands[index];
             ref var history = ref _history[index];
             if (!ReferenceEquals(bands, _renderSnapshot)
-                && (_renderSnapshot == null || !band.Active || !_renderSnapshot[index].Active
-                    || band.Rate != _renderSnapshot[index].Rate)) history = default;
-            if (!band.Active) continue;
+                && (_renderSnapshot == null || index >= _renderSnapshot.Length || !current.Active
+                    || !_renderSnapshot[index].Active || current.Frequency != _renderSnapshot[index].Frequency
+                    || current.Rate != _renderSnapshot[index].Rate)) history = default;
+            if (!current.Active) continue;
+            var band = current.Coefficients;
             if (channels == 1)
             {
                 for (int f = 0; f < frames; f++)

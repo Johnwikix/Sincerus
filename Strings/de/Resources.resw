@@ -700,9 +700,6 @@
   <data name="SettingDSDGain.Text" xml:space="preserve">
     <value>DSD-Verstärkung (+db)</value>
   </data>
-  <data name="EqualizerDialogTitle.Text" xml:space="preserve">
-    <value>Equalizer (dB)</value>
-  </data>
   <data name="EqCustom.Content" xml:space="preserve">
     <value>Benutzerdefiniert</value>
   </data>
@@ -1054,6 +1051,19 @@
   <data name="ImportM3u8" xml:space="preserve">
     <value>Aus m3u8 importieren</value>
   </data>
+  <data name="M3u8ImportInProgress" xml:space="preserve"><value>M3U8-Wiedergabelisten werden importiert …</value></data>
+  <data name="M3u8ImportResult" xml:space="preserve"><value>Ergebnisse des M3U8-Imports</value></data>
+  <data name="M3u8ImportResultCounts" xml:space="preserve"><value>{0} importiert · {1} aktualisiert · {2} unverändert · {3} übersprungen · {4} Konflikte · {5} fehlgeschlagen</value></data>
+  <data name="M3u8ImportUnavailableCount" xml:space="preserve"><value>Nicht verfügbare Titel wurden beibehalten: {0}.</value></data>
+  <data name="M3u8ImportFailed" xml:space="preserve"><value>Der M3U8-Import konnte nicht abgeschlossen werden. Details stehen im App-Protokoll.</value></data>
+  <data name="M3u8UpdateTitle" xml:space="preserve"><value>Importierte Wiedergabeliste aktualisieren?</value></data>
+  <data name="M3u8UpdateDescription" xml:space="preserve"><value>Die Quelldatei wurde geändert. Möchten Sie die Titel in „{0}“ durch den Inhalt dieser Datei ersetzen?</value></data>
+  <data name="M3u8UpdateLocalChanges" xml:space="preserve"><value>Dadurch werden auch Änderungen an der Titelliste in der App überschrieben.</value></data>
+  <data name="M3u8UpdateButton" xml:space="preserve"><value>Wiedergabeliste aktualisieren</value></data>
+  <data name="M3u8KeepPlaylist" xml:space="preserve"><value>Aktuelle Wiedergabeliste behalten</value></data>
+  <data name="M3u8UnavailableTrack" xml:space="preserve"><value>Datei nicht verfügbar</value></data>
+  <data name="M3u8FileType" xml:space="preserve"><value>M3U8-Wiedergabelisten</value></data>
+  <data name="M3u8ExportFailed" xml:space="preserve"><value>Die M3U8-Wiedergabeliste konnte nicht gespeichert werden. Details stehen im App-Protokoll.</value></data>
   <data name="ExportM3u8.Content" xml:space="preserve">
     <value>Als m3u8 exportieren</value>
   </data>
@@ -1106,7 +1116,7 @@
     <value>Songtext-Seitenabstand</value>
   </data>
   <data name="SpectrumVisualization.Header" xml:space="preserve">
-    <value>LightRhymes</value>
+    <value>LightRhymes — Musik-Live-Wallpaper</value>
   </data>
   <data name="LyricsFontSize.Text" xml:space="preserve">
     <value>Schriftgröße (Songtext)</value>
@@ -1747,15 +1757,9 @@
   <data name="DspIntro.Text" xml:space="preserve">
     <value>Effekte gelten nur für PCM. DoP / Native DSD umgeht alle Effekte und behält die Einstellungen.</value>
   </data>
-  <data name="DspEqualizer" xml:space="preserve">
-    <value>Equalizer</value>
-  </data>
-  <data name="DspEqualizerDescription" xml:space="preserve">
-    <value>10-Band-EQ und Presets anpassen.</value>
-  </data>
-  <data name="DspOpenEqualizer.Content" xml:space="preserve">
-    <value>Equalizer öffnen</value>
-  </data>
+  <data name="DspEqualizer" xml:space="preserve"><value>Equalizer und Korrektur</value></data>
+  <data name="DspEqualizerDescription" xml:space="preserve"><value>EQ-Punkte ziehen oder Bässe, Mitten und Höhen einstellen. Kopfhörerkorrektur je Gerät einrichten.</value></data>
+  <data name="DspOpenEqualizer.Content" xml:space="preserve"><value>Editor öffnen</value></data>
   <data name="DspNormalize" xml:space="preserve">
     <value>Lautheitsnormalisierung</value>
   </data>
@@ -1874,20 +1878,25 @@
   <data name="DspIrOff" xml:space="preserve"><value>Convolution is inactive. Import an IR and enable correction to apply it during PCM playback.</value></data>
   <data name="DspIrImportError" xml:space="preserve"><value>Wählen Sie eine gültige WAV-IR innerhalb der Kanal-, Zeit- und Tap-Grenzen.</value></data>
   <data name="ResponseTitle.Text" xml:space="preserve"><value>Combined frequency response</value></data>
-  <data name="ResponsePlotName" xml:space="preserve"><value>EQ and convolution frequency response. Frequency in Hz, gain in dB.</value></data>
+  <data name="ResponsePlotName" xml:space="preserve"><value>Frequenzgang in Hz und dB bearbeiten</value></data>
   <data name="ResponseLeft.Content" xml:space="preserve"><value>Left</value></data>
   <data name="ResponseRight.Content" xml:space="preserve"><value>Right</value></data>
-  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqLegend.Text" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirLegend.Text" xml:space="preserve"><value>┈ Convolution</value></data>
+  <data name="ResponseCombinedLegend.Text" xml:space="preserve"><value>━ Summe</value></data>
   <data name="ResponsePreparing" xml:space="preserve"><value>Calculating the filter response…</value></data>
   <data name="ResponseReady" xml:space="preserve"><value>Output {0:0.##} kHz · Gain compensation {1:+0.0;-0.0;0.0} dB · Steady-state response</value></data>
   <data name="ResponseBypass" xml:space="preserve"><value>Bypassed or inactive; preview at {0:0.##} kHz. Gain compensation {1:+0.0;-0.0;0.0} dB.</value></data>
-  <data name="ResponseScope.Text" xml:space="preserve"><value>Combined = EQ + convolution + shared preamp. Auto compensation uses their combined peak. Excludes loudness normalization, channel mixing and master volume. The gain axis scales with the response.</value></data>
   <data name="ResponseFailed" xml:space="preserve"><value>Cannot calculate this IR response. The file may be unavailable or exceed the length limit after resampling. No stale response is shown.</value></data>
-  <data name="CurveEditorTitle" xml:space="preserve"><value>Draw correction curve</value></data>
   <data name="CurveIntro.Text" xml:space="preserve"><value>Änderungen werden automatisch wirksam. Globale Änderungen werden automatisch gespeichert; im Gerätemodus erfolgt das Speichern über Zuordnen / Zuordnung aktualisieren. Beim Ausgabegerätewechsel wird die gespeicherte Zuordnung geladen. Frequenzverstärkungen erzeugen einen minimalphasigen FIR ohne WAV-Datei; Kopfhörer und Räume werden nicht gemessen.</value></data>
-  <data name="CurveNodeHint.Text" xml:space="preserve"><value>The dotted line with nodes is the requested curve; Convolution shows the realized FIR including gain. Drag nodes or use the numeric fields below.</value></data>
+  <data name="EqBands" xml:space="preserve"><value>Equalizer</value></data>
+  <data name="CurveHeadphone.Header" xml:space="preserve"><value>Kopfhörermodell</value></data>
+  <data name="CurveTarget.Header" xml:space="preserve"><value>Zielkurve</value></data>
+  <data name="CurveApplyHeadphones.Content" xml:space="preserve"><value>Anwenden</value></data>
+  <data name="CurveMeasureHint.Text" xml:space="preserve"><value>AutoEq bei 1 kHz abgeglichen. Anwenden ersetzt die Punkte, maximal +6 dB, ab 8 kHz abnehmend. Die Linie zeigt die Kurve vor dem Vorverstärker, die Ausgabe enthält ihn.</value></data>
+  <data name="CurveProfileSummary" xml:space="preserve"><value>{0} · Korrektur von {1:0.##} bis {2:0.##} dB</value></data>
+  <data name="CurveCatalogError" xml:space="preserve"><value>Katalog nicht verfügbar. Zum erneuten Laden ins Suchfeld klicken.</value></data>
+  <data name="CurveNoMatch" xml:space="preserve"><value>Keine passenden Kopfhörer gefunden.</value></data>
+  <data name="CurveChooseModel" xml:space="preserve"><value>Marke oder Modell suchen</value></data>
+  <data name="CurveNodeHint.Text" xml:space="preserve"><value>Auf die Linie klicken und Punkte ziehen. Änderungen aktivieren die Kurve und ersetzen die WAV-Korrektur.</value></data>
   <data name="CurveNodePicker.Header" xml:space="preserve"><value>Control point</value></data>
   <data name="CurveFrequency.Header" xml:space="preserve"><value>Frequency (Hz)</value></data>
   <data name="CurveGain.Header" xml:space="preserve"><value>Gain (dB)</value></data>
@@ -1896,7 +1905,6 @@
   <data name="CurveFlat.Content" xml:space="preserve"><value>Flatten</value></data>
   <data name="CurveAutoHeadroom.Content" xml:space="preserve"><value>Automatic gain/attenuation (EQ + convolution, 1 dB margin)</value></data>
   <data name="CurveTrim.Header" xml:space="preserve"><value>Shared preamp gain (dB)</value></data>
-  <data name="CurvePresetHeading.Text" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurvePresets.AutomationProperties.Name" xml:space="preserve"><value>Curve presets</value></data>
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
@@ -1906,11 +1914,6 @@
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
   <data name="CurveSourceDraw.Content" xml:space="preserve"><value>Draw curve</value></data>
   <data name="CurveSourceWave.Content" xml:space="preserve"><value>Import WAV</value></data>
-  <data name="CurveEditorDescription" xml:space="preserve"><value>No IR file needed. Edit frequency and gain, and preview the response combined with EQ.</value></data>
-  <data name="CurveEdit.Content" xml:space="preserve"><value>Edit curve…</value></data>
-  <data name="ResponseCombinedToggle.Content" xml:space="preserve"><value>━ Combined</value></data>
-  <data name="ResponseEqToggle.Content" xml:space="preserve"><value>┄ EQ</value></data>
-  <data name="ResponseFirToggle.Content" xml:space="preserve"><value>┈ FIR</value></data>
   <data name="CurveCustom" xml:space="preserve"><value>Custom curve</value></data>
   <data name="CurvePresetEmpty" xml:space="preserve"><value>No saved curves</value></data>
   <data name="DspAutoPreamp" xml:space="preserve"><value>Automatic gain/attenuation</value></data>
@@ -2028,9 +2031,7 @@
   <data name="LegalTerms" xml:space="preserve"><value>Nutzungsvereinbarung</value></data>
   <data name="LegalPrivacy" xml:space="preserve"><value>Datenschutzerklärung</value></data>
   <data name="AgreementOnline" xml:space="preserve"><value>Online lesen</value></data>
-  <data name="CurveOfflineEditing" xml:space="preserve">
-    <value>Noch keine Audioausgabe. Der Kurvenentwurf wird beim Wiedergabestart aktiv und folgt dem Ausgabegerät. Ein Preset auswählen oder erneut anwenden, um automatische Gerätezuordnungen wiederherzustellen. Ungespeicherte Entwürfe verfallen beim Beenden der App.</value>
-  </data>
+  <data name="CurveOfflineEditing" xml:space="preserve"><value>Keine Audioausgabe. Neue Entwürfe gelten ab der ersten Wiedergabe. Beim erneuten Verbinden desselben Geräts bleibt der Entwurf erhalten, bei einem Gerätewechsel gilt die gespeicherte Zuordnung.</value></data>
   <data name="OneShotOpenFailedTitle" xml:space="preserve"><value>Datei kann nicht wiedergegeben werden</value></data>
   <data name="OneShotOpenFailedContent" xml:space="preserve"><value>Die ausgewählte Musikdatei konnte nicht gelesen oder geöffnet werden: {0}</value></data>
   <data name="AtmosNotificationTitle" xml:space="preserve">
@@ -2274,13 +2275,13 @@
     <value>Übergeordneter Ordner</value>
   </data>
 <data name="WebDavCacheTitle.Text" xml:space="preserve">
-    <value>WebDAV-Wiedergabecache</value>
+    <value>WebDAV-Audio bei der Wiedergabe automatisch speichern</value>
   </data>
   <data name="WebDavCacheCard.Header" xml:space="preserve">
     <value>Beim Abspielen zwischenspeichern</value>
   </data>
 <data name="WebDavCacheHelp.Text" xml:space="preserve">
-    <value>Speichert abgespielte Originaldateien. Alte Einträge werden bei Erreichen des Limits entfernt. Abschalten beendet das Nachladen; vollständige Dateien bleiben abspielbar.</value>
+    <value>Beim Ausschalten enden automatische Downloads. Vollständig gespeicherte Titel bleiben abspielbar.</value>
   </data>
   <data name="WebDavClearCacheButton.Content" xml:space="preserve">
     <value>Wiedergabecache leeren</value>
@@ -2311,10 +2312,19 @@
     <value>Musik beim Abspielen speichern und Downloads und Speicherplatz verwalten.</value>
   </data>
   <data name="WebDavCacheToggleLabel" xml:space="preserve">
-    <value>Musik beim Abspielen zwischenspeichern</value>
+    <value>WebDAV-Audio bei der Wiedergabe automatisch speichern</value>
   </data>
-  <data name="WebDavCacheLimitLabel" xml:space="preserve">
-    <value>Cache-Größenlimit (GiB)</value>
+  <data name="DiskCacheLimitCard.Header" xml:space="preserve">
+    <value>Gesamtlimit für den Festplattencache</value>
+  </data>
+  <data name="DiskCacheLimitCard.Description" xml:space="preserve">
+    <value>Das Limit gilt für Cover, Audio und Analysedaten zusammen. Ohne Limit werden keine Dateien aufgrund ihrer Größe gelöscht.</value>
+  </data>
+  <data name="DiskCacheLimitToggleLabel" xml:space="preserve">
+    <value>Gesamtgröße des Festplattencaches begrenzen</value>
+  </data>
+  <data name="DiskCacheLimitLabel" xml:space="preserve">
+    <value>Gesamtlimit für den Festplattencache (GiB)</value>
   </data>
   <data name="WebDavCacheCleanupCard.Header" xml:space="preserve">
     <value>Heruntergeladene Audiodateien löschen</value>
@@ -2591,7 +2601,9 @@ SHA-256: {5}
   <data name="DspPcmSourceRate" xml:space="preserve"><value>Quell-Abtastrate</value></data>
   <data name="DspPcmFixedRate" xml:space="preserve"><value>Feste Abtastrate</value></data>
   <data name="DspPcmIntegerRate" xml:space="preserve"><value>Ganzzahliges Vielfaches</value></data>
+  <data name="DspPcmDownsampleAboveLimit" xml:space="preserve"><value>Nur über der Obergrenze</value></data>
   <data name="DspPcmTargetRate" xml:space="preserve"><value>Zielabtastrate</value></data>
+  <data name="DspPcmSampleRateLimit" xml:space="preserve"><value>Maximale Abtastrate</value></data>
   <data name="DspTruePeakLimiter" xml:space="preserve"><value>True-Peak-Schutz</value></data>
   <data name="DspTruePeakHelp" xml:space="preserve"><value>4-fache Interpolation und 5 ms Vorschau für finales PCM; Systemmixer und Geräteverarbeitung bleiben außerhalb.</value></data>
   <data name="DspTruePeakCeiling" xml:space="preserve"><value>Gemeinsame Spitzenobergrenze (dB)</value></data>
@@ -2732,11 +2744,13 @@ SHA-256: {5}
   <data name="LocateCurrentTrackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Aktuellen Titel finden</value></data>
   <data name="AnalysisTitle" xml:space="preserve"><value>Musikanalyse im Hintergrund</value></data>
   <data name="AnalysisDescription" xml:space="preserve"><value>Analysiert Klangfarbe, Rhythmus und weitere Merkmale, um stilistisch ähnliche Titel zu entdecken und Empfehlungen auf der Startseite zu verbessern.</value></data>
+  <data name="AnalysisRetryFailed" xml:space="preserve"><value>Fehlgeschlagene Analyse wiederholen</value></data>
   <data name="AnalysisProgress" xml:space="preserve"><value>Fertig {0} / gefunden {1} · wartend {2} · Fehler {3}</value></data>
   <data name="AnalysisIdle" xml:space="preserve"><value>Warten auf neue Musik</value></data>
   <data name="AnalysisDisabled" xml:space="preserve"><value>Analyse deaktiviert</value></data>
   <data name="AnalysisScanning" xml:space="preserve"><value>Geeignete Dateien werden geprüft</value></data>
   <data name="AnalysisRunning" xml:space="preserve"><value>Analyse läuft</value></data>
+  <data name="AnalysisRetrying" xml:space="preserve"><value>Fehlgeschlagene Analyse wird wiederholt</value></data>
   <data name="AnalysisError" xml:space="preserve"><value>Analyse unterbrochen; neuer Versuch folgt</value></data>
   <data name="HomeReasonAudio" xml:space="preserve"><value>Ähnlicher Musikstil</value></data>
   <data name="HomeReasonCommunity" xml:space="preserve"><value>Ähnlich auf Last.fm</value></data>
@@ -3142,11 +3156,9 @@ Vollständige Details stehen im Protokoll.</value></data>
     <value>Hintergrund-Shader</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
-    <value>Weitere Wiedergabeoptionen</value>
+    <value>Weitere Optionen</value>
   </data>
-  <data name="DspEditCorrectionCurve" xml:space="preserve">
-    <value>Korrekturkurve bearbeiten</value>
-  </data>
+  <data name="PlaylistOriginM3u8" xml:space="preserve"><value>Aus einer M3U8-Datei importiert</value></data>
   <data name="PlaylistOriginLabelLocal" xml:space="preserve">
     <value>Lokal</value>
   </data>
@@ -3516,9 +3528,6 @@ Server: {1}</value>
   <data name="OutputChannels" xml:space="preserve">
     <value>{0} Kanäle</value>
   </data>
-  <data name="ShowAudioQualityBadges" xml:space="preserve">
-    <value>Audioqualitätsabzeichen</value>
-  </data>
   <data name="AudioQualityBadgeCd" xml:space="preserve">
     <value>CD-Qualität</value>
   </data>
@@ -3540,4 +3549,79 @@ Server: {1}</value>
   <data name="TaskbarPlaybackControls" xml:space="preserve">
     <value>Wiedergabesteuerung</value>
   </data>
+  <data name="FavoriteM3u8ImportMenu" xml:space="preserve"><value>Favoriten aus M3U8 importieren…</value></data>
+  <data name="FavoriteM3u8ExportMenu" xml:space="preserve"><value>Alle Favoriten exportieren…</value></data>
+  <data name="FavoriteM3u8ImportTitle" xml:space="preserve"><value>In Favoriten importieren</value></data>
+  <data name="FavoriteM3u8ExportTitle" xml:space="preserve"><value>Alle Favoriten exportieren</value></data>
+  <data name="FavoriteM3u8Cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="FavoriteM3u8Details" xml:space="preserve"><value>Details anzeigen</value></data>
+  <data name="FavoriteM3u8FileName" xml:space="preserve"><value>Meine Favoriten</value></data>
+  <data name="FavoriteM3u8New" xml:space="preserve"><value>Neu</value></data>
+  <data name="FavoriteM3u8Already" xml:space="preserve"><value>Bereits in Favoriten</value></data>
+  <data name="FavoriteM3u8Unresolved" xml:space="preserve"><value>Ohne Treffer oder ungeprüft</value></data>
+  <data name="FavoriteM3u8Sync" xml:space="preserve"><value>Die Synchronisierung mit entfernten Favoriten und Last.fm richtet sich nach deinen Einstellungen.</value></data>
+  <data name="FavoriteM3u8MergeCount" xml:space="preserve"><value>{0} Titel zusammenführen</value></data>
+  <data name="FavoriteM3u8Merge" xml:space="preserve"><value>In Favoriten übernehmen</value></data>
+  <data name="FavoriteM3u8ContinueSave" xml:space="preserve"><value>Weiter zum Speichern…</value></data>
+  <data name="FavoriteM3u8ExportSummary" xml:space="preserve"><value>Die Bibliothek enthält {0} Favoriten. {1} können in Favoritenreihenfolge gespeichert werden, bei {2} fehlen geeignete Datei- oder Quelldaten. Die Filter gelten für die Ansicht.</value></data>
+  <data name="FavoriteM3u8NoLocator" xml:space="preserve"><value>Es fehlen ein exportierbarer Dateipfad oder Quelldaten.</value></data>
+  <data name="FavoriteM3u8MergeSummary" xml:space="preserve"><value>Neue Favoriten stehen in Dateireihenfolge zuerst. Die bisherige Reihenfolge und die bevorzugten Versionen bleiben erhalten. Alle Versionen eines Titels teilen seinen Favoritenstatus.</value></data>
+  <data name="FavoriteM3u8NoMatches" xml:space="preserve"><value>Es gibt keine Titel zum Hinzufügen. Füge die fehlenden Titel zur Bibliothek hinzu oder passe die Ordnerzuordnung an.</value></data>
+  <data name="FavoriteM3u8NoNew" xml:space="preserve"><value>Die gefundenen Titel sind bereits in den Favoriten.</value></data>
+  <data name="FavoriteM3u8Duplicates" xml:space="preserve"><value>{0} doppelte Einträge wurden zusammengeführt.</value></data>
+  <data name="FavoriteM3u8Ambiguous" xml:space="preserve"><value>Mehrere Titel kommen infrage. Der Eintrag wurde übersprungen.</value></data>
+  <data name="FavoriteM3u8UnverifiedRemote" xml:space="preserve"><value>Die Quelle des entfernten Titels konnte nicht bestätigt werden. Der Eintrag wurde übersprungen.</value></data>
+  <data name="FavoriteM3u8Unmatched" xml:space="preserve"><value>Kein passender Titel in der Bibliothek.</value></data>
+  <data name="FavoriteM3u8MappingSource" xml:space="preserve"><value>Ursprünglicher Ordnerpfad</value></data>
+  <data name="FavoriteM3u8MappingDestination" xml:space="preserve"><value>Ersatzordner auswählen</value></data>
+  <data name="FavoriteM3u8MapAndPreview" xml:space="preserve"><value>Ordner auswählen und Vorschau aktualisieren…</value></data>
+  <data name="FavoriteM3u8MappingApplied" xml:space="preserve"><value>Vorschau aktualisiert mit {0} → {1}.</value></data>
+  <data name="FavoriteM3u8MappingFailed" xml:space="preserve"><value>Die Ordnerzuordnung konnte nicht angewendet werden. Prüfe den Ordner und versuche es erneut.</value></data>
+  <data name="FavoriteM3u8Reading" xml:space="preserve"><value>M3U8 wird gelesen…</value></data>
+  <data name="FavoriteM3u8Applying" xml:space="preserve"><value>Favoriten werden zusammengeführt…</value></data>
+  <data name="FavoriteM3u8Writing" xml:space="preserve"><value>M3U8 wird geschrieben…</value></data>
+  <data name="FavoriteM3u8ImportResultCounts" xml:space="preserve"><value>{0} hinzugefügt · {1} bereits in Favoriten · {2} übersprungen · {3} Duplikate zusammengeführt</value></data>
+  <data name="FavoriteM3u8Changed" xml:space="preserve"><value>Einige Titel haben sich seit der Vorschau geändert. Importiere die Datei erneut, um den aktuellen Stand zu sehen.</value></data>
+  <data name="FavoriteM3u8ReviewVersionChanged" xml:space="preserve"><value>Der Titel oder die Dateiversion wurde nach der Vorschau geändert.</value></data>
+  <data name="FavoriteM3u8ReviewFavoriteChanged" xml:space="preserve"><value>Der Favoritenstatus oder der Titeleintrag wurde nach der Vorschau geändert.</value></data>
+  <data name="FavoriteM3u8ImportDone" xml:space="preserve"><value>Favoriten importiert</value></data>
+  <data name="FavoriteM3u8ExportDone" xml:space="preserve"><value>Favoriten exportiert</value></data>
+  <data name="FavoriteM3u8ExportNotificationBody" xml:space="preserve"><value>{1} Favoriten wurden in {0} gespeichert.</value></data>
+  <data name="FavoriteM3u8ExportNotificationPartialBody" xml:space="preserve"><value>{1} Favoriten gespeichert, {2} übersprungen. Datei: {0}</value></data>
+  <data name="FavoriteM3u8Empty" xml:space="preserve"><value>Es gibt keine Favoriten zum Exportieren.</value></data>
+  <data name="FavoriteM3u8ImportFailed" xml:space="preserve"><value>Favoriten konnten nicht importiert werden. Prüfe, ob die M3U8-Datei lesbar und gültig ist.</value></data>
+  <data name="FavoriteM3u8ExportFailed" xml:space="preserve"><value>Favoriten konnten nicht exportiert werden. Prüfe den Speicherort und versuche es erneut.</value></data>
+  <data name="FavoriteM3u8DetailsFailed" xml:space="preserve"><value>Details konnten nicht geöffnet werden. Versuche es erneut.</value></data>
+  <data name="RemoteSyncMode" xml:space="preserve"><value>Synchronisierungsmodus</value></data>
+  <data name="RemoteSyncModePullOnly" xml:space="preserve"><value>Nur automatisch abrufen</value></data>
+  <data name="RemoteSyncModeBidirectional" xml:space="preserve"><value>Bidirektional</value></data>
+  <data name="RemoteSyncModePullOnlyHelp" xml:space="preserve"><value>Favoriten und Wiedergabelisten werden nur automatisch vom Server abgerufen. Lokale Änderungen bleiben auf diesem Gerät, bis Sie sie manuell senden. Die Wiedergabemeldung bleibt aktiv.</value></data>
+  <data name="RemoteSyncModeBidirectionalHelp" xml:space="preserve"><value>Änderungen an Favoriten und Wiedergabelisten automatisch abrufen und senden. Gleichzeitige Bearbeitung auf mehreren Geräten kann Änderungen überschreiben.</value></data>
+  <data name="RemoteSyncPullNow" xml:space="preserve"><value>Jetzt abrufen</value></data>
+  <data name="RemoteSyncPushHeading" xml:space="preserve"><value>Manuell senden</value></data>
+  <data name="RemoteSyncPushNow" xml:space="preserve"><value>An Server senden</value></data>
+  <data name="RemoteSyncPushHelp" xml:space="preserve"><value>Lokale Favoriten, Änderungen an verknüpften Wiedergabelisten und unveröffentlichte lokale Wiedergabelisten manuell an den Server senden.</value></data>
+  <data name="RemoteSyncPushBidirectionalHelp" xml:space="preserve"><value>Die bidirektionale Synchronisierung ist aktiv und lädt lokale Änderungen automatisch hoch. Sie können auch jetzt manuell senden.</value></data>
+  <data name="RemoteSyncPushConfirm" xml:space="preserve"><value>Lokale Änderungen an Favoriten und Wiedergabelisten an „{0}“ senden?&#10;&#10;Dadurch werden hinzugefügte oder entfernte Favoriten, Änderungen an verknüpften Wiedergabelisten sowie unveröffentlichte lokale Wiedergabelisten hochgeladen. Bei mehreren Geräten können Änderungen anderer Geräte überschrieben werden.</value></data>
+  <data name="RemoteSyncSameNamePullHelp" xml:space="preserve"><value>Wiedergabelisten mit einmaligem identischem Namen auf beiden Seiten verknüpfen und Titel nur vom Server abrufen. Verwenden Sie „Manuell senden“, um lokale Titel hochzuladen.</value></data>
+  <data name="RemoteSyncPublishPendingPush" xml:space="preserve"><value>Zur Veröffentlichung vorgemerkt. Schließen Sie dieses Fenster und wählen Sie „An Server senden“.</value></data>
+  <data name="RemoteSyncDeletePendingPush" xml:space="preserve"><value>Löschen beider Wiedergabelisten vorgemerkt. Wählen Sie „An Server senden“, um es auszuführen.</value></data>
+  <data name="RemoteSyncPushCompleted" xml:space="preserve"><value>Senden abgeschlossen.</value></data>
+  <data name="RemoteSyncManualCompleted" xml:space="preserve"><value>Synchronisierung abgeschlossen.</value></data>
+  <data name="RemoteSyncManualNoChanges" xml:space="preserve"><value>Keine Änderungen zum Synchronisieren.</value></data>
+  <data name="RemoteSyncManualPartial" xml:space="preserve"><value>Einige Änderungen stehen noch aus oder müssen bestätigt werden.</value></data>
+  <data name="RemoteSyncManualCancelled" xml:space="preserve"><value>Synchronisierung abgebrochen.</value></data>
+  <data name="RemoteSyncIssueDeleteApproval" xml:space="preserve">
+    <value>Diese Löschung muss erneut bestätigt werden. Sie können die lokale Wiedergabeliste behalten oder die Löschung beider Kopien in der Wiedergabelistenverwaltung erneut bestätigen.</value>
+  </data>
+  <data name="ResponseMeasured.Content" xml:space="preserve"><value>┈ Messung</value></data>
+  <data name="ResponseTarget.Content" xml:space="preserve"><value>┄ Ziel</value></data>
+  <data name="ResponseActual.Content" xml:space="preserve"><value>Ausgabe</value></data>
+  <data name="ToneBass" xml:space="preserve"><value>Bässe</value></data>
+  <data name="ToneMidrange" xml:space="preserve"><value>Mitten</value></data>
+  <data name="ToneTreble" xml:space="preserve"><value>Höhen</value></data>
+  <data name="ToneDetails.Text" xml:space="preserve"><value>Kontrollpunkte und Vorverstärker</value></data>
+  <data name="TonePresets.Text" xml:space="preserve"><value>Kurven und Gerätezuordnung</value></data>
+  <data name="EqCorrectionTab" xml:space="preserve"><value>Kopfhörerkorrektur</value></data>
+  <data name="EqPointHint.Text" xml:space="preserve"><value>Klicken fügt einen Punkt hinzu. Ziehen ändert Frequenz und Pegel. Ein höheres Q verengt den Bereich.</value></data>
 </root>

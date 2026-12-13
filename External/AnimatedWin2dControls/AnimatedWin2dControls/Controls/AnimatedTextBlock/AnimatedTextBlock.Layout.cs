@@ -1,6 +1,8 @@
 using AnimatedWin2dControls.Controls.AnimatedTextBlock.Enums;
 using AnimatedWin2dControls.Controls.AnimatedTextBlock.Internals;
+using AnimatedWin2dControls.Interop;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Input;
@@ -9,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Windows.Foundation;
 using Windows.UI;
 
@@ -19,6 +22,7 @@ public sealed partial class AnimatedTextBlock
     private bool _isPointerOver;
     private bool _hoverChecked;
     private HoverLine[] _hoverLines;
+    private CanvasLinearGradientBrush _hoverEdgeMask;
 
     private readonly struct HoverLine(CanvasTextLayout layout, float y, float distance, float loopDistance,
         float opacity, bool hasColorGlyphs)
@@ -195,6 +199,8 @@ public sealed partial class AnimatedTextBlock
                 line.Layout.Dispose();
             _hoverLines = null;
         }
+        _hoverEdgeMask?.Dispose();
+        _hoverEdgeMask = null;
         _hoverChecked = false;
         _hoverElapsed = 0;
         if (_currentState == AnimatedTextBlockRedrawState.Idle)
@@ -216,8 +222,7 @@ public sealed partial class AnimatedTextBlock
         {
             if (AppendHoverLines(sender, (float)sender.Size.Width, _staticTextLayout, _textFormat, _newText, 0, 1, lines))
             {
-                _hoverLines = lines.ToArray();
-                StartRenderingLoop();
+                StartHoverScroll(sender, (float)sender.Size.Width, lines);
             }
         }
         finally
@@ -246,8 +251,8 @@ public sealed partial class AnimatedTextBlock
             foreach (var metric in metrics) y += metric.Height;
         int textOffset = 0;
         bool scrollable = false;
-        float loopGap = 0;
-        bool loopGapMeasured = false;
+        // Leave two em between copies without making a narrow viewport go blank.
+        float loopGap = Math.Min(2 * format.FontSize, viewportWidth * 0.4f);
         foreach (var metric in metrics)
         {
             if (bottomToTop) y -= metric.Height;
@@ -266,11 +271,6 @@ public sealed partial class AnimatedTextBlock
                 {
                     layout.HorizontalAlignment = CanvasHorizontalAlignment.Left;
                     layout.RequestedSize = new Size(width, metric.Height);
-                    if (!loopGapMeasured)
-                    {
-                        loopGap = MeasureHoverLoopGap(sender, format, metric.Height);
-                        loopGapMeasured = true;
-                    }
                     loopDistance = width + loopGap;
                 }
                 float baseline = layout.LineMetrics[0].Baseline;
@@ -289,15 +289,21 @@ public sealed partial class AnimatedTextBlock
         return scrollable;
     }
 
-    private static float MeasureHoverLoopGap(ICanvasResourceCreator sender, CanvasTextFormat format, float height)
+    private void StartHoverScroll(ICanvasResourceCreator sender, float width, List<HoverLine> lines)
     {
-        // Measure one space once per format/paragraph instead of allocating a
-        // concatenated string and a character-region array for every line.
-        using var sample = new CanvasTextLayout(sender, "x x", format, float.MaxValue, height);
-        sample.TrimmingGranularity = CanvasTextTrimmingGranularity.None;
-        sample.TrimmingSign = CanvasTrimmingSign.None;
-        var spaceRegion = sample.GetCharacterRegions(1, 1)[0];
-        return Math.Max(1, (float)Math.Ceiling(spaceRegion.LayoutBounds.Width));
+        // Both copies move under the same viewport-fixed mask, including color glyphs.
+        float fade = Math.Min(0.125f, 20f / width);
+        CanvasGradientStop[] stops =
+        [
+            new() { Position = 0, Color = Microsoft.UI.Colors.Transparent },
+            new() { Position = fade, Color = Microsoft.UI.Colors.White },
+            new() { Position = 1 - fade, Color = Microsoft.UI.Colors.White },
+            new() { Position = 1, Color = Microsoft.UI.Colors.Transparent }
+        ];
+        _hoverEdgeMask = new CanvasLinearGradientBrush(sender, stops);
+        _hoverEdgeMask.EndPoint = new Vector2(width, 0);
+        _hoverLines = lines.ToArray();
+        StartRenderingLoop();
     }
 
     private float GetHoverOffset(float distance, float loopDistance)
@@ -315,10 +321,17 @@ public sealed partial class AnimatedTextBlock
 
     private void DrawHoverLine(CanvasDrawingSession ds, HoverLine line, Color? foreground = null)
     {
+        if (line.LoopDistance <= 0)
+        {
+            DrawTextLayout(ds, line.Layout, 0, line.Y, line.Opacity, line.HasColorGlyphs, foreground);
+            return;
+        }
+
         float offset = GetHoverOffset(line.Distance, line.LoopDistance);
+        using var session = CanvasDrawingSessionScope.Borrow(ds);
+        using var feather = session.Context.CreateLayer(_hoverEdgeMask);
         DrawTextLayout(ds, line.Layout, offset, line.Y, line.Opacity, line.HasColorGlyphs, foreground);
-        if (line.LoopDistance > 0)
-            DrawTextLayout(ds, line.Layout, offset + line.LoopDistance, line.Y,
-                line.Opacity, line.HasColorGlyphs, foreground);
+        DrawTextLayout(ds, line.Layout, offset + line.LoopDistance, line.Y,
+            line.Opacity, line.HasColorGlyphs, foreground);
     }
 }

@@ -22,6 +22,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         public IReadOnlyList<RenderLyricsGlyphCluster> PrimaryGlyphClusters =>
             _primaryGlyphClusters ?? (IReadOnlyList<RenderLyricsGlyphCluster>)Array.Empty<RenderLyricsGlyphCluster>();
         private List<RenderLyricsGlyphCluster>? _primaryGlyphClusters;
+        private LyricsGlyphClusterCapture? _pendingMasks;
         private float? _glyphMaskStrokeWidth;
         private float _cachedStrokeWidth;
 
@@ -115,6 +116,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
         public bool IsPrimaryHasRealSyllableInfo { get; set; }
         internal bool WasWordAnimationEnabled { get; set; }
+        // The line-end margin can collapse every word to the line start. A later zero-length
+        // word still has its own highlight boundary and must go through the normal sweep.
+        internal bool WordsCompleteAtStart { get; private set; }
 
         internal bool UsesWordAnimation(WordByWordEffectMode mode) => mode switch
         {
@@ -139,18 +143,18 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         public OpacityEffect? CachedOpacityEffect { get; private set; }
         private PixelShaderEffect<ScRgbPlaybackEffect>? _hdrUnplayed;
         private float _hdrUnplayedWhite;
-        private ColorMatrixEffect? _entryGlowInk;
+        private ColorMatrixEffect? _solidFill;
         private GaussianBlurEffect? _entryGlowHalo;
         private PixelShaderEffect<PlaybackTextGlowCoreEffect>? _hdrEntryGlowInk;
         private bool _entryGlowUsesHdr;
 
-        internal ICanvasImage GetEntryGlowFill(Matrix5x4 color)
+        internal ICanvasImage GetSolidFill(Matrix5x4 color, bool hdr)
         {
-            var fill = _entryGlowInk ??= new ColorMatrixEffect
+            var fill = _solidFill ??= new ColorMatrixEffect
             {
                 Source = CachedFill,
-                BufferPrecision = _entryGlowUsesHdr ? CanvasBufferPrecision.Precision16Float : null
             };
+            fill.BufferPrecision = hdr ? CanvasBufferPrecision.Precision16Float : null;
             fill.ColorMatrix = color;
             return fill;
         }
@@ -164,8 +168,6 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             if (_entryGlowUsesHdr != hdr.IsEnabled)
             {
                 CanvasBufferPrecision? precision = hdr.IsEnabled ? CanvasBufferPrecision.Precision16Float : null;
-                if (_entryGlowInk is { } fill)
-                    fill.BufferPrecision = precision;
                 _entryGlowHalo.BufferPrecision = precision;
                 _entryGlowUsesHdr = hdr.IsEnabled;
             }
@@ -254,8 +256,10 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
             int charIndex = 0;
             bool hasRealSyllable = false;
+            WordsCompleteAtStart = words.Length > 0;
             foreach (var word in lyricLine.Words)
             {
+                WordsCompleteAtStart &= word.StartMs == StartMs && word.DurationMs == 0;
                 var wordText = word.Word ?? "null";
                 var syllable = new RenderLyricsSyllable
                 {
@@ -275,6 +279,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             {
                 // A line-only projection may have no positive word spans after timing compensation.
                 // Give Always mode a sweep over the line's own interval without extending its highlight.
+                WordsCompleteAtStart = false;
                 double msPerCharacter = DurationMs / totalLen;
                 foreach (var syllable in PrimaryRenderSyllables)
                 {
@@ -299,6 +304,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         public void DisposeTextLayout()
         {
             DisposeGlyphClusterMasks();
+            PrimaryCanvasGeometry?.Dispose();
+            PrimaryCanvasGeometry = null;
             var primary = PrimaryTextLayout;
             PrimaryTextLayout = null;
             PrimaryTextRegions = null;
@@ -458,28 +465,48 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
         public bool EnsureGlyphClusterMasks(ICanvasResourceCreator resourceCreator, double strokeWidth)
         {
+            PrepareGlyphClusterMasks(resourceCreator, strokeWidth, 0);
+            return _primaryGlyphClusters is { Count: > 0 };
+        }
+
+        internal bool PrepareGlyphClusterMasks(ICanvasResourceCreator creator, double strokeWidth, double budgetMs)
+        {
             if (CachedFill is null || !RenderCharsReady || PrimaryTextLayout is not { } layout
                 || PrimaryTextRegions is not { } regions || PrimaryRenderChars.Count == 0)
-                return false;
+                return true;
 
             float width = (float)Math.Max(0, strokeWidth);
-            if (_glyphMaskStrokeWidth != width)
+            if (_glyphMaskStrokeWidth == width) return true;
+            if (_pendingMasks?.StrokeWidth != width)
             {
                 DisposeGlyphClusterMasks();
-                _primaryGlyphClusters = LyricsGlyphClusterCapture.Capture(resourceCreator,
-                    layout, PrimaryRenderChars, regions, CachedPrimaryPosition, width);
+                _pendingMasks = new(creator, layout, PrimaryRenderChars, regions, CachedPrimaryPosition, width);
+            }
+            try
+            {
+                if (!_pendingMasks.TryFinish(budgetMs, RenderLyricsRegions, out _primaryGlyphClusters)) return false;
                 _glyphMaskStrokeWidth = width;
             }
-
-            return _primaryGlyphClusters is { Count: > 0 };
+            catch
+            {
+                DisposeGlyphClusterMasks();
+                throw;
+            }
+            var finished = _pendingMasks;
+            _pendingMasks = null;
+            finished.Dispose();
+            return true;
         }
 
         public void DisposeGlyphClusterMasks()
         {
+            var pending = _pendingMasks;
+            _pendingMasks = null;
             var clusters = _primaryGlyphClusters;
             _primaryGlyphClusters = null;
             _glyphMaskStrokeWidth = null;
-            RenderLyricsGlyphCluster.DisposeAllMasks(clusters);
+            try { pending?.Dispose(); }
+            finally { RenderLyricsGlyphCluster.DisposeAllMasks(clusters); }
         }
 
         public void DisposeGlyphClusterShadows()
@@ -489,6 +516,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         {
             if (CachedStroke != null && CachedFill != null) return;
 
+            // The playback coordinator measures the whole song but outlines only the draw range.
+            if ((int)strokeWidth > 0 && PrimaryCanvasGeometry is null) RecreateTextGeometry();
             CachedPrimaryPosition = PrimaryPosition;
 
             CachedFill = new CanvasCommandList(resourceCreator);
@@ -632,8 +661,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             _entryGlowHalo = null;
             _hdrEntryGlowInk?.Dispose();
             _hdrEntryGlowInk = null;
-            _entryGlowInk?.Dispose();
-            _entryGlowInk = null;
+            _solidFill?.Dispose();
+            _solidFill = null;
             _entryGlowUsesHdr = false;
             UnplayedComposite?.Dispose();
             UnplayedStrokeTint?.Dispose();

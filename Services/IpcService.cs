@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,12 +49,6 @@ namespace WinUIMusicPlayer.Services
             return snapshot;
         }
 
-        private readonly SemaphoreSlim _deviceEnumerationGate = new(1, 1);
-        private readonly ConcurrentDictionary<int, string> _wasapiEndpoints = new();
-        private readonly ConcurrentDictionary<int, string> _asioEndpoints = new();
-        public string? GetAsioEndpointId(int id) => _asioEndpoints.GetValueOrDefault(id);
-        /// <summary>获取本次枚举中设备索引对应的稳定端点 ID。</summary>
-        public string? GetWasapiEndpointId(int id) => _wasapiEndpoints.GetValueOrDefault(id);
         private PipeCommandClient? _transport;
         private int _connected;
         private int _disposed;
@@ -172,18 +165,28 @@ namespace WinUIMusicPlayer.Services
             string deviceName = AppSettings.DeviceName;
             if (string.IsNullOrEmpty(AppSettings.WasapiEndpointId) && outputMode.StartsWith("Wasapi", StringComparison.Ordinal))
             {
-                var devices = await GetDevicesPaged(CommandId.GetWasapiDevices, MessageTypeId.WasapiDevices, requireComplete: false)
-                    .ConfigureAwait(false);
+                IReadOnlyList<(int id, string name, string endpoint)>? devices = null;
+                try
+                {
+                    devices = await GetOutputDeviceOptionsAsync(asio: false).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Startup WASAPI enumeration failed; using default endpoint");
+                }
                 cancellationToken.ThrowIfCancellationRequested();
                 int matches = 0;
                 int selectedId = -1;
                 string? endpointId = null;
-                foreach (var device in devices)
+                if (devices is not null)
                 {
-                    if (device.name != deviceName) continue;
-                    matches++;
-                    selectedId = device.id;
-                    endpointId = device.endpoint;
+                    foreach (var device in devices)
+                    {
+                        if (device.name != deviceName || string.IsNullOrEmpty(device.endpoint)) continue;
+                        matches++;
+                        selectedId = device.id;
+                        endpointId = device.endpoint;
+                    }
                 }
                 // 设备选择也在 UI 线程提交。枚举期间的新选择优先于旧设置迁移。
                 await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
@@ -194,7 +197,8 @@ namespace WinUIMusicPlayer.Services
 
                     AppSettings.BassOutputDeviceId = matches == 1 ? selectedId : -1;
                     if (matches == 1) AppSettings.WasapiEndpointId = endpointId;
-                    else _logger.LogWarning("Saved WASAPI device is missing or ambiguous; using default endpoint");
+                    else if (devices is not null)
+                        _logger.LogWarning("Saved WASAPI device is missing or ambiguous; using default endpoint");
                 }).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -538,10 +542,9 @@ namespace WinUIMusicPlayer.Services
         /// <summary>Fire-and-forget full equalizer state sync (slider drags, startup).</summary>
         public void UpdateEq()
         {
-            var req = ConvertBandsToUpdateEqRequest();
-            Span<byte> buf = stackalloc byte[BinarySerializer.UpdateEqRequestSize];
-            BinarySerializer.WriteUpdateEqRequest(buf, req);
-            Publish(CommandId.UpdateEq, buf);
+            Span<byte> buf = stackalloc byte[BinarySerializer.MaxEqRequestSize];
+            int length = WriteEqualizer(buf);
+            Publish(CommandId.UpdateEq, buf[..length]);
         }
 
         /// <summary>
@@ -552,14 +555,13 @@ namespace WinUIMusicPlayer.Services
         /// </summary>
         public async Task<bool?> UpdateEqAsync()
         {
-            var req = ConvertBandsToUpdateEqRequest();
-            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.UpdateEqRequestSize);
+            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.MaxEqRequestSize);
             var response = ArrayPool<byte>.Shared.Rent(BinarySerializer.EqStateResponseSize);
             try
             {
-                BinarySerializer.WriteUpdateEqRequest(buf, req);
+                int requestLength = WriteEqualizer(buf);
                 var (resType, length) = await SendWithResponseAsync(CommandId.UpdateEq,
-                    new ReadOnlyMemory<byte>(buf, 0, BinarySerializer.UpdateEqRequestSize),
+                    new ReadOnlyMemory<byte>(buf, 0, requestLength),
                     response, timeoutMs: 1000);
                 return resType == MessageTypeId.EqState && length == BinarySerializer.EqStateResponseSize
                     ? BinarySerializer.ReadEqStateResponse(response).IsEnabled
@@ -568,37 +570,12 @@ namespace WinUIMusicPlayer.Services
             finally { ArrayPool<byte>.Shared.Return(buf); ArrayPool<byte>.Shared.Return(response); }
         }
 
-        /// <summary>
-        /// 频段数组 → IPC 请求。协议传输每段增益和 Q（float32）。
-        /// </summary>
-        private static UpdateEqRequest ConvertBandsToUpdateEqRequest()
+        private static int WriteEqualizer(Span<byte> buffer)
         {
             var bands = AppSettings.EffectiveEqualizerBands;
-            return new UpdateEqRequest
-            {
-                IsEnabled = AppSettings.IsEffectiveEqualizerEnabled,
-                Band0 = (float)bands[0].GainDb,
-                Band1 = (float)bands[1].GainDb,
-                Band2 = (float)bands[2].GainDb,
-                Band3 = (float)bands[3].GainDb,
-                Band4 = (float)bands[4].GainDb,
-                Band5 = (float)bands[5].GainDb,
-                Band6 = (float)bands[6].GainDb,
-                Band7 = (float)bands[7].GainDb,
-                Band8 = (float)bands[8].GainDb,
-                Band9 = (float)bands[9].GainDb,
-                Q0 = (float)EqParameters.NormalizeQ(bands[0].Q),
-                Q1 = (float)EqParameters.NormalizeQ(bands[1].Q),
-                Q2 = (float)EqParameters.NormalizeQ(bands[2].Q),
-                Q3 = (float)EqParameters.NormalizeQ(bands[3].Q),
-                Q4 = (float)EqParameters.NormalizeQ(bands[4].Q),
-                Q5 = (float)EqParameters.NormalizeQ(bands[5].Q),
-                Q6 = (float)EqParameters.NormalizeQ(bands[6].Q),
-                Q7 = (float)EqParameters.NormalizeQ(bands[7].Q),
-                Q8 = (float)EqParameters.NormalizeQ(bands[8].Q),
-                Q9 = (float)EqParameters.NormalizeQ(bands[9].Q),
-
-            };
+            Span<EqPoint> points = stackalloc EqPoint[EqParameters.MaxPoints];
+            for (int i = 0; i < bands.Length; i++) points[i] = bands[i].ToPoint();
+            return BinarySerializer.WriteEqPoints(buffer, AppSettings.IsEffectiveEqualizerEnabled, points[..bands.Length]);
         }
 
         private async Task SetAudioInput(AudioInput input)
@@ -750,78 +727,6 @@ namespace WinUIMusicPlayer.Services
         {
             Publish(CommandId.FadeOut, []);
         }
-
-        // ──────────────── Device enumeration ────────────────
-
-        private async Task<List<(int id, string name, string endpoint)>> GetDevicesPaged(
-            CommandId commandId, MessageTypeId expectedResponse, bool requireComplete)
-        {
-            // Page zero replaces the worker's enumeration cache. Keep paged queries together
-            // when a selector and the device correction dialog open at the same time.
-            await _deviceEnumerationGate.WaitAsync();
-            try
-            {
-                var result = new List<(int id, string name, string endpoint)>();
-                byte page = 0;
-                byte totalExpectedPages = 0;
-                var respBuf = ArrayPool<byte>.Shared.Rent(IpcConstants.MaxDeviceResponseSize);
-                try
-                {
-                    byte[] request = new byte[BinarySerializer.GetDevicesRequestSize];
-                    while (true)
-                    {
-                        BinarySerializer.WriteGetDevicesRequest(request, new GetDevicesRequest { Page = page });
-                        var (resType, respLen) = await SendWithResponseAsync(commandId, request, respBuf, timeoutMs: 5000);
-                        if (resType != expectedResponse)
-                        {
-                            if (requireComplete) throw new InvalidOperationException($"Device enumeration {commandId} failed on page {page}.");
-                            break;
-                        }
-
-                        var resp = respBuf.AsSpan(0, respLen);
-                        var (rPage, totalPages, count) = BinarySerializer.ReadDeviceListPageHeader(resp);
-                        if (page == 0) totalExpectedPages = totalPages;
-                        if (requireComplete && (rPage != page || totalPages <= page || totalExpectedPages != totalPages))
-                            throw new InvalidOperationException($"Invalid device enumeration page for {commandId}.");
-                        int off = BinarySerializer.DeviceListPageHeaderSize;
-                        for (int i = 0; i < count; i++)
-                        {
-                            var (id, name, bytesRead) = BinarySerializer.ReadDeviceEntry(resp[off..]);
-                            if (bytesRead <= 0)
-                            {
-                                if (requireComplete) throw new InvalidOperationException($"Incomplete device entry for {commandId}.");
-                                break;
-                            }
-                            off += bytesRead;
-                            var (endpointIndex, endpoint, identityBytes) = BinarySerializer.ReadDeviceEntry(resp[off..]);
-                            if (identityBytes <= 0 || (requireComplete && endpointIndex != id))
-                                throw new InvalidOperationException("Missing endpoint identity");
-                            result.Add((id, name, endpoint));
-                            off += identityBytes;
-                        }
-                        page++;
-                        if (page >= totalPages) break;
-                    }
-                }
-                finally { ArrayPool<byte>.Shared.Return(respBuf); }
-                var endpoints = commandId == CommandId.GetAsioDevices ? _asioEndpoints : _wasapiEndpoints;
-                foreach (var (id, _, endpoint) in result) endpoints[id] = endpoint;
-                return result;
-            }
-            finally { _deviceEnumerationGate.Release(); }
-        }
-
-        internal Task<List<(int id, string name, string endpoint)>> GetOutputDeviceOptionsAsync(bool asio) =>
-            asio ? GetDevicesPaged(CommandId.GetAsioDevices, MessageTypeId.AsioDevices, requireComplete: true)
-                 : GetDevicesPaged(CommandId.GetWasapiDevices, MessageTypeId.WasapiDevices, requireComplete: true);
-
-        public async Task<List<(int id, string name)>> GetWasapiDevices() =>
-            (await GetDevicesPaged(CommandId.GetWasapiDevices, MessageTypeId.WasapiDevices, requireComplete: false))
-                .ConvertAll(static device => (device.id, device.name));
-
-        public async Task<List<(int id, string name)>> GetAsioDevices() =>
-            (await GetDevicesPaged(CommandId.GetAsioDevices, MessageTypeId.AsioDevices, requireComplete: false))
-                .ConvertAll(static device => (device.id, device.name));
 
         public void Dispose()
         {

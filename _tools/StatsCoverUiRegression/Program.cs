@@ -5,6 +5,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Xaml.Interactivity;
 using SQLite;
 using System.Globalization;
@@ -59,7 +60,7 @@ public sealed partial class App : Application
         ListeningReportViewModel? reports = null;
         try
         {
-            string fixture = Path.Combine(AppContext.BaseDirectory, "artifacts");
+            string fixture = Path.Combine(AppContext.BaseDirectory, "artifacts", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(fixture);
             string cover = Path.Combine(fixture, "cover.png");
             using (var stream = File.Create(cover))
@@ -89,11 +90,27 @@ public sealed partial class App : Application
                 ListeningReportChecks.ReadSettings, ListeningReportChecks.PickPathAsync);
             Services = new ServiceCollection().AddSingleton(app).AddSingleton(stats).AddSingleton(reports)
                 .AddSingleton(remote).AddSingleton(matcher).BuildServiceProvider();
-            var frame = new Frame();
+            var frame = new BrowseHost
+            {
+                CreatePage = type => type == typeof(StatsPage) ? new StatsPage() :
+                    type == typeof(ListeningReportPage) ? new ListeningReportPage() : new Page()
+            };
             MainWindow = new Window { Content = frame };
             MainWindow.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1000, 720));
             MainWindow.AppWindow.Move(new Windows.Graphics.PointInt32(-10000, -10000));
             MainWindow.AppWindow.Show(false);
+            if (Environment.GetEnvironmentVariable("COVER_QUEUE_FOCUS") == "1")
+            {
+                await CheckQueueLifecycleAsync(frame);
+                File.WriteAllLines(_result, _checks);
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("STATS_RANKING_FOCUS") == "1")
+            {
+                await CheckRankingTemplatesAsync(frame, db, app, stats, cover);
+                File.WriteAllLines(_result, _checks);
+                return;
+            }
             await CheckHeatmapAsync(frame, db, stats, service, surviving);
             await db.InsertAsync(new PlaybackHistory
             {
@@ -103,7 +120,7 @@ public sealed partial class App : Application
             frame.Navigate(typeof(StatsPage));
             await Until(() => !stats.IsLoading && stats.TopAlbums.Count == 1, "real statistics query");
             var page = (StatsPage)frame.Content;
-            await Until(() => Images(page).Count == 3, "real compiled templates");
+            await RevealStatsArtworkAsync(page);
             var album = stats.TopAlbums[0];
             var artist = stats.TopArtists[0];
             var song = stats.TopSongs[0];
@@ -168,6 +185,7 @@ public sealed partial class App : Application
             await stats.StopAsync();
             await CheckCoverPriorityAsync(cover);
             await ListeningReportChecks.RunAsync(frame, db, app, reports, fixture, cover, Check, _checks.Add);
+            await CheckQueueLifecycleAsync(frame);
             File.WriteAllLines(_result, _checks);
         }
         catch (Exception ex)
@@ -180,16 +198,63 @@ public sealed partial class App : Application
             if (reports is not null) await reports.StopAsync();
             if (stats is not null) await stats.StopAsync();
             if (db is not null) await db.CloseAsync();
-            CoverLoadQueue.Shutdown();
+            await CoverLoadQueue.ShutdownAsync();
             MainWindow?.Close();
             Exit();
         }
     }
 
-    private async Task CheckHeatmapAsync(Frame frame, SQLiteAsyncConnection db, StatsViewModel stats, PlaybackStatsService service, Music track)
+    private async Task<StatsPage> OpenColdStatsAsync(BrowseHost frame, SQLiteAsyncConnection db, StatsViewModel stats)
     {
-        frame.Navigate(typeof(StatsPage));
-        var page = (StatsPage)frame.Content;
+        // Keep the first query in flight through layout and a quick leave/return.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var connection = db.GetConnection();
+        // FullMutex normally lets SQLite serialize individual statements, so an open
+        // transaction alone cannot reliably hold a reader on the same connection.
+        bool skipLock = connection.SkipLock;
+        var blocker = Task.Run(() =>
+        {
+            connection.SkipLock = false;
+            try
+            {
+                using var hold = connection.Lock();
+                entered.TrySetResult();
+                if (!release.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("stats query gate");
+            }
+            finally { connection.SkipLock = skipLock; }
+        });
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            for (int visit = 0; visit < 2; visit++)
+            {
+                frame.Navigate(typeof(StatsPage));
+                var page = (StatsPage)frame.Content;
+                await Until(() => page.IsLoaded && stats.IsLoading, "pending initial query");
+                page.UpdateLayout();
+                var scroll = (ScrollViewer)page.FindName("StatsScroll");
+                Check(scroll.Content is Grid { Visibility: Visibility.Collapsed } &&
+                    ((BreadcrumbBar)page.FindName("StatsTitleBar")).ActualHeight > 0,
+                    "initial load keeps the header visible without presenting incomplete charts");
+                if (visit == 0) frame.Navigate(typeof(Page));
+            }
+        }
+        finally
+        {
+            release.Set();
+            await blocker;
+        }
+        var current = (StatsPage)frame.Content;
+        var results = (Grid)((ScrollViewer)current.FindName("StatsScroll")).Content;
+        await Until(() => !stats.IsLoading && results.Visibility == Visibility.Visible && results.ActualHeight > 0,
+            "first completed query displays the result cards");
+        return current;
+    }
+
+    private async Task CheckHeatmapAsync(BrowseHost frame, SQLiteAsyncConnection db, StatsViewModel stats, PlaybackStatsService service, Music track)
+    {
+        var page = await OpenColdStatsAsync(frame, db, stats);
         await Until(() => page.IsLoaded && !stats.IsLoading, "initial empty statistics query");
         var host = (Grid)page.FindName("HeatmapHost");
         var chart = (Viewbox)page.FindName("HeatmapScaled");
@@ -211,6 +276,7 @@ public sealed partial class App : Application
         };
         await db.InsertAsync(CreatePlay(start));
         stats.SelectedTimeRangeIndex = (int)StatsRange.PastMonth;
+        Check(scroll.Content is Grid { Visibility: Visibility.Visible }, "range refresh keeps the previous results visible");
         await Until(() => !stats.IsLoading, "past-month statistics refresh with an older play");
         page.UpdateLayout();
         var cells = ((Grid)chart.Child).Children.OfType<ItemsControl>().Single(control => Grid.GetRow(control) == 1);
@@ -359,6 +425,7 @@ public sealed partial class App : Application
 
         AppSettings.IsAutoCoverEnabled = true;
         app.Publish(legacy);
+        await RevealStatsArtworkAsync(page);
         await Until(() => Images(page).Count(candidate => candidate.Source is not null) == 2, "legacy blank hash album and artist artwork");
         Check(legacy.ImageHash.Length == 0 && matcher.MatchCount == 1,
             "real album and artist templates render an empty-hash remote cover through one shared match");
@@ -482,6 +549,69 @@ public sealed partial class App : Application
         if (!condition) throw new InvalidOperationException(message);
         _checks.Add("PASS: " + message);
     }
+
+    private async Task CheckRankingTemplatesAsync(BrowseHost frame, SQLiteAsyncConnection db, AppViewModel app,
+        StatsViewModel stats, string cover)
+    {
+        var songs = Enumerable.Range(100, 6).Select(id => new Music
+        {
+            Id = id, SongId = id, Title = $"Ranking song {id}", Author = $"Ranking artist {id}",
+            Album = $"Ranking album {id}", Path = cover, ImageHash = $"ranking-{id}"
+        }).ToArray();
+        var now = DateTime.UtcNow;
+        foreach (var music in songs)
+        {
+            await db.InsertAsync(new PlaybackHistory
+            {
+                MusicId = music.Id, SongIdAtPlay = music.SongId, Title = music.Title, Author = music.Author,
+                Album = music.Album, StartedAt = now.AddMinutes(-5), EndedAt = now,
+                TotalDurationMs = 180000, DurationPlayedMs = 150000
+            });
+        }
+        app.Publish(songs);
+        var page = await OpenColdStatsAsync(frame, db, stats);
+        var scroll = (ScrollViewer)page.FindName("StatsScroll");
+        await Until(() => !stats.IsLoading && stats.TopSongsSecond.Count == 1, "six tracks fill both song rankings");
+
+        await ShowRankingAsync(stats.TopArtists, "artist ranking");
+        await ShowRankingAsync(stats.TopAlbums, "album ranking");
+        await ShowRankingAsync(stats.TopSongsFirst, "song ranking (1–5)");
+        await ShowRankingAsync(stats.TopSongsSecond, "song ranking (6–10)");
+
+        async Task ShowRankingAsync(object itemsSource, string name)
+        {
+            var list = FindRanking(page, itemsSource);
+            Check(list is not null, $"{name} uses its compiled ItemsSource");
+            await Until(() => Images(list!).Count > 0, $"{name} realizes its native template");
+            var image = Images(list!)[0];
+            var artwork = (FrameworkElement)VisualTreeHelper.GetParent(image);
+            var binding = Interaction.GetBehaviors(image).OfType<AlbumCoverBehavior>().Single();
+            Check(songs.Contains(binding.Music), $"{name} resolves a fixture song through its cover binding");
+            double offset = artwork.TransformToVisual(scroll).TransformPoint(new(0, 0)).Y + scroll.VerticalOffset;
+            scroll.ChangeView(null, Math.Max(0, offset - 80), null, true);
+            await Until(() => image is { ActualWidth: > 0, ActualHeight: > 0, Source: WriteableBitmap { PixelWidth: 2, PixelHeight: 2 } },
+                $"{name} displays decoded artwork on entering the viewport");
+            Check(image.Source is WriteableBitmap, $"{name} displays decoded artwork on entering the viewport");
+        }
+    }
+
+    private static ItemsControl? FindRanking(DependencyObject node, object itemsSource)
+    {
+        if (node is ItemsControl list && ReferenceEquals(list.ItemsSource, itemsSource)) return list;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindRanking(VisualTreeHelper.GetChild(node, i), itemsSource) is { } child) return child;
+        return null;
+    }
+
+    private static async Task RevealStatsArtworkAsync(StatsPage page)
+    {
+        await Until(() => Images(page).Count == 3, "real compiled templates");
+        var scroll = (ScrollViewer)page.FindName("StatsScroll");
+        var artwork = (FrameworkElement)VisualTreeHelper.GetParent(Images(page)[0]);
+        double offset = artwork.TransformToVisual(scroll).TransformPoint(new(0, 0)).Y + scroll.VerticalOffset;
+        scroll.ChangeView(null, Math.Max(0, offset - 80), null, true);
+    }
+
     private static List<Image> Images(DependencyObject root)
     {
         var result = new List<Image>();

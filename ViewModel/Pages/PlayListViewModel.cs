@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.WinUI;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -20,7 +21,8 @@ namespace WinUIMusicPlayer.ViewModel
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
         private MusicDatabaseService MusicDatabaseService { get; }
-        private MusicBrowseViewModel MusicBrowseViewModel { get; }
+        private readonly ApplicationTasks _tasks;
+        private readonly ILogger<PlayListViewModel> _logger;
 
         public bool IsInDetailMode { get; set => SetProperty(ref field, value); }
 
@@ -50,6 +52,8 @@ namespace WinUIMusicPlayer.ViewModel
 
         public bool CanReorderPlayLists => IsEditMode && !IsPlaylistOperationInProgress;
 
+        public bool CanAddPlayList => !IsPlaylistOperationInProgress;
+
         private readonly SemaphoreSlim _playlistOperationGate = new(1, 1);
         private bool _playListOrderPersistRequested;
         private Task? _playListOrderPersistenceTask;
@@ -62,14 +66,17 @@ namespace WinUIMusicPlayer.ViewModel
                 if (!SetProperty(ref field, value)) return;
                 OnPropertyChanged(nameof(CanDeleteSelectedPlayLists));
                 OnPropertyChanged(nameof(CanReorderPlayLists));
+                OnPropertyChanged(nameof(CanAddPlayList));
             }
         }
 
-        public PlayListViewModel(AppViewModel appViewModel, MusicDatabaseService musicDatabaseService, MusicBrowseViewModel musicBrowseViewModel)
+        public PlayListViewModel(AppViewModel appViewModel, MusicDatabaseService musicDatabaseService,
+            ApplicationTasks tasks, ILogger<PlayListViewModel> logger)
         {
             AppViewModel = appViewModel;
             MusicDatabaseService = musicDatabaseService;
-            MusicBrowseViewModel = musicBrowseViewModel;
+            _tasks = tasks;
+            _logger = logger;
             AppViewModel.PropertyChanged += OnAppVmPropertyChanged;
             AppViewModel.AllPlayList.CollectionChanged += OnAllPlayListsChanged;
         }
@@ -204,7 +211,8 @@ namespace WinUIMusicPlayer.ViewModel
         public Task PersistPlayListOrderAsync()
         {
             _playListOrderPersistRequested = true;
-            return _playListOrderPersistenceTask ??= PersistRequestedPlayListOrderAsync();
+            if (_playListOrderPersistenceTask is { IsCompleted: false } pending) return pending;
+            return _playListOrderPersistenceTask = _tasks.RunCommittedAsync(PersistRequestedPlayListOrderAsync);
         }
 
         private async Task PersistRequestedPlayListOrderAsync()
@@ -228,13 +236,7 @@ namespace WinUIMusicPlayer.ViewModel
             {
                 _playlistOperationGate.Release();
                 IsPlaylistOperationInProgress = false;
-                _playListOrderPersistenceTask = null;
             }
-        }
-
-        public async Task ExportPlayList(PlayList playList)
-        {
-            await ToolUtils.ExportPlayList(playList);
         }
 
         public void EnterPlayList(PlayList playList)
@@ -244,15 +246,16 @@ namespace WinUIMusicPlayer.ViewModel
             AppViewModel.CurrentPlayListId = playList.Id;
         }
 
-        public async Task InsertPlayList(PlayList newPlaylist)
+        public Task InsertPlayList(PlayList newPlaylist) => RunPlaylistFileOperationAsync(async _ =>
         {
             await MusicDatabaseService.InsertPlayList(newPlaylist);
-        }
+            if (AppViewModel.CanPublishState) AppViewModel.AllPlayList.Add(newPlaylist);
+        }, "Error");
 
         public async Task PlayPlayList(PlayList playList)
         {
             if (!AppViewModel.CanStartPlayback) return;
-            if (playList is null) return;
+            if (playList?.CoverMusic is null) return;
             var items = MusicDatabaseService.GetMusicByPlayListIdFromMem(playList.Id, AppViewModel.SearchText, AppViewModel.State.Browse.SourceFilterId);
             var first = items.FirstOrDefault(static item => !item.IsUnavailable);
             if (first is not null) await MusicCommands.PlayPlaylistEntryAsync(first, playlistItems: items);

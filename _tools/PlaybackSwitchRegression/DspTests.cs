@@ -284,8 +284,6 @@ internal static unsafe partial class Program
         {
             var engine = Engine("ASIO");
             Set(engine, "_streamLock", new object());
-            SetPublicArray(engine, "EqGains", new float[10]);
-            SetPublicArray(engine, "EqQ", Enumerable.Repeat(EqParameters.DefaultQ, 10).ToArray());
             foreach (var kind in new[] { RenderKind.Dop, RenderKind.NativeDsd })
             {
                 using var bitstream = Source(engine, kind);
@@ -313,9 +311,6 @@ internal static unsafe partial class Program
         for (int i = 0; i < 30; i++) meter.Add(samples);
         return meter.Finish() ?? throw new InvalidOperationException("Tone measurement missing");
     }
-
-    private static void SetPublicArray(object target, string field, float[] values) =>
-        target.GetType().GetField(field)!.SetValue(target, values);
 
     private static void WriteLoudnessTone(string path, float amplitude, int frequency = 1000, int rate = 48000)
     {

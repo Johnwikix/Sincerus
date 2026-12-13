@@ -7,6 +7,7 @@ using SQLite;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.Lyrics;
+using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.Services
@@ -33,13 +34,13 @@ namespace WinUIMusicPlayer.Services
         public LyricsRepository Lyrics { get; } = new(connection, new LyricsParser());
         internal AppViewModel? Projection { get; set; }
 
-        internal async Task PublishLibrarySnapshotAsync(CancellationToken token, bool preserveRows)
+        internal async Task PublishLibraryChangesAsync(CancellationToken token)
         {
             await _publication.WaitAsync(token).ConfigureAwait(false);
             try
             {
                 if (Projection is { } projection)
-                    await projection.RefreshSongsSourceAsync(token, preserveRows).ConfigureAwait(false);
+                    await projection.PublishChangesAsync(_dbConnection).ConfigureAwait(false);
             }
             finally { _publication.Release(); }
         }
@@ -78,6 +79,12 @@ namespace WinUIMusicPlayer.ViewModel
         public int SnapshotPublications { get; private set; }
         public int IncrementalSnapshotPublications { get; private set; }
         public bool CanPublishState => true;
+        public void RefreshPlayListSummaries() => PublishedOffUiThread |= !_dispatcher.HasThreadAccess;
+        public Task RefreshPlayListSongMapping()
+        {
+            PublishedOffUiThread |= !_dispatcher.HasThreadAccess;
+            return Task.CompletedTask;
+        }
 
         public Music? FindById(int id) => SongsSource.Find(music => music.Id == id);
 
@@ -88,26 +95,31 @@ namespace WinUIMusicPlayer.ViewModel
             SongsSourceChanged?.Invoke();
         }
 
-        public async Task RefreshSongsSourceAsync(CancellationToken token = default, bool preserveRows = false)
+        internal Task RefreshLibraryChangesAsync(CancellationToken token = default) => _database.PublishLibraryChangesAsync(token);
+
+        internal async Task PublishChangesAsync(SQLiteAsyncConnection connection)
         {
-            var (music, _) = await _database.Versions.ReadLibraryAsync(false).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            var refresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!_dispatcher.TryEnqueue(() =>
+            var delta = await LibraryChanges.ReadAsync(connection).ConfigureAwait(false);
+            var snapshot = delta is null ? await LibraryChanges.ReadSnapshotAsync(connection).ConfigureAwait(false) : null;
+            if (delta is { TrackIds.Count: 0, EntryIds.Count: 0 }) return;
+            await _dispatcher.EnqueueAsync(() =>
             {
                 SnapshotPublications++;
-                if (preserveRows)
+                PublishedOffUiThread |= !_dispatcher.HasThreadAccess;
+                if (delta is not null)
                 {
                     IncrementalSnapshotPublications++;
-                    for (int i = 0; i < music.Count; i++)
-                        if (FindById(music[i].Id) is { } current && current.MatchesLibraryRow(music[i])) music[i] = current;
+                    LibraryState.ApplyChangedRows(SongsSource, delta.TrackIds, delta.Tracks, static row => row.Id,
+                        static (current, row) => current.MatchesLibraryRow(row) ? current : row);
+                    LibraryState.RestoreTrackOrder(SongsSource);
                 }
-                SongsSource.Clear();
-                SongsSource.AddRange(music);
+                else
+                {
+                    SongsSource.Clear();
+                    SongsSource.AddRange(snapshot!.Music);
+                }
                 SongsSourceChanged?.Invoke();
-                refresh.TrySetResult();
-            })) throw new InvalidOperationException("Fixture dispatcher rejected the library refresh.");
-            await refresh.Task.ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
     }
 
@@ -120,7 +132,11 @@ namespace WinUIMusicPlayer.ViewModel
 
 namespace WinUIMusicPlayer.Model
 {
-    public static class AppSettings { public static string MusicCoverCache { get; set; } = ""; }
+    public static class AppSettings
+    {
+        public static string MusicCoverCache { get; set; } = "";
+        public static string[] ArtistSplitters => [];
+    }
     public static class AppData { public static string SystemLanguage => "en"; }
 }
 
@@ -156,8 +172,12 @@ namespace WinUIMusicPlayer.Helper
 {
     internal static class PlaybackCoverImage
     {
-        public const string CacheSuffix = "_display.bin";
+        public const string CacheSuffix = "_display1280_v2.png";
+        private const string LegacyCacheSuffix = "_display1536_v1.png";
         public static string GetCachePath(string path) => path + CacheSuffix;
+        public static string? GetDisplayCacheSuffix(string path) =>
+            path.EndsWith(CacheSuffix, StringComparison.OrdinalIgnoreCase) ? CacheSuffix :
+            path.EndsWith(LegacyCacheSuffix, StringComparison.OrdinalIgnoreCase) ? LegacyCacheSuffix : null;
     }
 }
 

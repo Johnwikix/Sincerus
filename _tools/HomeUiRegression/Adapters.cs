@@ -18,7 +18,7 @@ namespace WinUIMusicPlayer
     public static class App
     {
         public static IServiceProvider Services { get; set; } = null!;
-        public static Window MainWindow { get; set; } = null!;
+        public static CoverFixtureMainWindow MainWindow { get; set; } = null!;
         public static ILogger<T> GetLogger<T>() => FixtureLogger<T>.Instance;
     }
 }
@@ -34,7 +34,7 @@ internal sealed class FixtureLogger<T> : ILogger<T>
 }
 namespace WinUIMusicPlayer.Model
 {
-    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome }
+    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8 }
     public sealed class PlayList
     {
         public int Id { get; set; }
@@ -54,6 +54,8 @@ namespace WinUIMusicPlayer.Utils
     public static class ToolUtils
     {
         internal static string FindRawCachePath(string imageHash) => Services.WebDav.WebDavCachePaths.FindCover(AppSettings.MusicCoverCache, imageHash);
+        internal static string GetDisplayCoverCachePath(string rawPath) =>
+            WinUIMusicPlayer.Helper.PlaybackCoverImage.GetCachePath(rawPath);
         private static readonly Dictionary<string, string> Text = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "home-resources.resw"))
             .Root!.Elements("data").ToDictionary(x => x.Attribute("name")!.Value, x => x.Element("value")!.Value);
         public static string GetString(string key) => Text.TryGetValue(key, out var value) ? value : throw new Exception("Missing resource " + key);
@@ -122,6 +124,12 @@ namespace WinUIMusicPlayer.Utils
                 return Artwork.GetValueOrDefault(music.Id) ?? [];
             }
             finally { Interlocked.Decrement(ref RawActive); }
+        }
+
+        internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)
+        {
+            var bytes = await GetRawImage(request.Music, cancellationToken: token);
+            return request.IsCurrent() ? new CoverData(bytes ?? [], request) : null;
         }
     }
     public static class BindUtils
@@ -247,13 +255,15 @@ namespace WinUIMusicPlayer.ViewModel
         public List<Music> SongsSource => State.Library.Songs;
         public BulkObservableCollection<Music> FavoriteSongs { get; } = [];
         public BulkObservableCollection<PlayList> AllPlayList { get; } = [];
+        public (Music Music, bool ExactFiles, int? SourceScope)? LastQueuedMusic { get; private set; }
+        public void AddMusicToCurrentPlayList(Music music, bool exactFiles = false, int? sourceScope = null)
+            => LastQueuedMusic = (music, exactFiles, sourceScope);
         public BulkObservableCollection<Music> SequentialPlayingList { get; set; } = [];
         public bool IsBackBtnEnable { get; set => SetProperty(ref field, value); }
         public bool IsPlaybackEngineReady { get; set => SetProperty(ref field, value); }
         public bool IsInitialized => State.Lifecycle.IsReady;
         public bool CanPublishState => State.Lifecycle.Phase != Services.AppPhase.Stopping;
         public bool CanStartPlayback => IsInitialized && IsPlaybackEngineReady;
-        public bool ShowAudioQualityBadges { get; set => SetProperty(ref field, value); } = true;
         public Music? CurrentPlayingMusic
         {
             get => field;
@@ -289,6 +299,7 @@ namespace WinUIMusicPlayer.ViewModel
         public IReadOnlyList<Music> FindVersions(int songId) => SongsSource.Where(m => m.SongId == songId).ToArray();
         public Music? FindDisplayVersion(int songId, int source = -1) => Services.SongVersionPolicy.Order(FindVersions(songId), FindVersions(songId).FirstOrDefault()?.SongPreferredMusicId).FirstOrDefault();
         public Task RefreshSongsSourceAsync(CancellationToken token = default) => RefreshVersionsCoreAsync(token);
+        internal Task RefreshLibraryChangesAsync(CancellationToken token = default) => RefreshVersionsCoreAsync(token);
         private async Task RefreshVersionsCoreAsync(CancellationToken token)
         {
             var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Services.MusicDatabaseService>(App.Services);

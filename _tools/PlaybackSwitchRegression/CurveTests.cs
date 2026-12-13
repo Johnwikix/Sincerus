@@ -114,6 +114,70 @@ internal static unsafe partial class Program
             double fir = ResponseMath.MagnitudeDb(ResponseMath.Spectrum(ir.Channels[0]), 48000, 1000);
             Require(Math.Abs(eq + fir - 6) < 1e-9, "Combined EQ + FIR response is wrong");
         });
+        Run("Curve: one filter includes the preset exactly once and switches back to standalone", () =>
+        {
+            using var effects = new PcmEffects(48000, 1);
+            var preset = new Equalizer();
+            preset.ResponseChanged += effects.ConfigureEqualizer;
+            float[] gains = new float[10];
+            gains[5] = 6;
+            preset.Configure(48000, true, gains);
+            var settings = new DspSettings { AutoPreamp = false, HeadroomDb = 0, ConvolutionEnabled = true,
+                ConvolutionSource = ConvolutionSource.Curve, CurvePoints = "20,-3;20000,-3" };
+            void CheckSignal(double expected)
+            {
+                Require(SpinWait.SpinUntil(() => effects.IsPrepared, 5000), "Filter preparation timed out");
+                var samples = new double[4800];
+                for (int i = 0; i < samples.Length; i++) samples[i] = Math.Sin(i * Math.PI / 24);
+                effects.ApplyInput(samples, samples.Length);
+                effects.ApplyFrequencyResponse(samples, samples.Length, preset);
+                double peak = samples.Skip(2400).Max(Math.Abs);
+                Require(Math.Abs(20 * Math.Log10(peak) - expected) < 0.01, $"Expected {expected} dB, got {20 * Math.Log10(peak)}");
+            }
+            effects.Configure(settings);
+            CheckSignal(3);
+            gains[5] = -4;
+            preset.Configure(48000, true, gains);
+            CheckSignal(-7);
+            effects.Configure(settings with { ConvolutionEnabled = false });
+            CheckSignal(-4);
+            effects.Configure(settings);
+            CheckSignal(-7);
+        });
+        Run("Curve: preserve narrow 32 Hz presets within FIR budget", () =>
+        {
+            foreach (int rate in new[] { 44100, 96000, 192000 })
+            {
+                var band = PeakCoefficients.Create(32, 9, 20, rate);
+                var impulse = CorrectionCurve.Compose(CorrectionCurve.Generate(CorrectionCurve.Flat, rate), [band]);
+                ImpulseResponse.ValidateBudget(rate, 2, impulse.Channels[0].Length);
+                var z = System.Numerics.Complex.FromPolarCoordinates(1, -2 * Math.PI * 32 / rate);
+                var response = System.Numerics.Complex.Zero;
+                foreach (var tap in impulse.Channels[0].Reverse()) response = response * z + tap;
+                Require(Math.Abs(20 * Math.Log10(response.Magnitude) - 9) < 0.2, $"High-Q loss at {rate}");
+            }
+        });
+        Run("Curve: avoid truncating very slow high-rate bass peaks", () =>
+        {
+            const int rate = 768000;
+            Require(!CorrectionCurve.CanCompose(rate, [PeakCoefficients.Create(32, 12, 20, rate)]),
+                "A peak still ringing at the tap budget should retain its recursive form");
+            Require(CorrectionCurve.CanCompose(rate, [PeakCoefficients.Create(32, 6, 1, rate)]),
+                "Broad shelves should still use one compiled filter");
+            using var effects = new PcmEffects(rate, 1);
+            var eq = new Equalizer();
+            eq.ResponseChanged += effects.ConfigureEqualizer;
+            eq.Configure(rate, true, [12, 0, 0, 0, 0, 0, 0, 0, 0, 0], [20]);
+            effects.Configure(new DspSettings { ConvolutionEnabled = true, ConvolutionSource = ConvolutionSource.Curve,
+                AutoPreamp = false, CurvePoints = "20,-3;20000,-3" });
+            Require(SpinWait.SpinUntil(() => effects.IsPrepared, 5000), "High-rate filter timed out");
+            double[] samples = new double[rate * 3];
+            for (int i = 0; i < samples.Length; i++) samples[i] = Math.Sin(2 * Math.PI * i * 32 / rate);
+            effects.ApplyInput(samples, samples.Length);
+            effects.ApplyFrequencyResponse(samples, samples.Length, eq);
+            double gain = 20 * Math.Log10(samples.TakeLast(rate / 32).Max(Math.Abs));
+            Require(Math.Abs(gain - 9) < 0.02, $"High-rate peak should be 9 dB, measured {gain}");
+        });
         Run("Curve: live filter replacement crossfades without allocation", () =>
         {
             using var effects = new PcmEffects(48000, 2);
@@ -122,17 +186,17 @@ internal static unsafe partial class Program
             effects.Configure(initial);
             Require(SpinWait.SpinUntil(() => effects.GetState(0, false).Convolution == ConvolutionStatus.Active, 3000), "Initial curve load timed out");
             var samples = Enumerable.Repeat(0.2, 4096).ToArray();
-            effects.ApplyInput(samples, 2048); effects.ApplyConvolution(samples, 2048);
+            effects.ApplyInput(samples, 2048); effects.ApplyFrequencyResponse(samples, 2048);
             effects.Configure(initial with { CurvePoints = "20,6;20000,6" });
             Require(SpinWait.SpinUntil(() => effects.GetState(0, false).Convolution == ConvolutionStatus.Active, 3000), "Replacement timed out");
             Array.Fill(samples, 0.2);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            effects.ApplyInput(samples, 2048); effects.ApplyConvolution(samples, 2048);
+            effects.ApplyInput(samples, 2048); effects.ApplyFrequencyResponse(samples, 2048);
             Require(GC.GetAllocatedBytesForCurrentThread() == before, "Replacement allocated on renderer");
             Require(Math.Abs(samples[0] - 0.2) < 0.001 && Math.Abs(samples[^1] - 0.2 * Math.Pow(10, 6 / 20.0)) < 1e-10, "Replacement jumped or failed to settle");
             for (int i = 2; i < samples.Length; i += 2) Require(Math.Abs(samples[i] - samples[i - 2]) < 0.001, "Discontinuity during crossfade");
             effects.RequestReset(); Array.Clear(samples);
-            effects.ApplyInput(samples, 2048); effects.ApplyConvolution(samples, 2048);
+            effects.ApplyInput(samples, 2048); effects.ApplyFrequencyResponse(samples, 2048);
             Require(samples.All(x => x == 0), "Seek leaked crossfade history");
         });
     }

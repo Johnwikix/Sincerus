@@ -7,6 +7,47 @@ internal static unsafe partial class Program
 {
     private static void RunEqualizerQTests()
     {
+        Run("EQ: variable frequency points reach the actual PCM peak and survive presets", () =>
+        {
+            EqBand[] bands = [new() { FrequencyHz = 80, GainDb = 0 }, new() { FrequencyHz = 735, GainDb = 6, Q = 6.5 }];
+            var preset = EqualizerHelper.Snapshot("Free", bands);
+            var parsed = EqualizerHelper.Parse(EqualizerHelper.Serialize(preset))!;
+            Require(parsed.Version == 2 && parsed.Bands.Count == 2 && parsed.Bands[1].FrequencyHz == 735,
+                "Custom preset was snapped to legacy frequencies");
+            var request = new UpdateEqRequest { IsEnabled = true, Points = parsed.Bands.Select(b => b.ToPoint()).ToArray() };
+            byte[] data = new byte[BinarySerializer.MaxEqRequestSize];
+            int length = BinarySerializer.WriteUpdateEqRequest(data, request);
+            var decoded = BinarySerializer.ReadUpdateEqRequest(data.AsSpan(0, length));
+            Require(decoded.ResolvePoints().SequenceEqual(request.Points), "IPC lost parametric points");
+            var engine = Engine("WasapiShared");
+            Set(engine, "_streamLock", new object());
+            using var session = Source(engine, RenderKind.Pcm, 48000);
+            Set(engine, "_session", session);
+            engine.SetEqualizerState(decoded);
+            Require(Math.Abs(MeasureFilter(session.Eq, 735) - 6) < 0.04 && MeasureFilter(session.Eq, 1000) < 1,
+                "Peak frequency ignored by playback");
+            session.Eq.ConfigurePoints(48000, true, [new(1000, -4, 4)]);
+            Require(Math.Abs(MeasureFilter(session.Eq, 1000) + 4) < 0.04, "Deleting a point left an old peak active");
+            session.Eq.ConfigurePoints(48000, true, decoded.ResolvePoints());
+            Require(Math.Abs(MeasureFilter(session.Eq, 735) - 6) < 0.04, "Inserting after removal failed");
+        });
+        Run("EQ: reject duplicates and malformed packets including a truncated legacy-sized packet", () =>
+        {
+            byte[] data = new byte[BinarySerializer.MaxEqRequestSize];
+            var points = Enumerable.Range(0, EqParameters.MaxPoints).Select(i => new EqPoint(100 + 2 * i, 1, 1)).ToArray();
+            int length = BinarySerializer.WriteEqPoints(data, true, points);
+            Require(BinarySerializer.ReadUpdateEqRequest(data).ResolvePoints().Length == EqParameters.MaxPoints, "Max point payload");
+            foreach (int size in new[] { 41, 81, length - 1, length })
+            {
+                if (size == length) Array.Copy(data, 4, data, 16, 4);
+                try { BinarySerializer.ReadUpdateEqRequest(data.AsSpan(0, size)); }
+                catch (ArgumentException) { continue; }
+                throw new InvalidOperationException("Malformed EQ accepted");
+            }
+            var duplicate = new EqBand { FrequencyHz = 440, GainDb = 3 };
+            Require(EqualizerHelper.Parse(EqualizerHelper.Serialize(EqualizerHelper.Snapshot("Duplicate", [duplicate, duplicate]))) == null,
+                "Duplicate frequency imported");
+        });
         Run("EQ: all ten Q values survive IPC roundtrip", () =>
         {
             var request = new UpdateEqRequest { IsEnabled = true, Band5 = 6,
@@ -39,8 +80,6 @@ internal static unsafe partial class Program
         {
             var engine = Engine("WasapiShared");
             Set(engine, "_streamLock", new object());
-            typeof(PlaybackEngine).GetField("EqGains")!.SetValue(engine, new float[10]);
-            typeof(PlaybackEngine).GetField("EqQ")!.SetValue(engine, new float[10]);
             using var session = Source(engine, RenderKind.Pcm, 48000);
             Set(engine, "_session", session);
             var request = new UpdateEqRequest { IsEnabled = true, Band5 = 6, Q5 = .5f };
@@ -49,7 +88,7 @@ internal static unsafe partial class Program
             request.Q5 = 8;
             engine.SetEqualizerState(request);
             double narrow = MeasureFilter(session.Eq, 700);
-            Require(wide > narrow + 2 && engine.EqQ[5] == 8, "Q-only change failed to update active filter");
+            Require(wide > narrow + 2, "Q-only change failed to update active filter");
         });
         Run("EQ: matching boost and cut cancel at high Q", () =>
         {

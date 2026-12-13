@@ -13,7 +13,6 @@ public partial class IpcService
         if (previous?.OutputDeviceId == current.OutputDeviceId
             && previous?.OutputGeneration == current.OutputGeneration) return;
 
-        AppSettings.BindPendingCorrectionOutput(current.OutputDeviceId, current.OutputGeneration);
         try { PublishLiveCorrection(); }
         catch (Exception ex) { _logger.LogWarning(ex, "Live correction output synchronization failed"); }
     }

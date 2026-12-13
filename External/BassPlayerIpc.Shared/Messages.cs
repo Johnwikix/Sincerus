@@ -46,6 +46,12 @@ public struct IpcSetting
 
 public struct UpdateEqRequest
 {
+    public EqPoint[]? Points;
+
+    public readonly EqPoint[] ResolvePoints() => Points ?? EqPoint.FromLegacy(
+        [Band0, Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8, Band9],
+        [Q0, Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9]);
+
     public bool IsEnabled;
     public float Band0;
     public float Band1;

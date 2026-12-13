@@ -55,7 +55,7 @@ internal static unsafe partial class Program
         });
         Run("Dynamics: compressor-only processing follows the shared peak ceiling", () =>
         {
-            foreach (double ceiling in new[] { -12.0, -6, -1, -0.1 })
+            foreach (double ceiling in new[] { -12.0, -6, -1, -0.1, 0 })
             {
                 var processor = new DynamicsProcessor(48000, 2);
                 var settings = new DspSettings { CompressorEnabled = true, CompressorRatio = 1,

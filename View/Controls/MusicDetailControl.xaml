@@ -64,7 +64,7 @@
                                 <FontIcon Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
                             </Button>
                             <Button x:Name="QueueButton" x:Uid="HomeAddToQueue" Style="{StaticResource HomeSongActionButtonStyle}"
-                                Command="{x:Bind ViewModel.Music.AddMusicToCurrentPlayListCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}">
+                                Command="{x:Bind ViewModel.QueueCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}">
                                 <FontIcon Glyph="&#xE710;" FontSize="16" />
                             </Button>
                             <Button x:Name="PlaylistButton" Style="{StaticResource HomeSongActionButtonStyle}"
@@ -100,10 +100,10 @@
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:MusicVersionItem">
                                     <StackPanel Spacing="4" Padding="0,8" Opacity="{x:Bind vm:MusicVersionItem.RowOpacity(Music.IsMissing), Mode=OneWay}">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                                            <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind StateText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </Grid>
+                                        <controls:MusicVersionHeadingPanel UseLayoutRounding="False">
+                                            <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{x:Bind StateText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </controls:MusicVersionHeadingPanel>
                                         <TextBlock Text="{x:Bind TechnicalInfo}" FontSize="12" />
                                         <TextBlock Text="{x:Bind Path}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
@@ -126,7 +126,7 @@
                     </Grid>
                     </ScrollViewer>
                 </PivotItem>
-                <PivotItem Margin="0">
+                <PivotItem x:Name="SongInfoTab" Margin="0">
                     <PivotItem.Header><TextBlock x:Uid="HomeSongTags" FontSize="14" FontWeight="SemiBold" /></PivotItem.Header>
                     <ScrollViewer x:Name="DetailScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" IsTabStop="False">
                         <StackPanel Spacing="24" Padding="0,12,0,24">

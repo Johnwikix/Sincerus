@@ -11,6 +11,8 @@ public sealed partial class MainPage
 {
     private readonly RectInt32[] _dragRectangle = new RectInt32[1];
     private AppWindow? _titleBarWindow;
+    private XamlRoot? _titleBarRoot;
+    private long _backVisibilityToken;
     private bool _initialNavigationAttempted;
 
     private void MainPage_Loaded(object sender, RoutedEventArgs e)
@@ -53,6 +55,12 @@ public sealed partial class MainPage
             _titleBarWindow = window.AppWindow;
             _titleBarWindow.Changed += MainPage_AppWindow_Changed;
             AppTitleBar.SizeChanged += AppTitleBar_SizeChanged;
+            TopRightButtons.SizeChanged += AppTitleBar_SizeChanged;
+            CancelPlayingDetailButton.SizeChanged += AppTitleBar_SizeChanged;
+            _backVisibilityToken = CancelPlayingDetailButton.RegisterPropertyChangedCallback(
+                UIElement.VisibilityProperty, BackButtonVisibilityChanged);
+            _titleBarRoot = AppTitleBar.XamlRoot;
+            if (_titleBarRoot is not null) _titleBarRoot.Changed += TitleBarRootChanged;
         }
         UpdateTitleBarDragRectangle();
     }
@@ -63,6 +71,12 @@ public sealed partial class MainPage
         {
             window.Changed -= MainPage_AppWindow_Changed;
             AppTitleBar.SizeChanged -= AppTitleBar_SizeChanged;
+            TopRightButtons.SizeChanged -= AppTitleBar_SizeChanged;
+            CancelPlayingDetailButton.SizeChanged -= AppTitleBar_SizeChanged;
+            CancelPlayingDetailButton.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, _backVisibilityToken);
+            if (_titleBarRoot is not null) _titleBarRoot.Changed -= TitleBarRootChanged;
+            _titleBarRoot = null;
+            _dragRectangle[0] = default;
             _titleBarWindow = null;
         }
         _queueCentering.Cancel();
@@ -71,8 +85,11 @@ public sealed partial class MainPage
     private void MainPage_AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
     {
         if (args.DidPresenterChange)
+        {
             ViewModel.AppViewModel.SyncFullScreenStateFromWindow();
-        if (args.DidPositionChange || args.DidSizeChange)
+            _dragRectangle[0] = default;
+        }
+        if (args.DidSizeChange || args.DidPresenterChange)
         {
             UpdateTitleBarDragRectangle();
             ViewModel.AppViewModel.UpdateMaximizeState();
@@ -81,13 +98,34 @@ public sealed partial class MainPage
 
     private void AppTitleBar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleBarDragRectangle();
 
+    private void BackButtonVisibilityChanged(DependencyObject sender, DependencyProperty property) => UpdateTitleBarDragRectangle();
+
+    private void TitleBarRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateTitleBarDragRectangle();
+
     private void UpdateTitleBarDragRectangle()
     {
         if (_titleBarWindow is null || AppTitleBar.XamlRoot is not { } root) return;
-        int width = (int)(AppTitleBar.ActualWidth * root.RasterizationScale);
-        int height = (int)(AppTitleBar.ActualHeight * root.RasterizationScale);
-        if (width <= 0 || height <= 0) return;
-        _dragRectangle[0] = new RectInt32(0, 0, width, height);
-        _titleBarWindow.TitleBar.SetDragRectangles(_dragRectangle);
+        // Only the gap between the two button groups belongs to the non-client caption.
+        // Hover fades change opacity, so keep the buttons clickable even when transparent.
+        double scale = root.RasterizationScale;
+        double backWidth = CancelPlayingDetailButton.Visibility == Visibility.Visible
+            ? Math.Max(CancelPlayingDetailButton.MinWidth, CancelPlayingDetailButton.ActualWidth) : 0;
+        int left = (int)Math.Ceiling(backWidth * scale);
+        int right = (int)Math.Floor((AppTitleBar.ActualWidth - TopRightButtons.ActualWidth) * scale);
+        int height = (int)(AppTitleBar.ActualHeight * scale);
+        if (AppTitleBar.ActualWidth <= 0 || height <= 0) return;
+        int width = Math.Max(0, right - left);
+        var last = _dragRectangle[0];
+        if (last.X == left && last.Width == width && last.Height == height) return;
+        _dragRectangle[0] = new RectInt32(left, 0, width, height);
+        try
+        {
+            _titleBarWindow.TitleBar.SetDragRectangles(width > 0 ? _dragRectangle : []);
+        }
+        catch
+        {
+            _dragRectangle[0] = default;
+            throw;
+        }
     }
 }

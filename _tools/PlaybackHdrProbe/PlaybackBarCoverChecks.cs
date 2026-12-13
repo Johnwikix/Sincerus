@@ -185,8 +185,8 @@ public sealed partial class ProbeApp
         try
         {
             await WaitUntilAsync(() => image.IsLoaded && image.ActualWidth > 0, "The transparent cover did not enter layout.");
-            var oldImage = await CreateMaskAsync(opaqueOnLeft: true);
-            var newImage = await CreateMaskAsync(opaqueOnLeft: false);
+            var oldImage = CreateMask(opaqueOnLeft: true);
+            var newImage = CreateMask(opaqueOnLeft: false);
             presenter.Show(oldImage, TimeSpan.Zero);
             await Task.Delay(55);
             var start = ReadBands();
@@ -242,10 +242,9 @@ public sealed partial class ProbeApp
             return (ReadShade(20), ReadShade(50), ReadShade(80));
         }
 
-        static async Task<SoftwareBitmapSource> CreateMaskAsync(bool opaqueOnLeft)
+        static WriteableBitmap CreateMask(bool opaqueOnLeft)
         {
             const int width = 30, height = 20;
-            using var bitmap = new SoftwareBitmap(BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Premultiplied);
             var pixels = new byte[width * height * 4];
             for (int i = 0; i < pixels.Length; i += 4)
             {
@@ -253,10 +252,7 @@ public sealed partial class ProbeApp
                 if (opaqueOnLeft ? column >= width * 2 / 3 : column < width / 3) continue;
                 pixels[i] = pixels[i + 1] = pixels[i + 2] = pixels[i + 3] = 255;
             }
-            bitmap.CopyFromBuffer(pixels.AsBuffer());
-            var source = new SoftwareBitmapSource();
-            await source.SetBitmapAsync(bitmap);
-            return source;
+            return ImageHelper.CopyToImageSource(width, height, pixels);
         }
     }
 

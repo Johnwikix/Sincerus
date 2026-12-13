@@ -23,6 +23,7 @@ using System.Threading.Tasks;
 using WinUIMusicPlayer.Extensions;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
@@ -200,6 +201,7 @@ namespace WinUIMusicPlayer.ViewModel
         public WinUIMusicPlayer.State.AppState State { get; }
         private readonly LibraryQueries _libraryQueries;
         private readonly LibraryProjectionService _projections;
+        private readonly PlaylistCollectionChanges _playlistCollectionChanges;
 
         public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections)
         {
@@ -207,6 +209,7 @@ namespace WinUIMusicPlayer.ViewModel
             _libraryQueries = libraryQueries;
             _playbackProgress = playbackProgress;
             _projections = projections;
+            _playlistCollectionChanges = new(RefreshPlayListSummaries, UpdateMenuOptionsPlayList);
             State.Playback.PropertyChanged += OnPlaybackStateChanged;
             State.Presentation.PropertyChanged += OnPreferencesStateChanged;
             State.Preferences.PropertyChanged += OnPreferencesStateChanged;
@@ -234,6 +237,7 @@ namespace WinUIMusicPlayer.ViewModel
         private void OnBrowseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             _appendedSongIds = null;
+            _appendedTrackIds = null;
             OnPropertyChanged(e);
         }
 
@@ -400,6 +404,13 @@ namespace WinUIMusicPlayer.ViewModel
         /// <summary>获取同歌曲的文件版本索引，供播放时解析。</summary>
         internal IReadOnlyList<Music>? FindMultipleVersions(int songId) => _libraryQueries.GetMultipleVersions(songId);
         public IReadOnlyList<Music> FindVersions(int songId) => _libraryQueries.GetVersions(songId);
+        internal void ApplyManualFavoriteOrder(Music music, int order)
+        {
+            music.Order = order;
+            if (music.SongId > 0 && _libraryQueries.GetMultipleVersions(music.SongId) is { } versions)
+                foreach (var version in versions)
+                    if (!ReferenceEquals(version, music) && version.IsFavorite) version.Order = order;
+        }
         /// <summary>返回列表使用的稳定代表文件。</summary>
         public Music? FindDisplayVersion(int songId, int sourceId = -1) => _libraryQueries.FindDisplayVersion(songId, sourceId);
         public Music? FindFirstByAlbum(string? album) => _libraryQueries.FindFirstByAlbum(album);
@@ -422,6 +433,7 @@ namespace WinUIMusicPlayer.ViewModel
         private void PublishSongsSourceChanged(bool reconcilePlayback, bool refreshAllViews = false)
         {
             _appendedSongIds = null;
+            _appendedTrackIds = null;
             _libraryQueries.Invalidate();
             RefreshUsbDeviceMusicList();
             if (reconcilePlayback) ReconcilePlaybackLibrary();
@@ -441,10 +453,10 @@ namespace WinUIMusicPlayer.ViewModel
         }
 
         private void AllPlayList_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-        {
-            RefreshPlayListSummaries();
-            UpdateMenuOptionsPlayList();
-        }
+            => _playlistCollectionChanges.Changed(e);
+
+        internal void BeginPlayListReorder() => _playlistCollectionChanges.BeginReorder();
+        internal void EndPlayListReorder() => _playlistCollectionChanges.EndReorder();
 
         internal void RefreshPlayListSummaries()
             => PlaylistSummaryProjection.Refresh(AllPlayList, AppData.AllPlayListMusics, _libraryQueries);
@@ -461,9 +473,9 @@ namespace WinUIMusicPlayer.ViewModel
         public void UpdateArtistGroupedByFirstLetter(CollectionViewSource source)
             => _projections.UpdateArtistGroupedByFirstLetter(source);
 
-        public void AddMusicToCurrentPlayList(Music music, bool exactFiles = false)
+        public void AddMusicToCurrentPlayList(Music music, bool exactFiles = false, int? sourceScope = null)
         {
-            if (music is not null) State.Queue.InsertNext(CurrentPlayingMusic, [music], State.Browse.SourceFilterId, exactFiles);
+            if (music is not null) State.Queue.InsertNext(CurrentPlayingMusic, [music], sourceScope ?? State.Browse.SourceFilterId, exactFiles);
         }
 
         public void AddMusicRangeToCurrentPlayList(IEnumerable<Music> musics, bool exactFiles = false)
@@ -516,6 +528,74 @@ namespace WinUIMusicPlayer.ViewModel
         public Task RefreshSongsSourceAsync(CancellationToken cancellationToken = default)
             => _musicDatabaseService.PublishLibrarySnapshotAsync(cancellationToken);
 
+        internal Task RefreshLibraryChangesAsync(CancellationToken cancellationToken = default)
+            => _musicDatabaseService.PublishLibraryChangesAsync(cancellationToken);
+
+        internal void ApplyLibraryPlaylists(List<PlayList> saved)
+        {
+            var current = AllPlayList;
+            var existing = current.ToDictionary(item => item.Id);
+            var refreshed = new List<PlayList>(saved.Count);
+            foreach (var row in saved)
+            {
+                if (existing.TryGetValue(row.Id, out var live))
+                {
+                    live.Name = row.Name;
+                    live.SortOrder = row.SortOrder;
+                    live.CreationOrigin = row.CreationOrigin;
+                    refreshed.Add(live);
+                }
+                else refreshed.Add(row);
+            }
+
+            bool clearedSelection = false;
+            if (!current.SequenceEqual(refreshed))
+            {
+                if (!refreshed.Any(item => item.Id == CurrentPlayListId))
+                {
+                    clearedSelection = CurrentPlayListId != 0;
+                    CurrentPlayListId = 0;
+                    CurrentPlayList = null;
+                }
+                current.FillFrom(CollectionsMarshal.AsSpan(refreshed));
+            }
+            RefreshPlayListSummaries();
+            UpdateMenuOptionsPlayList();
+            if (clearedSelection) _ = RefreshPlayListSongMapping();
+        }
+
+        internal void ApplyLibraryChanges(LibraryChanges.Delta delta, bool refreshAllViews)
+        {
+            if (delta.EntryIds.Count > 0)
+                LibraryState.ApplyChangedRows(AppData.AllPlayListMusics, delta.EntryIds, delta.Entries, static row => row.Id);
+            if (delta.TrackIds.Count > 0)
+            {
+                LibraryState.ApplyChangedRows(SongsSource, delta.TrackIds, delta.Tracks, static row => row.Id, PreserveLiveTrack);
+                LibraryState.RestoreTrackOrder(SongsSource);
+                PublishSongsSourceChanged(reconcilePlayback: true, refreshAllViews: refreshAllViews);
+            }
+            else
+            {
+                RefreshPlayListSummaries();
+                if (refreshAllViews) RefreshAllViews();
+                else _ = RefreshPlayListSongMapping();
+            }
+        }
+
+        private static Music PreserveLiveTrack(Music current, Music row)
+        {
+            if (!current.MatchesLibraryRow(row))
+            {
+                row.IsRemoteOffline = current.IsRemoteOffline;
+                row.IsRemoteCached = current.IsRemoteCached;
+                return row;
+            }
+            current.PlayCount = row.PlayCount;
+            current.IsKrcSearched = row.IsKrcSearched;
+            current.IsLrcSearched = row.IsLrcSearched;
+            return current;
+        }
+
         internal void ApplyLibrarySnapshot(List<Music> songs, bool preserveRows, bool refreshAllViews = false)
         {
             if (preserveRows)
@@ -526,11 +606,7 @@ namespace WinUIMusicPlayer.ViewModel
                 for (int i = 0; i < songs.Count; i++)
                 {
                     var row = songs[i];
-                    if (!existing.TryGetValue(row.Id, out var current) || !current.MatchesLibraryRow(row)) continue;
-                    current.PlayCount = row.PlayCount;
-                    current.IsKrcSearched = row.IsKrcSearched;
-                    current.IsLrcSearched = row.IsLrcSearched;
-                    songs[i] = current;
+                    if (existing.TryGetValue(row.Id, out var current)) songs[i] = PreserveLiveTrack(current, row);
                 }
             }
             else State.Library.MarkSnapshotReplacement();
@@ -588,6 +664,7 @@ namespace WinUIMusicPlayer.ViewModel
         }
 
         private HashSet<int>? _appendedSongIds;
+        private HashSet<int>? _appendedTrackIds;
 
         /// <summary>
         /// UI-thread scan publication. Append only the new items; keep the existing viewport and selection.
@@ -597,6 +674,17 @@ namespace WinUIMusicPlayer.ViewModel
         {
             if (batch.Count == 0) return;
             bool firstBatch = SongsSource.Count == 0 || LibraryEmptyVisibility == Visibility.Visible;
+            if (_appendedTrackIds is null)
+            {
+                _appendedTrackIds = new HashSet<int>(SongsSource.Count);
+                foreach (var current in SongsSource) _appendedTrackIds.Add(current.Id);
+            }
+            int start = SongsSource.Count;
+            foreach (var row in batch)
+                if (_appendedTrackIds.Add(row.Id)) SongsSource.Add(row);
+            int end = SongsSource.Count;
+            if (end == start) return;
+
             UsbDeviceMusicPresence.Update(batch, UsbDeviceService.MusicOnDevice);
             if (_appendedSongIds is null)
             {
@@ -604,13 +692,13 @@ namespace WinUIMusicPlayer.ViewModel
                 foreach (var existing in ListSongs)
                     if (existing.SongId > 0) _appendedSongIds.Add(existing.SongId);
             }
-            SongsSource.AddRange(batch);
             _libraryQueries.Invalidate();
             // 目录页先切到读取状态，再撤下全库空态。后续批次在扫描结束时统一刷新。
             if (firstBatch) FirstSongsBatchAppended?.Invoke();
             LibraryEmptyVisibility = Visibility.Collapsed;
-            foreach (var music in batch)
+            for (int i = start; i < end; i++)
             {
+                var music = SongsSource[i];
                 // WinUI ListView does not support multi-item Add notifications. Bounded per-item Add
                 // avoids Reset/re-sorting the entire library every 500 ms and preserves realized rows.
                 if (!LibraryQueries.MatchesSource(music, State.Browse.SourceFilterId)) continue;

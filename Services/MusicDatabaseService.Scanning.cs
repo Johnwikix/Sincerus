@@ -75,56 +75,19 @@ public partial class MusicDatabaseService
             var embedded = new Dictionary<Music, LyricsDocument>();
             foreach (var entry in batch)
             {
-                if (entry.Music is null || string.IsNullOrWhiteSpace(entry.Lyrics)) continue;
-                try { embedded[entry.Music] = parser.Import(entry.Lyrics); }
-                catch (Exception ex) when (ex is FormatException or OverflowException or System.Xml.XmlException or System.Text.RegularExpressions.RegexMatchTimeoutException) { _logger.LogWarning(ex, "Embedded lyrics could not be imported: {Path}", entry.Music.Path); }
+                if (entry.Music is not null && ParseScanLyrics(parser, entry.Music, entry.Lyrics) is { } document)
+                    embedded[entry.Music] = document;
             }
             var added = new List<Music>(batch.Count);
             int updated = 0;
             await _dbConnection.RunInTransactionAsync(db =>
             {
-                foreach (var (music, lyrics) in batch)
+                foreach (var (music, _) in batch)
                 {
                     if (music is null) continue;
-                    var existing = music.Id == 0
-                        ? db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Path=? COLLATE NOCASE AND COALESCE(CueTrackNo,0)=0 ORDER BY IsDetached,Id LIMIT 1", music.Path)
-                        : db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Id=?", music.Id);
-                    if (music.Id == 0 && !replaceExistingPath && existing is { IsDetached: false, IsMissing: false }) continue;
-                    if (db.ExecuteScalar<int>(ActiveCueSourceSql, music.Path) != 0) continue;
-                    if (existing is not null) music.Id = existing.Id;
-                    // 延迟写入时保留数据库标签，重新纳入的文件仍可恢复可见性。
-                    if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM PendingMetadataWrite WHERE Path=? COLLATE NOCASE", music.Path) != 0)
-                    {
-                        if (existing is { IsDetached: true } or { IsMissing: true })
-                        {
-                            db.Execute("UPDATE Music SET IsDetached=0,IsMissing=0 WHERE Id=?", music.Id);
-                            if (existing.IsDetached) added.Add(db.Get<Music>(music.Id));
-                            else updated++;
-                        }
-                        continue;
-                    }
-                    if (music.Id == 0)
-                    {
-                        db.Insert(music);
-                        MusicMetadataStorage.AttachSong(db, music);
-                        added.Add(music);
-                    }
-                    else
-                    {
-                        // Update only metadata; favorite/order/play count/lyrics offsets may change during a scan.
-                        int changed = db.Execute("UPDATE Music SET Title=?, TitleFromFileName=?, Author=?, Album=?, Duration=?, FolderPath=?, LastLevelFolderPath=?, " +
-                            "Path=?, Extension=?, BitDepth=?, BitRate=?, SampleRate=?, Channel=?, TrackNumber=?, DiskNumber=?, Year=?, " +
-                            "CreateTime=?, UpdateTime=?,CodecId=?,EncodingKind=?,IsDetached=0,IsMissing=0,MetadataRevision=MetadataRevision+1 WHERE Id=?",
-                            music.Title, music.TitleFromFileName, music.Author, music.Album, music.Duration, music.FolderPath, music.LastLevelFolderPath,
-                            music.Path, music.Extension, music.BitDepth, music.BitRate, music.SampleRate, music.Channel,
-                            music.TrackNumber, music.DiskNumber, music.Year, music.CreateTime, music.UpdateTime, music.CodecId, music.EncodingKind, music.Id);
-                        if (music.AdditionalMetadataRead)
-                            MusicMetadataStorage.Save(db, music.Id, AdditionalMusicMetadata.From(music));
-                        if (existing?.IsDetached == true) added.Add(db.Get<Music>(music.Id));
-                        else updated += changed;
-                    }
-                    if (embedded.TryGetValue(music, out var document))
-                        WinUIMusicPlayer.Services.Lyrics.LyricsRepository.AddEmbeddedInTransaction(db, music.Id, document);
+                    var write = CommitScanMusic(db, music, embedded.GetValueOrDefault(music), replaceExistingPath);
+                    if (write.Added is not null) added.Add(write.Added);
+                    updated += write.Updated;
                 }
             });
             if (added.Count > 0 || updated > 0) onCommitted?.Invoke();
@@ -138,26 +101,69 @@ public partial class MusicDatabaseService
             return (added, updated);
         }
 
-        private Task<List<Music>> GetSongsInFolderAsync(string folderPath, bool recursive)
+        private LyricsDocument? ParseScanLyrics(Lyrics.LyricsParser parser, Music music, string lyrics)
         {
-            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
-            if (!recursive)
-                return _dbConnection.QueryAsync<Music>("SELECT * FROM Music WHERE FolderPath = ? COLLATE NOCASE", root);
-            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-            return _dbConnection.QueryAsync<Music>(
-                "SELECT * FROM Music WHERE FolderPath = ? COLLATE NOCASE OR substr(FolderPath,1,length(?)) = ? COLLATE NOCASE",
-                root, prefix, prefix);
+            if (string.IsNullOrWhiteSpace(lyrics)) return null;
+            try { return parser.Import(lyrics); }
+            catch (Exception ex) when (ex is FormatException or OverflowException or System.Xml.XmlException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+            {
+                _logger.LogWarning(ex, "Embedded lyrics could not be imported: {Path}", music.Path);
+                return null;
+            }
         }
 
-        /// <summary>扫描根下现有歌曲行数（含子目录），与 GetSongsInFolderAsync 的递归口径一致；供重扫进度做分母，不物化行。</summary>
-        public Task<int> CountSongsInFolderAsync(string folderPath)
+        private static (Music? Added, int Updated) CommitScanMusic(SQLite.SQLiteConnection db, Music music, LyricsDocument? document,
+            bool replaceExistingPath = false)
         {
-            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folderPath));
-            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-            return _dbConnection.ExecuteScalarAsync<int>(
-                "SELECT COUNT(*) FROM Music WHERE IsDetached=0 AND IsMissing=0 AND COALESCE(IsCueContainer,0)=0 AND (FolderPath = ? COLLATE NOCASE OR substr(FolderPath,1,length(?)) = ? COLLATE NOCASE)",
-                root, prefix, prefix);
+            var existing = music.Id == 0
+                ? db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Path=? COLLATE NOCASE AND COALESCE(CueTrackNo,0)=0 ORDER BY IsDetached,Id LIMIT 1", music.Path)
+                : db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Id=?", music.Id);
+            if (music.Id == 0 && !replaceExistingPath && existing is { IsDetached: false, IsMissing: false }) return (null, 0);
+            if (db.ExecuteScalar<int>(CueSuppressesWholeVersionSql, music.Path) != 0) return (null, 0);
+            if (existing is not null) music.Id = existing.Id;
+            // 延迟写入时保留数据库标签，重新纳入的文件仍可恢复可见性。
+            if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM PendingMetadataWrite WHERE Path=? COLLATE NOCASE", music.Path) != 0)
+            {
+                if (existing is { IsDetached: true } or { IsMissing: true })
+                {
+                    db.Execute("UPDATE Music SET IsDetached=0,IsMissing=0 WHERE Id=?", music.Id);
+                    return existing.IsDetached ? (db.Get<Music>(music.Id), 0) : (null, 1);
+                }
+                return (null, 0);
+            }
+            Music? added = null;
+            int updated = 0;
+            if (music.Id == 0)
+            {
+                db.Insert(music);
+                MusicMetadataStorage.AttachSong(db, music);
+                added = music;
+            }
+            else
+            {
+                // Update only metadata; favorite/order/play count/lyrics offsets may change during a scan.
+                int changed = db.Execute("UPDATE Music SET Title=?, TitleFromFileName=?, Author=?, Album=?, Duration=?, FolderPath=?, LastLevelFolderPath=?, " +
+                    "Path=?, LocalLocatorKey=?, Extension=?, BitDepth=?, BitRate=?, SampleRate=?, Channel=?, TrackNumber=?, DiskNumber=?, Year=?, " +
+                    "CreateTime=?, UpdateTime=?,CodecId=?,EncodingKind=?,IsDetached=0,IsMissing=0,MetadataRevision=MetadataRevision+1 WHERE Id=?",
+                    music.Title, music.TitleFromFileName, music.Author, music.Album, music.Duration, music.FolderPath, music.LastLevelFolderPath,
+                    music.Path, music.LocalLocatorKey, music.Extension, music.BitDepth, music.BitRate, music.SampleRate, music.Channel,
+                    music.TrackNumber, music.DiskNumber, music.Year, music.CreateTime, music.UpdateTime, music.CodecId, music.EncodingKind, music.Id);
+                if (music.AdditionalMetadataRead)
+                    MusicMetadataStorage.Save(db, music.Id, AdditionalMusicMetadata.From(music));
+                if (existing?.IsDetached == true) added = db.Get<Music>(music.Id);
+                else updated = changed;
+            }
+            if (document is not null)
+                WinUIMusicPlayer.Services.Lyrics.LyricsRepository.AddEmbeddedInTransaction(db, music.Id, document);
+            return (added, updated);
         }
+
+        private Task<List<Music>> GetSongsInFolderAsync(string folderPath, bool recursive)
+            => new LocalFolderQuery(folderPath, recursive).ReadAsync(_dbConnection);
+
+        /// <summary>统计扫描根及其子目录当前可见的本地歌曲，无需物化曲目。</summary>
+        public Task<int> CountSongsInFolderAsync(string folderPath)
+            => new LocalFolderQuery(folderPath, recursive: true).CountAsync(_dbConnection);
 
         internal event Action? LocalFoldersChanged;
 
@@ -172,18 +178,23 @@ public partial class MusicDatabaseService
                 await RemoveExternalImportsCoreAsync(folder);
                 return;
             }
-            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Path));
-            string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-            const string inFolder = "SourceId=0 AND IsDetached=0 AND (FolderPath=? COLLATE NOCASE OR substr(FolderPath,1,length(?))=? COLLATE NOCASE)";
+            var scope = new LocalFolderQuery(folder.Path, recursive: true);
             await _dbConnection.RunInTransactionAsync(db =>
             {
-                if (MusicMetadataStorage.HasSongs(db))
-                    db.Execute("UPDATE Music SET IsDetached=1,IsMissing=1 WHERE " + inFolder, root, prefix, prefix);
+                const string attached = "AND IsDetached=0";
+                var (sql, args, checkUnicode) = scope.Select("Id", attached);
+                bool keepVersions = MusicMetadataStorage.HasSongs(db);
+                if (keepVersions && !checkUnicode)
+                    db.Execute($"UPDATE Music SET IsDetached=1,IsMissing=1 WHERE Id IN ({sql})", args);
                 else
-                    foreach (int id in db.QueryScalars<int>("SELECT Id FROM Music WHERE " + inFolder, root, prefix, prefix))
+                    foreach (int id in scope.ReadIds(db, attached))
                     {
-                        db.Delete<Music>(id);
-                        WinUIMusicPlayer.Services.Lyrics.LyricsRepository.DeleteInTransaction(db, id);
+                        if (keepVersions) db.Execute("UPDATE Music SET IsDetached=1,IsMissing=1 WHERE Id=?", id);
+                        else
+                        {
+                            db.Delete<Music>(id);
+                            WinUIMusicPlayer.Services.Lyrics.LyricsRepository.DeleteInTransaction(db, id);
+                        }
                     }
                 db.Execute("DELETE FROM SubFolder WHERE FolderId = ?", folderId);
                 db.Delete<Folder>(folderId);
@@ -253,7 +264,7 @@ public partial class MusicDatabaseService
             }
             finally
             {
-                if (isUpdate && committed) await PublishLibrarySnapshotAsync(default, preserveRows: true);
+                if (isUpdate && committed) await PublishLibraryChangesAsync();
             }
         }
 
@@ -264,6 +275,7 @@ public partial class MusicDatabaseService
             bool attachedFilesOnly = false, IReadOnlyDictionary<string, string>? renames = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (updateExisting && !onlyChanged) LocalCoverSource.InvalidateTree(folderPath);
             var existing = await GetSongsInFolderAsync(folderPath, !singleFolder);
             if (previousFolderPath is not null && previousFolderPath != folderPath)
                 existing.AddRange(await GetSongsInFolderAsync(previousFolderPath, !singleFolder));
@@ -281,6 +293,10 @@ public partial class MusicDatabaseService
             foreach (var song in existing)
                 if (!song.IsRemote)
                 {
+                    // An earlier scan may have committed new tags before the old art was requested again.
+                    if (onlyChanged && song.CoverAudioWriteTicks != 0 &&
+                        song.CoverAudioWriteTicks != song.UpdateTime.ToUniversalTime().Ticks)
+                        LocalCoverSource.InvalidatePath(song.Path);
                     if (song.IsCueTrack)
                     {
                         cueRows.Add(song);
@@ -302,6 +318,8 @@ public partial class MusicDatabaseService
                         onBatchInserted, onCommitted, restrictPaths);
                     changes += result.Changes;
                     covered = result.CoveredPaths;
+                    if (onlyChanged && result.Changes != 0)
+                        foreach (string source in covered) LocalCoverSource.InvalidatePath(source);
                     onFilesChecked?.Invoke(directory.Cues.Count);
                 }
 
@@ -318,7 +336,11 @@ public partial class MusicDatabaseService
                     }
                     if (old is null || old.IsCueContainer || old.IsDetached || old.IsMissing ||
                         updateExisting && (!onlyChanged || old.Path != path || File.GetLastWriteTime(path) != old.UpdateTime))
+                    {
+                        // The initial scan also catches edits made while the player was closed.
+                        if (old is not null && onlyChanged) LocalCoverSource.InvalidatePath(path);
                         work.Add((path, old));
+                    }
                     else onFilesChecked?.Invoke(1);
                 }
                 if (work.Count > 0)
@@ -438,10 +460,8 @@ public partial class MusicDatabaseService
             foreach (string path in missingTrees)
             {
                 token.ThrowIfCancellationRequested();
-                string prefix = Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
-                var rows = await _dbConnection.QueryAsync<Music>(
-                    "SELECT Id,Path FROM Music WHERE SourceId=0 AND IsMissing=0 AND IsDetached=0 AND " +
-                    "(FolderPath=? COLLATE NOCASE OR substr(FolderPath,1,length(?))=? COLLATE NOCASE)", path, prefix, prefix);
+                var rows = await new LocalFolderQuery(path, recursive: true).ReadAsync(_dbConnection,
+                    "Id,Path,FolderPath", "AND IsMissing=0 AND IsDetached=0");
                 await MarkMissingAsync(rows);
             }
 
@@ -532,6 +552,7 @@ public partial class MusicDatabaseService
         public Task UpdateMusicList(IEnumerable<Music> songs)
             => ScanPipeline.RunAsync(songs.Where(song => !song.IsCueTrack && !song.IsCueContainer), async (old, token) =>
             {
+                LocalCoverSource.InvalidatePath(old.Path);
                 var result = await AddFolderService.ReadMusicAsync(old.Path, token);
                 if (result.Music is not null) result.Music.Id = old.Id;
                 return result;

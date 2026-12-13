@@ -1,48 +1,59 @@
 using CommunityToolkit.WinUI.Controls;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.View
 {
     /// <summary>设置页按需创建分区，返回时恢复上次选中的分区。</summary>
-    public sealed partial class SettingsPage : Page
+    public sealed partial class SettingsPage : Page, IBrowsePage
     {
         private readonly ConditionalWeakTable<FrameworkElement, SectionViewState> _sections = new();
         private int _visit;
         private bool _restoreSectionOnLoad;
+        private bool _activeVisit;
+        private string? _shownSection;
 
         public SettingsViewModel ViewModel { get; }
 
         public SettingsPage()
         {
             InitializeComponent();
-            WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
+            UiLayoutDiagnostics.Track(this);
+            SectionSelector.SelectionChanged += OnSectionSelectionChanged;
             ViewModel = App.Services.GetRequiredService<SettingsViewModel>();
             SectionSelector.SelectedItem = GetRememberedSection();
             DataContext = this;
-            NavigationCacheMode = NavigationCacheMode.Enabled;
         }
 
-        protected override void OnNavigatedTo(NavigationEventArgs e)
+        bool IBrowsePage.ReuseOnReturn => true;
+
+        void IBrowsePage.Enter(BrowseHost host, bool returning)
         {
-            base.OnNavigatedTo(e);
             _visit++;
+            _activeVisit = true;
             _restoreSectionOnLoad = true;
-            _ = ViewModel.AppViewModel.GetWasapiDeviceAsync();
+            _ = ViewModel.AppViewModel.RefreshOutputDevicesAsync();
         }
 
-        protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
+        void IBrowsePage.Leave()
         {
-            base.OnNavigatingFrom(e);
             if (SectionSelector.SelectedItem?.Tag is string tag)
                 ViewModel.LastSectionTag = tag;
+            _activeVisit = false;
+        }
+
+        void IBrowsePage.Release()
+        {
+            SectionSelector.SelectionChanged -= OnSectionSelectionChanged;
+            Bindings.StopTracking();
         }
 
         private SelectorBarItem GetRememberedSection()
@@ -59,20 +70,32 @@ namespace WinUIMusicPlayer.View
             if (!_restoreSectionOnLoad) return;
 
             _restoreSectionOnLoad = false;
-            var section = GetRememberedSection();
-            if (SectionSelector.SelectedItem != section || !section.IsSelected)
+            int visit = _visit;
+            var remembered = GetRememberedSection();
+            var beforeRestore = SectionSelector.SelectedItem;
+            // The SelectorBar template can still reset highlights during Loaded, including after view reconstruction.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {
-                // Reapply the selection once the cached SelectorBar can update its item highlights.
-                SectionSelector.SelectedItem = null;
-                SectionSelector.SelectedItem = section;
-            }
+                if (!_activeVisit || visit != _visit || !SectionSelector.IsLoaded) return;
+                var selected = SectionSelector.SelectedItem;
+                if (selected is not null && selected != beforeRestore && selected != remembered) return;
+                if (selected != remembered) SectionSelector.SelectedItem = remembered;
+                if (!remembered.IsSelected) remembered.IsSelected = true;
+                remembered.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            });
+        }
 
-            section.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        private void OnSectionSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+        {
+            if (IsLoaded) UiLayoutDiagnostics.RecordTab(this, "SelectionChanged", _shownSection, sender.SelectedItem?.Tag as string);
         }
 
         private void OnSectionLoaded(object sender, RoutedEventArgs e)
         {
             var section = (FrameworkElement)sender;
+            string? previous = _shownSection;
+            _shownSection = SectionSelector.SelectedItem?.Tag as string;
+            UiLayoutDiagnostics.RecordTab(this, "SectionLoaded", previous, _shownSection);
             if (!_sections.TryGetValue(section, out var state))
             {
                 state = new SectionViewState(_visit);

@@ -78,10 +78,10 @@ namespace WinUIMusicPlayer.Model
         public static int DesktopLyricsFontWeight { get; set; } = 400;
         public static int LyricsFontWeight { get; set; } = 700;
         public static bool IsAutoCoverEnabled { get; set; } = true;
-        /// <summary>当前均衡器状态的 JSON 快照（EqPreset v1 结构，持久化用）。</summary>
+        /// <summary>当前均衡器状态的 JSON 快照（EqPreset 结构，持久化用）。</summary>
         public static string EqualizerStr { get; set; } = string.Empty;
-        /// <summary>运行时 10 段均衡器状态（含预留 Q 值），UI 与 IPC 的唯一数据源。</summary>
-        public static EqBand[] EqualizerBands { get; set; } = EqualizerHelper.CreateDefaultBands();
+        /// <summary>个人均衡器的频率点、增益和 Q，供编辑器与 IPC 共同使用。</summary>
+        public static EqBand[] EqualizerBands { get; set; } = EqualizerHelper.CreateFlatPoints();
         public static bool IsEqualizerEnabled { get; set; } = false;
         internal static event EventHandler? SceneEqualizerChanged;
         internal static SceneEqualizer SceneEqualizer

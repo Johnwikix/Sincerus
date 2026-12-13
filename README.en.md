@@ -16,8 +16,8 @@
     <img src="https://img.shields.io/badge/Language-C%23-purple" alt="C#">
     <img src="https://img.shields.io/badge/Framework-WinUI%203-blue" alt="WinUI 3">
     <img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="License">
-    <a href="https://github.com/Johnwikix/original-sound-hq-player/stargazers"><img src="https://img.shields.io/github/stars/Johnwikix/original-sound-hq-player" alt="Star"></a>
-    <a href="https://github.com/Johnwikix/original-sound-hq-player/releases/latest"><img src="https://img.shields.io/github/downloads/Johnwikix/original-sound-hq-player/total?label=Downloads" alt="Downloads"></a>
+    <a href="https://github.com/Johnwikix/Sincerus/stargazers"><img src="https://img.shields.io/github/stars/Johnwikix/Sincerus" alt="Star"></a>
+    <a href="https://github.com/Johnwikix/Sincerus/releases/latest"><img src="https://img.shields.io/github/downloads/Johnwikix/Sincerus/total?label=Downloads" alt="Downloads"></a>
   </div>
 
   <br>
@@ -28,7 +28,7 @@
 
 <div align="center">
 
-[**🏠 Product Page/User Guide**](https://johnwikix.github.io/original-sound-player-page) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/original-sound-hq-player/issues)
+[**🏠 Product Page/User Guide**](https://johnwikix.github.io/sincerus-lightrhymes) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 
@@ -75,7 +75,7 @@ While restricted, your existing settings are never modified or erased — comple
   - Browse the remote directory tree to pick scan roots; incremental rescans with optional scan-on-startup
   - Automatic remote metadata (title/artist/album, etc.) and embedded cover art, plus matching `.lrc` lyrics by filename
   - HTTP Range streaming playback that resumes from the last position after a stream drop; live offline marking and availability probing per source — offline tracks are dimmed and online-only actions disabled
-  - Optional audio cache: fully cached tracks play offline, with a size limit and one-tap cleanup
+  - Automatically cache WebDAV audio during playback for offline listening. A separate optional disk limit covers artwork, audio and analysis data together.
   - Identically named local and WebDAV albums merge into one card, with album details listing songs from all sources
   - HTTPS self-signed certificate confirmation by fingerprint; filter browsing by source (all/local/individual WebDAV source), with track counts shown on source cards
 
@@ -109,7 +109,8 @@ While restricted, your existing settings are never modified or erased — comple
   - Supports 12+ audio formats including DSD, FLAC, WAV, MP3
   - Audio conversion: WAV, FLAC, ALAC, MP3, AAC, OGG, OPUS with selectable lossy bitrate
   - Built-in 10-band equalizer (per-band gain and Q) with multiple presets. Quick sound presets include Concert Hall reverb, clear vocals, and warm bass
-  - Open EQ, correction curves, sound presets, upsampling, and speed controls from the playback bar
+  - Open Equalizer and correction from the playback bar to switch between the 10-band EQ and curve editing on one graph. The playback bar also offers sound presets, upsampling and speed controls
+  - Click the curve to add points, or choose a matching pair from [734 headphone measurements and six targets](Libraries/AutoEq/README.md). Preview and apply the correction, then fine-tune it
   - Convolution correction: draw a correction curve (2–32 draggable control points with named presets that can be updated or deleted in place) or import a headphone/room-correction WAV impulse response (IR); rendered into a minimum-phase FIR for real-time convolution, resampled to the output rate automatically; correction curves can be bound per output device and are applied automatically when devices are plugged, removed, or switched; edits take effect instantly with auto-save, and offline editing is supported when no audio output is active; live combined EQ/convolution response preview in the editor
   - Unified preamp: applied to EQ and convolution together — set manually or auto-compensated from the combined response peak (1 dB headroom, normalized to −1 dB) to prevent clipping from correction boosts
   - Loudness normalization: background EBU R128 analysis per track, smooth fixed gain applied once complete and cached — files untouched, dynamics uncompressed (target −24 to −12 LUFS, default −18)
@@ -191,16 +192,31 @@ Professional audio output options to match different quality needs:
 
 ## 🖼️ Screenshots
 
-<img src="doc/img/en/1.jpg" width="50%"><img src="doc/img/en/2.jpg" width="50%">
-<img src="doc/img/en/3.jpg" width="50%"><img src="doc/img/en/4.jpg" width="50%">
-<img src="doc/img/en/5.jpg" width="50%"><img src="doc/img/en/6.jpg" width="50%">
-<img src="doc/img/en/7.jpg" width="50%"><img src="doc/img/en/8.jpg" width="50%">
-<img src="doc/img/en/9.jpg" width="50%"><img src="doc/img/en/10.jpg" width="50%">
-<img src="doc/img/en/11.jpg" width="50%"><img src="doc/img/en/12.jpg" width="50%">
-<img src="doc/img/en/13.jpg" width="50%"><img src="doc/img/en/14.jpg" width="50%">
-<img src="doc/img/en/15.jpg" width="50%"><img src="doc/img/en/16.jpg" width="50%">
-<img src="doc/img/en/17.jpg" width="50%"><img src="doc/img/en/18.jpg" width="50%">
-<img src="doc/img/en/19.jpg" width="50%"><img src="doc/img/en/20.jpg" width="50%">
+<img src="doc/img/en/playback.png" width="100%" alt="Playback details and word-by-word lyrics">
+
+<img src="doc/img/en/library-home.png" width="49%" alt="Home recommendations"><img src="doc/img/en/library-albums.png" width="49%" alt="Album browsing">
+
+<img src="doc/img/en/library-album.png" width="49%" alt="Album details"><img src="doc/img/en/library-sources.png" width="49%" alt="Local and remote music sources">
+
+<img src="doc/img/en/library-quality.png" width="49%" alt="Library quality badges"><img src="doc/img/en/library-spectrogram.png" width="49%" alt="Full-track spectrogram and playhead">
+
+<img src="doc/img/en/audio-output.png" width="49%" alt="Audio output devices and modes"><img src="doc/img/en/dsp-equalizer.png" width="49%" alt="10-band EQ and combined response">
+
+<img src="doc/img/en/dsp-convolution.png" width="49%" alt="Convolution correction curve editor"><img src="doc/img/en/dsp-loudness.png" width="49%" alt="Loudness normalization and target level">
+
+<img src="doc/img/en/playback-translation.png" width="49%" alt="Word-by-word lyrics and translations"><img src="doc/img/en/playback-shader.png" width="49%" alt="Real-time shader background">
+
+<img src="doc/img/en/desktop-lyrics.png" width="49%" alt="Floating desktop lyrics"><img src="doc/img/en/taskbar-lyrics.png" width="49%" alt="Taskbar lyrics and live spectrum">
+
+<img src="doc/img/en/listening-stats.png" width="49%" alt="Listening statistics"><img src="doc/img/en/listening-report.png" width="49%" alt="Yearly listening report">
+
+<img src="doc/img/en/library-search.png" width="49%" alt="Searching for a song across sources"><img src="doc/img/en/library-source-filter.png" width="49%" alt="Filtering the library by source">
+
+<img src="doc/img/en/playback-queue.png" width="49%" alt="Playback queue"><img src="doc/img/en/audio-transitions.png" width="49%" alt="Track transitions and fades">
+
+<img src="doc/img/en/library-versions.png" width="49%" alt="Multiple versions of a song"><img src="doc/img/en/lyrics-sources.png" width="49%" alt="Lyrics source priority">
+
+<img src="doc/img/en/listening-report-preview.png" width="49%" alt="Yearly listening report preview"><img src="doc/img/en/audio-convert.png" width="49%" alt="Audio conversion formats">
 
 ## ✍️ Contributing & Building
 
@@ -218,7 +234,7 @@ Issues and Pull Requests are welcome.
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/Johnwikix/original-sound-hq-player.git
+   git clone https://github.com/Johnwikix/Sincerus.git
    ```
 2. Install the private package `Microsoft.Windows.CsWinRT 2.3.2-prerelease.261026.1-nogcpressure`: the project references a modified build by the author that is not published to any NuGet feed. Download `Microsoft.Windows.CsWinRT.2.3.2-prerelease.261026.1-nogcpressure.nupkg` from the [CsWinRT release page](https://github.com/Johnwikix/CsWinRT/releases/tag/2.3.2-prerelease.261026.1), place it in any local folder (e.g. `C:\nuget-local`) to serve as a local nupkg repository, and register that folder as a NuGet package source before restoring:
    ```powershell
@@ -269,7 +285,7 @@ If you find Sincerus helpful, consider buying the developer a coffee ☕ — you
 
 | Alipay | WeChat Pay |
 | :---: | :---: |
-| <img src="doc/img/donation/alipay.jpg" width="240" alt="Alipay QR code"> | <img src="doc/img/donation/wechat.png" width="240" alt="WeChat Pay QR code"> |
+| <img src="doc/img/donation/alipay.png" width="240" alt="Alipay QR code"> | <img src="doc/img/donation/wechat.png" width="240" alt="WeChat Pay QR code"> |
 
 ## 💖 Dependencies & Credits
 

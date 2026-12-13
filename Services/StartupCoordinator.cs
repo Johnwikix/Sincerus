@@ -43,6 +43,7 @@ namespace WinUIMusicPlayer.Services
             // 音频进程与解码库预热先于用户协议启动，IPC 在解码依赖就绪后完成握手。
             // 连接等待与数据库初始化、协议阅读并行；进度由标题栏指示。
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
+            shutdown.RegisterStop(CoverLoadQueue.ShutdownAsync);
             shutdown.RegisterStop(UiLayoutDiagnostics.StopAsync);
             // 先停止 USB 发现/扫描，再等待导出任务排空，避免台账提交被长扫描阻塞。
             var usb = AppViewModel.UsbDeviceService;
@@ -104,7 +105,7 @@ namespace WinUIMusicPlayer.Services
                 MusicDatabaseService.GetEqualizerSettingsAsync(),
                 MusicDatabaseService.GetSettingsAsync(preparedSettings, cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
-            MusicDatabaseService.LoadWindowAndBrowseState();
+            await MusicDatabaseService.LoadWindowAndBrowseStateAsync(cancellationToken);
             mainWindow.RestoreStartupState();
             App.MainWindow = mainWindow;
             App.Services.GetRequiredService<PlaybackProgressService>().Attach(ipcService, App.MainWindow.DispatcherQueue);
@@ -131,9 +132,15 @@ namespace WinUIMusicPlayer.Services
             var remoteSyncPlayback = App.Services.GetRequiredService<RemoteSync.RemotePlaybackBridge>();
             shutdown.RegisterStop(remoteSyncPlayback.StopAsync);
             shutdown.RegisterStop(remoteSync.StopAsync);
+            var checkpoints = App.Services.GetRequiredService<PlaybackCheckpointCoordinator>();
+            shutdown.RegisterStop(checkpoints.StopAsync);
             shutdown.RegisterStop(App.Services.GetRequiredService<PlaybackCoordinator>().StopGaplessForShutdownAsync);
             shutdown.RegisterStop(remotePlayback.StopForShutdownAsync);
             var remoteSources = App.Services.GetRequiredService<WebDavSourcesViewModel>();
+            var diskCache = new DiskCacheMaintenance(App.Services.GetRequiredService<WebDav.RemoteAudioCache>(),
+                error => logger.LogWarning(error, "整理磁盘缓存失败"));
+            diskCache.Trimmed += () => App.MainWindow.DispatcherQueue.TryEnqueue(() => _ = remoteSources.RefreshCacheSizeAsync());
+            shutdown.RegisterStop(diskCache.StopAsync);
             shutdown.RegisterStop(remoteSources.StopAsync);
             shutdown.RegisterStop(remoteLibrary.StopAsync);
             shutdown.RegisterStop(appViewModel.StopAsync);
@@ -221,15 +228,13 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterCleanup(settingsSync.Dispose);
             settingsSync.Start();
             shutdown.RegisterCleanup(App.Services.GetRequiredService<LicenseService>().Dispose);
-            var stateStore = App.Services.GetRequiredService<PlaybackStatePersistence>();
             var statistics = App.Services.GetRequiredService<PlaybackStatsService>();
             var player = App.Services.GetRequiredService<BassPlayerCommandService>();
             shutdown.RegisterCleanup(player.Dispose);
-            shutdown.RegisterSave(() => stateStore.SaveAsync(App.MainWindow));
+            shutdown.RegisterSave(checkpoints.SaveAsync);
             shutdown.RegisterSave(MusicDatabaseService.FlushSettingsAsync);
             shutdown.RegisterSave(statistics.FlushSessionAsync);
             shutdown.RegisterSave(() => { player.MusicEnd(); App.MainWindow.Hide(); return Task.CompletedTask; });
-            shutdown.RegisterCleanup(() => CoverLoadQueue.Shutdown(TimeSpan.FromSeconds(3)));
             var licenseInitialization = App.Services.GetRequiredService<LicenseService>().InitializeAsync();
             AppViewModel.Progress.Begin(ProgressCenter.Keys.LibraryLoading, ToolUtils.GetString("ProgressLoadingLibrary"));
             var playbackRestoration = Task.Run(
@@ -238,8 +243,7 @@ namespace WinUIMusicPlayer.Services
             {
                 await playbackRestoration.ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                // Keep disk enumeration off the UI thread and before cover restoration.
-                ToolUtils.CleanupStaleCacheFiles();
+                diskCache.Start();
             }, cancellationToken);
             shutdown.RegisterCleanup(() => libraryInitialization);
             // 输出准备与许可和播放状态恢复并行，首曲和设置仍使用恢复后的状态。
@@ -331,6 +335,7 @@ namespace WinUIMusicPlayer.Services
         {
             var appViewModel = App.Services.GetRequiredService<AppViewModel>();
             // 主界面已在启动早期注入（StartAsync 内），此处只迁移生命周期状态。
+            App.Services.GetRequiredService<PlaybackCheckpointCoordinator>().Start(App.MainWindow);
             App.Services.GetRequiredService<AppLifecycle>().TransitionTo(AppPhase.Ready);
             // Ready 不再隐含 IPC 已连接：引擎初始化未完成时播放入口保持置灰，完成时由引擎轨再次刷新。
             UpdatePlaybackEngineReady();
@@ -378,7 +383,7 @@ namespace WinUIMusicPlayer.Services
                     if (notes is not null)
                     {
                         var dialog = new View.SubView.UpdateHistoryDialog(
-                            currentVersion, notes, "https://github.com/Johnwikix/original-sound-hq-player");
+                            currentVersion, notes, "https://github.com/Johnwikix/Sincerus");
                         await dialog.ShowThemedAsync(App.MainWindow.Content.XamlRoot);
                     }
                     await MusicDatabaseService.SaveCurrentVersionAsync(currentVersion);
@@ -446,7 +451,7 @@ namespace WinUIMusicPlayer.Services
                     // 无变更不刷新：避免启动时列表在数据未变的情况下被 Reset 二次重置（闪两次）。
                     // 失败也可能已提交部分批次；只刷新库，不重放启动状态或重建用户的播放队列。
                     if (!token.IsCancellationRequested && changed)
-                        await MusicDatabaseService.PublishLibrarySnapshotAsync(token, preserveRows: true);
+                        await MusicDatabaseService.PublishLibraryChangesAsync(token);
                 }
                 logger.LogInformation("启动后台音乐扫描完成，{Result}", changed ? "数据库有变更" : "数据库无变更");
             }

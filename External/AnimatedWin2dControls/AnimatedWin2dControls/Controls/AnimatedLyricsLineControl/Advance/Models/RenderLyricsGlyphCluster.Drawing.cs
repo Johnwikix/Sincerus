@@ -55,19 +55,22 @@ public sealed partial class RenderLyricsGlyphCluster
         GC.KeepAlive(image);
     }
 
+    internal AlphaMaskEffect PrepareColoredInk(RenderLyricsRegion region)
+        => _coloredInk ??= new AlphaMaskEffect { AlphaMask = FillMask, Source = region.FillComposite };
+
     internal AlphaMaskEffect GetColoredInk(RenderLyricsRegion region, bool useFloatPrecision)
     {
-        _coloredInk ??= new AlphaMaskEffect { AlphaMask = FillMask, Source = region.FillComposite };
+        var ink = PrepareColoredInk(region);
 
         if (_useFloatPrecision != useFloatPrecision)
         {
             CanvasBufferPrecision? precision = useFloatPrecision ? CanvasBufferPrecision.Precision16Float : null;
-            _coloredInk.BufferPrecision = precision;
+            ink.BufferPrecision = precision;
             if (_defocus is not null) _defocus.BufferPrecision = precision;
             if (_strokeTint is not null) _strokeTint.BufferPrecision = precision;
             _useFloatPrecision = useFloatPrecision;
         }
-        return _coloredInk;
+        return ink;
     }
 
     internal TintEffect GetStroke(Vector4 color)

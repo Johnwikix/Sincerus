@@ -20,6 +20,137 @@ WinUIMusicPlayer.App.Services = new Dictionary<Type, object>
     [typeof(IpcService)] = ipc,
     [typeof(LicenseService)] = responseLicense
 };
+CheckPersonalEq();
+await CheckHeadphonesAndInsertion();
+
+void CheckPersonalEq()
+{
+    var before = AppSettings.EqualizerBands;
+    var correction = AppSettings.Dsp;
+    var eq = new EqualizerPointViewModel();
+    var fallback = EqualizerHelper.Normalize(null);
+    Check(fallback.Bands.Count == 3 && EqualizerHelper.GetGains(fallback).Length == 3, "Missing settings must start flat");
+    eq.SetBands(fallback.Bands.ToArray());
+    Check(!eq.InsertPoint(500), "Disabled EQ accepted an edit");
+    eq.CanEdit = true;
+    eq.Bass = 4.2;
+    eq.Midrange = -2;
+    eq.Treble = -0.1;
+    Check(eq.Bands.Length == 3 && eq.Bands[0].GainDb == 4.2 && eq.Bands[2].GainDb == -0.1,
+        "Sliders did not reuse EQ anchors");
+    Check(eq.InsertPoint(735) && eq.Gain == 0 && !eq.InsertPoint(735), "Inserting must be neutral and distinct");
+    eq.MovePoint(eq.Selected, 740, 2);
+    eq.Quality = 4.5;
+    Check(eq.Frequency == 740 && eq.Gain == 2 && AppSettings.EqualizerBands[eq.Selected].Q == 4.5, "Inspector lost point edits");
+    eq.RemovePointCommand.Execute(null);
+    eq.MovePoint(0, 80, -3);
+    Check(eq.Bass == -3 && eq.Bands.Length == 3, "Graph and tone control out of sync");
+    eq.MovePoint(0, 110, -3);
+    eq.Bass = 2;
+    Check(eq.Bands.Length == 4 && eq.Bands[0].FrequencyHz == 80 && eq.Bands[1].FrequencyHz == 110,
+        "A moved point was overwritten by a quick control");
+    while (eq.AddPointCommand.CanExecute(null)) eq.AddPointCommand.Execute(null);
+    Check(eq.Bands.Length == EqParameters.MaxPoints && !eq.InsertPoint(18500), "Invalid EQ point cap");
+    eq.ResetFlatCommand.Execute(null);
+    Check(eq.Bands.Length == 3 && eq.Bass == 0 && AppSettings.Dsp == correction && !AppSettings.IsCustomCorrectionDraft,
+        "Personal EQ edits changed headphone correction");
+    AppSettings.EqualizerBands = before;
+    Console.WriteLine("PASS: independent EQ points, gain/Q edits, three linked sliders, reset and point cap.");
+}
+
+async Task CheckHeadphonesAndInsertion()
+{
+    var catalog = HeadphoneCatalog.Load();
+    var models = catalog.Search("");
+    Check(models.Length == 4796, "Unexpected measurement count");
+    Check(catalog.Search("hd600").Contains("Sennheiser HD 600"), "Model search should tolerate punctuation and spacing");
+    Check(catalog.Compare("FiiO FH5", "Harman over-ear 2018") == null, "Wrong target type accepted");
+    var profiles = new HashSet<string>();
+    var sources = new HashSet<string>();
+    int comparisons = 0;
+    foreach (string model in models)
+    {
+        var targets = catalog.TargetsFor(model);
+        Check(targets.Length >= 2, $"Missing targets for {model}");
+        foreach (string target in targets)
+        {
+            var pair = catalog.Compare(model, target)!;
+            profiles.Add(pair.Target.Name);
+            sources.Add(pair.Measurement.Source);
+            Check(pair.Target.Group == pair.Measurement.Group && !string.IsNullOrWhiteSpace(pair.Measurement.Source),
+                "Wrong rig or missing source");
+            var correction = CorrectionCurve.Parse(CorrectionCurve.Encode(pair.Correction));
+            Check(correction.Length < CorrectionCurve.MaxPoints && correction.All(p => p.GainDb is >= -12 and <= 6)
+                && correction[^1].GainDb == 0 && correction[^2].GainDb == 0
+                && correction.Single(p => p.Frequency == 1000).GainDb == 0, $"Bad correction for {model}");
+            double difference = pair.Target.Samples[0].GainDb - pair.Measurement.Samples[0].GainDb;
+            Check(Math.Abs(correction[0].GainDb - Math.Clamp(difference, -12, 6)) < 0.001, "Correction sign or clamp");
+            comparisons++;
+        }
+    }
+
+    Check(profiles.Count == 40 && sources.Count == 22 && comparisons == 36849, "Missing profile or provider");
+    Check(catalog.Compare("FiiO FT1", "Innerfidelity Harman over-ear 2018") == null, "Mixed measurement rigs");
+    Check(catalog.Search("", 80).Length == 80, "Search must bound the suggestion list");
+    var saved = AppSettings.Dsp;
+    AppSettings.Dsp = saved with { ConvolutionSource = ConvolutionSource.Wave, ImpulsePath = "example.wav",
+        ConvolutionEnabled = true, AutoPreamp = false, HeadroomDb = -3 };
+    var editor = new ConvolutionCurveViewModel(ipc, store, database, responseLicense);
+    Check(!editor.InsertPoint(500), "Closed editor accepted click");
+    await editor.OpenAsync();
+    var wave = AppSettings.Dsp;
+    await editor.LoadHeadphonesAsync();
+    Check(!editor.CanSelectTarget && editor.Targets.Length == 0, "Targets enabled with no model");
+    editor.SearchHeadphones("FiiO");
+    Check(editor.Suggestions.Contains("FiiO FT1") && !editor.CanApplyHeadphones, "Incomplete model selection");
+    editor.SelectHeadphone("FiiO FT1");
+    Check(editor.Target == "Harman over-ear 2018" && editor.CanSelectTarget && editor.CanApplyHeadphones, "Over-ear default target");
+    var first = editor.Comparison!.Correction;
+    editor.Target = "Harman over-ear 2015";
+    Check(!editor.Comparison!.Correction.SequenceEqual(first), "Changing the target must refresh the preview");
+    editor.SearchHeadphones("not-a-model");
+    Check(!editor.CanSelectTarget && editor.Target == null && !editor.CanApplyHeadphones && editor.Comparison == null, "A stale match could be applied");
+    editor.SelectHeadphone("FiiO FH5");
+    Check(editor.Target == "Harman in-ear 2019" && AppSettings.Dsp == wave, "Selection changed settings or mixed form factors");
+    responseLicense.SetRestricted(LicenseFeature.Convolution);
+    editor.ApplyHeadphonesCommand.Execute(null);
+    Check(!editor.InsertPoint(100) && AppSettings.Dsp == wave, "Restricted editor changed DSP");
+    responseLicense.SetRestricted(LicenseFeature.None);
+    editor.ApplyHeadphonesCommand.Execute(null);
+    Check(AppSettings.Dsp is { ConvolutionSource: ConvolutionSource.Curve, ConvolutionEnabled: true, AutoPreamp: false,
+        HeadroomDb: -3, ImpulsePath: "example.wav" } && editor.Points.SequenceEqual(editor.Comparison!.Correction)
+        && store.Saved.SequenceEqual([original]), "Generated correction altered existing preferences");
+    var originalCurve = editor.Draft.CurvePoints;
+    Check(editor.CurveEnabled, "Generated curve switch stayed off");
+    editor.CurveEnabled = false;
+    Check(!AppSettings.Dsp.ConvolutionEnabled && editor.Draft.CurvePoints == originalCurve, "Bypass changed the working curve");
+    editor.CurveEnabled = true;
+    Check(AppSettings.Dsp.ConvolutionEnabled && AppSettings.Dsp.CurvePoints == originalCurve, "Reactivation dropped the curve");
+    double expectedGain = CorrectionCurve.Evaluate(editor.Points, 410);
+    Check(editor.InsertPoint(410) && editor.Frequency == 410 && editor.Gain == expectedGain
+        && editor.Points[editor.SelectedNode].Frequency == 410, "Click did not select the interpolated point");
+    Check(!editor.InsertPoint(410) && !editor.InsertPoint(410.01) && !editor.InsertPoint(double.NaN)
+        && !editor.InsertPoint(20001) && !editor.InsertPoint(0), "Invalid or duplicate click accepted");
+    editor.MovePoint(editor.SelectedNode, 420, 8);
+    Check(editor.Points[editor.SelectedNode] == new CurvePoint(420, 8), "Inserted node did not drag");
+    while (editor.CanAdd)
+    {
+        int count = editor.Points.Length;
+        editor.AddPointCommand.Execute(null);
+        Check(editor.Points.Length == count + 1, "Keyboard add failed");
+    }
+    Check(editor.Points.Length == CorrectionCurve.MaxPoints && !editor.InsertPoint(1100), "Control point cap exceeded");
+    editor.ResetFlatCommand.Execute(null);
+    editor.MovePoint(0, 200, 4);
+    editor.MovePoint(1, 8000, -3);
+    Check(editor.InsertPoint(30) && editor.SelectedNode == 0 && editor.Gain == 4
+        && editor.InsertPoint(18000) && editor.SelectedNode == 3 && editor.Gain == -3, "Extension at either end failed");
+    Check(await editor.CloseAsync() && database.SavedDsp!.CurvePoints == editor.Draft.CurvePoints
+        && !editor.InsertPoint(900), "Close failed to commit or allowed late input");
+    AppSettings.Dsp = saved;
+    Console.WriteLine($"PASS: {models.Length} measurements, {comparisons} compatible targets, preview, apply and point insertion.");
+}
+
 var vm = new ConvolutionCurveViewModel(ipc, store, database, new LicenseService());
 var beforeOpen = AppSettings.Dsp;
 await vm.OpenAsync();
@@ -173,6 +304,8 @@ Console.WriteLine("PASS: retry visibility and actual retry commands for save/syn
 // Exercise both production response VMs, with real FIR and EQ math.
 var eqResponse = new FrequencyResponseViewModel();
 var convolutionResponse = new FrequencyResponseViewModel();
+Check(eqResponse.ShowCombined && eqResponse.ShowOutput && convolutionResponse.ShowCombined && convolutionResponse.ShowOutput,
+    "Both editors should start with combined and output curves visible.");
 eqResponse.Load(); convolutionResponse.Load();
 async Task CheckResponses(string reason)
 {
@@ -185,6 +318,9 @@ async Task CheckResponses(string reason)
     Check(eqResponse.Current!.Combined[0].SequenceEqual(convolutionResponse.Current!.Combined[0]), reason + ": curves differ");
 }
 await CheckResponses("initial");
+var disabled = eqResponse.Current!;
+Check(!disabled.EqEnabled && disabled.BeforePreamp(0, 0, 9) == disabled.BeforePreamp(0, 0, 0),
+    "Disabled EQ must not affect the combined overlay.");
 var before = eqResponse.Current!.Combined[0].ToArray();
 AppSettings.IsEqualizerEnabled = true;
 AppSettings.EqualizerBands[0].GainDb = 8;
@@ -201,12 +337,39 @@ await live.OpenAsync();
 before = eqResponse.Current!.Combined[0].ToArray();
 live.MovePoint(0, 20, -9);
 await CheckResponses("convolution edit");
+var composed = CorrectionCurve.Compose(CorrectionCurve.Generate(live.Draft.CurvePoints, eqResponse.Current!.Rate),
+    [PeakCoefficients.Create(1000, 8, 3, eqResponse.Current.Rate)]);
+var combinedSpectrum = ResponseMath.Spectrum(composed.Channels[0]);
+var design = CorrectionCurve.Parse(live.Draft.CurvePoints);
+for (int i = 0; i < eqResponse.Current.Frequencies.Length; i++)
+{
+    double level = ResponseMath.MagnitudeDb(combinedSpectrum, eqResponse.Current.Rate, eqResponse.Current.Frequencies[i]);
+    Check(Math.Abs(eqResponse.Current.Combined[0][i] - eqResponse.Current.Preamp - level) < 1e-6,
+        "The preview counted the legacy preset twice");
+    var preview = eqResponse.Current;
+    double intended = CorrectionCurve.Evaluate(design, preview.Frequencies[i]) + preview.Eq[i];
+    Check(Math.Abs(preview.BeforePreamp(0, i, preview.Eq[i]) - intended) < 1e-6
+        && Math.Abs(preview.BeforePreamp(0, i, preview.Eq[i] + 3) - intended - 3) < 1e-6,
+        "The EQ overlay must substitute a live edit only once, including for merged FIRs.");
+}
 Check(!before.SequenceEqual(eqResponse.Current!.Combined[0]), "Convolution edit must refresh the EQ curve without Apply.");
 before = eqResponse.Current!.Combined[0].ToArray();
 live.AutoPreamp = false;
 live.PreampDb = -11;
 await CheckResponses("preamp edit");
+var attenuated = eqResponse.Current!;
+Check(Math.Abs(attenuated.BeforePreamp(0, 0, attenuated.Eq[0]) - design[0].GainDb - attenuated.Eq[0]) < 1e-6
+    && Math.Abs(attenuated.Combined[0][0] - ResponseMath.MagnitudeDb(combinedSpectrum, attenuated.Rate, 20) + 11) < 1e-6,
+    "Only output preview should include the -11 dB preamp.");
 Check(!before.SequenceEqual(eqResponse.Current!.Combined[0]), "Preamp changes must refresh both curves.");
+var unifiedDsp = AppSettings.Dsp;
+AppSettings.Dsp = unifiedDsp with { AutoPreamp = null, HeadroomDb = 0, ConvolutionTrimDb = -6, AutoConvolutionHeadroom = false };
+await CheckResponses("legacy trim");
+var legacyPreview = eqResponse.Current!;
+Check(Math.Abs(legacyPreview.BeforePreamp(0, 0, 0) - design[0].GainDb) < 1e-6
+    && Math.Abs(legacyPreview.Combined[0][0] - ResponseMath.MagnitudeDb(combinedSpectrum, legacyPreview.Rate, 20) + 6) < 1e-6,
+    "Legacy trim belongs to output preview only.");
+AppSettings.Dsp = unifiedDsp;
 AppSettings.DeviceCorrections = AppSettings.DeviceCorrections with { Enabled = true };
 ipc.ChangeOutput("a");
 await CheckResponses("device A");
@@ -250,8 +413,12 @@ Check(eqResponse.Current.Eq.Any(x => Math.Abs(x) > 0.01)
     && eqResponse.Current.Combined[0].Zip(eqResponse.Current.Eq).All(x => Math.Abs(x.First - x.Second - savedResponseSettings.HeadroomDb) < 1e-9),
     "Expiration must preserve free EQ and manual preamp contributions.");
 Check(AppSettings.Dsp == savedResponseSettings, "Response gating must not overwrite saved preferences.");
+eqResponse.ShowCombined = false;
+convolutionResponse.ShowOutput = false;
 eqResponse.Unload(); convolutionResponse.Unload();
 eqResponse.Load(); convolutionResponse.Load();
+Check(!eqResponse.ShowCombined && eqResponse.ShowOutput && convolutionResponse.ShowCombined && !convolutionResponse.ShowOutput,
+    "Reopening a tab must preserve its own layer choices.");
 await CheckResponses("open response after expiration");
 Check(eqResponse.Current!.Fir.SelectMany(x => x).All(x => x == 0), "Opening an expired response must keep convolution bypassed.");
 responseLicense.SetRestricted(LicenseFeature.None);
@@ -388,14 +555,29 @@ cold = new ConvolutionCurveViewModel(coldIpc, coldStore, coldDatabase, coldLicen
 await cold.OpenAsync();
 Check(cold.Draft.CurvePoints == customCurve && cold.SelectedPreset?.Name == a.Name && cold.CanApplyPreset,
     "Reopening after first playback must preserve both draft and its reapply target.");
-Microsoft.UI.Dispatching.DispatcherQueue.DeferCallbacks = true;
+coldIpc.ChangeOutput("");
+coldIpc.ChangeOutput("COLD-A", 499);
+Check(cold.Draft.CurvePoints == customCurve && coldIpc.LastPreview?.CurvePoints == customCurve
+    && coldIpc.PreviewGeneration == 499 && !cold.IsOfflineEditing,
+    "Unplugging and reconnecting the same endpoint must preserve its unsaved draft.");
+coldIpc.ChangeOutput("");
+cold.MovePoint(0, 20, -6);
 coldIpc.ChangeOutput("cold-b");
+Check(!AppSettings.IsCustomCorrectionDraft && cold.SelectedPreset?.Name == b.Name && cold.Draft.CurvePoints == b.Points
+    && coldIpc.LastPreview == null, "A draft must not mask B's binding in the player or editor.");
+cold.MovePoint(0, 20, 4);
+Microsoft.UI.Dispatching.DispatcherQueue.DeferCallbacks = true;
 coldIpc.ChangeOutput("cold-a", 500);
+cold.MovePoint(0, 20, 7);
+Check(!AppSettings.IsCustomCorrectionDraft && AppSettings.ResolveResponseSettings("cold-a", 500).CurvePoints == a.Points,
+    "A drag from B queued during the output switch must not overwrite A.");
+coldIpc.ChangeOutput("cold-b", 501);
 Microsoft.UI.Dispatching.DispatcherQueue.Drain();
 Microsoft.UI.Dispatching.DispatcherQueue.DeferCallbacks = false;
-Check(cold.Draft.CurvePoints == customCurve && coldIpc.LastPreview?.CurvePoints == customCurve
-    && coldIpc.PreviewGeneration == 500 && !cold.IsOfflineEditing,
-    "Custom draft must audition across switches and output rebuilds despite delayed UI notifications.");
+Check(cold.SelectedPreset?.Name == b.Name && cold.Draft.CurvePoints == b.Points && coldIpc.LastPreview == null,
+    "Rapid changes must not resurrect a discarded draft when the UI queue catches up.");
+coldIpc.ChangeOutput("cold-a", 502);
+Check(cold.SelectedPreset?.Name == a.Name && cold.Draft.CurvePoints == a.Points, "A must restore its saved preset.");
 cold.MovePoint(0, 20, -9);
 await cold.FlushAsync();
 Check(coldIpc.LastPreview?.CurvePoints == cold.Draft.CurvePoints && coldIpc.PreviewDeviceId == "cold-a",
@@ -463,7 +645,7 @@ WinUIMusicPlayer.App.Services = new Dictionary<Type, object>
 };
 var responseA = new FrequencyResponseViewModel();
 var responseB = new FrequencyResponseViewModel();
-AppSettings.SetCustomCorrectionDraft(AppSettings.Dsp with { CurvePoints = "20,8;20000,8", ConvolutionSource = ConvolutionSource.Curve });
+AppSettings.SetCustomCorrectionDraft("cold-a", AppSettings.Dsp with { CurvePoints = "20,8;20000,8", ConvolutionSource = ConvolutionSource.Curve });
 responseA.Load(); responseB.Load();
 async Task WaitForSessionResponses()
 {
@@ -478,7 +660,7 @@ coldLicense.SetRestricted(LicenseFeature.Convolution);
 await WaitForSessionResponses();
 Check(responseA.Current!.Fir.SelectMany(c => c).All(v => v == 0), "Session drafts must respect license restrictions.");
 responseA.Unload(); responseB.Unload();
-Console.WriteLine("PASS: first playback with closed dialog, session draft live output following, reapply/selection recovery, binding reset and shared response.");
+Console.WriteLine("PASS: first playback with closed dialog, endpoint-scoped drafts and reconnect, reapply/selection recovery, binding reset and shared response.");
 
 coldLicense.SetRestricted(LicenseFeature.None);
 AppSettings.DeviceCorrections = AppSettings.DeviceCorrections with { Enabled = false };

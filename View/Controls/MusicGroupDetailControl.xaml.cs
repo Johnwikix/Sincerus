@@ -86,6 +86,7 @@ namespace WinUIMusicPlayer.View.Controls
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            Bindings.Initialize();
             ViewModel.Activate();
             ViewModel.SetPageKind(DetailKind);
             ViewModel.RefreshFromAppState();
@@ -93,7 +94,15 @@ namespace WinUIMusicPlayer.View.Controls
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            if (IsLoaded) DispatcherQueue.TryEnqueue(DetachIfUnloaded);
+            else DetachIfUnloaded();
+        }
+
+        private void DetachIfUnloaded()
+        {
+            if (IsLoaded) return;
             _centering.Cancel();
+            Bindings.StopTracking();
             ViewModel.Dispose();
         }
 
@@ -110,7 +119,11 @@ namespace WinUIMusicPlayer.View.Controls
         }
 
         private void MusicRow_SongInvoked(object sender, Music music)
-            => App.Services.GetRequiredService<LibraryNavigationService>().ShowSongDetails(music, (sender as MusicListRowControl)?.CoverElement, (sender as MusicListRowControl)?.TitleElement);
+        {
+            var row = sender as MusicListRowControl;
+            App.Services.GetRequiredService<LibraryNavigationService>()
+                .ShowSongDetails(ViewModel.CreateDetailsRequest(music), row?.CoverElement, row?.TitleElement);
+        }
 
         private void MusicRow_ArtistInvoked(object sender, Music music)
             => ViewModel.AuthorTextBlock_Tapped(music.Author);
