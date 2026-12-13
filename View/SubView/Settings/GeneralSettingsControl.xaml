@@ -10,7 +10,6 @@
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:settings="using:WinUIMusicPlayer.View.SubView.Settings"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
-    xmlns:tools="using:WinUIMusicPlayer.Utils"
     xmlns:ui="using:CommunityToolkit.WinUI"
     mc:Ignorable="d">
 
@@ -91,7 +90,7 @@
                         Value="{x:Bind ViewModel.AppViewModel.Latency, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard IsEnabled="{x:Bind tools:BindUtils.BoolToBoolReConverter(ViewModel.AppViewModel.IsDopEnabled), Mode=OneWay}">
+                <controls:SettingsCard IsEnabled="{x:Bind ViewModel.AppViewModel.ActualOutput.CanEditDsdPcmSettings, Mode=OneWay}">
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="DSD2PCMFreq" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
@@ -101,7 +100,7 @@
                         SelectedValue="{x:Bind ViewModel.AppViewModel.DsdPcmFreq, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard IsEnabled="{x:Bind tools:BindUtils.BoolToBoolReConverter(ViewModel.AppViewModel.IsDopEnabled), Mode=OneWay}">
+                <controls:SettingsCard IsEnabled="{x:Bind ViewModel.AppViewModel.ActualOutput.CanEditDsdPcmSettings, Mode=OneWay}">
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="SettingDSDGain" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>

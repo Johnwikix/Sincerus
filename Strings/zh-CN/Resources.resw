@@ -1570,6 +1570,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>桌面歌词模式</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>桌面歌词模式</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>悬浮窗口</value>
   </data>
@@ -2920,8 +2923,8 @@ SHA-256：{5}
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>透视深度</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>空间效果</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>效果</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>正在准备歌曲…</value>

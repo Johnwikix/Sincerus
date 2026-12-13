@@ -1568,6 +1568,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Modo de letra de escritorio</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Modo de letra de escritorio</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Ventana flotante</value>
   </data>
@@ -2921,8 +2924,8 @@ Consulta el registro para ver todos los detalles.</value></data>
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Profundidad de perspectiva</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Efectos espaciales</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Efectos</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Preparando canciones…</value>

@@ -17,7 +17,6 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Windows.Input;
 using Windows.Foundation;
 using Windows.Graphics;
 using WinUIEx;
@@ -77,9 +76,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
         public PlaybackCommands Playback { get; } = App.Services.GetRequiredService<PlaybackCommands>();
         internal IntPtr NativeHandle => _hwnd;
         internal bool UserCloseRequested { get; private set; }
-        private ICommand ShowMainWindowCommand => App.Services.GetRequiredService<TrayViewModel>().ShowWindowCommand;
-        private ICommand ToggleDesktopLyricsLockCommand =>
-            App.Services.GetRequiredService<TrayViewModel>().ToggleDesktopLyricsLockCommand;
+        private TrayViewModel Tray { get; } = App.Services.GetRequiredService<TrayViewModel>();
         private BassPlayerCommandService PlayerService { get; } = App.Services.GetRequiredService<BassPlayerCommandService>();
         private bool _locked = true;
         private bool _clickThrough;              // 当前穿透样式状态（false = 尚未设置）
@@ -135,9 +132,11 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 TaskbarMediaPanel.Visibility = Visibility.Visible;
                 ControlPanel.Margin = new Thickness(0, 0, TaskbarResizeGrip, 0);
                 ControlPanel.Opacity = 1;
-                // Keep the lock button under the pointer when the other controls appear or disappear.
-                ControlPanel.Children.Remove(ToggleLyricsLockButton);
-                ControlPanel.Children.Add(ToggleLyricsLockButton);
+                // Anchor both mode and lock at the right edge when editing controls appear or disappear.
+                ControlPanel.Children.Remove(ResetLyricsBoundsButton);
+                ControlPanel.Children.Remove(HideLyricsButton);
+                ControlPanel.Children.Insert(0, ResetLyricsBoundsButton);
+                ControlPanel.Children.Insert(1, HideLyricsButton);
                 UpdateTaskbarControlPanelVisual();
                 ConfigureTaskbarToolTips();
             }
@@ -482,6 +481,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 StopAdaptiveColorTimer();
                 _renderer?.SetSuspended(true);
                 _isDragging = false;
+                if (LyricsModeFlyout.IsOpen) LyricsModeFlyout.Hide();
                 if (_mode == DesktopLyricsMode.Taskbar)
                 {
                     ClearTaskbarLyricsPointerState();
@@ -517,6 +517,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
         /// <summary>窗口创建后由 Manager 以 VM 初值调用一次；后续锁定变化经 ViewModel.PropertyChanged 触发（幂等）。</summary>
         public void ApplyLock(bool locked)
         {
+            if (LyricsModeFlyout.IsOpen) LyricsModeFlyout.Hide();
             if (_mode == DesktopLyricsMode.Taskbar)
             {
                 // 任务栏宿主保持客户区可交互，锁定只限制位置和尺寸编辑。
@@ -891,8 +892,14 @@ namespace WinUIMusicPlayer.DesktopLyrics
             TaskbarResizeBorder.Visibility = editingVisibility;
             ResetLyricsBoundsButton.Visibility = editingVisibility;
             HideLyricsButton.Visibility = editingVisibility;
-            ControlPanel.Visibility = _isOverlayVisible && (unlocked || _taskbarLyricsPointerOver)
+            ControlPanel.Visibility = _isOverlayVisible && (unlocked || _taskbarLyricsPointerOver || LyricsModeFlyout.IsOpen)
                 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void LyricsModeFlyout_Closed(object sender, object e)
+        {
+            if (!_disposed && _mode == DesktopLyricsMode.Taskbar)
+                UpdateTaskbarControlPanelVisual();
         }
 
         private void LyricsRegion_PointerEntered(object sender, PointerRoutedEventArgs e) =>
@@ -981,6 +988,8 @@ namespace WinUIMusicPlayer.DesktopLyrics
 
         private void OnHoverTimerTick(DispatcherQueueTimer sender, object args)
         {
+            // The menu can extend beyond the overlay HWND. Keep clicks enabled until it closes.
+            if (LyricsModeFlyout.IsOpen) return;
             // 离开窗口：还原按钮组与穿透，停快轮询，回到慢速自愈轮询
             if (!_isOverlayVisible || !_locked || !WindowHelper.GetCursorPos(out WindowHelper.POINT cursor) || !IsCursorOverWindow(cursor))
             {
@@ -1054,7 +1063,8 @@ namespace WinUIMusicPlayer.DesktopLyrics
         {
             if (_mode == DesktopLyricsMode.Taskbar)
             {
-                if (ViewModel.IsLocked || _taskbarManipulationPointerId is not null || TaskbarOutputFlyout.IsOpen
+                if (ViewModel.IsLocked || _taskbarManipulationPointerId is not null
+                    || TaskbarOutputFlyout.IsOpen || LyricsModeFlyout.IsOpen
                     || IsTaskbarInteractiveSource(e.OriginalSource as DependencyObject)
                     || _taskbarHost is null || !_taskbarHost.TryGetBounds(out _taskbarStartBounds))
                     return;
@@ -1067,7 +1077,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 e.Handled = true;
                 return;
             }
-            if (_locked) return;
+            if (_locked || LyricsModeFlyout.IsOpen) return;
             if (!e.GetCurrentPoint(RootGrid).Properties.IsLeftButtonPressed) return;
             if (!WindowHelper.GetCursorPos(out _dragStartCursor)) return;
             _dragStartWindowPos = AppWindow.Position;
@@ -1260,6 +1270,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             {
                 if (args.DidVisibilityChange && !sender.IsVisible)
                 {
+                    if (LyricsModeFlyout.IsOpen) LyricsModeFlyout.Hide();
                     ClearTaskbarLyricsPointerState();
                     DismissTaskbarOutputFlyout();
                 }
@@ -1338,6 +1349,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             _renderer = null;
             Bindings?.StopTracking();
             ReleaseWindowEvents();
+            if (LyricsModeFlyout.IsOpen) LyricsModeFlyout.Hide();
             TaskbarCoverFade.Enable = false;
             if (_mode == DesktopLyricsMode.Taskbar)
             {

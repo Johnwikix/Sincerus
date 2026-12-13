@@ -137,7 +137,7 @@
                                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('TaskbarShowMainWindow')}"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    Command="{x:Bind ShowMainWindowCommand}"
+                                    Command="{x:Bind Tray.ShowWindowCommand}"
                                     Style="{StaticResource MenuButtonStyle}"
                                     ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('TaskbarShowMainWindow')}">
                                     <FontIcon
@@ -172,6 +172,25 @@
                                     <FontIcon FontSize="13" Glyph="&#xF8AD;" />
                                 </Button>
                                 <Button
+                                    x:Name="TaskbarFavouriteButton"
+                                    Width="26"
+                                    Height="26"
+                                    Padding="0"
+                                    AutomationProperties.AutomationId="TaskbarFavouriteButton"
+                                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutFavoriteItem')}"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Command="{x:Bind AppViewModel.DisplayedPlaybackMusic.UpdateFavouriteCommand, Mode=OneWay}"
+                                    CommandParameter="{x:Bind AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
+                                    IsEnabled="{x:Bind tools:BindUtils.IsCurrentMusicExist(AppViewModel.DisplayedPlaybackMusic), Mode=OneWay}"
+                                    Style="{StaticResource MenuButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutFavoriteItem')}">
+                                    <FontIcon
+                                        FontSize="13"
+                                        Foreground="Red"
+                                        Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
+                                </Button>
+                                <Button
                                     x:Name="TaskbarVolumeButton"
                                     Width="26"
                                     Height="26"
@@ -192,7 +211,8 @@
                                 </Button>
                                 <Slider
                                     x:Name="TaskbarVolumeSlider"
-                                    Width="72"
+                                    Width="43.2"
+                                    MinWidth="0"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="Volume"
                                     Maximum="100"
@@ -308,10 +328,38 @@
                         </ResourceDictionary>
                     </StackPanel.Resources>
                     <Button
+                        x:Name="LyricsModeButton"
+                        AutomationProperties.AutomationId="DesktopLyricsModeButton"
+                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DesktopLyricsModeLabel')}"
+                        ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DesktopLyricsModeLabel')}">
+                        <FontIcon FontSize="14" Glyph="&#xE7B7;" />
+                        <Button.Flyout>
+                            <MenuFlyout
+                                x:Name="LyricsModeFlyout"
+                                Closed="LyricsModeFlyout_Closed"
+                                LightDismissOverlayMode="Off"
+                                Placement="Top"
+                                ShouldConstrainToRootBounds="False">
+                                <RadioMenuFlyoutItem
+                                    Command="{x:Bind Tray.SetDesktopLyricsModeCommand}"
+                                    CommandParameter="Floating"
+                                    GroupName="OverlayDesktopLyricsMode"
+                                    IsChecked="{x:Bind tools:BindUtils.DesktopLyricsModeCheckerConverter(ViewModel.ModeName,'Floating'), Mode=OneWay}"
+                                    Text="{x:Bind tools:BindUtils.DesktopLyricsModeTextConverter('Floating')}" />
+                                <RadioMenuFlyoutItem
+                                    Command="{x:Bind Tray.SetDesktopLyricsModeCommand}"
+                                    CommandParameter="Taskbar"
+                                    GroupName="OverlayDesktopLyricsMode"
+                                    IsChecked="{x:Bind tools:BindUtils.DesktopLyricsModeCheckerConverter(ViewModel.ModeName,'Taskbar'), Mode=OneWay}"
+                                    Text="{x:Bind tools:BindUtils.DesktopLyricsModeTextConverter('Taskbar')}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button
                         x:Name="ToggleLyricsLockButton"
                         AutomationProperties.AutomationId="DesktopLyricsLockButton"
                         AutomationProperties.Name="{x:Bind tools:BindUtils.LockDesktopLyricsTextConverter(ViewModel.IsLocked), Mode=OneWay}"
-                        Command="{x:Bind ToggleDesktopLyricsLockCommand}"
+                        Command="{x:Bind Tray.ToggleDesktopLyricsLockCommand}"
                         ToolTipService.ToolTip="{x:Bind tools:BindUtils.LockDesktopLyricsTextConverter(ViewModel.IsLocked), Mode=OneWay}">
                         <FontIcon
                             x:Name="LockIcon"

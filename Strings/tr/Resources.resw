@@ -1571,6 +1571,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Masaüstü şarkı sözü modu</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Masaüstü şarkı sözü modu</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Yüzen pencere</value>
   </data>
@@ -2921,8 +2924,8 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Perspektif derinliği</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Uzamsal efektler</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Efektler</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Şarkılar hazırlanıyor…</value>

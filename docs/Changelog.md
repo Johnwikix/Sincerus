@@ -1,3 +1,9 @@
+## 2026-12-13 更新桌面歌词、播放效果和 DSD 输出设置
+
+- `DesktopLyricsWindow.xaml`、`.xaml.cs` 将音量滑块从 72 缩至 43.2 DIP，新增最爱按钮和与托盘共用的悬浮窗口、任务栏模式菜单，随锁定按钮显隐。
+- `SettingsDialog.xaml`、`CoverBackgroundSettingsControl.xaml`、`PlaybackSpectrumSettingsControl` 和 `Strings/*/Resources.resw` 将“空间效果”改为“效果”，与原设置页共用频谱叠加层设置。
+- `OutputDeviceText.cs`、`GeneralSettingsControl.xaml`、`SettingsDialog.xaml` 在实际输出为 DoP 或原生 DSD 时禁用 DSD 转 PCM 采样率和增益设置。
+
 ## 2026-12-13 修复封面重绘闪退，兼容旧版 CUE 清单
 
 - `ImageHelper` 让 WinUI 图像源持有输入位图直至关闭，避免重建显示资源时读取已释放的像素。

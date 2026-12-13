@@ -5,7 +5,11 @@ using BassPlayerIpc.Shared;
 namespace WinUIMusicPlayer.Utils;
 
 /// <summary>实际输出的设备标题及模式与格式的两种排版。</summary>
-public readonly record struct ActualOutputPresentation(string Heading, string DetailLines, string InlineDetails);
+public readonly record struct ActualOutputPresentation(string Heading, string DetailLines, string InlineDetails)
+{
+    internal OutputTransport Transport { get; init; }
+    public bool CanEditDsdPcmSettings => Transport is not (OutputTransport.Dop or OutputTransport.NativeDsd);
+}
 
 internal static class OutputDeviceText
 {
@@ -37,7 +41,10 @@ internal static class OutputDeviceText
             _ => $"{modeText}{FieldSeparator}{transport}"
         };
         var details = protocol is null ? parameters : $"{protocol}\n{parameters}";
-        return new(status, $"\n{details}", FieldSeparator + details.Replace("\n", FieldSeparator, StringComparison.Ordinal));
+        return new(status, $"\n{details}", FieldSeparator + details.Replace("\n", FieldSeparator, StringComparison.Ordinal))
+        {
+            Transport = output?.Transport ?? OutputTransport.None
+        };
     }
 
     private static string FormatStatus(string text) => string.Format(ToolUtils.GetString("OutputActualStatus"), text);

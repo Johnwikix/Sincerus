@@ -1568,6 +1568,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Режим текста песни</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Режим текста песни</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Плавающее окно</value>
   </data>
@@ -2921,8 +2924,8 @@ SHA-256: {5}
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Глубина перспективы</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Пространственные эффекты</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Эффекты</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Подготовка композиций…</value>

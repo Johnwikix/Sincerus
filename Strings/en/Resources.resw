@@ -1571,6 +1571,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Desktop Lyrics Mode</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Desktop Lyrics Mode</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Floating window</value>
   </data>
@@ -2921,8 +2924,8 @@ See the log for full details.</value></data>
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Perspective depth</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Spatial Effects</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Effects</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Preparing songs…</value>

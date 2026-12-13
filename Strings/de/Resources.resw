@@ -1568,6 +1568,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Desktop-Songtext-Modus</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Desktop-Songtext-Modus</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Schwebendes Fenster</value>
   </data>
@@ -2921,8 +2924,8 @@ Vollständige Details stehen im Protokoll.</value></data>
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Perspektivtiefe</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Räumliche Effekte</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Effekte</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Titel werden vorbereitet…</value>

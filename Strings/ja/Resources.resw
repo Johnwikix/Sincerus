@@ -1568,6 +1568,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>デスクトップ歌詞モード</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>デスクトップ歌詞モード</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>フローティングウィンドウ</value>
   </data>
@@ -2921,8 +2924,8 @@ SHA-256: {5}
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>遠近の深さ</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>空間エフェクト</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>エフェクト</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>曲を準備しています…</value>
