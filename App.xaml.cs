@@ -38,6 +38,8 @@ namespace WinUIMusicPlayer
         internal static readonly string LogDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OriginalSoundPlayer", "Logs");
 
+        internal static readonly CueValidationLog CueWarnings = new(Path.Combine(LogDirectory, "CueWarnings.cache"));
+
         private static bool IsAnalysisFailure(LogEvent entry) =>
             entry.Properties.TryGetValue("SourceContext", out var context) &&
             context is ScalarValue { Value: string category } &&

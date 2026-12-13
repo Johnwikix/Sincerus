@@ -55,6 +55,11 @@ namespace Windows.Storage
 }
 namespace WinUIMusicPlayer
 {
+    internal static class ApplicationHost
+    {
+        internal static readonly Services.CueValidationLog CueWarnings = new(null);
+    }
+
     public static class App
     {
         public static IServiceProvider Services { get; set; } = null!;

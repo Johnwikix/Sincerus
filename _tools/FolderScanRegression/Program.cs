@@ -26,13 +26,21 @@ if (args is ["--m3u8"])
     return;
 }
 
-if (args is not (["--metadata"] or ["--library-storage-gate"])) await FolderAccessRegression.RunAsync();
+if (args is not (["--metadata"] or ["--library-storage-gate"] or ["--cue"])) await FolderAccessRegression.RunAsync();
 
 string artifactsRoot = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "artifacts"));
 string root = Path.Combine(artifactsRoot, "FolderScanRegression-" + Guid.NewGuid());
 Directory.CreateDirectory(root);
 try
 {
+    if (args is ["--cue"])
+    {
+        ToolUtils.ScanCueSources = true;
+        FFmpeg.AutoGen.ffmpeg.RootPath = Path.GetFullPath("Libraries/FFmpeg/x64");
+        await CueFolderChecks.RunAsync(root);
+        await CueFolderChecks.CheckAdditionalFormatsAsync(root);
+        return;
+    }
     if (args is ["--library-storage-gate"])
     {
         await LibraryStorageGate.RunAsync(root);

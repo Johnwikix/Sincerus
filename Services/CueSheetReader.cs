@@ -136,7 +136,65 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
     {
         (string text, encoding) = Decode(input.Bytes);
         if (text.Contains('\0')) throw Invalid("CUE contains a NUL character");
-        return Parse(text, System.IO.Path.GetDirectoryName(input.Path)!, token, out album);
+        string directory = System.IO.Path.GetDirectoryName(input.Path)!;
+        var tracks = Parse(text, directory, token, out album);
+        if (!encoding.StartsWith("Windows-", StringComparison.Ordinal) ||
+            !CanRetryEncoding(tracks, directory)) return tracks;
+
+        // Only override the language heuristic when exact sibling names identify an
+        // unambiguous alternative. Never infer a different extension or a similar title.
+        List<CueTrack>? resolved = null;
+        Tags? resolvedAlbum = null;
+        int resolvedCodePage = 0;
+        ReadOnlySpan<int> legacyPages = [932, 936, 950, 1252];
+        foreach (int codePage in legacyPages)
+        {
+            token.ThrowIfCancellationRequested();
+            string? candidate = TryDecode(input.Bytes, codePage);
+            if (candidate is null || candidate == text || candidate.Contains('\0')) continue;
+            List<CueTrack> alternative;
+            Tags alternativeAlbum;
+            try { alternative = Parse(candidate, directory, token, out alternativeAlbum); }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IOException) { continue; }
+            if (!MatchesFiles(alternative, tracks, directory)) continue;
+            if (resolved is not null) return tracks;
+            resolved = alternative;
+            resolvedAlbum = alternativeAlbum;
+            resolvedCodePage = codePage;
+        }
+        if (resolved is null) return tracks;
+        album = resolvedAlbum!;
+        encoding = $"Windows-{resolvedCodePage}";
+        return resolved;
+
+        static bool CanRetryEncoding(List<CueTrack> entries, string directory)
+        {
+            // Nested paths require the full reparse-point checks in ReadSourceAsync.
+            bool missing = false;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                string path = entries[i].Path;
+                if (i > 0 && entries[i - 1].Path == path) continue;
+                if (!string.Equals(System.IO.Path.GetDirectoryName(path), directory, StringComparison.OrdinalIgnoreCase)) return false;
+                if (!missing && !File.Exists(path)) missing = true;
+            }
+            return missing;
+        }
+
+        static bool MatchesFiles(List<CueTrack> entries, List<CueTrack> original, string directory)
+        {
+            if (entries.Count != original.Count) return false;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                string path = entries[i].Path;
+                string prior = original[i].Path;
+                if (i > 0 && entries[i - 1].Path == path && original[i - 1].Path == prior) continue;
+                if (!string.Equals(System.IO.Path.GetDirectoryName(path), directory, StringComparison.OrdinalIgnoreCase) ||
+                    !File.Exists(path)) return false;
+                if (!string.Equals(path, prior, StringComparison.OrdinalIgnoreCase) && File.Exists(prior)) return false;
+            }
+            return true;
+        }
     }
 
     private static int EndOfSource(List<CueTrack> tracks, int first)
@@ -166,10 +224,13 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
             if (source.Revision == revision) return source;
             sourceCache.Remove(sourcePath);
         }
-        var (rate, samples, bitDepth, codecId) = ReadPcmLength(sourcePath, token);
+        (int Rate, long Samples, int BitDepth, string? CodecId) format;
+        try { format = ReadPcmLength(sourcePath, token); }
+        catch (InvalidDataException ex) { throw new InvalidDataException($"{ex.Message} ({sourcePath})", ex); }
+        var (rate, samples, bitDepth, codecId) = format;
         var (metadata, _) = await AddFolderService.ReadMusicAsync(sourcePath, token).ConfigureAwait(false);
         if (metadata is null || metadata.SampleRate > 0 && metadata.SampleRate != rate)
-            throw Invalid("CUE source metadata is unavailable or inconsistent");
+            throw Invalid($"CUE source metadata is unavailable or inconsistent ({sourcePath})");
         source = new(sourcePath, revision, rate, samples, bitDepth, codecId, metadata);
         sourceCache.Add(sourcePath, source);
         return source;
@@ -178,6 +239,9 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
     private static List<Music> CreateSourceTracks(string cuePath, Tags album, List<CueTrack> tracks, int first, int last,
         CueInput source)
     {
+        if (last < tracks.Count && tracks[last] is { GapInPreviousFile: true } next &&
+            ToSample(next.Index00, source.SampleRate) > source.TotalSamples)
+            throw Invalid($"INDEX 00 of TRACK {next.Number:D2} at line {next.Line} exceeds {source.Path}");
         List<Music> music = new(last - first);
         for (int i = first; i < last; i++)
         {
@@ -243,10 +307,8 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
         using var lines = new StringReader(text);
         var tracks = new List<CueTrack>();
         var usedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var usedTracks = new HashSet<int>();
         string? source = null;
         CueTrack? track = null;
-        bool hasTrackForSource = false;
         album = new();
         int lineNumber = 0;
         while (lines.ReadLine() is { } raw)
@@ -257,7 +319,7 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
             ReadOnlySpan<char> directive = NextToken(ref line);
             if (directive.Equals("FILE", StringComparison.OrdinalIgnoreCase))
             {
-                if (source is not null && !hasTrackForSource) throw Invalid("FILE has no tracks");
+                if (source is not null && track is null) throw Invalid($"FILE has no tracks before line {lineNumber}");
                 string file = NextFileName(line);
                 if (file.Length == 0 || file.Contains(':') || System.IO.Path.IsPathRooted(file))
                     throw Invalid("FILE must be relative to the CUE directory");
@@ -265,23 +327,28 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
                 if (source.Equals(directory, StringComparison.OrdinalIgnoreCase) || !LibraryPath.IsWithin(source, directory))
                     throw Invalid("FILE must stay within the CUE directory");
                 if (!usedSources.Add(source)) throw Invalid("CUE repeats a FILE declaration");
-                track = null;
-                hasTrackForSource = false;
+                // EAC may put the next track's INDEX 00 in the previous file.
+                // Only move a pending track if the old file already has its own audio.
+                if (track is { Index00: >= 0, Index01: < 0 } && tracks.Count >= 2 && tracks[^2].Path == track.Path)
+                {
+                    track.Path = source;
+                    track.GapInPreviousFile = true;
+                }
+                else track = null;
             }
             else if (directive.Equals("TRACK", StringComparison.OrdinalIgnoreCase))
             {
                 if (source is null || !ParseInt(NextToken(ref line), out int number) || number is < 1 or > 99 ||
-                    !line.Trim().Equals("AUDIO", StringComparison.OrdinalIgnoreCase) || !usedTracks.Add(number))
+                    !line.Trim().Equals("AUDIO", StringComparison.OrdinalIgnoreCase) || tracks.Count >= 99)
                     throw Invalid($"Invalid or non-audio TRACK at line {lineNumber}");
-                track = new(source, number, tracks.Count > 0 && hasTrackForSource ? tracks[^1] : null);
+                track = new(source, number, lineNumber);
                 tracks.Add(track);
-                hasTrackForSource = true;
             }
             else if (directive.Equals("INDEX", StringComparison.OrdinalIgnoreCase))
             {
                 if (track is null || !ParseInt(NextToken(ref line), out int index) || index is < 0 or > 99)
                     throw Invalid($"Invalid INDEX at line {lineNumber}");
-                long frames = ParseFrames(line.Trim());
+                long frames = ParseFrames(line.Trim(), lineNumber);
                 if (index == 0 && track.Index00 < 0 && track.Index01 < 0) track.Index00 = frames;
                 else if (index == 1 && track.Index01 < 0) track.Index01 = frames;
                 else if (index <= 1) throw Invalid($"Duplicate or unordered INDEX at line {lineNumber}");
@@ -310,14 +377,42 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
                 }
             }
         }
-        if (tracks.Count == 0 || !hasTrackForSource) throw Invalid("CUE contains no complete audio FILE");
-        foreach (var entry in tracks)
-        {
-            if (entry.Index01 < 0 || entry.Index00 > entry.Index01 ||
-                entry.Previous is { } prior && (prior.Index01 >= entry.Index01 || entry.Index00 >= 0 && entry.Index00 < prior.Index01))
-                throw Invalid($"Missing or unordered INDEX 01 for TRACK {entry.Number:D2}");
-        }
+        if (track is null) throw Invalid("CUE contains no complete audio FILE");
+        ValidateTracks(tracks, usedSources.Count);
         return tracks;
+    }
+
+    private static void ValidateTracks(List<CueTrack> tracks, int fileCount)
+    {
+        // Some one-file-per-song exporters restart the numbering at 01 for every FILE.
+        bool restart = tracks.Count > 1 && tracks.Count == fileCount &&
+            tracks.All(static t => t.Number == 1 && t.Index01 == 0);
+        Span<bool> numbers = stackalloc bool[100];
+        numbers.Clear();
+        for (int i = 0; i < tracks.Count; i++)
+        {
+            var entry = tracks[i];
+            if (restart) entry.Number = i + 1;
+            if (numbers[entry.Number])
+                throw Invalid($"Duplicate TRACK {entry.Number:D2} at line {entry.Line}");
+            numbers[entry.Number] = true;
+            if (entry.Index01 < 0)
+                throw Invalid($"Missing INDEX 01 for TRACK {entry.Number:D2} at line {entry.Line}");
+
+            var previous = i == 0 ? null : tracks[i - 1];
+            bool newFile = previous is not null && previous.Path != entry.Path;
+            // A trailing gap can also be listed just after the FILE directive. The
+            // previous file is played through EOF and the new file must restart at zero.
+            if (newFile && entry.Index01 == 0 && entry.Index00 > 0) entry.GapInPreviousFile = true;
+            if (entry.GapInPreviousFile)
+            {
+                if (!newFile || entry.Index01 != 0 || entry.Index00 < previous!.Index01)
+                    throw Invalid($"Invalid cross-file INDEX 00 for TRACK {entry.Number:D2} at line {entry.Line}");
+            }
+            else if (entry.Index00 > entry.Index01 || !newFile && previous is not null &&
+                (entry.Index01 <= previous.Index01 || entry.Index00 >= 0 && entry.Index00 < previous.Index01))
+                throw Invalid($"Unordered INDEX for TRACK {entry.Number:D2} at line {entry.Line}");
+        }
     }
 
     private static ReadOnlySpan<char> NextToken(ref ReadOnlySpan<char> line)
@@ -344,14 +439,14 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
     private static string TextValue(ReadOnlySpan<char> value) =>
         value.Length >= 2 && value[0] == '"' && value[^1] == '"' ? new(value[1..^1]) : new(value.Trim());
 
-    private static long ParseFrames(ReadOnlySpan<char> time)
+    private static long ParseFrames(ReadOnlySpan<char> time, int lineNumber)
     {
         int first = time.IndexOf(':');
         int last = time.LastIndexOf(':');
         if (first < 1 || last <= first || !ParseInt(time[..first], out int minute) ||
             !ParseInt(time[(first + 1)..last], out int second) || second >= 60 ||
             !ParseInt(time[(last + 1)..], out int frame) || frame >= 75)
-            throw Invalid("Invalid INDEX time code");
+            throw Invalid($"Invalid INDEX time code at line {lineNumber}");
         return ((long)minute * 60 + second) * 75 + frame;
     }
 
@@ -369,24 +464,25 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
         try { return (StrictUtf8.GetString(span), "UTF-8"); }
         catch (DecoderFallbackException) { }
 
-        string? japanese = TryDecode(932);
-        string? simplified = TryDecode(936);
-        string? traditional = TryDecode(950);
+        string? japanese = TryDecode(bytes, 932);
+        string? simplified = TryDecode(bytes, 936);
+        string? traditional = TryDecode(bytes, 950);
         if (japanese is not null && (simplified is null || japanese.Any(static c => c is >= '\u3041' and <= '\u30FF')))
             return (japanese, "Windows-932");
         if (simplified is not null) return (simplified, "Windows-936");
         if (traditional is not null) return (traditional, "Windows-950");
+        if (TryDecode(bytes, 1252) is { } western) return (western, "Windows-1252");
         throw Invalid("Unsupported CUE text encoding");
+    }
 
-        string? TryDecode(int codePage)
+    private static string? TryDecode(byte[] bytes, int codePage)
+    {
+        try
         {
-            try
-            {
-                var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-                return encoding?.GetString(bytes);
-            }
-            catch (DecoderFallbackException) { return null; }
+            var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            return encoding?.GetString(bytes);
         }
+        catch (DecoderFallbackException) { return null; }
     }
 
     private static (int Rate, long Samples, int BitDepth, string? CodecId) ReadPcmLength(string path, CancellationToken token)
@@ -453,7 +549,12 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
             ffmpeg.av_dict_set(&options, "format_whitelist", "aiff,ape,wv,mov", 0);
             CuePcmSource.SetInputOptions(&options);
             if (ffmpeg.avformat_open_input(&format, path, null, &options) < 0 || format == null)
-                throw Invalid("Unsupported or incomplete CUE audio source");
+                throw Invalid(System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".mp3" => "CUE 精确分轨不支持 MP3",
+                    ".tta" => "CUE 精确分轨不支持 TTA",
+                    _ => "无法打开 CUE 音源，格式不受支持或文件不完整"
+                });
 
             // The demuxer's header provides the source frame count. Stream-info probing
             // can substitute a duration estimate and read packets, neither is needed here.
@@ -514,9 +615,13 @@ internal sealed record CueSheetReader(string Path, CueFileRevision Revision, str
         public int Disc;
     }
 
-    private sealed record CueTrack(string Path, int Number, CueTrack? Previous)
+    private sealed class CueTrack(string path, int number, int line)
     {
+        public string Path = path;
+        public int Number = number;
+        public readonly int Line = line;
         public Tags Tags { get; } = new();
+        public bool GapInPreviousFile;
         public long Index00 = -1;
         public long Index01 = -1;
     }

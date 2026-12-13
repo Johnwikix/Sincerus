@@ -180,9 +180,10 @@ namespace WinUIMusicPlayer.Services
         public static async Task<List<Music>> ReadCueTracksAsync(string path, CancellationToken token = default)
         {
             if (!IsCueFile(path)) return [];
+            CueText? input = null;
             try
             {
-                var input = await CueSheetReader.ReadTextAsync(path, token).ConfigureAwait(false);
+                input = await CueSheetReader.ReadTextAsync(path, token).ConfigureAwait(false);
                 var sheet = await CueSheetReader.ReadAsync(input, new(StringComparer.OrdinalIgnoreCase), token).ConfigureAwait(false);
                 if (sheet.EncodingName is not ("UTF-8" or "UTF-8 BOM"))
                     _logger.LogInformation("CUE 编码 {Encoding}: {Path}", sheet.EncodingName, path);
@@ -190,7 +191,7 @@ namespace WinUIMusicPlayer.Services
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException)
             {
-                _logger.LogWarning(ex, "无法验证 CUE 清单: {Path}", path);
+                ApplicationHost.CueWarnings.Report(_logger, path, input?.Fingerprint, ex);
                 return [];
             }
         }

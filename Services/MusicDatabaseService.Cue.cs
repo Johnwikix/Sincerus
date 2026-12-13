@@ -105,9 +105,10 @@ public partial class MusicDatabaseService
             var prior = stored.FirstOrDefault(sheet => CuePathComparer.Equals(sheet.Path, path));
             prior ??= FindRenamedCue(path);
             if (prior is not null) kept.Add(prior.Id);
+            CueText? text = null;
             try
             {
-                var text = await CueSheetReader.ReadTextAsync(path, token);
+                text = await CueSheetReader.ReadTextAsync(path, token);
                 if (prior is null)
                 {
                     var matching = stored.Where(sheet => !presentPaths.Contains(sheet.Path) && !used.Contains(sheet.Id) && sheet.Fingerprint == text.Fingerprint).Take(2).ToArray();
@@ -136,7 +137,8 @@ public partial class MusicDatabaseService
                 if (attemptedPending && !parsed.IsCurrent())
                 {
                     cache.Clear();
-                    parsed = await CueSheetReader.ReadAsync(await CueSheetReader.ReadTextAsync(path, token), cache, token);
+                    text = await CueSheetReader.ReadTextAsync(path, token);
+                    parsed = await CueSheetReader.ReadAsync(text, cache, token);
                 }
                 if (parsed.EncodingName is not ("UTF-8" or "UTF-8 BOM"))
                     _logger.LogInformation("CUE 编码 {Encoding}: {Path}", parsed.EncodingName, path);
@@ -145,7 +147,7 @@ public partial class MusicDatabaseService
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException)
             {
-                _logger.LogWarning(ex, "无法验证 CUE 清单: {Path}", path);
+                ApplicationHost.CueWarnings.Report(_logger, path, text?.Fingerprint, ex);
             }
         }
 

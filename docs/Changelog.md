@@ -1,3 +1,10 @@
+## 2026-12-13 修复封面重绘闪退，兼容旧版 CUE 清单
+
+- `ImageHelper` 让 WinUI 图像源持有输入位图直至关闭，避免重建显示资源时读取已释放的像素。
+- `ListeningReportViewModel` 让预览图使用独立像素，避免关闭或切换预览时提前释放渲染和导出需要的原图。
+- `CueSheetReader` 通过同目录实际文件名辨别旧编码，兼容跨文件间隙和每个独立文件从 01 重新编号的清单，继续拒绝越界及歧义映射。
+- `CueValidationLog`、`AddFolderService`、`MusicDatabaseService.Cue` 按天合并同一清单的相同验证警告，保留具体失败原因，每次扫描仍会重试。
+
 ## 2026-12-13 优化播放页标题滚动与频谱换色
 
 - `AnimatedTextBlock.Layout`、`AnimatedTextBlock.Document` 在 Win2D 标题滚动时羽化左右边缘，扩大循环滚动时首尾之间的间距。

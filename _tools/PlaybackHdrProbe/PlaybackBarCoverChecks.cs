@@ -266,9 +266,9 @@ public sealed partial class ProbeApp
         var sources = new List<WeakReference>();
         for (int index = 0; index < 24; index++)
         {
-            using var bitmap = new SoftwareBitmap(BitmapPixelFormat.Bgra8, 16, 16, BitmapAlphaMode.Premultiplied);
-            var source = new SoftwareBitmapSource();
-            await source.SetBitmapAsync(bitmap);
+            var bitmap = new SoftwareBitmap(BitmapPixelFormat.Bgra8, 16, 16, BitmapAlphaMode.Premultiplied);
+            var source = await ImageHelper.CreateSoftwareBitmapSourceAsync(bitmap, image.DispatcherQueue, default)
+                as SoftwareBitmapSource ?? throw new InvalidOperationException("Cover source was not created.");
             sources.Add(new WeakReference(source));
             presenter.Show(source, TimeSpan.FromMilliseconds(250));
             if (index == 0 && animate && placeholder.Visibility != Visibility.Visible)

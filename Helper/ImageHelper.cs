@@ -36,7 +36,7 @@ public static class ImageHelper
             if (bitmap is null) return null;
             var ownedBitmap = bitmap;
             bitmap = null;
-            return await CreateSoftwareBitmapSourceAsync(ownedBitmap, dispatcher, token, disposeInput: true).ConfigureAwait(false);
+            return await CreateSoftwareBitmapSourceAsync(ownedBitmap, dispatcher, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -70,7 +70,7 @@ public static class ImageHelper
             if (bitmap is null) return null;
             var ownedBitmap = bitmap;
             bitmap = null;
-            return await CreateSoftwareBitmapSourceAsync(ownedBitmap, dispatcher, token, disposeInput: true).ConfigureAwait(false);
+            return await CreateSoftwareBitmapSourceAsync(ownedBitmap, dispatcher, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -161,28 +161,40 @@ public static class ImageHelper
             bitmap.Dispose();
             throw;
         }
-        return CreateSoftwareBitmapSourceAsync(bitmap, dispatcher, token, disposeInput: true);
+        return CreateSoftwareBitmapSourceAsync(bitmap, dispatcher, token);
     }
 
+    // Takes ownership even when cancellation or dispatcher shutdown prevents publication.
     internal static Task<ImageSource?> CreateSoftwareBitmapSourceAsync(
-        SoftwareBitmap bitmap, DispatcherQueue dispatcher, CancellationToken token, bool disposeInput = false)
+        SoftwareBitmap bitmap, DispatcherQueue dispatcher, CancellationToken token)
     {
         if (token.IsCancellationRequested)
         {
-            if (disposeInput) bitmap.Dispose();
+            bitmap.Dispose();
             return Task.FromCanceled<ImageSource?>(token);
         }
 
         if (dispatcher.HasThreadAccess)
             return AwaitWithOwnedCancellationAsync(
-                BuildSoftwareBitmapSourceAsync(bitmap, token, disposeInput), dispatcher, token);
+                BuildSoftwareBitmapSourceAsync(bitmap, token), dispatcher, token);
 
         var completion = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.TryEnqueue(async () =>
+        bool queued;
+        try { queued = dispatcher.TryEnqueue(BuildOnDispatcher); }
+        catch
+        {
+            bitmap.Dispose();
+            throw;
+        }
+        if (queued) return AwaitWithOwnedCancellationAsync(completion.Task, dispatcher, token);
+        bitmap.Dispose();
+        return Task.FromResult<ImageSource?>(null);
+
+        async void BuildOnDispatcher()
         {
             try
             {
-                completion.TrySetResult(await BuildSoftwareBitmapSourceAsync(bitmap, token, disposeInput));
+                completion.TrySetResult(await BuildSoftwareBitmapSourceAsync(bitmap, token));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -192,24 +204,22 @@ public static class ImageHelper
             {
                 completion.TrySetException(ex);
             }
-        }))
-        {
-            if (disposeInput) bitmap.Dispose();
-            completion.TrySetResult(null);
         }
-        return AwaitWithOwnedCancellationAsync(completion.Task, dispatcher, token);
     }
 
     private static async Task<ImageSource?> BuildSoftwareBitmapSourceAsync(
-        SoftwareBitmap bitmap, CancellationToken token, bool disposeInput)
+        SoftwareBitmap bitmap, CancellationToken token)
     {
         SoftwareBitmapSource? source = null;
+        bool transferred = false;
         try
         {
             if (token.IsCancellationRequested) return null;
             source = new SoftwareBitmapSource();
-            // Keep the input bitmap alive until WinUI finishes transferring pixels.
             await source.SetBitmapAsync(bitmap);
+            // WinUI can lock this bitmap again when rebuilding a lost surface. Closing
+            // the source also closes its input, including when publication is cancelled.
+            transferred = true;
             if (token.IsCancellationRequested) return null;
             var completed = source;
             source = null;
@@ -217,8 +227,8 @@ public static class ImageHelper
         }
         finally
         {
-            source?.Dispose();
-            if (disposeInput) bitmap.Dispose();
+            try { source?.Dispose(); }
+            finally { if (!transferred) bitmap.Dispose(); }
         }
     }
 
