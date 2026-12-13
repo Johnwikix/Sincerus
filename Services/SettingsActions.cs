@@ -110,7 +110,7 @@ public sealed partial class SettingsActions(AppState state, MusicDatabaseService
     [RelayCommand]
     private void OpenWebSite()
     {
-        _ = Launcher.LaunchUriAsync(new Uri("https://johnwikix.github.io/original-sound-player-page"));
+        _ = Launcher.LaunchUriAsync(new Uri("https://johnwikix.github.io/sincerus-lightrhymes"));
     }
 
     [RelayCommand]

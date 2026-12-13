@@ -28,7 +28,7 @@
 
 <div align="center">
 
-[**🏠 Product Page/User Guide**](https://johnwikix.github.io/original-sound-player-page) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
+[**🏠 Product Page/User Guide**](https://johnwikix.github.io/sincerus-lightrhymes) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 

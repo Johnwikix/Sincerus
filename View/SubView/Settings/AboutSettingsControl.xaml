@@ -69,9 +69,9 @@
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard ContentAlignment="Left">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <HyperlinkButton Content="{x:Bind tool:ToolUtils.GetString('LegalTerms')}" NavigateUri="https://johnwikix.github.io/original-sound-player-page/terms" />
-                                <HyperlinkButton Content="{x:Bind tool:ToolUtils.GetString('LegalPrivacy')}" NavigateUri="https://johnwikix.github.io/original-sound-player-page/privacy" />
-                                <HyperlinkButton NavigateUri="https://johnwikix.github.io/original-sound-player-page/disclaimer">
+                                <HyperlinkButton Content="{x:Bind tool:ToolUtils.GetString('LegalTerms')}" NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/terms" />
+                                <HyperlinkButton Content="{x:Bind tool:ToolUtils.GetString('LegalPrivacy')}" NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/privacy" />
+                                <HyperlinkButton NavigateUri="https://johnwikix.github.io/sincerus-lightrhymes/disclaimer">
                                     <HyperlinkButton.Content>
                                         <TextBlock x:Uid="AboutDisclaimerHeader" />
                                     </HyperlinkButton.Content>
