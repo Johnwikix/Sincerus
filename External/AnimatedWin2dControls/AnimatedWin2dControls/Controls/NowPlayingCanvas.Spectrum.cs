@@ -63,7 +63,7 @@ public sealed partial class NowPlayingCanvas
     {
         if (_activeSpectrumSource is not { } source) return;
         if (!source.TryRead(out var latest)) latest = default;
-        (_spectrum ??= new()).Update(latest, Environment.TickCount64, elapsed, _spectrumOptions);
+        (_spectrum ??= new()).Update(latest, Environment.TickCount64, elapsed, _spectrumOptions, _lastPalette, _isDark);
     }
 
     private void DrawProjectedSpectrum(PlaybackCanvasFrame frame, CanvasDrawContext destination, Matrix4x4 projection)
@@ -80,7 +80,7 @@ public sealed partial class NowPlayingCanvas
         // 顶部与底部频谱以窗口边缘为基线，不随前景 3D 视差倾斜，避免底边脱离屏幕边界悬浮。
         if (!aroundArtwork || projection.IsIdentity)
         {
-            spectrum.Draw(frame, destination, _spectrumOptions, artwork, radius, _lastPalette, _isDark);
+            spectrum.Draw(frame, destination, _spectrumOptions, artwork, radius);
             return;
         }
 
@@ -90,7 +90,7 @@ public sealed partial class NowPlayingCanvas
             if (frame.Hdr.IsEnabled)
                 drawing.EffectBufferPrecision = CanvasBufferPrecision.Precision16Float;
             using var source = CanvasDrawingSessionScope.Borrow(drawing);
-            spectrum.Draw(frame, source.Context, _spectrumOptions, artwork, radius, _lastPalette, _isDark);
+            spectrum.Draw(frame, source.Context, _spectrumOptions, artwork, radius);
         }
 
         DrawProjectedImage(destination, commands, projection, frame.Hdr.IsEnabled, ref _foregroundProjectionEffect);

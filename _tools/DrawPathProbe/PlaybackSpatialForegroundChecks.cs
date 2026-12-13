@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AnimatedWin2dControls.Controls;
+using AnimatedWin2dControls.Impressionist;
 using AnimatedWin2dControls.Interop;
 using AnimatedWin2dControls.Renderer.Background;
 using Microsoft.Graphics.Canvas;
@@ -234,8 +235,53 @@ internal sealed partial class ProbeApplication
             }
         }
 
+        var greenPalette = PaletteExtractor.ExtractFromBgra8Pixels(
+            SolidArtwork(0, 218, 0).Pixels, ArtworkPixelData.Edge, ArtworkPixelData.Edge, PaletteAlgorithm.OctTree);
+        var adaptive = baseBarsOptions with { Placement = SpectrumPlacement.Bottom, ColorMode = SpectrumColorMode.AdaptiveColor };
+        optionsField.SetValue(scene, adaptive);
+        scene.SetBackdrop(greenPalette, null);
+        float originalGreen = ReadSpectrumGreen(16);
+        scene.SetBackdrop(null, null);
+        float first = ReadSpectrumGreen(16);
+        float halfway = ReadSpectrumGreen(400);
+        scene.SetBackdrop(greenPalette, null);
+        float redirected = ReadSpectrumGreen(16);
+        float restored = ReadSpectrumGreen(800);
+        scene.SetBackdrop(null, null);
+        _ = ReadSpectrumGreen(16);
+        float fallback = ReadSpectrumGreen(800);
+        if (originalGreen < .05f || Math.Abs(first - originalGreen) > .01f || halfway <= .005f ||
+            halfway >= originalGreen - .005f || Math.Abs(redirected - halfway) > .01f ||
+            Math.Abs(restored - originalGreen) > .01f || Math.Abs(fallback) > .005f)
+            throw new InvalidOperationException($"Adaptive spectrum discontinuity: {originalGreen}, {first}, {halfway}, {redirected}, {restored}, {fallback}.");
+
+        scene.SetBackdrop(greenPalette, null);
+        _ = ReadSpectrumGreen(16);
+        optionsField.SetValue(scene, adaptive with { ColorMode = SpectrumColorMode.Custom });
+        if (ReadSpectrumGreen(16) < .95f)
+            throw new InvalidOperationException("Custom spectrum color retained the adaptive transition.");
+        optionsField.SetValue(scene, adaptive with { ColorMode = SpectrumColorMode.AdaptiveGray });
+        if (Math.Abs(ReadSpectrumGreen(16)) > .005f)
+            throw new InvalidOperationException("Adaptive gray retained an RGB tint.");
+
+        optionsField.SetValue(scene, adaptive with
+        {
+            Placement = SpectrumPlacement.AroundArtwork, Style = SpectrumStyle.Curve, Glow = true
+        });
+        updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(16)]);
+        Draw(Matrix4x4.Identity);
+        var ringRenderer = spectrumField.GetValue(scene)!;
+        var collar = collarField.GetValue(ringRenderer);
+        scene.SetBackdrop(null, null);
+        updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(16)]);
+        updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(400)]);
+        Draw(Matrix4x4.Identity);
+        if (collar is null || !ReferenceEquals(collar, collarField.GetValue(ringRenderer)))
+            throw new InvalidOperationException("Adaptive color rebuilt the ring glow surface.");
+
         return new
         {
+            AdaptiveSpectrum = new { originalGreen, first, halfway, redirected, restored, fallback },
             SilentArtworkBoundsReads = 0,
             ProjectionSourcesReleased = true,
             EdgeParallaxExempted = true,
@@ -264,6 +310,21 @@ internal sealed partial class ProbeApplication
                     throw new InvalidOperationException("The production route did not report a drawn cover.");
             }
             return target.GetPixelBytes();
+        }
+
+        float ReadSpectrumGreen(int milliseconds)
+        {
+            updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(milliseconds)]);
+            var pixels = Draw(Matrix4x4.Identity);
+            // Normalize by coverage so changing bar heights do not affect the measured color.
+            double difference = 0, coverage = 0;
+            for (int offset = pixels.Length - 8 * pixelWidth * 10; offset < pixels.Length; offset += 8)
+            {
+                difference += ReadChannel(pixels, offset + 2) - ReadChannel(pixels, offset);
+                coverage += ReadChannel(pixels, offset + 6);
+            }
+            if (coverage < 10) throw new InvalidOperationException("Missing adaptive spectrum bars.");
+            return (float)(difference / coverage);
         }
 
         byte[] DrawRaw(Matrix4x4 projection)

@@ -1,3 +1,8 @@
+## 2026-12-13 优化播放页标题滚动与频谱换色
+
+- `AnimatedTextBlock.Layout`、`AnimatedTextBlock.Document` 在 Win2D 标题滚动时羽化左右边缘，扩大循环滚动时首尾之间的间距。
+- `NowPlayingCanvas.Spectrum`、`PlaybackSpectrumRenderer` 让自适应彩色频谱在切歌时从当前颜色平滑过渡到新配色。
+
 ## 2026-12-12 改善播放页拖窗和密集歌词流畅度，增强 HDR 频谱辉光
 
 - `MainWindow`、`WindowCaptionDrag`、`MainPage.Startup` 将标题栏按钮留在可点击区域，HDR 下按住空白处时保持绘制，超过拖动阈值后交给系统移动。
