@@ -8,7 +8,7 @@
 
 ## 换机续接
 
-从 `origin/featurefix` 检出同一提交，在仓库根目录运行 `git rev-parse HEAD`，把结果记入测试记录。页首的仓库基线是开发起点。主程序、`Player/AudioPlayer.exe` 与同名 `.hash` 要一起更新，当前管道协议为 v5、DSP 状态为 v11。
+在测试机的仓库根目录依次运行 `git fetch origin`、`git switch MQA`、`git pull --ff-only origin MQA`。用 `git rev-parse HEAD` 记录本次测试提交。首次展开与 FiiO 对照工具的原始提交是 `3e7cadd3`。页首的仓库基线是开发起点。主程序、`Player/AudioPlayer.exe` 与同名 `.hash` 要一起更新，当前管道协议为 v5、DSP 状态为 v11。
 
 **先复核离线结果**　按[构建与自检](../_tools/MqaVerification/README.md#1-构建与自检)运行 `selftest`，预期为 5 种格式、33 次分块回归、31 个拒绝用例。仓库包含工具、三份合成载体、[五首录音的存档地址及校验摘要](../_tools/MqaVerification/FiioResults.json)。真实 FLAC、FiiO APK 和采集 PCM 需要在仓库外另备。只做设备测试时无需 APK 或 Python。模拟 FiiO 时再按[商业库复现说明](../_tools/MqaVerification/README.md#fiio-商业库对照)操作。
 
