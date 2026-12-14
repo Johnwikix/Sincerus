@@ -274,7 +274,7 @@ public class PlayerIpcService : IDisposable
                     _engine!.UpdateDsp(DspProtocol.ReadSettings(payload));
                     break;
                 case CommandId.SetFftEnabled:
-                    _engine!.SetFftEnabled(BinarySerializer.ReadFftEnabled(payload));
+                    _engine!.SetFftEnabled(BinarySerializer.ReadFftEnabled(payload), taskbarOnly: payload[0] == BinarySerializer.TaskbarFft);
                     break;
                 case CommandId.UpdateDeviceCorrections:
                     _engine!.UpdateDeviceCorrections(DeviceCorrectionProtocol.Read(payload));

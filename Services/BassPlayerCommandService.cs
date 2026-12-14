@@ -229,7 +229,8 @@ namespace WinUIMusicPlayer.Services
         }
 
         internal void SetFftEnabled(FftConsumer consumer, bool enabled) => IpcService.SetFftEnabled(consumer, enabled);
-        internal FftSnapshot? ReadFftSnapshot(out long receivedAtMs) => IpcService.ReadFftSnapshot(out receivedAtMs);
+        internal bool TryCopyFft(ref float[] left, ref float[] right, out FftFrame frame)
+            => IpcService.TryCopyFft(ref left, ref right, out frame);
 
         /// <summary>Latest FFT frame for a visualizer; the snapshot is immutable after IPC parsing.</summary>
         public FftSnapshot? CurrentFftSnapshot => IpcService.CurrentFftSnapshot;

@@ -1,17 +1,21 @@
 namespace MqaVerification.Core;
 
-// One instance per uninterrupted carrier, starting at frame zero. Never share across seeks.
+// One owner per carrier. Only reset after rewinding the carrier to frame zero.
 // Both sides use stereo PCM24 left-aligned in int32. Returned spans expire on the next call.
 internal sealed partial class MqaCoreStream
 {
     internal const int OutputCapacityFrames = 4096;
-    private readonly Unfold engine = new();
-    private readonly Unfold.StreamDecoder state;
+    private Unfold engine = new();
+    private readonly uint rate;
+    private Unfold.StreamDecoder state;
     private readonly int[] decoded = new int[2 * OutputCapacityFrames];
     private long inputFrames;
     private bool failed;
     private bool complete;
 
+    // The most recent validated block remains readable until Step, Drain or Reset.
+    private int blockSamples;
+    internal ReadOnlySpan<int> LastOutput => decoded.AsSpan(0, blockSamples);
     internal long OutputFrames { get; private set; }
     internal ulong DataSyncPackets => state.input.bs.dataSyncPackets;
     internal int OutputCrcChecks => state.dec.output.crcChecks;
@@ -22,7 +26,21 @@ internal sealed partial class MqaCoreStream
     {
         if (sampleRate is not (44100 or 48000))
             throw new ArgumentOutOfRangeException(nameof(sampleRate));
-        state = engine.Initialize((uint)sampleRate);
+        rate = (uint)sampleRate;
+        state = engine.Initialize(rate);
+    }
+
+    internal void Reset()
+    {
+        // Reuse the 32 KiB output buffer only. The parser, predictor, checksums
+        // and their scratch storage must be independent of the previous pass.
+        engine = new();
+        state = engine.Initialize(rate);
+        inputFrames = 0;
+        OutputFrames = 0;
+        blockSamples = 0;
+        failed = false;
+        complete = false;
     }
 
 #if MQA_VERIFICATION
@@ -59,6 +77,7 @@ internal sealed partial class MqaCoreStream
     {
         // Any failure invalidates the mutable decoder, including failures during a partial feed.
         failed = true;
+        blockSamples = 0;
         consumedFrames = 0;
         try
         {
@@ -98,7 +117,8 @@ internal sealed partial class MqaCoreStream
                 complete = true;
             }
             failed = false;
-            return decoded.AsSpan(0, 2 * count);
+            blockSamples = 2 * count;
+            return LastOutput;
         }
         catch (Exception ex) when (ex is IndexOutOfRangeException or ArithmeticException or ArgumentException)
         {

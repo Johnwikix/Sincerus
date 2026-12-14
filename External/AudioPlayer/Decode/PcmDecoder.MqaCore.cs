@@ -44,9 +44,10 @@ internal sealed unsafe partial class PcmDecoder
 {
     private MqaCoreStream? _core;
     private int[] _carrier = [];
-    private int[] _pending = [];
-    private int _carrierOffset, _carrierFrames, _pendingOffset, _pendingFrames;
-    private long _skip;
+    private int _carrierOffset, _carrierFrames;
+    // Output-rate frames. During preroll the requested position may lead actual decode.
+    private long _nextCoreFrame, _resampledFrames;
+    private bool _coreFaulted;
     private bool _draining;
     internal bool IsMqaCore => _core != null;
     internal Func<bool>? InterruptPreroll { get; set; }
@@ -58,13 +59,26 @@ internal sealed unsafe partial class PcmDecoder
     private bool IsCoreCarrier(AVCodecParameters* par, string path)
     {
         if (!CanSeek || _dec->ch_layout.nb_channels != 2 || _dec->sample_rate is not (44100 or 48000)
-            || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\")
             || _dec->sample_fmt is not (AVSampleFormat.AV_SAMPLE_FMT_S32 or AVSampleFormat.AV_SAMPLE_FMT_S32P))
             return false;
         var extension = Path.GetExtension(path.AsSpan());
-        return par->codec_id == AVCodecID.AV_CODEC_ID_PCM_S24LE && extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
+        bool supported = par->codec_id == AVCodecID.AV_CODEC_ID_PCM_S24LE && extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
             || par->codec_id == AVCodecID.AV_CODEC_ID_FLAC && par->bits_per_raw_sample == 24
                 && extension.Equals(".flac", StringComparison.OrdinalIgnoreCase);
+        return supported && IsLocalCorePath(path);
+    }
+
+    internal static bool IsLocalCorePath(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\") || path.StartsWith("//")) return false;
+        try
+        {
+            return new DriveInfo(path).DriveType is DriveType.Fixed or DriveType.Removable;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
+        {
+            return false;
+        }
     }
 
     // Hold FFmpeg frame references until the route is known. Replay the entire last frame
@@ -119,10 +133,7 @@ internal sealed unsafe partial class PcmDecoder
         Channels = channels;
         _core = new(_dec->sample_rate);
         if (rate == CoreSampleRate && channels == 2)
-        {
-            _pending = new int[2 * MqaCoreStream.OutputCapacityFrames];
             return true;
-        }
 
         // Only reconstructed stereo PCM may enter the normal device rate/layout conversion.
         _resampleInput = new double[2 * MqaCoreStream.OutputCapacityFrames];
@@ -138,10 +149,20 @@ internal sealed unsafe partial class PcmDecoder
         return result >= 0 && swr != null && ffmpeg.swr_init(swr) >= 0;
     }
 
-    // No independently verified restart index yet. Replay the predictor from frame zero
-    // outside the session seek lock, discarding only fully reconstructed frames.
     private bool SeekMqaCore(long ms)
     {
+        long target = checked((Math.Max(ms, 0) * SampleRate + 500) / 1000);
+        // The direct path can also rewind within the last validated block. With
+        // swr, only frames already returned by swr_convert have been consumed.
+        long earliest = _swr == null ? _core!.OutputFrames - _core.LastOutput.Length / 2 : _resampledFrames;
+        if (!_coreFaulted && target >= earliest)
+        {
+            _nextCoreFrame = target;
+            return true;
+        }
+
+        // Earlier samples depend on the full predictor and resampler history.
+        _coreFaulted = true;
         if (ffmpeg.av_seek_frame(_fmt, _streamIndex, 0, ffmpeg.AVSEEK_FLAG_BACKWARD) < 0) return false;
         ReleaseProbeFrames();
         ffmpeg.avcodec_flush_buffers(_dec);
@@ -151,10 +172,14 @@ internal sealed unsafe partial class PcmDecoder
             if (ffmpeg.swr_init(_swr) < 0) return false;
         }
         Mqa?.Discontinuity();
-        _core = new(CoreSampleRate / 2);
-        _carrierOffset = _carrierFrames = _pendingOffset = _pendingFrames = 0;
-        _skip = checked((Math.Max(ms, 0) * SampleRate + 500) / 1000);
-        _draining = _eof = false;
+        _core!.Reset();
+        _carrierOffset = 0;
+        _carrierFrames = 0;
+        _resampledFrames = 0;
+        _nextCoreFrame = target;
+        _draining = false;
+        _eof = false;
+        _coreFaulted = false;
         return true;
     }
 
@@ -162,18 +187,48 @@ internal sealed unsafe partial class PcmDecoder
     {
         int capacity = buffer.Length / Channels;
         if (capacity == 0) return 0;
-        while (true)
+        if (_coreFaulted) throw new InvalidDataException("Cannot continue a failed Core decode.");
+        try
         {
-            if (InterruptPreroll?.Invoke() == true) return 0;
-            int frames = _swr == null ? Unfold(buffer) : ResampleCore(buffer, capacity);
-            if (_skip == 0 || frames == 0) return frames;
-            // Resample the preroll too, so the filter state matches a continuous decode.
-            int skip = (int)Math.Min(_skip, frames);
-            _skip -= skip;
-            if (skip == frames) continue;
-            buffer.Slice(skip * Channels, (frames - skip) * Channels).CopyTo(buffer);
-            return frames - skip;
+            if (_swr == null) return ReadDirectCore(buffer, capacity);
+            while (true)
+            {
+                if (InterruptPreroll?.Invoke() == true) return 0;
+                int frames = ResampleCore(buffer, capacity);
+                if (frames == 0) return 0;
+                // Process all preroll through swr, including interrupted seeks.
+                int skip = (int)Math.Min(_nextCoreFrame - _resampledFrames, frames);
+                _resampledFrames += frames;
+                if (skip == frames) continue;
+                if (skip != 0)
+                    buffer.Slice(skip * Channels, (frames - skip) * Channels).CopyTo(buffer);
+                _nextCoreFrame = _resampledFrames;
+                return frames - skip;
+            }
         }
+        catch
+        {
+            _coreFaulted = true;
+            throw;
+        }
+    }
+
+    private int ReadDirectCore(Span<double> buffer, int capacity)
+    {
+        var core = _core!;
+        if (InterruptPreroll?.Invoke() == true) return 0;
+        while (_nextCoreFrame >= core.OutputFrames)
+        {
+            if (Unfold().IsEmpty) return 0;
+        }
+        // Do not advance the decoder until the requested suffix is consumed.
+        // Discarded preroll never needs a copy or conversion to double.
+        int remaining = (int)(core.OutputFrames - _nextCoreFrame);
+        int frames = Math.Min(remaining, capacity);
+        var output = core.LastOutput;
+        WriteCore(output.Slice(output.Length - 2 * remaining, 2 * frames), buffer);
+        _nextCoreFrame += frames;
+        return frames;
     }
 
     private int ResampleCore(Span<double> buffer, int capacity)
@@ -188,7 +243,7 @@ internal sealed unsafe partial class PcmDecoder
                 int count = ffmpeg.swr_convert(_swr, &target, capacity, _eof ? null : &samples, 0);
                 if (count < 0) throw new InvalidDataException("Core PCM resampler drain failed.");
                 if (count != 0 || _eof) return count;
-                int input = Unfold(_resampleInput);
+                int input = WriteCore(Unfold(), _resampleInput);
                 if (input == 0 && !_eof) return 0; // interrupted by seek or shutdown
                 if (input == 0) continue;
                 count = ffmpeg.swr_convert(_swr, &target, capacity, &samples, input);
@@ -198,12 +253,12 @@ internal sealed unsafe partial class PcmDecoder
         }
     }
 
-    private int Unfold(Span<double> buffer)
+    private ReadOnlySpan<int> Unfold()
     {
-        if (_eof) return 0;
-        while (_pendingFrames == 0)
+        if (_eof) return [];
+        while (true)
         {
-            if (InterruptPreroll?.Invoke() == true) return 0;
+            if (InterruptPreroll?.Invoke() == true) return [];
             if (_carrierFrames == 0 && !_draining) _draining = !ReadCarrier();
             ReadOnlySpan<int> output;
             if (_draining)
@@ -213,7 +268,7 @@ internal sealed unsafe partial class PcmDecoder
                 {
                     _eof = true;
                     Console.WriteLine($"[mqa] Core complete rate={CoreSampleRate} frames={_core.OutputFrames} crc={_core.OutputCrcChecks}");
-                    return 0;
+                    return [];
                 }
             }
             else
@@ -222,17 +277,8 @@ internal sealed unsafe partial class PcmDecoder
                 _carrierOffset += consumed;
                 _carrierFrames -= consumed;
             }
-            if (output.IsEmpty) continue;
-            if (output.Length <= buffer.Length) return WriteCore(output, buffer);
-            output.CopyTo(_pending);
-            _pendingOffset = 0;
-            _pendingFrames = output.Length / 2;
+            if (!output.IsEmpty) return output;
         }
-        int frames = Math.Min(buffer.Length / 2, _pendingFrames);
-        int written = WriteCore(_pending.AsSpan(2 * _pendingOffset, 2 * frames), buffer);
-        _pendingOffset += written;
-        _pendingFrames -= written;
-        return written;
     }
 
     private static int WriteCore(ReadOnlySpan<int> samples, Span<double> buffer)

@@ -24,12 +24,12 @@
                                    Description="{x:Bind tool:ToolUtils.GetString('LastFmCredentialsHelp')}">
             <controls:SettingsExpander.Items>
                 <controls:SettingsCard Header="API Key">
-                    <TextBox Width="280" MaxLength="32" AutomationProperties.AutomationId="LastFmApiKey"
+                    <TextBox Width="220" MaxLength="32" AutomationProperties.AutomationId="LastFmApiKey"
                         AutomationProperties.Name="API Key" IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         Text="{x:Bind ViewModel.ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard Header="Shared Secret" Description="{x:Bind ViewModel.SecretHint, Mode=OneWay}">
-                    <PasswordBox Width="280" MaxLength="32" AutomationProperties.AutomationId="LastFmSharedSecret"
+                    <PasswordBox Width="220" MaxLength="32" AutomationProperties.AutomationId="LastFmSharedSecret"
                         AutomationProperties.Name="Shared Secret" IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         Password="{x:Bind ViewModel.SharedSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </controls:SettingsCard>

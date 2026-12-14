@@ -136,26 +136,27 @@ public sealed partial class PlaybackEngine : IDisposable
     }
 
     /// <summary>供后续可视化功能使用的入口，不重建音频输出。</summary>
-    public void SetFftEnabled(bool enabled)
+    public void SetFftEnabled(bool enabled, bool taskbarOnly = false)
     {
         lock (_streamLock)
         {
-            if (enabled)
+            if (enabled && !_fftAnalyzer.IsEnabled)
             {
                 _fftAnalyzer.Reset(_session?.TimelineEpoch ?? 0, _session?.Kind == RenderKind.Pcm ? _session.SampleRate : 0);
-                _fftAnalyzer.SetEnabled(true);
             }
-            else
-            {
-                _fftAnalyzer.SetEnabled(false);
-            }
+            _fftAnalyzer.SetEnabled(enabled, taskbarOnly);
         }
     }
 
-    internal void ResetFft(long epoch, int sampleRate) => _fftAnalyzer.Reset(epoch, sampleRate);
+    internal void ResetFft(Session session)
+    {
+        // 后台预备流也会定位。只有当前输出会话可以更换分析时间线。
+        if (ReferenceEquals(Volatile.Read(ref _session), session))
+            _fftAnalyzer.Reset(session.TimelineEpoch, session.Kind == RenderKind.Pcm ? session.SampleRate : 0);
+    }
 
-    internal void CaptureFft(ReadOnlySpan<double> samples, int frames, int channels, uint channelMask, int sampleRate)
-        => _fftAnalyzer.Capture(samples, frames, channels, channelMask, sampleRate);
+    internal void CaptureFft(ReadOnlySpan<double> samples, int frames, int channels, uint channelMask, int sampleRate, long epoch)
+        => _fftAnalyzer.Capture(samples, frames, channels, channelMask, sampleRate, epoch);
 
     // ─────────────── 文件类别 ───────────────
 
@@ -286,8 +287,14 @@ public sealed partial class PlaybackEngine : IDisposable
         DisposeSession();
         ActivateRequestedInput(input);
         SetSession(next);
-        if (_session != null) _session.RequestSeek(0);
+        if (_session != null) RestoreNewSessionPosition(_session, 0);
         else NotifySampleRangeFailure();
+    }
+
+    // 仅限刚打开、尚未接入输出的新会话。Core 已从头预读，重复归零会丢弃缓冲并重启解码。
+    internal static void RestoreNewSessionPosition(Session session, long positionMs)
+    {
+        if (positionMs != 0 || !session.IsMqaCore) session.RequestSeek(positionMs);
     }
 
     private void ActivateRequestedInput(AudioInput input)
@@ -575,7 +582,7 @@ public sealed partial class PlaybackEngine : IDisposable
             DisposeSession();
             SetSession(OpenSession(_activeInput!.Value, forceSharedFormat: true));
             if (_session == null) { StopAndNotifyLocked(); return; }
-            _session.RequestSeek(keepMs);
+            RestoreNewSessionPosition(_session, keepMs);
             output = CreateSharedOutput(_session);
             if (output == null) { StopAndNotifyLocked(); return; }
         }
@@ -679,7 +686,7 @@ public sealed partial class PlaybackEngine : IDisposable
             DisposeSession();
             SetSession(OpenSession(input, forceSharedFormat: true));
             if (_session == null) return null;
-            _session.RequestSeek(keepMs);
+            RestoreNewSessionPosition(_session, keepMs);
             var retry = new WasapiOutput(false, false);
             if (retry.Start(deviceIndex, Latency, OutputSource(_session), OutputMode == "WasapiShared" ? Volume : 1,
                 endpointId,

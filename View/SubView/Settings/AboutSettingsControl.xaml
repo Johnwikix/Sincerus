@@ -131,7 +131,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="CoverDiskCache" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="*,Auto">
+                            <Grid Width="220" ColumnDefinitions="*,Auto">
                                 <localControls:AutoScrollView
                                     x:Name="AutoScrollViewControl"
                                     Grid.Column="0"
@@ -162,20 +162,25 @@
                                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WebDavCacheToggleLabel')}" />
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="DiskCacheLimitCard">
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <Grid Width="220" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                 <ToggleSwitch
+                                    MinWidth="0"
+                                    VerticalAlignment="Center"
+                                    OffContent=""
+                                    OnContent=""
                                     IsOn="{x:Bind CacheViewModel.DiskLimitEnabled, Mode=TwoWay}"
                                     AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DiskCacheLimitToggleLabel')}" />
                                 <NumberBox
-                                    Width="160"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
                                     IsEnabled="{x:Bind CacheViewModel.DiskLimitEnabled, Mode=OneWay}"
                                     Minimum="1"
                                     Maximum="1024"
                                     Value="{x:Bind CacheViewModel.CacheLimitGiB, Mode=TwoWay}"
                                     SpinButtonPlacementMode="Inline"
                                     AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DiskCacheLimitLabel')}" />
-                                <TextBlock Text="GiB" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="2" Text="GiB" VerticalAlignment="Center" />
+                            </Grid>
                         </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="CacheCleanupCard">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

@@ -8,7 +8,6 @@
     xmlns:playerControls="using:WinUIMusicPlayer.View.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
-    xmlns:settings="using:WinUIMusicPlayer.View.SubView.Settings"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
     CornerRadius="10"
     Opened="OnOpened"
@@ -55,6 +54,10 @@
                 x:Uid="PlaybackSettingsSectionEffects"
                 FontSize="16"
                 Tag="Effects" />
+            <SelectorBarItem
+                x:Uid="PlaybackSettingsSectionSpectrum"
+                FontSize="16"
+                Tag="Spectrum" />
         </SelectorBar>
 
         <controls:SwitchPresenter
@@ -874,7 +877,7 @@
                         Padding="4,0,4,16"
                         ColumnDefinitions="250,250,250"
                         ColumnSpacing="16"
-                        RowDefinitions="Auto,Auto,Auto,Auto"
+                        RowDefinitions="Auto,Auto,Auto"
                         RowSpacing="8">
                         <StackPanel
                             Grid.Row="0"
@@ -1063,7 +1066,216 @@
                                 TickFrequency="10"
                                 Value="{x:Bind VM.Lyrics3DDepth, Mode=TwoWay}" />
                         </StackPanel>
-                        <settings:PlaybackSpectrumSettingsControl Grid.Row="3" Grid.ColumnSpan="3" />
+                    </Grid>
+                </ScrollViewer>
+            </controls:Case>
+
+            <controls:Case Value="Spectrum">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <Grid
+                        Padding="4,0,4,16"
+                        ColumnDefinitions="250,250,250"
+                        ColumnSpacing="16"
+                        RowDefinitions="Auto,Auto,Auto,Auto"
+                        RowSpacing="8">
+                        <StackPanel
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Spacing="4"
+                            ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumDescription')}">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrum')}" />
+                            <ToggleSwitch
+                                MinWidth="0"
+                                AutomationProperties.AutomationId="PlaybackSpectrumToggle"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrum')}"
+                                IsEnabled="{x:Bind VM.IsFluidBackgroundEnabled, Mode=OneWay}"
+                                IsOn="{x:Bind VM.PlaybackSpectrum.Enabled, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumColor')}" />
+                            <Grid
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                ColumnDefinitions="*,Auto">
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Center"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                    SelectedIndex="{x:Bind VM.PlaybackSpectrum.ColorMode, Mode=TwoWay}">
+                                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAdaptiveColor')}" />
+                                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAdaptiveGray')}" />
+                                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCustom')}" />
+                                </ComboBox>
+                                <controls:ColorPickerButton
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                    SelectedColor="{x:Bind VM.PlaybackSpectrum.CustomColor, Mode=TwoWay}"
+                                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(VM.PlaybackSpectrum.IsCustomColor), Mode=OneWay}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="0"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumOpacity')}" />
+                            <NumberBox
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="100"
+                                Minimum="0"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.Opacity, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumPosition')}" />
+                            <ComboBox
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                SelectedIndex="{x:Bind VM.PlaybackSpectrum.Placement, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumTop')}" />
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBottom')}" />
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAroundArtwork')}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumStyle')}" />
+                            <ComboBox
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                SelectedIndex="{x:Bind VM.PlaybackSpectrum.Style, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCurve')}" />
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBars')}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCount')}" />
+                            <NumberBox
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="1024"
+                                Minimum="1"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.Count, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumSensitivity')}" />
+                            <NumberBox
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="500"
+                                Minimum="50"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.Sensitivity, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumDelay')}" />
+                            <NumberBox
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="2000"
+                                Minimum="0"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.DelayMs, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="2"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBreathing')}" />
+                            <Grid
+                                Width="250"
+                                HorizontalAlignment="Left"
+                                ColumnDefinitions="Auto,*">
+                                <ToggleSwitch
+                                    Grid.Column="0"
+                                    MinWidth="0"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                    IsOn="{x:Bind VM.PlaybackSpectrum.Breathing, Mode=TwoWay}" />
+                                <NumberBox
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBreathingIntensity')}"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled, VM.PlaybackSpectrum.Breathing), Mode=OneWay}"
+                                    Maximum="200"
+                                    Minimum="0"
+                                    SmallChange="1"
+                                    SpinButtonPlacementMode="Inline"
+                                    Value="{x:Bind VM.PlaybackSpectrum.BreathingIntensity, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumGlow')}" />
+                            <ToggleSwitch
+                                MinWidth="0"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                IsOn="{x:Bind VM.PlaybackSpectrum.Glow, Mode=TwoWay}" />
+                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
             </controls:Case>

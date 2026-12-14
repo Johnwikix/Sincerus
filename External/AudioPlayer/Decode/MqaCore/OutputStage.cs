@@ -337,7 +337,8 @@ internal sealed partial class Unfold
         output = 2 * n;
         Clamp24(l, output);
         Clamp24(r, output);
-        if (ending != 0 && s.kernel != 0)
+        bool drainTail = ending != 0 && s.kernel != 0;
+        if (drainTail)
         {
             // Drain the eight delayed pairs through the synthesis filter, including
             // their dither, before comparing the final CRC. EOF has no next carrier.
@@ -362,6 +363,13 @@ internal sealed partial class Unfold
             output += 2 * MQA_RECON2_LATENCY;
         }
         OutputCrcAccumulate(s, l, r, output, check_crc);
+        if (drainTail)
+        {
+            // CRC includes the full synthesis tail. Saturate only after checking it,
+            // before packing the signed PCM24 samples into left-aligned words.
+            Clamp24(l + 2 * n, 2 * MQA_RECON2_LATENCY);
+            Clamp24(r + 2 * n, 2 * MQA_RECON2_LATENCY);
+        }
         ring_pos = (ring_pos + count) % RING_WORDS;
         return (int)output;
     }

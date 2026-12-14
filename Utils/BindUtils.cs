@@ -300,6 +300,12 @@ namespace WinUIMusicPlayer.Utils
             return left && right;
         }
 
+        /// <summary>三个布尔条件求与，供 x:Bind 函数绑定组合嵌套 IsEnabled 门控。</summary>
+        public static bool BoolAndConverter(bool first, bool second, bool third)
+        {
+            return first && second && third;
+        }
+
         public static double HalfConverter(double value)
         {
             return value / 2.0;

@@ -23,13 +23,19 @@ public readonly record struct EqPoint(float FrequencyHz, float GainDb, float Q)
 
     public static EqPoint[] FromLegacy(ReadOnlySpan<float> gains, ReadOnlySpan<float> q)
     {
+        var points = new EqPoint[EqParameters.LegacyFrequencies.Length];
+        WriteLegacy(gains, q, points);
+        return points;
+    }
+
+    public static void WriteLegacy(ReadOnlySpan<float> gains, ReadOnlySpan<float> q, Span<EqPoint> points)
+    {
         var frequencies = EqParameters.LegacyFrequencies;
-        var points = new EqPoint[frequencies.Length];
+        if (points.Length != frequencies.Length) throw new ArgumentException("Expected one point per legacy frequency.", nameof(points));
         for (int i = 0; i < points.Length; i++)
         {
             float gain = i < gains.Length && float.IsFinite(gains[i]) ? Math.Clamp(gains[i], -12, 12) : 0;
             points[i] = new(frequencies[i], gain, (float)EqParameters.NormalizeQ(i < q.Length ? q[i] : EqParameters.DefaultQ));
         }
-        return points;
     }
 }

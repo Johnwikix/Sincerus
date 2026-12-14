@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using AnimatedWin2dControls.Controls;
 
 namespace AnimatedWin2dControls.Renderer;
@@ -9,7 +8,6 @@ internal sealed class PlaybackSpectrumSignal
 {
     private const int SnapshotTimeoutMs = 150;
     private const int HistoryIntervalMs = 16;
-    private const int HistoryCapacity = PlaybackSpectrumOptions.MaximumDelayMs / HistoryIntervalMs + 3;
     private const float AttackRetentionAt60Hz = .62f;
     private const float ReleaseRetentionAt60Hz = .89f;
     private const float TrailAttackRetentionAt60Hz = .84f;
@@ -23,7 +21,7 @@ internal sealed class PlaybackSpectrumSignal
 
     private readonly record struct Band(float FirstBin, float LastBin, float RightWeight, float Gain);
 
-    // 每个启用的画布持有一组缓冲区。逐帧复用，延迟历史只引用已有的不可变 IPC 数据。
+    // 每个启用的画布持有一组缓冲区。逐帧复用，画布下次读取会改写当前帧，延迟历史需要独立副本。
     private readonly float[] _levels = new float[PlaybackSpectrumOptions.MaximumCount];
     private readonly float[] _trailLevels = new float[PlaybackSpectrumOptions.MaximumCount];
     private readonly float[] _target = new float[PlaybackSpectrumOptions.MaximumCount];
@@ -31,7 +29,29 @@ internal sealed class PlaybackSpectrumSignal
     private readonly float[] _trailTemporal = new float[PlaybackSpectrumOptions.MaximumCount];
     private readonly float[] _scratch = new float[PlaybackSpectrumOptions.MaximumCount];
     private readonly Band[] _bands = new Band[PlaybackSpectrumOptions.MaximumCount];
-    private Queue<PlaybackSpectrumFrame>? _history;
+    private HistorySlot[]? _history;
+    private int _head;
+    private int _queued;
+
+    private struct HistorySlot
+    {
+        private float[]? _bins;
+        public PlaybackSpectrumFrame Frame;
+
+        public void Store(PlaybackSpectrumFrame source)
+        {
+            int length = source.Left.Length + source.Right.Length;
+            if (_bins?.Length != length) _bins = new float[length];
+            source.Left.Span.CopyTo(_bins);
+            source.Right.Span.CopyTo(_bins.AsSpan(source.Left.Length));
+            Frame = source with
+            {
+                Left = _bins.AsMemory(0, source.Left.Length),
+                Right = _bins.AsMemory(source.Left.Length),
+            };
+        }
+    }
+
     private PlaybackSpectrumFrame _selected;
     private long _epoch = -1;
     private long _lastQueuedAt = -HistoryIntervalMs;
@@ -54,7 +74,7 @@ internal sealed class PlaybackSpectrumSignal
     {
         if (latest.Sequence != 0 && (_epoch != latest.Epoch || !latest.IsAvailable))
         {
-            if (_epoch != latest.Epoch || _selected.IsAvailable || _history?.Count > 0)
+            if (_epoch != latest.Epoch || _selected.IsAvailable || _queued > 0)
                 ClearFrames();
             _epoch = latest.Epoch;
         }
@@ -63,7 +83,6 @@ internal sealed class PlaybackSpectrumSignal
         {
             ClearFrames();
             _delayMs = options.DelayMs;
-            if (_delayMs == 0) _history = null;
         }
 
         if (_delayMs == 0)
@@ -76,13 +95,27 @@ internal sealed class PlaybackSpectrumSignal
             if (latest.IsAvailable && nowMs - latest.ReceivedAtMs <= SnapshotTimeoutMs &&
                 latest.ReceivedAtMs - _lastQueuedAt >= HistoryIntervalMs)
             {
-                _history ??= new Queue<PlaybackSpectrumFrame>(HistoryCapacity);
-                if (_history.Count == HistoryCapacity) _history.Dequeue();
-                _history.Enqueue(latest);
-                _lastQueuedAt = latest.ReceivedAtMs;
+                // 已选帧仍指向队首之前的槽。保留一个槽，直到下一次选择完成。
+                _history ??= new HistorySlot[_delayMs / HistoryIntervalMs + 3];
+                if (_queued < _history.Length - 1)
+                {
+                    _history[(_head + _queued) % _history.Length].Store(latest);
+                    _queued++;
+                    _lastQueuedAt = latest.ReceivedAtMs;
+                }
             }
-            while (_history?.TryPeek(out var next) == true && next.ReceivedAtMs <= due)
-                _selected = _history.Dequeue();
+            while (_queued > 0 && _history![_head].Frame.ReceivedAtMs <= due)
+            {
+                _selected = _history[_head].Frame;
+                _head = (_head + 1) % _history.Length;
+                _queued--;
+            }
+            if (_queued == 0 && _history != null && nowMs - _lastQueuedAt > _delayMs + SnapshotTimeoutMs)
+            {
+                _selected = default;
+                _history = null;
+                _head = 0;
+            }
         }
 
         if (_count != options.Count)
@@ -170,7 +203,9 @@ internal sealed class PlaybackSpectrumSignal
 
     private void ClearFrames()
     {
-        _history?.Clear();
+        _history = null;
+        _head = 0;
+        _queued = 0;
         _lastQueuedAt = -HistoryIntervalMs;
         _selected = default;
         _mappedSequence = 0;

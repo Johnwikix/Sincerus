@@ -15,6 +15,43 @@ internal static unsafe partial class Program
             VerifyCoreFile(Carrier("L"), 88200, 16384, "48E0FBFA4CF87F56CD25BD9B3AF525530D54781DF72973138E95554D1ABA24DA");
             VerifyCoreFile(Carrier("B"), 96000, 40960, "8C1EC0FF900600F99C0A8011AB635BD817D214F28EB2B4EF924B6612F9759254");
         });
+        Run("MQA Core: local fixed and removable drives only", () =>
+        {
+            Require(!PcmDecoder.IsLocalCorePath("carrier.wav") && !PcmDecoder.IsLocalCorePath(@"\\server\share\carrier.wav")
+                && !PcmDecoder.IsLocalCorePath("//server/share/carrier.wav"), "relative or UNC path allowed");
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                bool local = drive.DriveType is DriveType.Fixed or DriveType.Removable;
+                Require(PcmDecoder.IsLocalCorePath(Path.Combine(drive.Name, "carrier.wav")) == local,
+                    $"wrong Core drive classification {drive.Name}");
+            }
+        });
+        Run("MQA Core: long-kernel tail saturates after CRC on WAV and FLAC", () =>
+        {
+            byte[] data = File.ReadAllBytes(Carrier("L"));
+            string flac = Path.ChangeExtension(scratch, ".flac");
+            foreach (byte peak in new byte[] { 0x7F, 0x80 })
+            {
+                data[^1] = data[^7] = peak;
+                File.WriteAllBytes(scratch, data);
+                new FFmpegAudioConverter().Convert(scratch, flac, "flac");
+                foreach (string path in new[] { scratch, flac })
+                {
+                    using var decoder = new PcmDecoder();
+                    Require(decoder.Open(path, 88200, 0, mqaCore: MqaCoreMode.Auto) && decoder.IsMqaCore,
+                        $"overload fixture rejected {path}");
+                    double[] samples = ReadAll(decoder);
+                    int limit = peak == 0x7F ? 8388607 : -8388608;
+                    Require(samples.Length == 16384 * 2 && samples[^5] * 8388608 == limit
+                        && samples[^3] * 8388608 == limit, $"tail wrapped at {peak:X2} in {path}");
+                }
+            }
+        });
+        Run("MQA Core: interrupted preroll, tiny reads and replacement seeks", () =>
+        {
+            foreach (int rate in new[] { 96000, 44100 })
+                VerifyCoreSeekReplacement(Carrier("B"), rate);
+        });
         Run("MQA Core: session rate, rejected carrier and retry", () =>
         {
             var engine = Engine("WasapiExclusiveEvent");
@@ -22,6 +59,20 @@ internal static unsafe partial class Program
             byte[] data = File.ReadAllBytes(Carrier("S"));
             data[44 + 231 * 6 + 4] ^= 1;
             File.WriteAllBytes(scratch, data);
+            using (var damaged = new PcmDecoder())
+            {
+                Require(damaged.Open(scratch, 88200, 0, mqaCore: MqaCoreMode.Pinned), "bad control did not open");
+                foreach (int ms in new[] { 100, 140 })
+                {
+                    Require(damaged.SeekToMs(ms), "seek into damaged stream failed");
+                    try
+                    {
+                        damaged.Read(new double[62]);
+                        throw new InvalidOperationException("damaged preroll accepted");
+                    }
+                    catch (InvalidDataException) { }
+                }
+            }
             using (var failed = Session.Open(engine, scratch, RenderKind.Pcm, 88200, 0, 300, mqaCore: MqaCoreMode.Pinned))
             {
                 Require(failed != null && SpinWait.SpinUntil(() => failed.DecodeFailure != null, 3000)
@@ -210,6 +261,42 @@ internal static unsafe partial class Program
             Run("MQA Core: Romance whole FLAC and seek slices", () =>
                 VerifyCoreFile(romance, 88200, 8622432, "7DEF1C997E3ECBDE7D0BDCDFD8D81FFB5979AE6B7BDDBF24E11149845EB902DF"));
         }
+    }
+
+    private static void VerifyCoreSeekReplacement(string path, int rate)
+    {
+        using var decoder = new PcmDecoder();
+        Require(decoder.Open(path, 88200, 0, forceRate: rate, mqaCore: MqaCoreMode.Auto) && decoder.IsMqaCore,
+            "Core not selected");
+        double[] continuous = ReadAll(decoder);
+        double[] block = new double[2 * 31];
+        var random = new Random(1281);
+        foreach (int target in new[] { 210, 0 })
+        {
+            Require(decoder.SeekToMs(400), "preroll seek failed");
+            int checks = 0;
+            decoder.InterruptPreroll = () => ++checks >= 12;
+            Require(decoder.Read(block) == 0 && checks >= 12, "preroll not interrupted");
+            decoder.InterruptPreroll = null;
+            int[] targets = [target, 320, 320, 321, 319, 80, 401, 0];
+            for (int step = 0; step < targets.Length + 32; step++)
+            {
+                int ms = step < targets.Length ? targets[step] : random.Next(410);
+                Require(decoder.SeekToMs(ms), "replacement seek rejected");
+                int pos = (ms * rate + 500) / 1000;
+                for (int read = 0; read < 20; read++)
+                {
+                    int capacity = read == 0 ? 1 : random.Next(1, 32);
+                    int frames = decoder.Read(block.AsSpan(0, 2 * capacity));
+                    Require(frames > 0 && block.AsSpan(0, 2 * frames).SequenceEqual(continuous.AsSpan(2 * pos, 2 * frames)),
+                        $"replacement seek mismatch at {pos}/{rate}");
+                    pos += frames;
+                }
+            }
+            Require(decoder.SeekToMs(999) && decoder.Read(block) == 0 && decoder.Read(block) == 0, "past EOF");
+        }
+        Require(decoder.SeekToMs(207) && ReadAll(decoder).AsSpan().SequenceEqual(continuous.AsSpan(2 * ((207 * rate + 500) / 1000))),
+            "replay after EOF diverged");
     }
 
     private static void VerifyCoreRouting(string path)

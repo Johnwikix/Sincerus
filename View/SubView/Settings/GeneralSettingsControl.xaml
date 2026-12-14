@@ -47,7 +47,6 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="1"
-                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityReConverter(ViewModel.AppViewModel.ActualOutput.HasMqa), Mode=OneWay}"
                                 Text="{x:Bind ViewModel.AppViewModel.ActualOutput.Heading, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap"
@@ -57,30 +56,20 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="1"
-                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityReConverter(ViewModel.AppViewModel.ActualOutput.HasMqa), Mode=OneWay}"
                                 Text="{x:Bind ViewModel.AppViewModel.ActualOutput.InlineDetails, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.AppViewModel.ActualOutput.InlineDetails, Mode=OneWay}" />
-                            <TextBlock
-                                Grid.ColumnSpan="2"
-                                FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap"
-                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ActualOutput.HasMqa), Mode=OneWay}">
-                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.AppViewModel.ActualOutput.Heading, Mode=OneWay}" />
-                                <Run Text="{x:Bind ViewModel.AppViewModel.ActualOutput.DetailLines, Mode=OneWay}" />
-                            </TextBlock>
                         </Grid>
                     </controls:SettingsCard.Description>
                     <ComboBox
                         x:Name="OutputDeviceComboBox"
-                        Width="300"
+                        Width="220"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.BassOutputDevices, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedDevice, Mode=TwoWay}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="model:BassOutputDevice">
-                                <TextBlock Text="{x:Bind Tag}" />
+                                <TextBlock Text="{x:Bind Tag}" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
@@ -92,7 +81,7 @@
                     </controls:SettingsCard.Header>
                     <NumberBox
                         x:Name="LatencyNumberBox"
-                        Width="300"
+                        Width="220"
                         LargeChange="100"
                         Maximum="900"
                         Minimum="100"
@@ -106,7 +95,7 @@
                         <TextBlock x:Uid="DSD2PCMFreq" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <ComboBox
-                        Width="300"
+                        Width="220"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.DsdPcmFreqs, Mode=OneWay}"
                         SelectedValue="{x:Bind ViewModel.AppViewModel.DsdPcmFreq, Mode=TwoWay}" />
                 </controls:SettingsCard>
@@ -117,7 +106,7 @@
                     </controls:SettingsCard.Header>
                     <NumberBox
                         x:Name="DSDGainNumberBox"
-                        Width="300"
+                        Width="220"
                         Minimum="0"
                         SmallChange="1"
                         SpinButtonPlacementMode="Inline"
@@ -171,7 +160,7 @@
                     Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalAtmosPassthrough), Mode=OneWay}"
                     Header="{x:Bind tool:ToolUtils.GetString('AtmosDeviceTitle')}"
                     Description="{x:Bind tool:ToolUtils.GetString('AtmosDeviceDescription')}">
-                    <ComboBox Width="300"
+                    <ComboBox Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('AtmosDeviceTitle')}"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.AtmosDevices}"
                         DisplayMemberPath="Name"
@@ -192,7 +181,7 @@
                     Description="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionsDescription')}">
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionMode')}">
-                            <ComboBox MinWidth="160" SelectedIndex="{x:Bind PlaybackTransitions.ModeIndex, Mode=TwoWay}"
+                            <ComboBox MinWidth="160" MaxWidth="220" SelectedIndex="{x:Bind PlaybackTransitions.ModeIndex, Mode=TwoWay}"
                                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionMode')}">
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionNormal')}" />
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionGapless')}" />
@@ -229,7 +218,7 @@
                         <TextBlock x:Uid="DefaultEntryInterface" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <ComboBox
-                        Width="300"
+                        Width="220"
                         SelectedValue="{x:Bind ViewModel.AppViewModel.DefaultEntryComboBoxTag, Mode=TwoWay}"
                         SelectedValuePath="Tag">
                         <ComboBoxItem x:Uid="HomeCombox" Tag="Home" />
@@ -245,7 +234,7 @@
                         <TextBlock x:Uid="DefaultMusicEntryInterface" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <ComboBox
-                        Width="300"
+                        Width="220"
                         SelectedValue="{x:Bind ViewModel.AppViewModel.DefaultPlayListComboBoxTag, Mode=TwoWay}"
                         SelectedValuePath="Tag">
                         <ComboBoxItem x:Uid="SongCombox" Tag="song" />
@@ -285,7 +274,7 @@
                     Header="{x:Bind tool:ToolUtils.GetString('ApplicationLanguage')}"
                     Description="{x:Bind tool:ToolUtils.GetString('ApplicationLanguageRestart')}">
                     <ComboBox
-                        Width="300"
+                        Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ApplicationLanguage')}"
                         ItemsSource="{x:Bind ViewModel.ApplicationLanguageOptions}"
                         SelectedIndex="{x:Bind ViewModel.ApplicationLanguageIndex, Mode=TwoWay}" />
@@ -294,7 +283,7 @@
                 <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('ApplicationFont')}">
                     <ComboBox
                         x:Name="ApplicationFontComboBox"
-                        Width="300"
+                        Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ApplicationFont')}"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.FontFamilyList, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.ApplicationFontFamily, Mode=TwoWay}">
@@ -378,7 +367,7 @@
                                 <TextBlock x:Uid="CustomOpacity" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <Slider
-                                Width="245"
+                                Width="220"
                                 Maximum="100"
                                 Minimum="0"
                                 Value="{x:Bind ViewModel.AppViewModel.CustomOpacity, Mode=TwoWay}" />
@@ -416,7 +405,7 @@
                                 TextWrapping="Wrap" />
                         </controls:SettingsCard>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}">
-                            <Grid Width="300" ColumnDefinitions="*,80" ColumnSpacing="12">
+                            <Grid Width="220" ColumnDefinitions="*,72" ColumnSpacing="10">
                                 <Slider Minimum="0" Maximum="100" StepFrequency="1" VerticalAlignment="Center"
                                     Value="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=TwoWay}"
                                     AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}" />
@@ -497,7 +486,7 @@
                     <controls:SettingsCard.Description>
                         <TextBlock x:Uid="ArtistSplitSymbolsDescription" TextWrapping="Wrap" />
                     </controls:SettingsCard.Description>
-                    <TextBox Width="240" Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                    <TextBox Width="220" Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard>

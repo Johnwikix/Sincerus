@@ -2926,6 +2926,9 @@ SHA-256：{5}
   <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
     <value>效果</value>
   </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>频谱</value>
+  </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>正在准备歌曲…</value>
   </data>

@@ -11,12 +11,15 @@ public sealed class PipeStateClient : IDisposable, IAsyncDisposable
     private Task _reader = Task.CompletedTask;
     private ProgressSnapshot _progress;
     private DspStateSnapshot? _dsp;
-    private FftSnapshot? _fft;
+    private readonly FftFrameCache _fft = new();
     private bool _started, _stopped;
     private int _resourcesDisposed;
     public Guid InstanceId { get; }
     public DspStateSnapshot? CurrentDspState => Volatile.Read(ref _dsp);
-    public FftSnapshot? CurrentFftSnapshot => Volatile.Read(ref _fft);
+    public FftSnapshot? CurrentFftSnapshot => _fft.Snapshot;
+    public bool TryCopyFft(ref float[] left, ref float[] right, out FftFrame frame)
+        => _fft.TryCopy(ref left, ref right, out frame);
+    public event Action? FftUpdated;
     public event Action<DspStateSnapshot>? DspStateChanged;
     /// <summary>Raised on the state reader thread after the incoming timeline changes or clears.</summary>
     public event Action? TransitionProgressChanged;
@@ -26,7 +29,7 @@ public sealed class PipeStateClient : IDisposable, IAsyncDisposable
     public event Action<MessageTypeId, ReadOnlyMemory<byte>>? NotificationReceived;
     public event Action<Exception>? Faulted;
 
-    public void ClearFftSnapshot() => Volatile.Write(ref _fft, null);
+    public void ClearFftSnapshot() => _fft.Clear();
 
     private PipeStateClient(NamedPipeClientStream pipe, Guid instanceId) { _pipe = pipe; InstanceId = instanceId; }
 
@@ -84,10 +87,10 @@ public sealed class PipeStateClient : IDisposable, IAsyncDisposable
                         DspStateChanged?.Invoke(dsp);
                         break;
                     case PipeFrameKind.FftData:
-                        var fft = FftProtocol.Read(frame.Payload.Span);
-                        if (fft.Sequence <= (CurrentFftSnapshot?.Sequence ?? 0)) break;
-                        Volatile.Write(ref _fft, fft);
-                        FftDataChanged?.Invoke(fft);
+                        if (!_fft.Update(frame.Payload.Span)) break;
+                        FftUpdated?.Invoke();
+                        if (FftDataChanged is { } changed && CurrentFftSnapshot is { } snapshot)
+                            changed(snapshot);
                         break;
                     case PipeFrameKind.Notification:
                         if (frame.Type == (int)MessageTypeId.TransitionProgress)
@@ -144,8 +147,8 @@ public sealed class PipeStateClient : IDisposable, IAsyncDisposable
             }
             reader = _reader;
         }
-        Volatile.Write(ref _fft, null);
         await reader.ConfigureAwait(false);
+        _fft.Clear();
         if (Interlocked.Exchange(ref _resourcesDisposed, 1) == 0) _stop.Dispose();
     }
 

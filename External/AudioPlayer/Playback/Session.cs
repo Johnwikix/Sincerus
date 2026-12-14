@@ -14,7 +14,8 @@ internal sealed class Session : IRenderSource, IDisposable
     private readonly PlaybackEngine _engine;
     private readonly int _positionRate; // 环帧域的每秒帧数（用于 ms 换算）
     private static long _nextTimelineEpoch;
-    public long TimelineEpoch { get; private set; } = Interlocked.Increment(ref _nextTimelineEpoch);
+    private long _timelineEpoch = Interlocked.Increment(ref _nextTimelineEpoch);
+    public long TimelineEpoch => Volatile.Read(ref _timelineEpoch);
 
     private PcmDecoder? _pcm;
 #if EXPERIMENTAL_MQA_CORE
@@ -368,8 +369,8 @@ internal sealed class Session : IRenderSource, IDisposable
             _dsdRing?.BeginSession();
             _iecRing?.BeginSession();
             Interlocked.Exchange(ref _pendingSeekMs, targetMs);
-            TimelineEpoch = Interlocked.Increment(ref _nextTimelineEpoch);
-            _engine.ResetFft(TimelineEpoch, Kind == RenderKind.Pcm ? SampleRate : 0);
+            Volatile.Write(ref _timelineEpoch, Interlocked.Increment(ref _nextTimelineEpoch));
+            _engine.ResetFft(this);
         }
         WakeProducer();
     }
@@ -675,6 +676,7 @@ internal sealed class Session : IRenderSource, IDisposable
 
     internal int RenderPcm(Span<double> buffer, int frames, bool drainTail = true)
     {
+        long renderEpoch = TimelineEpoch;
         int audible = ReadPcm(buffer, frames);
         if (drainTail && PcmInputDrained && DecodeFailure == null)
         {
@@ -689,7 +691,7 @@ internal sealed class Session : IRenderSource, IDisposable
             audible += extra; _tailRemaining -= extra;
             _tailFramesRendered += extra;
         }
-        ProcessPcm(buffer, audible);
+        ProcessPcm(buffer, audible, renderEpoch);
         return audible;
     }
 
@@ -698,7 +700,7 @@ internal sealed class Session : IRenderSource, IDisposable
         if (Volatile.Read(ref _dspEnabled)) Effects?.ApplyInput(buffer, frames);
     }
 
-    internal void ProcessPcm(Span<double> buffer, int frames, bool inputGainApplied = false)
+    internal void ProcessPcm(Span<double> buffer, int frames, long renderEpoch, bool inputGainApplied = false)
     {
         if (frames <= 0) return; // 暂时欠载不推进处理历史。
         bool enabled = Volatile.Read(ref _dspEnabled);
@@ -714,7 +716,7 @@ internal sealed class Session : IRenderSource, IDisposable
         Gain?.Apply(buffer, frames, _channels);
         if (enabled) Effects?.ApplyFinal(buffer, frames);
         Interlocked.Add(ref _renderedFrames, frames);
-        _engine.CaptureFft(buffer, frames, _channels, ChannelMask, SampleRate);
+        _engine.CaptureFft(buffer, frames, _channels, ChannelMask, SampleRate, renderEpoch);
     }
 
     public void FillDop(Span<uint> buffer, int frames)

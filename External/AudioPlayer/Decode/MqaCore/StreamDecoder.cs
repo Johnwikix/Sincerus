@@ -112,7 +112,6 @@ internal sealed partial class Unfold
             var lb = _inputRight;
             Window<int> a = default;
             Window<int> b = default;
-            uint i;
             uint produced;
             int rc;
             int step = 0;
@@ -130,12 +129,8 @@ internal sealed partial class Unfold
                 }
                 else
                 {
-                    for (i = 0; i < la.Length; i++)
-                    {
-                        la[i] = d.ring_a[(slot + i) % RING];
-                        lb[i] = d.ring_b[(slot + i) % RING];
-                    }
-
+                    CopyLookahead(d.ring_a.Span, (int)slot, la.Span);
+                    CopyLookahead(d.ring_b.Span, (int)slot, lb.Span);
                     a = la;
                     b = lb;
                 }
@@ -144,11 +139,9 @@ internal sealed partial class Unfold
                 step = IntakeGroup(sd.input, a, b, avail);
                 if (IsSet(step) && a == la)
                 {
-                    for (i = 0; i < MQA_GROUP; i++)
-                    {
-                        d.ring_a[group_slot + i] = la[i];
-                        d.ring_b[group_slot + i] = lb[i];
-                    }
+                    // Write back to the contiguous group, including the mirrored tail.
+                    Copy(la, d.ring_a + group_slot, MQA_GROUP);
+                    Copy(lb, d.ring_b + group_slot, MQA_GROUP);
                 }
             }
             if (!IsSet(step))
@@ -190,6 +183,13 @@ internal sealed partial class Unfold
         }
 
         return written;
+    }
+
+    private static void CopyLookahead(ReadOnlySpan<int> ring, int slot, Span<int> destination)
+    {
+        int first = Math.Min(RING - slot, destination.Length);
+        ring.Slice(slot, first).CopyTo(destination);
+        ring[..(destination.Length - first)].CopyTo(destination[first..]);
     }
 
     private readonly Window<int> _inputLeft = new int[MQA_GROUP + MQA_INTAKE_LOOKAHEAD + MQA_GROUP];

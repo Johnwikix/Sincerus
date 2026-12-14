@@ -7,7 +7,7 @@
     xmlns:tool="using:WinUIMusicPlayer.Utils">
     <StackPanel Spacing="4">
         <controls:SettingsCard x:Uid="LyricsWordAnimation">
-            <ComboBox SelectedIndex="{x:Bind ViewModel.WordByWordEffectModeIndex, Mode=TwoWay}">
+            <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.WordByWordEffectModeIndex, Mode=TwoWay}">
                 <ComboBoxItem x:Uid="LyricsWordAnimationAuto" />
                 <ComboBoxItem x:Uid="LyricsWordAnimationNever" />
                 <ComboBoxItem x:Uid="LyricsWordAnimationAlways" />
@@ -22,7 +22,7 @@
             <ToggleSwitch MinWidth="0" VerticalAlignment="Center" IsOn="{x:Bind ViewModel.IsFanLyricsEnabled, Mode=TwoWay}" />
             <controls:SettingsExpander.Items>
                 <controls:SettingsCard x:Uid="LyricsFanAngle" IsEnabled="{x:Bind ViewModel.IsFanLyricsEnabled, Mode=OneWay}">
-                    <Grid Width="230" ColumnDefinitions="*,48" ColumnSpacing="8">
+                    <Grid Width="220" ColumnDefinitions="*,48" ColumnSpacing="8">
                         <Slider
                             Maximum="90"
                             Minimum="-90"
@@ -46,7 +46,7 @@
                     <ToggleSwitch MinWidth="0" VerticalAlignment="Center" IsEnabled="{x:Bind ViewModel.Is3DLyricsEnabled, Mode=OneWay}" IsOn="{x:Bind ViewModel.IsAuto3DLyricsEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard x:Uid="LyricsTiltXAngle" IsEnabled="{x:Bind ViewModel.Is3DLyricsAdjustable, Mode=OneWay}">
-                    <Grid Width="230" ColumnDefinitions="*,48" ColumnSpacing="8">
+                    <Grid Width="220" ColumnDefinitions="*,48" ColumnSpacing="8">
                         <Slider
                             Maximum="90"
                             Minimum="-90"
@@ -61,7 +61,7 @@
                     </Grid>
                 </controls:SettingsCard>
                 <controls:SettingsCard x:Uid="LyricsTiltYAngle" IsEnabled="{x:Bind ViewModel.Is3DLyricsAdjustable, Mode=OneWay}">
-                    <Grid Width="230" ColumnDefinitions="*,48" ColumnSpacing="8">
+                    <Grid Width="220" ColumnDefinitions="*,48" ColumnSpacing="8">
                         <Slider
                             Maximum="90"
                             Minimum="-90"
@@ -76,7 +76,7 @@
                     </Grid>
                 </controls:SettingsCard>
                 <controls:SettingsCard x:Uid="LyricsTiltZAngle" IsEnabled="{x:Bind ViewModel.Is3DLyricsAdjustable, Mode=OneWay}">
-                    <Grid Width="230" ColumnDefinitions="*,48" ColumnSpacing="8">
+                    <Grid Width="220" ColumnDefinitions="*,48" ColumnSpacing="8">
                         <Slider
                             Maximum="90"
                             Minimum="-90"
@@ -91,7 +91,7 @@
                     </Grid>
                 </controls:SettingsCard>
                 <controls:SettingsCard x:Uid="LyricsTiltDepth" IsEnabled="{x:Bind ViewModel.Is3DLyricsAdjustable, Mode=OneWay}">
-                    <Grid Width="230" ColumnDefinitions="*,48" ColumnSpacing="8">
+                    <Grid Width="220" ColumnDefinitions="*,48" ColumnSpacing="8">
                         <Slider
                             Maximum="1000"
                             Minimum="100"

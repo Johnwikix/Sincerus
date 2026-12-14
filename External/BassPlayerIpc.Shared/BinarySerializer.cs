@@ -105,16 +105,18 @@ public static class BinarySerializer
         return new() { Volume = BinaryPrimitives.ReadDoubleLittleEndian(src) };
     }
 
-    public static int WriteFftEnabled(Span<byte> dest, bool enabled)
+    public const byte TaskbarFft = 2;
+
+    public static int WriteFftEnabled(Span<byte> dest, bool enabled, bool taskbarOnly = false)
     {
         if (dest.Length < FftEnabledSize) throw new ArgumentException("Destination is too small.", nameof(dest));
-        dest[0] = enabled ? (byte)1 : (byte)0;
+        dest[0] = !enabled ? (byte)0 : taskbarOnly ? TaskbarFft : (byte)1;
         return FftEnabledSize;
     }
 
     public static bool ReadFftEnabled(ReadOnlySpan<byte> src)
     {
-        if (src.Length != FftEnabledSize || src[0] > 1) throw new ArgumentException("Invalid FFT setting payload.", nameof(src));
+        if (src.Length != FftEnabledSize || src[0] > TaskbarFft) throw new ArgumentException("Invalid FFT setting payload.", nameof(src));
         return src[0] != 0;
     }
 

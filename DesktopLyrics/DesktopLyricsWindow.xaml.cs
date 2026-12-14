@@ -106,6 +106,8 @@ namespace WinUIMusicPlayer.DesktopLyrics
         private readonly float[] _taskbarSpectrumDisplayed = new float[12];
         private DispatcherQueueTimer? _taskbarSpectrumTimer;
         private double _taskbarSpectrumReference;
+        private float[] _taskbarLeft = [];
+        private float[] _taskbarRight = [];
         private long _taskbarLastFftSequence;
         private bool _taskbarFftRequested;
         private bool _taskbarSongInfoPointerOver;
@@ -230,7 +232,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             foreach (Rectangle bar in _taskbarSpectrumBars) bar.Fill = brush;
         }
 
-        private void ApplyTaskbarSpectrum(FftSnapshot snapshot)
+        private void ApplyTaskbarSpectrum(FftFrame snapshot)
         {
             if (_disposed || !_taskbarFftRequested) return;
             if (!snapshot.IsAvailable || snapshot.BinCount < 2)
@@ -286,7 +288,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
         private void UpdateTaskbarSpectrumVisual()
         {
             if (_disposed || !_isOverlayVisible || _mode != DesktopLyricsMode.Taskbar) return;
-            if (_taskbarFftRequested && PlayerService.CurrentFftSnapshot is { } snapshot &&
+            if (_taskbarFftRequested && PlayerService.TryCopyFft(ref _taskbarLeft, ref _taskbarRight, out var snapshot) &&
                 snapshot.Sequence != _taskbarLastFftSequence)
             {
                 _taskbarLastFftSequence = snapshot.Sequence;
@@ -324,6 +326,8 @@ namespace WinUIMusicPlayer.DesktopLyrics
             if (!enabled)
             {
                 _taskbarSpectrumReference = 0;
+                _taskbarLeft = [];
+                _taskbarRight = [];
                 _taskbarLastFftSequence = 0;
                 Array.Clear(_taskbarSpectrumTarget);
             }

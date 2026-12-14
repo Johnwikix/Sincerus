@@ -14,6 +14,8 @@ public sealed partial class NowPlayingCanvas
     private IPlaybackSpectrumSource? _spectrumSource;
     private IPlaybackSpectrumSource? _activeSpectrumSource;
     private PlaybackSpectrumRenderer? _spectrum;
+    private float[] _spectrumLeft = [];
+    private float[] _spectrumRight = [];
 
     public PlaybackSpectrumOptions SpectrumOptions
     {
@@ -55,6 +57,8 @@ public sealed partial class NowPlayingCanvas
             _activeSpectrumSource = source;
             _spectrum?.Dispose();
             _spectrum = null;
+            _spectrumLeft = [];
+            _spectrumRight = [];
             source?.SetActive(true);
         }
     }
@@ -62,7 +66,11 @@ public sealed partial class NowPlayingCanvas
     private void UpdateSpectrum(TimeSpan elapsed)
     {
         if (_activeSpectrumSource is not { } source) return;
-        if (!source.TryRead(out var latest)) latest = default;
+        PlaybackSpectrumFrame latest;
+        bool success = source is IBufferedPlaybackSpectrumSource buffered
+            ? buffered.TryCopy(ref _spectrumLeft, ref _spectrumRight, out latest)
+            : source.TryRead(out latest);
+        if (!success) latest = default;
         (_spectrum ??= new()).Update(latest, Environment.TickCount64, elapsed, _spectrumOptions, _lastPalette, _isDark);
     }
 

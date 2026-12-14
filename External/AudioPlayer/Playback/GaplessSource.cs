@@ -294,6 +294,7 @@ internal sealed class GaplessSource(Session current) : IRenderSource
     {
         var incoming = _mixBuffer.AsSpan(0, output.Length);
         // The render lock excludes seeks and retirement; each ring has only one consumer.
+        long renderEpoch = _current.TimelineEpoch;
         _current.ReadPcm(output, frames);
         next.ReadPcm(incoming, frames);
         _current.ApplyPcmInputGain(output, frames);
@@ -313,7 +314,7 @@ internal sealed class GaplessSource(Session current) : IRenderSource
         _incomingWeight = weight;
         // The final slot retains one post-normalization frame after the standby session is detached.
         incoming[^Channels..].CopyTo(_mixBuffer.AsSpan(MixBlockFrames * Channels));
-        _current.ProcessPcm(output, frames, inputGainApplied: true);
+        _current.ProcessPcm(output, frames, renderEpoch, inputGainApplied: true);
         if (started) Volatile.Write(ref _overlapActive, true);
     }
 
@@ -340,6 +341,7 @@ internal sealed class GaplessSource(Session current) : IRenderSource
             return 0;
         }
         int take = Math.Min(frames, _recoveryRemaining);
+        long renderEpoch = _current.TimelineEpoch;
         _current.ReadPcm(buffer, take);
         _current.ApplyPcmInputGain(buffer, take);
         var lastIncoming = _mixBuffer.AsSpan(MixBlockFrames * Channels);
@@ -354,7 +356,7 @@ internal sealed class GaplessSource(Session current) : IRenderSource
                 buffer[sample] = buffer[sample] * (1 - weight) + lastIncoming[ch] * weight;
             }
         }
-        _current.ProcessPcm(buffer, take, inputGainApplied: true);
+        _current.ProcessPcm(buffer, take, renderEpoch, inputGainApplied: true);
         return take;
     }
 

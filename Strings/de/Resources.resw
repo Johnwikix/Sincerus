@@ -2927,6 +2927,9 @@ Vollständige Details stehen im Protokoll.</value></data>
   <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
     <value>Effekte</value>
   </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>Spektrum</value>
+  </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Titel werden vorbereitet…</value>
   </data>

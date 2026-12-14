@@ -1,3 +1,22 @@
+## 2026-12-14 设置页保持 MQA 实际输出单行并统一右侧输入宽度为 220
+
+- `GeneralSettingsControl.xaml` 移除实际输出区的 MQA 多行切换文本块，统一沿用 `Heading` + `InlineDetails` 单行截断与悬停提示。
+- `GeneralSettingsControl.xaml`、`CoverBackgroundSettingsControl.xaml`、`PlaybackSpectrumSettingsControl.xaml`、`LyricsSettingsControl.xaml`、`LyricsEffectsSettingsControl.xaml`、`RemoteSyncSettingsControl.xaml`、`LastFmSettingsControl.xaml`、`AboutSettingsControl.xaml` 将右侧输入控件及复合控件组的最大总宽度收紧至 220 DIP（跳过快捷键与 DSP 页）。
+
+## 2026-12-14 设置弹窗将频谱拆分为独立页签并三列平铺
+
+- `SettingsDialog.xaml`、`Strings/*/Resources.resw`、`Utils/BindUtils.cs` 新增“频谱”`SelectorBarItem`，将原效果页中的频谱叠加层 `SettingsExpander` 拆出并按 250×3 网格三列平铺展示。
+
+## 2026-12-14 修复 MQA Core 定位和末尾失真，减少频谱与均衡器开销
+
+- `PcmDecoder.MqaCore`、`MqaCoreStream` 仅对本地固定盘和可移动盘启用 Core，向前定位时复用解码状态，回退时保留可复用的已校验样本。
+- `OutputStage` 在校验后限制末尾滤波样本的幅度，避免超出 24 位范围时正负翻转。
+- `PlaybackEngine` 在暂停换曲和输出回退时保留新 Core 会话的起始预读，显式定位和非零进度恢复仍生效。
+- `FftAnalyzer`、`Session`、`GaplessSource` 丢弃定位和切歌前的旧频谱，只显示任务栏频谱时将分析频率上限降至 30 Hz。
+- `BassPlayerIpc.Shared`、`IpcService`、`PlaybackSpectrumSignal`、`DesktopLyricsWindow` 复用频谱缓冲区，按帧接收时间处理延迟和超时。主程序与播放进程需同步更新。
+- `Dsp`、`EqParameters` 对相同的均衡器设置复用频段和滤波系数，避免重复分配快照。
+- `PlaybackSwitchRegression` 增加 Core 中断与定位、频谱传输与显示、均衡器分配回归。
+
 ## 2026-12-14 播放前识别 MQA，实际输出区显示处理流程
 
 - `TrackBadges`、`MqaFileProbe` 在本地 FLAC/WAV 行加载后异步核验控制包，列表、播放栏与详情的音质徽标统一显示“MQA”。

@@ -30,7 +30,7 @@
                     </controls:SettingsCard.Header>
                     <NumberBox
                         x:Name="CoverSize"
-                        Width="300"
+                        Width="220"
                         LargeChange="10"
                         Minimum="0"
                         SmallChange="1"
@@ -54,7 +54,7 @@
                         <TextBlock x:Uid="PlaybackTitleEffect" />
                     </controls:SettingsCard.Header>
                     <ComboBox
-                        Width="300"
+                        Width="220"
                         HorizontalAlignment="Stretch"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.TextEffectItems}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.Win2dTextEffectType, Mode=TwoWay}">
@@ -81,11 +81,12 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="UseAlignmentInPortrait" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="Auto,*">
+                    <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ToggleSwitch
                             Grid.Column="0"
                             MinWidth="0"
-                            Margin="0,0,10,0"
+                            OffContent=""
+                            OnContent=""
                             IsOn="{x:Bind ViewModel.AppViewModel.UsePlayingDetailAlignmentInPortrait, Mode=TwoWay}" />
                         <ComboBox
                             Grid.Column="1"
@@ -111,9 +112,8 @@
                         <controls:SettingsCard
                             Header="{x:Bind tool:ToolUtils.GetString('PlaybackHdrWhite')}"
                             IsEnabled="{x:Bind ViewModel.AppViewModel.PlaybackHdrEnabled, Mode=OneWay}">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <Grid Width="220" ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <Slider
-                                    Width="200"
                                     VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="PlaybackHdrReferenceWhiteNits"
                                     AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackHdrWhite')}"
@@ -131,9 +131,8 @@
                         <controls:SettingsCard
                             Header="{x:Bind tool:ToolUtils.GetString('PlaybackHdrPeak')}"
                             IsEnabled="{x:Bind ViewModel.AppViewModel.PlaybackHdrEnabled, Mode=OneWay}">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <Grid Width="220" ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <Slider
-                                    Width="200"
                                     VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="PlaybackHdrPeakNits"
                                     AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackHdrPeak')}"
@@ -159,11 +158,12 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="ShaderBackground" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="Auto,*">
+                    <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ToggleSwitch
                             Grid.Column="0"
                             MinWidth="0"
-                            Margin="0,0,10,0"
+                            OffContent=""
+                            OnContent=""
                             IsOn="{x:Bind ViewModel.AppViewModel.IsFluidBackgroundEnabled, Mode=TwoWay}" />
                         <ComboBox
                             Grid.Column="1"
@@ -234,7 +234,7 @@
                             TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <ComboBox
-                        Width="300"
+                        Width="220"
                         SelectedIndex="{x:Bind ViewModel.AppViewModel.PaletteAlgorithmIndex, Mode=TwoWay}">
                         <ComboBoxItem Content="K-Means++" />
                         <ComboBoxItem Content="OctTree" />

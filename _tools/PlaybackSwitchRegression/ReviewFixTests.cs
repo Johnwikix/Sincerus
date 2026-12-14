@@ -148,6 +148,46 @@ internal static unsafe partial class Program
             for (int i = 0; i < 1000; i++) eq.Configure(48000, true, gains);
             Require(GC.GetAllocatedBytesForCurrentThread() == before, "identical EQ values rebuilt snapshot");
         });
+        Run("EQ: active point snapshots publish only effective changes", () =>
+        {
+            var eq = new Equalizer();
+            int changes = 0;
+            eq.ResponseChanged += _ => changes++;
+            EqPoint[] points = [new(1000, 3, 1), new(18000, -2, 2)];
+            eq.ConfigurePoints(48000, true, points);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) eq.ConfigurePoints(48000, true, points);
+            Require(GC.GetAllocatedBytesForCurrentThread() == before && changes == 1, "active snapshot rebuilt");
+            points[0] = new(1000, 3, 2);
+            eq.ConfigurePoints(48000, true, points);
+            eq.ConfigurePoints(32000, true, points);
+            eq.ConfigurePoints(32000, false, points);
+            Require(changes == 4, "Q, sample rate or bypass change lost");
+        });
+        Run("Core: paused switch keeps the first epoch and explicit seeks still reset the ring", () =>
+        {
+            using var engine = Engine("WasapiShared");
+            Set(engine, "_streamLock", new object());
+            engine.UpdateSettings(new IpcSetting { OutputMode = "WasapiShared", BassOutputDeviceId = -1,
+                Latency = 300, DsdPcmFreq = 88200, IsDopEnabled = true, MqaCoreEnabled = true });
+            string path = Path.Combine(AppContext.BaseDirectory, "MqaFixtures", "carrierS.wav");
+            using var previous = Source(engine, RenderKind.Pcm);
+            Invoke(engine, "PrepareNext", new AudioInput(path));
+            var session = (Session)typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)!;
+            Require(session.IsMqaCore && !engine.IsPlaying && session.TimelineEpoch == previous.TimelineEpoch + 1,
+                "paused switch issued a second seek");
+            Require(SpinWait.SpinUntil(() => session.InputEnded, 3000) && session.ReadyFrames == 16384, "missing preroll");
+            long epoch = session.TimelineEpoch;
+            PlaybackEngine.RestoreNewSessionPosition(session, 0);
+            Require(session.TimelineEpoch == epoch && session.ReadyFrames == 16384, "fallback discarded preroll");
+            engine.ChangeWaveChannelTime(0, 81);
+            Require(session.TimelineEpoch != epoch && SpinWait.SpinUntil(() => session.CompletedSeekId == 81, 3000),
+                "explicit zero seek ignored");
+            using var reopened = OpenTestSession(engine, path, false, null)!;
+            PlaybackEngine.RestoreNewSessionPosition(reopened, 100);
+            Require(reopened.CurrentMs == 100 && SpinWait.SpinUntil(() => reopened.InputEnded && reopened.ReadyFrames == 6784, 3000),
+                "nonzero position not restored");
+        });
         Run("Settings: stable endpoint survives serialization independent of index", () =>
         {
             var settings = new IpcSetting { OutputMode = "WasapiShared", BassOutputDeviceId = 2, WasapiEndpointId = "{0.0.0.00000000}.{stable-endpoint}" };
