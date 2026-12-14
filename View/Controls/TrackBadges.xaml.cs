@@ -23,11 +23,14 @@ public sealed partial class TrackBadges : UserControl
 
     public TrackBadges() => InitializeComponent();
 
-    private string QualityBadge(string? extension, string? codec, int encoding, int sampleRate, int bitDepth, int channels)
-        => SourceAudioFormat.QualityBadge(extension, codec, encoding, sampleRate, bitDepth, channels);
+    private string QualityBadge(string? extension, string? codec, int encoding, int sampleRate, int bitDepth, int channels, bool isMqa)
+        => isMqa ? "MQA" : SourceAudioFormat.QualityBadge(extension, codec, encoding, sampleRate, bitDepth, channels);
+
+    private string? QualityToolTip(string quality) => quality == "MQA" ? null : QualityLabel(quality);
 
     private string QualityLabel(string quality) => quality switch
     {
+        "MQA" => "MQA",
         "CD" => ToolUtils.GetString("AudioQualityBadgeCd"),
         "HR" => ToolUtils.GetString("AudioQualityBadgeHr"),
         "SQ" => ToolUtils.GetString("AudioQualityBadgeSq"),

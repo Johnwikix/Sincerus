@@ -20,6 +20,9 @@ namespace WinUIMusicPlayer.Model
         public string CodecId { get; set => SetProperty(ref field, value); } = "";
         /// <summary>获取或设置编码类别：0 未知、1 无损、2 有损。</summary>
         public int EncodingKind { get; set => SetProperty(ref field, value); }
+        /// <summary>当前播放已识别到有效 MQA 控制包，仅供音质徽标使用。</summary>
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public bool IsMqa { get; internal set => SetProperty(ref field, value); }
         /// <summary>标题取自文件名时为 true，旧库没有记录来源时为空。</summary>
         public bool? TitleFromFileName { get; set; }
         /// <summary>获取或设置确认缺失状态；保留用户资料。</summary>

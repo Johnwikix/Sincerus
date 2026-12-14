@@ -43,6 +43,14 @@ internal sealed unsafe class PcmDecoder : IDisposable
     public long TotalMs => _totalMs;
     public bool IsDsdSource => _dsdSource;
     internal bool EnhancementActive => _enhancement != null;
+    internal MqaProbe? Mqa { get; private set; }
+
+    // 只有本地播放会话启用。响度、文件分析与预探测不重复扫描。
+    internal void EnableMqaDetection()
+    {
+        if (_fmt != null && _network == null && !_dsdSource)
+            Mqa = MqaProbe.Create(_fmt, _fmt->streams[_streamIndex]);
+    }
 
     private static readonly AVCodecID[] DsdCodecIds =
     {
@@ -194,6 +202,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
         }
         else if (ffmpeg.av_seek_frame(_fmt, -1, ms * 1000, ffmpeg.AVSEEK_FLAG_BACKWARD) < 0) return false;
         ffmpeg.avcodec_flush_buffers(_dec);
+        Mqa?.Discontinuity();
         ffmpeg.swr_init(_swr);
         _enhancement?.Reset();
         _eof = _sampleClip?.EndReached == true;
@@ -233,6 +242,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
                     }
                     else
                     {
+                        Mqa?.Inspect(_frame, _frame->extended_data, _frame->nb_samples);
                         fixed (double* p = buffer)
                             got = ffmpeg.swr_convert(_swr, (byte**)&p, maxFrames,
                                 _frame->extended_data, _frame->nb_samples);
@@ -282,6 +292,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
         if (take == 0) return 0;
         byte** offsetData = stackalloc byte*[_frame->ch_layout.nb_channels];
         var input = PcmSampleRange.OffsetInput(_frame, skip, offsetData);
+        Mqa?.Inspect(_frame, input, take);
         fixed (double* p = buffer)
         {
             int result = ffmpeg.swr_convert(_swr, (byte**)&p, maxFrames, input, take);

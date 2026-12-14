@@ -1,3 +1,19 @@
+## 2026-12-14 用 FiiO 商业库验证 MQA 首次展开
+
+- `_tools/MqaVerification/Core` 修正残差解码末组和长核排空，完整输出的帧数为输入两倍。校验失败仍拒绝导出。
+- `FiioReference.py`、`CoreWave.Compare.cs` 分别采集并比对 FiiO 重建和 JNI 输出。五首曲目的差异与校验记录见 [FiioResults.json](../_tools/MqaVerification/FiioResults.json)。[换机续接](MqaDecodingPlan.md#换机续接)列出设备角色、缺少的采集和复核步骤。
+
+## 2026-12-14 离线验证 MQA 首次展开
+
+- `_tools/MqaVerification` 新增纯 C# 首次展开、FiiO 静态表核对和合成载体回归。仅用于离线实验，播放器仍只识别 MQA。
+- `docs/MqaDecodingPlan.md` 记录 ARM64 证据与数字比对范围，后续商业对照见第 4.5 节，异机 DAC 仍待验证。
+
+## 2026-12-14 播放时识别 MQA 音源
+
+- `AudioPlayer/Decode/MqaProbe.cs`、`PcmDecoder.cs` 在本地双声道 FLAC、整数 WAV 的原始样本中检查 MQA 控制包，仅有编码器标签时保留原音质徽标。沿用原 PCM 播放，不展开或认证。
+- `AppViewModel.Mqa.cs`、`Music.cs`、`TrackBadges.xaml` 在原音质徽标位置显示 MQA，保留音源文字且不新增悬浮提示。
+- `BassPlayerIpc.Shared` 的管道协议升至 v5，DSP 状态升至 v11，按播放编号关联音源。主程序与 `Player/AudioPlayer.exe` 需同步更新。
+
 ## 2026-12-13 更新桌面歌词、播放效果和 DSD 输出设置
 
 - `DesktopLyricsWindow.xaml`、`.xaml.cs` 将音量滑块从 72 缩至 43.2 DIP，新增最爱按钮和与托盘共用的悬浮窗口、任务栏模式菜单，随锁定按钮显隐。

@@ -45,6 +45,7 @@ public partial class IpcService
             {
                 AppViewModel.ApplyAtmosState(latest.State);
                 AppViewModel.ApplySurroundState(latest.State);
+                AppViewModel.ApplyMqaState(latest.State.Mqa);
             }
         }) != true) Interlocked.Exchange(ref _atmosUiQueued, 0);
     }

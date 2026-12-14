@@ -50,7 +50,7 @@ public sealed partial class PlaybackEngine : IDisposable
         QueueDspState();
     }
 
-    private void QueueDspState()
+    internal void QueueDspState()
     {
         if (_ipc is null || Volatile.Read(ref _disposed) != 0 || Interlocked.Exchange(ref _dspPublishQueued, 1) != 0) return;
         ThreadPool.QueueUserWorkItem(static engine =>
@@ -1213,6 +1213,8 @@ public sealed partial class PlaybackEngine : IDisposable
                 OutputGeneration = _outputGeneration,
                 OutputDeviceId = output?.DeviceId ?? "",
                 ConfirmedOutput = _outputEnded ? null : output?.ConfirmedOutput,
+                Mqa = _outputEnded || _currentStream != Guid.Empty
+                    ? default : _session?.GetMqaInfo(_activePlaybackId) ?? default,
                 AtmosStatus = !ExperimentalAtmosPassthrough ? AtmosPlaybackStatus.Off
                     : _atmosStatus == AtmosPlaybackStatus.Off ? AtmosPlaybackStatus.Waiting : _atmosStatus,
                 SurroundStatus = GetSurroundStatus(), SurroundFailureSequence = _surroundFailureSequence,

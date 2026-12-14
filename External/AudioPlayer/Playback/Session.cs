@@ -17,6 +17,7 @@ internal sealed class Session : IRenderSource, IDisposable
     public long TimelineEpoch { get; private set; } = Interlocked.Increment(ref _nextTimelineEpoch);
 
     private PcmDecoder? _pcm;
+    internal MqaInfo GetMqaInfo(long playbackId) => _pcm?.Mqa?.Snapshot(playbackId) ?? default;
     private TempoProcessor? _tempo;
     public double PlaybackRate { get; private init; } = 1;
     public bool CanSeek { get; private set; } = true;
@@ -193,6 +194,7 @@ internal sealed class Session : IRenderSource, IDisposable
                         || standbyMilliseconds > 0 && playbackRate != requiredPcmFormat.PlaybackRate)) { dec.Dispose(); return null; }
                     cancellationToken.ThrowIfCancellationRequested();
                     bool http = source?.Kind == PlaybackSourceKind.Http;
+                    if (source == null) dec.EnableMqaDetection();
                     const int standbyPcmByteLimit = 4 * 1024 * 1024;
                     int standbyFrames = (int)Math.Min((long)rate * standbyMilliseconds / 1000, standbyPcmByteLimit / (sizeof(double) * channels));
                     int ringFrames = http
@@ -431,6 +433,7 @@ internal sealed class Session : IRenderSource, IDisposable
     private void DecodePcm(bool measureTransitionIntro)
     {
         int introFramesRemaining = measureTransitionIntro ? SampleRate / 5 : 0;
+        var probe = _pcm!.Mqa;
         double introSum = 0;
         int introCount = 0;
         try
@@ -439,6 +442,11 @@ internal sealed class Session : IRenderSource, IDisposable
             {
                 HandleSeek();
                 int frames = _tempo?.Read(_pcm!, _decodeScratchF) ?? _pcm!.Read(_decodeScratchF);
+                if (probe is { Detected: true })
+                {
+                    probe = null;
+                    _engine.QueueDspState();
+                }
                 if (frames <= 0)
                 {
                     if (introFramesRemaining > 0 && introCount > 0)

@@ -8,11 +8,14 @@ namespace WinUIMusicPlayer.State;
 public sealed class PlaybackState : ObservableObject
 {
     public PlaybackSelection? PendingSelection { get; internal set => SetProperty(ref field, value); }
+    /// <summary>已提交到展示层的本地播放编号。预选、远端和未播放的曲目不能继承旧编号。</summary>
+    public long LocalPlaybackId { get; internal set => SetProperty(ref field, value); }
     public Music? CurrentPlayingMusic
     {
         get => field;
         internal set
         {
+            if (!ReferenceEquals(field, value)) LocalPlaybackId = 0;
             var previous = DisplayedPlaybackMusic;
             if (SetProperty(ref field, value) && !ReferenceEquals(previous, DisplayedPlaybackMusic))
                 OnPropertyChanged(nameof(DisplayedPlaybackMusic));

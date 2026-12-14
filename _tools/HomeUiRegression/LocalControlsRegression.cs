@@ -30,6 +30,15 @@ internal sealed partial class RegressionApplication
         var qualityText = (TextBlock)qualityBadge.Child;
         Check(qualityBadge.Visibility == Visibility.Visible && qualityText.Text == "CD",
             "shipping row shows the quality badge without an appearance setting");
+        song.IsMqa = true;
+        await Wait(() => qualityText.Text == "MQA");
+        Check(qualityBadge.Visibility == Visibility.Visible && ToolTipService.GetToolTip(qualityBadge) is null
+            && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(qualityText) == "MQA",
+            "verified MQA replaces CD in the same accessible badge without a tooltip");
+        song.IsMqa = false;
+        await Wait(() => qualityText.Text == "CD");
+        Check(ToolTipService.GetToolTip(qualityBadge) is string { Length: > 0 },
+            "clearing MQA restores the standard quality label and tooltip");
         var entered = typeof(MusicListRowControl).GetMethod("AutoScrollHover_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var exited = typeof(MusicListRowControl).GetMethod("AutoScrollHover_PointerExited", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var canceled = typeof(MusicListRowControl).GetMethod("AutoScrollHover_PointerCanceled", BindingFlags.NonPublic | BindingFlags.Instance)!;

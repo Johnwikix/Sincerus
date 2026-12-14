@@ -31,7 +31,7 @@
         VerticalAlignment="Center"
         Background="{ThemeResource QualityBadgeBackgroundBrush}"
         CornerRadius="{x:Bind CornerRadius, Mode=OneWay}"
-        ToolTipService.ToolTip="{x:Bind QualityLabel(QualityText.Text), Mode=OneWay}"
+        ToolTipService.ToolTip="{x:Bind QualityToolTip(QualityText.Text), Mode=OneWay}"
         Visibility="{x:Bind QualityVisibility(QualityText.Text), Mode=OneWay}">
         <TextBlock
             x:Name="QualityText"
@@ -41,6 +41,6 @@
             FontSize="{x:Bind FontSize, Mode=OneWay}"
             FontWeight="Bold"
             Foreground="{ThemeResource QualityBadgeForegroundBrush}"
-            Text="{x:Bind QualityBadge(Music.Extension, Music.CodecId, Music.EncodingKind, Music.SampleRate, Music.BitDepth, Music.Channel), Mode=OneWay, FallbackValue=''}" />
+            Text="{x:Bind QualityBadge(Music.Extension, Music.CodecId, Music.EncodingKind, Music.SampleRate, Music.BitDepth, Music.Channel, Music.IsMqa), Mode=OneWay, FallbackValue=''}" />
     </Border>
 </UserControl>

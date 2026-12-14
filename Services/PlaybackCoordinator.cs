@@ -517,6 +517,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             bool keepTargetClock = lyricsAlreadyPresented || music.IsCueTrack || state.CurrentPlayingMusic?.IsCueTrack == true;
             state.State.Playback.CanSeekRemote = false;
             state.CurrentPlayingMusic = music;
+            state.State.Playback.LocalPlaybackId = localPlaybackId;
             FinishTrackPresentation(music, entryId, previousEpoch, keepTargetClock);
             state.RemotePlaybackStatus = music.IsRemote ? Utils.ToolUtils.GetString("WebDavOpening") : "";
             if (music.IsRemote) { state.IsPlaying = false; state.StopProgressTimer(); }

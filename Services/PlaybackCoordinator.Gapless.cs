@@ -960,6 +960,7 @@ public sealed partial class PlaybackCoordinator
             _activeSelectionVersion = _selectionVersion;
             _playingVersion = _selectionVersion;
             state.CurrentPlayingMusic = plan.Next;
+            state.State.Playback.LocalPlaybackId = _activeLocalPlaybackId;
             _previewNextVersion = 0;
             state.State.Playback.TransitionPresentation = hasProgress ? null
                 : new PlaybackTransitionPresentation(plan.Next, plan.EntryId, plan.Token, confirmed.Epoch,

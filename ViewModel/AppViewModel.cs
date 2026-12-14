@@ -256,6 +256,9 @@ namespace WinUIMusicPlayer.ViewModel
                 OnPropertyChanged(nameof(CanSeekDisplayedPlayback));
             }
             OnPropertyChanged(e);
+            if (e.PropertyName is nameof(State.Playback.LocalPlaybackId) or nameof(State.Playback.TransitionPresentation)
+                or nameof(DisplayedPlaybackMusic) or nameof(IsPlaybackEngineReady))
+                RefreshMqaPresentation();
             if (e.PropertyName == nameof(IsPlaybackEngineReady))
                 MusicGroupCommands.NotifyPlaybackAvailabilityChanged();
             if (e.PropertyName is nameof(State.Playback.PendingSelection) or nameof(DisplayedPlaybackMusic)
