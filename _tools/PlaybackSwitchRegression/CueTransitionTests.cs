@@ -132,7 +132,7 @@ internal static unsafe partial class Program
             ProgressSnapshot progress = default;
             Require(SpinWait.SpinUntil(() => engine.TryCaptureProgress(out progress), 5000)
                 && progress.GaplessToken == request.Token
-                && progress.PlaybackId == (ranged ? request.Token : 0) && progress.TotalMs == incoming.TotalMs
+                && progress.PlaybackId == request.Token && progress.TotalMs == incoming.TotalMs
                 && source.Current == incoming && incoming.FramesPlayed == expectedOverlap + post && GetTestInput(engine) == target,
                 $"Wrong handoff state: token={progress.GaplessToken}, playback={progress.PlaybackId}, total={progress.TotalMs}/{incoming.TotalMs}, "
                 + $"frames={incoming.FramesPlayed}/{expectedOverlap + post}, current={source.Current == incoming}, input={GetTestInput(engine) == target}");

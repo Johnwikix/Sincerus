@@ -140,6 +140,7 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                 }
                 break;
             case nameof(AudioPreferencesState.SpectralEnhancement):
+            case nameof(AudioPreferencesState.MqaCoreEnabled):
             case nameof(AudioPreferencesState.IsDopEnabled):
             case nameof(AudioPreferencesState.ExperimentalSurround51):
             case nameof(AudioPreferencesState.ExperimentalAtmosPassthrough):

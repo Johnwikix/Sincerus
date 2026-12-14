@@ -3627,4 +3627,10 @@ SHA-256: {5}
   <data name="TonePresets.Text" xml:space="preserve"><value>Пресеты кривых и привязка устройств</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Коррекция наушников</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Щёлкните по кривой, чтобы добавить точку. Перетащите её для изменения частоты и усиления. Чем выше Q, тем уже полоса.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (экспериментально)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Применяется при следующем открытии трека. Локальные стереофайлы MQA FLAC/WAV (24 бита, 44,1 или 48 кГц, без CUE) декодируются в PCM 88,2 или 96 кГц. Частота устройства зависит от настроек вывода.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} кГц → Core {1} кГц</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA без развёртки, воспроизведение PCM</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>Воспроизведение остановлено из-за ошибки MQA Core</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>Воспроизведение остановлено из-за ошибки декодирования MQA Core. Отключите MQA Core и откройте трек снова.</value></data>
 </root>

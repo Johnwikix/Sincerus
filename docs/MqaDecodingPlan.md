@@ -1,30 +1,116 @@
 # AudioPlayer 的 MQA 解码与验证方案
 
-2026-12-14 · 设计与离线验证 · 仓库基线 `9e0d2cf5119d36f51e613a53e1075140f1832795`
+2026-12-14 · 软件 Core 接入与验证 · 仓库基线 `9e0d2cf5119d36f51e613a53e1075140f1832795`
 
-**决策建议**　保留现有 FFmpeg 容器与无损音频解码。MQA 新增逻辑采用 C#，先完成保真输入、识别与硬件直通，再交付首次展开、外部 Renderer 和软件渲染。真实性验证单独验收。默认关闭自动切换，普通音源沿用当前播放设置。
+**当前范围**　FFmpeg 负责容器和无损音频解码，纯 C# 完成首次展开。普通发布包含默认关闭的软件 Core。硬件直通、外部 Renderer、软件渲染和真实性验证分别验收。
 
-**交付边界**　本文给出设计和验收条件。[离线验证工具与异机实验步骤](../_tools/MqaVerification/README.md) 已可执行。播放器已加入本地播放时的[控制包识别和音质徽标](../External/AudioPlayer/Decode/MqaProbe.cs)，播放时尚未接入 MQA 解码。第 4.4、4.5 节记录纯 C# 离线首次展开、FiiO 系数与商业库模拟输出。现阶段没有独立实机记录或认证结论。原开发机没有兼容 DAC，未做设备枚举、播放、录音或回环。下文的实机指接入 DAC 的另一台测试机。
+**交付边界**　本文给出设计和验收条件。[离线验证工具与异机实验步骤](../_tools/MqaVerification/README.md) 已可执行。WinUI 与播放器共用[控制包识别](../External/AudioPlayer/Decode/MqaProbe.cs)。现已接入[播放前的音源徽标](#播放前识别与实际输出)和[软件 Core](#当前播放器的软件-core)。上一轮独立实验构建曾在 FiiO KA13 上验证普通 PCM 提交，尚无 MQA 硬件角色或认证结论。第 4.4、4.5 节记录离线首次展开、FiiO 系数与商业库模拟输出。
 
 ## 换机续接
 
-在测试机的仓库根目录依次运行 `git fetch origin`、`git switch MQA`、`git pull --ff-only origin MQA`。用 `git rev-parse HEAD` 记录本次测试提交。首次展开与 FiiO 对照工具的原始提交是 `3e7cadd3`。页首的仓库基线是开发起点。主程序、`Player/AudioPlayer.exe` 与同名 `.hash` 要一起更新，当前管道协议为 v5、DSP 状态为 v11。
+在测试机的仓库根目录依次运行 `git fetch origin`、`git switch MQA`、`git pull --ff-only origin MQA`。用 `git rev-parse HEAD` 记录本次测试提交。首次展开与 FiiO 对照工具的原始提交是 `3e7cadd3`。页首的仓库基线是开发起点。主程序、`Player/AudioPlayer.exe` 与同名 `.hash` 要一起更新，当前管道协议为 v6、DSP 状态为 v12。
 
-**先复核离线结果**　按[构建与自检](../_tools/MqaVerification/README.md#1-构建与自检)运行 `selftest`，预期为 5 种格式、33 次分块回归、31 个拒绝用例。仓库包含工具、三份合成载体、[五首录音的存档地址及校验摘要](../_tools/MqaVerification/FiioResults.json)。真实 FLAC、FiiO APK 和采集 PCM 需要在仓库外另备。只做设备测试时无需 APK 或 Python。模拟 FiiO 时再按[商业库复现说明](../_tools/MqaVerification/README.md#fiio-商业库对照)操作。
+**先复核离线结果**　按[构建与自检](../_tools/MqaVerification/README.md#1-构建与自检)运行 `selftest`，预期为 5 种格式、33 次分块回归、34 个拒绝用例。仓库包含工具、三份合成载体、[五首录音的存档地址及校验摘要](../_tools/MqaVerification/FiioResults.json)。真实 FLAC、FiiO APK 和采集 PCM 需要在仓库外另备。只做设备测试时无需 APK 或 Python。模拟 FiiO 时再按[商业库复现说明](../_tools/MqaVerification/README.md#fiio-商业库对照)操作。
 
-**已确认的边界**　[第 4.5 节](#45-fiio-arm64-商业库离线比对)的 179,829,624 个声道样本在 Core 重建位置逐位一致。五首的 JNI 返回均有差异。四首通过全部输出 CRC，唯一的 48 kHz 载体《North Country II》末块两边都失败，保留为拒绝用例。建议先用《Romance》验证 44.1 kHz 路径，再另找一首全部 CRC 通过的 48 kHz 载体。未完成端点采集、DAC 测试和认证。
+**已确认的边界**　[第 4.5 节](#45-fiio-arm64-商业库离线比对)的 179,829,624 个声道样本在 Core 重建位置逐位一致。五首的 JNI 返回均有差异。四首通过全部输出 CRC，唯一的 48 kHz 载体《North Country II》末块两边都失败，保留为拒绝用例。《Romance》已覆盖 44.1 kHz 路径，待补全部 CRC 通过的 48 kHz 真实载体。
 
-**推送前回归**　独立目录的 Release/x64 剪裁和 ReadyToRun 发布成功，随包 AudioPlayer.exe 与仓库文件 SHA-256 均为 `B653B402E545403458EE76E49586EF7527B82B086A11ACE06BF45DF2A61B7B41`。加载新发布的 `Sincerus.dll` 复核 `Music.IsMqa` 通知、去重与复位，并检查 ViewModel 与 TrackBadges 成员仍保留。另用 `PlaybackSwitchRegression --test-mqa` 通过五组识别用例，`HomeUiRegression --local-controls` 验证 MQA 徽标无提示、清除后恢复普通徽标和提示。界面回归使用独立宿主，未在此机播放真实音频。
+### 播放前识别与实际输出
+
+- **音质徽标**　曲目列表、播放栏和播放详情统一显示“MQA”。[TrackBadges](../View/Controls/TrackBadges.xaml.cs) 随行加载或换项订阅[后台检测](../Services/MqaBadgeService.cs)，离开时解除订阅。已入库的旧曲目无需重扫。文件识别独立于播放会话，停止或切歌不会抹掉已确认的文件标记。
+- **检测范围**　[WinUI 文件探测](../AudioConverters/MqaFileProbe.cs) 只读本地非 CUE 双声道 44.1/48 kHz、16/24 位 FLAC 和 PCM WAV 的前缀。文件名和 MQA 标签不足以点亮徽标，必须检出有效控制包。探测最多覆盖前 2 秒音频，读取上限 8 MiB（含封面等元数据），逐包循环上限 512 次，时间预算 3 秒，在读取和解码间检查。晚同步、超大封面或慢盘可能导致播放前未识别。未加载的曲目不做全库预读。
+- **复用结果**　[MqaBadgeCache](../Services/MqaBadgeCache.cs) 在应用的 `LocalCacheFolder/MqaBadges.bin` 保存最近写入的至多 4096 个路径的阳性和阴性记录，不写曲库。键为路径 SHA-256 前 128 位，不存明文路径。重启后首次需要徽标时后台加载，核对文件长度、UTC 创建及修改时间，匹配即可免解码复用。替换文件但保留全部这些属性时可能沿用旧徽标。校验摘要或版本不符时丢弃缓存，修改探测规则时应递增 `MqaBadgeCache.Version`。取消、读错或超出资源预算不写成阴性，重新加载可重试。队列空闲后合并写入，正常退出等待最后一次原子替换。缓存不可写时仍可显示，退出后可删除此文件强制重建。
+- **实际输出**　音源徽标不代表已展开。播放进程仍自行验证载体，按当前播放编号在[实际输出区](../Utils/OutputDeviceText.cs)区分普通 PCM、例如“MQA 44.1 kHz → Core 展开 88.2 kHz”的处理流程和展开失败。设备协商格式另列，共享模式可继续重采样。16 位文件可以被识别，当前软件 Core 仅处理 24 位载体。
+
+`MusicMetadataRegression --mqa` 在隔离目录模拟重启、同名替换、版本变化、损坏与不可写缓存、滚动撤销、并发订阅和退出收尾。`HomeUiRegression --local-controls` 验证实际控件绑定与输出文案，`PlaybackSwitchRegression --test-mqa` 验证载体控制包。
+
+### 当前播放器的软件 Core
+
+**使用方式**　在“设置 → 常规 → 输出设置”打开“MQA Core 软件展开（实验性）”。默认关闭，新老用户一致。下次打开曲目生效，切换不会中断当前播放。无需 MQA 硬件。控制包识别仍用于音源徽标，展开成功后才报告 Core 采样率，实际设备格式由输出设置和设备协商决定。
+
+**输入与状态**　仅对本地绝对路径、可定位、非 CUE 的 24 位双声道 FLAC 或 PCM S24LE WAV 尝试展开。44.1 kHz 载体展开到 88.2 kHz，48 kHz 展开到 96 kHz。16 位、远程、UNC、其他速率和布局继续按原有路径播放。文件名、标签和标称母带采样率均不会单独触发展开。开关关闭时播放进程不做 Core 预读。WinUI 的徽标检测独立于此开关。
+
+- [PcmDecoder](../External/AudioPlayer/Decode/PcmDecoder.MqaCore.cs) 在播放进程打开会话时读取原率整数帧，沿用 [MqaProbe](../External/AudioPlayer/Decode/MqaProbe.cs) 的有效控制包校验。上限为前 2 秒载体、256 个 FFmpeg 帧引用或 250 毫秒探测预算，以先到者为准。耗时在包操作之间检查，单次原生读取可能超过预算。晚同步、慢盘或过多小包可能漏检。普通路径完整回放已读帧，包括最后一帧超出探测窗口的部分。探测期可恢复的坏包交回普通解码处理。
+- 命中后，[纯 C# 流式解码器](../External/AudioPlayer/Decode/MqaCore/MqaCoreStream.cs) 接收 FFmpeg 的左对齐 24 位样本，先展开，再按需重采样和调整布局，随后沿用变速、DSP、音量及共享或独占 PCM 输出。跳过频谱增强、基于载体的响度扫描和跨曲拼接。切换开关取消旧预载。重建设备时保留已选择的路径。定位从文件开头重建预测器和重采样滤波状态，远距离定位可能较慢，新定位和关闭可以打断预卷。
+- 展开中遇到不支持的片段、失步或校验错误会停止并报告失败，禁止回退至原载体或按自然结束切歌。失败后可关闭开关再打开该曲。未做全曲预检，末块错误前的音频可能已经播出。有效控制包及 CRC 均不能证明密码学真实性。
+- `AudioPreferences.MqaCoreEnabled` 经管道同步。启动恢复使用 `SetAudioOccurrence` 只预备曲目和编号。按播放编号区分音源识别、实际展开采样率和失败，避免切歌时使用上一曲的状态。没有新增曲库字段。普通构建忽略 `AP_MQA_*`，`EnableExperimentalMqaCore=true` 仅为独立实验启用指定文件、固定端点和采集能力。
+
+**本轮无声验证**　Windows x64、.NET SDK 11.0.101，Release。本轮已同步的 `Player/AudioPlayer.exe` SHA-256 为 `BDF344FEEE27DD192D4829445A0E9D53681C6B0AB7B1BBD692AB1046A632C672`，源码输入摘要为 `96a91c95171062549f2f3657eb8a2fb052950d138bdaae5aa08ec8b74cd06c53`。使用独立临时目录编译，下例不启动设备。真实文件需另备，按[存档清单](../_tools/MqaVerification/FiioResults.json)核对摘要。需要验证跨进程用例时直接运行生成的 EXE。
+
+```powershell
+$work = Join-Path ([IO.Path]::GetTempPath()) ("CoreRegression-" + [guid]::NewGuid().ToString("N"))
+dotnet build _tools/PlaybackSwitchRegression -c Release -p:Platform=x64 --artifacts-path "$work/tests"
+if ($LASTEXITCODE -ne 0) { throw "回归构建失败" }
+$test = Join-Path $work 'tests/bin/PlaybackSwitchRegression/release/PlaybackSwitchRegression.exe'
+& $test --test-mqa
+if ($LASTEXITCODE -ne 0) { throw "Core 回归失败" }
+```
+
+[回归](../_tools/PlaybackSwitchRegression/MqaCoreTests.cs)共通过 20 组，含 5 个可选用例。另通过 CUE 10 组、管道 14 组、PCM DSP 28 组、DSP 通知 4 组、过渡实时回归 1 组。整曲与 CUE 交接都沿用预载请求的编号，本轮修正了整曲交接仍断言编号为零的旧测试，保持生产行为不变。
+
+| 输入 | 本轮结果 |
+|---|---|
+| S、L、B 合成载体 | 自动命中，分块解码和多次定位切片与固定摘要及连续基线一致。强制 48 kHz 的 1、2、6 声道和固定 176.4 kHz 通过。另核对四分之一软件增益、DoP、Native DSD 和 Atmos 路由 |
+| 普通、伪标签、错率、单声道、16 位、损坏控制包 | 保留普通输出。普通 24 位 FLAC 尾附 64 个垃圾字节，开关两种状态都读出 11,025 帧，回到起点重播一致。可选 `AP_TEST_TINY_FLAC` 采用 1,800 个 64 帧包的 48 kHz 双声道 24 位 FLAC，跨探测上限后无丢帧或重复 |
+| `AP_TEST_ROMANCE` 指向清单第 1 首 | 关闭时保留 44.1 kHz、4,311,216 帧，PCM MD5 为 `2F9D61F47ACF1A7A501ECD7DCFBFD132`。开启后 88.2 kHz、8,622,432 帧，1,052 次输出 CRC 通过，完整 PCM24 摘要与下文一致。另测共享强制 48 kHz、定位中改目标与退出 |
+| `AP_TEST_NORTH_COUNTRY` 指向清单第 4 首 | 真实 Session 解码线程在末块失败，后续读清零。模拟输出下看门狗停止播放，经真实状态管道收到一次停止和对应编号的 Failed，未收到 PlayEnded。另测暂停、恢复、重新编号和关闭后重试 |
+
+本轮没有启动有声播放。上一轮 KA13 的测量限于当时的实验构建。当前软件路径仍待 G4 新版设备全链路验证，G5 对应的两种 MQA 硬件角色均未测，G6 授权和认证条件未满足。未提供 Carrier、RendererFeed 或软件 Renderer。
+
+### 原开发机与上一轮实验记录
+
+**上一基线**　本次换机从 `210c5e15` 继续。下列历史摘要不能代表本轮软件 Core。上一轮探针和普通版的记录见[实验播放器与 KA13](#2026-12-14-实验播放器与-ka13)。
+
+**原开发机识别版回归**　独立目录的 Release/x64 剪裁和 ReadyToRun 发布成功，随包 AudioPlayer.exe 与仓库文件 SHA-256 均为 `B653B402E545403458EE76E49586EF7527B82B086A11ACE06BF45DF2A61B7B41`。加载新发布的 `Sincerus.dll` 复核 `Music.IsMqa` 通知、去重与复位，并检查 ViewModel 与 TrackBadges 成员仍保留。另用 `PlaybackSwitchRegression --test-mqa` 通过五组识别用例，`HomeUiRegression --local-controls` 验证 MQA 徽标无提示、清除后恢复普通徽标和提示。界面回归使用独立宿主，未在此机播放真实音频。
 
 **到达 DAC 测试机后**　先记录具体型号、固件、驱动、输入端口和厂商说明。按照[异机 DAC 验收](../_tools/MqaVerification/README.md#异机-dac-验收)隔离监听设备，用已知可用的参考播放器做普通 PCM 负对照和 MQA 正对照，再决定被测路径。
 
 | 已核实的设备能力 | 新会话优先做的工作 |
 |---|---|
-| 完整 MQA 解码 | 用未经展开的 FLAC 建立参考。先核对独占输出的原率和双声道有效位，再验证 Carrier。当前播放器只有识别和普通 PCM 播放，没有专用直通开关。 |
+| 完整 MQA 解码 | 用未经展开的 FLAC 建立参考。先核对独占输出的原率和双声道有效位，再验证 Carrier。当前播放器没有专用直通开关。验证载体时应关闭软件 Core。 |
 | 仅 MQA Renderer | 先取得带信令的独立阳性参考。当前 `unfold` 导出的普通 PCM 不生成 Renderer 信令。待实现 RendererFeed 后再做候选比对。 |
 | 普通 PCM 或角色未知 | 可做 PCM 格式、采样率、声道与采集校准。先保留角色未确认的记录，不能据此判断 MQA 解码成功或失败。 |
 
 **留给下一次复核**　现有 `AP_DUMP` 有长度限制，ASIO 路径只采首声道。按[双声道证据包要求](../_tools/MqaVerification/README.md#3-冻结参考与比对-pcm)补齐可核对边界的双声道采集，参考和候选分别保留原始日志。先运行 `compare`，再用 `bench` 检查设备材料。退出码 3 表示等待人工复核。若只有面板和录像，记录为互操作性观察。将脱敏后的测试条件、结果与未测项补入本文，原始证据留在仓库外。
+
+### 2026-12-14 实验播放器与 KA13
+
+**历史构建范围**　上一轮只有独立实验构建才包含软件展开。本文下方的命令仍用于生成探针，现有普通发布已包含算法，工具侧允许查看失败块的诊断入口不编入播放器。上一轮从空目录完成 Release/x64 剪裁及 ReadyToRun 发布，随包普通版与 `Player/AudioPlayer.exe` 的 SHA-256 均为 `23BBA6B59B216600059C9E9B491A38C3B7C3F2C6B816C6065310FE26FCAFCD74`。加载新发布的 `Sincerus.dll` 复核了 `IsMqa` 去重和复位，`ApplyMqaState` 与 `TrackBadges.QualityBadge` 均保留。
+
+以下命令从仓库根目录运行，使用已安装 .NET 11 和 C++ 工具链的 Windows x64 主机。
+
+```powershell
+$work = Join-Path ([IO.Path]::GetTempPath()) ("CorePlayer-" + [guid]::NewGuid().ToString("N"))
+dotnet publish External/AudioPlayer/AudioPlayer.csproj -c Release -r win-x64 -p:Platform=x64 -p:EnableExperimentalMqaCore=true --artifacts-path "$work/aot" -o "$work/player"
+if ($LASTEXITCODE -ne 0) { throw "实验发布失败" }
+Copy-Item Libraries/FFmpeg/x64/*.dll -Destination "$work/player"
+dotnet build _tools/PlaybackSwitchRegression -c Release -p:Platform=x64 -p:EnableExperimentalMqaCore=true --artifacts-path "$work/tests"
+if ($LASTEXITCODE -ne 0) { throw "回归构建失败" }
+dotnet "$work/tests/bin/PlaybackSwitchRegression/release/PlaybackSwitchRegression.dll" --test-mqa
+```
+
+**播放边界**　实验进程只为 `AP_MQA_CORE_FILE` 指定的本地完整路径选择 Core，要求 `AP_MQA_CORE_ENDPOINT` 与 IPC 指定的 WASAPI 独占设备 ID 和实际打开的 ID 都相同。只接受可定位、双声道、24 位 FLAC 或 PCM S24LE WAV，44.1 或 48 kHz。强制共享、CUE、变速、增强、重采样和丢失端点都拒绝。暂停保留会话，定位从零重放预测器并跳过预卷，耗时随目标位置增加，新定位或退出可打断预卷。禁用该曲的无缝预载、跨曲输出复用和原载体响度扫描，保留普通 PCM 增益。支持这一小部分输入无需硬件 MQA 解码。
+
+**采集边界**　[SmokeTest 探针](../_tools/AudioPlayerSmokeTest/MqaCoreProbe.cs) 为单次子进程设置上述变量和空的 `AP_MQA_CAPTURE_DIR`。采集时拒绝其他文件和流式入口。复测前必须先隔离监听设备，确认具体设备和安全音量，再使用 `--mqa-core` 与 `--isolated-unity`。该探针设置数字单位增益，关闭淡化、DSP 和重采样，核对源文件及完整展开 PCM 的预置摘要和输出代次。不得用待验证的临时结果自行填充参考摘要。
+
+[采集实现](../External/AudioPlayer/Diagnostics/MqaCapture.cs) 在开始渲染前预分配最多 12 秒双声道缓冲。第一处读取环中 DSP 前的有效 PCM24，第二处记录 WASAPI 提交前的实际格式，只有 `ReleaseBuffer` 成功才计入。渲染线程退出后写入 `decode.pcm`、`endpoint.pcm` 与 `capture.txt`，不含起停补零。若有效块之后有补零，随后又送入有效帧，则记为欠载。原始采集含音频内容，留在隔离实验目录，复核后清理。未做独立 USB 线路回读。
+
+**上一轮无声回归**　默认版 5 组、实验版连同选配项共 11 组通过。[用例](../_tools/PlaybackSwitchRegression/MqaCoreTests.cs) 比对 S/L/B 随机分块、全长 SHA-256、反复定位切片、EOF、错误与重试。路由用例给回归进程设置上述三个变量，文件为测试输出下 `MqaFixtures/carrierS.wav`，端点为测试标识，检查默认、错误端点、共享、流式和其他文件均被拒绝。两个可选变量 `AP_TEST_ROMANCE` 与 `AP_TEST_NORTH_COUNTRY` 取[存档清单](../_tools/MqaVerification/FiioResults.json)第 1、4 项的本地 FLAC 路径。
+
+- [《Romance》公开样本](https://web.archive.org/web/20220929045813id_/http://www.lindberg.no/hires/mqa-2018/2L-125_04_stereo.mqa.flac)从 4,311,216 帧展开至 8,622,432 帧，1,052 次输出 CRC 比较通过。完整 PCM24 的 SHA-256 为 `7DEF1C997E3ECBDE7D0BDCDFD8D81FFB5979AE6B7BDDBF24E11149845EB902DF`。另测定位 95 秒后改至 120 毫秒、定位 97 秒时退出。
+- [《North Country II》公开样本](https://web.archive.org/web/20200822061900id_/http://www.lindberg.no/hires/mqa-2018/2L-048_14_stereo.mqa.flac)在真实 Session 线程末块校验失败，后续渲染清零且不报正常 EOF。**流式播放无法事前排除末块错误**，此前的样本可能已播放。现场只使用已全长离线通过且有冻结摘要的输入，未将该反例送至 DAC。
+
+**设备和实测**　Windows 11 Pro x64 26300.10251，.NET SDK 11.0.101。FiiO KA13 USB（VID 2972、PID 0062、REV 0015，固件版本未知），FiiO USB/KS 驱动 5.74.2.15341。[厂商参数](https://www.fiio.com/ka13_parameters)与[状态灯说明](https://www.fiio.com/ka13_comparisons)支持按普通 PCM DAC 评估。蓝、黄分别指示不高于和高于 48 kHz，不能据此判定 MQA 角色。WASAPI 双声道独占 100 ms 无声初始化，44.1、48、88.2、96 kHz × 24-in-32、32-in-32 × Event、Push 共 16 组均成功。四个速率的 packed 24 均返回 `0x88890008`。未测 ASIO。
+
+实验 NativeAOT EXE 的 SHA-256 为 `CE1469F2F77E93AD55E35280FB3356C115B3DFA8BC030122A48DCF08BC01AAC1`。以下各段实际协商为双声道 24-in-32，两个采样点与冻结的对应区间逐样本一致，记录的欠载均为 0。摘要按交织 PCM24LE 计算。每轮按有效帧从零开始比较，程序调度会改变短测终止时刻。
+
+| 输入与输出率 | 独占模式 | 设备缓冲帧 | 比较帧 | PCM24 SHA-256 |
+|---|---|---:|---:|---|
+| Romance 88.2 kHz | Event | 1,102 | 267,786 | `4557C41667564488FB220434FF4FCF1AE1D02B039E6D70BE0680B676A698655D` |
+| Romance 88.2 kHz | Push | 8,816 | 275,500 | `1A07CBD38F8BE5E38849D5844FD3B276403585BCDA223E908EB1AA112B67BC72` |
+| 合成 B 96 kHz | Event | 1,200 | 40,960 | `8C1EC0FF900600F99C0A8011AB635BD817D214F28EB2B4EF924B6612F9759254` |
+| 合成 B 96 kHz | Push | 9,600 | 40,960 | 同上 |
+
+上述短测只覆盖实验程序到 WASAPI 提交点。合成 B 没有输出 CRC 期望值，无法补齐 48 kHz 真实阳性。仍需完整曲目与更多真实录音、设备故障与切歌矩阵、独立数字取样、授权和真实性检查。Carrier、RendererFeed、软件 Renderer 和认证均未放行。
 
 ## 1. 先定义每个可验证的结果
 
@@ -58,6 +144,8 @@
 | 能给外部 Renderer 传递语义正确的信令 | 无法区分未验证与已验证状态，或协议要求认证而未取得时，关闭此输出角色，保留 Core PCM 与由 DAC 自行判断的原载体路径 |
 
 ## 3. 生产接入与状态所有权
+
+以下为完整目标架构，包含未实施的直通和渲染路径。当前范围与边界以[软件 Core](#当前播放器的软件-core)为准。
 
 ```text
 本地 FLAC / WAV → FFmpeg AVFrame → 原率整数立体声 → 探测、重放探测前缀
@@ -106,8 +194,8 @@
 
 ### 3.4 契约、UI 与发布
 
-1. 通过 `AudioPreferences` 保存用户策略和端点角色。单独发布检测来源、载体率、声明原率、实际展开率、输出角色、确认格式、真实性、失效原因和代次。切歌瞬间清空上一首的检测与验证。当前仅在 TrackBadges 对有效控制包显示 MQA，标签和声明原率不单独展示。将来展开与直通状态须与音源识别分开记录。不根据文件名、Studio 位、采样率或单次设备灯色显示认证。
-2. [PipeProtocol](../External/BassPlayerIpc.Shared/PipeProtocol.cs#L16) 已为识别从 v4 升到 v5。DSP 状态 v11 带播放编号、识别依据和声明的原始采样率，读取旧 v10 状态时清空识别结果。发布时同步更新主程序与播放引擎。后续解码优先新增协商能力与独立状态消息，线格式变化时升级版本并验证旧端拒绝或协商降级。更新服务、主进程同步器、设置 ViewModel、源生成序列化与 IPC 回归。UI 状态在 UI 线程发布，使用 x:Bind 和各语言独立资源键。
+1. 通过 `AudioPreferences` 保存用户策略和端点角色。单独发布检测来源、载体率、声明原率、实际展开率、输出角色、确认格式、真实性、失效原因和代次。切歌瞬间清空上一首的检测与验证。当前 TrackBadges 区分有效控制包与实际 Core 展开率，标签和声明原率不单独展示。不根据文件名、Studio 位、采样率或单次设备灯色显示认证。
+2. [PipeProtocol](../External/BassPlayerIpc.Shared/PipeProtocol.cs#L16) 已升到 v6。DSP 状态 v12 扩展了 Core 状态和采样率，读取 v11 时只保留播放编号、识别依据和声明的原始采样率，读取旧 v10 状态时清空识别结果。发布时同步更新主程序与播放引擎。后续解码优先新增协商能力与独立状态消息，线格式变化时升级版本并验证旧端拒绝或协商降级。更新服务、主进程同步器、设置 ViewModel、源生成序列化与 IPC 回归。UI 状态在 UI 线程发布，使用 x:Bind 和各语言独立资源键。
 3. 初期只在会话内保存结果，不改库。若日后持久化，按路径、长度、修改时间、内容指纹与解析器版本失效，按仓库迁移约定从统一入口升级并验证备份和恢复。
 4. 保留标量基线。真实文件、损坏文件、开关关闭、低延迟输出与预载并行分别测试 CPU、首帧、P95/P99 解码耗时、环下溢、回调分配、长期内存和句柄。按设备缓冲周期判断余量，记录硬件与基线。关闭时不新增探测 I/O。未测不承诺收益。
 5. 实施时补齐生产单测、IPC 与 NativeAOT 集成测试，按仓库约定从空目录生成 Release/x64 剪裁产物，记录 Git 提交、播放器与依赖哈希。测试新发布的 EXE，检查绑定、本地化、命令和实际输出。更新对应 `.exe`、`.hash` 及变更记录。独立确认代码和系数许可、产品授权、商标和专利范围。可通过 [MQA 技术合作渠道](https://mqalabs.com/contact-us/) 询问可用 SDK 与一致性测试。正式授权若要求特定原生模块，应明确与纯 C# 约束的冲突，另行决策。
@@ -116,12 +204,12 @@
 
 | 关卡 | 必须先固定的输入 | 判定 | 当前结果 |
 |---|---|---|---|
-| G0 比对器 | 人工可算边界与故障注入 | 5 种表示一致。错误、截断、换声道、篡改和假硬件记录不能获通过 | 自检 31 个反例均被拒绝，模拟设备包只到待复核 |
-| G1 算法阶段 | 上游固定提交、8 个向量的 SHA-256 | 各阶段中间值与终态逐项匹配，最终还要由生产 C# 实现逐项执行 | 8 个文件校验完成，工具复算了 6 个阶段。信令、渲染及生产接入待测 |
-| G2 输入与检测 | 独立解出的原载体，标签变体和人工标注的阳性、阴性 | 无标签阳性仍识别，伪标签不能触发展开。保真路径全帧、左右声道、有效位一致 | [合成控制包与 FFmpeg 回归](../_tools/PlaybackSwitchRegression/MqaTests.cs) 已覆盖识别，待真实语料 |
+| G0 比对器 | 人工可算边界与故障注入 | 5 种表示一致。错误、截断、换声道、篡改和假硬件记录不能获通过 | 自检 34 个反例均被拒绝，模拟设备包只到待复核 |
+| G1 算法阶段 | 上游固定提交、8 个向量的 SHA-256 | 各阶段中间值与终态逐项匹配，最终还要由生产 C# 实现逐项执行 | 8 个文件校验完成，工具复算了 6 个阶段。软件 Core 与工具共用实现，信令与渲染待测 |
+| G2 输入与检测 | 独立解出的原载体，标签变体和人工标注的阳性、阴性 | 无标签阳性仍识别，伪标签不能触发展开。保真路径全帧、左右声道、有效位一致 | [合成控制包与 FFmpeg 回归](../_tools/PlaybackSwitchRegression/MqaTests.cs) 已覆盖识别和真实 FLAC，尚缺完整语料矩阵 |
 | G3 独立数字输出 | 同一文件、同一信令、采样率和量化条件的独立解码基线，提前冻结哈希 | 每个支持模式全段匹配，偏移与边界事前声明。两次参考不一致则结论不足 | FiiO 模拟重建位置 5 首逐位一致，含 1 首留出样本。4 首通过全部 CRC。JNI 输出不同，96 kHz 阳性样本待补 |
-| G4 播放集成 | 同一已发布程序、同一输入、同一计划的解码点和设备提交点 | 无错误样本、无丢帧、无多余静音、进度和模式正确，失败重试与退出正常 | 待生产实现与异机输出 |
-| G5 外部 DAC | 另一台 Windows x64 主机、两种角色、独立正负对照、连续录像 | [异机矩阵](../_tools/MqaVerification/README.md#异机-dac-验收) 每个目标组合独立复核。缺设备记未测 | 原开发机排除，DAC 测试机待执行 |
+| G4 播放集成 | 同一已发布程序、同一输入、同一计划的解码点和设备提交点 | 无错误样本、无丢帧、无多余静音、进度和模式正确，失败重试与退出正常 | 上一轮实验版 KA13 双采样点短测通过，本轮无声回归通过，实际全链路仍待验收 |
+| G5 外部 DAC | 另一台 Windows x64 主机、两种角色、独立正负对照、连续录像 | [异机矩阵](../_tools/MqaVerification/README.md#异机-dac-验收) 每个目标组合独立复核。缺设备记未测 | KA13 只测普通 PCM，两个 MQA 硬件角色未测 |
 | G6 真实性与发布 | 授权范围、独立签名验证、发布版回归、审阅人签字 | 每项能力按证据单独放行，未知版本或角色不外推 | 未通过，禁止认证宣称 |
 
 ### 4.1 参考来源如何独立
@@ -162,7 +250,7 @@
 
 ### 4.4 从 ARM64 静态证据到纯 C# 首次展开
 
-[离线实现](../_tools/MqaVerification/Core/StreamDecoder.cs) 由 [audioburro/mqa 的固定修订](https://github.com/audioburro/mqa/tree/4b00b659d25b5679d334e3dce21f4c693636a8ee) 移植，保留 [MIT 许可](../_tools/MqaVerification/Core/LICENSE.txt)。算法、表和合成载体对照取自该研究项目。本节仅用用户 APK 做静态交叉核对。仓库不含 APK 或其原生库，展开不依赖 Android、JNI、C 运行库接口或外部解码程序。
+[播放器和离线工具共用实现](../External/AudioPlayer/Decode/MqaCore/StreamDecoder.cs) 由 [audioburro/mqa 的固定修订](https://github.com/audioburro/mqa/tree/4b00b659d25b5679d334e3dce21f4c693636a8ee) 移植，保留 [MIT 许可](../External/AudioPlayer/Decode/MqaCore/LICENSE.txt)。算法、表和合成载体对照取自该研究项目。本节仅用用户 APK 做静态交叉核对。仓库不含 APK 或其原生库，展开不依赖 Android、JNI、C 运行库接口或外部解码程序。
 
 **入口和分流**　静态追踪 ARM64 库中 `func1` 的 `0x86F8 → 0x6A18`，模式 1 进入 `0x6B1C`。音频输入走 `func2` 的 `0x8944 → 0x8454`，模式 1 在 `0x8500` 调用 `0xF348`，`func9` 位于 `0x8768`。下面的指令和只读数据用于辨认计算过程，未穷举间接调用、设备和授权分支。
 
@@ -170,17 +258,17 @@
 
 | ARM64 库偏移 | 32 位字数 | 对应实现和用途 |
 |---|---:|---|
-| `0x2BEF8` | 4 | [短核](../_tools/MqaVerification/Core/Reconstruct.cs) 的反馈系数，`0x01540000`、`0x2EA50000`、`0x0BF00000`、`0x6B140000`。装载地址见 `0x1FC24–0x1FC40` |
-| `0x2BC40`、`0x2BC98` | 22 + 12 | [长核](../_tools/MqaVerification/Core/Recon2.cs) 共用系数表索引 4–25，按 4、14、4 分段，另有 4 组各 3 个整形参数 |
-| `0x2DF88` | 88 | [载体细化](../_tools/MqaVerification/Core/Refine.cs) 有 4 组，每组两个头字段和 20 个系数槽 |
-| `0x2BD88`、`0x2BDA8` | 8 + 32 | [输入整形](../_tools/MqaVerification/Core/Conditioner.cs) 的 16 个增益值和 4 组参数 |
-| `0x2BF18` | 12 | [载体分类](../_tools/MqaVerification/Core/Carrier.cs) 的 4 类取数参数 |
-| `0x2BF08`、`0x2BF10`、`0x2BF48`、`0x2BFE0` | 2 + 2 + 32 + 2 | [残差阶段](../_tools/MqaVerification/Core/ResidualStage.cs) 的电平、速率、尺度和衰减参数 |
-| `0x2DD54`、`0x2DD74`、`0x2DF74` | 8 + 128 + 4 | [熵解码](../_tools/MqaVerification/Core/Entropy.cs) 的幅度分类、32 条区间记录与高四位索引 |
+| `0x2BEF8` | 4 | [短核](../External/AudioPlayer/Decode/MqaCore/Reconstruct.cs) 的反馈系数，`0x01540000`、`0x2EA50000`、`0x0BF00000`、`0x6B140000`。装载地址见 `0x1FC24–0x1FC40` |
+| `0x2BC40`、`0x2BC98` | 22 + 12 | [长核](../External/AudioPlayer/Decode/MqaCore/Recon2.cs) 共用系数表索引 4–25，按 4、14、4 分段，另有 4 组各 3 个整形参数 |
+| `0x2DF88` | 88 | [载体细化](../External/AudioPlayer/Decode/MqaCore/Refine.cs) 有 4 组，每组两个头字段和 20 个系数槽 |
+| `0x2BD88`、`0x2BDA8` | 8 + 32 | [输入整形](../External/AudioPlayer/Decode/MqaCore/Conditioner.cs) 的 16 个增益值和 4 组参数 |
+| `0x2BF18` | 12 | [载体分类](../External/AudioPlayer/Decode/MqaCore/Carrier.cs) 的 4 类取数参数 |
+| `0x2BF08`、`0x2BF10`、`0x2BF48`、`0x2BFE0` | 2 + 2 + 32 + 2 | [残差阶段](../External/AudioPlayer/Decode/MqaCore/ResidualStage.cs) 的电平、速率、尺度和衰减参数 |
+| `0x2DD54`、`0x2DD74`、`0x2DF74` | 8 + 128 + 4 | [熵解码](../External/AudioPlayer/Decode/MqaCore/Entropy.cs) 的幅度分类、32 条区间记录与高四位索引 |
 
-**定点运算**　`0x26318–0x2632C` 用六条 MOVZ / MOVK 在 W8、W9、W10 中分别合成 K1、K0、K2。核对寄存器、移位和立即数后，得到 K0 = `0x51147576`、K1 = `0x6C1B4748`、K2 = `0x1B06D1D2`。`0x26344–0x263A0` 可见符号扩展、相减、乘加和取高字。对照 [Predictor.cs](../_tools/MqaVerification/Core/Predictor.cs)，令 ea、eb 为两条记录减去各自上一轮预测状态的差。两路修正用 `hi32(ea*K0 + eb*K1)` 与 `hi32(ea*K2 + eb*K0)`。先按 64 位回绕累加再取有符号高 32 位，随后叠加历史符号、抖动和增益量化。两条记录分别保存增益值，不能共享可变对象。
+**定点运算**　`0x26318–0x2632C` 用六条 MOVZ / MOVK 在 W8、W9、W10 中分别合成 K1、K0、K2。核对寄存器、移位和立即数后，得到 K0 = `0x51147576`、K1 = `0x6C1B4748`、K2 = `0x1B06D1D2`。`0x26344–0x263A0` 可见符号扩展、相减、乘加和取高字。对照 [Predictor.cs](../External/AudioPlayer/Decode/MqaCore/Predictor.cs)，令 ea、eb 为两条记录减去各自上一轮预测状态的差。两路修正用 `hi32(ea*K0 + eb*K1)` 与 `hi32(ea*K2 + eb*K0)`。先按 64 位回绕累加再取有符号高 32 位，随后叠加历史符号、抖动和增益量化。两条记录分别保存增益值，不能共享可变对象。
 
-**重建和延迟**　控制包与解扰数据经过区间解码、P/Q 预测和载体细化。短核逐样本交替翻转残差符号，用两组反馈历史重建每声道的两个输出。长核在 `0x20A84–0x20AB0` 计算 `min(3, 3*(param & 7) + (param >> 3))`，调用 `0x16AC4` 按 12 字节步长选整形参数，并设置两个值为 8 的字段。对应 [OutputStage.cs](../_tools/MqaVerification/Core/OutputStage.cs) 的预热和前视。长核用例从 8192 帧得到 16368 帧，短核得到 16384 帧。这是修正前的 C 参考输出。第 4.5 节已按商业内核补齐长核排空，完整导出要求帧数正好翻倍。
+**重建和延迟**　控制包与解扰数据经过区间解码、P/Q 预测和载体细化。短核逐样本交替翻转残差符号，用两组反馈历史重建每声道的两个输出。长核在 `0x20A84–0x20AB0` 计算 `min(3, 3*(param & 7) + (param >> 3))`，调用 `0x16AC4` 按 12 字节步长选整形参数，并设置两个值为 8 的字段。对应 [OutputStage.cs](../External/AudioPlayer/Decode/MqaCore/OutputStage.cs) 的预热和前视。长核用例从 8192 帧得到 16368 帧，短核得到 16384 帧。这是修正前的 C 参考输出。第 4.5 节已按商业内核补齐长核排空，完整导出要求帧数正好翻倍。
 
 **证据强度**　[合成样本复现说明](../_tools/MqaVerification/README.md) 只验证移植一致性。下节另用实际 ARM64 商业库和发行录音进行数字对照。
 

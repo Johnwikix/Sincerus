@@ -1,3 +1,21 @@
+## 2026-12-14 播放前识别 MQA，实际输出区显示处理流程
+
+- `TrackBadges`、`MqaFileProbe` 在本地 FLAC/WAV 行加载后异步核验控制包，列表、播放栏与详情的音质徽标统一显示“MQA”。
+- `MqaBadgeService`、`MqaBadgeCache` 在应用本地缓存最多 4096 条正负结果，重启后核对文件属性即可复用，文件变化、检测版本升级或缓存损坏时重新检测。缓存可删除重建，无需升级曲库。
+- `OutputDeviceText`、`OutputDeviceService` 在实际输出区显示原率 PCM、Core 展开前后采样率或失败状态。开关仍位于“设置 → 常规 → 输出设置 → MQA Core 软件展开（实验性）”。
+
+## 2026-12-14 在播放器中启用可选的软件 MQA Core 展开
+
+- `GeneralSettingsControl.xaml`、`AudioPreferences` 增加“MQA Core 软件展开（实验性）”，默认关闭，下次打开曲目生效。
+- `AudioPlayer/Decode`、`Playback` 对本地 24 位双声道 FLAC/WAV 的有效控制包自动展开至 88.2 或 96 kHz，再走普通 PCM 输出。校验失败停止播放，关闭开关后可重新打开。
+- `BassPlayerIpc.Shared`、`PlaybackCoordinator`、`TrackBadges` 按播放编号同步展开率与失败状态。管道 v6 和 DSP 状态 v12 需随主程序与播放进程一起更新。
+- `PlaybackSwitchRegression` 覆盖普通音频回放、重采样、定位、重试和末块错误。[软件 Core 验证记录](MqaDecodingPlan.md#当前播放器的软件-core)区分本次无声回归与上一轮设备短测。
+
+## 2026-12-14 在独立实验播放器接入纯 C# MQA Core
+
+- `External/AudioPlayer`、`_tools/MqaVerification/Core/MqaCoreStream.cs` 为指定本地 24 位载体提供两倍采样率 PCM 播放，支持定位和末尾校验，独占输出失败即停止。普通发布仍只识别 MQA。
+- `_tools/PlaybackSwitchRegression`、`_tools/AudioPlayerSmokeTest` 增加解码与双声道提交点回归。[KA13 实测](MqaDecodingPlan.md#2026-12-14-实验播放器与-ka13)覆盖 WASAPI 独占 Event 和 Push，限普通 PCM。
+
 ## 2026-12-14 用 FiiO 商业库验证 MQA 首次展开
 
 - `_tools/MqaVerification/Core` 修正残差解码末组和长核排空，完整输出的帧数为输入两倍。校验失败仍拒绝导出。

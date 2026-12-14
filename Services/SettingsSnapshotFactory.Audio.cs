@@ -19,6 +19,7 @@ public sealed partial class SettingsSnapshotFactory
         DeviceFriendlyName = AppSettings.DeviceName,
         IsFadeEnabled = state.Preferences.IsFadeEnabled,
         SpectralEnhancement = (SpectralEnhancementMode)state.Preferences.Audio.SpectralEnhancement,
+        MqaCoreEnabled = state.Preferences.Audio.MqaCoreEnabled,
         IsDopEnabled = state.Preferences.Audio.IsDopEnabled,
         ExperimentalSurround51 = state.Preferences.Audio.ExperimentalSurround51,
         ExperimentalAtmosPassthrough = state.Preferences.Audio.ExperimentalAtmosPassthrough,

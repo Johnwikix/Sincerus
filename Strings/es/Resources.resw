@@ -3627,4 +3627,10 @@ Servidor: {1}</value>
   <data name="TonePresets.Text" xml:space="preserve"><value>Curvas y dispositivos</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Corrección de auriculares</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Pulsa la línea para añadir un punto. Arrastra para ajustar frecuencia y ganancia. Un Q mayor estrecha el pico.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (experimental)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Se aplica al volver a abrir una pista. Decodifica archivos MQA FLAC/WAV locales en estéreo de 24 bits a 44,1 o 48 kHz como PCM a 88,2 o 96 kHz. Excluye pistas CUE. Los ajustes de salida determinan la frecuencia del dispositivo.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core a {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA sin desplegar, reproducido como PCM</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>Reproducción detenida por un error de MQA Core</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>La reproducción se detuvo porque falló la decodificación MQA Core. Desactiva MQA Core y vuelve a abrir la pista.</value></data>
 </root>

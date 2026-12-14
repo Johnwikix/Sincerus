@@ -45,6 +45,11 @@ public sealed partial class PlaybackEngine : IDisposable
     {
         if (_session?.Effects is { } oldEffects) oldEffects.StateChanged -= QueueDspState;
         _session = session;
+        if (session != null)
+        {
+            _failedCore = default;
+            _localCoreMode = session.IsMqaCore ? MqaCoreMode.Reopen : MqaCoreMode.Off;
+        }
         if (session?.Effects is { } effects) effects.StateChanged += QueueDspState;
         _fftAnalyzer.Reset(session?.TimelineEpoch ?? 0, session?.Kind == RenderKind.Pcm ? session.SampleRate : 0);
         QueueDspState();
@@ -183,14 +188,24 @@ public sealed partial class PlaybackEngine : IDisposable
 
     // The active input stays with its playback ID while the outgoing decoder drains its fade.
     private long _requestedPlaybackId, _activePlaybackId;
+    internal bool MqaCoreEnabled { get; private set; }
+    private MqaInfo _failedCore;
+    private MqaCoreMode _localCoreMode;
 
-    public void SetAudioInput(AudioInput input)
+    // A preference change applies on the next track, never halfway through a device reopen.
+    private void BeginLocalTrack()
     {
-        if (input.SampleRange.HasValue) input.Validate();
+        _failedCore = default;
+        _localCoreMode = MqaCoreEnabled ? MqaCoreMode.Auto : MqaCoreMode.Off;
+    }
+
+    public void SetAudioInput(AudioInput input, long playbackId = 0)
+    {
+        if (playbackId != 0 || input.SampleRange.HasValue) input.Validate();
         lock (_streamLock)
         {
             _requestedInput = input;
-            _requestedPlaybackId = 0;
+            _requestedPlaybackId = playbackId;
             _hasPendingInput = true;
         }
     }
@@ -227,6 +242,7 @@ public sealed partial class PlaybackEngine : IDisposable
         _recovery = null;
         ResetAtmosAttempt();
         ResetSurroundAttempt();
+        BeginLocalTrack();
         var next = OpenSession(input); // 先开新会话：复用时旧会话须存活到源替换完成
         if (next != null && TryReuseExclusiveOutput(next))
         {
@@ -255,6 +271,7 @@ public sealed partial class PlaybackEngine : IDisposable
         _recovery = null;
         ResetAtmosAttempt();
         ResetSurroundAttempt();
+        BeginLocalTrack();
         var next = OpenSession(input);
         if (next != null && TryReuseExclusiveOutput(next))
         {
@@ -295,6 +312,7 @@ public sealed partial class PlaybackEngine : IDisposable
     /// </summary>
     private bool TryReuseExclusiveOutput(Session next)
     {
+        if (next.IsMqaCore || _session?.IsMqaCore == true) return false;
         bool surround = IsSurroundSession(next);
         if ((IsSharedMode(OutputMode) && !surround) || next.Kind != RenderKind.Pcm) return false;
         if (OutputMode == "ASIO" && _output is AsioOutput asio && !asio.IsFailed)
@@ -381,6 +399,13 @@ public sealed partial class PlaybackEngine : IDisposable
     {
         string url = input.Path;
         bool ranged = input.SampleRange.HasValue;
+        bool core = MqaExperiment.Matches(url);
+        if (MqaExperiment.RequiresCore && !core) return null;
+        if (core && (ranged || forceSharedFormat || _currentStream != Guid.Empty || !CanStartCore()))
+        {
+            Console.WriteLine("[mqa] Refused incompatible input, processing or output route");
+            return null;
+        }
         if (!ranged && _streamSlots.TryGetValue(_currentStream, out var remote) && remote.Source.Location == url)
         {
             bool needsMix = forceSharedFormat || (EffectiveEnhancement != SpectralEnhancementMode.Off && IsSharedMode(OutputMode));
@@ -392,7 +417,7 @@ public sealed partial class PlaybackEngine : IDisposable
                 source: remote.Source, cancellationToken: remote.Cancel.Token, playbackRate: EffectivePlaybackRate,
                 enhancement: EffectiveEnhancement, enhancementDeviceRate: mix?.SampleRate, resampleMode: EffectiveResampleMode, resampleTargetRate: EffectiveResampleTarget);
         }
-        if (!ranged && ExperimentalAtmosPassthrough && !forceSharedFormat && !_atmosUseSharedPcm && !_surroundFallback
+        if (!core && !ranged && ExperimentalAtmosPassthrough && !forceSharedFormat && !_atmosUseSharedPcm && !_surroundFallback
             && kindOverride is null or RenderKind.Eac3)
         {
             var encoded = Session.Open(this, url, RenderKind.Eac3, DsdPcmFreq, DsdGain, Latency,
@@ -413,7 +438,7 @@ public sealed partial class PlaybackEngine : IDisposable
         // 回退共享时强制 PCM：位流会话（DoP/NativeDSD）在共享模式必然失败
         // 换曲复用会在旧会话仍存活时打开新会话。EffectiveKind 表示旧会话的实际格式
         //（可能已回退为 PCM/DoP），不能拿它决定新文件的解码/位流路径。
-        var kind = forceSharedFormat || ranged ? RenderKind.Pcm : kindOverride
+        var kind = core || forceSharedFormat || ranged ? RenderKind.Pcm : kindOverride
             ?? (IsBitstreamActive(url)
                 ? (OutputMode == "ASIO" ? RenderKind.NativeDsd : RenderKind.Dop)
                 : RenderKind.Pcm);
@@ -453,7 +478,7 @@ public sealed partial class PlaybackEngine : IDisposable
         var session = Session.Open(this, url, kind, DsdPcmFreq, DsdGain, Latency, forcedRate, forcedChannels, maxChannels, surround51, playbackRate: EffectivePlaybackRate,
             enhancement: _atmosUseSharedPcm ? SpectralEnhancementMode.Off : EffectiveEnhancement,
             enhancementDeviceRate: enhancementMix, resampleMode: EffectiveResampleMode, resampleTargetRate: EffectiveResampleTarget,
-            sampleRange: input.SampleRange);
+            sampleRange: input.SampleRange, mqaCore: core ? MqaCoreMode.Pinned : _localCoreMode);
         if (session != null)
         {
             session.ConfigureDsp(_deviceCorrections.Enabled
@@ -511,6 +536,12 @@ public sealed partial class PlaybackEngine : IDisposable
             session = _session!;
         }
         IAudioOutput? output = CreateOutput(session);
+        if (output == null && (session.IsPinnedCore || MqaExperiment.RequiresCore
+            || session.IsMqaCore && session.DecodeFailure != null))
+        {
+            StopCore(session);
+            return;
+        }
         if (output == null && session.Kind == RenderKind.Eac3)
         {
             FailAtmosOutput(session);
@@ -572,8 +603,31 @@ public sealed partial class PlaybackEngine : IDisposable
         return RebuildAtmosFallback(failed);
     }
 
+    private bool CanStartCore() => OutputMode is "WasapiExclusiveEvent" or "WasapiExclusivePush"
+        && MqaExperiment.Allows(WasapiEndpointId) && !_atmosUseSharedPcm && !_surroundFallback
+        && EffectiveEnhancement == SpectralEnhancementMode.Off && EffectiveResampleMode == PcmResampleMode.Source
+        && EffectivePlaybackRate == 1;
+
+    private void StopCore(Session session)
+    {
+        if (!ReferenceEquals(session, _session)) return;
+        // An explicit track switch already owns the next action. Its fade task needs
+        // the current play/pause intent even if the outgoing decoder fails meanwhile.
+        if (_hasPendingInput && Volatile.Read(ref _fadeBusy) != 0) return;
+        Console.WriteLine($"[mqa] Core stopped: {session.DecodeFailure?.Message ?? "exclusive output unavailable"}");
+        _recovery = null;
+        StopAndNotifyLocked(session);
+        if (_activePlaybackId > 0)
+            _failedCore = session.GetMqaInfo(_activePlaybackId) with { PlaybackId = _activePlaybackId,
+                CoreStatus = MqaCoreStatus.Failed, CoreSampleRate = 0 };
+        DisposeSession();
+        QueueDspState();
+    }
+
     private IAudioOutput? CreateOutput(Session session)
     {
+        if (MqaExperiment.RequiresCore && !session.IsPinnedCore) return null;
+        if (session.IsPinnedCore && !CanStartCore() || session.IsMqaCore && session.DecodeFailure != null) return null;
         if (session.Kind == RenderKind.Eac3) return CreateAtmosOutput(session);
         if (_atmosUseSharedPcm || (_surroundFallback && OutputMode != "ASIO")) return CreateSharedOutput(session);
         if (IsSurroundSession(session) && OutputMode != "ASIO") return CreateSurroundOutput(session);
@@ -775,7 +829,7 @@ public sealed partial class PlaybackEngine : IDisposable
         }
         else
         {
-            if (_activeInput is { SampleRange: not null } && _session.IsDrained) _session.RequestSeek(0);
+            if ((_session.IsMqaCore || _activeInput is { SampleRange: not null }) && _session.IsDrained) _session.RequestSeek(0);
             _output.Resume();
             _outputEnded = false;
             QueueDspState();
@@ -1020,6 +1074,11 @@ public sealed partial class PlaybackEngine : IDisposable
             WasapiEndpointId = s.WasapiEndpointId;
             BassASIODeviceId = s.BassASIODeviceId;
             Latency = Math.Clamp(s.Latency, 10, 2000);
+            if (MqaCoreEnabled != s.MqaCoreEnabled)
+            {
+                CancelGapless();
+                MqaCoreEnabled = s.MqaCoreEnabled;
+            }
             SpectralEnhancement = s.SpectralEnhancement;
             IsDopEnabled = s.IsDopEnabled;
             ExperimentalSurround51 = s.ExperimentalSurround51;
@@ -1059,8 +1118,16 @@ public sealed partial class PlaybackEngine : IDisposable
                 DisposeSession();
                 ResetAtmosAttempt();
                 ResetSurroundAttempt();
-                if (input is not { } next) { QueueDspState(); return; }
-                if (pendingInput) ActivateRequestedInput(next);
+                if (input is not { } next || !pendingInput && _failedCore.CoreStatus == MqaCoreStatus.Failed)
+                {
+                    QueueDspState();
+                    return;
+                }
+                if (pendingInput)
+                {
+                    BeginLocalTrack();
+                    ActivateRequestedInput(next);
+                }
                 SetSession(OpenSession(next));
                 if (_session != null)
                 {
@@ -1196,6 +1263,14 @@ public sealed partial class PlaybackEngine : IDisposable
             ? _previewSettings : _deviceCorrections.Resolve(global, deviceId);
     }
 
+    private MqaInfo CurrentMqaInfo()
+    {
+        if (_currentStream != Guid.Empty) return default;
+        if (_failedCore.CoreStatus == MqaCoreStatus.Failed && _failedCore.PlaybackId == _activePlaybackId)
+            return _failedCore;
+        return _outputEnded ? default : _session?.GetMqaInfo(_activePlaybackId) ?? default;
+    }
+
     /// <summary>读取实际会话状态，供已打开的音效界面持续同步。</summary>
     public DspState GetDspState()
     {
@@ -1213,8 +1288,7 @@ public sealed partial class PlaybackEngine : IDisposable
                 OutputGeneration = _outputGeneration,
                 OutputDeviceId = output?.DeviceId ?? "",
                 ConfirmedOutput = _outputEnded ? null : output?.ConfirmedOutput,
-                Mqa = _outputEnded || _currentStream != Guid.Empty
-                    ? default : _session?.GetMqaInfo(_activePlaybackId) ?? default,
+                Mqa = CurrentMqaInfo(),
                 AtmosStatus = !ExperimentalAtmosPassthrough ? AtmosPlaybackStatus.Off
                     : _atmosStatus == AtmosPlaybackStatus.Off ? AtmosPlaybackStatus.Waiting : _atmosStatus,
                 SurroundStatus = GetSurroundStatus(), SurroundFailureSequence = _surroundFailureSequence,
@@ -1255,6 +1329,11 @@ public sealed partial class PlaybackEngine : IDisposable
             SynchronizeGapless();
             HandleEndpointEvents();
             PrepareGaplessIfDue();
+            if (_session is { IsMqaCore: true, DecodeFailure: not null } failedCore)
+            {
+                lock (_streamLock) StopCore(failedCore);
+                return;
+            }
             if (!IsPlaying)
             {
                 if (_output is { IsFailed: true } failed)
@@ -1275,6 +1354,7 @@ public sealed partial class PlaybackEngine : IDisposable
                 {
                     if (ReferenceEquals(session, _session))
                     {
+                        if (session.IsMqaCore) { StopCore(session); return; }
                         StopAndNotifyLocked(session);
                         NotifySampleRangeFailure();
                     }
@@ -1309,6 +1389,7 @@ public sealed partial class PlaybackEngine : IDisposable
                         CancelGapless();
                         session = _session;
                         if (session == null) return;
+                        if (session.IsPinnedCore) { StopCore(session); return; }
                         if (IsSurroundSession(session) && output is not AsioOutput { IsRestartPending: true })
                         {
                             FailSurroundOutput(session);
@@ -1412,6 +1493,16 @@ public sealed partial class PlaybackEngine : IDisposable
             {
                 if (!string.Equals(deviceId, wasapi.DeviceId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (kind != EndpointEventKind.StateChanged || !IsPlaying) relevant = true;
+            }
+            if (_session.IsPinnedCore)
+            {
+                foreach (var (_, deviceId) in events)
+                    if (string.Equals(deviceId, wasapi.DeviceId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        StopCore(_session);
+                        break;
+                    }
+                return;
             }
             if (IsSurroundSession(_session) || _surroundFallback)
             {

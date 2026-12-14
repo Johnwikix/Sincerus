@@ -8,6 +8,7 @@ namespace WinUIMusicPlayer.Utils;
 public readonly record struct ActualOutputPresentation(string Heading, string DetailLines, string InlineDetails)
 {
     internal OutputTransport Transport { get; init; }
+    public bool HasMqa { get; init; }
     public bool CanEditDsdPcmSettings => Transport is not (OutputTransport.Dop or OutputTransport.NativeDsd);
 }
 
@@ -17,9 +18,12 @@ internal static class OutputDeviceText
 
     internal static ActualOutputPresentation Waiting => new(FormatStatus(ToolUtils.GetString("OutputWaiting")), string.Empty, string.Empty);
 
-    internal static ActualOutputPresentation Format(ActualOutputMode mode, ConfirmedAudioOutput? output, string? deviceName)
+    internal static ActualOutputPresentation Format(ActualOutputMode mode, ConfirmedAudioOutput? output, string? deviceName, MqaInfo mqa = default)
     {
+        if (mqa.CoreStatus == MqaCoreStatus.Failed)
+            return new(FormatStatus(ToolUtils.GetString("OutputMqaFailed")), string.Empty, string.Empty) { HasMqa = true };
         if (mode == ActualOutputMode.None) return Waiting;
+        var path = FormatMqaPath(mqa);
         var modeText = mode switch
         {
             ActualOutputMode.Shared => ToolUtils.GetString("WasapiSharedText"),
@@ -30,7 +34,7 @@ internal static class OutputDeviceText
             _ => null
         };
         var (transport, parameters) = output is { } detail
-            ? FormatTransport(mode, detail)
+            ? FormatTransport(mode, detail, path != null)
             : (null, ToolUtils.GetString("OutputFormatUnavailable"));
         if (string.IsNullOrWhiteSpace(deviceName)) deviceName = ToolUtils.GetString("OutputDeviceNameUnavailable");
         var status = FormatStatus(deviceName);
@@ -40,21 +44,31 @@ internal static class OutputDeviceText
             (_, null) => modeText,
             _ => $"{modeText}{FieldSeparator}{transport}"
         };
+        if (path != null) parameters = $"{path}\n{parameters}";
         var details = protocol is null ? parameters : $"{protocol}\n{parameters}";
         return new(status, $"\n{details}", FieldSeparator + details.Replace("\n", FieldSeparator, StringComparison.Ordinal))
         {
+            HasMqa = path != null,
             Transport = output?.Transport ?? OutputTransport.None
         };
     }
 
     private static string FormatStatus(string text) => string.Format(ToolUtils.GetString("OutputActualStatus"), text);
 
-    private static (string? Transport, string Parameters) FormatTransport(ActualOutputMode mode, ConfirmedAudioOutput output)
+    private static string? FormatMqaPath(MqaInfo mqa)
+    {
+        // Core 在本协议中只支持二倍展开。OriginalSampleRate 是声明的母带率，不是载体率。
+        if (mqa.CoreStatus == MqaCoreStatus.Active && mqa.CoreSampleRate is 88200 or 96000)
+            return string.Format(ToolUtils.GetString("OutputMqaCore"), mqa.CoreSampleRate / 2000m, mqa.CoreSampleRate / 1000m);
+        return mqa.Evidence == MqaEvidence.ControlPacket ? ToolUtils.GetString("OutputMqaPlain") : null;
+    }
+
+    private static (string? Transport, string Parameters) FormatTransport(ActualOutputMode mode, ConfirmedAudioOutput output, bool showPath)
     {
         var stream = FormatStream(output.Stream);
         return output.Transport switch
         {
-            OutputTransport.Pcm when mode == ActualOutputMode.Shared => ("PCM", FormatSharedPcm(output, stream)),
+            OutputTransport.Pcm when mode == ActualOutputMode.Shared => ("PCM", FormatSharedPcm(output, stream, showPath)),
             OutputTransport.Pcm => ("PCM", stream),
             OutputTransport.Dop => ("DoP", $"{FormatDsdRate(output.DsdBitRate)}\n{string.Format(ToolUtils.GetString("OutputCarrier"), stream)}"),
             OutputTransport.NativeDsd => ("Native DSD", $"{FormatDsdRate(output.DsdBitRate)}\n{stream}"),
@@ -63,11 +77,12 @@ internal static class OutputDeviceText
         };
     }
 
-    private static string FormatSharedPcm(ConfirmedAudioOutput output, string stream)
+    private static string FormatSharedPcm(ConfirmedAudioOutput output, string stream, bool showPath)
     {
         var mix = string.Format(ToolUtils.GetString("OutputMixFormat"), FormatStream(output.SharedMix));
-        if (output.Stream == output.SharedMix) return mix;
-        return $"{mix}\n{string.Format(ToolUtils.GetString("OutputSubmittedFormat"), stream)}";
+        if (!showPath && output.Stream == output.SharedMix) return mix;
+        var submitted = string.Format(ToolUtils.GetString("OutputSubmittedFormat"), stream);
+        return showPath ? $"{submitted}\n{mix}" : $"{mix}\n{submitted}";
     }
 
     private static string FormatDsdRate(int rate)

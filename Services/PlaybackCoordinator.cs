@@ -48,6 +48,44 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     internal long LocalPlaybackOccurrence => _activeLocalPlaybackId;
     public event Action? SelectionChanged;
 
+    internal bool IsFailedLocalOccurrence(long playbackId) => playbackId > 0 && _failedLocalPlaybackId == playbackId;
+
+    // Restoring a track only prepares the input. The first PlayButton must retain this
+    // occurrence even if output configuration has already opened a paused session.
+    internal async Task PrepareRestoredLocalAsync(Music music)
+    {
+        if (_disposed || !state.CanPublishState || music.IsRemote || music.IsCueTrack) return;
+        long version = _selectionVersion;
+        long playbackId = ++_nextToken;
+        await ipc.SetAudioOccurrenceAsync(music.Path, playbackId);
+        if (_disposed || version != _selectionVersion || !state.CanPublishState || !ReferenceEquals(music, state.CurrentPlayingMusic)) return;
+        SetPreparedOccurrence(playbackId);
+    }
+
+    internal async Task<bool> PrepareCoreRetryAsync()
+    {
+        long failedId = _failedLocalPlaybackId;
+        if (failedId <= 0 || failedId != _activeLocalPlaybackId
+            || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: false } music) return true;
+        if (_disposed || !state.CanStartPlayback || state.State.Playback.LocalPlaybackId != failedId
+            || state.State.Playback.PendingSelection != null || state.State.Playback.TransitionPresentation != null) return false;
+        long version = _selectionVersion;
+        long stop = _stopIntentVersion;
+        long playbackId = ++_nextToken;
+        await ipc.SetAudioOccurrenceAsync(music.Path, playbackId);
+        if (_disposed || !state.CanStartPlayback || _selectionVersion != version || _stopIntentVersion != stop
+            || _activeLocalPlaybackId != failedId || !ReferenceEquals(music, state.CurrentPlayingMusic)) return false;
+        SetPreparedOccurrence(playbackId);
+        return true;
+    }
+
+    private void SetPreparedOccurrence(long playbackId)
+    {
+        _activeLocalPlaybackId = playbackId;
+        _lastEndedEpoch = 0;
+        state.State.Playback.LocalPlaybackId = playbackId;
+    }
+
     /// <summary>连续点击上下首从正在探测的条目继续，不反复命中尚未开始播放的同一首。</summary>
     public int GetNavigationIndex()
     {
@@ -297,6 +335,21 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         }
         if (_intentExact || !_intentMayAdvance) { ShowVersionFailure(); return; }
         AdvanceAfterVersionFailure();
+    }
+
+    // A failed unfold must also end the pending start confirmation. Its timeout would
+    // otherwise try a different version or advance the queue after the decoder stopped.
+    internal bool MqaCoreFailed(long playbackId)
+    {
+        if (_disposed || !state.CanPublishState || playbackId <= 0 || playbackId != _activeLocalPlaybackId
+            || state.State.Playback.LocalPlaybackId != playbackId || _failedLocalPlaybackId == playbackId
+            || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: false }) return false;
+        Volatile.Write(ref _failedLocalPlaybackId, playbackId);
+        if (state.State.Playback.TransitionPresentation is { IsCommitted: true, Token: 0 })
+            state.State.Playback.TransitionPresentation = null;
+        state.IsPlaying = false;
+        state.StopProgressTimer();
+        return state.State.Playback.TransitionPresentation is not { IsCommitted: false };
     }
 
     internal void LocalPlaybackFailed(long playbackId)

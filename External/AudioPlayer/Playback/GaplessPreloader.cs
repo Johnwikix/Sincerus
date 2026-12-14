@@ -177,4 +177,4 @@ internal sealed record GaplessPreparation(GaplessPlan Request, Session Current, 
     int DsdRate, int DsdGain, int Latency, bool Surround, double PlaybackRate, bool BitstreamEnabled,
     SpectralEnhancementMode Enhancement = SpectralEnhancementMode.Off, int? EnhancementDeviceRate = null,
     PcmResampleMode ResampleMode = PcmResampleMode.Source, int ResampleTargetRate = 192000, bool MeasureTransitionIntro = false,
-    bool NetworkTransition = false, int StandbyMilliseconds = 0);
+    bool NetworkTransition = false, int StandbyMilliseconds = 0, bool MqaCoreEnabled = false);

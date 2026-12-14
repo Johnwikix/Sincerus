@@ -1,4 +1,10 @@
+using BassPlayerIpc.Shared;
+using Microsoft.Extensions.DependencyInjection;
+using WinUIMusicPlayer;
+using WinUIMusicPlayer.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Documents;
+using WinUIMusicPlayer.Utils;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Composition;
 using System.Reflection;
@@ -30,12 +36,19 @@ internal sealed partial class RegressionApplication
         var qualityText = (TextBlock)qualityBadge.Child;
         Check(qualityBadge.Visibility == Visibility.Visible && qualityText.Text == "CD",
             "shipping row shows the quality badge without an appearance setting");
-        song.IsMqa = true;
+        song.FileMqa = true;
         await Wait(() => qualityText.Text == "MQA");
         Check(qualityBadge.Visibility == Visibility.Visible && ToolTipService.GetToolTip(qualityBadge) is null
             && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(qualityText) == "MQA",
             "verified MQA replaces CD in the same accessible badge without a tooltip");
-        song.IsMqa = false;
+        song.PlaybackMqa = true;
+        song.FileMqa = false;
+        Check(qualityText.Text == "MQA" && ToolTipService.GetToolTip(qualityBadge) is null,
+            "playback evidence alone keeps the same short badge without processing details");
+        song.FileMqa = true;
+        song.PlaybackMqa = false;
+        Check(qualityText.Text == "MQA" && song.IsMqa, "ending playback retains independent file evidence");
+        song.FileMqa = false;
         await Wait(() => qualityText.Text == "CD");
         Check(ToolTipService.GetToolTip(qualityBadge) is string { Length: > 0 },
             "clearing MQA restores the standard quality label and tooltip");
@@ -91,5 +104,129 @@ internal sealed partial class RegressionApplication
         await Wait(() => row.IsLoaded);
         Check(((TextBlock)scrolls[0].Child!).Text == "replacement" && scrolls.All(scroll => !scroll.IsPlaying),
             "shipping row reload keeps compiled bindings and stopped hover state");
+        await CheckFileBadgesAsync(window);
+        await CheckOutputPathAsync(window);
+    }
+
+    private async Task CheckFileBadgesAsync(Window window)
+    {
+        var original = App.Services;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var detector = new MqaBadgeService((path, token) =>
+        {
+            if (path.EndsWith("pending.wav"))
+            {
+                started.TrySetResult();
+                if (token.WaitHandle.WaitOne(TimeSpan.FromSeconds(4))) cancelled.TrySetResult();
+            }
+            return !path.EndsWith("plain.wav");
+        });
+        using var provider = new ServiceCollection().AddSingleton(detector).BuildServiceProvider();
+        Music Fixture(string name)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, name + ".wav");
+            File.WriteAllBytes(path, [0]);
+            return new Music { Path = path, Extension = "WAV", CodecId = "pcm_s16le", Channel = 2, SampleRate = 44100, BitDepth = 16 };
+        }
+        var marked = Fixture("marked");
+        var plain = Fixture("plain");
+        var pending = Fixture("pending");
+        try
+        {
+            App.Services = provider;
+            var badge = new TrackBadges { Music = marked };
+            var text = (TextBlock)((Border)badge.Content).Child;
+            var panel = new Grid { Children = { badge } };
+            var host = new Grid { Children = { panel } };
+            window.Content = host;
+            Check(!marked.IsMqa, "unplayed track starts without file evidence");
+            await Wait(() => text.Text == "MQA");
+            Check(marked.FileMqa && !marked.PlaybackMqa, "loaded badge lights asynchronously without playback");
+            badge.Music = plain;
+            await Wait(() => text.Text == "CD");
+            await detector.WhenIdle;
+            Check(!plain.IsMqa && marked.FileMqa, "recycled badge drops previous evidence");
+            var events = new List<string>();
+            badge.Loaded += (_, _) => events.Add($"Loaded({badge.IsLoaded})");
+            badge.Unloaded += (_, _) => events.Add($"Unloaded({badge.IsLoaded})");
+            panel.Children.Remove(badge);
+            panel.Children.Add(badge);
+            await Wait(() => events.Count >= 2 && badge.IsLoaded);
+            var plainPath = plain.Path;
+            plain.Path = marked.Path;
+            await detector.WhenIdle;
+            Check(plain.FileMqa && text.Text == "MQA", "file tracking survives same-turn reattachment: " + string.Join(", ", events));
+            plain.Path = plainPath;
+            await detector.WhenIdle;
+            events.Clear();
+            host.Children.Remove(panel);
+            host.Children.Add(panel);
+            await Wait(() => events.Count >= 2 && badge.IsLoaded);
+            plain.Path = marked.Path;
+            await detector.WhenIdle;
+            Check(plain.FileMqa && text.Text == "MQA", "file tracking survives parent reattachment: " + string.Join(", ", events));
+            plain.Path = plainPath;
+            badge.Music = pending;
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            panel.Children.Remove(badge);
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await detector.WhenIdle;
+            Check(!pending.IsMqa, "unload cancels pending file probe and discards its late result");
+        }
+        finally
+        {
+            App.Services = original;
+            await detector.StopAsync();
+            foreach (var music in new[] { marked, plain, pending }) File.Delete(music.Path);
+        }
+    }
+
+    private async Task CheckOutputPathAsync(Window window)
+    {
+        var picker = new OutputDeviceControl(compact: true) { Width = 320 };
+        window.Content = picker;
+        await Wait(() => picker.IsLoaded);
+        var text = (TextBlock)((StackPanel)picker.Content).Children.OfType<Border>().Single().Child;
+        var runs = text.Inlines.OfType<Run>().Where(run => run.FontWeight.Weight == 600 || run.FontSize == 12).ToArray();
+        Check(runs.Length == 2, $"output text contains heading and details ({text.Inlines.Count} inlines)");
+        var stream = new OutputStreamFormat(88200, 2, 32, 32, OutputSampleEncoding.Float);
+        var device = new ConfirmedAudioOutput("FiiO KA13", OutputTransport.Pcm, stream, stream with { SampleRate = 96000 });
+        void Show(MqaInfo info) => picker.ViewModel.ActualOutput = OutputDeviceText.Format(ActualOutputMode.Shared, device, device.DeviceName, info);
+        Show(new(10, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 88200));
+        await Wait(() => runs[1].Text.Contains("MQA"));
+        string path = string.Format(ToolUtils.GetString("OutputMqaCore"), 44.1m, 88.2m);
+        string[] rows = runs[1].Text.Split('\n');
+        Check(runs[0].Text.Contains("FiiO KA13") && rows.Length == 5 && rows[2] == path
+            && rows[3].StartsWith("Submitted ") && rows[3].Contains(88.2m.ToString())
+            && rows[4].StartsWith("Mix 96") && picker.ViewModel.ActualOutput.InlineDetails.Contains(path),
+            "actual output shows the carrier and Core rate before submitted and mixer formats");
+        foreach (var width in new[] { 480, 250, 170 })
+        {
+            picker.Width = width;
+            picker.UpdateLayout();
+            Check(text.ActualWidth <= width && !text.IsTextTrimmed && text.ActualHeight >= 5 * text.LineHeight - 5,
+                $"output at {width}px wraps without truncation ({text.ActualWidth} × {text.ActualHeight})");
+        }
+        picker.ViewModel.ActualOutput = OutputDeviceText.Format(ActualOutputMode.Shared,
+            device with { Stream = device.SharedMix }, device.DeviceName, new(10, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 88200));
+        await Wait(() => runs[1].Text.Contains("Submitted 96"));
+        Check(runs[1].Text.Contains(path) && runs[1].Text.Contains("Mix 96"),
+            "a changed submission rate leaves Core and mixer rates independently visible");
+        Show(new(11, MqaEvidence.ControlPacket, 352800));
+        await Wait(() => runs[1].Text.Contains(ToolUtils.GetString("OutputMqaPlain")));
+        Check(!runs[1].Text.Contains(path), "same endpoint updates when playback switches to a non-unfolded carrier");
+        Show(new(12, MqaEvidence.Tag, 0));
+        await Wait(() => !runs[1].Text.Contains("MQA"));
+        Check(runs[1].Text.Split('\n').Length == 4, "unconfirmed tags leave no MQA detail row");
+        picker.ViewModel.ActualOutput = OutputDeviceText.Format(ActualOutputMode.Exclusive,
+            device with { Stream = stream with { SampleRate = 96000 } }, null, new(13, MqaEvidence.None, 0, MqaCoreStatus.Active, 96000));
+        await Wait(() => runs[1].Text.Contains(string.Format(ToolUtils.GetString("OutputMqaCore"), 48, 96)));
+        Check(!runs[1].Text.Contains("Mix "), "exclusive 96 kHz Core uses its own carrier without a mixer label");
+        picker.ViewModel.ActualOutput = OutputDeviceText.Format(ActualOutputMode.None, null, null, new(14, MqaEvidence.None, 0, MqaCoreStatus.Failed));
+        await Wait(() => runs[0].Text.Contains(ToolUtils.GetString("OutputMqaFailed")));
+        Check(runs[1].Text.Length == 0, "Core failure replaces stale device details after playback stops");
+        picker.ViewModel.ActualOutput = OutputDeviceText.Waiting;
+        await Wait(() => !runs[0].Text.Contains("MQA"));
     }
 }

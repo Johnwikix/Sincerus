@@ -33,6 +33,7 @@ internal static unsafe partial class Program
                 for (int plane = 0; plane < 8; plane++)
                 {
                     WriteMqaWave(wav, MqaHeader, depth, plane);
+                    Require(MqaFileProbe.Detect(wav, default) == true, $"file probe depth={depth} plane={plane}");
                     Require(ProbeMqaFile(wav) == new MqaInfo(41, MqaEvidence.ControlPacket, 192000), $"depth={depth} plane={plane}");
                 }
             });
@@ -42,6 +43,7 @@ internal static unsafe partial class Program
                 Require(ProbeMqaFile(wav) == new MqaInfo(41, MqaEvidence.ControlPacket, 352800), "44.1 kHz rate family");
                 WriteMqaWave(wav, MqaHeader);
                 new FFmpegAudioConverter().Convert(wav, flac, "flac");
+                Require(MqaFileProbe.Detect(flac, default) == true, "untagged FLAC");
                 var expected = new MqaInfo(41, MqaEvidence.ControlPacket, 192000);
                 Require(ProbeMqaFile(flac, forceRate: 96000) == expected, "FLAC carrier not detected");
                 var engine = Engine("WasapiShared");
@@ -57,6 +59,7 @@ internal static unsafe partial class Program
             Run("MQA: invalid checksum, truncated or wrong-rate control, bounded scanning, CUE crop", () =>
             {
                 WriteMqaWave(wav, MqaHeader[..^1] + "0");
+                Require(MqaFileProbe.Detect(wav, default) == false, "bad checksum marked as MQA");
                 Require(ProbeMqaFile(wav) == default, "bad checksum accepted");
                 WriteMqaWave(wav, MqaHeader[..^2], tail: 0);
                 Require(ProbeMqaFile(wav) == default, "truncated packet accepted");
@@ -72,13 +75,44 @@ internal static unsafe partial class Program
                 WriteMqaWave(wav, "");
                 new FFmpegAudioConverter().Convert(wav, flac, "flac");
                 var original = File.ReadAllBytes(flac);
+                Require(MqaFileProbe.Detect(flac, default) == false, "ordinary file marked MQA");
                 Require(ProbeMqaFile(flac) == default, "ordinary audio marked MQA");
                 File.WriteAllBytes(flac, AddMqaTag(original, "MQAENCODER=MQAEncode v1.1"));
+                Require(MqaFileProbe.Detect(flac, default) == false, "forged tag");
                 Require(ProbeMqaFile(flac) == new MqaInfo(41, MqaEvidence.Tag, 0), "tag was lost or presented as confirmed");
                 File.WriteAllBytes(flac, AddMqaTag(original, "MQAENCODERVERSION=false"));
                 Require(ProbeMqaFile(flac) == default, "disabled tag was recognized");
             });
-            Run("MQA: v10 fallback, invalid evidence and real named pipe state replacement", TestMqaPipe);
+            Run("MQA: local prefix budgets, cancellation, retry and short files", () =>
+            {
+                Require(MqaFileProbe.Detect("https://example.invalid/song.mqa.flac", default) == false, "remote input");
+                Require(MqaFileProbe.Detect(wav + ".flac", default) == null, "missing file");
+                File.WriteAllBytes(wav, "RIFF"u8.ToArray());
+                Require(MqaFileProbe.Detect(wav, default) == null, "damaged file");
+                WriteMqaWave(wav, "", offset: 0, tail: 500);
+                using (var broken = File.OpenWrite(wav)) broken.SetLength(44 + 100 * 6);
+                Require(MqaFileProbe.Detect(wav, default) == null, "truncated PCM cached as negative");
+                WriteMqaWave(wav, MqaHeader, offset: 0, tail: 0);
+                try
+                {
+                    MqaFileProbe.Detect(wav, new CancellationToken(true));
+                    throw new InvalidOperationException("ignored cancellation");
+                }
+                catch (OperationCanceledException) { }
+                Require(MqaFileProbe.Detect(wav, default) == true, "short final frame or retry");
+                WriteMqaWave(wav, MqaHeader[..^1], offset: 0, tail: 0);
+                Require(MqaFileProbe.Detect(wav, default) == false, "truncated control packet");
+                WriteMqaWave(wav, MqaHeader, offset: 96001);
+                Require(MqaFileProbe.Detect(wav, default) == false, "late packet");
+                foreach (string name in new[] { "AP_TEST_ROMANCE", "AP_TEST_NORTH_COUNTRY" })
+                {
+                    if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } path)
+                        Require(MqaFileProbe.Detect(path, default) == true, name);
+                }
+            });
+            RunMqaCoreTests(wav);
+            Run("MQA: legacy settings, Core switch and cache path extension", TestMqaSettings);
+            Run("MQA: DSP v10/v11/v12 and real named pipe state replacement", TestMqaPipe);
         }
         finally
         {
@@ -169,6 +203,27 @@ internal static unsafe partial class Program
         throw new InvalidDataException("No FLAC comment block");
     }
 
+    private static void TestMqaSettings()
+    {
+        var bytes = new byte[2048];
+        foreach (string? root in new[] { null, "", @"C:\音频缓存" })
+        foreach (bool enabled in new[] { false, true })
+        {
+            var expected = new IpcSetting { CacheRoot = root, MqaCoreEnabled = enabled };
+            int length = BinarySerializer.WriteIpcSetting(bytes, expected);
+            var actual = BinarySerializer.ReadIpcSetting(bytes.AsSpan(0, length));
+            Require(actual.CacheRoot == root && actual.MqaCoreEnabled == enabled, "cache or Core switch mismatch");
+            if (!enabled) continue;
+            bytes[length - 1] = 2;
+            try
+            {
+                BinarySerializer.ReadIpcSetting(bytes.AsSpan(0, length));
+                throw new InvalidDataException("malformed Core flag accepted");
+            }
+            catch (ArgumentException) { }
+        }
+    }
+
     private static void TestMqaPipe()
     {
         var state = new DspState(0, false, 2, LoudnessStatus.Off, 0, 0) { Mqa = new(92, MqaEvidence.ControlPacket, 192000) };
@@ -177,6 +232,8 @@ internal static unsafe partial class Program
         bytes[3] = 10;
         Require(DspProtocol.ReadState(bytes.AsSpan(0, 858)).Mqa == default, "v10 leaked MQA");
         bytes[3] = 11;
+        Require(DspProtocol.ReadState(bytes.AsSpan(0, 871)).Mqa == state.Mqa, "v11 detection lost");
+        DspProtocol.WriteState(bytes, state);
         bytes[858] = 255;
         try
         {
@@ -184,6 +241,24 @@ internal static unsafe partial class Program
             throw new InvalidOperationException("invalid evidence was accepted");
         }
         catch (ArgumentException) { }
+
+        foreach (var bad in new MqaInfo[]
+        {
+            new(0, MqaEvidence.None, 0, MqaCoreStatus.Active, 96000),
+            new(92, MqaEvidence.None, 0, MqaCoreStatus.Active, 44100),
+            new(92, MqaEvidence.None, 0, MqaCoreStatus.Failed, 96000),
+            new(92, MqaEvidence.Tag, 0, (MqaCoreStatus)42),
+            new(92, MqaEvidence.None, 96000, MqaCoreStatus.Failed)
+        })
+        {
+            DspProtocol.WriteState(bytes, state with { Mqa = bad });
+            try
+            {
+                DspProtocol.ReadState(bytes);
+                throw new InvalidDataException("invalid Core state accepted");
+            }
+            catch (ArgumentException) { }
+        }
 
         string name = "MqaTest-" + Guid.NewGuid().ToString("N");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -194,8 +269,16 @@ internal static unsafe partial class Program
         {
             client = PipeStateClient.ConnectAsync(name, timeout.Token).GetAwaiter().GetResult();
             client.Start();
-            server.PublishDsp(state);
-            Require(SpinWait.SpinUntil(() => client.CurrentDspState?.State.Mqa == state.Mqa, 3000), "pipe lost MQA");
+            foreach (var message in new MqaInfo[]
+            {
+                state.Mqa, state.Mqa with { CoreStatus = MqaCoreStatus.Active, CoreSampleRate = 96000 },
+                new(92, MqaEvidence.None, 0, MqaCoreStatus.Active, 88200),
+                new(92, MqaEvidence.None, 0, MqaCoreStatus.Failed)
+            })
+            {
+                server.PublishDsp(state with { Mqa = message });
+                Require(SpinWait.SpinUntil(() => client.CurrentDspState?.State.Mqa == message, 3000), "pipe lost MQA");
+            }
             server.PublishDsp(state with { Mqa = default });
             Require(SpinWait.SpinUntil(() => client.CurrentDspState?.State.Mqa == default(MqaInfo), 3000), "stale MQA after switch");
         }

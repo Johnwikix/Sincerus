@@ -10,9 +10,16 @@ public partial class AppViewModel
     {
         // 冷路径直接更新唯一状态源；许可仅覆盖 IPC 副本，不能丢弃启动时加载的值。
         var audio = State.Preferences.Audio;
+        audio.MqaCoreEnabled = saved.MqaCoreEnabled;
         audio.IsDopEnabled = saved.IsDopEnabled;
         audio.ExperimentalSurround51 = saved.ExperimentalSurround51;
         audio.ExperimentalAtmosPassthrough = saved.ExperimentalAtmosPassthrough;
+    }
+
+    public bool MqaCoreEnabled
+    {
+        get => State.Preferences.Audio.MqaCoreEnabled;
+        set => State.Preferences.Audio.MqaCoreEnabled = value;
     }
 
     /// <summary>Gets or sets the saved DSD bitstream preference when licensed.</summary>

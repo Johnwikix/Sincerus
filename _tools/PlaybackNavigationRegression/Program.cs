@@ -62,6 +62,87 @@ internal static partial class Regression
         Check(confirmations == 2, "explicit restart publishes a fresh Last.fm occurrence");
     }
 
+    private static async Task RestoredMqaCoreAsync()
+    {
+        using var test = new Scenario();
+        var music = new Music(85);
+        var vm = test.State;
+        var playback = vm.State.Playback;
+        playback.IsPlaybackEngineReady = true;
+        vm.CurrentPlayingList = [music];
+        vm.CurrentPlayingMusic = music;
+        vm.ProgressSlider = 1234;
+        await test.Coordinator.PrepareRestoredLocalAsync(new Music(86, 1));
+        await test.Coordinator.PrepareRestoredLocalAsync(new Music(87) { IsCueTrack = true });
+        Check(test.Ipc.PreparedOccurrences.Count == 0, "remote and CUE startup keep their original input paths");
+        await test.Coordinator.PrepareRestoredLocalAsync(music);
+        long id = playback.LocalPlaybackId;
+        Check(id > 0 && test.Ipc.PreparedOccurrences.Single() == (music.Path, id)
+            && !vm.IsPlaying && vm.ProgressSlider == 1234 && test.Player.Played.Count == 0,
+            "restored local input has an occurrence before play without resetting progress or starting audio");
+        vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Active, 88200));
+        Check(await test.Coordinator.PrepareCoreRetryAsync() && test.Ipc.PreparedOccurrences.Count == 1
+            && music.PlaybackMqa && playback.LocalPlaybackId == id,
+            "ordinary pause and resume retain the prepared Core occurrence");
+        foreach (bool unfold in new[] { true, false })
+        {
+            vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Failed));
+            Check(test.Coordinator.MqaCoreFailed(id), "failure is reported for the active restored occurrence");
+            Check(await test.Coordinator.PrepareCoreRetryAsync() && playback.LocalPlaybackId > id
+                && test.Ipc.PreparedOccurrences.Last() == (music.Path, playback.LocalPlaybackId)
+                && !test.Coordinator.MqaCoreFailed(id) && !vm.IsPlaying,
+                "retry prepares the same local file with a new ID and ignores late failure");
+            id = playback.LocalPlaybackId;
+            vm.ApplyMqaState(unfold ? new(id, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 88200)
+                : new(id, MqaEvidence.ControlPacket, 352800));
+            Check(music.PlaybackMqa, "the same MQA source badge is restored for Core and plain PCM");
+        }
+        Check(test.Coordinator.MqaCoreFailed(id), "retry interruption fixture failed to mark playback");
+        var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        test.Ipc.PrepareOccurrenceReply = () => ack.Task;
+        var retry = test.Coordinator.PrepareCoreRetryAsync();
+        test.Coordinator.StopPendingSelection();
+        ack.SetResult();
+        Check(!await retry && playback.LocalPlaybackId == id && !vm.IsPlaying,
+            "explicit stop during retry preparation suppresses the late PlayButton");
+    }
+
+    private static async Task MqaCoreFailuresAsync()
+    {
+        using var test = new Scenario();
+        var current = new Music(83);
+        var next = new Music(84);
+        var vm = test.State;
+        var playback = vm.State.Playback;
+        playback.IsPlaybackEngineReady = true;
+        vm.CurrentPlayingList = [current, next];
+        await test.Coordinator.PlayAsync(current);
+        long id = test.Player.LastPlaybackId;
+        vm.ApplyMqaState(new(id, MqaEvidence.ControlPacket, 352800));
+        Check(current.PlaybackMqa, "verified control packets identify the source");
+        vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Active, 88200));
+        Check(current.PlaybackMqa, "active decoding independently identifies the current source");
+        playback.TransitionPresentation = new(next, 2);
+        Check(!current.PlaybackMqa && !next.PlaybackMqa, "uncommitted preview clears Core");
+        playback.TransitionPresentation = null;
+        Check(current.PlaybackMqa, "cancelled preview restores matching Core state");
+        vm.IsPlaying = true;
+        vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Failed));
+        Check(test.Coordinator.MqaCoreFailed(id) && !test.Coordinator.MqaCoreFailed(id)
+            && !vm.IsPlaying && !current.PlaybackMqa && vm.MqaCoreDescription == "MqaCoreFailed",
+            "Core failure before start confirmation stops once and retains the failure explanation");
+        test.Ipc.Progress = new(1, 1, 80, 10000, System.Diagnostics.Stopwatch.GetTimestamp(), true, PlaybackId: id);
+        await Task.Delay(120);
+        Check(test.Player.Played.SequenceEqual([current]) && test.Statistics.Starts == 0,
+            "late progress after Core failure cannot confirm playback or advance the queue");
+        await test.Coordinator.PlayAsync(current);
+        vm.IsPlaying = true;
+        Check(!test.Coordinator.MqaCoreFailed(id) && vm.IsPlaying && vm.MqaCoreDescription == "MqaCoreDescription",
+            "same-track retry ignores the previous Core error");
+        vm.ApplyMqaState(new(id, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 96000));
+        Check(!current.PlaybackMqa, "stale Core update cannot mark a new occurrence");
+    }
+
     public static async Task RunAsync()
     {
 #if !REAL_REMOTE
@@ -69,6 +150,8 @@ internal static partial class Regression
 #endif
         await SongVersionsAsync();
         await ConfirmedStartsAsync();
+        await MqaCoreFailuresAsync();
+        await RestoredMqaCoreAsync();
         await CueRangesAsync();
         await CheckCueTransitionsAsync();
         await CheckHandoffOrderingAsync();

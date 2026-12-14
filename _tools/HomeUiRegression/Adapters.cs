@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using SQLite;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Xml.Linq;
 using WinUIMusicPlayer.Model;
@@ -252,6 +253,10 @@ namespace WinUIMusicPlayer.ViewModel
     public sealed class AppViewModel : ObservableObject
     {
         public FixtureState State { get; } = new();
+        public ObservableCollection<BassOutputDevice> BassOutputDevices { get; } = [];
+        public BassOutputDevice? SelectedDevice { get; set => SetProperty(ref field, value); }
+        public Utils.ActualOutputPresentation ActualOutput { get; set => SetProperty(ref field, value); } = Utils.OutputDeviceText.Waiting;
+        public Task RefreshOutputDevicesAsync() => Task.CompletedTask;
         public List<Music> SongsSource => State.Library.Songs;
         public BulkObservableCollection<Music> FavoriteSongs { get; } = [];
         public BulkObservableCollection<PlayList> AllPlayList { get; } = [];

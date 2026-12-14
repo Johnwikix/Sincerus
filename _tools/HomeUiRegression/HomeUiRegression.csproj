@@ -29,6 +29,9 @@
     <PackageReference Include="WinUIEx" Version="2.9.3" />
     <Content Include="../../Assets/icon.ico" Link="Assets/icon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Page Include="../../View/Controls/MusicListRowControl.xaml" Link="View/Controls/MusicListRowControl.xaml" />
+    <Compile Include="../../Services/MqaBadgeService.cs;../../Services/MqaBadgeCache.cs;../../Utils/OutputDeviceText.cs;../../Model/BassOutputDevice.cs" />
+    <Page Include="../../View/Controls/OutputDeviceControl.xaml" Link="View/Controls/OutputDeviceControl.xaml" />
+    <Compile Include="../../View/Controls/OutputDeviceControl.xaml.cs" />
     <Page Include="../../View/Controls/TrackBadges.xaml" Link="View/Controls/TrackBadges.xaml" />
     <Compile Include="../../View/Controls/TrackBadges.xaml.cs;../../Utils/SourceAudioFormat.cs;../../Utils/WaveSourceFormat.cs" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />

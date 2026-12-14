@@ -1,5 +1,7 @@
+using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using BassPlayerIpc.Shared;
 using FFmpeg.AutoGen;
 
@@ -37,6 +39,7 @@ internal sealed class MqaProbe(int carrierRate, bool hasTag)
     }
 
     internal bool Detected => _originalRate >= 0;
+    internal bool HasBudget => _remaining > 0;
 
     internal static unsafe MqaProbe? Create(AVFormatContext* format, AVStream* stream)
     {

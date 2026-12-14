@@ -37,7 +37,7 @@
             x:Name="QualityText"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            AutomationProperties.Name="{x:Bind QualityLabel(QualityText.Text), Mode=OneWay}"
+            AutomationProperties.Name="{x:Bind QualityLabel(QualityText.Text), Mode=OneWay, FallbackValue=''}"
             FontSize="{x:Bind FontSize, Mode=OneWay}"
             FontWeight="Bold"
             Foreground="{ThemeResource QualityBadgeForegroundBrush}"

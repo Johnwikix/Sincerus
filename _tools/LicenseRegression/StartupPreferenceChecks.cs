@@ -12,6 +12,7 @@ internal static class StartupPreferenceChecks
 {
     public static async Task RunAsync()
     {
+        Require(!new AudioPreferences().MqaCoreEnabled && !new IpcSetting().MqaCoreEnabled, "MQA Core must default off");
         string directory = Path.Combine(Environment.GetEnvironmentVariable("LICENSE_REGRESSION_ROOT") ?? Path.GetTempPath(), "license-preferences-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
@@ -50,6 +51,10 @@ internal static class StartupPreferenceChecks
         // Production startup restores the file before starting the first Store lookup.
         vm.RestoreOutputPreferences(saved);
         AssertSaved(vm, saved, "restoration before Store lookup");
+        Require(!saved.MqaCoreEnabled || notified.Contains(nameof(vm.MqaCoreEnabled)), "Core binding missed restoration");
+        vm.MqaCoreEnabled = !saved.MqaCoreEnabled;
+        Require(capture.CaptureAudio().MqaCoreEnabled != saved.MqaCoreEnabled, "Core toggle not captured");
+        vm.MqaCoreEnabled = saved.MqaCoreEnabled;
         Require(!saved.IsDopEnabled || notified.Contains(nameof(vm.IsDopEnabled)), "DSD binding missed restoration");
         Require(!saved.ExperimentalSurround51 || notified.Contains(nameof(vm.ExperimentalSurround51)), "5.1 binding missed restoration");
         Require(!saved.ExperimentalAtmosPassthrough || notified.Contains(nameof(vm.ExperimentalAtmosPassthrough)), "Atmos binding missed restoration");
@@ -133,6 +138,7 @@ internal static class StartupPreferenceChecks
 
     private static AudioPreferences CreatePreferences(int flags) => new()
     {
+        MqaCoreEnabled = flags is 2 or 3 or 4 or 7,
         IsDopEnabled = (flags & 1) != 0,
         ExperimentalSurround51 = (flags & 2) != 0,
         ExperimentalAtmosPassthrough = (flags & 4) != 0,
@@ -149,17 +155,18 @@ internal static class StartupPreferenceChecks
     }
 
     private static void AssertSaved(AppViewModel vm, AudioPreferences saved, string phase)
-        => Require(vm.IsDopEnabled == saved.IsDopEnabled && vm.ExperimentalSurround51 == saved.ExperimentalSurround51
+        => Require(vm.MqaCoreEnabled == saved.MqaCoreEnabled && vm.IsDopEnabled == saved.IsDopEnabled && vm.ExperimentalSurround51 == saved.ExperimentalSurround51
             && vm.ExperimentalAtmosPassthrough == saved.ExperimentalAtmosPassthrough, $"Saved flags changed during {phase}");
 
     private static void AssertEffective(LicenseService license, AudioPreferences saved, bool restricted)
     {
-        var output = new IpcSetting { IsDopEnabled = saved.IsDopEnabled, ExperimentalSurround51 = saved.ExperimentalSurround51,
+        var output = new IpcSetting { MqaCoreEnabled = saved.MqaCoreEnabled, IsDopEnabled = saved.IsDopEnabled, ExperimentalSurround51 = saved.ExperimentalSurround51,
             ExperimentalAtmosPassthrough = saved.ExperimentalAtmosPassthrough, IsEqualizerEnabled = true, Volume = .75f };
         license.ApplyOutputRestrictions(ref output);
         Require(output.IsDopEnabled == (!restricted && saved.IsDopEnabled)
             && output.ExperimentalSurround51 == (!restricted && saved.ExperimentalSurround51)
             && output.ExperimentalAtmosPassthrough == (!restricted && saved.ExperimentalAtmosPassthrough)
+            && output.MqaCoreEnabled == saved.MqaCoreEnabled
             && output.IsEqualizerEnabled && output.Volume == .75f, "Output overlay changed saved/free settings");
         var dsp = LicensePolicy.ApplyDspRestrictions(saved.Dsp, license.RestrictedFeatures);
         Require(dsp.ConvolutionEnabled == !restricted && dsp.NormalizeLoudness == saved.Dsp.NormalizeLoudness

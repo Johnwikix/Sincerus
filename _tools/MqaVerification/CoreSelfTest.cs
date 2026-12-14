@@ -50,6 +50,13 @@ internal static class CoreSelfTest
             }
 
             if (test.Id != "S") continue;
+            var samples = new int[(wav.Length - 44) / 3];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                int pos = 44 + 3 * i;
+                samples[i] = wav[pos] << 8 | wav[pos + 1] << 16 | wav[pos + 2] << 24;
+            }
+            Core.MqaCoreStream.TestPull(samples, test.OutputHash, reject);
             static CoreWave.Result Decode(byte[] data)
             {
                 using var input = new MemoryStream(data, writable: false);

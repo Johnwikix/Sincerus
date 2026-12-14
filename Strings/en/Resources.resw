@@ -3627,4 +3627,10 @@ Server: {1}</value>
   <data name="TonePresets.Text" xml:space="preserve"><value>Curve presets and device bindings</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Headphone correction</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Click the line to add a point. Drag to set frequency and gain. Higher Q narrows the peak.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core decoding (experimental)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Applies the next time you open a track. Unfolds local 24-bit stereo MQA FLAC/WAV files at 44.1 or 48 kHz to 88.2 or 96 kHz PCM. Excludes CUE tracks. Output settings determine the device rate.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core unfold {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA played as PCM without unfolding</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>Playback stopped. MQA Core decoding failed.</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core decoding failed and playback stopped. Turn off Core decoding and reopen the track to retry.</value></data>
 </root>

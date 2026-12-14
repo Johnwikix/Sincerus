@@ -19,6 +19,8 @@ string root = Path.Combine(Path.GetTempPath(), "music-metadata-" + Guid.NewGuid(
 Directory.CreateDirectory(root);
 try
 {
+    MqaBadgeChecks.Run(root, Check);
+    if (args is ["--mqa"]) return;
     var playlist = new StringBuilder().AppendLine("#EXTM3U");
     var segments = Enumerable.Range(1, 2).Select(i => new Music { Id = i, Path = Path.Combine(root, "whole.flac"), CuePath = Path.Combine(root, "whole.cue"), CueMappingActive = true,
         CueTrackNo = i, StartSample = (i - 1) * 44100, EndSample = i * 44100, SampleRate = 44100 }).ToList();

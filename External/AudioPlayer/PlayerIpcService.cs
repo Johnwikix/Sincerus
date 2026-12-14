@@ -189,6 +189,12 @@ public class PlayerIpcService : IDisposable
                     WriteEmptyResponse(MessageTypeId.Success);
                     break;
                 }
+                case CommandId.SetAudioOccurrence:
+                {
+                    var (playbackId, url) = BinarySerializer.ReadPlayOccurrence(payload);
+                    _engine!.SetAudioInput(new(url), playbackId);
+                    break;
+                }
                 case CommandId.SetAudioInput:
                     _engine!.SetAudioInput(AudioInputProtocol.Read(payload));
                     break;

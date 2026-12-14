@@ -27,6 +27,7 @@ public sealed record AudioPreferences
     public bool IsFadeEnabled { get; init; }
     /// <summary>Gets the enhancement scope; disabled for existing settings by default.</summary>
     public SpectralEnhancementMode SpectralEnhancement { get; init; }
+    public bool MqaCoreEnabled { get; init; }
     public bool IsDopEnabled { get; init; }
     public bool ExperimentalSurround51 { get; init; }
     public bool ExperimentalAtmosPassthrough { get; init; }

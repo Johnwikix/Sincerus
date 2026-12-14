@@ -47,6 +47,7 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="1"
+                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityReConverter(ViewModel.AppViewModel.ActualOutput.HasMqa), Mode=OneWay}"
                                 Text="{x:Bind ViewModel.AppViewModel.ActualOutput.Heading, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap"
@@ -56,10 +57,20 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="1"
+                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityReConverter(ViewModel.AppViewModel.ActualOutput.HasMqa), Mode=OneWay}"
                                 Text="{x:Bind ViewModel.AppViewModel.ActualOutput.InlineDetails, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.AppViewModel.ActualOutput.InlineDetails, Mode=OneWay}" />
+                            <TextBlock
+                                Grid.ColumnSpan="2"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ActualOutput.HasMqa), Mode=OneWay}">
+                                <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.AppViewModel.ActualOutput.Heading, Mode=OneWay}" />
+                                <Run Text="{x:Bind ViewModel.AppViewModel.ActualOutput.DetailLines, Mode=OneWay}" />
+                            </TextBlock>
                         </Grid>
                     </controls:SettingsCard.Description>
                     <ComboBox
@@ -111,6 +122,15 @@
                         SmallChange="1"
                         SpinButtonPlacementMode="Inline"
                         Value="{x:Bind ViewModel.AppViewModel.DsdGain, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard
+                    Header="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                    Description="{x:Bind ViewModel.AppViewModel.MqaCoreDescription, Mode=OneWay}">
+                    <ToggleSwitch
+                        MinWidth="0"
+                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                        IsOn="{x:Bind ViewModel.AppViewModel.MqaCoreEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard Description="{x:Bind ViewModel.AppViewModel.DsdCardDescription, Mode=OneWay}" Header="DSD Dop / DSD Native">

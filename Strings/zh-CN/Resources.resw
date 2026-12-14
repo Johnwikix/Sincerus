@@ -3626,4 +3626,10 @@ SHA-256：{5}
   <data name="TonePresets.Text" xml:space="preserve"><value>曲线预设与设备绑定</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>耳机校正</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>单击曲线添加控制点，拖动调节频率和增益。Q 越大，影响的频段越窄。</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core 软件展开（实验性）</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>下次打开曲目时生效。支持本地 24 位双声道 MQA FLAC/WAV（44.1 或 48 kHz，不含 CUE）。展开为 88.2 或 96 kHz PCM，设备采样率按输出设置确定。</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core 展开 {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA 未展开，按普通 PCM 播放</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core 展开失败，播放已停止</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core 展开失败，播放已停止。可关闭软件展开后重新打开曲目。</value></data>
 </root>

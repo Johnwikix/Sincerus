@@ -3627,4 +3627,10 @@ Sunucu: {1}</value>
   <data name="TonePresets.Text" xml:space="preserve"><value>Eğri ön ayarları ve cihaz eşleştirme</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Kulaklık düzeltmesi</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Nokta eklemek için çizgiye tıklayın. Frekans ve kazanç için sürükleyin. Yüksek Q bandı daraltır.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (deneysel)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Parça tekrar açıldığında uygulanır. Yerel 24 bit stereo MQA FLAC/WAV dosyalarını (44,1 veya 48 kHz, CUE hariç) 88,2 veya 96 kHz PCM olarak çözer. Aygıtın örnekleme hızını çıkış ayarları belirler.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA açılmadan PCM olarak oynatılıyor</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core hatası nedeniyle oynatma durdu</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core kod çözme hatası nedeniyle oynatma durdu. MQA Core özelliğini kapatıp parçayı yeniden açın.</value></data>
 </root>

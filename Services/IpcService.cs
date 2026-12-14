@@ -211,8 +211,17 @@ namespace WinUIMusicPlayer.Services
 
         internal async Task InitializeMusic(Music? music)
         {
-            if (music is not null && !music.IsRemote)
-                await SetAudioInput(PlaybackCoordinator.GetAudioInput(music));
+            if (music is { IsRemote: false, IsCueTrack: true })
+            {
+                var input = PlaybackCoordinator.GetAudioInput(music);
+                var result = await SendCommandAsync(CommandId.SetAudioInput, AudioInputProtocol.Write(input));
+                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认初始音轨。");
+            }
+            else if (music is { IsRemote: false })
+            {
+                await App.MainWindow.DispatcherQueue.EnqueueAsync(async () =>
+                    await App.Services.GetRequiredService<PlaybackCoordinator>().PrepareRestoredLocalAsync(music));
+            }
             UpdateEq();
             UpdateSettings();
             UpdateDsp();
@@ -361,6 +370,7 @@ namespace WinUIMusicPlayer.Services
                 BassASIODeviceId = AppSettings.BassASIODeviceId,
                 Latency = AppViewModel.Latency,
                 SpectralEnhancement = (SpectralEnhancementMode)AppViewModel.SpectralEnhancement,
+                MqaCoreEnabled = AppViewModel.MqaCoreEnabled,
                 IsDopEnabled = AppViewModel.IsDopEnabled,
                 ExperimentalSurround51 = AppViewModel.ExperimentalSurround51,
                 ExperimentalAtmosPassthrough = AppViewModel.ExperimentalAtmosPassthrough,
@@ -578,20 +588,14 @@ namespace WinUIMusicPlayer.Services
             return BinarySerializer.WriteEqPoints(buffer, AppSettings.IsEffectiveEqualizerEnabled, points[..bands.Length]);
         }
 
-        private async Task SetAudioInput(AudioInput input)
+        internal async Task SetAudioOccurrenceAsync(string path, long playbackId)
         {
-            if (input.SampleRange.HasValue)
-            {
-                var result = await SendCommandAsync(CommandId.SetAudioInput, AudioInputProtocol.Write(input));
-                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认初始音轨。");
-                return;
-            }
-            var req = new SetMusicUrlRequest { Url = input.Path };
-            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.SetMusicUrlRequestSize);
+            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.PlayOccurrenceSize);
             try
             {
-                int len = BinarySerializer.WriteSetMusicUrlRequest(buf, req);
-                await SendCommandAsync(CommandId.SetMusicUrl, new ReadOnlyMemory<byte>(buf, 0, len));
+                int len = BinarySerializer.WritePlayOccurrence(buf, playbackId, path);
+                var result = await SendCommandAsync(CommandId.SetAudioOccurrence, buf.AsMemory(0, len));
+                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认本地播放编号。");
             }
             finally { ArrayPool<byte>.Shared.Return(buf); }
         }

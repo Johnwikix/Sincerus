@@ -1,30 +1,40 @@
 using BassPlayerIpc.Shared;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.ViewModel;
 
 public partial class AppViewModel
 {
-    private long _mqaPlaybackId;
+    private MqaInfo _mqa;
     private Music? _mqaTrack;
+    private bool _mqaCoreFailed;
+
+    public string MqaCoreDescription => _mqaCoreFailed
+        ? ToolUtils.GetString("MqaCoreFailed") : ToolUtils.GetString("MqaCoreDescription");
 
     internal void ApplyMqaState(MqaInfo info)
     {
-        // 仅有编码器标签的文件保留原音质徽标。
-        _mqaPlaybackId = info.Evidence == MqaEvidence.ControlPacket ? info.PlaybackId : 0;
+        if (_mqa == info) return;
+        _mqa = info;
         RefreshMqaPresentation();
     }
 
     private void RefreshMqaPresentation()
     {
-        // 识别结果和曲目提交可能先后到达，过渡预览不能继承上一首的徽标。
         var playback = State.Playback;
-        var track = _mqaPlaybackId > 0 && playback.LocalPlaybackId == _mqaPlaybackId
-            && playback.IsPlaybackEngineReady && playback.TransitionPresentation is not { IsCommitted: false }
-            && playback.CurrentPlayingMusic is { IsRemote: false } current ? current : null;
+        bool matches = playback.MatchesLocalPresentation(_mqa.PlaybackId);
+        bool failed = matches && _mqa.CoreStatus == MqaCoreStatus.Failed;
+        if (_mqaCoreFailed != failed)
+        {
+            _mqaCoreFailed = failed;
+            OnPropertyChanged(nameof(MqaCoreDescription));
+        }
+        bool detected = _mqa.Evidence == MqaEvidence.ControlPacket || _mqa.CoreStatus == MqaCoreStatus.Active;
+        var track = matches && detected ? playback.CurrentPlayingMusic : null;
         if (ReferenceEquals(track, _mqaTrack)) return;
-        if (_mqaTrack != null) _mqaTrack.IsMqa = false;
+        if (_mqaTrack != null) _mqaTrack.PlaybackMqa = false;
         _mqaTrack = track;
-        if (track != null) track.IsMqa = true;
+        if (track != null) track.PlaybackMqa = true;
     }
 }

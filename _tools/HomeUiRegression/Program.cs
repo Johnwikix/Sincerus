@@ -135,7 +135,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             var editorFactory = new FixtureEditorFactory(data, app);
             var analysis = new FixtureEnrichment();
             home = new(app, data, statistics, new HomeRecommendationService(), playback, folders, remote, NullLogger<HomeViewModel>.Instance, editorFactory, editorFactory.Sessions, analysis, new FixtureEnrichment());
-            using var services = new ServiceCollection().AddSingleton(home).BuildServiceProvider();
+            using var services = new ServiceCollection().AddSingleton(home).AddSingleton(app).BuildServiceProvider();
             App.Services = services;
             App.MainWindow = new CoverFixtureMainWindow();
             window = App.MainWindow;

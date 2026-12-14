@@ -3627,4 +3627,10 @@ SHA-256: {5}
   <data name="TonePresets.Text" xml:space="preserve"><value>曲線プリセットとデバイスの割り当て</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>ヘッドホン補正</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>曲線をクリックして点を追加し、ドラッグして周波数とゲインを調整します。Q が大きいほど帯域が狭くなります。</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core デコード（試験機能）</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>次に曲を開くときから適用します。ローカルの 24 ビットステレオ MQA FLAC/WAV（44.1 または 48 kHz、CUE を除く）を 88.2 または 96 kHz の PCM に展開します。デバイスのサンプルレートは出力設定に従います。</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core 展開 {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA を展開せず PCM として再生</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core の展開に失敗したため再生を停止しました</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core のデコードに失敗したため、再生を停止しました。MQA Core をオフにして曲を開き直してください。</value></data>
 </root>

@@ -24,7 +24,7 @@ public sealed class OutputDeviceService(
     private IpcService? _ipc;
     private DispatcherQueue? _dispatcher;
     private int _outputUpdateQueued;
-    private (ActualOutputMode Mode, string? DeviceId, ConfirmedAudioOutput? Details, string? DeviceName) _presentedOutput;
+    private (ActualOutputMode Mode, string? DeviceId, ConfirmedAudioOutput? Details, string? DeviceName, MqaInfo Mqa) _presentedOutput;
 
     public void Attach(IpcService ipc, DispatcherQueue dispatcher)
     {
@@ -32,7 +32,15 @@ public sealed class OutputDeviceService(
         _ipc = ipc;
         _dispatcher = dispatcher;
         ipc.DspStateChanged += OnDspStateChanged;
+        state.Playback.PropertyChanged += OnPlaybackPresentationChanged;
         RefreshActualOutput();
+    }
+
+    private void OnPlaybackPresentationChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(PlaybackState.LocalPlaybackId) or nameof(PlaybackState.TransitionPresentation)
+            or nameof(PlaybackState.CurrentPlayingMusic) or nameof(PlaybackState.IsPlaybackEngineReady))
+            RefreshActualOutput();
     }
 
     private void OnDspStateChanged()
@@ -62,10 +70,12 @@ public sealed class OutputDeviceService(
                 break;
             }
         }
-        var next = (mode, id, details, name);
+        var mqa = latest?.Mqa ?? default;
+        if (!state.Playback.MatchesLocalPresentation(mqa.PlaybackId)) mqa = default;
+        var next = (mode, id, details, name, mqa);
         if (_presentedOutput == next) return;
         _presentedOutput = next;
-        state.Output.ActualOutput = OutputDeviceText.Format(mode, details, name);
+        state.Output.ActualOutput = OutputDeviceText.Format(mode, details, name, mqa);
     }
 
     public void Start()
@@ -303,6 +313,7 @@ public sealed class OutputDeviceService(
         if (_stopped) return;
         _stopped = true;
         state.Output.PropertyChanged -= Changed;
+        state.Playback.PropertyChanged -= OnPlaybackPresentationChanged;
         if (_ipc is not null) _ipc.DspStateChanged -= OnDspStateChanged;
         if (_dispatcher is { HasThreadAccess: true }) state.Output.ActualOutput = OutputDeviceText.Waiting;
     }

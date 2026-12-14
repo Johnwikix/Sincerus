@@ -3627,4 +3627,10 @@ Server: {1}</value>
   <data name="TonePresets.Text" xml:space="preserve"><value>Kurven und Gerätezuordnung</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Kopfhörerkorrektur</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Klicken fügt einen Punkt hinzu. Ziehen ändert Frequenz und Pegel. Ein höheres Q verengt den Bereich.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (experimentell)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Gilt ab dem nächsten Öffnen eines Titels. Lokale Stereo-MQA-Dateien (FLAC/WAV, 24 Bit, 44,1 oder 48 kHz, ohne CUE) werden zu PCM mit 88,2 oder 96 kHz dekodiert. Die Ausgabeeinstellungen bestimmen die Geräterate.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core-Dekodierung {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA als PCM ohne Dekodierung</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>Wiedergabe gestoppt. MQA-Core-Dekodierung fehlgeschlagen.</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core konnte den Titel nicht dekodieren. Die Wiedergabe wurde gestoppt. Deaktivieren Sie MQA Core und öffnen Sie den Titel erneut.</value></data>
 </root>

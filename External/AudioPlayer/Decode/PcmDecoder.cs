@@ -14,7 +14,7 @@ namespace AudioPlayer.Decode;
 /// 重采样到 dsdPcmFreq 并施加 DSD 增益——与库内 FFmpegAudioConverter 同一套套路。
 /// 非托管资源只由所属解码线程访问（Open/Seek/Read 序列化调用）。
 /// </summary>
-internal sealed unsafe class PcmDecoder : IDisposable
+internal sealed unsafe partial class PcmDecoder : IDisposable
 {
     private FfmpegHttpInput? _network;
     public bool CanSeek { get; private set; }
@@ -48,7 +48,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
     // 只有本地播放会话启用。响度、文件分析与预探测不重复扫描。
     internal void EnableMqaDetection()
     {
-        if (_fmt != null && _network == null && !_dsdSource)
+        if (Mqa == null && _fmt != null && _network == null && !_dsdSource)
             Mqa = MqaProbe.Create(_fmt, _fmt->streams[_streamIndex]);
     }
 
@@ -69,7 +69,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
     public bool Open(string path, int dsdPcmFreq, int dsdGainDb, int? forceRate = null, int? forceChannels = null,
         int? maxChannels = null, bool experimentalSurround51 = false, PlaybackSource? source = null, CancellationToken cancellationToken = default,
         SpectralEnhancementMode enhancement = SpectralEnhancementMode.Off, int? enhancementDeviceRate = null, PcmResampleMode resampleMode = PcmResampleMode.Source, int resampleTargetRate = 192000,
-        AudioSampleRange? sampleRange = null, bool boundedNetworkProbe = false)
+        AudioSampleRange? sampleRange = null, bool boundedNetworkProbe = false, MqaCoreMode mqaCore = MqaCoreMode.Off)
     {
         try
         {
@@ -125,6 +125,25 @@ internal sealed unsafe class PcmDecoder : IDisposable
             int or2 = ffmpeg.avcodec_open2(_dec, decoder, null);
             if (or2 < 0) { Console.WriteLine($"[decode] avcodec_open2 ret={or2}"); return false; }
 
+            _pkt = ffmpeg.av_packet_alloc();
+            _frame = ffmpeg.av_frame_alloc();
+            if (_pkt == null || _frame == null) return false;
+            _totalMs = sampleRange?.DurationMs
+                ?? (_fmt->duration > 0 ? (long)Math.Round(_fmt->duration / (double)ffmpeg.AV_TIME_BASE * 1000) : 0);
+
+            if (mqaCore != MqaCoreMode.Off)
+            {
+                bool eligible = source == null && sampleRange == null && IsCoreCarrier(par, path);
+                if (mqaCore == MqaCoreMode.Pinned)
+                    return eligible && forceRate == null && forceChannels == null
+                        && enhancement == SpectralEnhancementMode.Off && resampleMode == PcmResampleMode.Source
+                        && OpenMqaCore(_dec->sample_rate * 2, 2);
+                if (mqaCore == MqaCoreMode.Reopen && !eligible) return false;
+                if (eligible && (mqaCore == MqaCoreMode.Reopen || ProbeCore(cancellationToken)))
+                    return OpenMqaCore(forceRate ?? PcmResampling.Resolve(resampleMode, _dec->sample_rate * 2, resampleTargetRate),
+                        forceChannels ?? 2);
+            }
+
             // WAV/PCM 解码器常给 UNSPEC 布局，swr 需规范化（转换器同款注释）
             int channels = Math.Max(1, _dec->ch_layout.nb_channels);
             bool surround51 = experimentalSurround51 && !_dsdSource && channels == 6
@@ -178,10 +197,6 @@ internal sealed unsafe class PcmDecoder : IDisposable
             int sir = _swr == null ? -1 : ffmpeg.swr_init(_swr);
             if (sir < 0) { Console.WriteLine($"[decode] swr_init ret={sir}"); return false; }
 
-            _pkt = ffmpeg.av_packet_alloc();
-            _frame = ffmpeg.av_frame_alloc();
-            _totalMs = sampleRange?.DurationMs
-                ?? (_fmt->duration > 0 ? (long)Math.Round(_fmt->duration / (double)ffmpeg.AV_TIME_BASE * 1000) : 0);
             return true;
         }
         catch (Exception ex)
@@ -195,12 +210,14 @@ internal sealed unsafe class PcmDecoder : IDisposable
     public bool SeekToMs(long ms)
     {
         if (_fmt == null || _dec == null || !CanSeek) return false;
+        if (IsMqaCore) return SeekMqaCore(ms);
         _network?.BeginRead();
         if (_sampleRange is { } range)
         {
             if (!_sampleClip!.Seek(_fmt, _streamIndex, range.SampleAt(ms))) return false;
         }
         else if (ffmpeg.av_seek_frame(_fmt, -1, ms * 1000, ffmpeg.AVSEEK_FLAG_BACKWARD) < 0) return false;
+        ReleaseProbeFrames();
         ffmpeg.avcodec_flush_buffers(_dec);
         Mqa?.Discontinuity();
         ffmpeg.swr_init(_swr);
@@ -210,7 +227,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
     }
 
     /// <summary>读取交织 double 块。返回帧数；0 = 本位置流结束（EOF 后恒 0）。</summary>
-    public int Read(Span<double> buffer) => _enhancement?.Read(this, buffer) ?? ReadDecoded(buffer);
+    public int Read(Span<double> buffer) => IsMqaCore ? ReadMqaCore(buffer) : _enhancement?.Read(this, buffer) ?? ReadDecoded(buffer);
 
     /// <summary>按打开时选定的重采样率读取增强处理之前的 PCM。</summary>
     internal int ReadDecoded(Span<double> buffer)
@@ -229,7 +246,8 @@ internal sealed unsafe class PcmDecoder : IDisposable
             if (_eof) return 0;
 
             // 2) 取一帧并喂给重采样器
-            int ret = ffmpeg.avcodec_receive_frame(_dec, _frame);
+            bool replay = _probeFrames is { Count: > 0 };
+            int ret = ReceiveFrame();
             if (ret == 0)
             {
                 invalidFrames = 0;
@@ -242,7 +260,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
                     }
                     else
                     {
-                        Mqa?.Inspect(_frame, _frame->extended_data, _frame->nb_samples);
+                        if (!replay) Mqa?.Inspect(_frame, _frame->extended_data, _frame->nb_samples);
                         fixed (double* p = buffer)
                             got = ffmpeg.swr_convert(_swr, (byte**)&p, maxFrames,
                                 _frame->extended_data, _frame->nb_samples);
@@ -328,6 +346,7 @@ internal sealed unsafe class PcmDecoder : IDisposable
 
     public void Dispose()
     {
+        ReleaseProbeFrames();
         _enhancement?.Dispose();
         _enhancement = null;
         if (_frame != null) { AVFrame* f = _frame; _frame = null; ffmpeg.av_frame_free(&f); }

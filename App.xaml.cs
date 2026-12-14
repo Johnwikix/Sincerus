@@ -85,6 +85,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton(sp => sp.GetRequiredService<WinUIMusicPlayer.State.AppState>().Library);
                  services.AddSingleton<LibraryQueries>();
                  services.AddSingleton<LibraryProjectionService>();
+                 services.AddSingleton(_ => new MqaBadgeService(AudioConverters.MqaFileProbe.Detect,
+                     static () => Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path));
                  services.AddSingleton<PlaybackProgressService>();
                  services.AddSingleton<PlaybackCoordinator>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.LastFmApiClient>();
@@ -318,6 +320,7 @@ namespace WinUIMusicPlayer
             {
                 var shutdown = Services.GetRequiredService<ShutdownCoordinator>();
                 shutdown.RegisterStop(_activation.StopAsync);
+                shutdown.RegisterStop(Services.GetRequiredService<MqaBadgeService>().StopAsync);
                 shutdown.RegisterCleanup(Services.GetRequiredService<AudioProcessService>().StopAsync);
                 var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
                 Services.GetRequiredService<NotificationService>().Initialize(() => dispatcher.TryEnqueue(() => HandleActivation(null)));

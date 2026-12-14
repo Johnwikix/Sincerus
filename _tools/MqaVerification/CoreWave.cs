@@ -43,36 +43,15 @@ internal static partial class CoreWave
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(blockFrames);
         (uint hz, long frames) = ReadHeader(input);
-        var engine = new Unfold();
-        var state = engine.Initialize(hz);
+        var stream = new MqaCoreStream((int)hz, compareOnly);
         using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         output.Position = HeaderBytes;
-        long produced = 0;
-        const int capacity = 4096;
-        byte[] bytes = new byte[FrameBytes * Math.Max(blockFrames, capacity)];
+        byte[] bytes = new byte[checked(FrameBytes * Math.Max(blockFrames, MqaCoreStream.OutputCapacityFrames))];
         int[] samples = new int[2 * blockFrames];
-        int[] decoded = new int[2 * capacity];
 
-        uint Pump()
+        void WriteSamples(ReadOnlySpan<int> decoded)
         {
-            uint count;
-            try
-            {
-                count = engine.Run(state, decoded, capacity);
-            }
-            catch (Exception ex) when (ex is IndexOutOfRangeException or DivideByZeroException or ArgumentOutOfRangeException)
-            {
-                throw new InvalidDataException("Invalid bitstream or unsupported decoder state", ex);
-            }
-            var decoder = state.dec;
-            if (state.declined != 0 || decoder.unsupported != 0 || state.input.cond.unsupported != 0)
-                throw new InvalidDataException($"Unsupported stream ({decoder.unsupported_why})");
-            if (state.input.rate_changed != 0 || decoder.output.copied != 0)
-                throw new InvalidDataException("Unrecognized carrier, passthrough segment or rate change");
-            if (state.input.bs.errors != 0 || decoder.checkFailures != 0 || (!compareOnly && decoder.output.crcFailures != 0))
-                throw new InvalidDataException("Control, message or output checksum failed");
-            produced += count;
-            if (produced > frames * 2) throw new InvalidDataException("Unexpected output length");
+            int count = decoded.Length / 2;
             // Internal samples are left-aligned. Preserve all 24 bits including dither.
             for (int i = 0; i < 2 * count; i++)
             {
@@ -83,7 +62,6 @@ internal static partial class CoreWave
             int size = (int)count * FrameBytes;
             digest.AppendData(bytes, 0, size);
             output.Write(bytes, 0, size);
-            return count;
         }
 
         for (long remaining = frames; remaining > 0;)
@@ -97,23 +75,22 @@ internal static partial class CoreWave
             int offset = 0;
             while (offset < block)
             {
-                uint taken = engine.Feed(state, new Unfold.Window<int>(samples, offset * 2), (uint)(block - offset));
-                uint written = Pump();
-                if (taken + written == 0) throw new InvalidDataException("Decoder stalled");
-                offset += (int)taken;
+                WriteSamples(stream.Step(samples, offset, block - offset, out int taken));
+                offset += taken;
             }
             remaining -= block;
         }
-        engine.Finish(state);
-        while (Pump() != 0) { }
 
-        bool longKernel = state.dec.output.kernel != 0;
-        if (state.input.bs.dataSyncPackets == 0 || state.input.end_pos != frames || state.input.stream_pos != frames
-            || state.input.active != 0 || produced == 0 || produced != frames * 2)
-            throw new InvalidDataException("Incomplete or unsupported stream, missing termination or unexpected latency");
-        WriteHeader(output, 2 * hz, checked((uint)(FrameBytes * produced)));
-        return new(hz, hz * 2, frames, produced, state.input.bs.dataSyncPackets, state.dec.output.crcChecks,
-            state.dec.output.crcFailures, longKernel ? "long" : "short",
+        while (true)
+        {
+            ReadOnlySpan<int> tail = stream.Drain();
+            if (tail.IsEmpty) break;
+            WriteSamples(tail);
+        }
+
+        WriteHeader(output, 2 * hz, checked((uint)(FrameBytes * stream.OutputFrames)));
+        return new(hz, hz * 2, frames, stream.OutputFrames, stream.DataSyncPackets, stream.OutputCrcChecks,
+            stream.OutputCrcFailures, stream.LongKernel ? "long" : "short",
             Convert.ToHexString(digest.GetHashAndReset()));
     }
 

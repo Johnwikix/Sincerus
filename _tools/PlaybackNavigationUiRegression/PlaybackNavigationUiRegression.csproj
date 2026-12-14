@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../../Services/PlaybackPresentationClock.cs" />
+    <Compile Include="../../ViewModel/AppViewModel.Mqa.cs" />
     <Compile Include="../PlaybackNavigationRegression/PlaybackPresentationClockTests.cs" />
     <Compile Include="../../Services/PlaybackCoordinator.Gapless.cs" />
     <Compile Include="../../Services/SongVersionPolicy.cs" />

@@ -2,7 +2,7 @@
 
 这是 [MQA 方案](../../docs/MqaDecodingPlan.md) 的离线证据检查工具。它支持原始载体的实验性首次展开、静态系数核对、摘要和 PCM 比较。不会加载播放器、调用音频 API、枚举 DAC 或联网。可选的独立脚本可在本地模拟 FiiO 商业库，它不能替代真实设备观察。只对可信来源、已隔离的本地数据目录运行。以下命令适用于仓库根目录、Windows x64、PowerShell 7 和 .NET 11 SDK。
 
-换机时先读[当前进度与 DAC 测试分工](../../docs/MqaDecodingPlan.md#换机续接)。下文的 Carrier 与 RendererFeed 是待验证的路径，当前应用只会显示识别徽标。工具自检和采集文件复核均可离线完成。
+换机时先读[当前进度与 DAC 测试分工](../../docs/MqaDecodingPlan.md#换机续接)。下文的 Carrier 与 RendererFeed 是待验证的路径，正式播放器内置可选的软件 Core。独立实验构建另有 Core PCM 采集探针。工具自检和采集文件复核均可离线完成。
 
 ## 1. 构建与自检
 
@@ -17,6 +17,21 @@ if ($LASTEXITCODE -ne 0) { throw "自检失败" }
 ```
 
 工具无 NuGet 包依赖。自检以合成整数极值、低位和跨块帧检查格式、负例和证据关联，使用后删除自身生成的临时文件。实际证据目录与 `$work` 分开存放。提取报告后只清理本次独占的临时目录。不要把商业音源、采集 PCM 或含个人信息的记录提交到仓库。
+
+## 正式播放器和无声回归
+
+正式播放器与本工具共用 [纯 C# 流式解码器](../../External/AudioPlayer/Decode/MqaCore/MqaCoreStream.cs)，包内附有 `Licenses/MqaCore.txt`。软件 Core 默认关闭，关闭时保留原有识别行为。启用后，仅对可定位、非 CUE 的本地双声道 PCM24 WAV 和 FLAC 检查 44.1 或 48 kHz 载体的起始控制包。仅有标签不会触发展开。首次展开输出 88.2 或 96 kHz 普通 PCM，后续处理和设备协商可能改变最终输出率。该功能不生成 Renderer 信令，也不证明音源认证。
+
+主程序和播放器须成对更新。管道 v6 传送 `MqaCoreEnabled`，DSP 状态 v12 以播放编号分别报告识别证据、软件 Core 状态和展开率。同一版进程仍可解析旧数据，设置载荷缺少开关时按关闭处理，旧 DSP 状态没有展开信息。v5 进程与 v6 进程的握手会被拒绝。恢复本地非 CUE 音源时使用 `SetAudioOccurrence` 保留播放编号，该命令不会开始播放。流式校验可在末段才失败，已经播放的样本不能撤销。需要预先确认全曲结果时，使用下文的 `unfold` 并核对冻结摘要。
+
+以下回归不会打开音频输出设备。默认使用仓库合成载体。可选的 `AP_TEST_ROMANCE`、`AP_TEST_NORTH_COUNTRY` 分别指向已按 [FiioResults.json](FiioResults.json) 的 `cases[0]`、`cases[3]` 核验摘要的正例与末块 CRC 反例。不要把真实音源加入仓库。
+
+```powershell
+dotnet build _tools/PlaybackSwitchRegression/PlaybackSwitchRegression.csproj -c Release -p:Platform=x64 --artifacts-path "$work\tests" -p:NuGetAudit=false
+if ($LASTEXITCODE) { throw '播放器回归构建失败' }
+dotnet "$work\tests\bin\PlaybackSwitchRegression\release\PlaybackSwitchRegression.dll" --test-mqa
+if ($LASTEXITCODE) { throw '播放器无声回归失败' }
+```
 
 ## 纯 C# 首次展开实验
 
@@ -67,7 +82,7 @@ $apk = "$env:USERPROFILE\Downloads\FiiOMusicAndroid3.3.1.apk"
 
 ### 回归样本与参考来源
 
-[Core 流式解码器](Core/StreamDecoder.cs) 是 [audioburro/mqa 的 MIT 许可 C 代码](https://github.com/audioburro/mqa/tree/4b00b659d25b5679d334e3dce21f4c693636a8ee) 的托管移植，保留[许可原文](Core/LICENSE.txt)。保留上游字段名便于对照规格。每个输入使用单独的状态和工作缓冲，按 32 帧成组，前视 480 帧，环长 832 帧。信号整数运算依赖 C# 默认的回绕行为，数组索引则检查溢出。文件适配器不依赖原生库或外部工具。
+[Core 流式解码器](../../External/AudioPlayer/Decode/MqaCore/StreamDecoder.cs) 是 [audioburro/mqa 的 MIT 许可 C 代码](https://github.com/audioburro/mqa/tree/4b00b659d25b5679d334e3dce21f4c693636a8ee) 的托管移植，保留[许可原文](../../External/AudioPlayer/Decode/MqaCore/LICENSE.txt)。保留上游字段名便于对照规格。每个输入使用单独的状态和工作缓冲，按 32 帧成组，前视 480 帧，环长 832 帧。信号整数运算依赖 C# 默认的回绕行为，数组索引则检查溢出。文件适配器不依赖原生库或外部工具。
 
 [CoreSelfTest.cs](CoreSelfTest.cs) 固定三份仓库合成输入的全文件 SHA-256，以及各自 C 参考输出的无头 s24le 摘要。L 用例核对上游 C 输出的前 16368 帧，另为修正排空后的完整 16384 帧保存回归摘要。每份分别以 1、31、32、33、479、480、481、831、832、833、4096 帧读取，验证输出内容、长度和采样率。另测扩展头、奇数长度元数据块、静音、错误位深、损坏及截断。
 
@@ -170,9 +185,71 @@ if ($LASTEXITCODE -ne 0) { throw "证据不完整或 PCM 不匹配" }
 `PCM_MATCH` 仅表示给定材料在声明区间通过数据校验。失败样本报告差异样本数、首个错误帧（从 0 起）、声道（0 左、1 右）和最大绝对误差（24 位 LSB）。没有任何自动对齐、比例调整和容差。一个最低位的差异也会失败。
 
 
+## 实验版 Core PCM 实机探针
+
+此节使用单独的 [AudioPlayerSmokeTest](../AudioPlayerSmokeTest/MqaCoreProbe.cs) 启动实验版 NativeAOT 播放器。`EnableExperimentalMqaCore=true` 只用于编译指定文件、指定端点和采集的测试入口。正式发布不读取这些探针环境变量，日常播放请使用设置中的软件 Core 开关。探针要求明确指定 WASAPI 独占端点，只验证普通 Core PCM。下节的 Carrier 和 RendererFeed 需要另外的硬件与证据。
+
+### 公开测试曲
+
+[2L 测试台说明](https://www.2l.no/hires/documentation/2L-MQA_Comparisons.pdf)介绍了这些试听文件。2026-12-14 可从测试台历史存档取得 [Romance](https://web.archive.org/web/20220929045813id_/http://www.lindberg.no/hires/mqa-2018/2L-125_04_stereo.mqa.flac) 和 [North Country II](https://web.archive.org/web/20200822061900id_/http://www.lindberg.no/hires/mqa-2018/2L-048_14_stereo.mqa.flac)。只在获准的本地测试中使用。不要提交或再分发原曲、解码文件和采集内容。下载失败或摘要不匹配时停止，不要用同名文件替代。
+
+以下命令使用第 1 节的独立目录和工具。另需可用的 FFmpeg 命令行和 NativeAOT 构建环境。使用商业库内部重建采样点的历史摘要校验本次生成的完整参考 WAV。仅凭候选自身摘要不能确认独立性。
+
+```powershell
+$report = Get-Content -Raw _tools/MqaVerification/FiioResults.json | ConvertFrom-Json
+$sample = $report.cases[0]
+$flac = Join-Path $work 'Romance.flac'
+$wav = Join-Path $work 'carrier.wav'
+$core = Join-Path $work 'Core.wav'
+Invoke-WebRequest -Uri $sample.archived_demo -OutFile $flac -ErrorAction Stop
+if ((Get-FileHash $flac).Hash -ne $sample.source.sha256) { throw '源文件摘要不符' }
+ffmpeg -v error -n -i $flac -map 0:a:0 -c:a pcm_s24le $wav
+if ($LASTEXITCODE) { throw 'FLAC 读取失败' }
+$result = dotnet $tool unfold $wav $core | ConvertFrom-Json
+$pin = $sample.comparison.Core.ReferencePcm24Sha256
+if ($LASTEXITCODE -or $result.Pcm24Sha256 -ne $pin -or $result.OutputCrcChecks -ne 1052 -or $result.OutputCrcFailures -ne 0) { throw 'Core 不匹配' }
+
+dotnet publish External/AudioPlayer/AudioPlayer.csproj -c Release -r win-x64 -p:Platform=x64 -p:EnableExperimentalMqaCore=true --artifacts-path "$work\engine" -o "$work\player"
+if ($LASTEXITCODE) { throw '实验版构建失败' }
+Copy-Item Libraries/FFmpeg/x64/*.dll -Destination "$work\player" -ErrorAction Stop
+dotnet build _tools/AudioPlayerSmokeTest/AudioPlayerSmokeTest.csproj -c Release --artifacts-path "$work\smoke"
+if ($LASTEXITCODE) { throw '探针构建失败' }
+$player = "$work\player\AudioPlayer.exe"
+$probe = "$work\smoke\bin\AudioPlayerSmokeTest\release\AudioPlayerSmokeTest.exe"
+Get-FileHash $player, $probe
+& $probe $player $flac --list-output-devices
+```
+
+### 仅在物理隔离后播放
+
+**先拔下耳机，断开音箱和功放或在下游硬件静音。** 探针使用数字单位增益，禁用 DSP 和淡化。核实上一步 WASAPI 列表中的完整设备名称和端点 ID。每轮使用新目录。参数 `--isolated-unity` 表示操作人已确认物理隔离，不能自动判断接线或实际声压。
+
+```powershell
+$endpoint = Read-Host '指定 WASAPI 输出端点完整 ID'
+$name = Read-Host '指定同一端点完整名称'
+& $probe --mqa-core $player $flac WasapiExclusiveEvent $endpoint $core $pin "$work\event" $sample.source.sha256 $name --isolated-unity
+if ($LASTEXITCODE) { throw '独占 Event 验证失败' }
+```
+
+将模式改为 `WasapiExclusivePush` 并更换目录可单测 Push。探针先核实源文件、无头 PCM24 参考摘要和新目录。子进程通过 `AP_MQA_CORE_FILE`、`AP_MQA_CORE_ENDPOINT` 与 `AP_MQA_CAPTURE_DIR` 锁定输入、端点和随机采集子目录。两条管道实例一致、实验版创建本轮 `capability.txt`、枚举的端点与名称均匹配后才能发播放命令。普通版、名称不符、端点缺失、源摘要错误均已验证拒绝。探针先发送设备和 DSP 设置，再发送同一路径的 SetMusicUrl 和 Play。长曲约 3 秒后停止，短曲等待自然结束。输出设备、模式、采样率和代次必须一致。
+
+采集点为 PCM 环实际读出的 DSP 前双声道数据和交给 WASAPI 的原始字节。排除启动与尾部无效填充，只有 `ReleaseBuffer` 成功才计入帧数。输出释放后写入 `decode.pcm`、`endpoint.pcm` 和 `capture.txt`。探针按实际帧数从参考文件首帧开始核对，逐样本验证两个采样点，拒绝欠载、帧数不足、低位变化和格式不符。`PREFIX_MATCH` 表示本次提交片段与参考一致，不能证明 USB 线上数据、模拟输出、DAC 的 MQA 角色或真实性。实际提交可能比进度计时多一个或多个缓冲块。
+
+### 2026-12-14 现场结果（接入正式播放前的独立实验构建）
+
+Windows x64，FiiO KA13 USB，驱动 5.74.2.15341。按[厂商对照表](https://www.fiio.com/ka13_comparisons)仅作普通 PCM 设备。实验版 AudioPlayer.exe SHA-256 为 `CE1469F2F77E93AD55E35280FB3356C115B3DFA8BC030122A48DCF08BC01AAC1`。下表均为双声道有效 24 位、高位对齐于 32 位容器。两个采样点均无差异，未记录欠载。
+
+| 载体 | Core | 独占 Event 有效帧 | 独占 Push 有效帧 |
+|---|---|---:|---:|
+| Romance，44.1 kHz 真实 FLAC | 88.2 kHz | 267,786 | 275,500 |
+| carrierB.wav，48 kHz 合成 | 96 kHz | 40,960 | 40,960 |
+
+Romance 全曲离线通过 1,052 次 CRC，比对了设备提交前缀。B 在两种模式下均自然结束，全长匹配 [CoreSelfTest 的固定摘要](CoreSelfTest.cs)，没有可比对的输出 CRC。真实 48 kHz 录音 North Country II（`cases[3]`）与历史源摘要相同，离线展开再次因校验失败被拒绝，未送设备。仍缺全部 CRC 通过的真实 48 kHz 阳性样本。
+
+
 ## 异机 DAC 验收
 
-**仅在独立测试机现场执行。** 原开发机没有兼容 DAC，本轮只做了离线验证。现场使用可操作桌面的 Windows x64 测试机、实际 USB 输入、指定驱动和新发布的程序。本工具只复核采集完的文件，不会远程控制或启动任何设备，也不把模拟文件当实机结论。
+**仅在独立测试机现场执行。** 原开发机没有兼容 DAC。现场使用可操作桌面的 Windows x64 测试机、实际 USB 输入、指定驱动和新发布的程序。本工具只复核采集完的文件，不会远程控制或启动任何设备，也不把模拟文件当实机结论。
 
 ### 选择两种已证实的设备角色
 
@@ -251,8 +328,8 @@ if ($LASTEXITCODE -ne 3) { throw "该轮不具备人工复核条件，请保留�
 
 ## 本次离线结果
 
-2026-12-14，Windows x64、.NET SDK 11.0.100，独立 Release 构建。自检覆盖 5 种 PCM 表示、33 次分块展开与 31 个拒绝用例。固定向量 8 份的 SHA-256 一致，6 个阶段复算一致。另外使用独立生成的 44.1 kHz 合成文件运行命令行，验证正常比对、硬件材料只到待复核、末帧右声道 1 LSB 改动、截断和向量篡改。所有临时材料仅用于工具自检，未作为设备证据保留。
+2026-12-14，Windows x64、.NET SDK 11.0.101 独立 Release 复测，自检覆盖 5 种 PCM 表示、33 次分块展开与 34 个拒绝用例。原开发机另用 SDK 11.0.100 完成以下向量和命令行验证。固定向量 8 份的 SHA-256 一致，6 个阶段复算一致。另外使用独立生成的 44.1 kHz 合成文件运行命令行，验证正常比对、硬件材料只到待复核、末帧右声道 1 LSB 改动、截断和向量篡改。所有临时材料仅用于工具自检，未作为设备证据保留。
 
 修复尾部前做了 20 组端到端逐样本比对，包括上述三组、不同载体类别和尺度、两种核及多次重同步。共输入 6,443,008 帧，输出 12,885,904 帧，左右合计 25,771,808 个样本与同源 C 参考一致。两条超过一分钟的序列分别把 S、L 的母带重复 360、330 次，沿用各自编码参数并追加 `--bit 4 --resync 2`（S）或 `--resync 2`（L），输出 5,898,240 和 5,406,704 帧。20 组均无输出 CRC 期望值比对记录。另一条混入 512 帧原速输出的用例被拒绝，未留下半成品。已有文件未被覆盖。
 
-最新版本改用 FiiO 实测的长核排空规则。五首真实 FLAC 的 179,829,624 个声道样本在商业库内部重建位置完全一致，四首通过全部输出 CRC，一首末块失败。JNI 返回有差异。详情见[商业对照记录](FiioResults.json)。播放器仍仅识别，未做端点采集与 DAC 测试。
+最新版本改用 FiiO 实测的长核排空规则。五首真实 FLAC 的 179,829,624 个声道样本在商业库内部重建位置完全一致，四首通过全部输出 CRC，一首末块失败。JNI 返回有差异。详情见[商业对照记录](FiioResults.json)。以上商业库摘要和上文的 KA13 提交结果均为历史对照，不能直接认定新版播放器已通过整机验证。

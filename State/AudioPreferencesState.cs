@@ -7,6 +7,7 @@ public sealed class AudioPreferencesState : ObservableObject
 {
     /// <summary>Gets or sets the persisted PCM enhancement scope.</summary>
     public int SpectralEnhancement { get; set => SetProperty(ref field, value); }
+    public bool MqaCoreEnabled { get; set => SetProperty(ref field, value); }
     public bool IsDopEnabled { get; set => SetProperty(ref field, value); }
     public bool ExperimentalSurround51 { get; set => SetProperty(ref field, value); }
     public bool ExperimentalAtmosPassthrough { get; set => SetProperty(ref field, value); }

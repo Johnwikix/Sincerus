@@ -80,7 +80,7 @@
                             x:Name="OutputDevicePicker"
                             Grid.Row="0"
                             Grid.Column="0"
-                            ActualOutputVisibility="Collapsed" />
+                            ActualOutputVisibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(VM.ActualOutput.HasMqa), Mode=OneWay}" />
                         <StackPanel
                             Grid.Row="0"
                             Grid.Column="1"
@@ -366,6 +366,21 @@
                                     <ComboBoxItem x:Uid="Right" Tag="Right" />
                                 </ComboBox>
                             </Grid>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="5"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                                TextWrapping="Wrap" />
+                            <ToggleSwitch
+                                MinWidth="0"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                                IsOn="{x:Bind VM.MqaCoreEnabled, Mode=TwoWay}"
+                                ToolTipService.ToolTip="{x:Bind VM.MqaCoreDescription, Mode=OneWay}" />
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>

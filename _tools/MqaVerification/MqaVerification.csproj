@@ -4,10 +4,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);MQA_VERIFICATION</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fixtures/*.wav" />
-    <None Update="Core/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../External/AudioPlayer/Decode/MqaCore/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <None Include="../../External/AudioPlayer/Decode/MqaCore/LICENSE.txt" Link="Licenses/MqaCore.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

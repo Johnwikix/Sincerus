@@ -1,4 +1,5 @@
 using BassPlayerIpc.Shared;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Threading;
@@ -45,7 +46,18 @@ public partial class IpcService
             {
                 AppViewModel.ApplyAtmosState(latest.State);
                 AppViewModel.ApplySurroundState(latest.State);
-                AppViewModel.ApplyMqaState(latest.State.Mqa);
+                var mqa = latest.State.Mqa;
+                AppViewModel.ApplyMqaState(mqa);
+                if (mqa.CoreStatus == MqaCoreStatus.Failed
+                    && App.Services.GetRequiredService<PlaybackCoordinator>().MqaCoreFailed(mqa.PlaybackId))
+                {
+                    try
+                    {
+                        _systemNotifications.SendNotification(ToolUtils.GetString("MqaCoreTitle"),
+                            ToolUtils.GetString("MqaCoreFailed"), $"mqa-core-{mqa.PlaybackId}");
+                    }
+                    catch (Exception ex) { _logger.LogWarning(ex, "MQA Core notification preparation failed"); }
+                }
             }
         }) != true) Interlocked.Exchange(ref _atmosUiQueued, 0);
     }
