@@ -37,36 +37,31 @@
                         IsOn="{x:Bind ViewModel.MasterEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard
-                    Header="{x:Bind tool:ToolUtils.GetString('DspQuickPresetTitle')}"
                     Description="{x:Bind tool:ToolUtils.GetString('DspQuickPresetDescription')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspQuickPresetTitle')}"
                     IsEnabled="{x:Bind ViewModel.QuickPresetEditable, Mode=OneWay}">
-                    <ComboBox Width="220"
+                    <ComboBox
+                        Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspQuickPresetTitle')}"
                         SelectedIndex="{x:Bind ViewModel.QuickPresetIndex, Mode=TwoWay}">
                         <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetOriginal')}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetWide')}"
-                            IsEnabled="{x:Bind ViewModel.StereoImagePresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetConcertHall')}"
-                            IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetClearVocals')}"
-                            IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetWarmBass')}"
-                            IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetRadio')}"
-                            IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetClub')}"
-                            IsEnabled="{x:Bind ViewModel.ClubPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetBright')}"
-                            IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetCustom')}"
-                            IsEnabled="False" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetWide')}" IsEnabled="{x:Bind ViewModel.StereoImagePresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetConcertHall')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetClearVocals')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetWarmBass')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetRadio')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetClub')}" IsEnabled="{x:Bind ViewModel.ClubPresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetBright')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetCustom')}" IsEnabled="False" />
                     </ComboBox>
                 </controls:SettingsCard>
                 <controls:SettingsCard
+                    Description="{x:Bind tool:ToolUtils.GetString('SpectralEnhancementDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('SpectralEnhancementTitle')}"
-                    IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}"
-                    Description="{x:Bind tool:ToolUtils.GetString('SpectralEnhancementDescription')}">
-                    <ComboBox Width="220" VerticalAlignment="Center"
+                    IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
+                    <ComboBox
+                        Width="220"
+                        VerticalAlignment="Center"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('SpectralEnhancementTitle')}"
                         SelectedIndex="{x:Bind ViewModel.AppViewModel.SpectralEnhancement, Mode=TwoWay}">
                         <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('SpectralEnhancementOff')}" />
@@ -75,8 +70,9 @@
                     </ComboBox>
                 </controls:SettingsCard>
 
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspPcmResample')}"
+                <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspPcmResampleHelp')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspPcmResample')}"
                     IsEnabled="{x:Bind ViewModel.PcmConfigurationEditable, Mode=OneWay}">
                     <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.ResampleModeIndex, Mode=TwoWay}">
                         <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspPcmSourceRate')}" />
@@ -85,8 +81,7 @@
                         <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspPcmDownsampleAboveLimit')}" />
                     </ComboBox>
                 </controls:SettingsCard>
-                <controls:SettingsCard Header="{x:Bind ViewModel.ResampleTargetLabel, Mode=OneWay}"
-                    IsEnabled="{x:Bind ViewModel.ResampleTargetEditable, Mode=OneWay}">
+                <controls:SettingsCard Header="{x:Bind ViewModel.ResampleTargetLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.ResampleTargetEditable, Mode=OneWay}">
                     <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.ResampleTargetIndex, Mode=TwoWay}">
                         <ComboBoxItem Content="44100 Hz" />
                         <ComboBoxItem Content="48000 Hz" />
@@ -100,19 +95,23 @@
                         <ComboBoxItem Content="768000 Hz" />
                     </ComboBox>
                 </controls:SettingsCard>
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspPcmDither')}"
+                <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspPcmDitherHelp')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspPcmDither')}"
                     IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.DitherEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspPlaybackRate')}"
+                <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspPlaybackRateDescription')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspPlaybackRate')}"
                     IsEnabled="{x:Bind ViewModel.PlaybackRateEditable, Mode=OneWay}">
-                    <ComboBox Width="220" IsEditable="False"
-                        SelectedIndex="{x:Bind ViewModel.PlaybackRateIndex, Mode=TwoWay}"
+                    <ComboBox
+                        Width="220"
+                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspPlaybackRate')}"
+                        IsEditable="False"
                         PlaceholderText="{x:Bind ViewModel.PlaybackRateText, Mode=OneWay}"
-                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspPlaybackRate')}">
+                        SelectedIndex="{x:Bind ViewModel.PlaybackRateIndex, Mode=TwoWay}">
                         <ComboBoxItem Content="0.25×" />
                         <ComboBoxItem Content="0.5×" />
                         <ComboBoxItem Content="0.75×" />
@@ -124,9 +123,7 @@
                         <ComboBoxItem Content="5×" />
                     </ComboBox>
                 </controls:SettingsCard>
-                <controls:SettingsCard
-                    Description="{x:Bind tool:ToolUtils.GetString('DspEqualizerDescription')}"
-                    Header="{x:Bind tool:ToolUtils.GetString('DspEqualizer')}">
+                <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspEqualizerDescription')}" Header="{x:Bind tool:ToolUtils.GetString('DspEqualizer')}">
                     <Button x:Uid="DspOpenEqualizer" Click="OpenEqualizer_Click" />
                 </controls:SettingsCard>
                 <controls:SettingsCard
@@ -153,40 +150,64 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.AnalysisText, Mode=OneWay}"
                     TextWrapping="Wrap" />
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCompressor')}"
+                <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspCompressorDescription')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspCompressor')}"
                     IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
-                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.CompressorEnabled, Mode=TwoWay}"
-                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressor')}" />
+                    <ToggleSwitch
+                        MinWidth="0"
+                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressor')}"
+                        IsOn="{x:Bind ViewModel.CompressorEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
-                <StackPanel Spacing="{StaticResource SettingsCardSpacing}"
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CompressorEnabled), Mode=OneWay}">
+                <StackPanel Spacing="{StaticResource SettingsCardSpacing}" Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CompressorEnabled), Mode=OneWay}">
                     <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCompressorThreshold')}" IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
-                        <NumberBox Width="220" Minimum="-40" Maximum="-3" SmallChange="1"
-                            SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CompressorThresholdDb, Mode=TwoWay}"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressorThreshold')}" />
+                        <NumberBox
+                            Width="220"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressorThreshold')}"
+                            Maximum="-3"
+                            Minimum="-40"
+                            SmallChange="1"
+                            SpinButtonPlacementMode="Inline"
+                            Value="{x:Bind ViewModel.CompressorThresholdDb, Mode=TwoWay}" />
                     </controls:SettingsCard>
                     <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCompressorRatio')}" IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
-                        <NumberBox Width="220" Minimum="1" Maximum="20" SmallChange="0.5"
-                            SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CompressorRatio, Mode=TwoWay}"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressorRatio')}" />
+                        <NumberBox
+                            Width="220"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressorRatio')}"
+                            Maximum="20"
+                            Minimum="1"
+                            SmallChange="0.5"
+                            SpinButtonPlacementMode="Inline"
+                            Value="{x:Bind ViewModel.CompressorRatio, Mode=TwoWay}" />
                     </controls:SettingsCard>
                     <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCompressorMakeup')}" IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}">
-                        <NumberBox Width="220" Minimum="0" Maximum="18" SmallChange="0.5"
-                            SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CompressorMakeupDb, Mode=TwoWay}"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressorMakeup')}" />
+                        <NumberBox
+                            Width="220"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressorMakeup')}"
+                            Maximum="18"
+                            Minimum="0"
+                            SmallChange="0.5"
+                            SpinButtonPlacementMode="Inline"
+                            Value="{x:Bind ViewModel.CompressorMakeupDb, Mode=TwoWay}" />
                     </controls:SettingsCard>
                 </StackPanel>
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakLimiter')}"
+                <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspTruePeakHelp')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakLimiter')}"
                     IsEnabled="{x:Bind ViewModel.PcmConfigurationEditable, Mode=OneWay}">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.TruePeakLimiterEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}"
+                <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspPeakCeilingHelp')}"
+                    Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}"
                     IsEnabled="{x:Bind ViewModel.PeakCeilingEditable, Mode=OneWay}">
-                    <NumberBox Width="220" Minimum="-12" Maximum="0" SmallChange="0.1"
-                        SpinButtonPlacementMode="Inline" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}"
+                    <NumberBox
+                        Width="220"
+                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}"
+                        Maximum="0"
+                        Minimum="-12"
+                        SmallChange="0.1"
+                        SpinButtonPlacementMode="Inline"
                         Value="{x:Bind ViewModel.TruePeakCeilingDb, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard
@@ -280,7 +301,7 @@
                     Description="{x:Bind tool:ToolUtils.GetString('DspBalanceDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('DspBalance')}"
                     IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(ViewModel.BalanceEditable, ViewModel.StereoSupported), Mode=OneWay}">
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="Auto,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -305,29 +326,39 @@
                     Description="{x:Bind tool:ToolUtils.GetString('DspCrossfeedDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}"
                     IsEnabled="{x:Bind ViewModel.CrossfeedControlsEditable, Mode=OneWay}">
-                    <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.CrossfeedIndex, Mode=TwoWay}"
+                    <ComboBox
+                        Width="220"
+                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}"
                         PlaceholderText="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCustom')}"
-                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}">
+                        SelectedIndex="{x:Bind ViewModel.CrossfeedIndex, Mode=TwoWay}">
                         <ComboBoxItem x:Uid="DspCrossfeedOff" />
                         <ComboBoxItem x:Uid="DspCrossfeedLight" />
                         <ComboBoxItem x:Uid="DspCrossfeedMedium" />
                     </ComboBox>
                 </controls:SettingsCard>
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeedAmount')}"
-                    IsEnabled="{x:Bind ViewModel.CrossfeedControlsEditable, Mode=OneWay}">
-                    <NumberBox Width="220" Minimum="0" Maximum="50" SmallChange="1"
-                        SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CrossfeedAmount, Mode=TwoWay}" />
+                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeedAmount')}" IsEnabled="{x:Bind ViewModel.CrossfeedControlsEditable, Mode=OneWay}">
+                    <NumberBox
+                        Width="220"
+                        Maximum="50"
+                        Minimum="0"
+                        SmallChange="1"
+                        SpinButtonPlacementMode="Inline"
+                        Value="{x:Bind ViewModel.CrossfeedAmount, Mode=TwoWay}" />
                 </controls:SettingsCard>
-                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCutoff')}"
-                    IsEnabled="{x:Bind ViewModel.CrossfeedCutoffEditable, Mode=OneWay}">
-                    <NumberBox Width="220" Minimum="200" Maximum="2000" SmallChange="50"
-                        SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CrossfeedCutoffHz, Mode=TwoWay}" />
+                <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCutoff')}" IsEnabled="{x:Bind ViewModel.CrossfeedCutoffEditable, Mode=OneWay}">
+                    <NumberBox
+                        Width="220"
+                        Maximum="2000"
+                        Minimum="200"
+                        SmallChange="50"
+                        SpinButtonPlacementMode="Inline"
+                        Value="{x:Bind ViewModel.CrossfeedCutoffHz, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('DspWidthDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('DspWidth')}"
                     IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(ViewModel.WidthEditable, ViewModel.StereoSupported), Mode=OneWay}">
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="Auto,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
