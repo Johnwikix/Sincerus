@@ -301,7 +301,7 @@
                     Description="{x:Bind tool:ToolUtils.GetString('DspBalanceDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('DspBalance')}"
                     IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(ViewModel.BalanceEditable, ViewModel.StereoSupported), Mode=OneWay}">
-                    <Grid Width="220" ColumnDefinitions="Auto,*">
+                    <Grid Width="220" ColumnDefinitions="35,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -358,7 +358,7 @@
                     Description="{x:Bind tool:ToolUtils.GetString('DspWidthDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('DspWidth')}"
                     IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(ViewModel.WidthEditable, ViewModel.StereoSupported), Mode=OneWay}">
-                    <Grid Width="220" ColumnDefinitions="Auto,*">
+                    <Grid Width="220" ColumnDefinitions="35,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
