@@ -490,7 +490,21 @@
                             Command="{x:Bind ViewModel.MusicBrowseVM.PlayModeChangedCommand, Mode=OneWay}"
                             Style="{StaticResource MenuButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}">
-                            <FontIcon x:Name="PlayModeIcon" Glyph="{x:Bind tools:BindUtils.PlayModeToGlyphConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}" />
+                            <Grid Width="20" Height="20">
+                                <FontIcon
+                                    x:Name="PlayModeIcon"
+                                    Glyph="{x:Bind tools:BindUtils.PlayModeToGlyphConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}"
+                                    Visibility="{x:Bind tools:BindUtils.PlayModeFontGlyphVisibility(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}" />
+                                <Viewbox
+                                    Width="20"
+                                    Height="20"
+                                    Visibility="{x:Bind tools:BindUtils.PlayModeCustomIconVisibility(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}">
+                                    <PathIcon
+                                        Width="16"
+                                        Height="16"
+                                        Data="{x:Bind tools:BindUtils.CreateSinglePlaybackIconGeometry()}" />
+                                </Viewbox>
+                            </Grid>
                         </Button>
                         <localControls:PlaybackMoreButton Margin="0,0,5,0" VerticalAlignment="Center" />
                     </StackPanel>

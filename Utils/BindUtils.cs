@@ -3,6 +3,7 @@ using Microsoft.UI.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
@@ -76,10 +77,22 @@ namespace WinUIMusicPlayer.Utils
                 PlayMode.SingleLoop => "\ue8ed",
                 PlayMode.ListLoop => "\ue8ee",
                 PlayMode.RandomLoop => "\ue8b1",
+                PlayMode.NoRepeat => "\uF5E7",
                 PlayMode.RepeatOff => "\uF5E7",
-                PlayMode.NoRepeat => "\uE72A",
                 _ => "\ue8ee",
             };
+
+        public static Visibility PlayModeFontGlyphVisibility(PlayMode playMode)
+            => playMode == PlayMode.RepeatOff ? Visibility.Collapsed : Visibility.Visible;
+
+        public static Visibility PlayModeCustomIconVisibility(PlayMode playMode)
+            => playMode == PlayMode.RepeatOff ? Visibility.Visible : Visibility.Collapsed;
+
+        public static Geometry CreateSinglePlaybackIconGeometry()
+            => PlayModeIcons.CreateSinglePlaybackGeometry();
+
+        public static IconElement PlayModeToIconConverter(PlayMode playMode)
+            => PlayModeIcons.CreateIcon(playMode);
 
         public static string FavouriteGlyphConverter(bool isFavourite)
             => isFavourite ? "\uEB52" : "\uEB51";

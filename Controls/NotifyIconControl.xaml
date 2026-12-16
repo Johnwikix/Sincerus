@@ -61,10 +61,8 @@
                 </MenuFlyoutItem>
                 <MenuFlyoutSubItem IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}"
                     x:Uid="IconListLoopValue"
+                    Icon="{x:Bind tools:BindUtils.PlayModeToIconConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}"
                     Text="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}">
-                    <MenuFlyoutSubItem.Icon>
-                        <FontIcon Glyph="{x:Bind tools:BindUtils.PlayModeToGlyphConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}" />
-                    </MenuFlyoutSubItem.Icon>
                     <RadioMenuFlyoutItem
                         x:Uid="IconListLoopValue"
                         Command="{x:Bind ViewModel.State.SetPlayModeCommand}"
@@ -82,7 +80,7 @@
                         GroupName="TrayPlayMode"
                         IsChecked="{x:Bind tools:BindUtils.PlayModeCheckerConverter(ViewModel.State.CurrentPlayMode,'NoRepeat'),Mode=OneWay}">
                         <RadioMenuFlyoutItem.Icon>
-                            <FontIcon Glyph="&#xE72A;" />
+                            <FontIcon Glyph="&#xF5E7;" />
                         </RadioMenuFlyoutItem.Icon>
                     </RadioMenuFlyoutItem>
                     <RadioMenuFlyoutItem
@@ -102,7 +100,10 @@
                         GroupName="TrayPlayMode"
                         IsChecked="{x:Bind tools:BindUtils.PlayModeCheckerConverter(ViewModel.State.CurrentPlayMode,'RepeatOff'),Mode=OneWay}">
                         <RadioMenuFlyoutItem.Icon>
-                            <FontIcon Glyph="&#xF5E7;" />
+                            <PathIcon
+                                Width="16"
+                                Height="16"
+                                Data="{x:Bind tools:BindUtils.CreateSinglePlaybackIconGeometry()}" />
                         </RadioMenuFlyoutItem.Icon>
                     </RadioMenuFlyoutItem>
                     <RadioMenuFlyoutItem
