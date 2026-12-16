@@ -1,3 +1,7 @@
+## 2026-12-16 首页推荐栏翻页矢量路径图标替换为系统 TTF FontIcon
+
+- `View/Controls/RecommendationShelf.xaml`：将 `PreviousButton`/`NextButton` 内手写的 `<Path>` 三角矢量图标替换为系统内置图标字体的 `<FontIcon FontSize="8" Glyph="&#xEDD9;" />` 与 `&#xEDDA;`，消除仅存的静态路径矢量图标并自然继承模板各交互状态前景色。
+
 ## 2026-12-16 托盘菜单支持收藏/取消收藏当前播放歌曲
 
 - `Controls/NotifyIconControl.xaml`：在托盘菜单顶部当前曲目项下方（首条分隔线之前）新增基于 `x:Bind` 的“添加到最爱 / 取消最爱”菜单项，复用主题前景色与心形状态图标。
