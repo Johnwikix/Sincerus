@@ -667,6 +667,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>Liste wiederholen</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>Nicht wiederholen</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>Zufällig</value>
   </data>
@@ -684,6 +687,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>Liste wiederholen</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>Nicht wiederholen</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>Titel wiederholen</value>

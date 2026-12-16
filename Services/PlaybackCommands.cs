@@ -137,17 +137,24 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
         return false;
     }
     internal static int FindCandidateIndex(AppViewModel state, int current, int direction,
-        bool allowSingleEntryReplay = false)
+        bool allowSingleEntryReplay = false, bool wrapAround = true)
     {
         var list = state.CurrentPlayingList;
         if (list.Count == 0) return -1;
-        int index = current;
+        if (!wrapAround)
+        {
+            if (current < 0 || current >= list.Count) return -1;
+            for (int index = current + direction; (uint)index < (uint)list.Count; index += direction)
+                if (CanAttemptEntry(state, index)) return index;
+            return -1;
+        }
+        int wrapped = current;
         for (int i = 0; i < list.Count; i++)
         {
-            index = (index + direction + list.Count) % list.Count;
+            wrapped = (wrapped + direction + list.Count) % list.Count;
             // 来源状态只是上次探活的结果；实际可用性由协调器重新确认。
-            if (CanAttemptEntry(state, index) &&
-                (index != current || (allowSingleEntryReplay && list.Count == 1))) return index;
+            if (CanAttemptEntry(state, wrapped) &&
+                (wrapped != current || (allowSingleEntryReplay && list.Count == 1))) return wrapped;
         }
         return -1;
     }

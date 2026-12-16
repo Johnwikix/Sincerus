@@ -257,7 +257,8 @@ namespace WinUIMusicPlayer.Utils
             SingleLoop,
             ListLoop,
             RandomLoop,
-            RepeatOff
+            RepeatOff,
+            NoRepeat
         }
 
         public static T FindParent<T>(DependencyObject child) where T : DependencyObject
@@ -635,6 +636,8 @@ namespace WinUIMusicPlayer.Utils
                     return GetString("IconRandomLoop");
                 case PlayMode.RepeatOff:
                     return GetString("IconSinglePlayback");
+                case PlayMode.NoRepeat:
+                    return GetString("IconNoRepeat");
                 default:
                     return GetString("IconListLoop");
             }
@@ -1177,6 +1180,7 @@ namespace WinUIMusicPlayer.Utils
                 PlayMode.ListLoop => "ListLoop",
                 PlayMode.RandomLoop => "RandomLoop",
                 PlayMode.RepeatOff => "RepeatOff",
+                PlayMode.NoRepeat => "NoRepeat",
                 _ => "ListLoop",
             };
         }

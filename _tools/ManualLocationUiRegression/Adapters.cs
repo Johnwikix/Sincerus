@@ -107,7 +107,7 @@ namespace WinUIMusicPlayer.Model
     }
     public sealed class SortOption { public string Tag { get; set; } = "DefaultOrder"; public string DisplayText { get; set; } = ""; public string UidKey { get; set; } = ""; }
     public sealed class UsbSendTarget { public object? Device { get; set; } public string Format { get; set; } = ""; public int BitrateKbps { get; set; } }
-    public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff }
+    public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat }
 
 }
 namespace WinUIMusicPlayer.Utils { public static class AppData { public static Type CurrentPage { get; set; } = typeof(SongListPage); } }

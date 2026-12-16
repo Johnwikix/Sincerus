@@ -52,9 +52,9 @@ namespace WinUIMusicPlayer.Utils
 
         public static bool PlayModeCheckerConverter(PlayMode currentPlayMode, string targetPlayMode)
         {
-            if (currentPlayMode.ToString() is null || targetPlayMode is null)
+            if (string.IsNullOrEmpty(targetPlayMode))
                 return false;
-            return currentPlayMode.ToString().Equals(targetPlayMode, StringComparison.OrdinalIgnoreCase);
+            return PlayModeToString(currentPlayMode).Equals(targetPlayMode, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>播放模式 → 本地化标题文本（随 CurrentPlayMode 函数绑定，替代曾经的 PlayModeFlyoutText 属性）。</summary>
@@ -77,6 +77,7 @@ namespace WinUIMusicPlayer.Utils
                 PlayMode.ListLoop => "\ue8ee",
                 PlayMode.RandomLoop => "\ue8b1",
                 PlayMode.RepeatOff => "\uF5E7",
+                PlayMode.NoRepeat => "\uE72A",
                 _ => "\ue8ee",
             };
 

@@ -1,3 +1,10 @@
+## 2026-12-16 播放模式新增“不重复”
+
+- `Utils/ToolUtils.cs`、`Utils/BindUtils.cs`、`ViewModel/AppViewModel.cs`、`Services/MusicDatabaseService.cs`：新增 `PlayMode.NoRepeat`（值 4，保留 `RepeatOff` 为“单曲播放”及旧存档数值 0–3 兼容），补充图标（`\uE72A`）、文本与枚举恢复校验。
+- `Services/PlaybackCommands.cs`、`Services/PlaybackCoordinator.cs`、`Services/PlaybackCoordinator.Gapless.cs`、`ViewModel/Pages/WebDavBrowserViewModel.cs`：`NoRepeat` 在队列内按顺序播放、非末曲支持无缝/交叉淡化预载，末曲自然结束或末尾版本失败后停止播放不回绕；手动上下曲与 WebDAV 队列保持兼容。
+- `ViewModel/Pages/MusicBrowseViewModel.cs`、`Controls/NotifyIconControl.xaml`、`View/MainPage.xaml`、`View/PlayingDetailControl.xaml`、`Strings/*/Resources.resw`：在模式循环、托盘菜单与七种语言资源中加入“不重复”，并为主页及播放详情页模式按钮补充工具提示与无障碍名称。
+- `_tools/PlaybackNavigationRegression`、`_tools/PlaybackCheckpointRegression` 及回归桩：补充 `NoRepeat` 顺序播放、末曲停止、模式切换取消预载、故障不回绕及存档读写回归。
+
 ## 2026-12-14 设置页保持 MQA 实际输出单行并统一右侧输入宽度为 220
 
 - `GeneralSettingsControl.xaml` 移除实际输出区的 MQA 多行切换文本块，统一沿用 `Heading` + `InlineDetails` 单行截断与悬停提示。

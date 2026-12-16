@@ -142,7 +142,7 @@ namespace WinUIMusicPlayer.Model
         } = new();
     }
 }
-namespace WinUIMusicPlayer.Utils { public static class ToolUtils { public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff } public static string GetString(string key) => key; } }
+namespace WinUIMusicPlayer.Utils { public static class ToolUtils { public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat } public static string GetString(string key) => key; } }
 namespace WinUIMusicPlayer.Extensions { }
 namespace WinUIMusicPlayer.Helper
 {

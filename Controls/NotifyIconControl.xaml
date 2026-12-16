@@ -76,6 +76,16 @@
                         </RadioMenuFlyoutItem.Icon>
                     </RadioMenuFlyoutItem>
                     <RadioMenuFlyoutItem
+                        x:Uid="IconNoRepeatValue"
+                        Command="{x:Bind ViewModel.State.SetPlayModeCommand}"
+                        CommandParameter="NoRepeat"
+                        GroupName="TrayPlayMode"
+                        IsChecked="{x:Bind tools:BindUtils.PlayModeCheckerConverter(ViewModel.State.CurrentPlayMode,'NoRepeat'),Mode=OneWay}">
+                        <RadioMenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE72A;" />
+                        </RadioMenuFlyoutItem.Icon>
+                    </RadioMenuFlyoutItem>
+                    <RadioMenuFlyoutItem
                         x:Uid="IconSingleTuneCirculationValue"
                         Command="{x:Bind ViewModel.State.SetPlayModeCommand}"
                         CommandParameter="SingleLoop"

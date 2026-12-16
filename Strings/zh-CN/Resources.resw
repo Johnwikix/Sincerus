@@ -666,6 +666,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>列表循环</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>不重复</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>随机循环</value>
   </data>
@@ -683,6 +686,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>列表循环</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>不重复</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>单曲循环</value>

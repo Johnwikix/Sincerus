@@ -512,8 +512,9 @@ public sealed partial class PlaybackCoordinator
         }
         else
         {
+            bool wrapAround = _candidateMode != PlayMode.NoRepeat;
             int index = PlaybackCommands.FindCandidateIndex(state, state.GetCurrentIndex(), 1,
-                allowSingleEntryReplay: true);
+                allowSingleEntryReplay: wrapAround, wrapAround: wrapAround);
             if (index >= 0)
             {
                 _candidateNext = state.CurrentPlayingList[index];

@@ -1102,7 +1102,9 @@ namespace WinUIMusicPlayer.Services
             token.ThrowIfCancellationRequested();
             _currentPlayState = playState ?? new SavePlayState();
             // 首窗控件交互前恢复偏好，后续队列恢复保留用户这期间调整的播放模式和音量。
-            AppViewModel.CurrentPlayMode = _currentPlayState.PlayMode;
+            AppViewModel.CurrentPlayMode = Enum.IsDefined(_currentPlayState.PlayMode)
+                ? _currentPlayState.PlayMode
+                : ToolUtils.PlayMode.ListLoop;
             AppViewModel.Volume = _currentPlayState.Volume;
             AppViewModel.TempVolume = _currentPlayState.Volume;
             // 首次导航和缓存曲库发布都应使用已保存排序，避免显示默认顺序后再重排。

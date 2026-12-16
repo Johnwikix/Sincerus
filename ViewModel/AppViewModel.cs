@@ -47,7 +47,7 @@ namespace WinUIMusicPlayer.ViewModel
         [RelayCommand]
         private void SetPlayMode(string mode)
         {
-            if (Enum.TryParse(mode, true, out PlayMode playMode))
+            if (Enum.TryParse(mode, true, out PlayMode playMode) && Enum.IsDefined(playMode))
                 CurrentPlayMode = playMode;
         }
 

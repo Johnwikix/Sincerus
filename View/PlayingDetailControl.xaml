@@ -479,11 +479,13 @@
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
                             Command="{x:Bind ViewModel.MusicBrowseVM.PlayModeChangedCommand, Mode=OneWay}"
-                            Style="{StaticResource MenuButtonStyle}">
+                            Style="{StaticResource MenuButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}">
                             <FontIcon
                                 x:Name="PlayModeIconPlayingDetail"
                                 FontSize="18"
