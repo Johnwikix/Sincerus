@@ -493,6 +493,9 @@
   <data name="FlyoutFavorite" xml:space="preserve">
     <value>Agregar a favoritos</value>
   </data>
+  <data name="CancelFavorite" xml:space="preserve">
+    <value>Quitar de favoritos</value>
+  </data>
   <data name="AddToFavourite" xml:space="preserve">
     <value>Agregar a favoritos</value>
   </data>

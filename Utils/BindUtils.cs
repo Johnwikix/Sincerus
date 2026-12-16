@@ -102,6 +102,9 @@ namespace WinUIMusicPlayer.Utils
         public static string FavouriteGlyphConverter(bool isFavourite)
             => isFavourite ? "\uEB52" : "\uEB51";
 
+        public static string FavouriteStatusToTextConverter(bool isFavourite)
+            => isFavourite ? GetString("CancelFavorite") : GetString("FlyoutFavorite");
+
         public static string VolumeToGlyphConverter(double volume)
             => volume > 75 ? "\ue995"
              : volume > 50 ? "\ue994"

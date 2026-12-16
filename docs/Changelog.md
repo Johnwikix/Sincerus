@@ -1,3 +1,10 @@
+## 2026-12-16 托盘菜单支持收藏/取消收藏当前播放歌曲
+
+- `Controls/NotifyIconControl.xaml`：在托盘菜单顶部当前曲目项下方（首条分隔线之前）新增基于 `x:Bind` 的“添加到最爱 / 取消最爱”菜单项，复用主题前景色与心形状态图标。
+- `ViewModel/TrayViewModel.cs`：新增 `IsCurrentFavorite` 与 `ToggleFavoriteCommand`，监听生命周期、`DisplayedPlaybackMusic` 切换及当前曲目 `IsFavorite`/`IsMissing` 变化，复用 `Music.UpdateFavouriteCommand` 并在 `Dispose` 中解绑订阅；在无曲目、启动/退出阶段及未入库缺失曲目时自动置灰拦截。
+- `Utils/BindUtils.cs`、`Strings/*/Resources.resw`：新增独立资源键 `CancelFavorite`（七种语言）及 `FavouriteStatusToTextConverter`。
+- `_tools/LifecycleRegression`、`_tools/SingleInstanceRegression`：补齐桩定义并补充托盘收藏状态同步、生命周期门控与资源释放回归断言。
+
 ## 2026-12-16 播放模式新增“不重复”
 
 - `Utils/ToolUtils.cs`、`Utils/BindUtils.cs`、`Assets/Fonts/PlayModeIcons.ttf`、`App.xaml`、`WinUIMusicPlayer.csproj`、`ViewModel/AppViewModel.cs`、`Services/MusicDatabaseService.cs`：新增 `PlayMode.NoRepeat`（值 4，保留 `RepeatOff` 为“单曲播放”及旧存档数值 0–3 兼容）；`NoRepeat` 使用 `\uF5E7`，`RepeatOff` 使用独立单字形字体 `PlayModeIcons.ttf`（`\uE001`，带斜杠循环 + `1` 徽章）并通过 `PlayModeFontFamily` 与 `PlayModeToFontFamilyConverter` 按模式切换字体，补充文本与枚举恢复校验。
