@@ -372,6 +372,10 @@
     <Content Update="Assets\Fonts\UntamedFluentIcons.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Update="Assets\Fonts\PlayModeIcons.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Libraries\AutoEq\Headphones.tsv" LogicalName="AutoEq.Headphones.tsv" />

@@ -3,7 +3,6 @@ using Microsoft.UI.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
@@ -71,6 +70,9 @@ namespace WinUIMusicPlayer.Utils
         public static string PlayStatusToTextConverter(bool isPlaying)
             => isPlaying ? GetString("IconPause") : GetString("IconPlay");
 
+        private static FontFamily? _symbolFontFamily;
+        private static FontFamily? _playModeCustomFontFamily;
+
         public static string PlayModeToGlyphConverter(PlayMode playMode)
             => playMode switch
             {
@@ -78,21 +80,24 @@ namespace WinUIMusicPlayer.Utils
                 PlayMode.ListLoop => "\ue8ee",
                 PlayMode.RandomLoop => "\ue8b1",
                 PlayMode.NoRepeat => "\uF5E7",
-                PlayMode.RepeatOff => "\uF5E7",
+                PlayMode.RepeatOff => "\uE001",
                 _ => "\ue8ee",
             };
 
-        public static Visibility PlayModeFontGlyphVisibility(PlayMode playMode)
-            => playMode == PlayMode.RepeatOff ? Visibility.Collapsed : Visibility.Visible;
-
-        public static Visibility PlayModeCustomIconVisibility(PlayMode playMode)
-            => playMode == PlayMode.RepeatOff ? Visibility.Visible : Visibility.Collapsed;
-
-        public static Geometry CreateSinglePlaybackIconGeometry()
-            => PlayModeIcons.CreateSinglePlaybackGeometry();
-
-        public static IconElement PlayModeToIconConverter(PlayMode playMode)
-            => PlayModeIcons.CreateIcon(playMode);
+        public static FontFamily PlayModeToFontFamilyConverter(PlayMode playMode)
+        {
+            if (playMode == PlayMode.RepeatOff)
+            {
+                return _playModeCustomFontFamily ??=
+                    Application.Current?.Resources.TryGetValue("PlayModeFontFamily", out var custom) == true && custom is FontFamily customFamily
+                        ? customFamily
+                        : new FontFamily("ms-appx:///Assets/Fonts/PlayModeIcons.ttf#PlayMode Icons");
+            }
+            return _symbolFontFamily ??=
+                Application.Current?.Resources.TryGetValue("SymbolThemeFontFamily", out var symbol) == true && symbol is FontFamily symbolFamily
+                    ? symbolFamily
+                    : new FontFamily("Segoe Fluent Icons,Segoe MDL2 Assets");
+        }
 
         public static string FavouriteGlyphConverter(bool isFavourite)
             => isFavourite ? "\uEB52" : "\uEB51";

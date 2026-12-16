@@ -21,6 +21,7 @@
                 <ResourceDictionary Source="/Style/SettingsStyle.xaml" />
                 <ResourceDictionary>
                     <FontFamily x:Key="UntamedFontFamily">ms-appx:///Assets/Fonts/UntamedFluentIcons.ttf#Untamed Fluent Icons</FontFamily>
+                    <FontFamily x:Key="PlayModeFontFamily">ms-appx:///Assets/Fonts/PlayModeIcons.ttf#PlayMode Icons</FontFamily>
                 </ResourceDictionary>
                 <ResourceDictionary Source="/Themes/Generic.xaml" />
                 <!--  Other merged dictionaries here  -->
