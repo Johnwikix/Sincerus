@@ -47,6 +47,7 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
     private double _layoutColumnGap = double.NaN;
     private double _layoutTileGap = double.NaN;
     private int _layoutTiles = -1;
+    private bool _layoutStacked;
     private bool _slideFromRight = true;
     private bool _pointerInside;
     private bool _focusInside;
@@ -246,50 +247,139 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
     {
         const double aspectRatio = 16d / 9;
         bool split = ThumbnailVisibility == Visibility.Visible;
+        bool stacked = split && width < 640;
         bool lowerRow = SecondaryItem is not null;
         bool lowerPair = TertiaryItem is not null;
         int tiles = split ? lowerPair ? 3 : lowerRow ? 2 : 1 : 0;
         double columnGap = LayoutGrid.ColumnSpacing;
         double tileGap = ThumbnailGrid.ColumnSpacing;
-        if (_layoutWidth == width && _layoutColumnGap == columnGap && _layoutTileGap == tileGap && _layoutTiles == tiles) return;
-        double rowGap = lowerRow ? tileGap : 0;
-        double mainWidth = width;
-        double thumbnailWidth = 0;
-        if (split)
+        if (_layoutWidth == width && _layoutColumnGap == columnGap && _layoutTileGap == tileGap
+            && _layoutTiles == tiles && _layoutStacked == stacked) return;
+
+        if (!split)
         {
+            LayoutGrid.RowDefinitions[0].Height = new GridLength(width / aspectRatio);
+            LayoutGrid.RowDefinitions[2].Height = new GridLength(0);
+            LayoutGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            LayoutGrid.ColumnDefinitions[1].Width = new GridLength(0);
+            Grid.SetColumnSpan(SliderGrid, 2);
+            Grid.SetColumnSpan(Pager, 2);
+            Grid.SetColumn(ThumbnailGrid, 1);
+            Grid.SetRow(ThumbnailGrid, 0);
+            Grid.SetColumnSpan(ThumbnailGrid, 1);
+        }
+        else if (stacked)
+        {
+            double stripGap = tileGap * Math.Max(0, tiles - 1);
+            double tileWidth = tiles > 0 ? Math.Max(0, (width - stripGap) / tiles) : 0;
+            double stripHeight = tileWidth / aspectRatio;
+            LayoutGrid.RowDefinitions[0].Height = new GridLength(width / aspectRatio);
+            LayoutGrid.RowDefinitions[2].Height = new GridLength(stripHeight);
+            LayoutGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            LayoutGrid.ColumnDefinitions[1].Width = new GridLength(0);
+            Grid.SetColumnSpan(SliderGrid, 2);
+            Grid.SetColumnSpan(Pager, 2);
+            Grid.SetColumn(ThumbnailGrid, 0);
+            Grid.SetRow(ThumbnailGrid, 2);
+            Grid.SetColumnSpan(ThumbnailGrid, 2);
+
+            ThumbnailGrid.RowSpacing = 0;
+            ThumbnailGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+            ThumbnailGrid.RowDefinitions[1].Height = new GridLength(0);
+            ThumbnailGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            ThumbnailGrid.ColumnDefinitions[1].Width = tiles >= 2 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            ThumbnailGrid.ColumnDefinitions[2].Width = tiles >= 3 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+
+            Grid.SetColumn(PrimaryThumbnail, 0);
+            Grid.SetRow(PrimaryThumbnail, 0);
+            Grid.SetColumnSpan(PrimaryThumbnail, 1);
+            Grid.SetRowSpan(PrimaryThumbnail, 1);
+            Grid.SetColumn(PrimaryShadowHost, 0);
+            Grid.SetRow(PrimaryShadowHost, 0);
+            Grid.SetColumnSpan(PrimaryShadowHost, 1);
+            Grid.SetRowSpan(PrimaryShadowHost, 1);
+
+            Grid.SetColumn(SecondaryThumbnail, 1);
+            Grid.SetRow(SecondaryThumbnail, 0);
+            Grid.SetColumnSpan(SecondaryThumbnail, 1);
+            Grid.SetRowSpan(SecondaryThumbnail, 1);
+            Grid.SetColumn(SecondaryShadowHost, 1);
+            Grid.SetRow(SecondaryShadowHost, 0);
+            Grid.SetColumnSpan(SecondaryShadowHost, 1);
+            Grid.SetRowSpan(SecondaryShadowHost, 1);
+
+            Grid.SetColumn(TertiaryThumbnail, 2);
+            Grid.SetRow(TertiaryThumbnail, 0);
+            Grid.SetColumnSpan(TertiaryThumbnail, 1);
+            Grid.SetRowSpan(TertiaryThumbnail, 1);
+            Grid.SetColumn(TertiaryShadowHost, 2);
+            Grid.SetRow(TertiaryShadowHost, 0);
+            Grid.SetColumnSpan(TertiaryShadowHost, 1);
+            Grid.SetRowSpan(TertiaryShadowHost, 1);
+        }
+        else
+        {
+            double rowGap = lowerRow ? tileGap : 0;
             // 主图与右侧拼贴等高，各卡片均为 16:9；下方半宽卡片和行间距一并计入。
             double lowerWidthFraction = lowerPair ? .5 : lowerRow ? 1 : 0;
             double halfColumnGap = lowerPair ? ThumbnailGrid.ColumnSpacing / 2 : 0;
-            thumbnailWidth = Math.Max(0, (width - LayoutGrid.ColumnSpacing - aspectRatio * rowGap + halfColumnGap)
+            double thumbnailWidth = Math.Max(0, (width - LayoutGrid.ColumnSpacing - aspectRatio * rowGap + halfColumnGap)
                 / (2 + lowerWidthFraction));
-            mainWidth = Math.Max(0, width - LayoutGrid.ColumnSpacing - thumbnailWidth);
+            double mainWidth = Math.Max(0, width - LayoutGrid.ColumnSpacing - thumbnailWidth);
+
+            LayoutGrid.RowDefinitions[0].Height = new GridLength(mainWidth / aspectRatio);
+            LayoutGrid.RowDefinitions[2].Height = new GridLength(0);
+            // 分栏时主图使用分配宽度，避免图片的固有尺寸改变 Star 列的最小期望宽度和舍入结果。
+            LayoutGrid.ColumnDefinitions[0].Width = new GridLength(mainWidth);
+            // 两列均由本次测量宽度决定，图片和长标题的期望尺寸不能再反过来撑宽 Star 列。
+            LayoutGrid.ColumnDefinitions[1].Width = new GridLength(thumbnailWidth);
+            Grid.SetColumnSpan(SliderGrid, 1);
+            Grid.SetColumnSpan(Pager, 1);
+            Grid.SetColumn(ThumbnailGrid, 1);
+            Grid.SetRow(ThumbnailGrid, 0);
+            Grid.SetColumnSpan(ThumbnailGrid, 1);
+
+            ThumbnailGrid.RowSpacing = rowGap;
+            ThumbnailGrid.RowDefinitions[0].Height = new GridLength(thumbnailWidth / aspectRatio);
+            ThumbnailGrid.RowDefinitions[1].Height = lowerRow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            ThumbnailGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            ThumbnailGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+            ThumbnailGrid.ColumnDefinitions[2].Width = new GridLength(0);
+
+            bool largeTileOnly = SecondaryItem is null;
+            Grid.SetColumn(PrimaryThumbnail, 0);
+            Grid.SetRow(PrimaryThumbnail, 0);
+            Grid.SetColumnSpan(PrimaryThumbnail, 2);
+            Grid.SetRowSpan(PrimaryThumbnail, largeTileOnly ? 2 : 1);
+            Grid.SetColumn(PrimaryShadowHost, 0);
+            Grid.SetRow(PrimaryShadowHost, 0);
+            Grid.SetColumnSpan(PrimaryShadowHost, 2);
+            Grid.SetRowSpan(PrimaryShadowHost, largeTileOnly ? 2 : 1);
+
+            Grid.SetColumn(SecondaryThumbnail, 0);
+            Grid.SetRow(SecondaryThumbnail, 1);
+            Grid.SetColumnSpan(SecondaryThumbnail, TertiaryItem is null ? 2 : 1);
+            Grid.SetRowSpan(SecondaryThumbnail, 1);
+            Grid.SetColumn(SecondaryShadowHost, 0);
+            Grid.SetRow(SecondaryShadowHost, 1);
+            Grid.SetColumnSpan(SecondaryShadowHost, TertiaryItem is null ? 2 : 1);
+            Grid.SetRowSpan(SecondaryShadowHost, 1);
+
+            Grid.SetColumn(TertiaryThumbnail, 1);
+            Grid.SetRow(TertiaryThumbnail, 1);
+            Grid.SetColumnSpan(TertiaryThumbnail, 1);
+            Grid.SetRowSpan(TertiaryThumbnail, 1);
+            Grid.SetColumn(TertiaryShadowHost, 1);
+            Grid.SetRow(TertiaryShadowHost, 1);
+            Grid.SetColumnSpan(TertiaryShadowHost, 1);
+            Grid.SetRowSpan(TertiaryShadowHost, 1);
         }
-        LayoutGrid.RowDefinitions[0].Height = new GridLength(mainWidth / aspectRatio);
-        // 分栏时主图使用分配宽度，避免图片的固有尺寸改变 Star 列的最小期望宽度和舍入结果。
-        LayoutGrid.ColumnDefinitions[0].Width = split ? new GridLength(mainWidth) : new GridLength(1, GridUnitType.Star);
-        // 两列均由本次测量宽度决定，图片和长标题的期望尺寸不能再反过来撑宽 Star 列。
-        LayoutGrid.ColumnDefinitions[1].Width = new GridLength(thumbnailWidth);
-        ThumbnailGrid.RowSpacing = rowGap;
-        ThumbnailGrid.RowDefinitions[0].Height = new GridLength(thumbnailWidth / aspectRatio);
-        ThumbnailGrid.RowDefinitions[1].Height = lowerRow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumnSpan(SliderGrid, split ? 1 : 2);
-        Grid.SetColumnSpan(Pager, split ? 1 : 2);
-        bool largeTileOnly = SecondaryItem is null;
-        Grid.SetColumn(PrimaryThumbnail, 0);
-        Grid.SetRow(PrimaryThumbnail, 0);
-        Grid.SetColumnSpan(PrimaryThumbnail, 2);
-        Grid.SetRowSpan(PrimaryThumbnail, largeTileOnly ? 2 : 1);
-        Grid.SetRowSpan(PrimaryShadowHost, largeTileOnly ? 2 : 1);
-        Grid.SetColumn(SecondaryThumbnail, 0);
-        Grid.SetRow(SecondaryThumbnail, 1);
-        Grid.SetColumnSpan(SecondaryThumbnail, TertiaryItem is null ? 2 : 1);
-        Grid.SetColumnSpan(SecondaryShadowHost, TertiaryItem is null ? 2 : 1);
-        Grid.SetColumn(TertiaryThumbnail, 1);
-        Grid.SetRow(TertiaryThumbnail, 1);
+
         _layoutWidth = width;
         _layoutColumnGap = columnGap;
         _layoutTileGap = tileGap;
         _layoutTiles = tiles;
+        _layoutStacked = stacked;
     }
     private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     private void NotifyNavigation()

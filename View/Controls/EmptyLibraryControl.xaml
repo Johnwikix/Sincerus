@@ -10,8 +10,13 @@
         DragOver="DropTarget_DragOver"
         Drop="DropTarget_Drop"
         Unloaded="DropTarget_Unloaded">
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto">
         <StackPanel
             MaxWidth="520"
+            Padding="24"
             HorizontalAlignment="Center"
             VerticalAlignment="Center">
             <Border
@@ -31,7 +36,8 @@
                 HorizontalAlignment="Center"
                 FontSize="28"
                 FontWeight="SemiBold"
-                TextAlignment="Center" />
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
             <TextBlock
                 x:Uid="MusicBrowseEmptySubtitle"
                 Margin="0,8,0,0"
@@ -51,7 +57,8 @@
                     <TextBlock
                         x:Uid="AddFolder"
                         Margin="8,0,0,0"
-                        VerticalAlignment="Center" />
+                        VerticalAlignment="Center"
+                        TextWrapping="Wrap" />
                 </StackPanel>
             </Button>
             <StackPanel
@@ -69,9 +76,11 @@
                     Margin="6,0,0,0"
                     VerticalAlignment="Center"
                     FontSize="12"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
             </StackPanel>
         </StackPanel>
+        </ScrollViewer>
         <!--  拖放反馈层（置于最上层，不拦截拖放事件）  -->
         <Grid
             x:Name="DropOverlay"
@@ -104,7 +113,8 @@
                     VerticalAlignment="Center"
                     FontSize="16"
                     FontWeight="SemiBold"
-                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    TextWrapping="Wrap" />
             </StackPanel>
         </Grid>
     </Grid>

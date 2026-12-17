@@ -9,8 +9,18 @@ internal static class PlaybackLyricsLayout
     internal static (Thickness SurfaceMargin, Rect LayoutRegion) Calculate(
         Rect pane, Thickness lyricsMargin, bool portrait, bool expandSurface)
     {
-        double left = Math.Clamp(lyricsMargin.Left, 0, Math.Max(0, pane.Width - 1));
-        double right = Math.Clamp(lyricsMargin.Right, 0, Math.Max(0, pane.Width - left - 1));
+        double minLyricsWidth = Math.Min(pane.Width, 160);
+        double maxMarginSum = Math.Max(0, pane.Width - minLyricsWidth);
+        double rawLeft = Math.Max(0, lyricsMargin.Left);
+        double rawRight = Math.Max(0, lyricsMargin.Right);
+        if (rawLeft + rawRight > maxMarginSum && rawLeft + rawRight > 0)
+        {
+            double scale = maxMarginSum / (rawLeft + rawRight);
+            rawLeft *= scale;
+            rawRight *= scale;
+        }
+        double left = Math.Clamp(rawLeft, 0, Math.Max(0, pane.Width - 1));
+        double right = Math.Clamp(rawRight, 0, Math.Max(0, pane.Width - left - 1));
         double top = Math.Clamp(lyricsMargin.Top, 0, Math.Max(0, pane.Height - 1));
         double bottom = Math.Clamp(lyricsMargin.Bottom, 0, Math.Max(0, pane.Height - top - 1));
         double layoutWidth = pane.Width - left - right;

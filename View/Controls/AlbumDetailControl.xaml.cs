@@ -41,10 +41,11 @@ public sealed partial class AlbumDetailControl : UserControl
     {
         // 与 MusicDetailControl 相同断点（810/540/760）：矮窗口优先保留侧栏，极窄时才继续堆叠；专辑封面保持比歌曲大一档。
         bool shortWindow = args.NewSize.Height < 540;
+        bool veryNarrow = args.NewSize.Width < 560;
         bool stacked = args.NewSize.Width < 810 && (!shortWindow || args.NewSize.Width < 760);
         bool compact = args.NewSize.Width < 810 || shortWindow;
-        double gutter = compact ? 24 : 32;
-        double coverSize = stacked ? 112 : compact ? 240 : 280;
+        double gutter = veryNarrow ? 16 : compact ? 24 : 32;
+        double coverSize = veryNarrow ? 84 : stacked ? 112 : compact ? 240 : 280;
         double columnGap = compact ? 24 : 36;
         DetailRoot.Padding = new Thickness(gutter, compact ? 12 : 16, gutter, compact ? 16 : 20);
         HeroLayout.RowSpacing = stacked ? 12 : 0;

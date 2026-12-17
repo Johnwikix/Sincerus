@@ -11,6 +11,7 @@
         <Style x:Key="PropertyCaption" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Thickness x:Key="PivotHeaderItemMargin">0,0,24,0</Thickness>
         <DataTemplate x:Key="WrappedActionText" x:DataType="x:String"><TextBlock Text="{x:Bind}" TextWrapping="Wrap" TextAlignment="Center" /></DataTemplate>
@@ -208,8 +209,8 @@
                     <Grid RowDefinitions="Auto,*" Padding="0,8,0,0">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                                <TextBlock x:Uid="LyricsTimeOffsetTag" Style="{StaticResource PropertyCaption}" VerticalAlignment="Center" />
-                                <NumberBox x:Name="OffsetInput" Grid.Column="1" Width="176" Minimum="-10000" Maximum="10000" SmallChange="100" LargeChange="1000"
+                                <TextBlock x:Uid="LyricsTimeOffsetTag" Style="{StaticResource PropertyCaption}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                <NumberBox x:Name="OffsetInput" Grid.Column="1" MinWidth="136" MaxWidth="176" Minimum="-10000" Maximum="10000" SmallChange="100" LargeChange="1000"
                                     SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.Music.LyricsOffsetMs, Mode=TwoWay}" />
                                 <Button x:Name="LyricsToolsButton" x:Uid="HomeDetailsLyricsTools" Grid.Column="2" Width="36" Height="36" MinWidth="36" MinHeight="36" Padding="8"
                                     Style="{StaticResource HomeSongActionButtonStyle}">

@@ -21,7 +21,7 @@
                     <FontIcon Glyph="&#xE713;" FontSize="16" />
                     <Button.Flyout>
                         <Flyout>
-                            <StackPanel Spacing="12" Width="240">
+                            <StackPanel Spacing="12" MinWidth="200" MaxWidth="260">
                                 <ComboBox x:Uid="SpectrumChannel" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.Channel, Mode=TwoWay}">
                                     <ComboBoxItem x:Uid="SpectrumCombined" />
                                     <ComboBoxItem x:Uid="SpectrumLeft" />

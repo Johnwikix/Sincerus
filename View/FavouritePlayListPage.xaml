@@ -53,6 +53,7 @@
             Visibility="{x:Bind ViewModel.AppViewModel.FavoriteEmptyVisibility, Mode=OneWay}">
             <StackPanel
                 MaxWidth="520"
+                Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
                 <Border
@@ -72,7 +73,8 @@
                     HorizontalAlignment="Center"
                     FontSize="28"
                     FontWeight="SemiBold"
-                    TextAlignment="Center" />
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
                 <TextBlock
                     x:Uid="FavouritePlayListPageEmptySubtitle"
                     Margin="0,8,0,0"

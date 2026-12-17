@@ -18,6 +18,8 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
     private bool _isCurrent;
     private bool _ownsActivation;
     private bool _resetScrollOnEntry;
+    private bool _isSinglePane;
+    private bool _showingSongsInSinglePane;
     private FolderTreeMotion? _treeMotion;
     public FolderViewModel ViewModel { get; }
     public FolderBrowsePage()
@@ -28,6 +30,7 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
         try
         {
             InitializeComponent();
+            BrowserColumns.SizeChanged += OnBrowserColumnsSizeChanged;
             motion.Attach(FolderTree, FolderMotionOverlay);
             Loaded += Page_Loaded;
             Unloaded += Page_Unloaded;
@@ -76,6 +79,73 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
         if (!_ownsActivation || FolderTree.SelectedItem is not FolderBrowserNode node) return;
         if (ViewModel.SelectFolderCommand.CanExecute(node)) ViewModel.SelectFolderCommand.Execute(node);
         FolderTree.ScrollIntoView(node);
+        if (_isSinglePane)
+        {
+            _showingSongsInSinglePane = true;
+            ApplyPaneLayout();
+        }
+    }
+
+    private void ShowFoldersButton_Click(object sender, RoutedEventArgs e)
+    {
+        _showingSongsInSinglePane = false;
+        ApplyPaneLayout();
+    }
+
+    private void OnBrowserColumnsSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool single = _isSinglePane ? e.NewSize.Width < 610 : e.NewSize.Width < 580;
+        if (single == _isSinglePane)
+            return;
+
+        _isSinglePane = single;
+        if (single)
+            _showingSongsInSinglePane = ViewModel.SelectedNode is not null || ViewModel.HasSongs;
+        ApplyPaneLayout();
+    }
+
+    private void ApplyPaneLayout()
+    {
+        if (!_isSinglePane)
+        {
+            FolderColumnDef.MinWidth = 170;
+            SplitterColumnDef.Width = new GridLength(12);
+            SongsColumnDef.MinWidth = 280;
+            TreePane.Visibility = Visibility.Visible;
+            PaneSplitter.Visibility = Visibility.Visible;
+            SongsPane.Visibility = Visibility.Visible;
+            ShowFoldersButton.Visibility = Visibility.Collapsed;
+            Grid.SetColumn(TreePane, 0);
+            Grid.SetColumnSpan(TreePane, 1);
+            TreePane.Padding = new Thickness(0, 0, 8, 0);
+            Grid.SetColumn(SongsPane, 2);
+            Grid.SetColumnSpan(SongsPane, 1);
+            SongsPane.Margin = new Thickness(12, 0, 0, 0);
+            return;
+        }
+
+        FolderColumnDef.MinWidth = 0;
+        SplitterColumnDef.Width = new GridLength(0);
+        SongsColumnDef.MinWidth = 0;
+        PaneSplitter.Visibility = Visibility.Collapsed;
+        ShowFoldersButton.Visibility = Visibility.Visible;
+
+        if (_showingSongsInSinglePane)
+        {
+            TreePane.Visibility = Visibility.Collapsed;
+            SongsPane.Visibility = Visibility.Visible;
+            Grid.SetColumn(SongsPane, 0);
+            Grid.SetColumnSpan(SongsPane, 3);
+            SongsPane.Margin = new Thickness(0);
+        }
+        else
+        {
+            SongsPane.Visibility = Visibility.Collapsed;
+            TreePane.Visibility = Visibility.Visible;
+            Grid.SetColumn(TreePane, 0);
+            Grid.SetColumnSpan(TreePane, 3);
+            TreePane.Padding = new Thickness(0);
+        }
     }
 
     private void FolderTree_KeyDown(object sender, KeyRoutedEventArgs args)

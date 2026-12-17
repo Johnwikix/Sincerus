@@ -7,7 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     CornerRadius="10"
     mc:Ignorable="d">
-    <StackPanel MinWidth="300" Spacing="16">
+    <StackPanel MinWidth="260" Spacing="16">
         <Button
             x:Name="ImportM3u8Button"
             HorizontalAlignment="Stretch"
@@ -23,7 +23,7 @@
                     VerticalAlignment="Center"
                     FontSize="16"
                     Glyph="&#xE8B5;" />
-                <TextBlock x:Name="ImportButtonText" VerticalAlignment="Center" />
+                <TextBlock x:Name="ImportButtonText" VerticalAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
         </Button>
         <TextBox x:Name="NameTextBox" />

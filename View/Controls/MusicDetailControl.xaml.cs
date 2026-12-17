@@ -102,10 +102,11 @@ public sealed partial class MusicDetailControl : UserControl
     {
         // 矮窗口优先保留侧栏，避免封面占去编辑区的垂直空间；极窄时才继续堆叠。
         bool shortWindow = args.NewSize.Height < 540;
+        bool veryNarrow = args.NewSize.Width < 560;
         bool stacked = args.NewSize.Width < 810 && (!shortWindow || args.NewSize.Width < 760);
         bool compact = args.NewSize.Width < 810 || shortWindow;
-        double gutter = compact ? 24 : 32;
-        double coverSize = stacked ? 112 : compact ? 200 : 240;
+        double gutter = veryNarrow ? 16 : compact ? 24 : 32;
+        double coverSize = veryNarrow ? 84 : stacked ? 112 : compact ? 200 : 240;
         double columnGap = compact ? 24 : 36;
         DetailRoot.Padding = new Thickness(gutter, compact ? 12 : 16, gutter, compact ? 16 : 20);
         HeaderBar.Margin = new Thickness(0, 0, 0, compact ? 12 : 20);
