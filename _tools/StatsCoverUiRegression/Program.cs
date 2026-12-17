@@ -18,6 +18,7 @@ using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
+using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.WebService;
 
@@ -329,6 +330,19 @@ public sealed partial class App : Application
         var emptyHint = (TextBlock)page.FindName("HeatmapEmptyHint");
         var scroll = (ScrollViewer)page.FindName("StatsScroll");
         page.UpdateLayout();
+        var resultsGrid = (Grid)scroll.Content;
+        var kpiPanel = resultsGrid.Children.OfType<AutoHeightUniformPanel>().Single();
+        var heatmapCard = resultsGrid.Children.OfType<Border>().First(b => Grid.GetRow(b) == 1);
+        var hourlyCard = resultsGrid.Children.OfType<Border>().First(b => Grid.GetRow(b) == 2);
+        var topStatsGrid = (Grid)page.FindName("TopStatsGrid");
+        double KpiToHeatmapGap() => heatmapCard.TransformToVisual(resultsGrid).TransformPoint(default).Y
+            - (kpiPanel.TransformToVisual(resultsGrid).TransformPoint(default).Y + kpiPanel.ActualHeight);
+        double HeatmapToHourlyGap() => hourlyCard.TransformToVisual(resultsGrid).TransformPoint(default).Y
+            - (heatmapCard.TransformToVisual(resultsGrid).TransformPoint(default).Y + heatmapCard.ActualHeight);
+        Check(resultsGrid.RowSpacing == 0 && kpiPanel.ColumnSpacing == 0 && kpiPanel.RowSpacing == 0
+            && topStatsGrid.ColumnSpacing == 0 && topStatsGrid.RowSpacing == 0
+            && Math.Abs(KpiToHeatmapGap()) < 0.5 && Math.Abs(HeatmapToHourlyGap()) < 0.5,
+            $"stats cards stay flush with zero spacing (rowSpacing={resultsGrid.RowSpacing}, kpiToHeatmap={KpiToHeatmapGap():F1}, heatmapToHourly={HeatmapToHourlyGap():F1})");
         Check(host.ActualHeight is > 0 and < 100 && scroll.ScrollableWidth < 1,
             $"empty past-week heatmap stays compact and fits the viewport (height {host.ActualHeight:F1}, horizontal extent {scroll.ScrollableWidth:F1})");
         Check(chart.Visibility == Visibility.Collapsed &&

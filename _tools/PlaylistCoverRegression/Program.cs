@@ -186,6 +186,19 @@ public sealed partial class App : Application
         host.Children.Remove(page);
         host.Children.Add(detail);
         await Until(() => HasCover(image, 2), "fixed playlist detail header displays the first cover without scrolling");
+        detail.UpdateLayout();
+        var infoBar = (Grid)detail.FindName("DetailInfoBar");
+        var textGrid = (Grid)detail.FindName("DetailTextGrid");
+        var coverBorder = (Border)detail.FindName("DetailCoverBorder");
+        var actionButtons = (FrameworkElement)detail.FindName("DetailActionButtons");
+        var coverBounds = coverBorder.TransformToVisual(infoBar)
+            .TransformBounds(new Windows.Foundation.Rect(0, 0, coverBorder.ActualWidth, coverBorder.ActualHeight));
+        var buttonBounds = actionButtons.TransformToVisual(infoBar)
+            .TransformBounds(new Windows.Foundation.Rect(0, 0, actionButtons.ActualWidth, actionButtons.ActualHeight));
+        Check(ReferenceEquals(VisualTreeHelper.GetParent(actionButtons), textGrid)
+            && Math.Abs(infoBar.ActualHeight - 150) < 1.5
+            && Math.Abs(buttonBounds.Bottom - coverBounds.Bottom) < 1.5,
+            $"wide playlist detail header aligns buttons with 150 DIP cover (infoBarH={infoBar.ActualHeight:F1}, coverBottom={coverBounds.Bottom:F1}, buttonsBottom={buttonBounds.Bottom:F1})");
         detail.ViewModel.CoverSource = second;
         await Until(() => HasCover(image, 3), "fixed playlist detail header updates after a cover replacement");
         detail.ViewModel.CoverSource = null;

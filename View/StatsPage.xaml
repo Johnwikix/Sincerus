@@ -118,15 +118,15 @@
                         x:Name="StatsScroll"
                         Grid.Row="2"
                         Padding="16,0,16,0">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" Visibility="{x:Bind ViewModel.ShowResults, Mode=OneWay}">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" Visibility="{x:Bind ViewModel.ShowResults, Mode=OneWay}">
 
                             <!--  顶部汇总卡片  -->
                             <viewControls:AutoHeightUniformPanel
                                 Grid.Row="0"
-                                ColumnSpacing="12"
+                                ColumnSpacing="0"
                                 MaxColumns="3"
                                 MinItemWidth="165"
-                                RowSpacing="12">
+                                RowSpacing="0">
 
                                 <!--  总收听时长  -->
                                 <Border Style="{StaticResource StatsCardStyle}">
@@ -374,7 +374,7 @@
                             </Border>
 
                             <!--  Top 5 歌手 / Top 5 专辑 / Top 10 歌曲  -->
-                            <Grid x:Name="TopStatsGrid" Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="12">
+                            <Grid x:Name="TopStatsGrid" Grid.Row="3" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
 
                                 <!--  左列：Top 5 歌手 + Top 5 专辑（单卡片）  -->
                                 <Border x:Name="TopArtistsCard" Grid.Column="0" Grid.Row="0" Style="{StaticResource StatsCardStyle}">

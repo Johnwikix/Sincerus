@@ -36,6 +36,7 @@ internal sealed partial class TestWindow
         _app.SelectedPlaybackMusic = _all[1];
         var songList = Songs(ActiveTab!);
         await VerifyFirstCoverRows(songList, "initial songs");
+        await CheckNarrowTrackRowSpacing(songList, windowScale);
         await CheckExplicitCoverBehaviorRemoval(songList);
         await CheckNestedFolderRows();
 
@@ -471,6 +472,37 @@ internal sealed partial class TestWindow
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
 
+    private async Task CheckNarrowTrackRowSpacing(ListView list, double scale)
+    {
+        await Wait(() => list.ContainerFromIndex(0) is ListViewItem item
+            && TryFind<MusicListRowControl>(item) is { ColumnTier: not TrackListColumnTier.Narrow });
+        var initialRow = Find<MusicListRowControl>((ListViewItem)list.ContainerFromIndex(0)!);
+        var initialButton = (Button)initialRow.FindName("MusicTitleButton");
+        var initialTitleStack = (StackPanel)initialButton.Parent;
+        Check(initialButton.MinHeight >= 33 && initialTitleStack.Children.Count == 1,
+            $"non-narrow track row preserves single-line title button hit height ({initialButton.MinHeight:F1}, tier={initialRow.ColumnTier}, stackChildren={initialTitleStack.Children.Count})");
+
+        AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(850 * scale)));
+        await Wait(() => list.ContainerFromIndex(0) is ListViewItem item
+            && TryFind<MusicListRowControl>(item) is { ColumnTier: TrackListColumnTier.Narrow } r
+            && r.FindName("NarrowAuthorText") is TextBlock { IsLoaded: true, ActualHeight: > 0 });
+        list.UpdateLayout();
+        var narrowRow = Find<MusicListRowControl>((ListViewItem)list.ContainerFromIndex(0)!);
+        var titleButton = (Button)narrowRow.FindName("MusicTitleButton");
+        var titleText = (TextBlock)narrowRow.FindName("MusicTitleText");
+        var authorText = (TextBlock)narrowRow.FindName("NarrowAuthorText");
+        var titleBounds = titleText.TransformToVisual(narrowRow).TransformBounds(new Rect(0, 0, titleText.ActualWidth, titleText.ActualHeight));
+        var authorBounds = authorText.TransformToVisual(narrowRow).TransformBounds(new Rect(0, 0, authorText.ActualWidth, authorText.ActualHeight));
+        double gap = authorBounds.Top - titleBounds.Bottom;
+        Check(titleButton.MinHeight == 0 && gap is >= 0 and <= 6.0 && Math.Abs(authorBounds.Left - titleBounds.Left) < 1.0,
+            $"narrow track row tightens title/artist vertical spacing (minH={titleButton.MinHeight:F1}, gap={gap:F1}, titleX={titleBounds.Left:F1}, authorX={authorBounds.Left:F1})");
+
+        AppWindow.ResizeClient(new((int)Math.Ceiling(860 * scale), (int)Math.Ceiling(850 * scale)));
+        await Wait(() => list.ContainerFromIndex(0) is ListViewItem item
+            && TryFind<MusicListRowControl>(item) is { ColumnTier: not TrackListColumnTier.Narrow } r
+            && ((Button)r.FindName("MusicTitleButton")).MinHeight >= 33);
+    }
+
     private async Task CheckExplicitCoverBehaviorRemoval(ListView list)
     {
         var image = CoverImage(list, 0)!;
@@ -619,6 +651,23 @@ internal sealed partial class TestWindow
         var image = (Image)detail.FindName("DetailCoverImage");
         detail.ViewModel.CoverSource = realSong;
         await Wait(() => detail.Opacity == 1 && MatchesCover(image, realSong.Id));
+        detail.UpdateLayout();
+        var infoBar = (Grid)detail.FindName("DetailInfoBar");
+        var textGrid = (Grid)detail.FindName("DetailTextGrid");
+        var thirdTitle = (FrameworkElement)detail.FindName("ThirdTitleTextBlock");
+        var actionButtons = (FrameworkElement)detail.FindName("DetailActionButtons");
+        var coverRect = detail.DetailCoverBorder.TransformToVisual(infoBar)
+            .TransformBounds(new Rect(0, 0, detail.DetailCoverBorder.ActualWidth, detail.DetailCoverBorder.ActualHeight));
+        var thirdRect = thirdTitle.TransformToVisual(infoBar)
+            .TransformBounds(new Rect(0, 0, thirdTitle.ActualWidth, thirdTitle.ActualHeight));
+        var buttonsRect = actionButtons.TransformToVisual(infoBar)
+            .TransformBounds(new Rect(0, 0, actionButtons.ActualWidth, actionButtons.ActualHeight));
+        double headerGap = buttonsRect.Top - thirdRect.Bottom;
+        Check(ReferenceEquals(VisualTreeHelper.GetParent(actionButtons), textGrid)
+            && Math.Abs(infoBar.ActualHeight - 150) < 1.5
+            && Math.Abs(buttonsRect.Bottom - coverRect.Bottom) < 1.5
+            && headerGap is >= 0 and < 30,
+            $"{tag} detail header aligns action buttons with 150 DIP cover (infoBarH={infoBar.ActualHeight:F1}, coverBottom={coverRect.Bottom:F1}, buttonsBottom={buttonsRect.Bottom:F1}, gap={headerGap:F1})");
         Check(true, $"{tag} detail displays the representative artwork in its fixed header on entry");
 
         var host = _shell.ShellFrame;

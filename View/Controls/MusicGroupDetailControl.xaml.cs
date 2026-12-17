@@ -82,22 +82,60 @@ namespace WinUIMusicPlayer.View.Controls
         }
 
         private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+            => ApplyResponsiveHeaderLayout(
+                e.NewSize.Width,
+                ref _isCompactHeader,
+                DetailInfoBar,
+                DetailTextGrid,
+                AlbumCoverImage,
+                DetailCoverPlaceholder,
+                DetailCoverPlaceholderIcon,
+                DetailActionButtons);
+
+        /// <summary>在宽窗与窄窗间切换详情页头布局；宽窗将操作按钮放回文字区末行以对齐 150 DIP 封面底边。</summary>
+        internal static void ApplyResponsiveHeaderLayout(
+            double availableWidth,
+            ref bool isCompactHeader,
+            Grid detailInfoBar,
+            Grid detailTextGrid,
+            FrameworkElement albumCoverImage,
+            FrameworkElement detailCoverPlaceholder,
+            FontIcon placeholderIcon,
+            FrameworkElement actionButtons)
         {
-            bool compact = _isCompactHeader ? e.NewSize.Width < 560 : e.NewSize.Width < 540;
-            if (compact == _isCompactHeader)
+            bool compact = isCompactHeader ? availableWidth < 560 : availableWidth < 540;
+            if (compact == isCompactHeader)
                 return;
 
-            _isCompactHeader = compact;
+            isCompactHeader = compact;
             double coverSize = compact ? 108 : 150;
-            AlbumCoverImage.Width = coverSize;
-            AlbumCoverImage.Height = coverSize;
-            DetailCoverPlaceholder.Width = coverSize;
-            DetailCoverPlaceholder.Height = coverSize;
-            DetailCoverPlaceholderIcon.FontSize = compact ? 36 : 50;
-            Grid.SetRowSpan(DetailCoverBorder, compact ? 1 : 2);
-            Grid.SetColumn(DetailActionButtons, compact ? 0 : 1);
-            Grid.SetColumnSpan(DetailActionButtons, compact ? 2 : 1);
-            DetailActionButtons.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(20, 8, 10, 0);
+            albumCoverImage.Width = coverSize;
+            albumCoverImage.Height = coverSize;
+            detailCoverPlaceholder.Width = coverSize;
+            detailCoverPlaceholder.Height = coverSize;
+            placeholderIcon.FontSize = compact ? 36 : 50;
+            if (compact)
+            {
+                detailTextGrid.Children.Remove(actionButtons);
+                if (!detailInfoBar.Children.Contains(actionButtons))
+                    detailInfoBar.Children.Add(actionButtons);
+                Grid.SetRow(actionButtons, 1);
+                Grid.SetColumn(actionButtons, 0);
+                Grid.SetColumnSpan(actionButtons, 2);
+                actionButtons.VerticalAlignment = VerticalAlignment.Top;
+                actionButtons.Margin = new Thickness(0, 10, 0, 0);
+            }
+            else
+            {
+                detailInfoBar.Children.Remove(actionButtons);
+                if (!detailTextGrid.Children.Contains(actionButtons))
+                    detailTextGrid.Children.Add(actionButtons);
+                Grid.SetRow(actionButtons, 3);
+                Grid.SetColumn(actionButtons, 0);
+                Grid.SetColumnSpan(actionButtons, 1);
+                actionButtons.VerticalAlignment = VerticalAlignment.Bottom;
+                actionButtons.Margin = new Thickness(20, 4, 10, 0);
+            }
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)

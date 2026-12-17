@@ -72,10 +72,15 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
         UpdatePlayAction();
     }
 
+    private const double SingleLineTitleButtonMinHeight = 33.3d;
+
     private bool IsFullTier(TrackListColumnTier tier) => tier == TrackListColumnTier.Full;
     private bool IsAtLeastMediumTier(TrackListColumnTier tier) => tier is TrackListColumnTier.Full or TrackListColumnTier.Medium;
     private bool IsAtLeastCompactTier(TrackListColumnTier tier) => tier != TrackListColumnTier.Narrow;
     private bool IsNarrowTier(TrackListColumnTier tier) => tier == TrackListColumnTier.Narrow;
+    private double TitleButtonMinHeight(TrackListColumnTier tier) => tier == TrackListColumnTier.Narrow ? 0d : SingleLineTitleButtonMinHeight;
+    private Thickness TitleButtonMargin(TrackListColumnTier tier) => tier == TrackListColumnTier.Narrow ? new Thickness(6, 0, 6, 0) : new Thickness(6, 4, 6, 4);
+    private Thickness TitleButtonPadding(TrackListColumnTier tier) => tier == TrackListColumnTier.Narrow ? new Thickness(6, 2, 6, 2) : new Thickness(6);
     private bool ShowTrackNumberSlot(bool showTrackNumbers, TrackListColumnTier tier) =>
         showTrackNumbers && tier is TrackListColumnTier.Full or TrackListColumnTier.Medium;
     private string FormatTrackNumber(int diskNumber, int trackNumber) =>

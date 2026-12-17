@@ -158,6 +158,7 @@ public sealed partial class ProbeApp
                 double width = textWidth ?? pane.Width;
                 double edge = portrait ? 8 : 0;
                 return pane.Height > 100 && Math.Abs(lyrics.ActualHeight - pane.Height) < 1.5
+                    && (!portrait || (pane.Top < 1.5 && Math.Abs(pane.Bottom - page.ActualHeight) < 1.5))
                     && Math.Abs(lyrics.ActualWidth - (pane.Width - 2 * edge)) < 1.5
                     && Math.Abs(surface.Top - pane.Top) < 1.5 && Math.Abs(surface.Bottom - pane.Bottom) < 1.5
                     && Math.Abs(surface.Left - pane.Left - edge) < 1.5 && Math.Abs(surface.Right - pane.Right + edge) < 1.5

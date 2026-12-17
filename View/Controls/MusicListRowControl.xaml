@@ -84,7 +84,7 @@
             local:MusicRowPanel.ColumnKind="Title"
             VerticalAlignment="Center"
             Spacing="0">
-            <Button x:Name="MusicTitleButton" MinHeight="{StaticResource MusicRowTextButtonMinHeight}" Margin="6,4,6,4" Padding="6"
+            <Button x:Name="MusicTitleButton" MinHeight="{x:Bind TitleButtonMinHeight(ColumnTier), Mode=OneWay}" Margin="{x:Bind TitleButtonMargin(ColumnTier), Mode=OneWay}" Padding="{x:Bind TitleButtonPadding(ColumnTier), Mode=OneWay}"
                 HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" CornerRadius="5"
                 Click="TitleButton_Click" AutomationProperties.Name="{x:Bind Music.Title, Mode=OneWay}"
                 ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('MusicDetailTitle')}">
@@ -97,7 +97,7 @@
             <TextBlock
                 x:Name="NarrowAuthorText"
                 x:Load="{x:Bind IsNarrowTier(ColumnTier), Mode=OneWay}"
-                Margin="12,0,6,4"
+                Margin="12,0,6,2"
                 FontSize="12"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 MaxLines="1"

@@ -1,3 +1,11 @@
+## 2026-12-17 修复统计页间距、窄行标题间隔、竖屏歌词高度与详情页头对齐
+
+- `View/StatsPage.xaml(.cs)`：移除 `StatsScroll` 内部 `Grid`、`AutoHeightUniformPanel` 与 `TopStatsGrid` 的 `12` DIP 间距，恢复全页 0 DIP 紧贴排版。
+- `View/Controls/MusicListRowControl.xaml(.cs)`：仅在 `Narrow` 档位下收紧 `MusicTitleButton` 的 `MinHeight`（`0`）、`Margin`（`6,0`）与 `Padding`（`6,2`），并将 `NarrowAuthorText` 下边距收紧至 `2` DIP，保留非窄档位单行按钮命中高度。
+- `View/PlayingDetailControl.Layout.cs`：竖屏改回单行 `1*` 全高布局，移除 `PortraitBottomSafeHeight = 100`，使竖屏歌词上下边缘与横屏一致且封面标题栏、底栏悬浮其上。
+- `View/Controls/MusicGroupDetailControl.xaml(.cs)`、`View/Controls/PlaylistDetailControl.xaml(.cs)`：宽窗取消封面 `RowSpan="2"` 并保留 `DetailTextGrid` 的 `Auto,*,*,Auto` 行分布，将 `DetailActionButtons` 放回 `DetailTextGrid` 末行以对齐 `150` DIP 封面底边；仅窄窗（`< 540` DIP）移至页头第二行跨列显示。
+- `_tools/StatsCoverUiRegression`、`_tools/ManualLocationUiRegression`、`_tools/PlaylistCoverRegression`、`_tools/PlaybackHdrProbe`：补充统计页 0 间距、窄行标题/歌手间距、竖屏全高歌词及详情页头对齐回归断言。
+
 ## 2026-12-17 修复窄窗布局、文字缩放与播放栏交互
 
 - `View/PlaybackLyricsLayout.cs`、`View/PlayingDetailControl.Layout.cs`、`View/PlayingDetailControl.xaml.cs`：独立歌词与歌词容器使用同一网格行，统一计算文字区域，修复竖屏歌词高度归零。

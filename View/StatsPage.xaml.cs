@@ -37,14 +37,12 @@ namespace WinUIMusicPlayer.View
             if (stacked)
             {
                 TopStatsGrid.ColumnDefinitions[1].Width = new GridLength(0);
-                TopStatsGrid.ColumnSpacing = 0;
                 Grid.SetColumn(TopSongsCard, 0);
                 Grid.SetRow(TopSongsCard, 1);
             }
             else
             {
                 TopStatsGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-                TopStatsGrid.ColumnSpacing = 12;
                 Grid.SetColumn(TopSongsCard, 1);
                 Grid.SetRow(TopSongsCard, 0);
             }

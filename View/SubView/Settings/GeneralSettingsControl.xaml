@@ -25,13 +25,13 @@
                 <InfoBar
                     IsClosable="False"
                     IsOpen="{x:Bind ViewModel.AppViewModel.OutputLicenseRestricted, Mode=OneWay}"
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.OutputLicenseRestricted), Mode=OneWay}"
                     Message="{x:Bind tool:ToolUtils.GetString('LicenseRestrictedOutput')}"
-                    Severity="Warning">
+                    Severity="Warning"
+                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.OutputLicenseRestricted), Mode=OneWay}">
                     <InfoBar.ActionButton>
                         <Button
-                            Content="{x:Bind tool:ToolUtils.GetString('LicensePurchase')}"
                             Command="{x:Bind ViewModel.AppViewModel.PurchaseLicenseCommand}"
+                            Content="{x:Bind tool:ToolUtils.GetString('LicensePurchase')}"
                             Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.CanPurchaseLicense), Mode=OneWay}" />
                     </InfoBar.ActionButton>
                 </InfoBar>
@@ -64,8 +64,7 @@
                     </controls:SettingsCard.Description>
                     <ComboBox
                         x:Name="OutputDeviceComboBox"
-                        MinWidth="160"
-                        MaxWidth="220"
+                        Width="220"
                         HorizontalAlignment="Stretch"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.BassOutputDevices, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedDevice, Mode=TwoWay}">
@@ -115,9 +114,7 @@
                         Value="{x:Bind ViewModel.AppViewModel.DsdGain, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    Header="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
-                    Description="{x:Bind ViewModel.AppViewModel.MqaCoreDescription, Mode=OneWay}">
+                <controls:SettingsCard Description="{x:Bind ViewModel.AppViewModel.MqaCoreDescription, Mode=OneWay}" Header="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}">
                     <ToggleSwitch
                         MinWidth="0"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
@@ -125,22 +122,22 @@
                 </controls:SettingsCard>
 
                 <controls:SettingsCard Description="{x:Bind ViewModel.AppViewModel.DsdCardDescription, Mode=OneWay}" Header="DSD Dop / DSD Native">
-                    <ToggleSwitch MinWidth="0"
+                    <ToggleSwitch
+                        MinWidth="0"
                         IsEnabled="{x:Bind ViewModel.AppViewModel.DsdBitstreamAllowed, Mode=OneWay}"
                         IsOn="{x:Bind ViewModel.AppViewModel.IsDopEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    Header="{x:Bind tool:ToolUtils.GetString('ExperimentalSurround51Title'), Mode=OneWay}"
-                    Description="{x:Bind ViewModel.AppViewModel.Surround51CardDescription, Mode=OneWay}">
-                    <ToggleSwitch MinWidth="0" VerticalAlignment="Center"
-                        IsEnabled="{x:Bind ViewModel.AppViewModel.Surround51Allowed, Mode=OneWay}"
+                <controls:SettingsCard Description="{x:Bind ViewModel.AppViewModel.Surround51CardDescription, Mode=OneWay}" Header="{x:Bind tool:ToolUtils.GetString('ExperimentalSurround51Title'), Mode=OneWay}">
+                    <ToggleSwitch
+                        MinWidth="0"
+                        VerticalAlignment="Center"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ExperimentalSurround51Title'), Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.AppViewModel.Surround51Allowed, Mode=OneWay}"
                         IsOn="{x:Bind ViewModel.AppViewModel.ExperimentalSurround51, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalSurround51), Mode=OneWay}">
+                <controls:SettingsCard Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalSurround51), Mode=OneWay}">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE946;" />
                     </controls:SettingsCard.HeaderIcon>
@@ -149,28 +146,28 @@
                     </controls:SettingsCard.Header>
                 </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    Header="{x:Bind tool:ToolUtils.GetString('ExperimentalAtmosTitle'), Mode=OneWay}"
-                    Description="{x:Bind ViewModel.AppViewModel.AtmosCardDescription, Mode=OneWay}">
-                    <ToggleSwitch MinWidth="0" VerticalAlignment="Center"
-                        IsEnabled="{x:Bind ViewModel.AppViewModel.AtmosPassthroughAllowed, Mode=OneWay}"
+                <controls:SettingsCard Description="{x:Bind ViewModel.AppViewModel.AtmosCardDescription, Mode=OneWay}" Header="{x:Bind tool:ToolUtils.GetString('ExperimentalAtmosTitle'), Mode=OneWay}">
+                    <ToggleSwitch
+                        MinWidth="0"
+                        VerticalAlignment="Center"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ExperimentalAtmosTitle'), Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.AppViewModel.AtmosPassthroughAllowed, Mode=OneWay}"
                         IsOn="{x:Bind ViewModel.AppViewModel.ExperimentalAtmosPassthrough, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalAtmosPassthrough), Mode=OneWay}"
+                    Description="{x:Bind tool:ToolUtils.GetString('AtmosDeviceDescription')}"
                     Header="{x:Bind tool:ToolUtils.GetString('AtmosDeviceTitle')}"
-                    Description="{x:Bind tool:ToolUtils.GetString('AtmosDeviceDescription')}">
-                    <ComboBox Width="220"
+                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalAtmosPassthrough), Mode=OneWay}">
+                    <ComboBox
+                        Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('AtmosDeviceTitle')}"
-                        ItemsSource="{x:Bind ViewModel.AppViewModel.AtmosDevices}"
                         DisplayMemberPath="Name"
+                        ItemsSource="{x:Bind ViewModel.AppViewModel.AtmosDevices}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedAtmosDevice, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalAtmosPassthrough), Mode=OneWay}">
+                <controls:SettingsCard Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.ExperimentalAtmosPassthrough), Mode=OneWay}">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE946;" />
                     </controls:SettingsCard.HeaderIcon>
@@ -179,36 +176,49 @@
                     </controls:SettingsCard.Header>
                 </controls:SettingsCard>
 
-                <controls:SettingsExpander Header="{x:Bind tool:ToolUtils.GetString('PlaybackTransitions')}"
-                    Description="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionsDescription')}">
+                <controls:SettingsExpander Description="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionsDescription')}" Header="{x:Bind tool:ToolUtils.GetString('PlaybackTransitions')}">
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionMode')}">
-                            <ComboBox MinWidth="160" MaxWidth="220" SelectedIndex="{x:Bind PlaybackTransitions.ModeIndex, Mode=TwoWay}"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionMode')}">
+                            <ComboBox
+                                MinWidth="160"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionMode')}"
+                                SelectedIndex="{x:Bind PlaybackTransitions.ModeIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionNormal')}" />
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionGapless')}" />
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionCrossfade')}" />
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionSmart')}" />
                             </ComboBox>
                         </controls:SettingsCard>
-                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionDuration')}"
+                        <controls:SettingsCard
                             Description="{x:Bind PlaybackTransitions.CrossfadeDescription, Mode=OneWay}"
+                            Header="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionDuration')}"
                             Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(PlaybackTransitions.CrossfadeVisible), Mode=OneWay}">
-                            <Grid Width="200" ColumnDefinitions="*,44" ColumnSpacing="12">
-                                <Slider Minimum="{x:Bind PlaybackTransitions.MinimumDuration}"
-                                    Maximum="{x:Bind PlaybackTransitions.MaximumDuration}"
-                                    StepFrequency="100" SmallChange="100" LargeChange="500"
+                            <Grid
+                                Width="200"
+                                ColumnDefinitions="*,44"
+                                ColumnSpacing="12">
+                                <Slider
                                     VerticalAlignment="Center"
-                                    Value="{x:Bind PlaybackTransitions.DurationMilliseconds, Mode=TwoWay}"
-                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionDuration')}" />
-                                <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionDuration')}"
+                                    LargeChange="500"
+                                    Maximum="{x:Bind PlaybackTransitions.MaximumDuration}"
+                                    Minimum="{x:Bind PlaybackTransitions.MinimumDuration}"
+                                    SmallChange="100"
+                                    StepFrequency="100"
+                                    Value="{x:Bind PlaybackTransitions.DurationMilliseconds, Mode=TwoWay}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
                                     Text="{x:Bind PlaybackTransitions.DurationText, Mode=OneWay}" />
                             </Grid>
                         </controls:SettingsCard>
-                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('ManualPlaybackFades')}"
-                            Description="{x:Bind tool:ToolUtils.GetString('ManualPlaybackFadesDescription')}">
-                            <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsFadeEnabled, Mode=TwoWay}"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ManualPlaybackFades')}" />
+                        <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('ManualPlaybackFadesDescription')}" Header="{x:Bind tool:ToolUtils.GetString('ManualPlaybackFades')}">
+                            <ToggleSwitch
+                                MinWidth="0"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ManualPlaybackFades')}"
+                                IsOn="{x:Bind ViewModel.AppViewModel.IsFadeEnabled, Mode=TwoWay}" />
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>
                 </controls:SettingsExpander>
@@ -272,9 +282,7 @@
 
                 <TextBlock x:Uid="Appearance" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
-                <controls:SettingsCard
-                    Header="{x:Bind tool:ToolUtils.GetString('ApplicationLanguage')}"
-                    Description="{x:Bind tool:ToolUtils.GetString('ApplicationLanguageRestart')}">
+                <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('ApplicationLanguageRestart')}" Header="{x:Bind tool:ToolUtils.GetString('ApplicationLanguage')}">
                     <ComboBox
                         Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ApplicationLanguage')}"
@@ -392,36 +400,47 @@
 
                 <controls:SettingsExpander Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundTitle')}">
                     <controls:SettingsExpander.Items>
-                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundImage')}"
-                            Description="{x:Bind tool:ToolUtils.GetString('WindowBackgroundDescription')}">
+                        <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('WindowBackgroundDescription')}" Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundImage')}">
                             <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                                <Button Content="{x:Bind tool:ToolUtils.GetString('WindowBackgroundChoose')}"
-                                    Command="{x:Bind ViewModel.AppViewModel.ChooseWindowBackgroundCommand}" />
-                                <Button Content="{x:Bind tool:ToolUtils.GetString('WindowBackgroundClear')}"
-                                    Command="{x:Bind ViewModel.AppViewModel.ClearWindowBackgroundCommand}" />
+                                <Button Command="{x:Bind ViewModel.AppViewModel.ChooseWindowBackgroundCommand}" Content="{x:Bind tool:ToolUtils.GetString('WindowBackgroundChoose')}" />
+                                <Button Command="{x:Bind ViewModel.AppViewModel.ClearWindowBackgroundCommand}" Content="{x:Bind tool:ToolUtils.GetString('WindowBackgroundClear')}" />
                             </controls:WrapPanel>
                         </controls:SettingsCard>
-                        <controls:SettingsCard ContentAlignment="Left"
-                            Visibility="{x:Bind tool:BindUtils.StringToVisibilityConverter(ViewModel.AppViewModel.WindowBackgroundImagePath), Mode=OneWay}">
-                            <TextBlock Text="{x:Bind ViewModel.AppViewModel.WindowBackgroundImagePath, Mode=OneWay}"
-                                TextWrapping="Wrap" />
+                        <controls:SettingsCard ContentAlignment="Left" Visibility="{x:Bind tool:BindUtils.StringToVisibilityConverter(ViewModel.AppViewModel.WindowBackgroundImagePath), Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.AppViewModel.WindowBackgroundImagePath, Mode=OneWay}" TextWrapping="Wrap" />
                         </controls:SettingsCard>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}">
-                            <Grid MinWidth="160" MaxWidth="220" HorizontalAlignment="Stretch" ColumnDefinitions="*,72" ColumnSpacing="10">
-                                <Slider Minimum="0" Maximum="100" StepFrequency="1" VerticalAlignment="Center"
-                                    Value="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=TwoWay}"
-                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}" />
-                                <NumberBox Grid.Column="1" Minimum="0" Maximum="100" SmallChange="1" VerticalAlignment="Center"
-                                    Value="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=TwoWay}"
-                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}" />
+                            <Grid
+                                MinWidth="160"
+                                MaxWidth="220"
+                                HorizontalAlignment="Stretch"
+                                ColumnDefinitions="*,72"
+                                ColumnSpacing="10">
+                                <Slider
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}"
+                                    Maximum="100"
+                                    Minimum="0"
+                                    StepFrequency="1"
+                                    Value="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=TwoWay}" />
+                                <NumberBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}"
+                                    Maximum="100"
+                                    Minimum="0"
+                                    SmallChange="1"
+                                    Value="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=TwoWay}" />
                             </Grid>
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>
                 </controls:SettingsExpander>
-                <InfoBar IsClosable="False" Severity="Warning"
+                <InfoBar
+                    IsClosable="False"
                     IsOpen="{x:Bind tool:BindUtils.IsNotEmptyString(ViewModel.AppViewModel.WindowBackgroundError), Mode=OneWay}"
-                    Visibility="{x:Bind tool:BindUtils.StringToVisibilityConverter(ViewModel.AppViewModel.WindowBackgroundError), Mode=OneWay}"
-                    Message="{x:Bind ViewModel.AppViewModel.WindowBackgroundError, Mode=OneWay}" />
+                    Message="{x:Bind ViewModel.AppViewModel.WindowBackgroundError, Mode=OneWay}"
+                    Severity="Warning"
+                    Visibility="{x:Bind tool:BindUtils.StringToVisibilityConverter(ViewModel.AppViewModel.WindowBackgroundError), Mode=OneWay}" />
 
                 <controls:SettingsExpander>
                     <controls:SettingsExpander.Header>
@@ -488,7 +507,10 @@
                     <controls:SettingsCard.Description>
                         <TextBlock x:Uid="ArtistSplitSymbolsDescription" TextWrapping="Wrap" />
                     </controls:SettingsCard.Description>
-                    <TextBox MinWidth="160" MaxWidth="220" HorizontalAlignment="Stretch" Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                    <TextBox
+                        Width="220"
+                        HorizontalAlignment="Stretch"
+                        Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard>

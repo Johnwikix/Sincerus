@@ -13,7 +13,6 @@ public sealed partial class PlayingDetailControl
     private bool? _lastPublishedLyricsOverhang;
     private const double PortraitEnterRatio = 1.15;
     private const double PortraitExitRatio = 1.10;
-    private const double PortraitBottomSafeHeight = 100;
     private const double PortraitTextScale = 1.6;
 
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize)
@@ -142,14 +141,12 @@ public sealed partial class PlayingDetailControl
         if (portrait)
         {
             PlayingDetail.RowDefinitions.Clear();
-            PlayingDetail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             PlayingDetail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            PlayingDetail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(PortraitBottomSafeHeight, GridUnitType.Pixel) });
             PlayingDetail.ColumnDefinitions.Clear();
             PlayingDetail.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // 竖屏分三段：顶部封面标题区、中间独立歌词区、底部播放栏安全区
-            Grid.SetRow(LyricsRegionHost, 1);
+            // 竖屏歌词区占满全页高（与横屏一致），顶部封面标题区和底部播放栏悬浮其上
+            Grid.SetRow(LyricsRegionHost, 0);
             Grid.SetColumn(LyricsRegionHost, 0);
             Grid.SetRowSpan(LyricsRegionHost, 1);
             Grid.SetColumnSpan(LyricsRegionHost, 1);
