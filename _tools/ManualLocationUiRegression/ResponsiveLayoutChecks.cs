@@ -111,13 +111,25 @@ internal static class ResponsiveLayoutChecks
                 && Math.Abs(playMediumCenter - bar.ActualWidth * 0.5) < 2.0 && Math.Abs(favLeftDist - stopRightDist) < 1.0,
                 $"760 DIP keeps symmetric Favourite + Stop around centered Play (mask={bar.ActiveOverflow}, center={playMediumCenter:F1})", output);
 
-            // Narrow: 500 DIP -> 紧凑模式 + 无重叠 + 核心按钮全可见 + AutoHeightUniformPanel 变 2x2
+            // 600 DIP (Screenshot 1): CompactSymmetric keeps Play centered at 300 DIP with zero overlap
+            Resize(600);
+            await WaitAsync(() => Math.Abs(root.ActualWidth - 600) < 2, "compact 600 DIP settled");
+            root.UpdateLayout();
+            double play600Center = Bounds(play, bar).Left + play.ActualWidth * 0.5;
+            Check(Math.Abs(play600Center - 300.0) < 2.0
+                && Bounds(leftInfo, bar).Right <= Bounds(prev, bar).Left + 0.5
+                && Bounds(next, bar).Right <= Bounds(vol, bar).Left + 0.5,
+                $"600 DIP keeps Play button visually centered ({play600Center:F1} vs 300.0)", output);
+
+            // Narrow: 500 DIP -> 紧凑模式 + 无重叠 + 核心按钮保持居中 + AutoHeightUniformPanel 变 2x2
             Resize(500);
             await WaitAsync(() => Math.Abs(root.ActualWidth - 500) < 2, "narrow 500 DIP settled");
             root.UpdateLayout();
+            double play500Center = Bounds(play, bar).Left + play.ActualWidth * 0.5;
             Check(bar.IsCompactLeft && prev.Visibility == Visibility.Visible && play.Visibility == Visibility.Visible
-                && next.Visibility == Visibility.Visible && vol.Visibility == Visibility.Visible && more.Visibility == Visibility.Visible,
-                $"500 DIP enters compact mode and preserves core transport + volume + more (mask={bar.ActiveOverflow})", output);
+                && next.Visibility == Visibility.Visible && vol.Visibility == Visibility.Visible && more.Visibility == Visibility.Visible
+                && Math.Abs(play500Center - 250.0) < 2.0,
+                $"500 DIP enters compact mode and keeps Play centered ({play500Center:F1} vs 250.0, mask={bar.ActiveOverflow})", output);
             var bLeft = Bounds(leftInfo, bar);
             var bPrev = Bounds(prev, bar);
             var bNext = Bounds(next, bar);
@@ -190,17 +202,24 @@ internal static class ResponsiveLayoutChecks
             // 4. TitleBar 40 DIP + LeftMinimal NavigationView 布局不重叠 + 紧凑左下播放信息垂直居中
             var titleBar = new Grid { Height = 40, VerticalAlignment = VerticalAlignment.Top, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } } };
             var navBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            var paneToggleBtn = new Button { MinWidth = 40, MinHeight = 32, Content = "=", Visibility = Visibility.Collapsed };
             navBtns.Children.Add(new Button { MinWidth = 40, MinHeight = 32, Content = "<" });
-            navBtns.Children.Add(new Button { MinWidth = 40, MinHeight = 32, Content = "=" });
+            navBtns.Children.Add(paneToggleBtn);
             titleBar.Children.Add(navBtns);
             var navHost = new Grid { Margin = new Thickness(0, 40, 0, 0) };
             var pageHeading = new TextBlock { Text = "Music", Margin = new Thickness(16, 12, 16, 0), VerticalAlignment = VerticalAlignment.Top };
             var nav = new NavigationView
             {
                 IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
-                IsPaneToggleButtonVisible = false,
+                IsPaneToggleButtonVisible = true,
                 PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
                 Content = pageHeading
+            };
+            nav.DisplayModeChanged += (s, _) =>
+            {
+                bool minimal = s.DisplayMode == NavigationViewDisplayMode.Minimal;
+                s.IsPaneToggleButtonVisible = !minimal;
+                paneToggleBtn.Visibility = minimal ? Visibility.Visible : Visibility.Collapsed;
             };
             navHost.Children.Add(nav);
 
@@ -259,6 +278,14 @@ internal static class ResponsiveLayoutChecks
             await WaitAsync(() => Math.Abs(alignmentHost.ActualWidth - 780) < 2, "alignment host settled at 780 DIP");
             alignmentHost.UpdateLayout();
             AssertAlignedColumns("780 DIP Medium tier");
+
+            Check(nav.DisplayMode == NavigationViewDisplayMode.Minimal && !nav.IsPaneToggleButtonVisible && paneToggleBtn.Visibility == Visibility.Visible,
+                "500 DIP Minimal NavigationView moves pane toggle into TitleBar", output);
+            shellPreview.Width = 760;
+            await WaitAsync(() => nav.DisplayMode == NavigationViewDisplayMode.Compact && nav.IsPaneToggleButtonVisible && paneToggleBtn.Visibility == Visibility.Collapsed,
+                "760 DIP Compact NavigationView restores pane toggle to left rail and hides TitleBar toggle");
+            shellPreview.Width = 500;
+            await WaitAsync(() => nav.DisplayMode == NavigationViewDisplayMode.Minimal, "restored 500 DIP Minimal NavigationView");
 
             Check(Bounds(pageHeading, shellPreview).Top >= 40,
                 $"LeftMinimal NavigationView content starts below 40 DIP TitleBar (top={Bounds(pageHeading, shellPreview).Top:F1})", output);

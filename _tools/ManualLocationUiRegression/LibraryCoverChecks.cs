@@ -305,6 +305,7 @@ internal sealed partial class TestWindow
                 "cached folder navigation restores the prior tree selection");
             await VerifyFolderRows($"cached folder rows at the restored node, visit {round}");
         }
+        await VerifySinglePaneReentryAndTwoRowButton();
         await ReturnToLibraryFromFolder();
 
         async Task ReturnToLibraryFromFolder()
@@ -388,11 +389,43 @@ internal sealed partial class TestWindow
             var btnOrigin = folderBtn.TransformToVisual(folderPage).TransformPoint(default);
             var titleOrigin = titleText.TransformToVisual(folderPage).TransformPoint(default);
             var pathOrigin = pathText.TransformToVisual(folderPage).TransformPoint(default);
-            double btnMidY = btnOrigin.Y + folderBtn.ActualHeight * 0.5;
-            double titleMidY = titleOrigin.Y + titleText.ActualHeight * 0.5;
-            Check(Math.Abs(titleOrigin.X - pathOrigin.X) < 0.5 && Math.Abs(btnMidY - titleMidY) < 2.0,
-                $"{stage}: single-pane ShowFoldersButton midY ({btnMidY:F1}) aligns with title midY ({titleMidY:F1}) and title/path X align ({titleOrigin.X:F1}/{pathOrigin.X:F1})");
+            double btnBottom = btnOrigin.Y + folderBtn.ActualHeight;
+            double pathBottom = pathOrigin.Y + pathText.ActualHeight;
+            Check(Math.Abs(titleOrigin.X - pathOrigin.X) < 0.5
+                && Math.Abs(btnOrigin.Y - titleOrigin.Y) < 1.5
+                && Math.Abs(btnBottom - pathBottom) < 2.0
+                && folderBtn.ActualHeight >= titleText.ActualHeight + pathText.ActualHeight,
+                $"{stage}: single-pane ShowFoldersButton spans title+path ({btnOrigin.Y:F1}..{btnBottom:F1} vs {titleOrigin.Y:F1}..{pathBottom:F1}) and title/path X align ({titleOrigin.X:F1}/{pathOrigin.X:F1})");
             folderBtn.Visibility = originalVis;
+        }
+
+        async Task VerifySinglePaneReentryAndTwoRowButton()
+        {
+            var treePane = (FrameworkElement)folderPage.FindName("TreePane");
+            var songsPane = (FrameworkElement)folderPage.FindName("SongsPane");
+            var folderBtn = (Button)folderPage.FindName("ShowFoldersButton");
+            var titleText = (TextBlock)folderPage.FindName("FolderTitleText");
+            var pathText = (TextBlock)folderPage.FindName("CurrentPathText");
+            double scale = _root.XamlRoot.RasterizationScale;
+
+            AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(700 * scale)));
+            await Wait(() => folderBtn.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);
+            folderPage.UpdateLayout();
+
+            var btnPos = folderBtn.TransformToVisual(folderPage).TransformPoint(default);
+            var titlePos = titleText.TransformToVisual(folderPage).TransformPoint(default);
+            var pathPos = pathText.TransformToVisual(folderPage).TransformPoint(default);
+            Check(Math.Abs(btnPos.Y - titlePos.Y) < 1.5 && Math.Abs(btnPos.Y + folderBtn.ActualHeight - (pathPos.Y + pathText.ActualHeight)) < 2.0,
+                $"real single-pane ShowFoldersButton spans title+path rows ({folderBtn.ActualHeight:F1} DIP)");
+
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(folderBtn);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer).Invoke();
+            await Wait(() => treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Collapsed && ReferenceEquals(tree.SelectedItem, folder));
+            Check(folderPage.TryReenterSelectedFolder(folder), "clicking already-selected folder in single-pane re-enters songs pane");
+            await Wait(() => songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);
+
+            AppWindow.ResizeClient(new((int)Math.Ceiling(860 * scale), (int)Math.Ceiling(850 * scale)));
+            await Wait(() => folderBtn.Visibility == Visibility.Collapsed && treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && tree.ContainerFromIndex(1) is ListViewItem { IsLoaded: true });
         }
     }
 
@@ -444,12 +477,14 @@ internal sealed partial class TestWindow
         CoverLoadQueue.Hold = true;
         try
         {
-            int index = CoverLoadQueue.HeldTokens.Count;
-            _all[0].ImageHash = "before-explicit-removal";
-            await Wait(() => CoverLoadQueue.HeldTokens.Count > index);
+            const string targetHash = "before-explicit-removal";
+            int prior = CoverLoadQueue.HeldRequests.Count(r => r.Hash == targetHash);
+            _all[0].ImageHash = targetHash;
+            await Wait(() => CoverLoadQueue.HeldRequests.Count(r => r.Hash == targetHash) > prior);
+            var heldToken = CoverLoadQueue.HeldRequests.Last(r => r.Hash == targetHash).Token;
             behaviors.Remove(behavior);
             Check(image.IsLoaded && behavior.AssociatedObject is null && image.Source is null &&
-                CoverLoadQueue.HeldTokens[index].IsCancellationRequested,
+                heldToken.IsCancellationRequested,
                 "explicitly removing an active behavior detaches it and cancels its request");
         }
         finally

@@ -69,6 +69,7 @@ namespace WinUIMusicPlayer.Utils
         internal static readonly List<RequestEvent> Events = [];
         internal static bool Hold { get; set; }
         internal static readonly List<CancellationToken> HeldTokens = [];
+        internal static readonly List<(string Hash, CancellationToken Token)> HeldRequests = [];
         internal readonly record struct CoverArtwork(ImageSource? Source, Windows.UI.Color EdgeColor, CoverRequest? Version, bool IsFallback = false);
         internal static event Action? CoverSizeChanged { add { } remove { } }
         internal static int CoverSize => 24;
@@ -79,7 +80,11 @@ namespace WinUIMusicPlayer.Utils
             CancellationToken token, int size, bool prioritize, bool readColor, bool foreground = false)
         {
             Events.Add(new(Stopwatch.GetTimestamp(), version.Id, size, "request", version.ImageHash));
-            if (Hold) HeldTokens.Add(token);
+            if (Hold)
+            {
+                HeldTokens.Add(token);
+                HeldRequests.Add((version.ImageHash, token));
+            }
             try
             {
                 await Task.Delay(Hold ? Timeout.Infinite : 95, token);

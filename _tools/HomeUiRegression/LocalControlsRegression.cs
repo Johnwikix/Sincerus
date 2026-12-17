@@ -230,7 +230,8 @@ internal sealed partial class RegressionApplication
         var toggleStyle = (Style)Application.Current.Resources["TitleBarPaneToggleButtonStyle"];
         var navBar = new Grid { Height = 40, VerticalAlignment = VerticalAlignment.Top };
         var navButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Stretch };
-        var backBtn = new Button { Style = backStyle };
+        var backBtn = new Button { Style = backStyle, IsEnabled = false };
+        backBtn.Resources["TitleBarBackButtonBackgroundDisabled"] = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var toggleBtn = new Button { Style = toggleStyle };
         navButtons.Children.Add(backBtn);
         navButtons.Children.Add(toggleBtn);
@@ -238,9 +239,11 @@ internal sealed partial class RegressionApplication
         window.Content = navBar;
         await Wait(() => backBtn.IsLoaded && toggleBtn.IsLoaded);
         navBar.UpdateLayout();
+        var rootGrid = Descendants<Grid>(backBtn).First(g => g.Name == "RootGrid");
         Check(backBtn.ActualWidth >= 36 && backBtn.ActualHeight >= 32
-            && toggleBtn.ActualWidth >= 36 && toggleBtn.ActualHeight >= 32,
-            $"native TitleBarBackButtonStyle and TitleBarPaneToggleButtonStyle render cleanly ({backBtn.ActualWidth:F1}x{backBtn.ActualHeight:F1}, {toggleBtn.ActualWidth:F1}x{toggleBtn.ActualHeight:F1})");
+            && toggleBtn.ActualWidth >= 36 && toggleBtn.ActualHeight >= 32
+            && rootGrid.Background is Microsoft.UI.Xaml.Media.SolidColorBrush brush && brush.Color.A == 0,
+            $"native TitleBarBackButtonStyle and TitleBarPaneToggleButtonStyle render cleanly ({backBtn.ActualWidth:F1}x{backBtn.ActualHeight:F1}, {toggleBtn.ActualWidth:F1}x{toggleBtn.ActualHeight:F1}, disabledAlpha={((rootGrid.Background as Microsoft.UI.Xaml.Media.SolidColorBrush)?.Color.A ?? 255)})");
     }
 
     private async Task CheckOutputPathAsync(Window window)
