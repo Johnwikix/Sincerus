@@ -31,7 +31,8 @@ public sealed partial class PlayingDetailControl
 
     private void ApplyPlaybackLayout(Windows.Foundation.Size viewport)
     {
-        bool portrait = viewport.Width < (_isPortraitLayout ? 700 : 680)
+        bool portrait = (viewport.Width < (_isPortraitLayout ? 700 : 680)
+                && viewport.Height / viewport.Width >= (_isPortraitLayout ? 0.78 : 0.85))
             || viewport.Height / viewport.Width > (_isPortraitLayout ? PortraitExitRatio : PortraitEnterRatio);
         var (lyrics, title, artist, info) = viewport.Width switch
         {
@@ -118,6 +119,7 @@ public sealed partial class PlayingDetailControl
 
     private void ApplyAspectRatioLayout(bool portrait, double topHeight, Windows.Foundation.Size viewport)
     {
+        CoverFramePadding.Padding = portrait && viewport.Width < 700 ? new Thickness(8) : new Thickness(20);
         if (portrait)
         {
             double topMargin = viewport.Height < 620 ? 36 : 44;
