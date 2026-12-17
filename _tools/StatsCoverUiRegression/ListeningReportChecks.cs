@@ -128,7 +128,7 @@ internal static class ListeningReportChecks
         App.MainWindow.AppWindow.ResizeClient(new((int)(1320 * scale), (int)(640 * scale)));
         await UntilAsync(() => frame.ActualWidth > 1000 && summary.ActualWidth > 960);
         var habits = (Border)page.FindName("HabitsCard");
-        var habitItems = Find<ItemsRepeater>(habits);
+        var habitItems = Find<ItemsControl>(habits);
         check(summary.ActualWidth >= page.ActualWidth - 56 && summary.CornerRadius.TopLeft == 4 &&
             Math.Abs(trend.TransformToVisual(summary).TransformPoint(default).Y - summary.ActualHeight - 8) < 1 &&
             ReferenceEquals(habitItems?.ItemsSource, vm.Presentation?.Habits),

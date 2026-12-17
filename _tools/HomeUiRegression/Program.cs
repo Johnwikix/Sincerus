@@ -1203,10 +1203,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Task.Delay(820);
             var card = Descendants<HomeHeroCard>(page).First();
             Check(((MusicCoverControl)card.FindName("Artwork")).Visibility == Visibility.Visible
-                && Grid.GetRow(collage) == 0 && Grid.GetColumn(collage) == 1
+                && Grid.GetRow(collage) == 2 && Grid.GetColumn(collage) == 0
                 && Grid.GetRowSpan((ContentPresenter)carousel.FindName("PrimaryThumbnail")) == 1
+                && collage.TransformToVisual(slider).TransformPoint(default).Y >= slider.ActualHeight - 1
                 && primary.ActualWidth < 250 && System.Math.Abs(slider.ActualHeight - slider.ActualWidth * 9 / 16) < 1.25,
-                "narrow carousel and collage stay side by side and shrink together without enlarging wrapped tiles");
+                "narrow carousel stacks collage in a single row below the hero without enlarging wrapped tiles");
             await Capture(page, "home-narrow.png");
             var narrowTile = Descendants<HomeCarouselTile>(primary).Single();
             typeof(HomePage).GetMethod("SchedulePreview", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [narrowTile]);
@@ -1222,7 +1223,8 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             var narrowHost = Descendants<HomeSongItem>((ContentPresenter)carousel.FindName("PrimaryThumbnail")).Single();
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(narrowHost).GetPattern(PatternInterface.Invoke)).Invoke();
             await Wait(() => home.IsInDetailMode && !Field<bool>(page, "_detailTransitioning"));
-            Check(Grid.GetRow((StackPanel)details.FindName("HeroText")) == 0 && ((Border)details.FindName("CoverHost")).ActualWidth == 112,
+            var coverHost = (Border)details.FindName("CoverHost");
+            Check(Grid.GetRow((StackPanel)details.FindName("HeroText")) == 0 && coverHost.ActualWidth == 84 && coverHost.ActualHeight == 84,
                 "compact song properties use a square cover and identity ribbon above the editing workspace");
             await Capture(page, "home-song-properties-narrow.png");
             Check(!offThread, "view-model state notifications stay on the real WinUI dispatcher");

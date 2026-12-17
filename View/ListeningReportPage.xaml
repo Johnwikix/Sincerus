@@ -166,14 +166,14 @@
                     <Grid x:Name="TopRanksGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                         <Border x:Name="SongSection" Grid.ColumnSpan="2" Style="{StaticResource ReportSectionStyle}">
                             <StackPanel Spacing="8">
-                                <TextBlock x:Uid="ListeningReportTopSongs" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="ListeningReportTopSongs" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.Presentation.Songs, Mode=OneWay}" ItemTemplate="{StaticResource ReportRankTemplate}" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="ArtistSection" Grid.Row="1" Grid.ColumnSpan="2"
                                 Style="{StaticResource ReportSectionStyle}" Visibility="{x:Bind ViewModel.Presentation.ArtistsVisibility, Mode=OneWay}">
                             <StackPanel Spacing="8">
-                                <TextBlock x:Uid="ListeningReportTopArtists" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="ListeningReportTopArtists" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.Presentation.Artists, Mode=OneWay}" ItemTemplate="{StaticResource ReportRankTemplate}" />
                             </StackPanel>
                         </Border>

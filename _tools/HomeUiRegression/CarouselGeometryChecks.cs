@@ -31,10 +31,14 @@ internal sealed partial class HomePolishWindow
                 carousel.ThumbnailItemsSource = Enumerable.Range(1, count).Cast<object>().ToArray();
                 foreach (double width in new[] { 320d, 600d, 900d, 1280d, 1820d, 2460d })
                 {
+                    bool stacked = count > 0 && width < 640;
                     double scale = _root.XamlRoot.RasterizationScale;
-                    AppWindow.Resize(new SizeInt32((int)((width + 96) * scale), (int)((width * 9 / 16 + 200) * scale)));
+                    double viewportHeight = stacked
+                        ? width * 9 / 16 + 24 + 30 + (width / count) * 9 / 16 + 48
+                        : width * 9 / 16 + 48;
+                    AppWindow.Resize(new SizeInt32((int)((width + 96) * scale), (int)((viewportHeight + 160) * scale)));
                     viewport.Width = width + 48;
-                    viewport.Height = width * 9 / 16 + 48;
+                    viewport.Height = viewportHeight;
                     viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, viewport.Width, viewport.Height) };
                     await Wait(() => carousel.IsLoaded && Math.Abs(((Grid)carousel.FindName("LayoutGrid")).ActualWidth - width) < 1);
                     viewport.UpdateLayout();
@@ -55,6 +59,19 @@ internal sealed partial class HomePolishWindow
                         $"outer gutters and outward arrow positions remain intact at {width} DIP, count={count}");
                     if (count == 0)
                         Assert(Math.Abs(slider.ActualWidth - width) < 1.25, "no-thumbnail layout uses the full width at " + width);
+                    else if (stacked)
+                    {
+                        var primary = (ContentPresenter)carousel.FindName("PrimaryThumbnail");
+                        var secondary = (ContentPresenter)carousel.FindName("SecondaryThumbnail");
+                        var tertiary = (ContentPresenter)carousel.FindName("TertiaryThumbnail");
+                        CheckRatio(primary, "stacked primary at " + width);
+                        if (count >= 2) CheckRatio(secondary, "stacked secondary at " + width);
+                        if (count >= 3) CheckRatio(tertiary, "stacked tertiary at " + width);
+                        Assert(collage.TransformToVisual(slider).TransformPoint(default).Y >= slider.ActualHeight - 1
+                            && Math.Abs(slider.ActualWidth - width) < 1.25
+                            && Math.Abs(collage.ActualWidth - width) < 1.25,
+                            $"stacked narrow strip stacks cleanly below main hero at {width} DIP, count={count}");
+                    }
                     else
                     {
                         var primary = (ContentPresenter)carousel.FindName("PrimaryThumbnail");

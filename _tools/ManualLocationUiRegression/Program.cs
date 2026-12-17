@@ -79,6 +79,18 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             finally { Exit(); }
             return;
         }
+        if (Environment.GetCommandLineArgs().Contains("--responsive-layout"))
+        {
+            string result = Path.Combine(Program.Output, "responsive-layout.txt");
+            try { await ResponsiveLayoutChecks.RunAsync(result); }
+            catch (Exception error)
+            {
+                File.AppendAllText(result, "FAIL " + error + Environment.NewLine);
+                Environment.ExitCode = 1;
+            }
+            finally { Exit(); }
+            return;
+        }
         new TestWindow().ShowInBackground();
     }
 }

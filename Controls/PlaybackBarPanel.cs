@@ -25,8 +25,6 @@ public sealed partial class PlaybackBarPanel : Panel
     private int _activeHiddenLevel;
     private bool _isCompactLeft;
     private bool _isAsymmetric;
-    private double _lastMeasuredWidth;
-    private double _arrangedCenterStart;
     private double _arrangedCenterWidth;
     private double _arrangedRightWidth;
 
@@ -135,7 +133,7 @@ public sealed partial class PlaybackBarPanel : Panel
             {
                 for (int level = 0; level <= MaxPriority; level++)
                 {
-                    double hysteresis = level < _activeHiddenLevel ? RestoreHysteresis : 0d;
+                    double hysteresis = (level < _activeHiddenLevel || _isAsymmetric) ? RestoreHysteresis : 0d;
                     double leftNeed = MinLeftWidth > 0 ? MinLeftWidth : SumWidth(_left, level);
                     double centerNeed = SumWidth(_center, level);
                     double rightNeed = SumWidth(_right, level);
@@ -175,7 +173,6 @@ public sealed partial class PlaybackBarPanel : Panel
 
         _activeHiddenLevel = targetLevel;
         _isAsymmetric = asymmetric;
-        _lastMeasuredWidth = finiteWidth ? availableWidth : 0;
 
         var newOverflow = PlaybackBarOverflow.None;
         UpdateSlotVisibility(_left, targetLevel, ref newOverflow);
@@ -230,15 +227,9 @@ public sealed partial class PlaybackBarPanel : Panel
         _arrangedCenterWidth = centerWidth;
         _arrangedRightWidth = rightWidth;
         if (finiteWidth)
-        {
-            _arrangedCenterStart = asymmetric
-                ? Math.Max(leftWidth + gap, availableWidth - rightWidth - gap - centerWidth)
-                : Math.Max(0, (availableWidth - centerWidth) * 0.5);
             return new Size(availableWidth, maxHeight);
-        }
 
         double totalWidth = leftWidth + centerWidth + rightWidth + gap * 2;
-        _arrangedCenterStart = leftWidth + gap;
         return new Size(totalWidth, maxHeight);
     }
 
@@ -253,9 +244,7 @@ public sealed partial class PlaybackBarPanel : Panel
         double centerStart = _isAsymmetric
             ? Math.Max(0, finalSize.Width - rightWidth - gap - centerWidth)
             : Math.Max(0, (finalSize.Width - centerWidth) * 0.5);
-        double leftMaxWidth = _isAsymmetric
-            ? Math.Max(0, centerStart - gap)
-            : Math.Max(0, centerStart - gap);
+        double leftMaxWidth = Math.Max(0, centerStart - gap);
 
         double leftX = 0;
         foreach (var child in _left)
@@ -357,7 +346,8 @@ public sealed partial class PlaybackBarPanel : Panel
         foreach (var child in group)
         {
             int priority = GetOverflowPriority(child);
-            bool hide = priority > 0 && priority <= hiddenLevel;
+            if (priority <= 0) continue;
+            bool hide = priority <= hiddenLevel;
             var targetVis = hide ? Visibility.Collapsed : Visibility.Visible;
             if (child.Visibility != targetVis)
                 child.Visibility = targetVis;

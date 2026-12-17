@@ -29,7 +29,7 @@ namespace WinUIMusicPlayer.View
 
         private void OnStatsScrollSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            bool stacked = _isStackedTopStats ? e.NewSize.Width < 700 : e.NewSize.Width < 680;
+            bool stacked = _isStackedTopStats ? e.NewSize.Width < 600 : e.NewSize.Width < 580;
             if (stacked == _isStackedTopStats)
                 return;
 

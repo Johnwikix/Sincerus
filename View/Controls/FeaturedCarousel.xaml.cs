@@ -258,8 +258,8 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
 
         if (!split)
         {
+            EnsureGridRows(LayoutGrid, 2);
             LayoutGrid.RowDefinitions[0].Height = new GridLength(width / aspectRatio);
-            LayoutGrid.RowDefinitions[2].Height = new GridLength(0);
             LayoutGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
             LayoutGrid.ColumnDefinitions[1].Width = new GridLength(0);
             Grid.SetColumnSpan(SliderGrid, 2);
@@ -273,6 +273,7 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
             double stripGap = tileGap * Math.Max(0, tiles - 1);
             double tileWidth = tiles > 0 ? Math.Max(0, (width - stripGap) / tiles) : 0;
             double stripHeight = tileWidth / aspectRatio;
+            EnsureGridRows(LayoutGrid, 3);
             LayoutGrid.RowDefinitions[0].Height = new GridLength(width / aspectRatio);
             LayoutGrid.RowDefinitions[2].Height = new GridLength(stripHeight);
             LayoutGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
@@ -283,12 +284,12 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
             Grid.SetRow(ThumbnailGrid, 2);
             Grid.SetColumnSpan(ThumbnailGrid, 2);
 
+            EnsureGridRows(ThumbnailGrid, 1);
+            EnsureGridColumns(ThumbnailGrid, Math.Max(1, tiles));
             ThumbnailGrid.RowSpacing = 0;
             ThumbnailGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
-            ThumbnailGrid.RowDefinitions[1].Height = new GridLength(0);
-            ThumbnailGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-            ThumbnailGrid.ColumnDefinitions[1].Width = tiles >= 2 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            ThumbnailGrid.ColumnDefinitions[2].Width = tiles >= 3 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            for (int c = 0; c < ThumbnailGrid.ColumnDefinitions.Count; c++)
+                ThumbnailGrid.ColumnDefinitions[c].Width = new GridLength(1, GridUnitType.Star);
 
             Grid.SetColumn(PrimaryThumbnail, 0);
             Grid.SetRow(PrimaryThumbnail, 0);
@@ -299,20 +300,22 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
             Grid.SetColumnSpan(PrimaryShadowHost, 1);
             Grid.SetRowSpan(PrimaryShadowHost, 1);
 
-            Grid.SetColumn(SecondaryThumbnail, 1);
+            int secCol = tiles >= 2 ? 1 : 0;
+            Grid.SetColumn(SecondaryThumbnail, secCol);
             Grid.SetRow(SecondaryThumbnail, 0);
             Grid.SetColumnSpan(SecondaryThumbnail, 1);
             Grid.SetRowSpan(SecondaryThumbnail, 1);
-            Grid.SetColumn(SecondaryShadowHost, 1);
+            Grid.SetColumn(SecondaryShadowHost, secCol);
             Grid.SetRow(SecondaryShadowHost, 0);
             Grid.SetColumnSpan(SecondaryShadowHost, 1);
             Grid.SetRowSpan(SecondaryShadowHost, 1);
 
-            Grid.SetColumn(TertiaryThumbnail, 2);
+            int terCol = tiles >= 3 ? 2 : 0;
+            Grid.SetColumn(TertiaryThumbnail, terCol);
             Grid.SetRow(TertiaryThumbnail, 0);
             Grid.SetColumnSpan(TertiaryThumbnail, 1);
             Grid.SetRowSpan(TertiaryThumbnail, 1);
-            Grid.SetColumn(TertiaryShadowHost, 2);
+            Grid.SetColumn(TertiaryShadowHost, terCol);
             Grid.SetRow(TertiaryShadowHost, 0);
             Grid.SetColumnSpan(TertiaryShadowHost, 1);
             Grid.SetRowSpan(TertiaryShadowHost, 1);
@@ -327,8 +330,8 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
                 / (2 + lowerWidthFraction));
             double mainWidth = Math.Max(0, width - LayoutGrid.ColumnSpacing - thumbnailWidth);
 
+            EnsureGridRows(LayoutGrid, 2);
             LayoutGrid.RowDefinitions[0].Height = new GridLength(mainWidth / aspectRatio);
-            LayoutGrid.RowDefinitions[2].Height = new GridLength(0);
             // 分栏时主图使用分配宽度，避免图片的固有尺寸改变 Star 列的最小期望宽度和舍入结果。
             LayoutGrid.ColumnDefinitions[0].Width = new GridLength(mainWidth);
             // 两列均由本次测量宽度决定，图片和长标题的期望尺寸不能再反过来撑宽 Star 列。
@@ -339,12 +342,13 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
             Grid.SetRow(ThumbnailGrid, 0);
             Grid.SetColumnSpan(ThumbnailGrid, 1);
 
+            EnsureGridRows(ThumbnailGrid, 2);
+            EnsureGridColumns(ThumbnailGrid, 2);
             ThumbnailGrid.RowSpacing = rowGap;
             ThumbnailGrid.RowDefinitions[0].Height = new GridLength(thumbnailWidth / aspectRatio);
             ThumbnailGrid.RowDefinitions[1].Height = lowerRow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             ThumbnailGrid.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
             ThumbnailGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-            ThumbnailGrid.ColumnDefinitions[2].Width = new GridLength(0);
 
             bool largeTileOnly = SecondaryItem is null;
             Grid.SetColumn(PrimaryThumbnail, 0);
@@ -380,6 +384,22 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
         _layoutTileGap = tileGap;
         _layoutTiles = tiles;
         _layoutStacked = stacked;
+    }
+
+    private static void EnsureGridRows(Grid grid, int count)
+    {
+        while (grid.RowDefinitions.Count < count)
+            grid.RowDefinitions.Add(new RowDefinition());
+        while (grid.RowDefinitions.Count > count)
+            grid.RowDefinitions.RemoveAt(grid.RowDefinitions.Count - 1);
+    }
+
+    private static void EnsureGridColumns(Grid grid, int count)
+    {
+        while (grid.ColumnDefinitions.Count < count)
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+        while (grid.ColumnDefinitions.Count > count)
+            grid.ColumnDefinitions.RemoveAt(grid.ColumnDefinitions.Count - 1);
     }
     private void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     private void NotifyNavigation()
