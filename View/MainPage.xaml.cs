@@ -74,15 +74,11 @@ namespace WinUIMusicPlayer.View
             PlaybackBarLayout.OverflowChanged += mask => MainPlaybackMoreButton.OverflowMask = mask;
             PlaybackBarLayout.CompactModeChanged += compact =>
             {
-                var vis = compact ? Visibility.Collapsed : Visibility.Visible;
-                MusicAlbumButton.Visibility = vis;
-                MusicInfoRow.Visibility = vis;
-                MainBarTrackBadges.Visibility = vis;
-                MusicTextInfoPanel.Spacing = compact ? 4 : 2;
-                MusicTitleTextBlock.FontSize = compact ? 15 : 18;
                 var textMargin = compact ? new Thickness(8, 0, 4, 0) : new Thickness(10, 0, 10, 0);
                 MusicTitleScroll.Margin = textMargin;
+                MusicAlbumButton.Margin = textMargin;
                 MusicAuthorButton.Margin = textMargin;
+                MusicInfoTextBlock.Margin = compact ? new Thickness(9, 0, 6, 0) : new Thickness(12, 0, 10, 0);
             };
             MainPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
                 PlaybackBarOverflowMenuBuilder.Populate(

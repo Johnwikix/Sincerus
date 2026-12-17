@@ -97,6 +97,7 @@ internal static class PlaybackBarOverflowMenuBuilder
             items.Add(new ToggleMenuFlyoutItem
             {
                 Text = ToolUtils.GetString("LyricsTranslationToggle"),
+                Icon = CreateFontIcon("\uE8C1"),
                 IsChecked = app.IsLyricsTranslationEnabled,
                 Command = app.ToggleLyricsTranslationCommand
             });
@@ -107,6 +108,7 @@ internal static class PlaybackBarOverflowMenuBuilder
             items.Add(new ToggleMenuFlyoutItem
             {
                 Text = ToolUtils.GetString("LyricsPronunciationToggle"),
+                Icon = CreateFontIcon("\uEFA9"),
                 IsChecked = app.IsLyricsPronunciationEnabled,
                 Command = app.ToggleLyricsPronunciationCommand
             });

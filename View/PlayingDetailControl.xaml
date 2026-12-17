@@ -404,7 +404,7 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             uc:PlaybackBarPanel.OverflowItem="Stop"
-                            uc:PlaybackBarPanel.OverflowPriority="1"
+                            uc:PlaybackBarPanel.OverflowPriority="2"
                             uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"

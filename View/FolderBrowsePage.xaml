@@ -145,11 +145,17 @@
                         Margin="12,0,0,0"
                         RowDefinitions="Auto,*"
                         RowSpacing="16">
-                        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                                 <Button
                                     x:Name="ShowFoldersButton"
-                                    Padding="8,6"
+                                    Grid.Row="0"
+                                    Grid.Column="0"
+                                    Width="32"
+                                    Height="32"
+                                    Margin="0,0,8,0"
+                                    Padding="0"
+                                    VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind ViewModel.PageTitle}"
                                     Click="ShowFoldersButton_Click"
                                     Style="{StaticResource MenuButtonStyle}"
@@ -158,29 +164,37 @@
                                     <FontIcon FontSize="16" Glyph="&#xE8B7;" />
                                 </Button>
                                 <TextBlock
+                                    x:Name="FolderTitleText"
+                                    Grid.Row="0"
                                     Grid.Column="1"
+                                    VerticalAlignment="Center"
                                     FontSize="24"
                                     FontWeight="SemiBold"
                                     Text="{x:Bind ViewModel.Title, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                                 <TextBlock
+                                    Grid.Row="0"
                                     Grid.Column="2"
+                                    Margin="8,0,0,0"
                                     VerticalAlignment="Center"
                                     FontSize="12"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                                <TextBlock
+                                    x:Name="CurrentPathText"
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Grid.ColumnSpan="2"
+                                    Margin="0,4,0,0"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
                             </Grid>
-                            <TextBlock
-                                Grid.Row="1"
-                                FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                IsTextSelectionEnabled="True"
-                                Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
                             <toolkit:WrapPanel
-                                Grid.Row="2"
-                                Margin="0,6,0,0"
+                                Grid.Row="1"
                                 HorizontalSpacing="8"
                                 VerticalSpacing="8">
                                 <ComboBox

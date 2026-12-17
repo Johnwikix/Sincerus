@@ -377,7 +377,7 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             localControls:PlaybackBarPanel.OverflowItem="Stop"
-                            localControls:PlaybackBarPanel.OverflowPriority="1"
+                            localControls:PlaybackBarPanel.OverflowPriority="2"
                             localControls:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
@@ -595,7 +595,7 @@
                 x:Name="TitleBarNavButtons"
                 Grid.Column="0"
                 HorizontalAlignment="Left"
-                VerticalAlignment="Top"
+                VerticalAlignment="Stretch"
                 Orientation="Horizontal"
                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.AppViewModel.IsPlayingDetailVisible), Mode=OneWay}">
                 <Button
@@ -603,24 +603,14 @@
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('NavigationBack')}"
                     Click="TitleBarBackButton_Click"
                     IsEnabled="{x:Bind ViewModel.AppViewModel.IsBackBtnEnable, Mode=OneWay}"
-                    Style="{StaticResource TitleBarButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationBack')}">
-                    <FontIcon
-                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                        FontSize="14"
-                        Glyph="&#xE72B;" />
-                </Button>
+                    Style="{StaticResource TitleBarBackButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationBack')}" />
                 <Button
                     x:Name="TitleBarPaneToggleButton"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('NavigationTogglePane')}"
                     Click="TitleBarPaneToggleButton_Click"
-                    Style="{StaticResource TitleBarButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationTogglePane')}">
-                    <FontIcon
-                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                        FontSize="14"
-                        Glyph="&#xE700;" />
-                </Button>
+                    Style="{StaticResource TitleBarPaneToggleButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationTogglePane')}" />
             </StackPanel>
             <Grid
                 Grid.Column="1"
