@@ -332,6 +332,7 @@ internal sealed partial class TestWindow
                 throw new InvalidOperationException($"{stage} missing or incorrect covers at rows {string.Join(", ", descriptions)}");
             }
             Check(true, $"{stage} show the nine correct distinct file covers and leave one genuine empty cover");
+            AssertFolderColumnsAligned(stage);
 
             bool IsExpectedCover(int index)
             {
@@ -344,6 +345,33 @@ internal sealed partial class TestWindow
                 if (image is not { Source: WriteableBitmap art, Visibility: Visibility.Visible, Opacity: >= 0.99 }) return false;
                 using var pixels = art.PixelBuffer.AsStream();
                 return pixels.ReadByte() == folderSongs[index].Id % 251;
+            }
+        }
+
+        void AssertFolderColumnsAligned(string stage)
+        {
+            var realizedRows = Enumerable.Range(0, folderSongs.Length)
+                .Select(i => list.ContainerFromIndex(i) as ListViewItem)
+                .Where(item => item is not null)
+                .Select(item => Find<MusicListRowControl>(item!))
+                .ToArray();
+            if (realizedRows.Length < 2) return;
+
+            double AnchorLeft(MusicListRowControl row, string name) =>
+                ((FrameworkElement)row.FindName(name)).TransformToVisual(list).TransformPoint(default).X;
+
+            double baseAuthorLeft = AnchorLeft(realizedRows[0], "AuthorButton");
+            double baseBadgeLeft = AnchorLeft(realizedRows[0], "RowTrackBadges");
+            double baseDurationLeft = AnchorLeft(realizedRows[0], "DurationText");
+            for (int i = 1; i < realizedRows.Length; i++)
+            {
+                double authorLeft = AnchorLeft(realizedRows[i], "AuthorButton");
+                double badgeLeft = AnchorLeft(realizedRows[i], "RowTrackBadges");
+                double durationLeft = AnchorLeft(realizedRows[i], "DurationText");
+                Check(Math.Abs(authorLeft - baseAuthorLeft) < 0.5
+                    && Math.Abs(badgeLeft - baseBadgeLeft) < 0.5
+                    && Math.Abs(durationLeft - baseDurationLeft) < 0.5,
+                    $"{stage}: row {i} columns align with row 0 (author={authorLeft:F1}/{baseAuthorLeft:F1}, badge={badgeLeft:F1}/{baseBadgeLeft:F1}, duration={durationLeft:F1}/{baseDurationLeft:F1})");
             }
         }
     }

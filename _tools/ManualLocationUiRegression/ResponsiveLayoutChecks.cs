@@ -122,6 +122,155 @@ internal static class ResponsiveLayoutChecks
                 $"500 DIP playback bar slots do not overlap or clip (left={bLeft.Right:F1}, prev={bPrev.Left:F1}, next={bNext.Right:F1}, vol={bVol.Left:F1}, more={bMore.Right:F1}/{bar.ActualWidth:F1})", output);
             Check(Bounds(cards[0], cardsPanel).ActualHeightEquals(80) && Bounds(cards[1], cardsPanel).Top < 1 && Bounds(cards[2], cardsPanel).Top >= 80,
                 "AutoHeightUniformPanel adapts to 2x2 equal-row-height cards at 500 DIP", output);
+
+            // 3. MusicRowPanel 跨行固定槽位对齐检查（模拟 MP3 无徽标 / CD / DSD / MQA 与不同曲目序号）
+            var rowsStack = new StackPanel();
+            MusicRowPanel BuildTrackRow(string title, string author, string album, string trackNo, string badgeText, string duration)
+            {
+                var panel = new MusicRowPanel { Height = 60, ColumnTier = TrackListColumnTier.Full };
+                var cover = new Border { Width = 52, Height = 52, Margin = new Thickness(0, 4, 13, 4) };
+                MusicRowPanel.SetColumnKind(cover, MusicRowColumnKind.Cover);
+                var favBtn = new Border { Width = 34, Height = 34, Margin = new Thickness(0, 6, 6, 6) };
+                MusicRowPanel.SetColumnKind(favBtn, MusicRowColumnKind.Favorite);
+                var titleBlock = new TextBlock { Text = title, Margin = new Thickness(12, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+                MusicRowPanel.SetColumnKind(titleBlock, MusicRowColumnKind.Title);
+                var authorBlock = new TextBlock { Text = author, Margin = new Thickness(6), VerticalAlignment = VerticalAlignment.Center };
+                MusicRowPanel.SetColumnKind(authorBlock, MusicRowColumnKind.Author);
+                var albumBlock = new TextBlock { Text = album, Margin = new Thickness(6), VerticalAlignment = VerticalAlignment.Center };
+                MusicRowPanel.SetColumnKind(albumBlock, MusicRowColumnKind.Album);
+                var trackBlock = new TextBlock { Text = trackNo, MinWidth = 44, Margin = new Thickness(6), VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
+                MusicRowPanel.SetColumnKind(trackBlock, MusicRowColumnKind.TrackNumber);
+                var badgeContent = new Border
+                {
+                    Padding = new Thickness(5, 0, 5, 1.25),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = string.IsNullOrEmpty(badgeText) ? Visibility.Collapsed : Visibility.Visible,
+                    Child = new TextBlock { Text = badgeText, FontSize = 10 }
+                };
+                var badgeSlot = new ContentControl
+                {
+                    MinWidth = 42,
+                    Margin = new Thickness(3, 0, 3, 0),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    Content = badgeContent
+                };
+                MusicRowPanel.SetColumnKind(badgeSlot, MusicRowColumnKind.Badges);
+                var durationBlock = new TextBlock { Text = duration, MinWidth = 64, Margin = new Thickness(6, 6, 4, 6), TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                MusicRowPanel.SetColumnKind(durationBlock, MusicRowColumnKind.Duration);
+                var queueBtn = new Border { Width = 32, Height = 32, Margin = new Thickness(0, 6, 4, 6) };
+                MusicRowPanel.SetColumnKind(queueBtn, MusicRowColumnKind.AddToQueue);
+                var openBtn = new Border { Width = 32, Height = 32 };
+                MusicRowPanel.SetColumnKind(openBtn, MusicRowColumnKind.OpenSource);
+                foreach (UIElement el in new UIElement[] { cover, favBtn, titleBlock, authorBlock, albumBlock, trackBlock, badgeSlot, durationBlock, queueBtn, openBtn })
+                    panel.Children.Add(el);
+                return panel;
+            }
+
+            var trackSamples = new[]
+            {
+                BuildTrackRow("Song One", "Artist Long Name A", "Album A", "1-5", "", "05:17"),
+                BuildTrackRow("Act 2: Danses des petits cygnes", "Anatole Fistoulari", "Swan Lake", "7", "DSD", "01:18"),
+                BuildTrackRow("Song Three", "陆轶文", "Album C", "6", "HR", "02:51"),
+                BuildTrackRow("Song Four", "トゲナシトゲアリ", "Album D", "1-10", "MQA", "02:35"),
+                BuildTrackRow("sine440", "未知艺术家", "Album E", "0", "CD", "00:10")
+            };
+            foreach (var r in trackSamples) rowsStack.Children.Add(r);
+
+            var alignmentHost = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+            Grid.SetRow(rowsStack, 0);
+            alignmentHost.Children.Add(rowsStack);
+
+            // 4. TitleBar 40 DIP + LeftMinimal NavigationView 布局不重叠 + 紧凑左下播放信息垂直居中
+            var titleBar = new Grid { Height = 40, VerticalAlignment = VerticalAlignment.Top, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } } };
+            var navBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            navBtns.Children.Add(new Button { MinWidth = 40, MinHeight = 32, Content = "<" });
+            navBtns.Children.Add(new Button { MinWidth = 40, MinHeight = 32, Content = "=" });
+            titleBar.Children.Add(navBtns);
+            var navHost = new Grid { Margin = new Thickness(0, 40, 0, 0) };
+            var pageHeading = new TextBlock { Text = "Music", Margin = new Thickness(16, 12, 16, 0), VerticalAlignment = VerticalAlignment.Top };
+            var nav = new NavigationView
+            {
+                IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+                IsPaneToggleButtonVisible = false,
+                PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
+                Content = pageHeading
+            };
+            navHost.Children.Add(nav);
+
+            var shellPreview = new Grid { Width = 500, Height = 260, HorizontalAlignment = HorizontalAlignment.Left };
+            shellPreview.Children.Add(navHost);
+            shellPreview.Children.Add(titleBar);
+
+            var infoCover = new Border { Width = 80, Height = 80 };
+            var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4, Margin = new Thickness(8, 0, 4, 0) };
+            var compactTitle = new TextBlock { Text = "ETERNAL FLAME", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+            var compactAlbum = new Button { Visibility = Visibility.Collapsed, Content = new TextBlock { Text = "Album" } };
+            var compactAuthor = new TextBlock { Text = "Artist", FontSize = 12 };
+            var compactInfo = new Grid { Visibility = Visibility.Collapsed };
+            infoStack.Children.Add(compactTitle);
+            infoStack.Children.Add(compactAlbum);
+            infoStack.Children.Add(compactAuthor);
+            infoStack.Children.Add(compactInfo);
+            var infoPreview = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+            infoPreview.Children.Add(infoCover);
+            infoPreview.Children.Add(infoStack);
+
+            var extraHost = new StackPanel();
+            extraHost.Children.Add(shellPreview);
+            extraHost.Children.Add(infoPreview);
+            Grid.SetRow(extraHost, 1);
+            alignmentHost.Children.Add(extraHost);
+
+            window.Content = alignmentHost;
+            Resize(980);
+            await WaitAsync(() => Math.Abs(alignmentHost.ActualWidth - 980) < 2 && rowsStack.IsLoaded && shellPreview.IsLoaded, "alignment host settled at 980 DIP");
+            alignmentHost.UpdateLayout();
+
+            void AssertAlignedColumns(string label)
+            {
+                int[] checkedColumns = [3, 4, 5, 6, 7];
+                foreach (int col in checkedColumns)
+                {
+                    if (trackSamples[0].Children[col].Visibility == Visibility.Collapsed) continue;
+                    double firstLeft = Bounds((FrameworkElement)trackSamples[0].Children[col], rowsStack).Left;
+                    for (int r = 1; r < trackSamples.Length; r++)
+                    {
+                        double rowLeft = Bounds((FrameworkElement)trackSamples[r].Children[col], rowsStack).Left;
+                        Check(Math.Abs(rowLeft - firstLeft) < 0.5,
+                            $"{label}: row {r} column {col} left ({rowLeft:F1}) matches row 0 ({firstLeft:F1})", output);
+                    }
+                }
+            }
+            AssertAlignedColumns("980 DIP Full tier");
+
+            foreach (var r in trackSamples)
+            {
+                r.ColumnTier = TrackListColumnTier.Medium;
+                r.Children[4].Visibility = Visibility.Collapsed;
+            }
+            Resize(780);
+            await WaitAsync(() => Math.Abs(alignmentHost.ActualWidth - 780) < 2, "alignment host settled at 780 DIP");
+            alignmentHost.UpdateLayout();
+            AssertAlignedColumns("780 DIP Medium tier");
+
+            Check(Bounds(pageHeading, shellPreview).Top >= 40,
+                $"LeftMinimal NavigationView content starts below 40 DIP TitleBar (top={Bounds(pageHeading, shellPreview).Top:F1})", output);
+            nav.IsPaneOpen = true;
+            await WaitAsync(() => nav.IsPaneOpen, "NavigationView pane opened from TitleBar toggle");
+            shellPreview.UpdateLayout();
+            Check(Bounds(navBtns, shellPreview).Top < 1 && Bounds(navBtns, shellPreview).Right <= shellPreview.ActualWidth,
+                "TitleBar navigation buttons remain unobstructed when pane opens", output);
+
+            var titleRect = Bounds(compactTitle, infoPreview);
+            var authorRect = Bounds(compactAuthor, infoPreview);
+            var coverRect = Bounds(infoCover, infoPreview);
+            double pairGap = authorRect.Top - titleRect.Bottom;
+            double pairMidY = (titleRect.Top + authorRect.Bottom) * 0.5;
+            double coverMidY = (coverRect.Top + coverRect.Bottom) * 0.5;
+            Check(pairGap >= 0 && pairGap <= 6.0 && Math.Abs(pairMidY - coverMidY) < 2.0,
+                $"Compact playback info pair has no blank row (gap={pairGap:F1}) and centers beside cover ({pairMidY:F1} vs {coverMidY:F1})", output);
         }
         finally
         {

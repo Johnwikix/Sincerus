@@ -180,6 +180,51 @@ internal sealed partial class RegressionApplication
             await detector.StopAsync();
             foreach (var music in new[] { marked, plain, pending }) File.Delete(music.Path);
         }
+
+        // Mixed-format MusicListRowControl + real TrackBadges alignment across Full (980) and Medium (780) tiers
+        var mixedSongs = new Music[]
+        {
+            new() { Title = "Track MP3", Author = "Artist Alpha Long Name", Album = "Album One", Extension = "MP3", SampleRate = 44100, BitDepth = 16, Channel = 2, DiskNumber = 1, TrackNumber = 5, Duration = TimeSpan.FromSeconds(317) },
+            new() { Title = "Track CD", Author = "Artist Beta", Album = "Album Two", Extension = "FLAC", SampleRate = 44100, BitDepth = 16, Channel = 2, DiskNumber = 0, TrackNumber = 7, Duration = TimeSpan.FromSeconds(155) },
+            new() { Title = "Track HR", Author = "Artist Gamma", Album = "Album Three", Extension = "FLAC", SampleRate = 96000, BitDepth = 24, Channel = 2, DiskNumber = 0, TrackNumber = 6, Duration = TimeSpan.FromSeconds(171) },
+            new() { Title = "Track DSD", Author = "Artist Delta", Album = "Album Four", Extension = "DSF", SampleRate = 2822400, BitDepth = 1, Channel = 2, DiskNumber = 1, TrackNumber = 10, Duration = TimeSpan.FromSeconds(78) },
+            new() { Title = "Track MQA", Author = "Artist Epsilon", Album = "Album Five", Extension = "FLAC", SampleRate = 44100, BitDepth = 24, Channel = 2, FileMqa = true, DiskNumber = 0, TrackNumber = 0, Duration = TimeSpan.FromSeconds(10) }
+        };
+        var rowsHost = new StackPanel { Width = 980, HorizontalAlignment = HorizontalAlignment.Left };
+        var mixedRows = mixedSongs.Select(m => new MusicListRowControl
+        {
+            Music = m,
+            ShowTrackNumbers = true,
+            ColumnTier = TrackListColumnTier.Full
+        }).ToArray();
+        foreach (var r in mixedRows) rowsHost.Children.Add(r);
+        window.Content = rowsHost;
+        await Wait(() => mixedRows.All(r => r.IsLoaded));
+        rowsHost.UpdateLayout();
+
+        void AssertRealRowsAligned(string label)
+        {
+            double LeftOf(MusicListRowControl r, string name) =>
+                ((FrameworkElement)r.FindName(name)).TransformToVisual(rowsHost).TransformPoint(default).X;
+
+            foreach (string colName in new[] { "AuthorButton", "TrackNumberText", "RowTrackBadges", "DurationText" })
+            {
+                double baseLeft = LeftOf(mixedRows[0], colName);
+                for (int i = 1; i < mixedRows.Length; i++)
+                {
+                    double actualLeft = LeftOf(mixedRows[i], colName);
+                    Check(Math.Abs(actualLeft - baseLeft) < 0.5,
+                        $"{label}: row {i} {colName} left ({actualLeft:F1}) matches row 0 ({baseLeft:F1})");
+                }
+            }
+        }
+        AssertRealRowsAligned("980 DIP real Full tier");
+
+        foreach (var r in mixedRows) r.ColumnTier = TrackListColumnTier.Medium;
+        rowsHost.Width = 780;
+        await Wait(() => Math.Abs(rowsHost.ActualWidth - 780) < 1);
+        rowsHost.UpdateLayout();
+        AssertRealRowsAligned("780 DIP real Medium tier");
     }
 
     private async Task CheckOutputPathAsync(Window window)
