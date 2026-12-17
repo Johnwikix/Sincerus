@@ -3653,4 +3653,6 @@ Server: {1}</value>
   <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Lyrics time offset</value></data>
   <data name="PlaybackSettings" xml:space="preserve"><value>Playback settings</value></data>
   <data name="StatsHoursUnit" xml:space="preserve"><value>Hrs</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>Back</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>Toggle navigation</value></data>
 </root>

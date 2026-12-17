@@ -50,6 +50,10 @@ public sealed partial class MusicRowPanel : Panel
     private UIElement? _titleChild;
     private UIElement? _authorChild;
     private UIElement? _albumChild;
+    private double _fixedWidth;
+    private double _titleWeight;
+    private double _authorWeight;
+    private double _albumWeight;
     private double _titleWidth;
     private double _authorWidth;
     private double _albumWidth;
@@ -114,7 +118,10 @@ public sealed partial class MusicRowPanel : Panel
         if (_titleChild is null)
             titleWeight = 0;
 
-        double totalWeight = titleWeight + authorWeight + albumWeight;
+        _fixedWidth = fixedWidth;
+        _titleWeight = titleWeight;
+        _authorWeight = authorWeight;
+        _albumWeight = albumWeight;
 
         if (!finiteWidth)
         {
@@ -124,13 +131,7 @@ public sealed partial class MusicRowPanel : Panel
             return new Size(fixedWidth + _titleWidth + _authorWidth + _albumWidth, maxHeight);
         }
 
-        double remaining = Math.Max(0, availableWidth - fixedWidth);
-        if (totalWeight > 0)
-        {
-            _titleWidth = titleWeight > 0 ? remaining * (titleWeight / totalWeight) : 0;
-            _authorWidth = authorWeight > 0 ? remaining * (authorWeight / totalWeight) : 0;
-            _albumWidth = albumWeight > 0 ? Math.Max(0, remaining - _titleWidth - _authorWidth) : 0;
-        }
+        ComputeStarWidths(Math.Max(0, availableWidth - fixedWidth), out _titleWidth, out _authorWidth, out _albumWidth);
 
         MeasureStarChild(_titleChild, _titleWidth, availableHeight, ref maxHeight);
         MeasureStarChild(_authorChild, _authorWidth, availableHeight, ref maxHeight);
@@ -141,6 +142,12 @@ public sealed partial class MusicRowPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        double titleWidth = _titleWidth;
+        double authorWidth = _authorWidth;
+        double albumWidth = _albumWidth;
+        if (double.IsFinite(finalSize.Width))
+            ComputeStarWidths(Math.Max(0, finalSize.Width - _fixedWidth), out titleWidth, out authorWidth, out albumWidth);
+
         double x = 0;
         double height = finalSize.Height;
 
@@ -152,9 +159,9 @@ public sealed partial class MusicRowPanel : Panel
                 continue;
             }
 
-            double width = ReferenceEquals(child, _titleChild) ? _titleWidth
-                : ReferenceEquals(child, _authorChild) ? _authorWidth
-                : ReferenceEquals(child, _albumChild) ? _albumWidth
+            double width = ReferenceEquals(child, _titleChild) ? titleWidth
+                : ReferenceEquals(child, _authorChild) ? authorWidth
+                : ReferenceEquals(child, _albumChild) ? albumWidth
                 : child.DesiredSize.Width;
 
             width = Math.Max(0, Math.Min(width, Math.Max(0, finalSize.Width - x)));
@@ -163,6 +170,22 @@ public sealed partial class MusicRowPanel : Panel
         }
 
         return finalSize;
+    }
+
+    private void ComputeStarWidths(double remaining, out double titleWidth, out double authorWidth, out double albumWidth)
+    {
+        double totalWeight = _titleWeight + _authorWeight + _albumWeight;
+        if (totalWeight <= 0)
+        {
+            titleWidth = 0;
+            authorWidth = 0;
+            albumWidth = 0;
+            return;
+        }
+
+        titleWidth = _titleWeight > 0 ? remaining * (_titleWeight / totalWeight) : 0;
+        authorWidth = _authorWeight > 0 ? remaining * (_authorWeight / totalWeight) : 0;
+        albumWidth = _albumWeight > 0 ? Math.Max(0, remaining - titleWidth - authorWidth) : 0;
     }
 
     private static double MeasureStarChild(

@@ -3652,4 +3652,6 @@ SHA-256：{5}
   <data name="PlaybackLyricsOffset" xml:space="preserve"><value>歌词时间偏移</value></data>
   <data name="PlaybackSettings" xml:space="preserve"><value>播放设置</value></data>
   <data name="StatsHoursUnit" xml:space="preserve"><value>小时</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>返回</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>切换导航菜单</value></data>
 </root>

@@ -3653,4 +3653,6 @@ Sunucu: {1}</value>
   <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Şarkı sözü zaman kaydırması</value></data>
   <data name="PlaybackSettings" xml:space="preserve"><value>Oynatma ayarları</value></data>
   <data name="StatsHoursUnit" xml:space="preserve"><value>sa</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>Geri</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>Gezinmeyi aç/kapat</value></data>
 </root>

@@ -15,6 +15,10 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
 {
     [ThreadStatic]
     private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _durationMinWidth;
+    [ThreadStatic]
+    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _badgeMinWidth;
+    [ThreadStatic]
+    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _trackNumberMinWidth;
 
     public static readonly DependencyProperty MusicProperty = DependencyProperty.Register(
         nameof(Music), typeof(Music), typeof(MusicListRowControl), new PropertyMetadata(null, OnMusicChanged));
@@ -81,37 +85,114 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
     private double DurationMinWidth(FontFamily font, double fontSize)
     {
         bool scaleEnabled = DurationText?.IsTextScaleFactorEnabled ?? true;
-        if (_durationMinWidth is { } cached && ReferenceEquals(cached.Font, font)
-            && cached.FontSize == fontSize && cached.ScaleEnabled == scaleEnabled)
-            return cached.MinWidth;
+        if (TryGetCachedWidth(_durationMinWidth, font, fontSize, scaleEnabled, out double cachedWidth))
+            return cachedWidth;
 
         // 非等宽字体也按最宽数字留宽；测量结果缓存后直接赋给 MinWidth，避免每行额外占位控件。
-        var probe = new TextBlock
+        double minWidth = Math.Ceiling(MeasureMaxRepeatedDigitWidth(
+            font, fontSize, Microsoft.UI.Text.FontWeights.Normal, scaleEnabled, DurationText?.Style, "::", 2, 5));
+        _durationMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        return minWidth;
+    }
+
+    private double BadgeSlotWidth(FontFamily font, double fontSize)
+    {
+        bool scaleEnabled = RowTrackBadges?.IsTextScaleFactorEnabled ?? true;
+        if (TryGetCachedWidth(_badgeMinWidth, font, fontSize, scaleEnabled, out double cachedWidth))
+            return cachedWidth;
+
+        double mqaWidth = MeasureTextWidth(font, fontSize, Microsoft.UI.Text.FontWeights.Bold, scaleEnabled, null, "MQA");
+        double dsdWidth = MeasureTextWidth(font, fontSize, Microsoft.UI.Text.FontWeights.Bold, scaleEnabled, null, "DSD");
+        double minWidth = Math.Max(42d, Math.Ceiling(Math.Max(mqaWidth, dsdWidth) + 10d));
+        _badgeMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        return minWidth;
+    }
+
+    private double TrackNumberSlotWidth(FontFamily font, double fontSize)
+    {
+        bool scaleEnabled = TrackNumberText?.IsTextScaleFactorEnabled ?? true;
+        if (TryGetCachedWidth(_trackNumberMinWidth, font, fontSize, scaleEnabled, out double cachedWidth))
+            return cachedWidth;
+
+        double minWidth = Math.Max(44d, Math.Ceiling(MeasureMaxRepeatedDigitWidth(
+            font, fontSize, Microsoft.UI.Text.FontWeights.Normal, scaleEnabled, null, "-", 2, -1)));
+        _trackNumberMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        return minWidth;
+    }
+
+    private static bool TryGetCachedWidth(
+        (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? cache,
+        FontFamily font,
+        double fontSize,
+        bool scaleEnabled,
+        out double minWidth)
+    {
+        if (cache is { } entry && ReferenceEquals(entry.Font, font)
+            && entry.FontSize == fontSize && entry.ScaleEnabled == scaleEnabled)
         {
-            Style = DurationText?.Style,
+            minWidth = entry.MinWidth;
+            return true;
+        }
+        minWidth = 0;
+        return false;
+    }
+
+    private static TextBlock CreateMeasureProbe(
+        FontFamily font,
+        double fontSize,
+        Windows.UI.Text.FontWeight fontWeight,
+        bool scaleEnabled,
+        Style? style) => new()
+        {
+            Style = style,
             FontFamily = font,
             FontSize = fontSize,
+            FontWeight = fontWeight,
             Margin = new Thickness(0),
             IsTextScaleFactorEnabled = scaleEnabled,
             UseLayoutRounding = false
         };
+
+    private static double MeasureTextWidth(
+        FontFamily font,
+        double fontSize,
+        Windows.UI.Text.FontWeight fontWeight,
+        bool scaleEnabled,
+        Style? style,
+        string text)
+    {
+        var probe = CreateMeasureProbe(font, fontSize, fontWeight, scaleEnabled, style);
+        probe.Text = text;
+        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return probe.DesiredSize.Width;
+    }
+
+    private static double MeasureMaxRepeatedDigitWidth(
+        FontFamily font,
+        double fontSize,
+        Windows.UI.Text.FontWeight fontWeight,
+        bool scaleEnabled,
+        Style? style,
+        string separator,
+        int sepPos1,
+        int sepPos2)
+    {
+        var probe = CreateMeasureProbe(font, fontSize, fontWeight, scaleEnabled, style);
         var available = new Size(double.PositiveInfinity, double.PositiveInfinity);
-        Span<char> buffer = stackalloc char[8];
+        int length = sepPos2 >= 0 ? 8 : 5;
+        Span<char> buffer = stackalloc char[length];
         double widestWidth = 0;
         for (char digit = '0'; digit <= '9'; digit++)
         {
             buffer.Fill(digit);
-            buffer[2] = ':';
-            buffer[5] = ':';
+            buffer[sepPos1] = separator[0];
+            if (sepPos2 >= 0) buffer[sepPos2] = separator[1];
             probe.Text = new string(buffer);
             probe.Measure(available);
             if (probe.DesiredSize.Width > widestWidth)
                 widestWidth = probe.DesiredSize.Width;
         }
-
-        double minWidth = Math.Ceiling(widestWidth);
-        _durationMinWidth = (font, fontSize, scaleEnabled, minWidth);
-        return minWidth;
+        return widestWidth;
     }
 
     private static void OnMusicChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)

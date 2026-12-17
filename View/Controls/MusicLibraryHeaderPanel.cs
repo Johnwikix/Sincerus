@@ -50,7 +50,7 @@ public sealed partial class MusicLibraryHeaderPanel : Panel
         double filtersTop = _stacked ? navigationHeight : (rowHeight - filterHeight) / 2;
 
         ArrangeGroup(navigation, finalSize.Width, navigationTop, rightAligned: false);
-        ArrangeGroup(filters, finalSize.Width, filtersTop, rightAligned: true);
+        ArrangeGroup(filters, finalSize.Width, filtersTop, rightAligned: !_stacked);
         return finalSize;
     }
 
@@ -62,7 +62,7 @@ public sealed partial class MusicLibraryHeaderPanel : Panel
     }
 }
 
-/// <summary>Wraps the library filters and right-aligns each row with spacing only between controls.</summary>
+/// <summary>Wraps the library filters and left-aligns each row with spacing only between controls.</summary>
 public sealed partial class MusicLibraryFilterPanel : Panel
 {
     private const double ColumnSpacing = 8;
@@ -101,7 +101,7 @@ public sealed partial class MusicLibraryFilterPanel : Panel
             double widthWithGap = rowWidth + ColumnSpacing + childWidth;
             if (rowHeight > 0 && widthWithGap > size.Width)
             {
-                if (arrange) ArrangeRow(start, index, size.Width - rowWidth, top, rowHeight, size.Width);
+                if (arrange) ArrangeRow(start, index, 0, top, rowHeight, size.Width);
                 widestRow = Math.Max(widestRow, rowWidth);
                 top += rowHeight + RowSpacing;
                 start = index;
@@ -113,7 +113,7 @@ public sealed partial class MusicLibraryFilterPanel : Panel
             rowHeight = Math.Max(rowHeight, child.DesiredSize.Height);
         }
 
-        if (arrange && rowHeight > 0) ArrangeRow(start, Children.Count, size.Width - rowWidth, top, rowHeight, size.Width);
+        if (arrange && rowHeight > 0) ArrangeRow(start, Children.Count, 0, top, rowHeight, size.Width);
         return new Size(Math.Max(widestRow, rowWidth), top + rowHeight);
     }
 

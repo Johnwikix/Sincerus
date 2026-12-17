@@ -78,6 +78,11 @@ namespace WinUIMusicPlayer.View
                 MusicAlbumButton.Visibility = vis;
                 MusicInfoRow.Visibility = vis;
                 MainBarTrackBadges.Visibility = vis;
+                MusicTextInfoPanel.Spacing = compact ? 4 : 2;
+                MusicTitleTextBlock.FontSize = compact ? 15 : 18;
+                var textMargin = compact ? new Thickness(8, 0, 4, 0) : new Thickness(10, 0, 10, 0);
+                MusicTitleScroll.Margin = textMargin;
+                MusicAuthorButton.Margin = textMargin;
             };
             MainPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
                 PlaybackBarOverflowMenuBuilder.Populate(
@@ -415,5 +420,9 @@ namespace WinUIMusicPlayer.View
         {
             NavigatebackToMusicBrowsePage();
         }
+
+        private void TitleBarBackButton_Click(object sender, RoutedEventArgs e) => HandleBackNavigation();
+
+        private void TitleBarPaneToggleButton_Click(object sender, RoutedEventArgs e) => NavigationViewControl.IsPaneOpen = !NavigationViewControl.IsPaneOpen;
     }
 }
