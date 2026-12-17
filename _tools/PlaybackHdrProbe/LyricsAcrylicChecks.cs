@@ -157,7 +157,30 @@ public sealed partial class ProbeApp
                 Rect text = lyrics.TransformToVisual(page).TransformBounds((Rect)layoutField.GetValue(lyrics)!);
                 double width = textWidth ?? pane.Width;
                 double edge = portrait ? 8 : 0;
-                return pane.Height > 100 && Math.Abs(lyrics.ActualHeight - pane.Height) < 1.5
+                bool headerOk;
+                if (portrait)
+                {
+                    double topMargin = page.ActualHeight < 620 ? 36 : 44;
+                    var headerBounds = page.HeaderPanel.TransformToVisual(page).TransformBounds(
+                        new Rect(0, 0, page.HeaderPanel.ActualWidth, page.HeaderPanel.ActualHeight));
+                    var coverBounds = page.CoverFrame.TransformToVisual(page).TransformBounds(
+                        new Rect(0, 0, page.CoverFrame.ActualWidth, page.CoverFrame.ActualHeight));
+                    headerOk = page.HeaderPanel.Background is not null
+                        && page.HeaderPanel.Margin == new Thickness(0)
+                        && Math.Abs(headerBounds.Left) < 1.5
+                        && Math.Abs(headerBounds.Top) < 1.5
+                        && Math.Abs(headerBounds.Right - page.ActualWidth) < 1.5
+                        && headerBounds.Bottom > coverBounds.Bottom
+                        && Math.Abs(coverBounds.Left - 12) < 1.5
+                        && Math.Abs(coverBounds.Top - topMargin) < 1.5
+                        && Math.Abs(coverBounds.Width - coverBounds.Height) < 1.5;
+                }
+                else
+                {
+                    headerOk = page.HeaderPanel.Padding == new Thickness(0) && page.HeaderPanel.Background is null;
+                }
+
+                return headerOk && pane.Height > 100 && Math.Abs(lyrics.ActualHeight - pane.Height) < 1.5
                     && (!portrait || (pane.Top < 1.5 && Math.Abs(pane.Bottom - page.ActualHeight) < 1.5))
                     && Math.Abs(lyrics.ActualWidth - (pane.Width - 2 * edge)) < 1.5
                     && Math.Abs(surface.Top - pane.Top) < 1.5 && Math.Abs(surface.Bottom - pane.Bottom) < 1.5
@@ -165,7 +188,27 @@ public sealed partial class ProbeApp
                     && Math.Abs(text.Width - width) < 1 && Math.Abs(text.Left - pane.Left - (pane.Width - width) / 2) < 1.5
                     && Math.Abs(text.Top - pane.Top) < 1.5 && Math.Abs(text.Height - pane.Height) < 1.5;
             }, stage);
+            if (portrait)
+            {
+                double topMargin = page.ActualHeight < 620 ? 36 : 44;
+                AssertHeaderBlocksPointer(page.ActualWidth / 2, Math.Max(1, topMargin - 2), "top gap above cover");
+                AssertHeaderBlocksPointer(4, topMargin + 20, "left header padding");
+                AssertHeaderBlocksPointer(page.ActualWidth - 4, topMargin + 20, "right header padding");
+            }
             Console.WriteLine($"PASS {stage}: {page.LyricsPane}, canvas {page.StandaloneLyrics.ActualWidth}x{page.StandaloneLyrics.ActualHeight}");
+
+            void AssertHeaderBlocksPointer(double x, double y, string zone)
+            {
+                var hostPoint = page.TransformToVisual(null).TransformPoint(new Point(x, y));
+                var hits = VisualTreeHelper.FindElementsInHostCoordinates(hostPoint, page, includeAllElements: false).ToList();
+                int headerIndex = hits.IndexOf(page.HeaderPanel);
+                int lyricsIndex = hits.IndexOf(page.StandaloneLyrics);
+                int sceneIndex = page.BackgroundCanvas is { } canvas ? hits.IndexOf(canvas) : -1;
+                if (headerIndex < 0 || (lyricsIndex >= 0 && lyricsIndex < headerIndex)
+                    || (sceneIndex >= 0 && sceneIndex < headerIndex))
+                    throw new InvalidOperationException(
+                        $"{stage}: portrait {zone} at ({x:F1},{y:F1}) did not block lower layers (header={headerIndex}, lyrics={lyricsIndex}, scene={sceneIndex}).");
+            }
         }
 
         void CheckLyricInk(double paneWidth, double pageWidth, double pageHeight)

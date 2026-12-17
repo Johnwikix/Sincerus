@@ -110,7 +110,7 @@
                             <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                 <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Margin" Value="0,0,0,4" />
                                 <Setter Property="CornerRadius" Value="8" />
                             </Style>
                         </ListView.ItemContainerStyle>

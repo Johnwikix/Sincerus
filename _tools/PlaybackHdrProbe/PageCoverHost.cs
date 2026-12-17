@@ -148,6 +148,8 @@ namespace WinUIMusicPlayer.View
 
         public PlayingDetailViewModel ViewModel { get; }
         internal ImageSwitcher Cover => DetailCoverSwitcher;
+        internal Grid HeaderPanel => LeftControlPanel;
+        internal Grid CoverFrame => CoverContainer;
         internal AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.AdvanceLyricsCanvasControl StandaloneLyrics => LyricsView;
         internal Rect LyricsPane => LyricsRegionHost.TransformToVisual(this).TransformBounds(
             new Rect(0, 0, LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight));

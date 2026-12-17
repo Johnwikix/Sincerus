@@ -167,7 +167,7 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
             TreePane.Visibility = Visibility.Visible;
             Grid.SetColumn(TreePane, 0);
             Grid.SetColumnSpan(TreePane, 3);
-            TreePane.Padding = new Thickness(0);
+            TreePane.Padding = new Thickness(0, 0, 16, 0);
         }
     }
 

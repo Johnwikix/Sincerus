@@ -11,6 +11,7 @@ public sealed partial class PlayingDetailControl
     private Windows.Foundation.Size _playbackViewport;
     private bool _isPortraitLayout;
     private bool? _lastPublishedLyricsOverhang;
+    private Microsoft.UI.Xaml.Media.SolidColorBrush? _portraitPanelHitBrush;
     private const double PortraitEnterRatio = 1.15;
     private const double PortraitExitRatio = 1.10;
     private const double PortraitTextScale = 1.6;
@@ -124,8 +125,9 @@ public sealed partial class PlayingDetailControl
         if (portrait)
         {
             double topMargin = viewport.Height < 620 ? 36 : 44;
-            LeftControlPanel.Height = topHeight;
-            LeftControlPanel.Margin = new Thickness(12, topMargin, 12, 8);
+            LeftControlPanel.Height = topHeight + topMargin + 8;
+            LeftControlPanel.Margin = new Thickness(0);
+            LeftControlPanel.Padding = new Thickness(12, topMargin, 12, 8);
             if (_isPortraitLayout)
             {
                 LeftControlPanel.ColumnDefinitions[0].Width = new GridLength(topHeight, GridUnitType.Pixel);
@@ -158,7 +160,7 @@ public sealed partial class PlayingDetailControl
             Grid.SetColumnSpan(LeftControlPanel, 1);
 
             LeftControlPanel.ColumnDefinitions.Clear();
-            LeftControlPanel.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            LeftControlPanel.Background = _portraitPanelHitBrush ??= new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
             LeftControlPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(topHeight, GridUnitType.Pixel) });
             LeftControlPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             LeftControlPanel.RowDefinitions.Clear();
@@ -188,6 +190,7 @@ public sealed partial class PlayingDetailControl
             LeftControlPanel.ClearValue(FrameworkElement.HeightProperty);
             LeftControlPanel.ClearValue(FrameworkElement.VerticalAlignmentProperty);
             LeftControlPanel.ClearValue(FrameworkElement.MarginProperty);
+            LeftControlPanel.ClearValue(Grid.PaddingProperty);
             LeftControlPanel.Background = null;
 
             Grid.SetRow(LeftControlPanel, 0);

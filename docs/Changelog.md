@@ -2,9 +2,10 @@
 
 - `View/StatsPage.xaml(.cs)`：移除 `StatsScroll` 内部 `Grid`、`AutoHeightUniformPanel` 与 `TopStatsGrid` 的 `12` DIP 间距，恢复全页 0 DIP 紧贴排版。
 - `View/Controls/MusicListRowControl.xaml(.cs)`：仅在 `Narrow` 档位下收紧 `MusicTitleButton` 的 `MinHeight`（`0`）、`Margin`（`6,0`）与 `Padding`（`6,2`），并将 `NarrowAuthorText` 下边距收紧至 `2` DIP，保留非窄档位单行按钮命中高度。
-- `View/PlayingDetailControl.Layout.cs`：竖屏改回单行 `1*` 全高布局，移除 `PortraitBottomSafeHeight = 100`，使竖屏歌词上下边缘与横屏一致且封面标题栏、底栏悬浮其上。
+- `View/PlayingDetailControl.Layout.cs`：竖屏改回单行 `1*` 全高布局，移除 `PortraitBottomSafeHeight = 100`，使竖屏歌词上下边缘与横屏一致且封面标题栏、底栏悬浮其上；并将 `LeftControlPanel` 的外边距改为内边距且自顶部全宽铺满至 `topHeight + topMargin + 8`，消除标题栏与封面信息面板之间及两侧的鼠标穿透间隙。
+- `View/FolderBrowsePage.xaml(.cs)`：移除页面外层右侧 `16` DIP 边距使文件夹歌曲列表 `DetailView` 与窗口右边缘对齐（与其他页面一致），同时在顶部/错误 `InfoBar`、`SongsHeader`、空库占位及单栏树视图保持 `16` DIP 右侧内嵌边距。
 - `View/Controls/MusicGroupDetailControl.xaml(.cs)`、`View/Controls/PlaylistDetailControl.xaml(.cs)`：宽窗取消封面 `RowSpan="2"` 并保留 `DetailTextGrid` 的 `Auto,*,*,Auto` 行分布，将 `DetailActionButtons` 放回 `DetailTextGrid` 末行以对齐 `150` DIP 封面底边；仅窄窗（`< 540` DIP）移至页头第二行跨列显示。
-- `_tools/StatsCoverUiRegression`、`_tools/ManualLocationUiRegression`、`_tools/PlaylistCoverRegression`、`_tools/PlaybackHdrProbe`：补充统计页 0 间距、窄行标题/歌手间距、竖屏全高歌词及详情页头对齐回归断言。
+- `_tools/StatsCoverUiRegression`、`_tools/ManualLocationUiRegression`、`_tools/PlaylistCoverRegression`、`_tools/PlaybackHdrProbe`：补充统计页 0 间距、窄行标题/歌手间距、竖屏全高歌词及顶栏防穿透、文件夹列表右对齐及详情页头对齐回归断言。
 
 ## 2026-12-17 修复窄窗布局、文字缩放与播放栏交互
 

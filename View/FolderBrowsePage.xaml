@@ -13,8 +13,9 @@
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Stretch"
             IsTabStop="False">
-            <Grid Margin="16,12,16,0" RowDefinitions="Auto,*">
+            <Grid Margin="16,12,0,0" RowDefinitions="Auto,*">
                 <InfoBar
+                    Margin="0,0,16,0"
                     Title="{x:Bind ViewModel.AppViewModel.InfoBarTitle, Mode=OneWay}"
                     IsOpen="{x:Bind ViewModel.AppViewModel.InfoBarIsOpen, Mode=TwoWay}"
                     Message="{x:Bind ViewModel.AppViewModel.InfoBarMessage, Mode=OneWay}" />
@@ -148,7 +149,7 @@
                         Margin="12,0,0,0"
                         RowDefinitions="Auto,*"
                         RowSpacing="16">
-                        <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+                        <Grid x:Name="SongsHeader" Margin="0,0,16,0" RowDefinitions="Auto,Auto" RowSpacing="12">
                             <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                                 <Button
                                     x:Name="ShowFoldersButton"
@@ -272,6 +273,7 @@
                             IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
                         <InfoBar
                             Grid.Row="1"
+                            Margin="0,0,16,0"
                             VerticalAlignment="Top"
                             IsClosable="False"
                             IsOpen="{x:Bind HasText(ViewModel.Error), Mode=OneWay}"
@@ -288,6 +290,7 @@
                 <controls:EmptyLibraryControl
                     x:Name="EmptyLibraryGrid"
                     Grid.Row="1"
+                    Margin="0,0,16,0"
                     Visibility="{x:Bind tools:BindUtils.BoolAndVisibilityToVisibilityConverter(ViewModel.IsEmpty, ViewModel.AppViewModel.LibraryEmptyVisibility), Mode=OneWay}" />
             </Grid>
         </ContentControl>

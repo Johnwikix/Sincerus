@@ -287,6 +287,7 @@ internal sealed partial class TestWindow
         var port = Find<ScrollContentPresenter>(inner);
         Check(list.ItemsPanelRoot is ItemsStackPanel && inner.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled,
             "folder detail virtualizes a non-overflowing vertical list in the right pane");
+        AssertFolderRightAlignment("two-pane wide");
         await VerifyFolderRows("initial folder rows");
         Check(inner.VerticalOffset == 0 && inner.ScrollableHeight == 0,
             "all ten folder rows fit without a vertical scroll");
@@ -400,6 +401,18 @@ internal sealed partial class TestWindow
             folderBtn.Visibility = originalVis;
         }
 
+        void AssertFolderRightAlignment(string mode)
+        {
+            folderPage.UpdateLayout();
+            var songsHeader = (FrameworkElement)folderPage.FindName("SongsHeader");
+            double listRight = list.TransformToVisual(folderPage).TransformPoint(new Point(list.ActualWidth, 0)).X;
+            double headerRight = songsHeader.TransformToVisual(folderPage).TransformPoint(new Point(songsHeader.ActualWidth, 0)).X;
+            Check(Math.Abs(listRight - folderPage.ActualWidth) < 1.5,
+                $"{mode}: folder MusicListView right edge ({listRight:F1}) aligns flush with page ({folderPage.ActualWidth:F1})");
+            Check(Math.Abs((folderPage.ActualWidth - headerRight) - 16) < 1.5,
+                $"{mode}: folder SongsHeader keeps 16 DIP right inset (right={headerRight:F1}, page={folderPage.ActualWidth:F1})");
+        }
+
         async Task VerifySinglePaneReentryAndTwoRowButton()
         {
             var treePane = (FrameworkElement)folderPage.FindName("TreePane");
@@ -412,6 +425,7 @@ internal sealed partial class TestWindow
             AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(700 * scale)));
             await Wait(() => folderBtn.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);
             folderPage.UpdateLayout();
+            AssertFolderRightAlignment("single-pane songs");
 
             var btnPos = folderBtn.TransformToVisual(folderPage).TransformPoint(default);
             var titlePos = titleText.TransformToVisual(folderPage).TransformPoint(default);
@@ -422,6 +436,9 @@ internal sealed partial class TestWindow
             var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(folderBtn);
             ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer).Invoke();
             await Wait(() => treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Collapsed && ReferenceEquals(tree.SelectedItem, folder));
+            folderPage.UpdateLayout();
+            Check(Math.Abs(((Grid)treePane).Padding.Right - 16) < 0.5,
+                $"single-pane TreePane keeps 16 DIP right padding ({((Grid)treePane).Padding.Right:F1})");
             var row = (ListViewItem)tree.ContainerFromItem(folder);
             var rowPeer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(row);
             ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)rowPeer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
@@ -429,6 +446,9 @@ internal sealed partial class TestWindow
 
             AppWindow.ResizeClient(new((int)Math.Ceiling(860 * scale), (int)Math.Ceiling(850 * scale)));
             await Wait(() => folderBtn.Visibility == Visibility.Collapsed && treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && tree.ContainerFromIndex(1) is ListViewItem { IsLoaded: true });
+            folderPage.UpdateLayout();
+            Check(Math.Abs(((Grid)treePane).Padding.Right - 8) < 0.5,
+                $"two-pane TreePane restores 8 DIP right padding ({((Grid)treePane).Padding.Right:F1})");
         }
     }
 
