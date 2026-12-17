@@ -43,7 +43,7 @@
                     <controls:SettingsCard.Description>
                         <Grid ColumnDefinitions="Auto,*">
                             <TextBlock
-                                MaxWidth="240"
+                                MinWidth="0"
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="1"
@@ -64,7 +64,9 @@
                     </controls:SettingsCard.Description>
                     <ComboBox
                         x:Name="OutputDeviceComboBox"
-                        Width="220"
+                        MinWidth="160"
+                        MaxWidth="220"
+                        HorizontalAlignment="Stretch"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.BassOutputDevices, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedDevice, Mode=TwoWay}">
                         <ComboBox.ItemTemplate>
@@ -392,12 +394,12 @@
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundImage')}"
                             Description="{x:Bind tool:ToolUtils.GetString('WindowBackgroundDescription')}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                                 <Button Content="{x:Bind tool:ToolUtils.GetString('WindowBackgroundChoose')}"
                                     Command="{x:Bind ViewModel.AppViewModel.ChooseWindowBackgroundCommand}" />
                                 <Button Content="{x:Bind tool:ToolUtils.GetString('WindowBackgroundClear')}"
                                     Command="{x:Bind ViewModel.AppViewModel.ClearWindowBackgroundCommand}" />
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard ContentAlignment="Left"
                             Visibility="{x:Bind tool:BindUtils.StringToVisibilityConverter(ViewModel.AppViewModel.WindowBackgroundImagePath), Mode=OneWay}">
@@ -405,7 +407,7 @@
                                 TextWrapping="Wrap" />
                         </controls:SettingsCard>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}">
-                            <Grid Width="220" ColumnDefinitions="*,72" ColumnSpacing="10">
+                            <Grid MinWidth="160" MaxWidth="220" HorizontalAlignment="Stretch" ColumnDefinitions="*,72" ColumnSpacing="10">
                                 <Slider Minimum="0" Maximum="100" StepFrequency="1" VerticalAlignment="Center"
                                     Value="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=TwoWay}"
                                     AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('WindowBackgroundBlur')}" />
@@ -481,12 +483,12 @@
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="ArtistSplitSymbols" />
+                        <TextBlock x:Uid="ArtistSplitSymbols" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <controls:SettingsCard.Description>
                         <TextBlock x:Uid="ArtistSplitSymbolsDescription" TextWrapping="Wrap" />
                     </controls:SettingsCard.Description>
-                    <TextBox Width="220" Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                    <TextBox MinWidth="160" MaxWidth="220" HorizontalAlignment="Stretch" Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard>

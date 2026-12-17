@@ -268,7 +268,7 @@
                     Header="{x:Bind tool:ToolUtils.GetString('DspIrFile')}"
                     IsEnabled="{x:Bind ViewModel.ConvolutionEditable, Mode=OneWay}"
                     Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.WaveMode), Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                         <Button
                             x:Uid="DspIrImport"
                             Click="ImportImpulse_Click"
@@ -277,7 +277,7 @@
                             x:Uid="DspIrClear"
                             Click="ClearImpulse_Click"
                             IsEnabled="{x:Bind ViewModel.ImportAvailable, Mode=OneWay}" />
-                    </StackPanel>
+                    </controls:WrapPanel>
                 </controls:SettingsCard>
                 <ProgressRing
                     Width="24"

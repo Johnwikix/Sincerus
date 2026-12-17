@@ -530,7 +530,7 @@ namespace WinUIMusicPlayer.ViewModel
                     if (currentDate.Year != currentYear)
                     {
                         currentYear = currentDate.Year;
-                        labelName = currentDate.ToString("y", labelFormat);
+                        labelName = currentDate.ToString("yyyy/M", labelFormat);
                     }
                     else
                     {

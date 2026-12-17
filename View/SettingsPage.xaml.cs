@@ -20,6 +20,7 @@ namespace WinUIMusicPlayer.View
         private bool _restoreSectionOnLoad;
         private bool _activeVisit;
         private string? _shownSection;
+        private bool _isStackedHeader;
 
         public SettingsViewModel ViewModel { get; }
 
@@ -27,6 +28,7 @@ namespace WinUIMusicPlayer.View
         {
             InitializeComponent();
             UiLayoutDiagnostics.Track(this);
+            SettingsHeaderGrid.SizeChanged += OnSettingsHeaderSizeChanged;
             SectionSelector.SelectionChanged += OnSectionSelectionChanged;
             ViewModel = App.Services.GetRequiredService<SettingsViewModel>();
             SectionSelector.SelectedItem = GetRememberedSection();
@@ -54,6 +56,31 @@ namespace WinUIMusicPlayer.View
         {
             SectionSelector.SelectionChanged -= OnSectionSelectionChanged;
             Bindings.StopTracking();
+        }
+
+        private void OnSettingsHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            bool stacked = _isStackedHeader ? e.NewSize.Width < 500 : e.NewSize.Width < 480;
+            if (stacked == _isStackedHeader)
+                return;
+
+            _isStackedHeader = stacked;
+            if (stacked)
+            {
+                SettingsTitleText.Margin = new Thickness(16, 12, 16, 4);
+                Grid.SetRow(SettingsNavScroll, 1);
+                Grid.SetColumn(SettingsNavScroll, 0);
+                Grid.SetColumnSpan(SettingsNavScroll, 2);
+                SettingsNavScroll.Margin = new Thickness(12, 0, 12, 4);
+            }
+            else
+            {
+                SettingsTitleText.Margin = new Thickness(16, 16, 16, 16);
+                Grid.SetRow(SettingsNavScroll, 0);
+                Grid.SetColumn(SettingsNavScroll, 1);
+                Grid.SetColumnSpan(SettingsNavScroll, 1);
+                SettingsNavScroll.Margin = new Thickness(0);
+            }
         }
 
         private SelectorBarItem GetRememberedSection()

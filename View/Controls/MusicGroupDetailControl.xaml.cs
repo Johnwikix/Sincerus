@@ -21,6 +21,7 @@ namespace WinUIMusicPlayer.View.Controls
         private readonly ListViewCentering _centering;
         private readonly PlaybackSelectionTracker _playbackSelection;
         private readonly Music?[] _selectedBuffer = new Music?[256];
+        private bool _isCompactHeader;
 
         public static readonly DependencyProperty PlaySourceTagProperty =
             DependencyProperty.Register(
@@ -68,6 +69,7 @@ namespace WinUIMusicPlayer.View.Controls
                 App.Services.GetRequiredService<ILogger<MusicGroupDetailViewModel>>(),
                 App.Services.GetRequiredService<ApplicationTasks>());
             this.InitializeComponent();
+            DetailInfoBar.SizeChanged += OnHeaderSizeChanged;
             _centering = new ListViewCentering(MusicListView);
             _playbackSelection = new PlaybackSelectionTracker(MusicListView, ViewModel.AppViewModel);
             this.Loaded += OnLoaded;
@@ -77,6 +79,25 @@ namespace WinUIMusicPlayer.View.Controls
         internal void ResetScrollPosition()
         {
             ListViewCentering.ResetScrollPosition(MusicListView);
+        }
+
+        private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            bool compact = _isCompactHeader ? e.NewSize.Width < 560 : e.NewSize.Width < 540;
+            if (compact == _isCompactHeader)
+                return;
+
+            _isCompactHeader = compact;
+            double coverSize = compact ? 108 : 150;
+            AlbumCoverImage.Width = coverSize;
+            AlbumCoverImage.Height = coverSize;
+            DetailCoverPlaceholder.Width = coverSize;
+            DetailCoverPlaceholder.Height = coverSize;
+            DetailCoverPlaceholderIcon.FontSize = compact ? 36 : 50;
+            Grid.SetRowSpan(DetailCoverBorder, compact ? 1 : 2);
+            Grid.SetColumn(DetailActionButtons, compact ? 0 : 1);
+            Grid.SetColumnSpan(DetailActionButtons, compact ? 2 : 1);
+            DetailActionButtons.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(20, 8, 10, 0);
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)

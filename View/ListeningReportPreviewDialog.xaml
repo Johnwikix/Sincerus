@@ -23,26 +23,26 @@
                 </Grid.Background>
                 <Image Source="{x:Bind PreviewBackground, Mode=OneWay}" Stretch="Fill" IsHitTestVisible="False" />
                 <Grid Padding="34" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
-                    <TextBlock x:Uid="AppTitle" Foreground="#FFE1C8" FontWeight="SemiBold" CharacterSpacing="128" />
+                    <TextBlock x:Uid="AppTitle" Foreground="#FFE1C8" FontWeight="SemiBold" CharacterSpacing="128" IsTextScaleFactorEnabled="False" />
                     <StackPanel Grid.Row="1" Margin="0,19,0,20" Spacing="4">
                         <TextBlock Text="{x:Bind Presentation.Heading, Mode=OneWay}" Foreground="#FFF6E6"
-                                   FontSize="35" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                   FontSize="35" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Presentation.Coverage, Mode=OneWay}" Foreground="#F8E9D8"
-                                   FontSize="14" TextWrapping="Wrap" MaxLines="2" />
+                                   FontSize="14" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" MaxLines="2" />
                     </StackPanel>
                     <Grid Grid.Row="2" ColumnDefinitions="*,130" ColumnSpacing="18" VerticalAlignment="Center">
                         <StackPanel Spacing="8">
                             <TextBlock Text="{x:Bind Presentation.Duration, Mode=OneWay}" Foreground="#FFF6E6"
-                                       FontSize="38" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Uid="ListeningReportDuration" Foreground="#F8E9D8" FontSize="15" />
+                                       FontSize="38" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Uid="ListeningReportDuration" Foreground="#F8E9D8" FontSize="15" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,11,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="{x:Bind Presentation.PlayCount, Mode=OneWay}" Foreground="#FFF6E6" FontSize="23" FontWeight="SemiBold" />
-                                    <TextBlock x:Uid="ListeningReportPlays" Foreground="#F8E9D8" FontSize="14" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Presentation.PlayCount, Mode=OneWay}" Foreground="#FFF6E6" FontSize="23" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" />
+                                    <TextBlock x:Uid="ListeningReportPlays" Foreground="#F8E9D8" FontSize="14" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="{x:Bind Presentation.ActiveDays, Mode=OneWay}" Foreground="#FFF6E6" FontSize="23" FontWeight="SemiBold" />
-                                    <TextBlock x:Uid="ListeningReportDays" Foreground="#F8E9D8" FontSize="14" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Presentation.ActiveDays, Mode=OneWay}" Foreground="#FFF6E6" FontSize="23" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" />
+                                    <TextBlock x:Uid="ListeningReportDays" Foreground="#F8E9D8" FontSize="14" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -61,30 +61,30 @@
                     </Grid>
                     <Grid Grid.Row="3" ColumnDefinitions="3*,2*" ColumnSpacing="20" Margin="0,12,0,0">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="{x:Bind Presentation.TrackVariety.Label, Mode=OneWay}" Foreground="#FFE1C8" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind Presentation.TrackVariety.Value, Mode=OneWay}" Foreground="#FFF6E6" FontSize="17" />
+                            <TextBlock Text="{x:Bind Presentation.TrackVariety.Label, Mode=OneWay}" Foreground="#FFE1C8" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Presentation.TrackVariety.Value, Mode=OneWay}" Foreground="#FFF6E6" FontSize="17" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="4" Visibility="{x:Bind Presentation.PeakHour.Visibility, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind Presentation.PeakHour.Label, Mode=OneWay}" Foreground="#FFE1C8" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind Presentation.PeakHour.Value, Mode=OneWay}" Foreground="#FFF6E6" FontSize="17" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Presentation.PeakHour.Label, Mode=OneWay}" Foreground="#FFE1C8" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Presentation.PeakHour.Value, Mode=OneWay}" Foreground="#FFF6E6" FontSize="17" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                     <Grid Grid.Row="4" ColumnDefinitions="3*,2*" ColumnSpacing="20" Margin="0,18,0,16">
                         <StackPanel Spacing="6">
-                            <TextBlock x:Uid="ListeningReportTopSongs" Foreground="#FFE1C8" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="ListeningReportTopSongs" Foreground="#FFE1C8" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Presentation.PosterSongs, Mode=OneWay}" Foreground="#FFF6E6"
-                                       FontSize="17" TextTrimming="CharacterEllipsis" LineHeight="24" />
+                                       FontSize="17" IsTextScaleFactorEnabled="False" TextTrimming="CharacterEllipsis" LineHeight="24" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="6" Visibility="{x:Bind Presentation.PosterArtistVisibility, Mode=OneWay}">
-                            <TextBlock x:Uid="ListeningReportTopArtist" Foreground="#FFE1C8" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="ListeningReportTopArtist" Foreground="#FFE1C8" FontWeight="SemiBold" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Presentation.PosterArtist, Mode=OneWay}" Foreground="#FFF6E6"
-                                       FontSize="17" TextTrimming="CharacterEllipsis" />
+                                       FontSize="17" IsTextScaleFactorEnabled="False" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="5" Spacing="3">
                         <Rectangle Height="1" Fill="#4F6666" Margin="0,2,0,8" />
-                        <TextBlock Text="{x:Bind Presentation.Zone, Mode=OneWay}" Foreground="#F8E9D8" FontSize="12" TextWrapping="Wrap" MaxLines="2" />
-                        <TextBlock Text="{x:Bind Presentation.Footnote, Mode=OneWay}" Foreground="#F8E9D8" FontSize="12" TextWrapping="Wrap" MaxLines="2" />
+                        <TextBlock Text="{x:Bind Presentation.Zone, Mode=OneWay}" Foreground="#F8E9D8" FontSize="12" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" MaxLines="2" />
+                        <TextBlock Text="{x:Bind Presentation.Footnote, Mode=OneWay}" Foreground="#F8E9D8" FontSize="12" IsTextScaleFactorEnabled="False" TextWrapping="Wrap" MaxLines="2" />
                     </StackPanel>
                 </Grid>
             </Grid>

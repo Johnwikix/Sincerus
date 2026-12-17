@@ -16,13 +16,38 @@ namespace WinUIMusicPlayer.View
         public StatsViewModel ViewModel { get; }
         private string[] BreadcrumbItems { get; } = [ToolUtils.GetString("StatsTitle")];
         private bool _restoreReportScroll;
+        private bool _isStackedTopStats;
         private BrowseHost? _host;
 
         public StatsPage()
         {
             ViewModel = App.Services.GetRequiredService<StatsViewModel>();
             this.InitializeComponent();
+            StatsScroll.SizeChanged += OnStatsScrollSizeChanged;
             SetHeatmapWeekdayLabels();
+        }
+
+        private void OnStatsScrollSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            bool stacked = _isStackedTopStats ? e.NewSize.Width < 700 : e.NewSize.Width < 680;
+            if (stacked == _isStackedTopStats)
+                return;
+
+            _isStackedTopStats = stacked;
+            if (stacked)
+            {
+                TopStatsGrid.ColumnDefinitions[1].Width = new GridLength(0);
+                TopStatsGrid.ColumnSpacing = 0;
+                Grid.SetColumn(TopSongsCard, 0);
+                Grid.SetRow(TopSongsCard, 1);
+            }
+            else
+            {
+                TopStatsGrid.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+                TopStatsGrid.ColumnSpacing = 12;
+                Grid.SetColumn(TopSongsCard, 1);
+                Grid.SetRow(TopSongsCard, 0);
+            }
         }
 
         void IBrowsePage.Enter(BrowseHost host, bool returning)
@@ -54,13 +79,13 @@ namespace WinUIMusicPlayer.View
         {
             var dtfi = CultureInfo.CurrentUICulture.DateTimeFormat;
             int first = (int)dtfi.FirstDayOfWeek;
-            HeatmapLabel0.Text = dtfi.GetDayName((DayOfWeek)(first % 7));
-            HeatmapLabel1.Text = dtfi.GetDayName((DayOfWeek)((first + 1) % 7));
-            HeatmapLabel2.Text = dtfi.GetDayName((DayOfWeek)((first + 2) % 7));
-            HeatmapLabel3.Text = dtfi.GetDayName((DayOfWeek)((first + 3) % 7));
-            HeatmapLabel4.Text = dtfi.GetDayName((DayOfWeek)((first + 4) % 7));
-            HeatmapLabel5.Text = dtfi.GetDayName((DayOfWeek)((first + 5) % 7));
-            HeatmapLabel6.Text = dtfi.GetDayName((DayOfWeek)((first + 6) % 7));
+            HeatmapLabel0.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)(first % 7));
+            HeatmapLabel1.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)((first + 1) % 7));
+            HeatmapLabel2.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)((first + 2) % 7));
+            HeatmapLabel3.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)((first + 3) % 7));
+            HeatmapLabel4.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)((first + 4) % 7));
+            HeatmapLabel5.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)((first + 5) % 7));
+            HeatmapLabel6.Text = dtfi.GetAbbreviatedDayName((DayOfWeek)((first + 6) % 7));
         }
 
         private void StatsPage_Loaded(object sender, RoutedEventArgs e)

@@ -25,9 +25,9 @@ public sealed partial class EqualizerControl : UserControl
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        ArrangeFields(ToneFields, args.NewSize.Width < 600 ? 1 : 3);
-        ArrangeFields(PointFields, args.NewSize.Width < 340 ? 1 : args.NewSize.Width < 640 ? 2 : 4);
-        PointActions.Orientation = args.NewSize.Width < 520 ? Orientation.Vertical : Orientation.Horizontal;
+        ArrangeFields(ToneFields, args.NewSize.Width < 440 ? 1 : 3);
+        ArrangeFields(PointFields, args.NewSize.Width < 360 ? 1 : args.NewSize.Width < 520 ? 2 : 4);
+        PointActions.Orientation = args.NewSize.Width < 440 ? Orientation.Vertical : Orientation.Horizontal;
     }
 
     private static void ArrangeFields(Grid grid, int columns)

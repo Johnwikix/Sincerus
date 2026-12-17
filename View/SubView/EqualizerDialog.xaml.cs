@@ -153,10 +153,13 @@ namespace WinUIMusicPlayer.View.SubView
 
         private void ResizeEditor()
         {
-            double width = Math.Clamp(XamlRoot.Size.Width - 108, 240, 800);
+            if (XamlRoot is null) return;
+            double rootW = XamlRoot.Size.Width;
+            double rootH = XamlRoot.Size.Height;
+            double width = Math.Clamp(rootW - 72, 240, 800);
             EditorPanel.Width = width;
             // Both tabs use the same viewport, including while the headphone catalog loads.
-            EqScroll.Height = Math.Clamp(XamlRoot.Size.Height - 160, 180, 640);
+            EqScroll.Height = Math.Clamp(rootH - 160, 180, 640);
             bool narrow = width < 540;
             Grid.SetColumn(PersonalPresetControls, narrow ? 0 : 1);
             Grid.SetColumnSpan(PersonalPresetControls, narrow ? 2 : 1);

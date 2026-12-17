@@ -17,6 +17,7 @@ public sealed partial class ListeningReportPage : Page, IBrowsePage
     private readonly AppViewModel _shell = App.Services.GetRequiredService<AppViewModel>();
     private readonly UISettings _motionSettings = new();
     private bool _previousBackEnabled;
+    private bool _isWideTopRanks;
     private BrowseHost? _host;
     internal ListeningReportPreviewDialog? PreviewDialog { get; private set; }
 
@@ -24,7 +25,34 @@ public sealed partial class ListeningReportPage : Page, IBrowsePage
 
     private string[] BreadcrumbItems { get; } = [ToolUtils.GetString("StatsTitle"), ToolUtils.GetString("ListeningReportTitle")];
 
-    public ListeningReportPage() => InitializeComponent();
+    public ListeningReportPage()
+    {
+        InitializeComponent();
+        ReportScroll.SizeChanged += OnReportScrollSizeChanged;
+    }
+
+    private void OnReportScrollSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool wide = _isWideTopRanks ? e.NewSize.Width >= 740 : e.NewSize.Width >= 760;
+        if (wide == _isWideTopRanks)
+            return;
+
+        _isWideTopRanks = wide;
+        if (wide)
+        {
+            Grid.SetColumnSpan(SongSection, 1);
+            Grid.SetRow(ArtistSection, 0);
+            Grid.SetColumn(ArtistSection, 1);
+            Grid.SetColumnSpan(ArtistSection, 1);
+        }
+        else
+        {
+            Grid.SetColumnSpan(SongSection, 2);
+            Grid.SetRow(ArtistSection, 1);
+            Grid.SetColumn(ArtistSection, 0);
+            Grid.SetColumnSpan(ArtistSection, 2);
+        }
+    }
 
     void IBrowsePage.Enter(BrowseHost host, bool returning)
     {

@@ -13,6 +13,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     mc:Ignorable="d">
     <Grid RowDefinitions="Auto,*">
         <InfoBar
@@ -47,7 +48,8 @@
                     HorizontalAlignment="Center"
                     FontSize="28"
                     FontWeight="SemiBold"
-                    TextAlignment="Center" />
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
                 <TextBlock
                     x:Uid="PlayListPageEmptySubtitle"
                     Margin="0,8,0,0"
@@ -79,15 +81,15 @@
                     IsHitTestVisible="{x:Bind tools:BindUtils.BoolToBoolReConverter(ViewModel.IsInDetailMode), Mode=OneWay}"
                     Opacity="{x:Bind tools:BindUtils.BoolToOpacityReConverter(ViewModel.IsInDetailMode), Mode=OneWay}"
             RowDefinitions="Auto,*">
-            <Grid
+            <controls:MusicLibraryHeaderPanel
                 Grid.Row="0"
-                Margin="16,10,16,10"
-                ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                Margin="16,10,16,10">
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock
                         x:Uid="PlaylistTitle"
                         VerticalAlignment="Center"
-                        FontSize="28" />
+                        FontSize="28"
+                        TextWrapping="Wrap" />
                     <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
                         <TextBlock
                             FontSize="12"
@@ -100,15 +102,14 @@
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </StackPanel>
-                <StackPanel
-                    Grid.Column="2"
+                <toolkit:WrapPanel
                     VerticalAlignment="Center"
-                    Orientation="Horizontal">
+                    HorizontalSpacing="8"
+                    VerticalSpacing="8">
                     <Button
                         x:Name="EditModeButton"
                         Height="36"
                         MinHeight="36"
-                        Margin="0,0,8,0"
                         Click="EditModeButton_Click">
                         <StackPanel Orientation="Horizontal">
                             <FontIcon Glyph="&#xE70F;" />
@@ -121,7 +122,6 @@
                         x:Name="SelectAllPlayListsButton"
                         Height="36"
                         MinHeight="36"
-                        Margin="0,0,8,0"
                         Click="SelectAllPlayListsButton_Click"
                         Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.IsEditMode), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal">
@@ -135,7 +135,6 @@
                         x:Name="DeleteSelectedPlayListsButton"
                         Height="36"
                         MinHeight="36"
-                        Margin="0,0,8,0"
                         Click="DeleteSelectedPlayListsButton_Click"
                         IsEnabled="{x:Bind ViewModel.CanDeleteSelectedPlayLists, Mode=OneWay}"
                         Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.IsEditMode), Mode=OneWay}">
@@ -161,8 +160,8 @@
                             <TextBlock x:Uid="AddPlayList" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                </StackPanel>
-            </Grid>
+                </toolkit:WrapPanel>
+            </controls:MusicLibraryHeaderPanel>
             <Grid Grid.Row="1" Margin="10,0,10,0">
                 <GridView
                     x:Name="PlayListGridView"

@@ -3,6 +3,7 @@
 
     <!--  设置页布局资源,与 BetterLyrics 的设置页排版保持一致  -->
     <x:Double x:Key="SettingsCardSpacing">4</x:Double>
+    <x:Double x:Key="SettingsCardWrapThreshold">580</x:Double>
 
     <Style
         x:Key="SettingsSectionHeaderTextBlockStyle"

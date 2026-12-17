@@ -458,7 +458,7 @@
 
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="EnableCustomLyricsColor" />
+                                <TextBlock x:Uid="EnableCustomLyricsColor" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                 <ToggleSwitch
@@ -477,7 +477,7 @@
 
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="ScrollEasingType" />
+                                <TextBlock x:Uid="ScrollEasingType" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
                                 <TextBlock x:Uid="EasingTypeDescription" TextWrapping="Wrap" />
@@ -501,7 +501,7 @@
 
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="ScrollEasingMode" />
+                                <TextBlock x:Uid="ScrollEasingMode" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
                                 <TextBlock x:Uid="EaseModeDescription" TextWrapping="Wrap" />

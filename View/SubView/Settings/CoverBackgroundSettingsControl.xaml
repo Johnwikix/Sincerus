@@ -24,11 +24,13 @@
 
                 <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('CoverSizeToolTip'), Mode=OneWay}">
                     <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="CoverSize" />
+                        <TextBlock x:Uid="CoverSize" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <NumberBox
                         x:Name="CoverSize"
-                        Width="220"
+                        MinWidth="160"
+                        MaxWidth="220"
+                        HorizontalAlignment="Stretch"
                         LargeChange="10"
                         Minimum="0"
                         SmallChange="1"
@@ -45,10 +47,11 @@
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="PlaybackTitleEffect" />
+                        <TextBlock x:Uid="PlaybackTitleEffect" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <ComboBox
-                        Width="220"
+                        MinWidth="160"
+                        MaxWidth="220"
                         HorizontalAlignment="Stretch"
                         ItemsSource="{x:Bind ViewModel.AppViewModel.TextEffectItems}"
                         SelectedItem="{x:Bind ViewModel.AppViewModel.Win2dTextEffectType, Mode=TwoWay}">
@@ -69,10 +72,12 @@
 
                 <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('ForceLeftWhenOff'), Mode=OneWay}">
                     <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="UseAlignmentInPortrait" />
+                        <TextBlock x:Uid="UseAlignmentInPortrait" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <Grid
-                        Width="220"
+                        MinWidth="160"
+                        MaxWidth="220"
+                        HorizontalAlignment="Stretch"
                         ColumnDefinitions="Auto,*"
                         ColumnSpacing="8">
                         <ToggleSwitch
@@ -100,7 +105,9 @@
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackHdrWhite')}" IsEnabled="{x:Bind ViewModel.AppViewModel.PlaybackHdrEnabled, Mode=OneWay}">
                             <Grid
-                                Width="220"
+                                MinWidth="160"
+                                MaxWidth="220"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="*,Auto"
                                 ColumnSpacing="10">
                                 <Slider
@@ -120,7 +127,9 @@
                         </controls:SettingsCard>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackHdrPeak')}" IsEnabled="{x:Bind ViewModel.AppViewModel.PlaybackHdrEnabled, Mode=OneWay}">
                             <Grid
-                                Width="220"
+                                MinWidth="160"
+                                MaxWidth="220"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="*,Auto"
                                 ColumnSpacing="10">
                                 <Slider
@@ -145,10 +154,12 @@
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="ShaderBackground" />
+                        <TextBlock x:Uid="ShaderBackground" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <Grid
-                        Width="220"
+                        MinWidth="160"
+                        MaxWidth="220"
+                        HorizontalAlignment="Stretch"
                         ColumnDefinitions="Auto,*"
                         ColumnSpacing="8">
                         <ToggleSwitch

@@ -13,6 +13,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     x:Name="DetailRoot"
     mc:Ignorable="d">
     <UserControl.Resources>
@@ -32,9 +33,12 @@
             x:Name="DetailInfoBar"
             Grid.Row="0"
             Margin="10,0,10,10"
-            ColumnDefinitions="Auto,*">
+            ColumnDefinitions="Auto,*"
+            RowDefinitions="Auto,Auto">
             <Border
                 x:Name="DetailCoverBorder"
+                Grid.Row="0"
+                Grid.RowSpan="2"
                 Grid.Column="0"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -58,11 +62,13 @@
                         </Image>
                     </Grid>
                     <Grid
+                        x:Name="DetailCoverPlaceholder"
                         Width="150"
                         Height="150"
                         Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                         Canvas.ZIndex="0">
                         <FontIcon
+                            x:Name="DetailCoverPlaceholderIcon"
                             Canvas.ZIndex="0"
                             FontSize="50"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -70,7 +76,7 @@
                     </Grid>
                 </Grid>
             </Border>
-            <Grid Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">
+            <Grid Grid.Row="0" Grid.Column="1" Width="Auto" RowDefinitions="Auto,Auto,Auto">
                 <localControls:AutoScrollView
                     Grid.Row="0"
                     Margin="20,0,10,0"
@@ -89,7 +95,7 @@
                 </localControls:AutoScrollView>
                 <localControls:AutoScrollView
                     Grid.Row="1"
-                    Margin="20,0,10,0"
+                    Margin="20,4,10,0"
                     VerticalAlignment="Bottom"
                     IsPlaying="False"
                     PointerCanceled="AutoScrollHover_PointerCanceled"
@@ -104,7 +110,7 @@
                 </localControls:AutoScrollView>
                 <StackPanel
                     Grid.Row="2"
-                    Margin="20,0,10,0"
+                    Margin="20,4,10,0"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
@@ -122,49 +128,45 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind tools:PlaylistPresentation.OriginLabel(ViewModel.DisplayedPlayList.CreationOrigin), Mode=OneWay}" />
                 </StackPanel>
-                <Grid
-                    Grid.Row="3"
-                    Margin="10,0,10,0"
-                    VerticalAlignment="Bottom"
-                    ColumnDefinitions="Auto,Auto,Auto">
-                    <Button
-                        Grid.Column="0"
-                        Margin="10,0,10,0"
-                        Command="{x:Bind ViewModel.PlayAllCommand, Mode=OneWay}"
-                        IsEnabled="{x:Bind tools:BindUtils.IsPlayButtonEnabled(ViewModel.AppViewModel.IsPlaybackEngineReady, ViewModel.CoverSource), Mode=OneWay}"
-                        Style="{StaticResource FluentAccentButtonStyle}">
-                        <Button.Content>
-                            <StackPanel Orientation="Horizontal">
-                                <FontIcon Glyph="&#xE768;" />
-                                <TextBlock x:Uid="PlayAll" Margin="10,0,0,0" />
-                            </StackPanel>
-                        </Button.Content>
-                    </Button>
-                    <Button
-                        Grid.Column="1"
-                        Margin="10,0,10,0"
-                        Command="{x:Bind ViewModel.ExportCommand, Mode=OneWay}">
-                        <Button.Content>
-                            <StackPanel Orientation="Horizontal">
-                                <FontIcon Glyph="&#xEDE1;" />
-                                <TextBlock x:Uid="ExportM3u8List" Margin="10,0,0,0" />
-                            </StackPanel>
-                        </Button.Content>
-                    </Button>
-                    <Button
-                        x:Name="EditPlaylistNameBtn"
-                        Grid.Column="2"
-                        Margin="10,0,10,0"
-                        Click="EditPlaylistNameBtn_Click">
-                        <Button.Content>
-                            <StackPanel Orientation="Horizontal">
-                                <FontIcon Glyph="&#xE70F;" />
-                                <TextBlock x:Uid="Edit" Margin="10,0,0,0" />
-                            </StackPanel>
-                        </Button.Content>
-                    </Button>
-                </Grid>
             </Grid>
+            <toolkit:WrapPanel
+                x:Name="DetailActionButtons"
+                Grid.Row="1"
+                Grid.Column="1"
+                Margin="20,8,10,0"
+                VerticalAlignment="Bottom"
+                HorizontalSpacing="8"
+                VerticalSpacing="8">
+                <Button
+                    Command="{x:Bind ViewModel.PlayAllCommand, Mode=OneWay}"
+                    IsEnabled="{x:Bind tools:BindUtils.IsPlayButtonEnabled(ViewModel.AppViewModel.IsPlaybackEngineReady, ViewModel.CoverSource), Mode=OneWay}"
+                    Style="{StaticResource FluentAccentButtonStyle}">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <FontIcon Glyph="&#xE768;" />
+                            <TextBlock x:Uid="PlayAll" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button Command="{x:Bind ViewModel.ExportCommand, Mode=OneWay}">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <FontIcon Glyph="&#xEDE1;" />
+                            <TextBlock x:Uid="ExportM3u8List" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+                <Button
+                    x:Name="EditPlaylistNameBtn"
+                    Click="EditPlaylistNameBtn_Click">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal">
+                            <FontIcon Glyph="&#xE70F;" />
+                            <TextBlock x:Uid="Edit" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+            </toolkit:WrapPanel>
         </Grid>
         <ListView
             x:Name="MusicListView"
