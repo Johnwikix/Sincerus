@@ -1431,7 +1431,7 @@
     <value>Desktop-Liedtext-Fenster zurücksetzen</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKey.Text" xml:space="preserve">
-    <value>Globale Tastenk\u00FCrzel</value>
+    <value>Globale Tastenkürzel</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKeyDescription.Text" xml:space="preserve">
     <value>Registrierte globale Tastenkombinationen können mit anderen Programmen in Konflikt geraten.</value>
@@ -3645,4 +3645,12 @@ Server: {1}</value>
   <data name="OutputMqaPlain" xml:space="preserve"><value>MQA als PCM ohne Dekodierung</value></data>
   <data name="OutputMqaFailed" xml:space="preserve"><value>Wiedergabe gestoppt. MQA-Core-Dekodierung fehlgeschlagen.</value></data>
   <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core konnte den Titel nicht dekodieren. Die Wiedergabe wurde gestoppt. Deaktivieren Sie MQA Core und öffnen Sie den Titel erneut.</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>Wiedergabeliste</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>10 Sek. zurück</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} Titel</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>30 Sek. vorwärts</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>Stoppen</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Liedtext-Zeitversatz</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>Wiedergabeeinstellungen</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>Std.</value></data>
 </root>

@@ -9,23 +9,13 @@
     xmlns:localControls="using:WinUIMusicPlayer.Controls"
     xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
     Unloaded="Row_Unloaded">
-    <Grid MinHeight="60" Opacity="{x:Bind tools:BindUtils.MusicRowOpacity(Music.IsPlayable), Mode=OneWay}">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="1.5*" />
-            <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="{x:Bind TrackColumnWidth(ShowTrackNumbers), Mode=OneWay}" />
-            <ColumnDefinition Width="{x:Bind TrackColumnWidth(ShowTrackNumbers), Mode=OneWay}" />
-            <ColumnDefinition Width="Auto" MinWidth="42" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="32" />
-        </Grid.ColumnDefinitions>
+    <local:MusicRowPanel
+        MinHeight="60"
+        ColumnTier="{x:Bind ColumnTier, Mode=OneWay}"
+        Opacity="{x:Bind tools:BindUtils.MusicRowOpacity(Music.IsPlayable), Mode=OneWay}">
         <Button
             x:Name="CoverThumbnail"
-            Grid.Column="0"
+            local:MusicRowPanel.ColumnKind="Cover"
             Margin="0,4,13,4"
             Padding="0"
             VerticalAlignment="Center"
@@ -73,7 +63,7 @@
         </Button>
         <Button
             x:Name="isFavouriteIconButton"
-            Grid.Column="1"
+            local:MusicRowPanel.ColumnKind="Favorite"
             MinWidth="34"
             MinHeight="34"
             Margin="0,6,6,6"
@@ -90,18 +80,34 @@
                 Foreground="Red"
                 Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(Music.IsFavorite), Mode=OneWay}" />
         </Button>
-        <Button x:Name="MusicTitleButton" Grid.Column="2" MinHeight="{StaticResource MusicRowTextButtonMinHeight}" Margin="6" Padding="6"
-            HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" CornerRadius="5"
-            Click="TitleButton_Click" AutomationProperties.Name="{x:Bind Music.Title, Mode=OneWay}"
-            ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('MusicDetailTitle')}">
-            <localControls:AutoScrollView x:Name="TitleScroll" Style="{StaticResource MusicRowAutoScrollStyle}"
-                PointerCanceled="AutoScrollHover_PointerCanceled" PointerEntered="AutoScrollHover_PointerEntered"
-                PointerExited="AutoScrollHover_PointerExited">
-                <TextBlock x:Name="MusicTitleText" FontSize="{StaticResource MusicRowTextSize}" VerticalAlignment="Center" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-            </localControls:AutoScrollView>
-        </Button>
+        <StackPanel
+            local:MusicRowPanel.ColumnKind="Title"
+            VerticalAlignment="Center"
+            Spacing="0">
+            <Button x:Name="MusicTitleButton" MinHeight="{StaticResource MusicRowTextButtonMinHeight}" Margin="6,4,6,4" Padding="6"
+                HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" CornerRadius="5"
+                Click="TitleButton_Click" AutomationProperties.Name="{x:Bind Music.Title, Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('MusicDetailTitle')}">
+                <localControls:AutoScrollView x:Name="TitleScroll" Style="{StaticResource MusicRowAutoScrollStyle}"
+                    PointerCanceled="AutoScrollHover_PointerCanceled" PointerEntered="AutoScrollHover_PointerEntered"
+                    PointerExited="AutoScrollHover_PointerExited">
+                    <TextBlock x:Name="MusicTitleText" FontSize="{StaticResource MusicRowTextSize}" VerticalAlignment="Center" Text="{x:Bind Music.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                </localControls:AutoScrollView>
+            </Button>
+            <TextBlock
+                x:Name="NarrowAuthorText"
+                x:Load="{x:Bind IsNarrowTier(ColumnTier), Mode=OneWay}"
+                Margin="12,0,6,4"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                MaxLines="1"
+                Text="{x:Bind Music.Author, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis" />
+        </StackPanel>
         <Button
-            Grid.Column="3"
+            x:Name="AuthorButton"
+            x:Load="{x:Bind IsAtLeastCompactTier(ColumnTier), Mode=OneWay}"
+            local:MusicRowPanel.ColumnKind="Author"
             MinHeight="{StaticResource MusicRowTextButtonMinHeight}"
             Margin="6"
             Padding="6"
@@ -127,7 +133,9 @@
             </Button.Content>
         </Button>
         <Button
-            Grid.Column="4"
+            x:Name="AlbumButton"
+            x:Load="{x:Bind IsFullTier(ColumnTier), Mode=OneWay}"
+            local:MusicRowPanel.ColumnKind="Album"
             MinHeight="{StaticResource MusicRowTextButtonMinHeight}"
             Margin="6"
             Padding="6"
@@ -153,44 +161,36 @@
             </Button.Content>
         </Button>
         <TextBlock
-            Grid.Column="5"
-            MinWidth="28"
+            x:Name="TrackNumberText"
+            x:Load="{x:Bind ShowTrackNumberSlot(ShowTrackNumbers, ColumnTier), Mode=OneWay}"
+            local:MusicRowPanel.ColumnKind="TrackNumber"
+            MinWidth="44"
             Margin="6"
             VerticalAlignment="Center"
-            FontSize="16"
-            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowTrackNumbers), Mode=OneWay}"
-            Text="{x:Bind Music.DiskNumber, Mode=OneWay}" />
-        <TextBlock
-            Grid.Column="6"
-            MinWidth="28"
-            Margin="6"
-            VerticalAlignment="Center"
-            FontSize="16"
-            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowTrackNumbers), Mode=OneWay}"
-            Text="{x:Bind Music.TrackNumber, Mode=OneWay}" />
+            FontSize="15"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Text="{x:Bind FormatTrackNumber(Music.DiskNumber, Music.TrackNumber), Mode=OneWay}"
+            TextAlignment="Center" />
         <local:TrackBadges
-            Grid.Column="7"
+            x:Name="RowTrackBadges"
+            x:Load="{x:Bind IsAtLeastMediumTier(ColumnTier), Mode=OneWay}"
+            local:MusicRowPanel.ColumnKind="Badges"
             Margin="3,0"
             HorizontalAlignment="Center"
             BadgePadding="5,0,5,1.25"
             CornerRadius="2.5"
             FontSize="10"
             Music="{x:Bind Music, Mode=OneWay}" />
-        <!-- 每行按最长时长格式留宽，字体和系统文字缩放使用与实际时长相同的测量。 -->
-        <TextBlock
-            Grid.Column="8"
-            Style="{StaticResource MusicRowDurationStyle}"
-            AutomationProperties.AccessibilityView="Raw"
-            IsHitTestVisible="False"
-            Opacity="0"
-            Text="{x:Bind DurationWidthSample(DurationText.FontFamily, DurationText.FontSize), Mode=OneWay}" />
         <TextBlock
             x:Name="DurationText"
-            Grid.Column="8"
+            local:MusicRowPanel.ColumnKind="Duration"
+            MinWidth="{x:Bind DurationMinWidth(DurationText.FontFamily, DurationText.FontSize), Mode=OneWay}"
             Style="{StaticResource MusicRowDurationStyle}"
             Text="{x:Bind tools:BindUtils.TimeSpanToTextConverter(Music.Duration), Mode=OneWay}" />
         <Button
-            Grid.Column="9"
+            x:Name="AddToQueueButton"
+            x:Load="{x:Bind IsAtLeastCompactTier(ColumnTier), Mode=OneWay}"
+            local:MusicRowPanel.ColumnKind="AddToQueue"
             Width="32"
             Height="32"
             Margin="0,6,4,6"
@@ -205,7 +205,9 @@
             <FontIcon FontSize="16" Glyph="&#xE710;" />
         </Button>
         <Button
-            Grid.Column="10"
+            x:Name="OpenSourceButton"
+            x:Load="{x:Bind IsAtLeastCompactTier(ColumnTier), Mode=OneWay}"
+            local:MusicRowPanel.ColumnKind="OpenSource"
             Width="32"
             Height="32"
             Padding="0"
@@ -225,5 +227,5 @@
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Glyph="{x:Bind tools:BindUtils.MusicSourceGlyph(Music.IsRemote, Music.IsRemoteOffline, Music.IsRemoteCached), Mode=OneWay}" />
         </Button>
-    </Grid>
+    </local:MusicRowPanel>
 </UserControl>

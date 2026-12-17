@@ -21,7 +21,7 @@
     <Compile Include="../../Controls/AutoScrollView.cs;../../Controls/RedirectVisualView.cs;../../Controls/CompositionShadow*.cs" />
     <Page Include="../../Themes/Generic.xaml" Link="Themes/Generic.xaml" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.WinUI.Managed" Version="3.0.1" />
-    <Compile Include="../../View/MusicDetailsPanel.xaml.cs;../../View/Controls/MusicListRowControl.xaml.cs;../../Helper/ListViewInteraction.cs;../../Helper/MusicDetailsPresenter.cs;../../Helper/CurrentTrackLookup.cs" />
+    <Compile Include="../../View/MusicDetailsPanel.xaml.cs;../../View/Controls/MusicListRowControl.xaml.cs;../../View/Controls/TrackListAdaptiveColumns.cs;../../View/Controls/MusicRowPanel.cs;../../Helper/ListViewInteraction.cs;../../Helper/MusicDetailsPresenter.cs;../../Helper/CurrentTrackLookup.cs" />
     <Page Include="../../View/MusicDetailsPanel.xaml" Link="View/MusicDetailsPanel.xaml" />
     <Compile Include="../../View/SubView/MusicDetailsWindow.xaml.cs;../../View/SubView/AlbumDetailWindow.xaml.cs;../../Helper/WindowSizeHelper.cs" />
     <Page Include="../../View/SubView/MusicDetailsWindow.xaml" Link="View/SubView/MusicDetailsWindow.xaml" />
@@ -71,6 +71,7 @@
     <Compile Include="../../Helper/Animations/FluentAnimation.cs;../../Helper/Animations/VisualTreeHelperExtensions.cs;../../Helper/Animations/Composition*.cs;../../Helper/Animations/Animation.cs;../../Helper/Animations/Properties.cs;../../Helper/Animations/ZoomHelper.cs" />
     <PackageReference Include="ZLinq" Version="1.5.6" />
     <Page Include="../../Style/BtnStyle.xaml" Link="Style/BtnStyle.xaml" />
+    <Page Include="../../Style/ColorStyle.xaml" Link="Style/ColorStyle.xaml" />
     <Compile Include="../../View/Controls/StoreCarouselImageMotion.cs" />
     <Compile Include="../../Helper/CoverFadeTransition.cs;../../Helper/FadingCoverPresenter.cs" />
     <Page Include="../../View/HomePage.xaml" Link="View/HomePage.xaml" />

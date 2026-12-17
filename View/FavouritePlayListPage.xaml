@@ -25,6 +25,7 @@
     <Grid>
         <ListView
             x:Name="MusicListView"
+            controls:TrackListAdaptiveColumns.IsEnabled="True"
             AllowDrop="True"
             CanDragItems="True"
             CanReorderItems="True"

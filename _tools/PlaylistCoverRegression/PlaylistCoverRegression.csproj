@@ -35,6 +35,7 @@
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverThumbnail.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <Compile Include="../../Behaviors/CoverGridItemHover.cs" Link="CoverGridItemHover.cs" />
     <Page Include="../../Style/CoverGridItemHover.xaml" Link="Style/CoverGridItemHover.xaml" />
+    <Compile Include="../../View/Controls/TrackListAdaptiveColumns.cs" />
     <Page Include="$(PlaylistPageXaml)" Link="View/PlayListPage.xaml" />
     <Page Include="../../View/Controls/PlaylistDetailControl.xaml" Link="View/Controls/PlaylistDetailControl.xaml" />
   </ItemGroup>

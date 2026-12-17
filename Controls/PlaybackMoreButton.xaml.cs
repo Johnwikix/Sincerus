@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -13,12 +14,17 @@ namespace WinUIMusicPlayer.Controls;
 public sealed partial class PlaybackMoreButton : UserControl
 {
     private readonly string _outputDeviceGroup = Guid.NewGuid().ToString("N");
+    private readonly List<MenuFlyoutItemBase> _overflowMenuItems = new();
     private IDisposable? _session;
     private bool _menuOpen;
     private bool _editingEqualizer;
 
     public DspSettingsViewModel ViewModel { get; } = App.Services.GetRequiredService<DspSettingsViewModel>();
     public FavoriteM3u8TransferViewModel FavoriteTransfer { get; } = App.Services.GetRequiredService<FavoriteM3u8TransferViewModel>();
+
+    public PlaybackBarOverflow OverflowMask { get; set; }
+    public Action<PlaybackBarOverflow, IList<MenuFlyoutItemBase>>? PopulateOverflowItems { get; set; }
+    public Button AnchorButton => MoreButton;
 
     public PlaybackMoreButton()
     {
@@ -42,9 +48,28 @@ public sealed partial class PlaybackMoreButton : UserControl
     private async void OnMenuOpening(object sender, object args)
     {
         _menuOpen = true;
+        UpdateOverflowMenuItems();
         _session ??= App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
         _ = ViewModel.OnViewLoadedAsync(trackCorrectionDevices: false);
         await Task.WhenAll(RefreshOutputDeviceMenuAsync(), FavoriteTransfer.RefreshMenuAsync());
+    }
+
+    private void UpdateOverflowMenuItems()
+    {
+        foreach (var existing in _overflowMenuItems)
+            MoreMenuFlyout.Items.Remove(existing);
+        _overflowMenuItems.Clear();
+
+        if (OverflowMask == PlaybackBarOverflow.None || PopulateOverflowItems is not { } populate)
+            return;
+
+        populate(OverflowMask, _overflowMenuItems);
+        if (_overflowMenuItems.Count == 0)
+            return;
+
+        _overflowMenuItems.Add(new MenuFlyoutSeparator());
+        for (int i = 0; i < _overflowMenuItems.Count; i++)
+            MoreMenuFlyout.Items.Insert(i, _overflowMenuItems[i]);
     }
 
     private async Task RefreshOutputDeviceMenuAsync()

@@ -71,6 +71,25 @@ namespace WinUIMusicPlayer.View
             _playbackSelection = new PlaybackSelectionTracker(CurrentPlayListView, ViewModel.AppViewModel, queue: true);
             Loaded += MainPage_Loaded;
             Unloaded += MainPage_Unloaded;
+            PlaybackBarLayout.OverflowChanged += mask => MainPlaybackMoreButton.OverflowMask = mask;
+            PlaybackBarLayout.CompactModeChanged += compact =>
+            {
+                var vis = compact ? Visibility.Collapsed : Visibility.Visible;
+                MusicAlbumButton.Visibility = vis;
+                MusicInfoRow.Visibility = vis;
+                MainBarTrackBadges.Visibility = vis;
+            };
+            MainPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
+                PlaybackBarOverflowMenuBuilder.Populate(
+                    mask,
+                    items,
+                    ViewModel.AppViewModel,
+                    ViewModel.MusicBrowseVM.PlayModeChangedCommand,
+                    () => ViewModel.DesktopLyrics.IsEnabled = !ViewModel.DesktopLyrics.IsEnabled,
+                    () => ViewModel.DesktopLyrics.IsEnabled,
+                    () => DispatcherQueue.TryEnqueue(() => OpenQueue(MainPlaybackMoreButton.AnchorButton)),
+                    openSettings: null,
+                    openLyricsOffset: null);
         }
 
         private void DesktopLyricsButton_Click(object sender, RoutedEventArgs e)

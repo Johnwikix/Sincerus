@@ -26,30 +26,54 @@ public sealed partial class TrackBadges : UserControl
     public Music? Music { get => (Music?)GetValue(MusicProperty); set => SetValue(MusicProperty, value); }
 
     private IDisposable? _subscription;
+    private long _visibilityToken;
+    private bool _visibilityRegistered;
 
     public TrackBadges()
     {
         InitializeComponent();
-        Loaded += (_, _) => TrackMusic();
+        Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
+
+    private void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        if (!_visibilityRegistered)
+        {
+            _visibilityToken = RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityChanged);
+            _visibilityRegistered = true;
+        }
+        TrackMusic();
+    }
+
+    private void OnVisibilityChanged(DependencyObject sender, DependencyProperty dp) => TrackMusic();
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         // 快速重挂时旧 Unloaded 可能晚于新 Loaded 到达。
         if (IsLoaded && DispatcherQueue.TryEnqueue(CheckUnloaded)) return;
-        StopTracking();
+        DetachTracking();
     }
 
     private void CheckUnloaded()
     {
-        if (!IsLoaded) StopTracking();
+        if (!IsLoaded) DetachTracking();
+    }
+
+    private void DetachTracking()
+    {
+        if (_visibilityRegistered)
+        {
+            UnregisterPropertyChangedCallback(VisibilityProperty, _visibilityToken);
+            _visibilityRegistered = false;
+        }
+        StopTracking();
     }
 
     private void TrackMusic()
     {
         StopTracking();
-        if (IsLoaded && Music is { } music)
+        if (IsLoaded && Visibility == Visibility.Visible && Music is { } music)
             _subscription = App.Services?.GetService<MqaBadgeService>()?.Track(music);
     }
 

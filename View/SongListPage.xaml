@@ -27,6 +27,7 @@
     <Grid>
         <ListView
             x:Name="MusicListView"
+            controls:TrackListAdaptiveColumns.IsEnabled="True"
             DoubleTapped="MusicListView_DoubleTapped"
             ItemContainerStyle="{StaticResource ListViewItemStyle}"
             ItemsSource="{x:Bind ViewModel.AppViewModel.ListSongs, Mode=OneWay}"

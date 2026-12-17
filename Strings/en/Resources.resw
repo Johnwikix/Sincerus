@@ -1191,7 +1191,7 @@
     <value>Cache location</value>
   </data>
   <data name="OfficialWebSite.Content" xml:space="preserve">
-    <value>Sitio web oficial</value>
+    <value>Official Website</value>
   </data>
   <data name="AlbumSongs.Text" xml:space="preserve">
     <value>Songs</value>
@@ -3645,4 +3645,12 @@ Server: {1}</value>
   <data name="OutputMqaPlain" xml:space="preserve"><value>MQA played as PCM without unfolding</value></data>
   <data name="OutputMqaFailed" xml:space="preserve"><value>Playback stopped. MQA Core decoding failed.</value></data>
   <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core decoding failed and playback stopped. Turn off Core decoding and reopen the track to retry.</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>Play queue</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>Skip back 10s</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} songs</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>Skip forward 30s</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Lyrics time offset</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>Playback settings</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>Hrs</value></data>
 </root>

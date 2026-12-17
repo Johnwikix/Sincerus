@@ -17,7 +17,7 @@
         ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('PlaybackMoreActions')}">
         <SymbolIcon Symbol="More" />
         <Button.Flyout>
-            <MenuFlyout Placement="TopEdgeAlignedRight" Opening="OnMenuOpening" Closed="OnMenuClosed">
+            <MenuFlyout x:Name="MoreMenuFlyout" Placement="TopEdgeAlignedRight" Opening="OnMenuOpening" Closed="OnMenuClosed">
                 <MenuFlyoutItem
                     x:Name="ImportFavoritesItem"
                     Click="ImportFavorites_Click"

@@ -173,7 +173,8 @@
                                 ColumnDefinitions="*,Auto"
                                 ColumnSpacing="8">
                                 <ComboBox
-                                    Width="140"
+                                    MinWidth="120"
+                                    MaxWidth="220"
                                     HorizontalAlignment="Left"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
@@ -182,7 +183,10 @@
                                     SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedSortOption, Mode=TwoWay}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="model:SortOption">
-                                            <TextBlock Text="{x:Bind DisplayText, Mode=OneWay}" />
+                                            <TextBlock
+                                                Text="{x:Bind DisplayText, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind DisplayText, Mode=OneWay}" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>

@@ -115,6 +115,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "native-diagnostics.log"), "");
             Resources.MergedDictionaries.Add(new XamlControlsResources());
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/BtnStyle.xaml") });
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/ColorStyle.xaml") });
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Generic.xaml") });
             await database.CreateTableAsync<PlayListMusic>();
             await database.ExecuteAsync("CREATE TABLE PlayList(Id INTEGER PRIMARY KEY)");

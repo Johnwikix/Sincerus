@@ -7,6 +7,9 @@
                 Color="#FDFEFE" />
             <SolidColorBrush x:Key="RequiredBrush" Color="#c50500" />
             <SolidColorBrush x:Key="PlayButtonDisabledBrush" Color="#eaeaea" />
+            <SolidColorBrush x:Key="QualityBadgeBackgroundBrush" Color="#F7C8AC" />
+            <SolidColorBrush x:Key="QualityBadgeForegroundBrush" Color="#8A3618" />
+            <SolidColorBrush x:Key="CoverPlaceholderBrush" Color="#FFE4E4E8" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush
@@ -15,6 +18,17 @@
                 Color="#323232" />
             <SolidColorBrush x:Key="RequiredBrush" Color="#fff000" />
             <SolidColorBrush x:Key="PlayButtonDisabledBrush" Color="#7b7b7b" />
+            <SolidColorBrush x:Key="QualityBadgeBackgroundBrush" Color="#F7C8AC" />
+            <SolidColorBrush x:Key="QualityBadgeForegroundBrush" Color="#8A3618" />
+            <SolidColorBrush x:Key="CoverPlaceholderBrush" Color="#FF34363F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="AlternateBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="RequiredBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="PlayButtonDisabledBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="QualityBadgeBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="QualityBadgeForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="CoverPlaceholderBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

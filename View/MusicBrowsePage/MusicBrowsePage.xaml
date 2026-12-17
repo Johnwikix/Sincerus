@@ -85,7 +85,8 @@
                         </ComboBox>
                         <ComboBox
                             x:Name="SourceComboBox"
-                            Width="130"
+                            MinWidth="120"
+                            MaxWidth="200"
                             VerticalAlignment="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
@@ -96,7 +97,8 @@
                             SelectedItem="{x:Bind ViewModel.RemoteSources.SelectedSource, Mode=TwoWay}" />
                         <ComboBox
                             x:Name="SortByComboBox"
-                            Width="130"
+                            MinWidth="120"
+                            MaxWidth="200"
                             VerticalAlignment="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
@@ -106,7 +108,11 @@
                             SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedSortOption, Mode=TwoWay}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="model:SortOption">
-                                    <TextBlock FontSize="12" Text="{x:Bind DisplayText, Mode=OneWay}" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Text="{x:Bind DisplayText, Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTipService.ToolTip="{x:Bind DisplayText, Mode=OneWay}" />
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>

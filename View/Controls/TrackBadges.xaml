@@ -7,24 +7,6 @@
     CornerRadius="2"
     FontSize="8"
     IsTabStop="False">
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="QualityBadgeBackgroundBrush" Color="#F7C8AC" />
-                    <SolidColorBrush x:Key="QualityBadgeForegroundBrush" Color="#8A3618" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="QualityBadgeBackgroundBrush" Color="#F7C8AC" />
-                    <SolidColorBrush x:Key="QualityBadgeForegroundBrush" Color="#8A3618" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="QualityBadgeBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="QualityBadgeForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-        </ResourceDictionary>
-    </UserControl.Resources>
     <Border
         Padding="{x:Bind BadgePadding, Mode=OneWay}"
         HorizontalAlignment="Center"

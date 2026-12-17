@@ -1040,10 +1040,10 @@
     <value>Tiempo de creación DESC</value>
   </data>
   <data name="SortOrderUpdateTimeASC" xml:space="preserve">
-    <value>Modificar el orden ascendente de la fecha</value>
+    <value>Fecha de modificación ASC</value>
   </data>
   <data name="SortOrderUpdateTimeDESC" xml:space="preserve">
-    <value>Modificar el orden descendente de la fecha</value>
+    <value>Fecha de modificación DESC</value>
   </data>
   <data name="SortOrderYearASC" xml:space="preserve">
     <value>Año ASC</value>
@@ -1191,7 +1191,7 @@
     <value>Ubicación de la caché</value>
   </data>
   <data name="OfficialWebSite.Content" xml:space="preserve">
-    <value>OfficialWebSite</value>
+    <value>Sitio web oficial</value>
   </data>
   <data name="AlbumSongs.Text" xml:space="preserve">
     <value>Canciones</value>
@@ -3645,4 +3645,12 @@ Servidor: {1}</value>
   <data name="OutputMqaPlain" xml:space="preserve"><value>MQA sin desplegar, reproducido como PCM</value></data>
   <data name="OutputMqaFailed" xml:space="preserve"><value>Reproducción detenida por un error de MQA Core</value></data>
   <data name="MqaCoreFailed" xml:space="preserve"><value>La reproducción se detuvo porque falló la decodificación MQA Core. Desactiva MQA Core y vuelve a abrir la pista.</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>Cola de reproducción</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>Retroceder 10 s</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} canciones</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>Avanzar 30 s</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>Detener</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Desfase de tiempo de la letra</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>Ajustes de reproducción</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>h</value></data>
 </root>

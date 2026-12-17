@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Windowing;
 using System;
+using WinUIMusicPlayer.Controls;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -46,6 +47,18 @@ namespace WinUIMusicPlayer.View
             input.Attach(ProgressSliderPlayingDetail, VolumePlayingDetailBtn, VolumeSliderPlayingDetail);
             Loaded += PlayingDetailControl_Loaded;
             Unloaded += PlayingDetailControl_Unloaded;
+            PlayingDetailBarLayout.OverflowChanged += mask => DetailPlaybackMoreButton.OverflowMask = mask;
+            DetailPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
+                PlaybackBarOverflowMenuBuilder.Populate(
+                    mask,
+                    items,
+                    ViewModel.AppViewModel,
+                    ViewModel.MusicBrowseVM.PlayModeChangedCommand,
+                    toggleDesktopLyrics: null,
+                    isDesktopLyricsEnabled: null,
+                    () => DispatcherQueue.TryEnqueue(() => _openQueue(DetailPlaybackMoreButton.AnchorButton)),
+                    () => DispatcherQueue.TryEnqueue(() => _ = App.Services.GetRequiredService<MainPage>().SettingsDialog.ShowThemedAsync(this.XamlRoot)),
+                    () => DispatcherQueue.TryEnqueue(() => LyricsOffsetFlyout.ShowAt(DetailPlaybackMoreButton.AnchorButton)));
             _logger = App.GetLogger<PlayingDetailControl>();
         }
 

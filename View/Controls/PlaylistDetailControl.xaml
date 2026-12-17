@@ -169,6 +169,7 @@
         <ListView
             x:Name="MusicListView"
             Grid.Row="1"
+            local:TrackListAdaptiveColumns.IsEnabled="True"
             AllowDrop="True"
             CanDragItems="True"
             CanReorderItems="True"
@@ -188,12 +189,14 @@
                 <DataTemplate x:DataType="model:PlayListMusicItem">
                     <Grid>
                         <local:MusicListRowControl
-                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(IsUnavailable), Mode=OneWay}"
+                            x:Name="AvailableRow"
+                            x:Load="{x:Bind IsAvailable, Mode=OneWay}"
                             Music="{x:Bind Music, Mode=OneWay}" RowPlayCommand="{x:Bind PlayCommand}" RowPlayParameter="{x:Bind}"
                             SongInvoked="MusicRow_SongInvoked" ArtistInvoked="MusicRow_ArtistInvoked" AlbumInvoked="MusicRow_AlbumInvoked" />
                         <Grid
-                            MinHeight="60" Margin="15,0" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center"
-                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(IsUnavailable), Mode=OneWay}">
+                            x:Name="UnavailableRow"
+                            x:Load="{x:Bind IsUnavailable, Mode=OneWay}"
+                            MinHeight="60" Margin="15,0" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xE753;" AutomationProperties.AccessibilityView="Raw" FontSize="18" />
                             <StackPanel
                                 Grid.Column="1"

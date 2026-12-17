@@ -1055,7 +1055,7 @@
     <value>更新時間</value>
   </data>
   <data name="SaveToDataBase.Content" xml:space="preserve">
-    <value>Сохранить в базу данных</value>
+    <value>データベースに保存</value>
   </data>
   <data name="ImportM3u8" xml:space="preserve">
     <value>m3u8からプレイリストを読み込む</value>
@@ -1431,7 +1431,7 @@
     <value>デスクトップ歌詞ウィンドウをリセット</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKey.Text" xml:space="preserve">
-    <value>\u30B0\u30ED\u30FC\u30D0\u30EB\u30B7\u30E7\u30FC\u30C8\u30AB\u30C3\u30C8</value>
+    <value>グローバルショートカット</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKeyDescription.Text" xml:space="preserve">
     <value>登録されたグローバルショートカットが他のプログラムと競合する可能性があります。</value>
@@ -2025,7 +2025,7 @@
     <value>タスクバーウィンドウ</value>
   </data>
   <data name="DesktopLyricsIconLabel.Text" xml:space="preserve">
-    <value>词</value>
+    <value>詞</value>
   </data>
   <data name="LicenseRestrictedFeatures" xml:space="preserve"><value>一部の機能には製品版ライセンスが必要です。購入すると解除され、保存済みの設定は保持されます。</value></data>
   <data name="LicenseConvolutionLocked" xml:space="preserve"><value>畳み込み補正には製品版ライセンスが必要です。購入すると解除されます。</value></data>
@@ -3645,4 +3645,12 @@ SHA-256: {5}
   <data name="OutputMqaPlain" xml:space="preserve"><value>MQA を展開せず PCM として再生</value></data>
   <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core の展開に失敗したため再生を停止しました</value></data>
   <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core のデコードに失敗したため、再生を停止しました。MQA Core をオフにして曲を開き直してください。</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>再生キュー</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>10秒戻る</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} 曲</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>30秒進む</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>停止</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>歌詞時間オフセット</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>再生設定</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>時間</value></data>
 </root>

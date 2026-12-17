@@ -95,7 +95,8 @@
         <Grid
             Grid.Row="2"
             Width="158"
-            ColumnDefinitions="*,Auto,Auto"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="6"
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(IsArtist), Mode=OneWay}">
             <TextBlock
                 FontSize="12"
@@ -106,12 +107,8 @@
                 Grid.Column="1"
                 FontSize="12"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="{x:Bind GetAlbumSongCount(Music.Album, IsArtist), Mode=OneWay}" />
-            <TextBlock
-                x:Uid="AlbumSongs"
-                Grid.Column="2"
-                FontSize="12"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                Text="{x:Bind GetAlbumSongCountText(Music.Album, IsArtist), Mode=OneWay}"
+                TextTrimming="CharacterEllipsis" />
         </Grid>
     </Grid>
 </UserControl>

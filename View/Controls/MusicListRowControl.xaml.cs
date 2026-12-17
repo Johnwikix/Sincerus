@@ -11,16 +11,19 @@ using WinUIMusicPlayer.Model;
 namespace WinUIMusicPlayer.View.Controls;
 
 /// <summary>歌曲列表行的视觉内容；容器选择、菜单和导航由宿主页负责。</summary>
-public sealed partial class MusicListRowControl : UserControl
+public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
 {
     [ThreadStatic]
-    private static (FontFamily Font, double FontSize, string Sample)? _durationWidthSample;
+    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _durationMinWidth;
 
     public static readonly DependencyProperty MusicProperty = DependencyProperty.Register(
         nameof(Music), typeof(Music), typeof(MusicListRowControl), new PropertyMetadata(null, OnMusicChanged));
 
     public static readonly DependencyProperty ShowTrackNumbersProperty = DependencyProperty.Register(
         nameof(ShowTrackNumbers), typeof(bool), typeof(MusicListRowControl), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty ColumnTierProperty = DependencyProperty.Register(
+        nameof(ColumnTier), typeof(TrackListColumnTier), typeof(MusicListRowControl), new PropertyMetadata(TrackListColumnTier.Full));
     /// <summary>提供歌单出现项命令，普通行沿用 Music 命令。</summary>
     public static readonly DependencyProperty RowPlayCommandProperty = DependencyProperty.Register(
         nameof(RowPlayCommand), typeof(ICommand), typeof(MusicListRowControl), new PropertyMetadata(null, OnPlayInputChanged));
@@ -44,6 +47,12 @@ public sealed partial class MusicListRowControl : UserControl
         set => SetValue(ShowTrackNumbersProperty, value);
     }
 
+    public TrackListColumnTier ColumnTier
+    {
+        get => (TrackListColumnTier)GetValue(ColumnTierProperty);
+        set => SetValue(ColumnTierProperty, value);
+    }
+
     public FrameworkElement CoverElement => CoverArtwork;
     public FrameworkElement TitleElement => MusicTitleText;
 
@@ -57,49 +66,52 @@ public sealed partial class MusicListRowControl : UserControl
         UpdatePlayAction();
     }
 
-    private GridLength TrackColumnWidth(bool visible) => visible
-        ? GridLength.Auto : new GridLength(0);
+    private bool IsFullTier(TrackListColumnTier tier) => tier == TrackListColumnTier.Full;
+    private bool IsAtLeastMediumTier(TrackListColumnTier tier) => tier is TrackListColumnTier.Full or TrackListColumnTier.Medium;
+    private bool IsAtLeastCompactTier(TrackListColumnTier tier) => tier != TrackListColumnTier.Narrow;
+    private bool IsNarrowTier(TrackListColumnTier tier) => tier == TrackListColumnTier.Narrow;
+    private bool ShowTrackNumberSlot(bool showTrackNumbers, TrackListColumnTier tier) =>
+        showTrackNumbers && tier is TrackListColumnTier.Full or TrackListColumnTier.Medium;
+    private string FormatTrackNumber(int diskNumber, int trackNumber) =>
+        diskNumber > 0 ? $"{diskNumber}-{trackNumber}" : trackNumber.ToString();
 
     private Visibility DevicePresenceVisibility(int presence)
         => presence is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
 
-    private string DurationWidthSample(FontFamily font, double fontSize)
+    private double DurationMinWidth(FontFamily font, double fontSize)
     {
-        if (_durationWidthSample is { } cached && ReferenceEquals(cached.Font, font) && cached.FontSize == fontSize)
-            return cached.Sample;
+        bool scaleEnabled = DurationText?.IsTextScaleFactorEnabled ?? true;
+        if (_durationMinWidth is { } cached && ReferenceEquals(cached.Font, font)
+            && cached.FontSize == fontSize && cached.ScaleEnabled == scaleEnabled)
+            return cached.MinWidth;
 
-        // 非等宽字体也按最宽数字留宽。字偶距和上下文替换由共用样式关闭，
-        // 行内占位文字再随实际文本一同参加系统文字缩放。
+        // 非等宽字体也按最宽数字留宽；测量结果缓存后直接赋给 MinWidth，避免每行额外占位控件。
         var probe = new TextBlock
         {
-            Style = DurationText.Style,
+            Style = DurationText?.Style,
             FontFamily = font,
             FontSize = fontSize,
             Margin = new Thickness(0),
-            IsTextScaleFactorEnabled = false,
+            IsTextScaleFactorEnabled = scaleEnabled,
             UseLayoutRounding = false
         };
         var available = new Size(double.PositiveInfinity, double.PositiveInfinity);
         Span<char> buffer = stackalloc char[8];
-        string widestSample = "";
-        double widestWidth = -1;
+        double widestWidth = 0;
         for (char digit = '0'; digit <= '9'; digit++)
         {
             buffer.Fill(digit);
             buffer[2] = ':';
             buffer[5] = ':';
-            string sample = new(buffer);
-            probe.Text = sample;
+            probe.Text = new string(buffer);
             probe.Measure(available);
-            double width = probe.DesiredSize.Width;
-            if (width <= widestWidth) continue;
-
-            widestSample = sample;
-            widestWidth = width;
+            if (probe.DesiredSize.Width > widestWidth)
+                widestWidth = probe.DesiredSize.Width;
         }
 
-        _durationWidthSample = (font, fontSize, widestSample);
-        return widestSample;
+        double minWidth = Math.Ceiling(widestWidth);
+        _durationMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        return minWidth;
     }
 
     private static void OnMusicChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)

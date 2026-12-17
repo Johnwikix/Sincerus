@@ -56,6 +56,7 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/FloatingCommandStyle.xaml") });
 #if LIBRARY_COVER_CHECK
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/BtnStyle.xaml") });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/ColorStyle.xaml") });
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Generic.xaml") });
         Resources["CollectionViewGroupsConverter"] = new WinUIMusicPlayer.Converters.CollectionViewGroupsConverter();
         Resources["NoBorderGridViewHeaderItemStyle"] = new Style(typeof(GridViewHeaderItem));

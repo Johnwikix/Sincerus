@@ -26,6 +26,7 @@ internal sealed partial class RegressionApplication
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/BtnStyle.xaml") });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/ColorStyle.xaml") });
         string path = Path.Combine(AppContext.BaseDirectory, "polish-fixture.db");
         if (File.Exists(path)) File.Delete(path);
         var database = new SQLiteAsyncConnection(path);
