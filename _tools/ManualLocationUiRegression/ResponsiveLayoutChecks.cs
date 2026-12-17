@@ -54,7 +54,7 @@ internal static class ResponsiveLayoutChecks
         var play = SlotBtn(PlaybackBarSlot.Center, 0);
         var next = SlotBtn(PlaybackBarSlot.Center, 0);
         var skipFwd = SlotBtn(PlaybackBarSlot.Center, 1, PlaybackBarOverflow.SkipForward);
-        var stop = SlotBtn(PlaybackBarSlot.Center, 1, PlaybackBarOverflow.Stop);
+        var stop = SlotBtn(PlaybackBarSlot.Center, 2, PlaybackBarOverflow.Stop);
 
         var vol = SlotBtn(PlaybackBarSlot.Right, 0);
         var queue = SlotBtn(PlaybackBarSlot.Right, 3, PlaybackBarOverflow.Queue);
@@ -97,14 +97,19 @@ internal static class ResponsiveLayoutChecks
             Check(Bounds(cards[2], cardsPanel).Top < 1 && Bounds(cards[3], cardsPanel).Top >= 80,
                 "AutoHeightUniformPanel lays out 4 items as 3+1 rows at 1100 DIP", output);
 
-            // Medium: 760 DIP -> 804 DIP > 760，Priority 1 收入溢出菜单，核心+次级仍可见 (684 <= 760)
+            // Medium: 760 DIP -> 仅隐藏 Priority 1 (SkipBackward / SkipForward)，保留对称的 Favourite + Stop 且居中
             Resize(760);
             await WaitAsync(() => Math.Abs(root.ActualWidth - 760) < 2, "medium 760 DIP settled");
             root.UpdateLayout();
-            var expectedP1 = PlaybackBarOverflow.SkipBackward | PlaybackBarOverflow.SkipForward | PlaybackBarOverflow.Stop;
-            Check((bar.ActiveOverflow & expectedP1) == expectedP1 && skipBack.Visibility == Visibility.Collapsed
-                && play.Visibility == Visibility.Visible && more.Visibility == Visibility.Visible,
-                $"760 DIP hides Priority 1 buttons cleanly (mask={bar.ActiveOverflow})", output);
+            var expectedP1 = PlaybackBarOverflow.SkipBackward | PlaybackBarOverflow.SkipForward;
+            double playMediumCenter = Bounds(play, bar).Left + play.ActualWidth * 0.5;
+            double favLeftDist = Bounds(play, bar).Left - Bounds(fav, bar).Left;
+            double stopRightDist = Bounds(stop, bar).Right - Bounds(play, bar).Right;
+            Check(bar.ActiveOverflow == expectedP1 && skipBack.Visibility == Visibility.Collapsed && skipFwd.Visibility == Visibility.Collapsed
+                && fav.Visibility == Visibility.Visible && stop.Visibility == Visibility.Visible
+                && play.Visibility == Visibility.Visible && more.Visibility == Visibility.Visible
+                && Math.Abs(playMediumCenter - bar.ActualWidth * 0.5) < 2.0 && Math.Abs(favLeftDist - stopRightDist) < 1.0,
+                $"760 DIP keeps symmetric Favourite + Stop around centered Play (mask={bar.ActiveOverflow}, center={playMediumCenter:F1})", output);
 
             // Narrow: 500 DIP -> 紧凑模式 + 无重叠 + 核心按钮全可见 + AutoHeightUniformPanel 变 2x2
             Resize(500);
@@ -204,11 +209,11 @@ internal static class ResponsiveLayoutChecks
             shellPreview.Children.Add(titleBar);
 
             var infoCover = new Border { Width = 80, Height = 80 };
-            var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4, Margin = new Thickness(8, 0, 4, 0) };
-            var compactTitle = new TextBlock { Text = "ETERNAL FLAME", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
-            var compactAlbum = new Button { Visibility = Visibility.Collapsed, Content = new TextBlock { Text = "Album" } };
-            var compactAuthor = new TextBlock { Text = "Artist", FontSize = 12 };
-            var compactInfo = new Grid { Visibility = Visibility.Collapsed };
+            var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Margin = new Thickness(8, 0, 4, 0) };
+            var compactTitle = new TextBlock { Text = "Dead End", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+            var compactAlbum = new Border { Child = new TextBlock { Text = "Album Name", FontSize = 12 } };
+            var compactAuthor = new TextBlock { Text = "Life Awaits", FontSize = 12 };
+            var compactInfo = new TextBlock { Text = "FLAC · 16 bit / 44.1 kHz", FontSize = 10 };
             infoStack.Children.Add(compactTitle);
             infoStack.Children.Add(compactAlbum);
             infoStack.Children.Add(compactAuthor);
@@ -264,13 +269,16 @@ internal static class ResponsiveLayoutChecks
                 "TitleBar navigation buttons remain unobstructed when pane opens", output);
 
             var titleRect = Bounds(compactTitle, infoPreview);
+            var albumRect = Bounds(compactAlbum, infoPreview);
             var authorRect = Bounds(compactAuthor, infoPreview);
+            var infoRect = Bounds(compactInfo, infoPreview);
             var coverRect = Bounds(infoCover, infoPreview);
-            double pairGap = authorRect.Top - titleRect.Bottom;
-            double pairMidY = (titleRect.Top + authorRect.Bottom) * 0.5;
+            double stackMidY = (titleRect.Top + infoRect.Bottom) * 0.5;
             double coverMidY = (coverRect.Top + coverRect.Bottom) * 0.5;
-            Check(pairGap >= 0 && pairGap <= 6.0 && Math.Abs(pairMidY - coverMidY) < 2.0,
-                $"Compact playback info pair has no blank row (gap={pairGap:F1}) and centers beside cover ({pairMidY:F1} vs {coverMidY:F1})", output);
+            Check(compactAlbum.Visibility == Visibility.Visible && compactInfo.Visibility == Visibility.Visible
+                && albumRect.Height > 0 && infoRect.Height > 0
+                && infoRect.Bottom - titleRect.Top <= 86.0 && Math.Abs(stackMidY - coverMidY) < 2.0,
+                $"Compact playback info keeps all 4 rows visible within cover height ({infoRect.Bottom - titleRect.Top:F1} DIP) and centers beside cover ({stackMidY:F1} vs {coverMidY:F1})", output);
         }
         finally
         {

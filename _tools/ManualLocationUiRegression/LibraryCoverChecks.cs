@@ -373,6 +373,26 @@ internal sealed partial class TestWindow
                     && Math.Abs(durationLeft - baseDurationLeft) < 0.5,
                     $"{stage}: row {i} columns align with row 0 (author={authorLeft:F1}/{baseAuthorLeft:F1}, badge={badgeLeft:F1}/{baseBadgeLeft:F1}, duration={durationLeft:F1}/{baseDurationLeft:F1})");
             }
+
+            var folderBtn = (Button)folderPage.FindName("ShowFoldersButton");
+            var titleText = (TextBlock)folderPage.FindName("FolderTitleText");
+            var pathText = (TextBlock)folderPage.FindName("CurrentPathText");
+            var twoPaneTitleX = titleText.TransformToVisual(folderPage).TransformPoint(default).X;
+            var twoPanePathX = pathText.TransformToVisual(folderPage).TransformPoint(default).X;
+            Check(Math.Abs(twoPaneTitleX - twoPanePathX) < 0.5,
+                $"{stage}: two-pane folder title X ({twoPaneTitleX:F1}) matches current path X ({twoPanePathX:F1})");
+
+            var originalVis = folderBtn.Visibility;
+            folderBtn.Visibility = Visibility.Visible;
+            folderPage.UpdateLayout();
+            var btnOrigin = folderBtn.TransformToVisual(folderPage).TransformPoint(default);
+            var titleOrigin = titleText.TransformToVisual(folderPage).TransformPoint(default);
+            var pathOrigin = pathText.TransformToVisual(folderPage).TransformPoint(default);
+            double btnMidY = btnOrigin.Y + folderBtn.ActualHeight * 0.5;
+            double titleMidY = titleOrigin.Y + titleText.ActualHeight * 0.5;
+            Check(Math.Abs(titleOrigin.X - pathOrigin.X) < 0.5 && Math.Abs(btnMidY - titleMidY) < 2.0,
+                $"{stage}: single-pane ShowFoldersButton midY ({btnMidY:F1}) aligns with title midY ({titleMidY:F1}) and title/path X align ({titleOrigin.X:F1}/{pathOrigin.X:F1})");
+            folderBtn.Visibility = originalVis;
         }
     }
 

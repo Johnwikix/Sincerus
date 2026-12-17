@@ -225,6 +225,22 @@ internal sealed partial class RegressionApplication
         await Wait(() => Math.Abs(rowsHost.ActualWidth - 780) < 1);
         rowsHost.UpdateLayout();
         AssertRealRowsAligned("780 DIP real Medium tier");
+
+        var backStyle = (Style)Application.Current.Resources["TitleBarBackButtonStyle"];
+        var toggleStyle = (Style)Application.Current.Resources["TitleBarPaneToggleButtonStyle"];
+        var navBar = new Grid { Height = 40, VerticalAlignment = VerticalAlignment.Top };
+        var navButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Stretch };
+        var backBtn = new Button { Style = backStyle };
+        var toggleBtn = new Button { Style = toggleStyle };
+        navButtons.Children.Add(backBtn);
+        navButtons.Children.Add(toggleBtn);
+        navBar.Children.Add(navButtons);
+        window.Content = navBar;
+        await Wait(() => backBtn.IsLoaded && toggleBtn.IsLoaded);
+        navBar.UpdateLayout();
+        Check(backBtn.ActualWidth >= 36 && backBtn.ActualHeight >= 32
+            && toggleBtn.ActualWidth >= 36 && toggleBtn.ActualHeight >= 32,
+            $"native TitleBarBackButtonStyle and TitleBarPaneToggleButtonStyle render cleanly ({backBtn.ActualWidth:F1}x{backBtn.ActualHeight:F1}, {toggleBtn.ActualWidth:F1}x{toggleBtn.ActualHeight:F1})");
     }
 
     private async Task CheckOutputPathAsync(Window window)
