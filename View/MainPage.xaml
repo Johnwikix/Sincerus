@@ -137,8 +137,8 @@
                                 <Grid
                                     x:Name="AlbumCoverImageGrid"
                                     Grid.Row="0"
-                                    Width="{x:Bind tools:BindUtils.GetAlbumCoverSize(TextScale.TextScaleFactor), Mode=OneWay}"
-                                    Height="{x:Bind tools:BindUtils.GetAlbumCoverSize(TextScale.TextScaleFactor), Mode=OneWay}">
+                                    Width="80"
+                                    Height="80">
                                     <Grid x:Name="AlbumCoverImage" Canvas.ZIndex="1">
                                         <Image
                                             HorizontalAlignment="Center"
@@ -154,7 +154,7 @@
                                     <Grid Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" Canvas.ZIndex="0">
                                         <FontIcon
                                             Canvas.ZIndex="0"
-                                            FontSize="{x:Bind tools:BindUtils.GetAlbumCoverIconSize(TextScale.TextScaleFactor), Mode=OneWay}"
+                                            FontSize="40"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Glyph="&#xE93C;" />
                                     </Grid>
@@ -184,6 +184,7 @@
                                 <TextBlock
                                     x:Name="MusicTitleTextBlock"
                                     FontSize="18"
+                                    IsTextScaleFactorEnabled="False"
                                     FontWeight="Bold"
                                     IsTextSelectionEnabled="True"
                                     Text="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Title, Mode=OneWay}"
@@ -191,6 +192,7 @@
                             </localControls:AutoScrollView>
                             <Button
                                 x:Name="MusicAlbumButton"
+                                IsTextScaleFactorEnabled="False"
                                 Margin="10,0,10,0"
                                 Padding="1"
                                 HorizontalAlignment="Left"
@@ -208,6 +210,7 @@
                                         PointerExited="AutoScrollHover_PointerExited">
                                         <TextBlock
                                             FontSize="12"
+                                            IsTextScaleFactorEnabled="False"
                                             Text="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Album, Mode=OneWay}"
                                             TextTrimming="WordEllipsis" />
                                     </localControls:AutoScrollView>
@@ -215,6 +218,7 @@
                             </Button>
                             <Button
                                 x:Name="MusicAuthorButton"
+                                IsTextScaleFactorEnabled="False"
                                 Margin="10,0,10,0"
                                 Padding="1"
                                 HorizontalAlignment="Left"
@@ -232,6 +236,7 @@
                                         PointerExited="AutoScrollHover_PointerExited">
                                         <TextBlock
                                             FontSize="12"
+                                            IsTextScaleFactorEnabled="False"
                                             Text="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Author, Mode=OneWay}"
                                             TextTrimming="WordEllipsis" />
                                     </localControls:AutoScrollView>
@@ -246,12 +251,14 @@
                                     Grid.Column="0"
                                     Margin="12,0,10,0"
                                     FontSize="10"
+                                    IsTextScaleFactorEnabled="False"
                                     Text="{x:Bind ViewModel.AppViewModel.SourceMusicInfo, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                                 <trackControls:TrackBadges
                                     x:Name="MainBarTrackBadges"
                                     Grid.Column="1"
                                     FontSize="7"
+                                    IsTextScaleFactorEnabled="False"
                                     Music="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}" />
                                 <FontIcon
                                     x:Name="RemoteSourceIcon"

@@ -22,19 +22,6 @@ internal static class PlaybackBarOverflowMenuBuilder
         Action? openSettings,
         Action? openLyricsOffset)
     {
-        if ((mask & PlaybackBarOverflow.Favourite) != 0)
-        {
-            var music = app.DisplayedPlaybackMusic;
-            items.Add(new MenuFlyoutItem
-            {
-                Text = BindUtils.FavouriteStatusToTextConverter(music?.IsFavorite == true),
-                Icon = CreateFontIcon(BindUtils.FavouriteGlyphConverter(music?.IsFavorite == true)),
-                Command = music?.UpdateFavouriteCommand,
-                CommandParameter = music,
-                IsEnabled = music is not null
-            });
-        }
-
         if ((mask & PlaybackBarOverflow.SkipBackward) != 0)
         {
             items.Add(new MenuFlyoutItem

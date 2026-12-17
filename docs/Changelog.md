@@ -1,3 +1,14 @@
+## 2026-12-17 修复窄窗布局、文字缩放与播放栏交互
+
+- `View/PlaybackLyricsLayout.cs`、`View/PlayingDetailControl.Layout.cs`、`View/PlayingDetailControl.xaml.cs`：独立歌词与歌词容器使用同一网格行，统一计算文字区域，修复竖屏歌词高度归零。
+- `Controls/PlaybackMoreButton.xaml.cs`、`Controls/PlaybackBarOverflowMenuBuilder.cs`：打开“更多操作”后切歌，收藏命令、图标和文案同步到当前歌曲。
+- `View/FolderBrowsePage.xaml(.cs)`：单栏目录树恢复选中项时保留目录视图，用户主动打开文件夹时才进入歌曲列表。
+- `View/MainPage.xaml(.cs)`、`Utils/BindUtils.cs`：左下角歌曲信息关闭系统文字缩放，封面固定为 80 DIP，默认图标固定为 40 DIP。
+- `View/Controls/MusicListRowControl.xaml(.cs)`：系统文字缩放变化时重新测量曲序、音质徽标和时长列的最小宽度。
+- `Controls/Charts/HourlyBarChartControl.xaml.cs`：按实际文字尺寸计算小时刻度间隔和位置，避免窄窗及大字下刻度裁切。
+- `View/Controls/MusicRowPanel.cs`、`Controls/PlaybackBarPanel.cs`：复用测量阶段的子项和优先级信息，减少布局时重复读取控件属性，卸载时清空分组引用。
+- `_tools/PlaybackHdrProbe`、`FavoriteM3u8UiRegression`、`FolderBrowserUiRegression`、`LocalControlsUiRegression`、`ManualLocationUiRegression`、`StatsCoverUiRegression`：更新歌词布局探针，补充切歌收藏、目录还原、文字缩放、刻度边界与布局缓存回归。
+
 ## 2026-12-17 自适应播放栏、歌曲列表分级列与多语言窄窗布局优化
 
 - `Controls/PlaybackBarPanel.cs`、`Controls/PlaybackBarOverflow.cs`、`Controls/PlaybackBarOverflowMenuBuilder.cs`、`Controls/PlaybackMoreButton.xaml(.cs)`、`View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：实现主播放栏与播放详情底栏三段式自适应布局，按优先级（P1 快进/快退/停止、P2 最爱/桌面歌词/歌词译音/播放模式、P3 队列/设置/歌词偏移）在宽度不足时渐进隐藏次要按钮，加 12 DIP 迟滞防抖并自动收入“更多操作”顶部溢出菜单；极窄态切换为紧凑左侧排布。

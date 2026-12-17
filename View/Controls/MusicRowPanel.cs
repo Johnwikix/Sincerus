@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Collections.Generic;
 using Windows.Foundation;
 
 namespace WinUIMusicPlayer.View.Controls;
@@ -47,6 +48,8 @@ public sealed partial class MusicRowPanel : Panel
         set => SetValue(ColumnTierProperty, value);
     }
 
+    // Rebuilt on every measure, including same-count replacements and x:Load changes.
+    private readonly List<UIElement> _measuredChildren = new(10);
     private UIElement? _titleChild;
     private UIElement? _authorChild;
     private UIElement? _albumChild;
@@ -57,6 +60,26 @@ public sealed partial class MusicRowPanel : Panel
     private double _titleWidth;
     private double _authorWidth;
     private double _albumWidth;
+
+    public MusicRowPanel()
+    {
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (IsLoaded) return;
+        ResetChildren();
+        InvalidateMeasure();
+    }
+
+    private void ResetChildren()
+    {
+        _measuredChildren.Clear();
+        _titleChild = null;
+        _authorChild = null;
+        _albumChild = null;
+    }
 
     private static void OnColumnPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -70,11 +93,13 @@ public sealed partial class MusicRowPanel : Panel
             panel.InvalidateMeasure();
     }
 
+    partial void CountMeasure();
+    partial void CountArrange();
+
     protected override Size MeasureOverride(Size availableSize)
     {
-        _titleChild = null;
-        _authorChild = null;
-        _albumChild = null;
+        CountMeasure();
+        ResetChildren();
         _titleWidth = 0;
         _authorWidth = 0;
         _albumWidth = 0;
@@ -89,6 +114,7 @@ public sealed partial class MusicRowPanel : Panel
 
         foreach (var child in Children)
         {
+            _measuredChildren.Add(child);
             if (child.Visibility == Visibility.Collapsed)
                 continue;
 
@@ -106,15 +132,17 @@ public sealed partial class MusicRowPanel : Panel
                     break;
                 default:
                     child.Measure(autoSize);
-                    fixedWidth += child.DesiredSize.Width;
-                    maxHeight = Math.Max(maxHeight, child.DesiredSize.Height);
+                    var desired = child.DesiredSize;
+                    fixedWidth += desired.Width;
+                    maxHeight = Math.Max(maxHeight, desired.Height);
                     break;
             }
         }
 
-        double titleWeight = GetColumnWeight(MusicRowColumnKind.Title, ColumnTier);
-        double authorWeight = _authorChild is not null ? GetColumnWeight(MusicRowColumnKind.Author, ColumnTier) : 0;
-        double albumWeight = _albumChild is not null ? GetColumnWeight(MusicRowColumnKind.Album, ColumnTier) : 0;
+        var tier = ColumnTier;
+        double titleWeight = GetColumnWeight(MusicRowColumnKind.Title, tier);
+        double authorWeight = _authorChild is not null ? GetColumnWeight(MusicRowColumnKind.Author, tier) : 0;
+        double albumWeight = _albumChild is not null ? GetColumnWeight(MusicRowColumnKind.Album, tier) : 0;
         if (_titleChild is null)
             titleWeight = 0;
 
@@ -142,6 +170,7 @@ public sealed partial class MusicRowPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        CountArrange();
         double titleWidth = _titleWidth;
         double authorWidth = _authorWidth;
         double albumWidth = _albumWidth;
@@ -151,7 +180,7 @@ public sealed partial class MusicRowPanel : Panel
         double x = 0;
         double height = finalSize.Height;
 
-        foreach (var child in Children)
+        foreach (var child in _measuredChildren)
         {
             if (child.Visibility == Visibility.Collapsed)
             {
@@ -198,8 +227,9 @@ public sealed partial class MusicRowPanel : Panel
             return 0;
 
         child.Measure(new Size(width, availableHeight));
-        maxHeight = Math.Max(maxHeight, child.DesiredSize.Height);
-        return child.DesiredSize.Width;
+        var desired = child.DesiredSize;
+        maxHeight = Math.Max(maxHeight, desired.Height);
+        return desired.Width;
     }
 
     private static double GetColumnWeight(MusicRowColumnKind kind, TrackListColumnTier tier) => (kind, tier) switch

@@ -68,6 +68,7 @@
                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                             ScrollViewer.HorizontalScrollMode="Disabled"
                             SelectedItem="{x:Bind ViewModel.SelectedNode, Mode=OneWay}"
+                            PreviewKeyDown="FolderTree_PreviewKeyDown"
                             KeyDown="FolderTree_KeyDown"
                             SelectionChanged="FolderTree_SelectionChanged"
                             SelectionMode="Single">

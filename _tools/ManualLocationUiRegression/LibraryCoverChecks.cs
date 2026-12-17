@@ -421,7 +421,9 @@ internal sealed partial class TestWindow
             var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(folderBtn);
             ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer).Invoke();
             await Wait(() => treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Collapsed && ReferenceEquals(tree.SelectedItem, folder));
-            Check(folderPage.TryReenterSelectedFolder(folder), "clicking already-selected folder in single-pane re-enters songs pane");
+            var row = (ListViewItem)tree.ContainerFromItem(folder);
+            var rowPeer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(row);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)rowPeer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
             await Wait(() => songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);
 
             AppWindow.ResizeClient(new((int)Math.Ceiling(860 * scale), (int)Math.Ceiling(850 * scale)));

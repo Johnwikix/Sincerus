@@ -443,11 +443,9 @@ namespace WinUIMusicPlayer.View
                 if (NowPlaying is { } scene)
                 {
                     var origin = LyricsRegionHost.TransformToVisual(scene).TransformPoint(default);
-                    var paneWidth = LyricsRegionHost.ActualWidth;
-                    var left = Math.Clamp(margin.Left, 0, Math.Max(0, paneWidth - 1));
-                    var right = Math.Clamp(margin.Right, 0, Math.Max(0, paneWidth - left - 1));
-                    var region = new Windows.Foundation.Rect(origin.X + left, origin.Y,
-                        paneWidth - left - right, LyricsRegionHost.ActualHeight);
+                    var pane = new Windows.Foundation.Rect(origin.X, origin.Y,
+                        LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight);
+                    var region = PlaybackLyricsLayout.TextRegion(pane, margin);
                     if (scene.LyricsRegion != region) scene.LyricsRegion = region;
                 }
             }

@@ -86,6 +86,8 @@ public sealed partial class PlayingDetailControl
         if (LyricsView is not { } lyrics || LyricsRegionHost.ActualWidth <= 0 || LyricsRegionHost.ActualHeight <= 0)
             return;
 
+        int row = Grid.GetRow(LyricsRegionHost);
+        if (Grid.GetRow(lyrics) != row) Grid.SetRow(lyrics, row);
         int span = _isPortraitLayout ? 1 : 2;
         if (Grid.GetColumnSpan(lyrics) != span) Grid.SetColumnSpan(lyrics, span);
         var origin = LyricsRegionHost.TransformToVisual(PlayingDetail).TransformPoint(default);

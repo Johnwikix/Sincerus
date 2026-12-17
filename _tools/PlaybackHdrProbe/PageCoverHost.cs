@@ -243,6 +243,7 @@ namespace WinUIMusicPlayer.View
         private void RefreshPresentation(object? sender, PropertyChangedEventArgs e)
         {
             ViewModel.RefreshPresentation();
+            if (e.PropertyName == nameof(AppViewModel.LyricsMargin)) ScheduleLyricsRegionUpdate();
             RefreshSpatialProjection();
         }
 
@@ -257,8 +258,10 @@ namespace WinUIMusicPlayer.View
             {
                 UpdateStandaloneLyricsRegion();
                 if (NowPlaying is { } canvas && LyricsRegionHost.ActualWidth > 0)
-                    canvas.LyricsRegion = LyricsRegionHost.TransformToVisual(canvas).TransformBounds(
-                        new Rect(0, 0, LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight));
+                    canvas.LyricsRegion = PlaybackLyricsLayout.TextRegion(
+                        LyricsRegionHost.TransformToVisual(canvas).TransformBounds(
+                            new Rect(0, 0, LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight)),
+                        ViewModel.AppViewModel.LyricsMargin);
                 UpdateSpatialLayout(force: true);
             });
         private void LyricsRegionHost_SizeChanged(object sender, SizeChangedEventArgs args) => ScheduleLyricsRegionUpdate();

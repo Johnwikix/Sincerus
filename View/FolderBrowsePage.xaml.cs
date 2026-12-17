@@ -79,24 +79,31 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
         if (!_ownsActivation || FolderTree.SelectedItem is not FolderBrowserNode node) return;
         if (ViewModel.SelectFolderCommand.CanExecute(node)) ViewModel.SelectFolderCommand.Execute(node);
         FolderTree.ScrollIntoView(node);
-        if (_isSinglePane)
-        {
-            _showingSongsInSinglePane = true;
-            ApplyPaneLayout();
-        }
     }
 
+    // SelectionChanged also fires when the binding restores a hidden child.
+    // ItemClick represents activation (including keyboard invocation) and can precede selection.
     private void FolderTree_ItemClick(object sender, ItemClickEventArgs args)
     {
-        if (args.ClickedItem is FolderBrowserNode node)
-            TryReenterSelectedFolder(node);
+        if (args.ClickedItem is FolderBrowserNode node) TryOpenFolder(node);
     }
 
-    internal bool TryReenterSelectedFolder(FolderBrowserNode node)
+    private void FolderTree_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (!args.Handled) args.Handled = TryOpenFolderKey(args.Key, args.OriginalSource);
+    }
+
+    internal bool TryOpenFolderKey(VirtualKey key, object source) =>
+        key is VirtualKey.Enter or VirtualKey.Space
+        && source is ListViewItem { Content: FolderBrowserNode node }
+        && TryOpenFolder(node);
+
+    private bool TryOpenFolder(FolderBrowserNode node)
     {
         if (!_ownsActivation || !_isSinglePane || _showingSongsInSinglePane) return false;
-        if (!ReferenceEquals(node, FolderTree.SelectedItem)) return false;
-        if (ViewModel.SelectFolderCommand.CanExecute(node)) ViewModel.SelectFolderCommand.Execute(node);
+        if (!ViewModel.SelectFolderCommand.CanExecute(node)) return false;
+        ViewModel.SelectFolderCommand.Execute(node);
+        if (!ReferenceEquals(ViewModel.SelectedNode, node)) return false;
         _showingSongsInSinglePane = true;
         ApplyPaneLayout();
         return true;

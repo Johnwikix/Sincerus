@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Windows.Foundation;
 using WinUIMusicPlayer.Services;
 
@@ -24,10 +25,18 @@ public sealed partial class PlaybackBarPanel : Panel
     private const double CompactModeThreshold = 580d;
     private const int MaxPriority = 3;
 
-    private readonly Dictionary<UIElement, double> _naturalWidths = new();
-    private readonly List<UIElement> _left = new(2);
-    private readonly List<UIElement> _center = new(8);
-    private readonly List<UIElement> _right = new(6);
+    // A hidden item keeps its last natural width, but removing it must not root it in this panel.
+    private sealed class Item(UIElement element)
+    {
+        public UIElement Element { get; } = element;
+        public int Priority;
+        public double NaturalWidth;
+    }
+
+    private readonly ConditionalWeakTable<UIElement, Item> _items = new();
+    private readonly List<Item> _left = new(2);
+    private readonly List<Item> _center = new(8);
+    private readonly List<Item> _right = new(6);
     private PlaybackBarOverflow _activeOverflow;
     private int _activeHiddenLevel;
     private bool _isCompactLeft;
@@ -106,6 +115,14 @@ public sealed partial class PlaybackBarPanel : Panel
     public PlaybackBarPanel()
     {
         UiLayoutDiagnostics.Track(this);
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (IsLoaded) return;
+        ClearGroups();
+        InvalidateMeasure();
     }
 
     private static void OnLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -120,10 +137,15 @@ public sealed partial class PlaybackBarPanel : Panel
         }
     }
 
+    partial void CountMeasure();
+    partial void CountArrange();
+
     protected override Size MeasureOverride(Size availableSize)
     {
+        CountMeasure();
         UiLayoutDiagnostics.Measure(this, availableSize);
         PartitionChildren();
+        double minLeftWidth = MinLeftWidth;
 
         double availableWidth = availableSize.Width;
         double availableHeight = availableSize.Height;
@@ -133,13 +155,13 @@ public sealed partial class PlaybackBarPanel : Panel
         var naturalMeasureSize = new Size(double.PositiveInfinity, availableHeight);
         CacheNaturalWidths(_center, naturalMeasureSize);
         CacheNaturalWidths(_right, naturalMeasureSize);
-        if (MinLeftWidth <= 0)
+        if (minLeftWidth <= 0)
             CacheNaturalWidths(_left, naturalMeasureSize);
 
         int targetLevel = MaxPriority;
         var mode = LayoutMode.PreferredSymmetric;
         double gap = GroupSpacing;
-        double leftFloor = MinLeftWidth > 0 ? MinLeftWidth : 0;
+        double leftFloor = minLeftWidth > 0 ? minLeftWidth : 0;
 
         if (finiteWidth)
         {
@@ -153,7 +175,7 @@ public sealed partial class PlaybackBarPanel : Panel
                 for (int level = 0; level <= MaxPriority; level++)
                 {
                     double hysteresis = (level < _activeHiddenLevel || _layoutMode != LayoutMode.PreferredSymmetric) ? RestoreHysteresis : 0d;
-                    double leftNeed = MinLeftWidth > 0 ? MinLeftWidth : SumWidth(_left, level);
+                    double leftNeed = minLeftWidth > 0 ? minLeftWidth : SumWidth(_left, level);
                     double centerNeed = SumWidth(_center, level);
                     double rightNeed = SumWidth(_right, level);
                     double symmetricRequired = Math.Max(leftNeed, rightNeed) * 2 + centerNeed + gap * 2;
@@ -168,9 +190,9 @@ public sealed partial class PlaybackBarPanel : Panel
                 }
             }
 
-            if (!matched && MinLeftWidth > 0)
+            if (!matched && minLeftWidth > 0)
             {
-                double compactLeft = Math.Min(MinLeftWidth, CompactMinLeftWidth);
+                double compactLeft = Math.Min(minLeftWidth, CompactMinLeftWidth);
                 for (int level = 0; level <= MaxPriority; level++)
                 {
                     double hysteresis = (level < _activeHiddenLevel || _layoutMode == LayoutMode.ClampedAsymmetric) ? RestoreHysteresis : 0d;
@@ -191,11 +213,11 @@ public sealed partial class PlaybackBarPanel : Panel
             if (!matched)
             {
                 mode = LayoutMode.ClampedAsymmetric;
-                double baseLeftFloor = MinLeftWidth > 0 ? Math.Min(MinLeftWidth, CompactMinLeftWidth) : 0;
+                double baseLeftFloor = minLeftWidth > 0 ? Math.Min(minLeftWidth, CompactMinLeftWidth) : 0;
                 for (int level = 0; level <= MaxPriority; level++)
                 {
                     double hysteresis = level < _activeHiddenLevel ? RestoreHysteresis : 0d;
-                    double leftNeed = MinLeftWidth > 0 ? baseLeftFloor : SumWidth(_left, level);
+                    double leftNeed = minLeftWidth > 0 ? baseLeftFloor : SumWidth(_left, level);
                     double centerNeed = SumWidth(_center, level);
                     double rightNeed = SumWidth(_right, level);
                     double asymmetricRequired = leftNeed + centerNeed + rightNeed + gap * 2;
@@ -256,12 +278,14 @@ public sealed partial class PlaybackBarPanel : Panel
         }
 
         double leftWidth = 0;
-        foreach (var child in _left)
+        foreach (var entry in _left)
         {
+            var child = entry.Element;
             if (child.Visibility == Visibility.Collapsed) continue;
             child.Measure(new Size(leftBudget, availableHeight));
-            leftWidth += child.DesiredSize.Width;
-            maxHeight = Math.Max(maxHeight, child.DesiredSize.Height);
+            var desired = child.DesiredSize;
+            leftWidth += desired.Width;
+            maxHeight = Math.Max(maxHeight, desired.Height);
         }
 
         _arrangedCenterWidth = centerWidth;
@@ -276,6 +300,7 @@ public sealed partial class PlaybackBarPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        CountArrange();
         UiLayoutDiagnostics.Arrange(this, finalSize);
         double height = finalSize.Height;
         double gap = GroupSpacing;
@@ -292,43 +317,49 @@ public sealed partial class PlaybackBarPanel : Panel
         double leftMaxWidth = Math.Max(0, centerStart - gap);
 
         double leftX = 0;
-        foreach (var child in _left)
+        foreach (var entry in _left)
         {
+            var child = entry.Element;
             if (child.Visibility == Visibility.Collapsed)
             {
                 child.Arrange(default);
                 continue;
             }
-            double w = Math.Min(Math.Max(0, leftMaxWidth - leftX), child.DesiredSize.Width);
-            double h = child.DesiredSize.Height;
+            var desired = child.DesiredSize;
+            double w = Math.Min(Math.Max(0, leftMaxWidth - leftX), desired.Width);
+            double h = desired.Height;
             child.Arrange(new Rect(leftX, (height - h) * 0.5, w, h));
             leftX += w;
         }
 
         double centerX = Math.Max(leftX + (leftX > 0 ? gap : 0), centerStart);
-        foreach (var child in _center)
+        foreach (var entry in _center)
         {
+            var child = entry.Element;
             if (child.Visibility == Visibility.Collapsed)
             {
                 child.Arrange(default);
                 continue;
             }
-            double w = child.DesiredSize.Width;
-            double h = child.DesiredSize.Height;
+            var desired = child.DesiredSize;
+            double w = desired.Width;
+            double h = desired.Height;
             child.Arrange(new Rect(centerX, (height - h) * 0.5, w, h));
             centerX += w;
         }
 
         double rightX = Math.Max(centerX + (centerWidth > 0 ? gap : 0), finalSize.Width - rightWidth);
-        foreach (var child in _right)
+        foreach (var entry in _right)
         {
+            var child = entry.Element;
             if (child.Visibility == Visibility.Collapsed)
             {
                 child.Arrange(default);
                 continue;
             }
-            double w = child.DesiredSize.Width;
-            double h = child.DesiredSize.Height;
+            var desired = child.DesiredSize;
+            double w = desired.Width;
+            double h = desired.Height;
             child.Arrange(new Rect(rightX, (height - h) * 0.5, w, h));
             rightX += w;
         }
@@ -336,61 +367,65 @@ public sealed partial class PlaybackBarPanel : Panel
         return finalSize;
     }
 
-    private void PartitionChildren()
+    private void ClearGroups()
     {
         _left.Clear();
         _center.Clear();
         _right.Clear();
+    }
+
+    private void PartitionChildren()
+    {
+        ClearGroups();
         foreach (var child in Children)
         {
+            var item = _items.GetValue(child, static element => new Item(element));
+            item.Priority = GetOverflowPriority(child);
             switch (GetSlot(child))
             {
                 case PlaybackBarSlot.Center:
-                    _center.Add(child);
+                    _center.Add(item);
                     break;
                 case PlaybackBarSlot.Right:
-                    _right.Add(child);
+                    _right.Add(item);
                     break;
                 default:
-                    _left.Add(child);
+                    _left.Add(item);
                     break;
             }
         }
     }
 
-    private void CacheNaturalWidths(List<UIElement> group, Size measureSize)
+    private static void CacheNaturalWidths(List<Item> group, Size measureSize)
     {
-        foreach (var child in group)
+        foreach (var entry in group)
         {
+            var child = entry.Element;
             if (child.Visibility == Visibility.Visible)
             {
                 child.Measure(measureSize);
-                _naturalWidths[child] = child.DesiredSize.Width;
-            }
-            else if (!_naturalWidths.ContainsKey(child))
-            {
-                _naturalWidths[child] = 0;
+                entry.NaturalWidth = child.DesiredSize.Width;
             }
         }
     }
 
-    private double SumWidth(List<UIElement> group, int hiddenLevel)
+    private static double SumWidth(List<Item> group, int hiddenLevel)
     {
         double sum = 0;
-        foreach (var child in group)
+        foreach (var entry in group)
         {
-            int priority = GetOverflowPriority(child);
-            if (priority > 0 && priority <= hiddenLevel) continue;
-            if (_naturalWidths.TryGetValue(child, out double w)) sum += w;
+            if (entry.Priority > 0 && entry.Priority <= hiddenLevel) continue;
+            sum += entry.NaturalWidth;
         }
         return sum;
     }
 
-    private static void UpdateSlotVisibility(List<UIElement> group, int hiddenLevel, ref PlaybackBarOverflow mask)
+    private static void UpdateSlotVisibility(List<Item> group, int hiddenLevel, ref PlaybackBarOverflow mask)
     {
-        foreach (var child in group)
+        foreach (var entry in group)
         {
-            int priority = GetOverflowPriority(child);
+            var child = entry.Element;
+            int priority = entry.Priority;
             if (priority <= 0) continue;
             bool hide = priority <= hiddenLevel;
             var targetVis = hide ? Visibility.Collapsed : Visibility.Visible;
@@ -419,16 +454,18 @@ public sealed partial class PlaybackBarPanel : Panel
         return Math.Clamp(ideal, minStart, maxStart);
     }
 
-    private static double MeasureVisibleGroup(List<UIElement> group, double availableHeight, ref double maxHeight)
+    private static double MeasureVisibleGroup(List<Item> group, double availableHeight, ref double maxHeight)
     {
         double sum = 0;
         var size = new Size(double.PositiveInfinity, availableHeight);
-        foreach (var child in group)
+        foreach (var entry in group)
         {
+            var child = entry.Element;
             if (child.Visibility == Visibility.Collapsed) continue;
             child.Measure(size);
-            sum += child.DesiredSize.Width;
-            maxHeight = Math.Max(maxHeight, child.DesiredSize.Height);
+            var desired = child.DesiredSize;
+            sum += desired.Width;
+            maxHeight = Math.Max(maxHeight, desired.Height);
         }
         return sum;
     }

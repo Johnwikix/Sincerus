@@ -74,6 +74,16 @@ public sealed partial class App : Application
             MainWindow.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1050, 550));
             MainWindow.Activate();
             await WaitUntil(() => page.ActualWidth > 900);
+            if (Environment.GetCommandLineArgs().Contains("--overflow"))
+            {
+                var scale = page.XamlRoot.RasterizationScale;
+                MainWindow.AppWindow.ResizeClient(new((int)(500 * scale), (int)(700 * scale)));
+                await WaitUntil(() => Math.Abs(page.ActualWidth - 500) <= 1);
+                await CheckFavouriteAsync(page.MainToolbar);
+                page.ShowPlayingDetail();
+                await CheckFavouriteAsync(page.DetailToolbar);
+                return;
+            }
             await RunAsync(page, services.GetRequiredService<MusicDatabaseService>(), lifecycle);
         }
         catch (Exception ex)
@@ -86,6 +96,43 @@ public sealed partial class App : Application
             MainWindow?.Close();
             Exit();
         }
+    }
+
+    private static async Task CheckFavouriteAsync(PlaybackMoreButton toolbar)
+    {
+        await WaitUntil(() => toolbar.IsLoaded);
+        var app = toolbar.ViewModel.AppViewModel;
+        var button = toolbar.AnchorButton;
+        var menu = (MenuFlyout)button.Flyout;
+        toolbar.OverflowMask = PlaybackBarOverflow.Favourite;
+        var first = new Music();
+        var next = new Music { IsFavorite = true };
+        app.DisplayedPlaybackMusic = first;
+        await OpenMenuAsync(menu, button);
+        var item = (MenuFlyoutItem)menu.Items[0];
+        Check(item.IsEnabled && item.CommandParameter == first && item.Text == ToolUtils.GetString("FlyoutFavorite"),
+            "Opening at 500 DIP targets the displayed track");
+        var command = item.Command;
+        app.DisplayedPlaybackMusic = next;
+        Check(command == first.UpdateFavouriteCommand && command == next.UpdateFavouriteCommand
+            && item.Command == command && item.CommandParameter == next
+            && item.Text == ToolUtils.GetString("CancelFavorite") && ((FontIcon)item.Icon).Glyph == "Y",
+            "An automatic track change updates the open item in place");
+        next.IsFavorite = false;
+        Check(item.Text == ToolUtils.GetString("FlyoutFavorite") && ((FontIcon)item.Icon).Glyph == "N",
+            "External favourite changes refresh the label and glyph");
+        ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)).Invoke();
+        await WaitUntil(() => next.IsFavorite && !item.IsLoaded && item.CommandParameter is null);
+        Check(!first.IsFavorite && item.CommandParameter is null, "Invocation affects only the new track and closing releases it");
+        app.DisplayedPlaybackMusic = null;
+        await OpenMenuAsync(menu, button);
+        item = (MenuFlyoutItem)menu.Items[0];
+        Check(!item.IsEnabled && item.CommandParameter is null, "Reopening without a track disables the favourite action");
+        app.DisplayedPlaybackMusic = first;
+        Check(item.IsEnabled && item.CommandParameter == first, "An open menu follows a new track after an empty state");
+        app.DisplayedPlaybackMusic = null;
+        Check(!item.IsEnabled && item.Command is null && item.CommandParameter is null, "Clearing playback clears the live command");
+        await CloseMenuAsync(menu);
     }
 
     private static async Task RunAsync(PlaybackShell page, MusicDatabaseService db, AppLifecycle lifecycle)

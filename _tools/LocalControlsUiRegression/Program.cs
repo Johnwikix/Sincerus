@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Numerics;
 using System.Reflection;
 using System.Text;
+using System.Xml.Linq;
 using Windows.UI;
 using WinUIMusicPlayer.Controls;
 using CompositionShadow = WinUIMusicPlayer.Controls.CompositionShadow;
@@ -108,6 +109,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             window = new Window { Content = host };
             window.AppWindow.Show(false);
             await Wait(() => host.IsLoaded, "window load");
+            await CheckPlaybackInfoAsync(panel);
             await ScrollTests(panel, window);
             await RedirectTests(panel);
             await BreathingPropertyTests(panel);
@@ -125,6 +127,69 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             window?.Close();
             Exit();
         }
+    }
+
+    private async Task CheckPlaybackInfoAsync(StackPanel host)
+    {
+        // Use the production subtree, including Button templates and AutoScrollView, with fixed sample data.
+        var source = XElement.Load(Path.Combine(AppContext.BaseDirectory, "MainPage.source.xml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var info = source.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "AlbumCoverAuthorTitleModel");
+        info.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
+        info.SetAttributeValue(XNamespace.Xmlns + "localControls", "using:WinUIMusicPlayer.Controls");
+        info.Descendants().Where(e => e.Name.LocalName == "Interaction.Behaviors").Remove();
+        var badge = info.Descendants().Single(e => e.Name.LocalName == "TrackBadges");
+        var control = XElement.Load(Path.Combine(AppContext.BaseDirectory, "TrackBadges.source.xml"));
+        control.Attribute(x + "Class")!.Remove();
+        control.Descendants().Attributes().Where(a => a.Value.StartsWith("{ThemeResource", StringComparison.Ordinal)).Remove();
+        foreach (var attribute in badge.Attributes())
+            control.SetAttributeValue(attribute.Name, attribute.Value);
+        badge.ReplaceWith(control);
+        info.DescendantsAndSelf().Attributes().Where(a => a.Value.StartsWith("{x:Bind", StringComparison.Ordinal)
+            || a.Name.LocalName.StartsWith("Pointer", StringComparison.Ordinal)
+            || a.Name.LocalName.StartsWith("PlaybackBarPanel.", StringComparison.Ordinal)
+            || a.Name.LocalName == "Style").Remove();
+        foreach (var text in info.Descendants().Where(e => e.Name.LocalName == "TextBlock"))
+            text.SetAttributeValue("Text", "Long sample title / 专辑 / Artist");
+
+        var quality = info.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "QualityText");
+        quality.SetAttributeValue("Text", "HR");
+        quality.SetAttributeValue("FontSize", (string?)control.Attribute("FontSize"));
+        var grid = (Grid)XamlReader.Load(info.ToString());
+        grid.Width = 160;
+        // MainPage applies these margins in CompactModeChanged.
+        foreach (string name in new[] { "MusicTitleScroll", "MusicAlbumButton", "MusicAuthorButton" })
+            ((FrameworkElement)grid.FindName(name)).Margin = new Thickness(8, 0, 4, 0);
+        ((TextBlock)grid.FindName("MusicInfoTextBlock")).Margin = new Thickness(9, 0, 6, 0);
+        host.Children.Add(grid);
+        await Wait(() => grid.IsLoaded && grid.ActualHeight > 0, "playback information layout");
+        grid.UpdateLayout();
+        double VisibleWidth(TextBlock text)
+        {
+            double left = text.TransformToVisual(grid).TransformPoint(default).X;
+            return Math.Min(text.ActualWidth, grid.ActualWidth - left);
+        }
+        var cover = (Grid)grid.FindName("AlbumCoverImageGrid");
+        Check(cover.ActualWidth == 80 && cover.ActualHeight == 80, "Playback cover stays at 80 DIP");
+        var badges = (UserControl)grid.FindName("MainBarTrackBadges");
+        var qualityText = (TextBlock)((Border)badges.Content).Child;
+        Check(!badges.IsTextScaleFactorEnabled && !qualityText.IsTextScaleFactorEnabled,
+            "The playback badge text inherits disabled text scaling from its UserControl");
+        var title = (TextBlock)grid.FindName("MusicTitleTextBlock");
+        var format = (TextBlock)grid.FindName("MusicInfoTextBlock");
+        Check(!title.IsTextScaleFactorEnabled && !format.IsTextScaleFactorEnabled
+            && VisibleWidth(title) > 0 && VisibleWidth(format) > 0,
+            $"Fixed-size title and format remain visible in 160 DIP ({VisibleWidth(title):F2} and {VisibleWidth(format):F2} DIP)");
+        foreach (string name in new[] { "MusicAlbumButton", "MusicAuthorButton" })
+        {
+            var button = (Button)grid.FindName(name);
+            var text = (TextBlock)((AutoScrollView)button.Content).Child;
+            var presenter = (ContentPresenter)VisualTreeHelper.GetChild(button, 0);
+            Check(!button.IsTextScaleFactorEnabled && !presenter.IsTextScaleFactorEnabled && !text.IsTextScaleFactorEnabled
+                && VisibleWidth(text) > 0 && text.ActualHeight <= button.ActualHeight,
+                $"{name} uses fixed-size text inside the button ({VisibleWidth(text):F2} × {text.ActualHeight:F2} DIP)");
+        }
+        await RemoveAsync(host, grid);
     }
 
     private async Task BreathingPropertyTests(StackPanel panel)

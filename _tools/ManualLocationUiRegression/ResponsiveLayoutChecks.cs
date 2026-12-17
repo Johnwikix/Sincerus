@@ -111,6 +111,8 @@ internal static class ResponsiveLayoutChecks
                 && Math.Abs(playMediumCenter - bar.ActualWidth * 0.5) < 2.0 && Math.Abs(favLeftDist - stopRightDist) < 1.0,
                 $"760 DIP keeps symmetric Favourite + Stop around centered Play (mask={bar.ActiveOverflow}, center={playMediumCenter:F1})", output);
 
+            Benchmark([bar], 760, 90, output);
+
             // 600 DIP (Screenshot 1): CompactSymmetric keeps Play centered at 300 DIP with zero overlap
             Resize(600);
             await WaitAsync(() => Math.Abs(root.ActualWidth - 600) < 2, "compact 600 DIP settled");
@@ -139,6 +141,37 @@ internal static class ResponsiveLayoutChecks
                 $"500 DIP playback bar slots do not overlap or clip (left={bLeft.Right:F1}, prev={bPrev.Left:F1}, next={bNext.Right:F1}, vol={bVol.Left:F1}, more={bMore.Right:F1}/{bar.ActualWidth:F1})", output);
             Check(Bounds(cards[0], cardsPanel).ActualHeightEquals(80) && Bounds(cards[1], cardsPanel).Top < 1 && Bounds(cards[2], cardsPanel).Top >= 80,
                 "AutoHeightUniformPanel adapts to 2x2 equal-row-height cards at 500 DIP", output);
+
+            var replacement = new Button { Width = 40, Height = 40 };
+            PlaybackBarPanel.SetSlot(replacement, PlaybackBarSlot.Center);
+            PlaybackBarPanel.SetOverflowPriority(replacement, 1);
+            PlaybackBarPanel.SetOverflowItem(replacement, PlaybackBarOverflow.Settings);
+            bar.Children[2] = replacement;
+            bar.UpdateLayout();
+            Check(bar.ActiveOverflow.HasFlag(PlaybackBarOverflow.Settings)
+                && !bar.ActiveOverflow.HasFlag(PlaybackBarOverflow.SkipBackward)
+                && !bar.ContainsMeasured(skipBack), "same-count playback replacement updates overflow", output);
+            PlaybackBarPanel.SetOverflowItem(replacement, PlaybackBarOverflow.SkipBackward);
+            PlaybackBarPanel.SetOverflowPriority(replacement, 3);
+            Resize(760);
+            await WaitAsync(() => Math.Abs(root.ActualWidth - 760) < 2, "changed playback priority");
+            bar.UpdateLayout();
+            Check(replacement.Visibility == Visibility.Visible && skipFwd.Visibility == Visibility.Collapsed
+                && !bar.ActiveOverflow.HasFlag(PlaybackBarOverflow.Settings), "priority changes take effect before full restore", output);
+            PlaybackBarPanel.SetSlot(replacement, PlaybackBarSlot.Right);
+            Resize(1100);
+            await WaitAsync(() => Math.Abs(root.ActualWidth - 1100) < 2, "playback wide restore");
+            bar.UpdateLayout();
+            Check(replacement.Visibility == Visibility.Visible && bar.ActiveOverflow == PlaybackBarOverflow.None
+                && Bounds(replacement, bar).Left > Bounds(next, bar).Right, "playback slot and priority changes restore at wide width", output);
+            bool invoked = false;
+            replacement.Click += (_, _) => invoked = true;
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(replacement);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer).Invoke();
+            await WaitAsync(() => invoked, "restored playback button receives invocation");
+            bar.Children.Remove(replacement);
+            bar.UpdateLayout();
+            Check(!bar.ContainsMeasured(replacement), "removed button leaves playback groups", output);
 
             // 3. MusicRowPanel 跨行固定槽位对齐检查（模拟 MP3 无徽标 / CD / DSD / MQA 与不同曲目序号）
             var rowsStack = new StackPanel();
@@ -268,6 +301,7 @@ internal static class ResponsiveLayoutChecks
                 }
             }
             AssertAlignedColumns("980 DIP Full tier");
+            Benchmark(trackSamples, 980, 60, output);
 
             foreach (var r in trackSamples)
             {
@@ -278,6 +312,28 @@ internal static class ResponsiveLayoutChecks
             await WaitAsync(() => Math.Abs(alignmentHost.ActualWidth - 780) < 2, "alignment host settled at 780 DIP");
             alignmentHost.UpdateLayout();
             AssertAlignedColumns("780 DIP Medium tier");
+
+            Check(bar.GroupsEmpty, "unloaded playback groups released", output);
+            var sample = trackSamples[0];
+            var oldTitle = sample.Children[2];
+            var title = new Border();
+            MusicRowPanel.SetColumnKind(title, MusicRowColumnKind.Title);
+            sample.Children[2] = title;
+            sample.UpdateLayout();
+            double initial = title.ActualWidth;
+            Check(initial > 100 && !sample.ContainsMeasured(oldTitle), "same-count song title replacement", output);
+            var spacer = new Border { Width = 80 };
+            sample.Children.Insert(0, spacer);
+            sample.UpdateLayout();
+            Check(Math.Abs(title.ActualWidth - initial + 50) < 2, "inserted fixed column consumes proportional width", output);
+            sample.Children.Remove(spacer);
+            MusicRowPanel.SetColumnKind(sample.Children[3], MusicRowColumnKind.Cover);
+            sample.UpdateLayout();
+            Check(!sample.ContainsMeasured(spacer) && title.ActualWidth > initial, "removed column and changed column kind refresh widths", output);
+            double previous = title.ActualWidth;
+            sample.InvalidateArrange();
+            sample.UpdateLayout();
+            Check(title.ActualWidth == previous, "arrange alone reuses measured columns", output);
 
             Check(nav.DisplayMode == NavigationViewDisplayMode.Minimal && !nav.IsPaneToggleButtonVisible && paneToggleBtn.Visibility == Visibility.Visible,
                 "500 DIP Minimal NavigationView moves pane toggle into TitleBar", output);
@@ -306,10 +362,98 @@ internal static class ResponsiveLayoutChecks
                 && albumRect.Height > 0 && infoRect.Height > 0
                 && infoRect.Bottom - titleRect.Top <= 86.0 && Math.Abs(stackMidY - coverMidY) < 2.0,
                 $"Compact playback info keeps all 4 rows visible within cover height ({infoRect.Bottom - titleRect.Top:F1} DIP) and centers beside cover ({stackMidY:F1} vs {coverMidY:F1})", output);
+
+            window.Content = new Grid();
+            await WaitAsync(() => !sample.IsLoaded && sample.MeasuredEmpty, "song row unloaded");
+            Check(trackSamples.All(row => row.MeasuredEmpty), "all unloaded rows released measured elements", output);
+            window.Content = alignmentHost;
+            await WaitAsync(() => sample.IsLoaded && sample.ContainsMeasured(title), "row measured again on reload");
+            Check(title.ActualWidth > 0, "song row reload restores arrangement", output);
+            window.Content = root;
+            await WaitAsync(() => bar.IsLoaded && bar.ContainsMeasured(play), "playback measured again on reload");
+            Check(play.ActualWidth > 0, "playback reload restores arrangement", output);
+#if LIBRARY_COVER_CHECK
+            await CheckProductionRowAsync(window, output);
+#endif
         }
         finally
         {
             window.Close();
+        }
+    }
+
+#if LIBRARY_COVER_CHECK
+    private static async Task CheckProductionRowAsync(Window window, string output)
+    {
+        var row = new MusicListRowControl
+        {
+            ShowTrackNumbers = true,
+            Music = new WinUIMusicPlayer.Model.Music { Id = 121, Title = "Test" }
+        };
+        window.Content = row;
+        await WaitAsync(() => row.IsLoaded, "production song row loaded");
+        var panel = (MusicRowPanel)row.Content;
+        foreach (var tier in new[] { TrackListColumnTier.Narrow, TrackListColumnTier.Compact, TrackListColumnTier.Medium, TrackListColumnTier.Full })
+        {
+            row.ColumnTier = tier;
+            row.UpdateLayout();
+            var kinds = panel.Children.Select(child => MusicRowPanel.GetColumnKind(child)).ToArray();
+            Check(kinds.Contains(MusicRowColumnKind.Album) == (tier == TrackListColumnTier.Full)
+                && kinds.Contains(MusicRowColumnKind.Author) == (tier != TrackListColumnTier.Narrow)
+                && kinds.Contains(MusicRowColumnKind.TrackNumber) == (tier is TrackListColumnTier.Full or TrackListColumnTier.Medium)
+                && kinds.Contains(MusicRowColumnKind.Badges) == kinds.Contains(MusicRowColumnKind.TrackNumber),
+                $"production x:Load follows {tier}", output);
+        }
+
+        object? received = null;
+        row.RowPlayParameter = new object();
+        row.RowPlayCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<object>(parameter => received = parameter);
+        var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer((Button)row.FindName("CoverThumbnail"));
+        ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer).Invoke();
+        await WaitAsync(() => ReferenceEquals(received, row.RowPlayParameter), "row command after tier changes");
+        Check(received is not null, "cover invokes the playlist command with the expected parameter", output);
+
+        var duration = (TextBlock)row.FindName("DurationText");
+        double initial = duration.MinWidth;
+        duration.FontSize *= 2;
+        row.UpdateLayout();
+        Check(duration.MinWidth > initial, "duration font change refreshes minimum width", output);
+        duration.IsTextScaleFactorEnabled = false;
+        Check(row.DurationScalingDisabled, "duration scale opt-out participates in binding", output);
+        duration.IsTextScaleFactorEnabled = true;
+        row.SimulateStaleScale();
+        await WaitAsync(() => row.ScaleCachesCurrent, "all stale scale keys refreshed");
+        Check(row.ScaleCachesCurrent, "scale notification refreshes all three minimum widths", output);
+    }
+#endif
+
+    private static void Benchmark(Panel[] panels, int width, int height, string output)
+    {
+        // One warm-up and five recorded rounds. Each pass invalidates just one loaded panel.
+        const int passes = 1000;
+        foreach (var panel in panels)
+            Check(Math.Abs(panel.ActualWidth - width) < 2 && Math.Abs(panel.ActualHeight - height) < 2,
+                $"layout benchmark panel dimensions {width}x{height}", output);
+        for (int round = 0; round <= 5; round++)
+        {
+            LayoutCounters.Reset();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (int i = 0; i < passes; i++)
+            {
+                Panel panel = panels[i % panels.Length];
+                LayoutCounters.Target = panel;
+                panel.InvalidateMeasure();
+                panel.InvalidateArrange();
+                panel.UpdateLayout();
+            }
+            LayoutCounters.Target = null;
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (LayoutCounters.Measures != passes || LayoutCounters.Arranges != passes)
+                throw new InvalidOperationException($"Expected {passes} layouts, saw {LayoutCounters.Measures} measures and {LayoutCounters.Arranges} arranges.");
+            if (round > 0)
+                File.AppendAllText(output, $"PERF {panels[0].GetType().Name} {panels.Length} panels {passes} layouts {width}x{height} DIP round {round}: {bytes} B {elapsed.TotalMilliseconds:F3} ms{Environment.NewLine}");
         }
     }
 

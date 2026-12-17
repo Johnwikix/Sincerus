@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.ApplicationModel.Resources;
@@ -6,6 +8,13 @@ using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.Model
 {
+    public sealed class Music : ObservableObject
+    {
+        public bool IsFavorite { get; set => SetProperty(ref field, value); }
+        private static readonly RelayCommand<Music> ToggleFavourite = new(music => music!.IsFavorite = !music.IsFavorite);
+        public RelayCommand<Music> UpdateFavouriteCommand => ToggleFavourite;
+    }
+
     internal static class AppSettings
     {
         public static ElementTheme ElementTheme => ElementTheme.Default;
@@ -16,6 +25,8 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class BindUtils
     {
+        public static string FavouriteStatusToTextConverter(bool value) => ToolUtils.GetString(value ? "CancelFavorite" : "FlyoutFavorite");
+        public static string FavouriteGlyphConverter(bool value) => value ? "Y" : "N";
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
         public static bool BoolToBoolReConverter(bool value) => !value;
         public static string DspMasterStatusTextConverter(bool value) => value ? "On" : "Off";
@@ -31,8 +42,9 @@ namespace WinUIMusicPlayer.Utils
 
 namespace WinUIMusicPlayer.ViewModel
 {
-    public sealed class AppViewModel
+    public sealed class AppViewModel : ObservableObject
     {
+        public Music? DisplayedPlaybackMusic { get; set => SetProperty(ref field, value); }
         public bool CanPublishState => true;
         public int SpectralEnhancement => 0;
         public ObservableCollection<BassOutputDevice> BassOutputDevices { get; } = new();

@@ -164,7 +164,7 @@
             x:Name="TrackNumberText"
             x:Load="{x:Bind ShowTrackNumberSlot(ShowTrackNumbers, ColumnTier), Mode=OneWay}"
             local:MusicRowPanel.ColumnKind="TrackNumber"
-            MinWidth="{x:Bind TrackNumberSlotWidth(TrackNumberText.FontFamily, TrackNumberText.FontSize), Mode=OneWay}"
+            MinWidth="{x:Bind TrackNumberSlotWidth(TrackNumberText.FontFamily, TrackNumberText.FontSize, TrackNumberText.IsTextScaleFactorEnabled, TextScale.TextScaleFactor), Mode=OneWay}"
             Margin="6"
             VerticalAlignment="Center"
             FontSize="15"
@@ -176,7 +176,7 @@
             x:Load="{x:Bind IsAtLeastMediumTier(ColumnTier), Mode=OneWay}"
             local:MusicRowPanel.ColumnKind="Badges"
             Margin="3,0"
-            MinWidth="{x:Bind BadgeSlotWidth(RowTrackBadges.FontFamily, RowTrackBadges.FontSize), Mode=OneWay}"
+            MinWidth="{x:Bind BadgeSlotWidth(RowTrackBadges.FontFamily, RowTrackBadges.FontSize, RowTrackBadges.IsTextScaleFactorEnabled, TextScale.TextScaleFactor), Mode=OneWay}"
             HorizontalAlignment="Center"
             HorizontalContentAlignment="Center"
             BadgePadding="5,0,5,1.25"
@@ -186,7 +186,7 @@
         <TextBlock
             x:Name="DurationText"
             local:MusicRowPanel.ColumnKind="Duration"
-            MinWidth="{x:Bind DurationMinWidth(DurationText.FontFamily, DurationText.FontSize), Mode=OneWay}"
+            MinWidth="{x:Bind DurationMinWidth(DurationText.FontFamily, DurationText.FontSize, DurationText.IsTextScaleFactorEnabled, TextScale.TextScaleFactor), Mode=OneWay}"
             Style="{StaticResource MusicRowDurationStyle}"
             Text="{x:Bind tools:BindUtils.TimeSpanToTextConverter(Music.Duration), Mode=OneWay}" />
         <Button

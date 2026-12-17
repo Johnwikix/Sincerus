@@ -286,8 +286,14 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             {
                 CreatePage = type => type == typeof(FolderBrowsePage) ? new FolderBrowsePage() :
                     type == typeof(AddFolderPage) ? new AddFolderPage() : new Page(),
-                RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 32, 32)) };
-            _window.Content = frame;
+                RequestedTheme = ElementTheme.Dark };
+            // BrowseHost's ContentControl template does not paint Background. Give the frame
+            // probes a real #202020 backdrop so their RGB sum starts at BackgroundBrightness.
+            _window.Content = new Grid
+            {
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 32, 32)),
+                Children = { frame }
+            };
             _window.AppWindow.Resize(new(1320, 900));
             if (Environment.GetCommandLineArgs().Contains("--empty-library"))
             {
@@ -353,6 +359,12 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             Check(app.FolderSongs.Count == 0 && !vm.HasSongs, "Changing selection hides old playable rows during asynchronous publication");
             await Wait(() => vm.SelectedNode == album && !vm.IsBusy && app.FolderSongs.Count == 2);
             Check(!app.IsBackBtnEnable && tree.SelectedItem == album, "Nested folders remain selected without enabling a back command");
+            if (Environment.GetCommandLineArgs().Contains("--single-pane"))
+            {
+                await CheckSinglePaneAsync(page, tree, vm, root, artist, scale);
+                File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "result.txt"), _results);
+                return;
+            }
             await CheckKeyboardNavigationAsync(page, tree, vm, artist, album);
             await CheckTreeMotionAsync(page, tree, vm, root, artist, album);
             page.UpdateLayout();
@@ -399,6 +411,8 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             vm.SongsColumnWidth = savedSongsWidth;
             page.UpdateLayout();
             await Capture(page, "compact.png");
+            await CheckSinglePaneAsync(page, tree, vm, root, artist, scale);
+            root = vm.Roots.Single(node => node.Path == root.Path);
             tree.SelectedItem = root;
             await Wait(() => vm.SelectedNode == root && !vm.IsBusy && app.FolderSongs.Count == 1);
             Check(ReferenceEquals(frame.Content, page), "Selecting an ancestor in the tree stays on the same page");
@@ -889,7 +903,8 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             songs.Add(new() { FolderPath = $@"{boxPath}\{name}", Title = name + " track" });
         songs.Add(new() { FolderPath = @"E:\music\FLAC\无损\2024", Title = "flac" });
         app.State.Library.Replace(songs);
-        frame.Navigate(typeof(FolderBrowsePage));
+        // The sibling check leaves this page active. Navigating to the same type is a no-op.
+        projection.RequestRefresh();
         await Wait(() => frame.Content is FolderBrowsePage { IsLoaded: true } && !vm.IsBusy && vm.Roots.Count == 2);
         var page = (FolderBrowsePage)frame.Content;
         double windowScale = page.XamlRoot.RasterizationScale;
@@ -1207,6 +1222,64 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         Check(page.TryNavigateFolderKey(VirtualKey.Right), "Repeated right key handler enters the expanded folder");
         await Wait(() => vm.SelectedNode == album && tree.SelectedItem == album && !vm.IsBusy);
         Check(vm.CurrentPath == album.Path, "Repeated right key enters the newly expanded folder");
+    }
+
+    private async Task CheckSinglePaneAsync(FolderBrowsePage page, ListView tree, FolderViewModel vm,
+        FolderBrowserNode root, FolderBrowserNode child, double scale)
+    {
+        var folders = (Grid)page.FindName("TreePane");
+        var songs = (Grid)page.FindName("SongsPane");
+        var back = (Button)page.FindName("ShowFoldersButton");
+        bool InTree() => folders.Visibility == Visibility.Visible && songs.Visibility == Visibility.Collapsed;
+        async Task ReturnAsync()
+        {
+            ((IInvokeProvider)new ButtonAutomationPeer(back)).Invoke();
+            await Wait(InTree);
+            page.UpdateLayout();
+        }
+        async Task OpenChildAsync()
+        {
+            await Wait(() => tree.ContainerFromItem(child) is ListViewItem { IsLoaded: true });
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement((ListViewItem)tree.ContainerFromItem(child));
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await Wait(() => songs.Visibility == Visibility.Visible && folders.Visibility == Visibility.Collapsed
+                && vm.SelectedNode == child && !vm.IsBusy);
+        }
+
+        vm.ExpandFolder(root);
+        tree.SelectedItem = root;
+        await Wait(() => vm.SelectedNode == root && !vm.IsBusy);
+        _window.AppWindow.ResizeClient(new((int)(500 * scale), (int)(720 * scale)));
+        await Wait(() => back.Visibility == Visibility.Visible && songs.Visibility == Visibility.Visible);
+        await ReturnAsync();
+        await OpenChildAsync();
+        await ReturnAsync();
+        var button = ((ListViewItem)tree.ContainerFromItem(root)).FindDescendant<ToggleButton>()!;
+        var toggle = (IToggleProvider)new ToggleButtonAutomationPeer(button);
+        toggle.Toggle();
+        await Wait(() => !root.IsExpanded && tree.SelectedItem is null);
+        toggle.Toggle();
+        await Wait(() => root.IsExpanded && tree.SelectedItem == child);
+        Check(InTree(), "Restoring a selected child after toggling the parent keeps the narrow tree visible");
+        await OpenChildAsync();
+        await ReturnAsync();
+        Check(!page.TryOpenFolderKey(VirtualKey.Space, button), "Space on the expander does not activate the folder");
+        foreach (var key in new[] { VirtualKey.Enter, VirtualKey.Space })
+        {
+            var row = (ListViewItem)tree.ContainerFromItem(child);
+            Check(page.TryOpenFolderKey(key, row) && songs.Visibility == Visibility.Visible,
+                $"{key} activates the selected folder from the narrow tree");
+            await ReturnAsync();
+        }
+        Check(page.TryNavigateFolderKey(VirtualKey.Left) && InTree(),
+            "Left arrow navigation keeps the narrow tree visible");
+        vm.AppViewModel.State.Browse.SourceFilterId = -2;
+        await Wait(() => vm.SelectedNode is null && !vm.IsBusy);
+        vm.AppViewModel.State.Browse.SourceFilterId = -1;
+        await Wait(() => vm.SelectedNode is not null && tree.SelectedItem == vm.SelectedNode && !vm.IsBusy);
+        Check(InTree(), "Restoring the source and its initial selection keeps the narrow tree visible");
+        _window.AppWindow.Resize(new((int)(760 * scale), (int)(720 * scale)));
+        await Wait(() => folders.Visibility == Visibility.Visible && songs.Visibility == Visibility.Visible);
     }
 
     private static void SelectNativeRow(ListView tree, FolderBrowserNode node)

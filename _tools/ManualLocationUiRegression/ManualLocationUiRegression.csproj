@@ -46,6 +46,7 @@
     <PRIResource Include="../../Strings/en/Resources.resw" Link="Strings/en/Resources.resw" />
   </ItemGroup>
   <ItemGroup Condition="'$(LibraryCoverCheck)' == 'true'">
+    <Compile Include="../../Services/TextScaleService.cs" />
     <Page Remove="MusicBrowsePage.xaml;AlbumPage.xaml;ArtistPage.xaml;FolderBrowsePage.xaml;MusicGroupDetailControl.xaml" />
     <Page Include="../../View/MusicBrowsePage/MusicBrowsePage.xaml" Link="View/MusicBrowsePage.xaml" />
     <Page Include="../../View/AlbumPage.xaml" Link="View/AlbumPage.xaml" />

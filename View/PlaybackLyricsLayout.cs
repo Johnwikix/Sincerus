@@ -6,8 +6,7 @@ namespace WinUIMusicPlayer.View;
 
 internal static class PlaybackLyricsLayout
 {
-    internal static (Thickness SurfaceMargin, Rect LayoutRegion) Calculate(
-        Rect pane, Thickness lyricsMargin, bool portrait, bool expandSurface)
+    internal static Rect TextRegion(Rect pane, Thickness lyricsMargin)
     {
         double minLyricsWidth = Math.Min(pane.Width, 160);
         double maxMarginSum = Math.Max(0, pane.Width - minLyricsWidth);
@@ -23,12 +22,18 @@ internal static class PlaybackLyricsLayout
         double right = Math.Clamp(rawRight, 0, Math.Max(0, pane.Width - left - 1));
         double top = Math.Clamp(lyricsMargin.Top, 0, Math.Max(0, pane.Height - 1));
         double bottom = Math.Clamp(lyricsMargin.Bottom, 0, Math.Max(0, pane.Height - top - 1));
-        double layoutWidth = pane.Width - left - right;
-        double textLeft = pane.X + left;
+        return new Rect(pane.X + left, pane.Y + top, pane.Width - left - right, pane.Height - top - bottom);
+    }
+
+    // The surface starts in column zero but shares the pane's row.
+    internal static (Thickness SurfaceMargin, Rect LayoutRegion) Calculate(
+        Rect pane, Thickness lyricsMargin, bool portrait, bool expandSurface)
+    {
+        Rect text = TextRegion(pane, lyricsMargin);
         // Keep the minimum backing surface when the margins exhaust the text column.
-        bool useExpandedSurface = expandSurface && layoutWidth > 1;
-        double surfaceLeft = useExpandedSurface ? Math.Max(0, textLeft - pane.Width / 2) : textLeft;
-        double surfaceRightMargin = useExpandedSurface ? 0 : right;
+        bool useExpandedSurface = expandSurface && text.Width > 1;
+        double surfaceLeft = useExpandedSurface ? Math.Max(0, text.Left - pane.Width / 2) : text.Left;
+        double surfaceRightMargin = useExpandedSurface ? 0 : pane.Right - text.Right;
 
         if (portrait)
         {
@@ -39,7 +44,7 @@ internal static class PlaybackLyricsLayout
         }
 
         return (
-            new Thickness(surfaceLeft, pane.Y + top, surfaceRightMargin, bottom),
-            new Rect(textLeft - surfaceLeft, 0, layoutWidth, pane.Height - top - bottom));
+            new Thickness(surfaceLeft, text.Top - pane.Top, surfaceRightMargin, pane.Bottom - text.Bottom),
+            new Rect(text.Left - surfaceLeft, 0, text.Width, text.Height));
     }
 }

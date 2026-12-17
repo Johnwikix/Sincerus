@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer.View.Controls;
 
@@ -14,11 +15,11 @@ namespace WinUIMusicPlayer.View.Controls;
 public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
 {
     [ThreadStatic]
-    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _durationMinWidth;
+    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double Scale, double MinWidth)? _durationMinWidth;
     [ThreadStatic]
-    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _badgeMinWidth;
+    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double Scale, double MinWidth)? _badgeMinWidth;
     [ThreadStatic]
-    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? _trackNumberMinWidth;
+    private static (FontFamily Font, double FontSize, bool ScaleEnabled, double Scale, double MinWidth)? _trackNumberMinWidth;
 
     public static readonly DependencyProperty MusicProperty = DependencyProperty.Register(
         nameof(Music), typeof(Music), typeof(MusicListRowControl), new PropertyMetadata(null, OnMusicChanged));
@@ -57,6 +58,7 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
         set => SetValue(ColumnTierProperty, value);
     }
 
+    public TextScaleService TextScale => TextScaleService.Instance;
     public FrameworkElement CoverElement => CoverArtwork;
     public FrameworkElement TitleElement => MusicTitleText;
 
@@ -82,53 +84,51 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
     private Visibility DevicePresenceVisibility(int presence)
         => presence is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
 
-    private double DurationMinWidth(FontFamily font, double fontSize)
+    private double DurationMinWidth(FontFamily font, double fontSize, bool scaleEnabled, double scale)
     {
-        bool scaleEnabled = DurationText?.IsTextScaleFactorEnabled ?? true;
-        if (TryGetCachedWidth(_durationMinWidth, font, fontSize, scaleEnabled, out double cachedWidth))
+        if (TryGetCachedWidth(_durationMinWidth, font, fontSize, scaleEnabled, scale, out double cachedWidth))
             return cachedWidth;
 
         // 非等宽字体也按最宽数字留宽；测量结果缓存后直接赋给 MinWidth，避免每行额外占位控件。
         double minWidth = Math.Ceiling(MeasureMaxRepeatedDigitWidth(
             font, fontSize, Microsoft.UI.Text.FontWeights.Normal, scaleEnabled, DurationText?.Style, "::", 2, 5));
-        _durationMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        _durationMinWidth = (font, fontSize, scaleEnabled, scale, minWidth);
         return minWidth;
     }
 
-    private double BadgeSlotWidth(FontFamily font, double fontSize)
+    private double BadgeSlotWidth(FontFamily font, double fontSize, bool scaleEnabled, double scale)
     {
-        bool scaleEnabled = RowTrackBadges?.IsTextScaleFactorEnabled ?? true;
-        if (TryGetCachedWidth(_badgeMinWidth, font, fontSize, scaleEnabled, out double cachedWidth))
+        if (TryGetCachedWidth(_badgeMinWidth, font, fontSize, scaleEnabled, scale, out double cachedWidth))
             return cachedWidth;
 
         double mqaWidth = MeasureTextWidth(font, fontSize, Microsoft.UI.Text.FontWeights.Bold, scaleEnabled, null, "MQA");
         double dsdWidth = MeasureTextWidth(font, fontSize, Microsoft.UI.Text.FontWeights.Bold, scaleEnabled, null, "DSD");
         double minWidth = Math.Max(42d, Math.Ceiling(Math.Max(mqaWidth, dsdWidth) + 10d));
-        _badgeMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        _badgeMinWidth = (font, fontSize, scaleEnabled, scale, minWidth);
         return minWidth;
     }
 
-    private double TrackNumberSlotWidth(FontFamily font, double fontSize)
+    private double TrackNumberSlotWidth(FontFamily font, double fontSize, bool scaleEnabled, double scale)
     {
-        bool scaleEnabled = TrackNumberText?.IsTextScaleFactorEnabled ?? true;
-        if (TryGetCachedWidth(_trackNumberMinWidth, font, fontSize, scaleEnabled, out double cachedWidth))
+        if (TryGetCachedWidth(_trackNumberMinWidth, font, fontSize, scaleEnabled, scale, out double cachedWidth))
             return cachedWidth;
 
         double minWidth = Math.Max(44d, Math.Ceiling(MeasureMaxRepeatedDigitWidth(
             font, fontSize, Microsoft.UI.Text.FontWeights.Normal, scaleEnabled, null, "-", 2, -1)));
-        _trackNumberMinWidth = (font, fontSize, scaleEnabled, minWidth);
+        _trackNumberMinWidth = (font, fontSize, scaleEnabled, scale, minWidth);
         return minWidth;
     }
 
     private static bool TryGetCachedWidth(
-        (FontFamily Font, double FontSize, bool ScaleEnabled, double MinWidth)? cache,
+        (FontFamily Font, double FontSize, bool ScaleEnabled, double Scale, double MinWidth)? cache,
         FontFamily font,
         double fontSize,
         bool scaleEnabled,
+        double scale,
         out double minWidth)
     {
         if (cache is { } entry && ReferenceEquals(entry.Font, font)
-            && entry.FontSize == fontSize && entry.ScaleEnabled == scaleEnabled)
+            && entry.FontSize == fontSize && entry.ScaleEnabled == scaleEnabled && entry.Scale == scale)
         {
             minWidth = entry.MinWidth;
             return true;

@@ -11,7 +11,7 @@ namespace WinUIMusicPlayer.Controls.Charts
 {
     /// <summary>
     /// 24 小时活跃度柱状图：复用 24 个柱槽位与标签节点，
-    /// 根据容器宽度动态稀疏化 X 轴刻度并仅在高度或步长变化时更新。
+    /// 按实际文字尺寸和可用宽度调整 X 轴刻度。
     /// </summary>
     public sealed partial class HourlyBarChartControl : UserControl
     {
@@ -21,7 +21,7 @@ namespace WinUIMusicPlayer.Controls.Charts
         private readonly List<HourlyActivityItem> _items = new(24);
         private LinearGradientBrush? _barBrush;
         private Brush? _secondaryBrush;
-        private int _lastLabelStride = -1;
+        private readonly Canvas _axis = new() { Margin = new Thickness(0, 4, 0, 0) };
         private double _lastMaxHeight = -1;
 
         public HourlyBarChartControl()
@@ -83,25 +83,23 @@ namespace WinUIMusicPlayer.Controls.Charts
             if (_items.Count == 0 || _bars.Count < _items.Count)
                 return;
 
-            double maxAvailableHeight = height > 25 ? height - 25 : 100;
-            if (maxAvailableHeight <= 0)
+            // All HH:00 ticks use tabular digits. The first stays visible so changes to
+            // the system text scale are measured even while the other ticks are hidden.
+            double tickWidth = Math.Ceiling(_labels[0].ActualWidth);
+            double tickHeight = _labels[0].ActualHeight;
+            if (tickWidth <= 0 || width <= 0)
                 return;
 
-            int stride = width switch
-            {
-                >= 560 => 1,
-                >= 380 => 2,
-                >= 260 => 3,
-                _ => 4
-            };
+            if (_axis.Height != tickHeight)
+                _axis.Height = tickHeight;
 
+            double column = width / _items.Count;
+            double firstOffset = Math.Max(0, (tickWidth - column) / 2);
+            int stride = Math.Max(1, (int)Math.Ceiling((tickWidth + firstOffset + 4) / column));
+            double maxAvailableHeight = Math.Max(0, height - Math.Max(25, tickHeight + 4));
             bool heightChanged = Math.Abs(maxAvailableHeight - _lastMaxHeight) >= 0.5;
-            bool strideChanged = stride != _lastLabelStride;
-            if (!heightChanged && !strideChanged)
-                return;
-
-            _lastMaxHeight = maxAvailableHeight;
-            _lastLabelStride = stride;
+            if (heightChanged)
+                _lastMaxHeight = maxAvailableHeight;
 
             for (int i = 0; i < _items.Count; i++)
             {
@@ -113,18 +111,30 @@ namespace WinUIMusicPlayer.Controls.Charts
                     _bars[i].Height = barHeight;
                 }
 
-                if (strideChanged)
+                var label = _labels[i];
+                var visibility = i % stride == 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (label.Visibility != visibility)
+                    label.Visibility = visibility;
+                if (visibility == Visibility.Visible)
                 {
-                    _labels[i].Visibility = (i % stride == 0) ? Visibility.Visible : Visibility.Collapsed;
+                    double left = Math.Clamp((i + 0.5) * column - tickWidth / 2, 0, Math.Max(0, width - tickWidth));
+                    if (Canvas.GetLeft(label) != left)
+                        Canvas.SetLeft(label, left);
                 }
             }
         }
+
+        private void FirstTick_SizeChanged(object sender, SizeChangedEventArgs e)
+            => UpdateLayoutGeometry(ActualWidth, ActualHeight);
 
         private void EnsureSlots(int count)
         {
             if (_bars.Count == count)
                 return;
 
+            if (_labels.Count > 0)
+                _labels[0].SizeChanged -= FirstTick_SizeChanged;
+            _axis.Children.Clear();
             ChartRoot.Children.Clear();
             ChartRoot.ColumnDefinitions.Clear();
             ChartRoot.RowDefinitions.Clear();
@@ -168,19 +178,19 @@ namespace WinUIMusicPlayer.Controls.Charts
                 {
                     FontSize = 10,
                     Foreground = _secondaryBrush,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 4, 0, 0)
+                    Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed
                 };
-                Grid.SetColumn(label, i);
-                Grid.SetRow(label, 1);
-                ChartRoot.Children.Add(label);
+                _axis.Children.Add(label);
 
                 _bars.Add(bar);
                 _labels.Add(label);
                 _tooltips.Add(tooltip);
             }
 
-            _lastLabelStride = -1;
+            _labels[0].SizeChanged += FirstTick_SizeChanged;
+            Grid.SetRow(_axis, 1);
+            Grid.SetColumnSpan(_axis, count);
+            ChartRoot.Children.Add(_axis);
         }
 
         private void UpdateThemeBrushes()
