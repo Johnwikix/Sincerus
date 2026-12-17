@@ -86,6 +86,22 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
         }
     }
 
+    private void FolderTree_ItemClick(object sender, ItemClickEventArgs args)
+    {
+        if (args.ClickedItem is FolderBrowserNode node)
+            TryReenterSelectedFolder(node);
+    }
+
+    internal bool TryReenterSelectedFolder(FolderBrowserNode node)
+    {
+        if (!_ownsActivation || !_isSinglePane || _showingSongsInSinglePane) return false;
+        if (!ReferenceEquals(node, FolderTree.SelectedItem)) return false;
+        if (ViewModel.SelectFolderCommand.CanExecute(node)) ViewModel.SelectFolderCommand.Execute(node);
+        _showingSongsInSinglePane = true;
+        ApplyPaneLayout();
+        return true;
+    }
+
     private void ShowFoldersButton_Click(object sender, RoutedEventArgs e)
     {
         _showingSongsInSinglePane = false;

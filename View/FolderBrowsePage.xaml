@@ -62,6 +62,8 @@
                             Grid.Row="2"
                             CanDragItems="False"
                             CanReorderItems="False"
+                            IsItemClickEnabled="True"
+                            ItemClick="FolderTree_ItemClick"
                             ItemsSource="{x:Bind ViewModel.VisibleNodes}"
                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                             ScrollViewer.HorizontalScrollMode="Disabled"
@@ -150,18 +152,18 @@
                                 <Button
                                     x:Name="ShowFoldersButton"
                                     Grid.Row="0"
+                                    Grid.RowSpan="2"
                                     Grid.Column="0"
-                                    Width="32"
-                                    Height="32"
-                                    Margin="0,0,8,0"
+                                    Width="48"
+                                    Margin="0,0,12,0"
                                     Padding="0"
-                                    VerticalAlignment="Center"
+                                    VerticalAlignment="Stretch"
                                     AutomationProperties.Name="{x:Bind ViewModel.PageTitle}"
                                     Click="ShowFoldersButton_Click"
                                     Style="{StaticResource MenuButtonStyle}"
                                     ToolTipService.ToolTip="{x:Bind ViewModel.PageTitle}"
                                     Visibility="Collapsed">
-                                    <FontIcon FontSize="16" Glyph="&#xE8B7;" />
+                                    <FontIcon FontSize="20" Glyph="&#xE8B7;" />
                                 </Button>
                                 <TextBlock
                                     x:Name="FolderTitleText"

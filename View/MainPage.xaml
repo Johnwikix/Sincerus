@@ -20,9 +20,10 @@
                 <NavigationView
                     x:Name="NavigationViewControl"
                     BackRequested="NavigationViewControl_BackRequested"
+                    DisplayModeChanged="NavigationViewControl_DisplayModeChanged"
                     IsBackButtonVisible="Collapsed"
                     IsBackEnabled="{x:Bind ViewModel.AppViewModel.IsBackBtnEnable, Mode=OneWay}"
-                    IsPaneToggleButtonVisible="False"
+                    IsPaneToggleButtonVisible="True"
                     ItemInvoked="NavigationView_ItemInvoked"
                     PaneDisplayMode="Auto">
                     <NavigationView.AutoSuggestBox>
@@ -600,17 +601,23 @@
                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.AppViewModel.IsPlayingDetailVisible), Mode=OneWay}">
                 <Button
                     x:Name="TitleBarBackButton"
+                    Margin="4,2,2,2"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('NavigationBack')}"
                     Click="TitleBarBackButton_Click"
                     IsEnabled="{x:Bind ViewModel.AppViewModel.IsBackBtnEnable, Mode=OneWay}"
                     Style="{StaticResource TitleBarBackButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationBack')}" />
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationBack')}">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="TitleBarBackButtonBackgroundDisabled" Color="Transparent" />
+                    </Button.Resources>
+                </Button>
                 <Button
                     x:Name="TitleBarPaneToggleButton"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('NavigationTogglePane')}"
                     Click="TitleBarPaneToggleButton_Click"
                     Style="{StaticResource TitleBarPaneToggleButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationTogglePane')}" />
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationTogglePane')}"
+                    Visibility="Collapsed" />
             </StackPanel>
             <Grid
                 Grid.Column="1"

@@ -13,6 +13,13 @@ namespace WinUIMusicPlayer.Controls;
 /// </summary>
 public sealed partial class PlaybackBarPanel : Panel
 {
+    private enum LayoutMode
+    {
+        PreferredSymmetric,
+        CompactSymmetric,
+        ClampedAsymmetric
+    }
+
     private const double RestoreHysteresis = 12d;
     private const double CompactModeThreshold = 580d;
     private const int MaxPriority = 3;
@@ -24,9 +31,10 @@ public sealed partial class PlaybackBarPanel : Panel
     private PlaybackBarOverflow _activeOverflow;
     private int _activeHiddenLevel;
     private bool _isCompactLeft;
-    private bool _isAsymmetric;
+    private LayoutMode _layoutMode = LayoutMode.PreferredSymmetric;
     private double _arrangedCenterWidth;
     private double _arrangedRightWidth;
+    private double _arrangedLeftFloor;
 
     public static readonly DependencyProperty SlotProperty = DependencyProperty.RegisterAttached(
         "Slot", typeof(PlaybackBarSlot), typeof(PlaybackBarPanel),
@@ -51,6 +59,10 @@ public sealed partial class PlaybackBarPanel : Panel
     public static readonly DependencyProperty AsymmetricThresholdProperty = DependencyProperty.Register(
         nameof(AsymmetricThreshold), typeof(double), typeof(PlaybackBarPanel),
         new PropertyMetadata(620d, OnLayoutPropertyChanged));
+
+    public static readonly DependencyProperty CompactMinLeftWidthProperty = DependencyProperty.Register(
+        nameof(CompactMinLeftWidth), typeof(double), typeof(PlaybackBarPanel),
+        new PropertyMetadata(160d, OnLayoutPropertyChanged));
 
     public static PlaybackBarSlot GetSlot(DependencyObject obj) => (PlaybackBarSlot)obj.GetValue(SlotProperty);
     public static void SetSlot(DependencyObject obj, PlaybackBarSlot value) => obj.SetValue(SlotProperty, value);
@@ -77,6 +89,12 @@ public sealed partial class PlaybackBarPanel : Panel
     {
         get => (double)GetValue(AsymmetricThresholdProperty);
         set => SetValue(AsymmetricThresholdProperty, value);
+    }
+
+    public double CompactMinLeftWidth
+    {
+        get => (double)GetValue(CompactMinLeftWidthProperty);
+        set => SetValue(CompactMinLeftWidthProperty, value);
     }
 
     public PlaybackBarOverflow ActiveOverflow => _activeOverflow;
@@ -119,21 +137,22 @@ public sealed partial class PlaybackBarPanel : Panel
             CacheNaturalWidths(_left, naturalMeasureSize);
 
         int targetLevel = MaxPriority;
-        bool asymmetric = false;
+        var mode = LayoutMode.PreferredSymmetric;
         double gap = GroupSpacing;
+        double leftFloor = MinLeftWidth > 0 ? MinLeftWidth : 0;
 
         if (finiteWidth)
         {
-            bool allowSymmetric = _isAsymmetric
-                ? availableWidth >= AsymmetricThreshold + RestoreHysteresis
-                : availableWidth >= AsymmetricThreshold;
+            bool allowPreferredSymmetric = _layoutMode == LayoutMode.PreferredSymmetric
+                ? availableWidth >= AsymmetricThreshold
+                : availableWidth >= AsymmetricThreshold + RestoreHysteresis;
 
             bool matched = false;
-            if (allowSymmetric)
+            if (allowPreferredSymmetric)
             {
                 for (int level = 0; level <= MaxPriority; level++)
                 {
-                    double hysteresis = (level < _activeHiddenLevel || _isAsymmetric) ? RestoreHysteresis : 0d;
+                    double hysteresis = (level < _activeHiddenLevel || _layoutMode != LayoutMode.PreferredSymmetric) ? RestoreHysteresis : 0d;
                     double leftNeed = MinLeftWidth > 0 ? MinLeftWidth : SumWidth(_left, level);
                     double centerNeed = SumWidth(_center, level);
                     double rightNeed = SumWidth(_right, level);
@@ -141,7 +160,28 @@ public sealed partial class PlaybackBarPanel : Panel
                     if (symmetricRequired + hysteresis <= availableWidth)
                     {
                         targetLevel = level;
-                        asymmetric = false;
+                        mode = LayoutMode.PreferredSymmetric;
+                        leftFloor = leftNeed;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!matched && MinLeftWidth > 0)
+            {
+                double compactLeft = Math.Min(MinLeftWidth, CompactMinLeftWidth);
+                for (int level = 0; level <= MaxPriority; level++)
+                {
+                    double hysteresis = (level < _activeHiddenLevel || _layoutMode == LayoutMode.ClampedAsymmetric) ? RestoreHysteresis : 0d;
+                    double centerNeed = SumWidth(_center, level);
+                    double rightNeed = SumWidth(_right, level);
+                    double symmetricRequired = Math.Max(compactLeft, rightNeed) * 2 + centerNeed + gap * 2;
+                    if (symmetricRequired + hysteresis <= availableWidth)
+                    {
+                        targetLevel = level;
+                        mode = LayoutMode.CompactSymmetric;
+                        leftFloor = compactLeft;
                         matched = true;
                         break;
                     }
@@ -150,17 +190,19 @@ public sealed partial class PlaybackBarPanel : Panel
 
             if (!matched)
             {
-                asymmetric = true;
+                mode = LayoutMode.ClampedAsymmetric;
+                double baseLeftFloor = MinLeftWidth > 0 ? Math.Min(MinLeftWidth, CompactMinLeftWidth) : 0;
                 for (int level = 0; level <= MaxPriority; level++)
                 {
                     double hysteresis = level < _activeHiddenLevel ? RestoreHysteresis : 0d;
-                    double leftNeed = MinLeftWidth > 0 ? MinLeftWidth : SumWidth(_left, level);
+                    double leftNeed = MinLeftWidth > 0 ? baseLeftFloor : SumWidth(_left, level);
                     double centerNeed = SumWidth(_center, level);
                     double rightNeed = SumWidth(_right, level);
                     double asymmetricRequired = leftNeed + centerNeed + rightNeed + gap * 2;
                     if (asymmetricRequired + hysteresis <= availableWidth || level == MaxPriority)
                     {
                         targetLevel = level;
+                        leftFloor = leftNeed;
                         break;
                     }
                 }
@@ -172,7 +214,7 @@ public sealed partial class PlaybackBarPanel : Panel
         }
 
         _activeHiddenLevel = targetLevel;
-        _isAsymmetric = asymmetric;
+        _layoutMode = mode;
 
         var newOverflow = PlaybackBarOverflow.None;
         UpdateSlotVisibility(_left, targetLevel, ref newOverflow);
@@ -201,18 +243,16 @@ public sealed partial class PlaybackBarPanel : Panel
         double centerWidth = MeasureVisibleGroup(_center, availableHeight, ref maxHeight);
         double rightWidth = MeasureVisibleGroup(_right, availableHeight, ref maxHeight);
 
+        bool asymmetric = mode == LayoutMode.ClampedAsymmetric;
         double leftBudget;
         if (!finiteWidth)
         {
             leftBudget = double.PositiveInfinity;
         }
-        else if (!asymmetric)
-        {
-            leftBudget = Math.Max(0, (availableWidth - centerWidth) * 0.5 - gap);
-        }
         else
         {
-            leftBudget = Math.Max(0, availableWidth - centerWidth - rightWidth - gap * 2);
+            double centerStart = ComputeCenterStart(availableWidth, centerWidth, rightWidth, leftFloor, gap, asymmetric);
+            leftBudget = Math.Max(0, centerStart - gap);
         }
 
         double leftWidth = 0;
@@ -226,6 +266,7 @@ public sealed partial class PlaybackBarPanel : Panel
 
         _arrangedCenterWidth = centerWidth;
         _arrangedRightWidth = rightWidth;
+        _arrangedLeftFloor = leftFloor;
         if (finiteWidth)
             return new Size(availableWidth, maxHeight);
 
@@ -241,9 +282,13 @@ public sealed partial class PlaybackBarPanel : Panel
 
         double centerWidth = _arrangedCenterWidth;
         double rightWidth = _arrangedRightWidth;
-        double centerStart = _isAsymmetric
-            ? Math.Max(0, finalSize.Width - rightWidth - gap - centerWidth)
-            : Math.Max(0, (finalSize.Width - centerWidth) * 0.5);
+        double centerStart = ComputeCenterStart(
+            finalSize.Width,
+            centerWidth,
+            rightWidth,
+            _arrangedLeftFloor,
+            gap,
+            _layoutMode == LayoutMode.ClampedAsymmetric);
         double leftMaxWidth = Math.Max(0, centerStart - gap);
 
         double leftX = 0;
@@ -357,6 +402,21 @@ public sealed partial class PlaybackBarPanel : Panel
                 if (item != PlaybackBarOverflow.None) mask |= item;
             }
         }
+    }
+
+    private static double ComputeCenterStart(
+        double totalWidth,
+        double centerWidth,
+        double rightWidth,
+        double leftFloor,
+        double gap,
+        bool asymmetric)
+    {
+        double ideal = Math.Max(0, (totalWidth - centerWidth) * 0.5);
+        if (!asymmetric) return ideal;
+        double maxStart = Math.Max(0, totalWidth - rightWidth - gap - centerWidth);
+        double minStart = Math.Min(maxStart, leftFloor + gap);
+        return Math.Clamp(ideal, minStart, maxStart);
     }
 
     private static double MeasureVisibleGroup(List<UIElement> group, double availableHeight, ref double maxHeight)

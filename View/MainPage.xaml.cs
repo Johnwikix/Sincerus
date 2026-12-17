@@ -70,6 +70,7 @@ namespace WinUIMusicPlayer.View
             _queueCentering = new ListViewCentering(CurrentPlayListView);
             _playbackSelection = new PlaybackSelectionTracker(CurrentPlayListView, ViewModel.AppViewModel, queue: true);
             Loaded += MainPage_Loaded;
+            Loaded += (_, _) => UpdateNavigationChrome();
             Unloaded += MainPage_Unloaded;
             PlaybackBarLayout.OverflowChanged += mask => MainPlaybackMoreButton.OverflowMask = mask;
             PlaybackBarLayout.CompactModeChanged += compact =>
@@ -420,5 +421,16 @@ namespace WinUIMusicPlayer.View
         private void TitleBarBackButton_Click(object sender, RoutedEventArgs e) => HandleBackNavigation();
 
         private void TitleBarPaneToggleButton_Click(object sender, RoutedEventArgs e) => NavigationViewControl.IsPaneOpen = !NavigationViewControl.IsPaneOpen;
+
+        private void NavigationViewControl_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
+            => UpdateNavigationChrome();
+
+        private void UpdateNavigationChrome()
+        {
+            bool isMinimal = NavigationViewControl.DisplayMode == NavigationViewDisplayMode.Minimal;
+            NavigationViewControl.IsPaneToggleButtonVisible = !isMinimal;
+            TitleBarPaneToggleButton.Visibility = isMinimal ? Visibility.Visible : Visibility.Collapsed;
+            UpdateTitleBarDragRectangle();
+        }
     }
 }
