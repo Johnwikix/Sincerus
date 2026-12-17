@@ -1,9 +1,19 @@
-param([switch]$SkipBuild, [switch]$Baseline, [switch]$LibraryPresenter, [string[]]$OnlyActions)
+param([switch]$SkipBuild, [switch]$Baseline, [switch]$LibraryPresenter, [string[]]$OnlyActions, [string]$LvtPath)
 $ErrorActionPreference = 'Stop'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
+$lvtCmd = Get-Command lvt -ErrorAction SilentlyContinue
+$lvtCandidates = @(
+    $LvtPath,
+    $env:LVT_EXE,
+    $(if ($lvtCmd) { $lvtCmd.Source }),
+    (Join-Path $env:USERPROFILE 'tools\lvt\lvt.exe'),
+    'G:/Tool/lvt/lvt.exe'
+) | Where-Object { $_ }
+$script:lvtExe = $lvtCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $script:lvtExe -and -not $LibraryPresenter) { throw 'lvt.exe not found. Install lvt or pass -LvtPath / LVT_EXE.' }
 if (-not $SkipBuild) {
-    dotnet build "$PSScriptRoot/ManualLocationUiRegression.csproj" -p:Platform=x64 --no-restore -v:q -clp:ErrorsOnly
+    dotnet build "$PSScriptRoot/ManualLocationUiRegression.csproj" -p:Platform=x64 --no-restore -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true -v:q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Manual location fixture build failed' }
 }
 $executable = Join-Path $PSScriptRoot 'bin/x64/Debug/net11.0-windows10.0.26100.0/win-x64/ManualLocationUiRegression.exe'
@@ -50,13 +60,13 @@ function Find-Element($Node, [string]$Id) {
 function Invoke-Button([string]$Id) {
     $script:index++
     $prefix = '{0:D2}-{1}' -f $script:index, $Id
-    $tree = & 'G:/Tool/lvt/lvt.exe' dump --hwnd $script:hwnd --uia --depth 14 --uia-timeout 5000
+    $tree = & $script:lvtExe dump --hwnd $script:hwnd --uia --depth 14 --uia-timeout 5000
     if ($LASTEXITCODE -ne 0) { throw 'lvt dump failed' }
     [IO.File]::WriteAllText((Join-Path $output "$prefix-tree.json"), ($tree | Out-String).ReplaceLineEndings("`r`n"))
     $element = Find-Element (($tree | Out-String) | ConvertFrom-Json) $Id
     if (-not $element) { throw "AutomationId $Id missing" }
     $reference = if ($element.Properties.RuntimeId) { 'uia:' + $element.Properties.RuntimeId } else { $element.Id }
-    $result = & 'G:/Tool/lvt/lvt.exe' invoke $reference --hwnd $script:hwnd
+    $result = & $script:lvtExe invoke $reference --hwnd $script:hwnd
     if ($LASTEXITCODE -ne 0) { throw "lvt invoke failed for ${Id}: $result" }
     [IO.File]::WriteAllText((Join-Path $output "$prefix-invoke.txt"), ($result | Out-String).ReplaceLineEndings("`r`n"))
 }

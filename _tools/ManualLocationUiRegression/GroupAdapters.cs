@@ -91,11 +91,7 @@ namespace WinUIMusicPlayer.View.Controls
         public string PlaySourceTag { get; set; } = "";
         public bool ShowHeader { get; set; } = true;
         internal void ResetScrollPosition()
-        {
-            WinUIMusicPlayer.Behaviors.ListViewCentering.ResetScrollPosition(MusicListView);
-            SongColumnsViewport.ChangeView(0, null, null, true);
-        }
-        private double SongColumnsWidth(double viewportWidth) => Math.Max(704, viewportWidth);
+            => WinUIMusicPlayer.Behaviors.ListViewCentering.ResetScrollPosition(MusicListView);
         private void AutoScrollHover_PointerCanceled(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { }
         private void AutoScrollHover_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { }
         private void AutoScrollHover_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { }

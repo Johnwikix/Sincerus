@@ -22,7 +22,7 @@ try {
     # The Windows App SDK PRI tool moves files from TEMP to the build output.
     $env:TEMP = $scratch
     $env:TMP = $scratch
-    dotnet build $fixture -c Release -p:Platform=x64 -p:LibraryCoverCheck=true --artifacts-path $scratch -p:UseSharedCompilation=false -v:q -clp:ErrorsOnly
+    dotnet build $fixture -c Release -p:Platform=x64 -p:LibraryCoverCheck=true --artifacts-path $scratch -p:UseSharedCompilation=false -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true -v:q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Library cover fixture build failed' }
 
     $entry = Get-ChildItem -LiteralPath (Join-Path $scratch 'bin') -Filter ManualLocationUiRegression.exe -File -Recurse |

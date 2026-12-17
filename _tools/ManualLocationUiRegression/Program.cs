@@ -339,7 +339,8 @@ internal sealed partial class TestWindow : Window
     }
     private async Task PrepareSongs()
     {
-        var page = _songPage!;
+        _songPage = (SongListPage)await Open("song");
+        var page = _songPage;
         CheckFloatingButton(page, "songs");
         var disabled = Locate(page);
         Check(!disabled.IsEnabled, "the absent playing track leaves the actual floating button disabled");

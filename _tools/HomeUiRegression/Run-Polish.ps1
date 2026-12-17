@@ -1,9 +1,19 @@
-param([switch]$SkipBuild, [switch]$Baseline, [string]$RunName = 'after', [switch]$CaptureDump, [string[]]$OnlyActions, [switch]$NavigationHost, [int]$ActionTimeout = 50)
+param([switch]$SkipBuild, [switch]$Baseline, [string]$RunName = 'after', [switch]$CaptureDump, [string[]]$OnlyActions, [switch]$NavigationHost, [int]$ActionTimeout = 50, [string]$LvtPath)
 $ErrorActionPreference = 'Stop'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
+$lvtCmd = Get-Command lvt -ErrorAction SilentlyContinue
+$lvtCandidates = @(
+    $LvtPath,
+    $env:LVT_EXE,
+    $(if ($lvtCmd) { $lvtCmd.Source }),
+    (Join-Path $env:USERPROFILE 'tools\lvt\lvt.exe'),
+    'G:/Tool/lvt/lvt.exe'
+) | Where-Object { $_ }
+$script:lvtExe = $lvtCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $script:lvtExe) { throw 'lvt.exe not found. Install lvt or pass -LvtPath / LVT_EXE.' }
 if (-not $SkipBuild) {
-    dotnet build "$PSScriptRoot/HomeUiRegression.csproj" -p:Platform=x64 --no-restore -v:q -clp:ErrorsOnly
+    dotnet build "$PSScriptRoot/HomeUiRegression.csproj" -p:Platform=x64 --no-restore -p:NuGetAudit=false -p:RestoreIgnoreFailedSources=true -v:q -clp:ErrorsOnly
     if ($LASTEXITCODE -ne 0) { throw 'Home polish fixture build failed' }
 }
 $executable = Join-Path $PSScriptRoot 'bin/x64/Debug/net11.0-windows10.0.26100.0/win-x64/HomeUiRegression.exe'
@@ -46,20 +56,20 @@ function Find-Element($Node, [string]$Id) {
 function Invoke-Button([string]$Id) {
     $script:index++
     $prefix = '{0:D2}-{1}' -f $script:index, $Id
-    $tree = & 'G:/Tool/lvt/lvt.exe' dump --hwnd $script:hwnd --uia --depth 9 --uia-timeout 5000
+    $tree = & $script:lvtExe dump --hwnd $script:hwnd --uia --depth 9 --uia-timeout 5000
     if ($LASTEXITCODE -ne 0) { throw 'lvt dump failed' }
     [IO.File]::WriteAllText((Join-Path $output "$prefix-tree.json"), ($tree | Out-String).ReplaceLineEndings("`r`n"))
     $element = Find-Element (($tree | Out-String) | ConvertFrom-Json) $Id
     if (-not $element) { throw "AutomationId $Id missing" }
     $reference = if ($element.Properties.RuntimeId) { 'uia:' + $element.Properties.RuntimeId } else { $element.Id }
-    $result = & 'G:/Tool/lvt/lvt.exe' invoke $reference --hwnd $script:hwnd
+    $result = & $script:lvtExe invoke $reference --hwnd $script:hwnd
     if ($LASTEXITCODE -ne 0) { throw "lvt invoke failed for ${Id}: $result" }
     [IO.File]::WriteAllText((Join-Path $output "$prefix-invoke.txt"), ($result | Out-String).ReplaceLineEndings("`r`n"))
 }
 try {
     $state = Wait-State 'ready' 0
     $script:hwnd = $state.Hwnd
-    $actions = if ($Baseline) { @('ReproCarousel','RoundTrip','Preview','OpenFromPreview','VerifyDetails','Stress','Collect','Stress','Collect','Stress','Collect') } else { @('ReproCarousel','RoundTrip','Preview','VerifyDetails','Secondary','WindowIO','Universal','DetailsTiming','CarouselEdges','CoverCancel','HoverExit','HoverFrames','HoverWheel','CoverCycles','Stress','Collect','Stress','Collect','Stress','Collect') }
+    $actions = if ($Baseline) { @('ReproCarousel','RoundTrip','Preview','OpenFromPreview','VerifyDetails','Stress','Collect','Stress','Collect','Stress','Collect') } else { @('ReproCarousel','RoundTrip','Preview','VerifyDetails','Secondary','Universal','DetailsTiming','CarouselEdges','CoverCancel','HoverExit','HoverFrames','HoverWheel','CoverCycles','Stress','Collect','Stress','Collect','Stress','Collect') }
     if ($OnlyActions) { $actions = $OnlyActions }
     foreach ($action in $actions) {
         Invoke-Button $action

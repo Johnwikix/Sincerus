@@ -42,7 +42,10 @@ internal sealed partial class HomePolishWindow
                     viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, viewport.Width, viewport.Height) };
                     await Wait(() => carousel.IsLoaded && Math.Abs(((Grid)carousel.FindName("LayoutGrid")).ActualWidth - width) < 1);
                     viewport.UpdateLayout();
-                    await Task.Delay(50);
+                    await WaitRenderTickAsync();
+                    await Task.Delay(60);
+                    viewport.UpdateLayout();
+                    await WaitRenderTickAsync();
                     carousel.Clip = new RectangleGeometry { Rect = new Rect(0, 0, carousel.ActualWidth, carousel.ActualHeight) };
                     typeof(FeaturedCarousel).GetMethod("Carousel_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!
                         .Invoke(carousel, [null, null]);
@@ -84,8 +87,10 @@ internal sealed partial class HomePolishWindow
                             && Math.Abs(slider.ActualWidth + collage.ActualWidth + 15 - width) < 1.25,
                             "all visible cards align as a single band at " + width);
                         var last = count == 1 ? primary : secondary;
-                        double bottom = last.TransformToVisual(collage).TransformPoint(new Point()).Y + last.ActualHeight;
-                        Assert(Math.Abs(bottom - slider.ActualHeight) < 1.25, "collage bottom aligns with the main image at " + width);
+                        double secY = last.TransformToVisual(collage).TransformPoint(new Point()).Y;
+                        double bottom = secY + last.ActualHeight;
+                        Assert(Math.Abs(bottom - slider.ActualHeight) < 1.25,
+                            $"collage bottom aligns with the main image at {width} (bottom={bottom:F2}, secY={secY:F2}, secH={last.ActualHeight:F2}, sliderH={slider.ActualHeight:F2}, collageH={collage.ActualHeight:F2})");
                     }
                     measurements.Add(new { Width = width, Count = count, MainWidth = slider.ActualWidth,
                         MainHeight = slider.ActualHeight, CollageWidth = collage.ActualWidth, CollageHeight = collage.ActualHeight });
@@ -149,4 +154,19 @@ internal sealed partial class HomePolishWindow
         => Assert(element.ActualWidth > 0 && element.ActualHeight > 0
             && Math.Abs(element.ActualHeight - element.ActualWidth * 9 / 16) < 1.25,
             $"16:9 artwork {label}: {element.ActualWidth:F1}x{element.ActualHeight:F1}");
+
+    private static async Task WaitRenderTickAsync()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnRendered(object? sender, object args) => tcs.TrySetResult();
+        CompositionTarget.Rendered += OnRendered;
+        try
+        {
+            await Task.WhenAny(tcs.Task, Task.Delay(120));
+        }
+        finally
+        {
+            CompositionTarget.Rendered -= OnRendered;
+        }
+    }
 }

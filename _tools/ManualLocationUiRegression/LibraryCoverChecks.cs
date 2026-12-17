@@ -279,26 +279,16 @@ internal sealed partial class TestWindow
         var tree = (ListView)folderPage.FindName("FolderTree");
         var detail = (MusicGroupDetailControl)folderPage.FindName("DetailView");
         var list = (ListView)detail.FindName("MusicListView");
-        var outer = (ScrollViewer)detail.FindName("SongColumnsViewport");
         await Wait(() => tree.ContainerFromIndex(1) is ListViewItem { IsLoaded: true });
         tree.SelectedIndex = 0;
         await Wait(() => list.Items.Count == folderSongs.Length && list.IsLoaded && detail.Visibility == Visibility.Visible);
         var inner = Find<ScrollViewer>(list);
-        var port = Find<ScrollContentPresenter>(outer);
-        Check(!ReferenceEquals(inner, outer) && list.ItemsPanelRoot is ItemsStackPanel &&
-            outer.ScrollableWidth > 0, "folder detail uses a horizontal clip around the virtualized vertical list in the right pane");
+        var port = Find<ScrollContentPresenter>(inner);
+        Check(list.ItemsPanelRoot is ItemsStackPanel && inner.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled,
+            "folder detail virtualizes a non-overflowing vertical list in the right pane");
         await VerifyFolderRows("initial folder rows");
         Check(inner.VerticalOffset == 0 && inner.ScrollableHeight == 0,
             "all ten folder rows fit without a vertical scroll");
-
-        var firstFrame = CoverFrame(list, 0)!;
-        double hideCoversBy = firstFrame.TransformToVisual(port).TransformPoint(default).X + firstFrame.ActualWidth + 4;
-        Check(outer.ChangeView(hideCoversBy, null, null, true), "the folder pane can scroll its art outside the horizontal clip");
-        await Wait(() => Math.Abs(outer.HorizontalOffset - hideCoversBy) < 1 &&
-            Enumerable.Range(0, folderSongs.Length).All(i => CoverImage(list, i) is { Source: null }));
-        Check(outer.ChangeView(0, null, null, true) && inner.VerticalOffset == 0,
-            "scrolling the folder columns back leaves the vertical list stationary");
-        await VerifyFolderRows("folder rows after horizontal scrolling back");
 
         tree.SelectedIndex = 1;
         await Wait(() => list.Items.Count == 1 && ((Music)list.Items[0]).Id == 4200);

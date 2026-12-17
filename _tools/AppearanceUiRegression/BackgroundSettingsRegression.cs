@@ -8,6 +8,7 @@ internal static class BackgroundSettingsRegression
 {
     public static async Task RunAsync(Panel host)
     {
+        _ = typeof(WrapPanel);
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
         var source = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Fixtures", "GeneralSettingsControl.xaml"));
