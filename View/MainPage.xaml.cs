@@ -87,7 +87,7 @@ namespace WinUIMusicPlayer.View
                     ViewModel.MusicBrowseVM.PlayModeChangedCommand,
                     () => ViewModel.DesktopLyrics.IsEnabled = !ViewModel.DesktopLyrics.IsEnabled,
                     () => ViewModel.DesktopLyrics.IsEnabled,
-                    () => DispatcherQueue.TryEnqueue(() => OpenQueue(MainPlaybackMoreButton.AnchorButton)),
+                    openQueue: null,
                     openSettings: null,
                     openLyricsOffset: null);
         }

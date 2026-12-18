@@ -173,6 +173,39 @@ internal static class ResponsiveLayoutChecks
             bar.UpdateLayout();
             Check(!bar.ContainsMeasured(replacement), "removed button leaves playback groups", output);
 
+            // 2b. MainPage 真实尺寸下在 464/500 DIP 仍保留当前播放列表按钮且不重叠
+            bar.CompactMinLeftWidth = 150;
+            prev.Width = 48;
+            play.Width = 75;
+            next.Width = 48;
+            vol.Width = 34;
+            queue.Width = 42;
+            more.Width = 39;
+            PlaybackBarPanel.SetOverflowPriority(queue, 0);
+            PlaybackBarPanel.SetOverflowItem(queue, PlaybackBarOverflow.None);
+
+            foreach (double narrowWidth in new[] { 464.0, 500.0 })
+            {
+                Resize(narrowWidth);
+                await WaitAsync(() => Math.Abs(root.ActualWidth - narrowWidth) < 2, $"main bar {narrowWidth} DIP settled");
+                root.UpdateLayout();
+                var bMainLeft = Bounds(leftInfo, bar);
+                var bMainPrev = Bounds(prev, bar);
+                var bMainNext = Bounds(next, bar);
+                var bMainVol = Bounds(vol, bar);
+                var bMainQueue = Bounds(queue, bar);
+                var bMainMore = Bounds(more, bar);
+                Check(queue.Visibility == Visibility.Visible
+                    && !bar.ActiveOverflow.HasFlag(PlaybackBarOverflow.Queue)
+                    && bMainLeft.Right <= bMainPrev.Left + 0.5
+                    && bMainNext.Right <= bMainVol.Left + 0.5
+                    && bMainVol.Right <= bMainQueue.Left + 0.5
+                    && bMainQueue.Right <= bMainMore.Left + 0.5
+                    && bMainMore.Right <= bar.ActualWidth + 0.5,
+                    $"{narrowWidth:F0} DIP keeps Queue button visible without overlap (left={bMainLeft.Right:F1}, prev={bMainPrev.Left:F1}, next={bMainNext.Right:F1}, vol={bMainVol.Left:F1}, queue={bMainQueue.Left:F1}-{bMainQueue.Right:F1}, more={bMainMore.Right:F1}/{bar.ActualWidth:F1})",
+                    output);
+            }
+
             // 3. MusicRowPanel 跨行固定槽位对齐检查（模拟 MP3 无徽标 / CD / DSD / MQA 与不同曲目序号）
             var rowsStack = new StackPanel();
             MusicRowPanel BuildTrackRow(string title, string author, string album, string trackNo, string badgeText, string duration)

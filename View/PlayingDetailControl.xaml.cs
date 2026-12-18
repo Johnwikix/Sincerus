@@ -56,7 +56,7 @@ namespace WinUIMusicPlayer.View
                     ViewModel.MusicBrowseVM.PlayModeChangedCommand,
                     toggleDesktopLyrics: null,
                     isDesktopLyricsEnabled: null,
-                    () => DispatcherQueue.TryEnqueue(() => _openQueue(DetailPlaybackMoreButton.AnchorButton)),
+                    openQueue: null,
                     () => DispatcherQueue.TryEnqueue(() => _ = App.Services.GetRequiredService<MainPage>().SettingsDialog.ShowThemedAsync(this.XamlRoot)),
                     () => DispatcherQueue.TryEnqueue(() => LyricsOffsetFlyout.ShowAt(DetailPlaybackMoreButton.AnchorButton)));
             _logger = App.GetLogger<PlayingDetailControl>();

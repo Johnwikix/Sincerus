@@ -1,3 +1,8 @@
+## 2026-12-18 主窗口与播放详情底栏常驻保留当前播放列表按钮
+
+- `View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：将 `CurrentPlayListButton` 与 `CurrentPlayListButtonPlayingDetail` 设为 `OverflowPriority="0"` 并移除 `OverflowItem="Queue"`，主窗口播放栏收紧按钮水平外边距至 `4,0,4,0` 并将 `PlaybackBarLayout.CompactMinLeftWidth` 调整为 `150`，使各宽度下始终保留播放列表按钮供 `CurrentPlayListTeachingTip` 直接锚定，且溢出菜单不再重复挂载队列项。
+- `_tools/ManualLocationUiRegression/ResponsiveLayoutChecks.cs`：补充 `464/500 DIP` 下 `MainPage` 播放栏尺寸的当前播放列表按钮常驻与无重叠回归断言。
+
 ## 2026-12-17 修复统计页间距、窄行标题间隔、竖屏歌词高度与详情页头对齐
 
 - `View/StatsPage.xaml(.cs)`：移除 `StatsScroll` 内部 `Grid`、`AutoHeightUniformPanel` 与 `TopStatsGrid` 的 `12` DIP 间距，恢复全页 0 DIP 紧贴排版。
