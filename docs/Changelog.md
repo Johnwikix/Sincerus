@@ -1,3 +1,8 @@
+## 2026-12-18 将歌词文件与歌词来源优先级重构为 SettingsExpander 分项设置
+
+- `View/SubView/Settings/LyricsSettingsControl.xaml(.cs)`：回退 `SettingsCard` 运行时 `ContentAlignment` 切换方案，将 `LyricsFilePriorityExpander` 与 `LyricsSourcePriorityExpander` 重构为 `SettingsExpander`，在 `Items` 中分别以四张带 `LyricsPriorityFirst`–`LyricsPriorityFourth` 标题的 `SettingsCard` 承载对应的格式/来源 `ComboBox`（`MinWidth="140"`、`MaxWidth="220"`），原生适配窄窗堆叠与恢复宽屏后的左右对齐。
+- `_tools/LyricsUiRegression`：更新 `TestPanel.xaml(.cs)` 与 `Program.cs`，验证两张 `SettingsExpander` 的四项子卡片结构、窄窗展开不裁切与多语言长标签适配，以及恢复宽屏后选项回到右侧对齐。
+
 ## 2026-12-18 音乐详情页窄模式下增大封面以对齐操作按钮底边
 
 - `View/Controls/MusicDetailControl.xaml.cs`：移除极窄（`< 560` DIP）下的 `84` DIP 封面缩档，在堆叠布局下将 `HeroText.VerticalAlignment` 设为 `Top` 并以 `HeroText` 实际高度（限制在 `112–156` DIP）同步方形封面尺寸，使窄窗下封面底边与操作按钮底边齐平。

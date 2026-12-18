@@ -29,13 +29,5 @@ namespace WinUIMusicPlayer.View.SubView.Settings
         {
             ((ComboBox)sender).ClearValue(WidthProperty);
         }
-
-        private void OnLyricsSourcePrioritySizeChanged(object sender, SizeChangedEventArgs args)
-        {
-            if (args.PreviousSize.Width == args.NewSize.Width) return;
-            var card = (SettingsCard)sender;
-            // The card measures right-aligned content without a width limit.
-            LyricsSourceOrderPanel.MaxWidth = Math.Max(0, args.NewSize.Width - card.Padding.Left - card.Padding.Right);
-        }
     }
 }
