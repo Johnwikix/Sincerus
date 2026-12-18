@@ -110,8 +110,10 @@ public sealed partial class App : Application
         app.DisplayedPlaybackMusic = first;
         await OpenMenuAsync(menu, button);
         var item = (MenuFlyoutItem)menu.Items[0];
-        Check(item.IsEnabled && item.CommandParameter == first && item.Text == ToolUtils.GetString("FlyoutFavorite"),
-            "Opening at 500 DIP targets the displayed track");
+        Check(item.IsEnabled && item.CommandParameter == first && item.Text == ToolUtils.GetString("FlyoutFavorite")
+            && ((FontIcon)item.Icon).Foreground is Microsoft.UI.Xaml.Media.SolidColorBrush brush
+            && brush.Color == Microsoft.UI.Colors.Red,
+            "Opening at 500 DIP targets the displayed track with a red favorite icon");
         var command = item.Command;
         app.DisplayedPlaybackMusic = next;
         Check(command == first.UpdateFavouriteCommand && command == next.UpdateFavouriteCommand

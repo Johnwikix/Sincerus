@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -17,6 +19,7 @@ public sealed partial class PlaybackMoreButton : UserControl
 {
     private readonly string _outputDeviceGroup = Guid.NewGuid().ToString("N");
     private readonly List<MenuFlyoutItemBase> _overflowMenuItems = new();
+    private readonly SolidColorBrush _favouriteIconBrush = new(Colors.Red);
     private IDisposable? _session;
     private MenuFlyoutItem? _favouriteItem;
     private Music? _favouriteMusic;
@@ -70,7 +73,7 @@ public sealed partial class PlaybackMoreButton : UserControl
         // Keep this item and its focus while playback changes under the open menu.
         if ((OverflowMask & PlaybackBarOverflow.Favourite) != 0)
         {
-            _favouriteItem = new MenuFlyoutItem { Icon = new FontIcon() };
+            _favouriteItem = new MenuFlyoutItem { Icon = new FontIcon { Foreground = _favouriteIconBrush } };
             _overflowMenuItems.Add(_favouriteItem);
             ViewModel.AppViewModel.PropertyChanged += OnPlaybackChanged;
             TrackFavourite();

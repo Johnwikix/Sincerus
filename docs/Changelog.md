@@ -1,3 +1,8 @@
+## 2026-12-18 播放栏溢出菜单中的最爱图标统一为红色
+
+- `Controls/PlaybackMoreButton.xaml.cs`：为主栏与播放详情底栏共用的溢出“最爱”菜单项图标设置 `Colors.Red` 前景色，与播放栏、歌词列表及托盘菜单保持一致。
+- `_tools/FavoriteM3u8UiRegression/Program.cs`：在 `500` DIP `--overflow` 回归（覆盖 `MainToolbar` 与 `DetailToolbar`）中补充最爱菜单图标红色前景断言。
+
 ## 2026-12-18 将歌词文件与歌词来源优先级重构为 SettingsExpander 分项设置
 
 - `View/SubView/Settings/LyricsSettingsControl.xaml(.cs)`：回退 `SettingsCard` 运行时 `ContentAlignment` 切换方案，将 `LyricsFilePriorityExpander` 与 `LyricsSourcePriorityExpander` 重构为 `SettingsExpander`，在 `Items` 中分别以四张带 `LyricsPriorityFirst`–`LyricsPriorityFourth` 标题的 `SettingsCard` 承载对应的格式/来源 `ComboBox`（`MinWidth="140"`、`MaxWidth="220"`），原生适配窄窗堆叠与恢复宽屏后的左右对齐。
