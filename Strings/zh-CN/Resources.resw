@@ -3654,4 +3654,60 @@ SHA-256：{5}
   <data name="StatsHoursUnit" xml:space="preserve"><value>小时</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>返回</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>切换导航菜单</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>AI 歌词翻译设置</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>AI 歌词翻译</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>使用自定义在线或本地 LLM 服务为可见歌词自动补译。</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>配置</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>启用 AI 自动歌词翻译</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>尚未配置接口。点击“配置”设置 API 地址与模型。</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>已配置（{0}）· 自动翻译已关闭</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>自动翻译已开启 · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>已暂停（{0}）：{1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>配置方案</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>新建</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>删除</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>快速预设</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>接口协议</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions（兼容协议）</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API 地址</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>可填基础地址或完整终结点；在末尾加 # 可强制按原样请求，不自动拼接路径。</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure API 版本</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>允许对非本机地址使用未加密 HTTP</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>使用 Bearer 请求头替代 x-api-key</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API 密钥（保存在 Windows 凭据管理器）</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>输入 API 密钥（留空则保留已保存密钥）</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>清除密钥</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>模型名称</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>拉取模型</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>已拉取的模型列表</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>目标语言</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>常用语种</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>推理 / 思考强度</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>关闭（推荐）</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>低</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>最大输出 Token 数（max_tokens）</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>播放且歌词可见时自动翻译缺少译文的歌曲</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>切歌静置延迟（秒）</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>每日自动翻译上限（0 为不限）</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>为本地歌词文件同步写入 _Translated.lrc 侧车文件</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>测试连接</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>清空译文缓存</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>独立缓存：{0} 首（{1}）</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>恢复状态</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>连接成功（{0} ms）：{1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>连接失败（{0} ms）：{1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>已获取 {0} 个可用模型。</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>拉取模型列表失败：{0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>该接口不支持在线拉取模型列表（HTTP {0}），已列出 {1} 个常用模型，也可直接输入后点击“测试连接”。</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>该接口不支持在线拉取模型列表（HTTP {0}），请手动输入模型名称后点击“测试连接”。</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>该服务拉取模型列表需要 API 密钥（HTTP {0}）。已列出 {1} 个常用模型，请填写密钥后测试或使用。</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>该服务拉取模型列表需要 API 密钥（HTTP {0}），请先输入 API 密钥或手动填写模型名称。</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>已清空 AI 歌词翻译缓存。</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>使用 AI 翻译歌词</value></data>
 </root>

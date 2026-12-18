@@ -1,3 +1,21 @@
+## 2026-12-18 修复 AI 歌词翻译设置弹窗初始左偏问题
+
+- `View/SubView/LlmSettingsDialog.xaml`、`View/SubView/LlmSettingsDialog.xaml.cs`、`View/SubView/Settings/LyricsSettingsControl.xaml.cs`：移除对 `ContentDialog.Width` 的直接赋值（保留 `Width` 为 `double.NaN` 使弹窗模板根节点始终铺满视口居中），改由 `UpdateResponsiveBounds` 仅约束内部 `DialogBody.Width`（内边距预留 `50` DIP）与命名滚动区 `DialogScrollViewer.MaxHeight`（上限 `480`、下限 `160`），并在 `OpenLlmSettingsDialogAsync` 调用 `ShowThemedAsync` 前预计算响应式尺寸。
+- 实机离屏 WinUI 3 窗口（`1008×720`、`444×520`、`1084×760`）实测初始打开、触发测试连接展开底部 `InfoBar`、缩放至窄矮窗口及恢复宽屏均保持水平/垂直居中且无水平漂移，并通过 152 项回归及 Release/x64 剪裁发布验证；实际主程序完整桌面流程未手动点检。
+
+## 2026-12-18 开放 LLM max_tokens 配置并将默认输出上限提升至 32K
+
+- `Model/LlmSettings.cs`、`Services/Llm/LlmErrors.cs`、`Services/Llm/LlmProtocolClient.cs`、`Services/LlmTranslationService.cs`：新增可配置的 `MaxOutputTokens`（范围 `1024`–`131072`，默认 `32768`）并贯穿五类协议发送；补充 Gemini `maxOutputTokens` 400 参数识别与 Anthropic 阶梯回退（`32768` → `16384` → `8192`，非 Anthropic 协议回退剔除），在保存设置或重置状态时清空协议降级缓存。存量配置缺少 `MaxOutputTokens` 或值为 `0` 时自动归一化为 `32768`。
+- `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml`、`Strings/{de,en,es,ja,ru,tr,zh-CN}/Resources.resw`：在弹窗中以 `x:Bind` 双向绑定暴露 `NumberBox` 输入框，并补全 7 语种 `LlmMaxTokensLabel` 独立资源键。
+- `_tools/LlmTranslationRegression/Program.cs`：扩充默认值、边界归一化、阶梯/按参数 400 降级及保存刷新降级缓存回归测试（共 152 项通过），并通过 Release/x64 剪裁发布验证；实际桌面 UI 交互与各厂商在线限额实测未执行。
+
+## 2026-12-18 接入自定义在线 LLM 歌词翻译与快速切歌调度
+
+- `Model/LlmSettings.cs`、`Services/Llm/*`、`Services/LlmTranslationService.cs`：开启并重构在线 LLM 歌词翻译服务，通过源生成 JSON 适配器零反射支持 OpenAI Chat、OpenAI Responses、Anthropic Messages、Google Gemini 与 Azure OpenAI 五类协议，内置 OpenAI/DeepSeek/Gemini/Anthropic/OpenRouter/硅基流动/Azure/Ollama 及 MiniMax CN（`MiniMax-M4`）、Kimi（`kimi-for-coding`、`kimi-k3.1-pro-highspeed`，默认启用 Bearer 认证）、GLM（`glm-4.7`）Token Plan 预设并附带推荐模型清单；修复五类协议非版本化子路径 `/v1` 补全、版本段识别（`/v1beta/openai`、`/paas/v4`）、重复 `/models` 与重复 `api-version` 拼接问题；放开 `ListModelsAsync` 本地空密钥限制；引入按参数隔离的 HTTP 400 降级标记 `LlmDowngradeFlags` / `DowngradeHint`（如剥离 `temperature` 时保留 `reasoning_effort`、Anthropic 默认 `max_tokens` 提至 `16384` 并支持回退 `8192`、`RequestTimeout` 延至 `90s`），连接测试上限调至 `256` tokens 且空文本输出按 `ContentOrFormatFailure` 如实报错；缩小单块行数（`SingleRequestLineLimit = 35`、`ChunkLineLimit = 30`）并新增耗尽长度/思考额度时的递归二分重译与 Anthropic `refusal` 拦截；补齐 `http://` 仅本地环回默认放行、熔断/Retry-After/每日限额及 `LocalFolder\LlmTranslationCache` 独立缓存（默认 `SaveTranslationFile = false`）。
+- `Services/Llm/AutoLyricsTranslationCoordinator.cs`、`Services/LyricsLoader.cs`、`Services/LyricsRefreshService.cs`、`Services/Lyrics/LyricsLanguagePolicy.cs`、`Services/Lyrics/LyricsParser.cs`、`App.xaml.cs`、`Services/StartupCoordinator.cs`：新增严格播放态与译文可见性门控及静置防抖（默认 3 秒），实现快速切歌 `< 1.5s` 立即取消与 `>= 1.5s` 单槽 5 秒宽限落盘/复接、中途切换 `TargetLanguage` 重译、同语种自动跳过、重复时间戳等量逐行配对，以及应用退出时的 UI 调度安全取消与排空。
+- `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml(.cs)`、`View/SubView/Settings/LyricsSettingsControl.xaml(.cs)`、`View/Controls/MusicDetailControl.xaml`、`ViewModel/Controls/LyricsEditorViewModel.cs`、`Strings/{de,en,es,ja,ru,tr,zh-CN}/Resources.resw`：提供基于 `x:Bind` 的多配置设置弹窗（服务商预设、基于预设/主机名与模型自动推导方案显示名并移除手动方案名称输入框、拉取模型失败时针对 `404`/`405` 或无密钥 `401`/`403` 自动回填预设推荐模型并给出提示、测试连接、`PasswordVault` 凭据存储、熔断与缓存管理）、歌词设置开关卡片、歌曲详情“翻译歌词”入口与手动错误反馈，并补全 7 语种独立本地化资源键。
+- `_tools/LlmTranslationRegression`、`_tools/HomeUiRegression/EditorAdapters.cs`：新增 126 项协议与路径、预设、流水线、自适应二分、按参数降级、熔断配额、协调器状态机与缓存回归测试，并通过 `--live-probe` 实测 `api.kimi.com/coding` 的 Anthropic（`ThinkingLevel=off`）与 OpenAI Chat（`ThinkingLevel=low`）端到端 50 行歌词翻译全部完成（`50/50`）；其余厂商接口及桌面界面交互未实测。
+
 ## 2026-12-18 修复窄屏下文件夹双栏布局右侧歌单溢出裁剪
 
 - `View/Controls/BoundedGridSplitter.cs`：新增带最小栏宽约束与拖拽完成通知的 `BoundedGridSplitter`，在不为 `ColumnDefinition` 设置 `MinWidth` 的前提下于拖拽与键盘调节时限制两侧最小宽度。

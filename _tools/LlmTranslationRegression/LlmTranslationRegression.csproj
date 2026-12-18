@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="z440.atl.core" Version="7.20.1" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <PackageReference Include="csharp-kana" Version="1.0.2" />
+    <PackageReference Include="csharp-pinyin" Version="1.0.1" />
+    <PackageReference Include="LibNMeCab" Version="0.10.2" />
+    <PackageReference Include="LibNMeCab.IpaDicBin" Version="0.10.0" />
+    <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+    <Compile Include="../../Model/LlmSettings.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs;../../Model/SongRecord.cs;../../Model/LyricsSourcePriority.cs;../../Model/WebDavSource.cs;../../Model/DesktopLyricsMode.cs" />
+    <Compile Include="../../Services/Llm/*.cs;../../Services/LlmTranslationService.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsCacheStore.cs;../../Services/Lyrics/LyricsExporter.cs;../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsRomanizer.cs;../../Services/Lyrics/KoreanRomanizer.cs" />
+    <Compile Include="../../Services/LyricsRefreshService.cs;../../Services/LyricsLoader.cs;../../Services/ApplicationTasks.cs;../../Services/AppLifecycle.cs" />
+    <Compile Include="../../State/DesktopLyricsState.cs;../../State/PlaybackState.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/AnimatedLyricsLineControl/LyricLine.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/AnimatedLyricsLineControl/LyricWord.cs" />
+  </ItemGroup>
+</Project>

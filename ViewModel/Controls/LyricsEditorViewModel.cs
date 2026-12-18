@@ -349,7 +349,10 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(translation))
         {
             Status = "";
-            Error = ToolUtils.GetString("LlmManualTranslationFailed");
+            string? detail = _llm.LastManualError;
+            Error = string.IsNullOrWhiteSpace(detail)
+                ? ToolUtils.GetString("LlmManualTranslationFailed")
+                : $"{ToolUtils.GetString("LlmManualTranslationFailed")} {detail}";
             return;
         }
         if (draft != _draftVersion)

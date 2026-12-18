@@ -218,6 +218,7 @@
                                     <Button.Flyout><MenuFlyout x:Name="LyricsToolsMenu">
                                         <MenuFlyoutItem x:Uid="HomeDetailsReadEmbedded" Command="{x:Bind ViewModel.Editor.ReadEmbeddedCommand, Mode=OneWay}" />
                                         <MenuFlyoutItem x:Uid="HomeDetailsRefreshLyrics" Command="{x:Bind ViewModel.Editor.Lyrics.RefreshCommand, Mode=OneWay}" />
+                                        <MenuFlyoutItem x:Name="TranslateLyricsMenuItem" Text="{x:Bind tools:ToolUtils.GetString('LlmTranslateLyricsMenuItem')}" Command="{x:Bind ViewModel.Editor.Lyrics.TranslateCommand, Mode=OneWay}" />
                                         <MenuFlyoutItem x:Uid="HomeDetailsExportLyrics" Command="{x:Bind ViewModel.Editor.Lyrics.ExportCommand, Mode=OneWay}" />
                                         <MenuFlyoutSeparator Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.Editor.Lyrics.HasLegacy), Mode=OneWay}" />
                                         <MenuFlyoutItem x:Uid="HomeDetailsRestoreLrc" Command="{x:Bind ViewModel.Editor.Lyrics.RestoreLegacyCommand, Mode=OneWay}" CommandParameter="Lrc"

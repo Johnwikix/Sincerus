@@ -1,0 +1,146 @@
+using AnimatedWin2dControls.Controls.AnimatedLyricsLineControl;
+using CommunityToolkit.Mvvm.ComponentModel;
+using SQLite;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Lyrics;
+
+namespace Microsoft.UI.Dispatching
+{
+    public delegate void DispatcherQueueHandler();
+
+    public sealed class DispatcherQueue(SynchronizationContext? context = null)
+    {
+        public bool HasThreadAccess => context is null || ReferenceEquals(SynchronizationContext.Current, context);
+
+        public bool TryEnqueue(DispatcherQueueHandler callback)
+        {
+            if (context is not null) context.Post(_ => callback(), null);
+            else callback();
+            return true;
+        }
+    }
+}
+
+namespace WinUIMusicPlayer
+{
+    public static class AppData
+    {
+        public static string SystemLanguage = "zh-CN";
+    }
+
+    public static class App
+    {
+        public static TestWindow MainWindow { get; set; } = new(new());
+    }
+
+    public sealed class TestWindow(Microsoft.UI.Dispatching.DispatcherQueue dispatcher)
+    {
+        public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; set; } = dispatcher;
+    }
+}
+
+namespace WinUIMusicPlayer.Model
+{
+    public class Music
+    {
+        [PrimaryKey] public int Id { get; set; }
+        public int SongId { get; set; }
+        [Ignore] public bool HasVersionLyrics { get; set; }
+        public int SourceId { get; set; }
+        [Ignore] public bool IsRemote => SourceId != 0;
+        public string Path { get; set; } = "";
+        public string Title { get; set; } = "Test";
+        public string Author { get; set; } = "Author";
+        public string Album { get; set; } = "Album";
+        public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(180);
+        public string? EmbeddedLyrics { get; set; }
+        public bool IsLrcSearched { get; set; }
+        public bool IsKrcSearched { get; set; }
+        public int CueTrackNo { get; set; }
+        public string CuePath { get; set; } = "";
+        [Ignore] public bool IsCueTrack => CueTrackNo > 0;
+        [Ignore] public string LocalTrackKey => IsCueTrack ? $"{CuePath}|{CueTrackNo}" : Path;
+    }
+
+    public static class AppSettings
+    {
+        public static string LocalLyricsFormatOrder = "krc,qrc,lrc,ttml";
+        public static string LyricsSourceOrder = LyricsSourcePriority.DefaultOrder;
+        public static bool IsAutoLyricsEnabled = true;
+        public static bool IsLyricsPronunciationEnabled = true;
+        public static bool IsMandarinPronunciationEnabled = true;
+        public static bool IsCantonesePronunciationEnabled = true;
+        public static bool IsJapanesePronunciationEnabled = true;
+        public static bool IsKoreanPronunciationEnabled = true;
+    }
+}
+
+namespace WinUIMusicPlayer.State
+{
+    public sealed class PreferencesState : ObservableObject
+    {
+        public bool IsLyricsTranslationEnabled { get; set => SetProperty(ref field, value); } = true;
+        public bool IsDesktopLyricsTranslationEnabled { get; set => SetProperty(ref field, value); } = true;
+    }
+
+    public sealed class PlaybackPresentationState : ObservableObject
+    {
+        public List<LyricLine> UILyrics { get; set => SetProperty(ref field, value); } = [];
+        public int LastLyricIndex { get; set; } = -1;
+    }
+
+    public sealed class AppState(AppLifecycle lifecycle)
+    {
+        public AppLifecycle Lifecycle { get; } = lifecycle;
+        public DesktopLyricsState DesktopLyrics { get; } = new();
+        public PlaybackState Playback { get; } = new();
+        public PreferencesState Preferences { get; } = new();
+        public PlaybackPresentationState Presentation { get; } = new();
+    }
+}
+
+namespace WinUIMusicPlayer.Services
+{
+    public class MusicDatabaseService(SQLiteAsyncConnection db, LyricsParser parser)
+    {
+        public LyricsRepository Lyrics { get; } = new(db, parser);
+        public Dictionary<int, WebDavSource> RemoteSources { get; } = [];
+        public SQLiteAsyncConnection GetDbConnection() => db;
+        public Task<WebDavSource?> GetRemoteSourceAsync(int id) => Task.FromResult(RemoteSources.GetValueOrDefault(id));
+    }
+
+    public class WebDavLibraryService
+    {
+        public Task<(LyricsDocument? Document, bool SourceAvailable, bool RequestFailed, int SourceRevision)> ReadLyricsDocumentAsync(
+            Music music, RemoteSourceKind expectedKind, string order, CancellationToken token)
+            => Task.FromResult<(LyricsDocument?, bool, bool, int)>((null, false, false, 0));
+    }
+
+    public static class OneShotLyricsCache
+    {
+        private static readonly LyricsCacheStore Store = new(
+            Path.Combine(Path.GetTempPath(), "llm-oneshot-cache-" + Guid.NewGuid().ToString("N")), new());
+        public static LyricsCacheEntry? Load(string path) => Store.Load(path);
+        public static void Save(string path, LyricsDocument document) => Store.Save(path, document);
+        public static bool SaveEdited(string path, LyricsDocument document, long revision) => Store.Save(path, document, revision, sourceKind: "User");
+        public static bool TrySave(string path, LyricsDocument document, long revision, string sourceKind = "Online") => Store.Save(path, document, revision, sourceKind);
+    }
+}
+
+namespace WinUIMusicPlayer.Services.Lyrics
+{
+    public class LyricsOnlineSearch
+    {
+        public Func<Music, bool, CancellationToken, Task<LyricsDocument?>> Handler = (_, _, _) => Task.FromResult<LyricsDocument?>(null);
+        public Task<LyricsDocument?> SearchAsync(Music music, bool force, CancellationToken token) => Handler(music, force, token);
+    }
+}
+
+namespace WinUIMusicPlayer.Utils
+{
+    internal static class ToolUtils
+    {
+        internal static string GetString(string key) => key;
+    }
+}

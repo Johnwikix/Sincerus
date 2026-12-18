@@ -3655,4 +3655,60 @@ Sunucu: {1}</value>
   <data name="StatsHoursUnit" xml:space="preserve"><value>sa</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>Geri</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Gezinmeyi aç/kapat</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>Yapay Zekâ Şarkı Sözü Çevirisi Ayarları</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Çalarken görünür durumda olan ve çevirisi eksik sözleri özel çevrimiçi veya yerel LLM hizmetiyle çevirir.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Yapılandır</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisini etkinleştir</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Henüz yapılandırılmadı. Uç nokta ve model eklemek için Yapılandır'a tıklayın.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Yapılandırıldı ({0}) · Otomatik çeviri kapalı</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Otomatik çeviri açık · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Duraklatıldı ({0}): {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Ekle</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Sil</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Hızlı ön ayar</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>API protokolü</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (Uyumlu)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API temel URL'si</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Temel URL veya tam uç nokta girin; yol tamamlama olmadan tam URL kullanmak için sonuna # ekleyin.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure API sürümü</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Yerel olmayan adresler için şifresiz HTTP'ye izin ver</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>x-api-key yerine Bearer yetkilendirme başlığı kullan</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API anahtarı (Windows Kimlik Bilgisi Yöneticisi)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>API anahtarı girin (kayıtlı anahtarı korumak için boş bırakın)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Anahtarı sil</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Model</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Modelleri al</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Alınan modeller</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Hedef dil</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Ön ayarlar</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Düşünme düzeyi</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Kapalı (Önerilen)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Düşük</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Orta</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Yüksek</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Maksimum çıkış token sayısı (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Çalma sırasında sözler görünürken eksik çevirileri otomatik çevir</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Parça bekleme gecikmesi (saniye)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Günlük otomatik çeviri sınırı (0 = sınırsız)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Yerel söz dosyalarının yanına _Translated.lrc dosyasını da kaydet</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Bağlantıyı sına</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Çeviri önbelleğini temizle</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Çeviri önbelleği: {0} parça ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Sıfırla</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Bağlandı ({0} ms): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Bağlantı başarısız ({0} ms): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>{0} model yüklendi.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Modeller alınamadı: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Bu uç nokta model listesi API'si sunmuyor (HTTP {0}). {1} ön ayar modeli yüklendi veya el ile girip test edebilirsiniz.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Bu uç nokta model listesi API'si sunmuyor (HTTP {0}). Model adını el ile girip bağlantıyı sınayın.</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Modelleri almak için API anahtarı gerekiyor (HTTP {0}). {1} ön ayar modeli yüklendi; sınamadan önce API anahtarını girin.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Modelleri almak için API anahtarı gerekiyor (HTTP {0}). Önce API anahtarı girin veya model adını el ile yazın.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>Yapay zekâ çeviri önbelleği temizlendi.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Şarkı sözlerini yapay zekâyla çevir</value></data>
 </root>

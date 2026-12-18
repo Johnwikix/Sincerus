@@ -157,8 +157,13 @@ namespace WinUIMusicPlayer.Services
                 await remoteSources.LoadAsync(refreshCacheSize: false);
             }
 
+            var autoTranslation = App.Services.GetRequiredService<Llm.AutoLyricsTranslationCoordinator>();
+            autoTranslation.Start(App.MainWindow.DispatcherQueue);
+            var llmService = App.Services.GetRequiredService<LlmTranslationService>();
             var lyricsLoader = App.Services.GetRequiredService<LyricsLoader>();
             shutdown.RegisterStop(() => { lyricsLoader.Dispose(); return Task.CompletedTask; });
+            shutdown.RegisterStop(autoTranslation.StopAsync);
+            shutdown.RegisterCleanup(llmService.Dispose);
             shutdown.RegisterStop(applicationTasks.DrainAsync);
             _ = applicationTasks.RunAsync(async token =>
             {

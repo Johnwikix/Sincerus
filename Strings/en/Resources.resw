@@ -3655,4 +3655,60 @@ Server: {1}</value>
   <data name="StatsHoursUnit" xml:space="preserve"><value>Hrs</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>Back</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Toggle navigation</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>AI Lyric Translation Settings</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>AI lyric translation</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Translate visible lyrics missing a translation using a custom online or local LLM service.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Configure</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Enable AI lyric translation</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Not configured yet. Click Configure to set up an endpoint and model.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Configured ({0}) · Auto-translation is off</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Auto-translation on · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Paused ({0}): {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Profile</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Add</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Delete</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Quick preset</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>API protocol</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (Compatible)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API base URL</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Enter a base URL or full endpoint; append # to use the exact URL without path completion.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure API version</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Allow unencrypted HTTP for non-local addresses</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>Use Bearer authorization header instead of x-api-key</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API key (Windows Credential Manager)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>Enter API key (leave blank to keep saved key)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Clear key</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Model</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Fetch models</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Fetched models</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Target language</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Presets</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Reasoning / Thinking</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Off (Recommended)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Low</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>High</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Max output tokens (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Auto-translate missing lyrics when visible during playback</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Track dwell delay (seconds)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Daily auto-translation limit (0 = unlimited)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Also write _Translated.lrc sidecar files for local lyrics</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Test connection</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Clear translation cache</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Translation cache: {0} tracks ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Reset</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Connected ({0} ms): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Connection failed ({0} ms): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>Loaded {0} models.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Failed to fetch models: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>This endpoint does not expose a model list API (HTTP {0}). Populated {1} preset models, or enter one manually and test.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>This endpoint does not expose a model list API (HTTP {0}). Enter the model name manually and click Test connection.</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Listing models requires an API key (HTTP {0}). Populated {1} preset models; enter your API key before testing.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Listing models requires an API key (HTTP {0}). Enter an API key first or type the model name manually.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>AI translation cache cleared.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Translate lyrics with AI</value></data>
 </root>

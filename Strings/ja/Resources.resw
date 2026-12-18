@@ -3655,4 +3655,60 @@ SHA-256: {5}
   <data name="StatsHoursUnit" xml:space="preserve"><value>時間</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>戻る</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>ナビゲーションを切り替え</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>AI歌詞翻訳設定</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>AI歌詞翻訳</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>カスタムのオンラインまたはローカルLLMサービスで、表示中の未翻訳歌詞を翻訳します。</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>設定</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>AI歌詞翻訳を有効にする</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>未設定です。「設定」をクリックしてAPIとモデルを構成してください。</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>設定済み（{0}）· 自動翻訳オフ</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>自動翻訳オン · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>一時停止（{0}）: {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>追加</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>削除</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>クイックプリセット</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>APIプロトコル</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions（互換）</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>APIベースURL</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>ベースURLまたは完全なエンドポイントを入力します。末尾に # を付けるとパス補完せずそのまま送信します。</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure APIバージョン</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>ローカル以外のアドレスでも暗号化なしHTTPを許可</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>x-api-key の代わりに Bearer 認証ヘッダーを使用</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>APIキー（Windows資格情報マネージャーに保存）</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>APIキーを入力（空欄で保存済みキーを維持）</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>キーを削除</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>モデル</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>モデル取得</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>取得済みモデル</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>対象言語</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>プリセット</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>推論 / 思考レベル</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>オフ（推奨）</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>低</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>最大出力トークン数（max_tokens）</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>再生中で歌詞が表示されているときに未翻訳歌詞を自動翻訳</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>再生待機時間（秒）</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>1日の自動翻訳上限（0 = 無制限）</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>ローカル歌詞の横に _Translated.lrc ファイルも保存する</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>接続テスト</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>翻訳キャッシュを消去</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>翻訳キャッシュ：{0} 曲（{1}）</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>リセット</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>接続成功（{0} ms）：{1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>接続失敗（{0} ms）：{1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>{0} 件のモデルを取得しました。</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>モデル一覧の取得に失敗しました：{0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>このエンドポイントはモデル一覧 API に対応していません（HTTP {0}）。プリセットの {1} 件のモデルを表示しました。直接入力してテストすることもできます。</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>このエンドポイントはモデル一覧 API に対応していません（HTTP {0}）。モデル名を手入力して「接続テスト」を実行してください。</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>モデル一覧の取得には API キーが必要です（HTTP {0}）。プリセットの {1} 件のモデルを表示しました。API キーを入力してからテストしてください。</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>モデル一覧の取得には API キーが必要です（HTTP {0}）。先に API キーを入力するか、モデル名を手入力してください。</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>AI翻訳キャッシュを消去しました。</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>AIで歌詞を翻訳</value></data>
 </root>

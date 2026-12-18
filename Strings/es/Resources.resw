@@ -3655,4 +3655,60 @@ Servidor: {1}</value>
   <data name="StatsHoursUnit" xml:space="preserve"><value>h</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>Atrás</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Alternar navegación</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>Configuración de traducción de letras con IA</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>Traducción de letras con IA</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Traduce letras visibles sin traducción mediante un servicio LLM personalizado en línea o local.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Configurar</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Activar traducción de letras con IA</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Aún no configurado. Haz clic en Configurar para definir el punto de conexión y el modelo.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Configurado ({0}) · Traducción automática desactivada</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Traducción automática activada · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Pausado ({0}): {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Perfil</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Añadir</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Eliminar</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Preajuste rápido</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>Protocolo de API</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (Compatible)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>URL base de API</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Introduce una URL base o punto de conexión completo; añade # al final para usar la URL exacta sin completar rutas.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Versión de API de Azure</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Permitir HTTP sin cifrar para direcciones no locales</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>Usar encabezado Bearer en lugar de x-api-key</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>Clave API (Administrador de credenciales de Windows)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>Introduce la clave API (déjalo vacío para conservar la guardada)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Borrar clave</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Modelo</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Obtener modelos</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Modelos obtenidos</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Idioma de destino</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Preajustes</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Razonamiento</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Desactivado (Recomendado)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Bajo</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Medio</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Alto</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Máximo de tokens de salida (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Traducir automáticamente cuando las letras sean visibles al reproducir</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Espera antes de traducir (segundos)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Límite diario automático (0 = ilimitado)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Guardar también archivos _Translated.lrc junto a letras locales</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Probar conexión</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Vaciar caché de traducción</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Caché de traducción: {0} pistas ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Restablecer</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Conectado ({0} ms): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Error de conexión ({0} ms): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>Se cargaron {0} modelos.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>No se pudieron obtener los modelos: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Este punto de conexión no ofrece una API de lista de modelos (HTTP {0}). Se cargaron {1} modelos predefinidos, o introduce uno manualmente.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Este punto de conexión no ofrece una API de lista de modelos (HTTP {0}). Introduce el modelo manualmente y prueba la conexión.</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Obtener la lista de modelos requiere una clave API (HTTP {0}). Se cargaron {1} modelos predefinidos; introduce tu clave antes de probar.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Obtener la lista de modelos requiere una clave API (HTTP {0}). Introduce una clave primero o escribe el modelo manualmente.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>Caché de traducción con IA vaciada.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Traducir letra con IA</value></data>
 </root>

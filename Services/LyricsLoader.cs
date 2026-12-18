@@ -9,8 +9,19 @@ using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.Utils;
 namespace WinUIMusicPlayer.Services;
 
+public interface ILyricsTranslationLifecycle
+{
+    void OnTrackChanged(int ticket);
+    void OnTrackLyricsResolved(int ticket, Music music, Music snapshot, List<LyricLine> projectedLines);
+}
+
 /// <summary>歌词解析的代次所有者；退出及切歌后不发布过期结果，实际任务由 ApplicationTasks 排空。</summary>
-public sealed class LyricsLoader(AppState state, LyricsRefreshService parser, ApplicationTasks tasks, ILogger<LyricsLoader> logger) : IDisposable
+public sealed class LyricsLoader(
+    AppState state,
+    LyricsRefreshService parser,
+    ApplicationTasks tasks,
+    ILogger<LyricsLoader> logger,
+    ILyricsTranslationLifecycle? translationLifecycle = null) : IDisposable
 {
     private const int DebounceMilliseconds = 500;
     private CancellationTokenSource? _request;
@@ -35,6 +46,7 @@ public sealed class LyricsLoader(AppState state, LyricsRefreshService parser, Ap
         state.Presentation.LastLyricIndex = -1;
         int ticket = Interlocked.Increment(ref _ticket);
         _request?.Cancel();
+        translationLifecycle?.OnTrackChanged(ticket);
         if (clearPrevious) state.Presentation.UILyrics = [];
         if (music is null) return;
 
@@ -68,7 +80,10 @@ public sealed class LyricsLoader(AppState state, LyricsRefreshService parser, Ap
                             })), linked.Token);
                         finalPublished = true;
                         if (!linked.IsCancellationRequested && CanPublish())
+                        {
                             state.Presentation.UILyrics = EnsureDisplayLyrics(lyrics, snapshot.Duration);
+                            translationLifecycle?.OnTrackLyricsResolved(ticket, music, snapshot, lyrics);
+                        }
                     }
                     catch (OperationCanceledException) when (linked.IsCancellationRequested) { }
                     catch (Exception ex) { logger.LogError(ex, "加载歌词失败"); }
@@ -86,8 +101,9 @@ public sealed class LyricsLoader(AppState state, LyricsRefreshService parser, Ap
     public void Dispose()
     {
         _disposed = true;
-        Interlocked.Increment(ref _ticket);
+        int ticket = Interlocked.Increment(ref _ticket);
         _request?.Cancel();
+        translationLifecycle?.OnTrackChanged(ticket);
     }
 
     private static List<LyricLine> EnsureDisplayLyrics(List<LyricLine> lyrics, TimeSpan duration)

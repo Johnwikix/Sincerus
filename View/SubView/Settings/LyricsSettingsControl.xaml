@@ -138,6 +138,29 @@
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsLyricsTranslationEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
+                <controls:SettingsCard
+                    x:Name="LlmTranslationCard"
+                    Description="{x:Bind LlmStatusText, Mode=OneWay}"
+                    Header="{x:Bind tool:ToolUtils.GetString('LlmCardHeader')}">
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <ToggleSwitch
+                            x:Name="LlmAutoEnabledToggle"
+                            MinWidth="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LlmCardEnabledSwitchName')}"
+                            IsOn="{x:Bind IsLlmAutoEnabled, Mode=TwoWay}"
+                            OffContent=""
+                            OnContent="" />
+                        <Button
+                            x:Name="LlmConfigureButton"
+                            VerticalAlignment="Center"
+                            Click="ConfigureLlm_Click"
+                            Content="{x:Bind tool:ToolUtils.GetString('LlmConfigureButton')}" />
+                    </StackPanel>
+                </controls:SettingsCard>
+
                 <controls:SettingsExpander x:Uid="LyricsShowPronunciation">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsLyricsPronunciationEnabled, Mode=TwoWay}" />
                     <controls:SettingsExpander.Items>

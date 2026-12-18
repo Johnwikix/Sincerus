@@ -181,13 +181,26 @@ public sealed partial class LyricsParser
                 else if (delta == distance) ambiguous = true;
             }
             if (best < 0 || ambiguous || distance > 100) continue;
-            if ((best > 0 && original[best - 1].Start == original[best].Start) ||
-                (best + 1 < original.Count && original[best + 1].Start == original[best].Start)) continue;
-            if (!proposed.TryGetValue(best, out var texts)) proposed[best] = texts = [];
+            int groupStart = best;
+            double bestStart = original[best].Start;
+            while (groupStart > 0 && original[groupStart - 1].Start == bestStart) groupStart--;
+            if (!proposed.TryGetValue(groupStart, out var texts)) proposed[groupStart] = texts = [];
             texts.Add(line.Text);
         }
         foreach (var pair in proposed)
-            if (pair.Value.Count == 1) result[pair.Key] = pair.Value[0];
+        {
+            int groupStart = pair.Key;
+            double start = original[groupStart].Start;
+            int groupCount = 1;
+            while (groupStart + groupCount < original.Count && original[groupStart + groupCount].Start == start)
+                groupCount++;
+            // 同时间戳仅在译文与原文行数严格等量时按顺序配对，保留单一译文不跨轨推断的语义。
+            if (pair.Value.Count == groupCount)
+            {
+                for (int offset = 0; offset < groupCount; offset++)
+                    result[groupStart + offset] = pair.Value[offset];
+            }
+        }
         return result;
     }
 

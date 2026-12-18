@@ -15,7 +15,22 @@ public interface ILlmTranslationService
     Task<string?> TranslateAsync(Music music, LyricsDocument document, CancellationToken token = default);
     Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
         => TranslateAsync(music, document, token);
+    bool HandlesBackgroundScheduling => false;
+    Task<string?> TryGetCachedTranslationAsync(Music music, LyricsDocument document, CancellationToken token = default)
+        => Task.FromResult<string?>(null);
+    async Task<(string? TranslationLrc, string? TargetLanguage)> TryGetCachedTranslationWithLanguageAsync(
+        Music music, LyricsDocument document, CancellationToken token = default)
+        => (await TryGetCachedTranslationAsync(music, document, token).ConfigureAwait(false), null);
+    string? LastManualError => null;
 }
+
+internal sealed record LyricsResolutionResult(
+    List<LyricLine> Lines,
+    LyricsDocument? Document,
+    string? GeneratedPronunciation,
+    LyricsSource SelectedSource,
+    bool HasAuthoritativeTranslation,
+    string? DisplayedCacheTargetLanguage);
 
 /// <summary>Source resolution and display projection. The caller owns cancellation and UI publication.</summary>
 public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsParser parser,
@@ -26,13 +41,32 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
     private const string AutomaticOnline = LyricsSnapshot.AutomaticOnlineKind;
     private const string FeiNiu = LyricsSnapshot.FeiNiuKind;
     private const string RemoteSidecar = "RemoteSidecar";
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Music, LyricsResolutionResult> _resolutions = new();
 
     // 保留回归工具和外部宿主的旧构造入口；没有翻译服务时仅执行原有歌词解析链。
     public LyricsRefreshService(MusicDatabaseService database, LyricsParser parser, LyricsOnlineSearch online,
         WebDavLibraryService webDav, ILogger<LyricsRefreshService> logger)
         : this(database, parser, online, webDav, null, new LyricsRomanizer(), logger) { }
 
+    internal bool TryConsumeResolution(Music snapshot, out LyricsResolutionResult? resolution)
+    {
+        if (_resolutions.TryGetValue(snapshot, out resolution))
+        {
+            _resolutions.Remove(snapshot);
+            return true;
+        }
+        resolution = null;
+        return false;
+    }
+
     public async Task<List<LyricLine>> SetLyrics(Music music, CancellationToken token, Action<List<LyricLine>>? publishCached = null)
+    {
+        var resolved = await ResolveAndProjectAsync(music, token, publishCached).ConfigureAwait(false);
+        _resolutions.AddOrUpdate(music, resolved);
+        return resolved.Lines;
+    }
+
+    internal async Task<LyricsResolutionResult> ResolveAndProjectAsync(Music music, CancellationToken token, Action<List<LyricLine>>? publishCached = null)
     {
         string formatOrder = AppSettings.LocalLyricsFormatOrder;
         string sourceOrder = AppSettings.LyricsSourceOrder;
@@ -101,40 +135,53 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             if (!saved) document = stored.Document;
         }
 
-        if (llm is not null && document is not null && string.IsNullOrWhiteSpace(document.TranslationLrc) && parser.HasLyrics(document, token))
+        string? cachedAutoTranslation = null;
+        string? cachedTargetLanguage = null;
+        bool hasAuthoritativeTranslation = !string.IsNullOrWhiteSpace(document?.TranslationLrc);
+        if (llm is not null && document is not null && !hasAuthoritativeTranslation && parser.HasLyrics(document, token))
         {
-            // 歌词原文先发布，网络请求在 ApplicationTasks 后台执行，不阻塞播放和首屏歌词。
-            publishCached?.Invoke(Project(document, music.Duration.TotalMilliseconds, token));
-            string? translation = await llm.TranslateAsync(music, document, token).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(translation))
+            if (llm.HandlesBackgroundScheduling)
             {
-                var translated = document with { TranslationLrc = translation };
-                bool accepted = true;
-                if (automaticKind is not null)
+                // 生产调度由 AutoLyricsTranslationCoordinator 按严格可见性与静置期异步触发；
+                // 首屏加载只查独立缓存，命中则 0ms 合成展示，不阻塞原文发布也不污染权威歌词。
+                (cachedAutoTranslation, cachedTargetLanguage) = await llm
+                    .TryGetCachedTranslationWithLanguageAsync(music, document, token).ConfigureAwait(false);
+            }
+            else
+            {
+                // 兼容既有回归桩的同步补译路径。
+                publishCached?.Invoke(Project(document, music.Duration.TotalMilliseconds, token));
+                string? translation = await llm.TranslateAsync(music, document, token).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(translation))
                 {
-                    if (automaticRevision > 0)
-                        await database.Lyrics.SaveAutomaticAsync(music.Id, automaticKind, music.Path, automaticSourceRevision,
-                            translated, automaticRevision, token).ConfigureAwait(false);
-                }
-                else if (stored is not null && !stored.IsAutomaticCache && document == stored.Document)
-                {
-                    // 补译只更新对应的原文，保留来源标记和排序语义。
-                    bool saved = await database.Lyrics.SaveAsync(music.Id, translated, stored.Revision,
-                        stored.SourceKind, stored.SourceKey, token, stored.OwnerId).ConfigureAwait(false);
-                    if (!saved)
+                    var translated = document with { TranslationLrc = translation };
+                    bool accepted = true;
+                    if (automaticKind is not null)
                     {
-                        var current = await database.Lyrics.GetAsync(music.Id, token).ConfigureAwait(false);
-                        translated = current.Document;
-                        accepted = false;
+                        if (automaticRevision > 0)
+                            await database.Lyrics.SaveAutomaticAsync(music.Id, automaticKind, music.Path, automaticSourceRevision,
+                                translated, automaticRevision, token).ConfigureAwait(false);
                     }
+                    else if (stored is not null && !stored.IsAutomaticCache && document == stored.Document)
+                    {
+                        // 补译只更新对应的原文，保留来源标记和排序语义。
+                        bool saved = await database.Lyrics.SaveAsync(music.Id, translated, stored.Revision,
+                            stored.SourceKind, stored.SourceKey, token, stored.OwnerId).ConfigureAwait(false);
+                        if (!saved)
+                        {
+                            var current = await database.Lyrics.GetAsync(music.Id, token).ConfigureAwait(false);
+                            translated = current.Document;
+                            accepted = false;
+                        }
+                    }
+                    if (accepted && !music.IsRemote && selectedSource == LyricsSource.File)
+                    {
+                        try { await LyricsExporter.SaveTranslationFileAsync(LyricsFilePolicy.SidecarBase(music), translation, token).ConfigureAwait(false); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        { logger.LogWarning(ex, "无法写入大模型翻译侧车文件: {Path}", music.Path); }
+                    }
+                    document = translated;
                 }
-                if (accepted && !music.IsRemote && selectedSource == LyricsSource.File)
-                {
-                    try { await LyricsExporter.SaveTranslationFileAsync(LyricsFilePolicy.SidecarBase(music), translation, token).ConfigureAwait(false); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    { logger.LogWarning(ex, "无法写入大模型翻译侧车文件: {Path}", music.Path); }
-                }
-                document = translated;
             }
         }
         string? generatedPronunciation = null;
@@ -156,10 +203,17 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             }
         }
         token.ThrowIfCancellationRequested();
+        hasAuthoritativeTranslation = !string.IsNullOrWhiteSpace(document?.TranslationLrc);
         LyricsDocument displayDocument = document ?? LyricsDocument.Empty;
+        if (!string.IsNullOrWhiteSpace(cachedAutoTranslation))
+            displayDocument = displayDocument with { TranslationLrc = cachedAutoTranslation };
         if (!string.IsNullOrWhiteSpace(generatedPronunciation))
             displayDocument = displayDocument with { PronunciationLrc = generatedPronunciation };
-        return Project(displayDocument, music.Duration.TotalMilliseconds, token);
+        string? displayedCacheTarget = !hasAuthoritativeTranslation && !string.IsNullOrWhiteSpace(cachedAutoTranslation)
+            ? cachedTargetLanguage
+            : null;
+        var projected = Project(displayDocument, music.Duration.TotalMilliseconds, token);
+        return new(projected, document, generatedPronunciation, selectedSource, hasAuthoritativeTranslation, displayedCacheTarget);
 
         bool HasStoredLyrics() => hasStoredLyrics ??= storedDocument is not null && parser.HasLyrics(storedDocument, token);
 
@@ -345,6 +399,9 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             return parser.HasLyrics(raw, token) ? parser.Import(original, token: token, extractEmbeddedTranslation: false) : null;
         }
     }
+
+    internal List<LyricLine> ProjectForDisplay(LyricsDocument document, double duration, CancellationToken token)
+        => Project(document, duration, token);
 
     private List<LyricLine> Project(LyricsDocument document, double duration, CancellationToken token)
     {

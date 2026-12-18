@@ -2503,10 +2503,10 @@ SHA-256: {5}
   <data name="LlmApiKeyConfigured" xml:space="preserve"><value>Ein API-Schlüssel ist gespeichert.</value></data>
   <data name="LlmApiKeyNotConfigured" xml:space="preserve"><value>Kein API-Schlüssel gespeichert.</value></data>
 
-  <data name="LlmConfigure.Content" xml:space="preserve"><value>Configure AI translation</value></data>
-  <data name="LlmClose.Content" xml:space="preserve"><value>Close</value></data>
-  <data name="LlmEnabled.Header" xml:space="preserve"><value>Translate missing lyrics during playback</value></data>
-  <data name="LlmWorking" xml:space="preserve"><value>Working…</value></data>
+  <data name="LlmConfigure.Content" xml:space="preserve"><value>KI-Übersetzung konfigurieren</value></data>
+  <data name="LlmClose.Content" xml:space="preserve"><value>Schließen</value></data>
+  <data name="LlmEnabled.Header" xml:space="preserve"><value>Fehlende Liedtexte bei Wiedergabe übersetzen</value></data>
+  <data name="LlmWorking" xml:space="preserve"><value>Wird ausgeführt…</value></data>
   <data name="LlmTranslationInProgress" xml:space="preserve"><value>Die KI-Übersetzung läuft und kann etwas dauern. Bitte warten…</value></data>
   <data name="LlmDialogSaveButton" xml:space="preserve"><value>Speichern</value></data>
   <data name="LlmDialogCloseButton" xml:space="preserve"><value>Schließen</value></data>
@@ -3655,4 +3655,60 @@ Server: {1}</value>
   <data name="StatsHoursUnit" xml:space="preserve"><value>Std.</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>Zurück</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Navigation umschalten</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>KI-Liedtextübersetzung konfigurieren</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>KI-Liedtextübersetzung</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Übersetzt sichtbare Liedtexte ohne Übersetzung über einen benutzerdefinierten Online- oder lokalen LLM-Dienst.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Konfigurieren</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>KI-Liedtextübersetzung aktivieren</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Noch nicht konfiguriert. Klicken Sie auf Konfigurieren, um Endpunkt und Modell einzurichten.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Konfiguriert ({0}) · Automatische Übersetzung aus</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Automatische Übersetzung ein · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Pausiert ({0}): {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Neu</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Löschen</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Schnellvorlage</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>API-Protokoll</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (Kompatibel)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API-Basis-URL</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Basis-URL oder vollständigen Endpunkt eingeben; # anhängen, um die URL unverändert ohne Pfadergänzung zu verwenden.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure-API-Version</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Unverschlüsseltes HTTP für nicht-lokale Adressen zulassen</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>Bearer-Header statt x-api-key verwenden</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API-Schlüssel (Windows-Anmeldeinformationsmanager)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>API-Schlüssel eingeben (leer lassen, um gespeicherten Schlüssel zu behalten)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Schlüssel löschen</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Modell</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Modelle laden</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Geladene Modelle</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Zielsprache</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Vorlagen</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Denkstufe</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Aus (Empfohlen)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Niedrig</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Mittel</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Hoch</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Maximale Ausgabetokens (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Fehlende Liedtexte bei sichtbarer Anzeige während der Wiedergabe automatisch übersetzen</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Verweildauer vor Start (Sekunden)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Tageslimit für Auto-Übersetzung (0 = unbegrenzt)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>_Translated.lrc-Begleitdateien auch für lokale Liedtexte schreiben</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Verbindung testen</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Übersetzungs-Cache leeren</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Übersetzungs-Cache: {0} Titel ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Zurücksetzen</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Verbunden ({0} ms): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Verbindung fehlgeschlagen ({0} ms): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>{0} Modelle geladen.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Modelle konnten nicht geladen werden: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Dieser Endpunkt bietet keine Modelllisten-API (HTTP {0}). {1} Vorlagenmodelle wurden geladen, oder geben Sie ein Modell manuell ein.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Dieser Endpunkt bietet keine Modelllisten-API (HTTP {0}). Geben Sie den Modellnamen manuell ein und testen Sie die Verbindung.</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Zum Laden der Modelle ist ein API-Schlüssel erforderlich (HTTP {0}). {1} Vorlagenmodelle wurden geladen; geben Sie vor dem Test einen Schlüssel ein.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Zum Laden der Modelle ist ein API-Schlüssel erforderlich (HTTP {0}). Geben Sie zuerst einen Schlüssel ein oder tragen Sie das Modell manuell ein.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>KI-Übersetzungs-Cache geleert.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Liedtext mit KI übersetzen</value></data>
 </root>

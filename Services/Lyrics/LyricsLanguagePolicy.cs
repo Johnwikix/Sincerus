@@ -137,4 +137,139 @@ public static class LyricsLanguagePolicy
 
     public static bool IsEnabledForDocument(LyricsDocument document)
         => Detect(document) is { } language && IsEnabled(language);
+
+    /// <summary>判断歌词正文是否已经主要为目标语言，用于在自动翻译前零成本跳过同语种歌曲。</summary>
+    public static bool IsAlreadyTargetLanguage(IReadOnlyList<string> lines, string targetLanguage, LyricsDocument? document = null)
+    {
+        if (lines.Count == 0 || string.IsNullOrWhiteSpace(targetLanguage)) return false;
+        string? targetCode = NormalizeTargetLanguageCode(targetLanguage);
+        if (targetCode is null) return false;
+
+        if (document is not null && DetectExplicitLanguageCode(document) is { } explicitCode)
+        {
+            if (IsSameLanguageCode(explicitCode, targetCode)) return true;
+        }
+
+        int han = 0;
+        int kana = 0;
+        int hangul = 0;
+        int cyrillic = 0;
+        int asciiLatin = 0;
+        int nonAsciiLatin = 0;
+        int otherLetters = 0;
+
+        foreach (string line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            foreach (char c in line)
+            {
+                if (IsKana(c)) kana++;
+                else if (IsHangul(c)) hangul++;
+                else if (IsHan(c)) han++;
+                else if (c is >= '\u0400' and <= '\u04ff') cyrillic++;
+                else if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z')) asciiLatin++;
+                else if (c is >= '\u00c0' and <= '\u024f') nonAsciiLatin++;
+                else if (char.IsLetter(c)) otherLetters++;
+            }
+        }
+
+        int totalLetters = han + kana + hangul + cyrillic + asciiLatin + nonAsciiLatin + otherLetters;
+        if (totalLetters == 0) return false;
+
+        return targetCode switch
+        {
+            "zh" => kana <= 1 && hangul <= 1 && (double)han / totalLetters >= 0.70,
+            "ja" => kana >= 3 && (double)(kana + han) / totalLetters >= 0.65,
+            "ko" => hangul >= 3 && (double)hangul / totalLetters >= 0.55,
+            "ru" => cyrillic >= 3 && (double)cyrillic / totalLetters >= 0.70,
+            "en" => nonAsciiLatin == 0 && (double)asciiLatin / totalLetters >= 0.90 && LooksLikeEnglish(lines),
+            _ => false
+        };
+    }
+
+    private static string? DetectExplicitLanguageCode(LyricsDocument document)
+    {
+        if (document.Original.Format != LyricsFormat.Ttml) return null;
+        try
+        {
+            var xml = XDocument.Parse(document.Original.Content, LoadOptions.PreserveWhitespace);
+            XNamespace xmlNamespace = XNamespace.Xml;
+            string? lang = (string?)xml.Root?.Attribute(xmlNamespace + "lang");
+            if (string.IsNullOrWhiteSpace(lang))
+            {
+                foreach (XElement node in xml.Descendants())
+                {
+                    if (IsAuxiliaryNode(node)) continue;
+                    lang = (string?)node.Attribute(xmlNamespace + "lang");
+                    if (!string.IsNullOrWhiteSpace(lang)) break;
+                }
+            }
+            return NormalizeTargetLanguageCode(lang);
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static bool IsSameLanguageCode(string sourceCode, string targetCode)
+        => string.Equals(sourceCode, targetCode, StringComparison.OrdinalIgnoreCase);
+
+    internal static string? NormalizeTargetLanguageCode(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return null;
+        string normalized = language.Trim().ToLowerInvariant();
+        if (normalized is "中文" or "简体中文" or "繁體中文" or "繁体中文" or "chinese" or "simplified chinese" or "traditional chinese"
+            || normalized.StartsWith("zh", StringComparison.Ordinal)
+            || normalized is "cmn" or "yue" or "粤语" or "广东话" or "廣東話" or "cantonese")
+            return "zh";
+        if (normalized is "日本語" or "日语" or "日文" or "japanese" or "jp" || normalized.StartsWith("ja", StringComparison.Ordinal))
+            return "ja";
+        if (normalized is "한국어" or "韩语" or "韩文" or "korean" or "kr" || normalized.StartsWith("ko", StringComparison.Ordinal))
+            return "ko";
+        if (normalized is "english" or "英语" or "英文" || normalized == "en" || normalized.StartsWith("en-", StringComparison.Ordinal) || normalized.StartsWith("en_", StringComparison.Ordinal))
+            return "en";
+        if (normalized is "русский" or "俄语" or "俄文" or "russian" || normalized.StartsWith("ru", StringComparison.Ordinal))
+            return "ru";
+        if (normalized is "español" or "西班牙语" or "spanish" || normalized.StartsWith("es", StringComparison.Ordinal))
+            return "es";
+        if (normalized is "deutsch" or "德语" or "german" || normalized.StartsWith("de", StringComparison.Ordinal))
+            return "de";
+        if (normalized is "türkçe" or "土耳其语" or "turkish" || normalized.StartsWith("tr", StringComparison.Ordinal))
+            return "tr";
+        return null;
+    }
+
+    private static readonly HashSet<string> EnglishStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "you", "i", "to", "a", "of", "in", "is", "it", "my", "me", "we",
+        "for", "on", "that", "this", "with", "be", "have", "not", "but", "are", "was",
+        "all", "your", "when", "what", "don't", "i'm", "you're", "it's", "can't"
+    };
+
+    private static bool LooksLikeEnglish(IReadOnlyList<string> lines)
+    {
+        int totalWords = 0;
+        int hits = 0;
+        foreach (string line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            int start = -1;
+            for (int i = 0; i <= line.Length; i++)
+            {
+                bool isWordChar = i < line.Length && (line[i] is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or '\'');
+                if (isWordChar)
+                {
+                    if (start < 0) start = i;
+                }
+                else if (start >= 0)
+                {
+                    totalWords++;
+                    string word = line[start..i].Trim('\'');
+                    if (word.Length > 0 && EnglishStopWords.Contains(word)) hits++;
+                    start = -1;
+                }
+            }
+        }
+        if (totalWords == 0) return false;
+        if (totalWords < 4) return hits >= 1;
+        return hits >= 2 && (double)hits / totalWords >= 0.08;
+    }
 }

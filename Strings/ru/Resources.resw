@@ -3655,4 +3655,60 @@ SHA-256: {5}
   <data name="StatsHoursUnit" xml:space="preserve"><value>ч</value></data>
   <data name="NavigationBack" xml:space="preserve"><value>Назад</value></data>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Переключить навигацию</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>Настройки перевода текста с ИИ</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>Перевод текста с ИИ</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Переводит отображаемые тексты песен без перевода через пользовательский онлайн или локальный сервис LLM.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Настроить</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Включить перевод текста с ИИ</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Ещё не настроено. Нажмите «Настроить», чтобы указать адрес API и модель.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Настроено ({0}) · Автоперевод выключен</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Автоперевод включён · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Приостановлено ({0}): {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Профиль</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Добавить</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Удалить</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Быстрый пресет</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>Протокол API</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (совместимый)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>Базовый URL API</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Укажите базовый URL или полный адрес; добавьте # в конце для отправки точного URL без достройки пути.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Версия API Azure</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Разрешить незашифрованный HTTP для нелокальных адресов</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>Использовать заголовок Bearer вместо x-api-key</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>Ключ API (диспетчер учётных данных Windows)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>Введите ключ API (оставьте пустым, чтобы сохранить текущий)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Удалить ключ</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Модель</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Загрузить модели</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Доступные модели</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Язык перевода</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Пресеты</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Уровень рассуждений</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Выкл. (рекомендуется)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Низкий</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Средний</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Высокий</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Макс. выходных токенов (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Автоматически переводить при видимом тексте во время воспроизведения</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Задержка после переключения (сек.)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Дневной лимит автоперевода (0 = без лимита)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Также сохранять файлы _Translated.lrc рядом с локальными текстами</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Проверить связь</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Очистить кэш переводов</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Кэш переводов: {0} треков ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Подключено ({0} мс): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Ошибка подключения ({0} мс): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>Загружено моделей: {0}.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Не удалось получить модели: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Этот адрес не поддерживает API списка моделей (HTTP {0}). Показаны {1} пресет-моделей, либо введите модель вручную.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Этот адрес не поддерживает API списка моделей (HTTP {0}). Введите название модели вручную и нажмите «Проверить связь».</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Для получения списка моделей нужен ключ API (HTTP {0}). Показаны {1} пресет-моделей; укажите ключ перед проверкой.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Для получения списка моделей нужен ключ API (HTTP {0}). Сначала введите ключ API или укажите модель вручную.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>Кэш переводов ИИ очищен.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Перевести текст с ИИ</value></data>
 </root>
