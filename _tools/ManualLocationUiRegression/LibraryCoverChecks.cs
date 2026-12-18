@@ -404,23 +404,50 @@ internal sealed partial class TestWindow
         void AssertFolderRightAlignment(string mode)
         {
             folderPage.UpdateLayout();
+            double rootWidth = _root.ActualWidth;
             var songsHeader = (FrameworkElement)folderPage.FindName("SongsHeader");
-            double listRight = list.TransformToVisual(folderPage).TransformPoint(new Point(list.ActualWidth, 0)).X;
-            double headerRight = songsHeader.TransformToVisual(folderPage).TransformPoint(new Point(songsHeader.ActualWidth, 0)).X;
-            Check(Math.Abs(listRight - folderPage.ActualWidth) < 1.5,
-                $"{mode}: folder MusicListView right edge ({listRight:F1}) aligns flush with page ({folderPage.ActualWidth:F1})");
-            Check(Math.Abs((folderPage.ActualWidth - headerRight) - 16) < 1.5,
-                $"{mode}: folder SongsHeader keeps 16 DIP right inset (right={headerRight:F1}, page={folderPage.ActualWidth:F1})");
+            var locateButton = (Button)detail.FindName("LocateCurrentTrackButton");
+            double pageRight = folderPage.TransformToVisual(_root).TransformPoint(new Point(folderPage.ActualWidth, 0)).X;
+            double listRight = list.TransformToVisual(_root).TransformPoint(new Point(list.ActualWidth, 0)).X;
+            double headerRight = songsHeader.TransformToVisual(_root).TransformPoint(new Point(songsHeader.ActualWidth, 0)).X;
+            double locateRight = locateButton.TransformToVisual(_root).TransformPoint(new Point(locateButton.ActualWidth, 0)).X;
+            Check(folderPage.ActualWidth <= rootWidth + 1.5 && pageRight <= rootWidth + 1.5,
+                $"{mode}: folder page fits viewport (pageW={folderPage.ActualWidth:F1}, pageRight={pageRight:F1}, rootW={rootWidth:F1})");
+            Check(Math.Abs(listRight - rootWidth) < 1.5,
+                $"{mode}: folder MusicListView right edge ({listRight:F1}) aligns flush with viewport ({rootWidth:F1})");
+            Check(Math.Abs((rootWidth - headerRight) - 16) < 1.5,
+                $"{mode}: folder SongsHeader keeps 16 DIP right inset (right={headerRight:F1}, rootW={rootWidth:F1})");
+            Check(locateRight <= rootWidth - 14.0,
+                $"{mode}: folder LocateCurrentTrackButton stays inside viewport margin (right={locateRight:F1}, rootW={rootWidth:F1})");
+            for (int i = 0; i < folderSongs.Length; i++)
+            {
+                if (list.ContainerFromIndex(i) is ListViewItem item && TryFind<MusicListRowControl>(item) is { } row
+                    && row.FindName("DurationText") is TextBlock { IsLoaded: true } duration)
+                {
+                    double durationRight = duration.TransformToVisual(_root).TransformPoint(new Point(duration.ActualWidth, 0)).X;
+                    Check(durationRight <= rootWidth + 1.0,
+                        $"{mode}: row {i} DurationText right edge ({durationRight:F1}) fits within viewport ({rootWidth:F1})");
+                }
+            }
         }
 
         async Task VerifySinglePaneReentryAndTwoRowButton()
         {
             var treePane = (FrameworkElement)folderPage.FindName("TreePane");
             var songsPane = (FrameworkElement)folderPage.FindName("SongsPane");
+            var columns = (Grid)folderPage.FindName("BrowserColumns");
             var folderBtn = (Button)folderPage.FindName("ShowFoldersButton");
             var titleText = (TextBlock)folderPage.FindName("FolderTitleText");
             var pathText = (TextBlock)folderPage.FindName("CurrentPathText");
             double scale = _root.XamlRoot.RasterizationScale;
+
+            AppWindow.ResizeClient(new((int)Math.Ceiling(604 * scale), (int)Math.Ceiling(700 * scale)));
+            await Wait(() => Math.Abs(_root.ActualWidth - 604) < 2 && folderBtn.Visibility == Visibility.Collapsed
+                && treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible);
+            folderPage.UpdateLayout();
+            Check(columns.ColumnDefinitions[0].ActualWidth >= 169 && columns.ColumnDefinitions[2].ActualWidth >= 280,
+                $"two-pane narrow retains pane minimums (folder={columns.ColumnDefinitions[0].ActualWidth:F1}, songs={columns.ColumnDefinitions[2].ActualWidth:F1}, browser={columns.ActualWidth:F1})");
+            AssertFolderRightAlignment("two-pane narrow");
 
             AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(700 * scale)));
             await Wait(() => folderBtn.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);

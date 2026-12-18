@@ -1,3 +1,9 @@
+## 2026-12-18 修复窄屏下文件夹双栏布局右侧歌单溢出裁剪
+
+- `View/Controls/BoundedGridSplitter.cs`：新增带最小栏宽约束与拖拽完成通知的 `BoundedGridSplitter`，在不为 `ColumnDefinition` 设置 `MinWidth` 的前提下于拖拽与键盘调节时限制两侧最小宽度。
+- `View/FolderBrowsePage.xaml`、`View/FolderBrowsePage.xaml.cs`：移除文件夹/歌曲双 `Star` 列的 `ColumnDefinition.MinWidth` 与双向列宽绑定（规避 WinUI `Grid` `Star`+`MinWidth` 溢出缺陷），改为按当前可用宽度夹紧实际 `Star` 比例并保留 `FolderViewModel` 中的原始偏好比例。
+- `_tools/FolderBrowserUiRegression/Program.cs`、`FolderBrowserUiRegression.csproj`、`_tools/ManualLocationUiRegression/LibraryCoverChecks.cs`、`ManualLocationUiRegression.csproj`：补充 `604` DIP 与 `760` DIP 窄双栏及非对称分栏拖拽回归断言，并将缓存导航回归中恢复窗口内容的写法改为保存并还原 `Window.Content`。
+
 ## 2026-12-18 播放栏溢出菜单中的最爱图标统一为红色
 
 - `Controls/PlaybackMoreButton.xaml.cs`：为主栏与播放详情底栏共用的溢出“最爱”菜单项图标设置 `Colors.Red` 前景色，与播放栏、歌词列表及托盘菜单保持一致。

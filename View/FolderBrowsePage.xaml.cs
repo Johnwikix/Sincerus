@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using System;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Windows.System;
@@ -15,11 +17,16 @@ namespace WinUIMusicPlayer.View;
 /// <summary>目录浏览视图；页面管理激活生命周期，目录状态与交互命令由会话 ViewModel 所有。</summary>
 public sealed partial class FolderBrowsePage : Page, IBrowsePage
 {
+    private const double MinFolderPaneWidth = 170d;
+    private const double MinSongsPaneWidth = 280d;
+    private const double SplitterPaneWidth = 12d;
+
     private bool _isCurrent;
     private bool _ownsActivation;
     private bool _resetScrollOnEntry;
     private bool _isSinglePane;
     private bool _showingSongsInSinglePane;
+    private bool _syncingColumnWidths;
     private FolderTreeMotion? _treeMotion;
     public FolderViewModel ViewModel { get; }
     public FolderBrowsePage()
@@ -30,6 +37,7 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
         try
         {
             InitializeComponent();
+            ApplySplitColumnWidths(BrowserColumns.ActualWidth);
             BrowserColumns.SizeChanged += OnBrowserColumnsSizeChanged;
             motion.Attach(FolderTree, FolderMotionOverlay);
             Loaded += Page_Loaded;
@@ -70,6 +78,8 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
             _resetScrollOnEntry = false;
         }
         _ownsActivation = true;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdatePaneLayout(BrowserColumns.ActualWidth);
         await ViewModel.ActivateAsync();
     }
     // These events are wired once with the tree. A cached visual can receive a late Unloaded
@@ -115,25 +125,60 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
         ApplyPaneLayout();
     }
 
-    private void OnBrowserColumnsSizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        bool single = _isSinglePane ? e.NewSize.Width < 610 : e.NewSize.Width < 580;
-        if (single == _isSinglePane)
-            return;
-
-        _isSinglePane = single;
-        if (single)
-            _showingSongsInSinglePane = ViewModel.SelectedNode is not null || ViewModel.HasSongs;
-        ApplyPaneLayout();
+        if (!_syncingColumnWidths && !_isSinglePane
+            && e.PropertyName is nameof(FolderViewModel.FolderColumnWidth) or nameof(FolderViewModel.SongsColumnWidth))
+        {
+            ApplySplitColumnWidths(BrowserColumns.ActualWidth);
+        }
     }
 
-    private void ApplyPaneLayout()
+    private void PaneSplitter_ColumnsResized(object? sender, EventArgs e)
+    {
+        if (_isSinglePane)
+            return;
+
+        _syncingColumnWidths = true;
+        try
+        {
+            ViewModel.FolderColumnWidth = FolderColumnDef.Width;
+            ViewModel.SongsColumnWidth = SongsColumnDef.Width;
+        }
+        finally
+        {
+            _syncingColumnWidths = false;
+        }
+    }
+
+    private void OnBrowserColumnsSizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdatePaneLayout(e.NewSize.Width);
+
+    private void UpdatePaneLayout(double availableWidth)
+    {
+        if (!double.IsFinite(availableWidth) || availableWidth <= 0)
+            return;
+
+        bool single = _isSinglePane ? availableWidth < 610 : availableWidth < 580;
+        if (single != _isSinglePane)
+        {
+            _isSinglePane = single;
+            if (single)
+                _showingSongsInSinglePane = ViewModel.SelectedNode is not null || ViewModel.HasSongs;
+            ApplyPaneLayout(availableWidth);
+            return;
+        }
+
+        if (!_isSinglePane)
+            ApplySplitColumnWidths(availableWidth);
+    }
+
+    private void ApplyPaneLayout(double? availableWidth = null)
     {
         if (!_isSinglePane)
         {
-            FolderColumnDef.MinWidth = 170;
-            SplitterColumnDef.Width = new GridLength(12);
-            SongsColumnDef.MinWidth = 280;
+            SplitterColumnDef.Width = new GridLength(SplitterPaneWidth);
+            ApplySplitColumnWidths(availableWidth ?? BrowserColumns.ActualWidth);
             TreePane.Visibility = Visibility.Visible;
             PaneSplitter.Visibility = Visibility.Visible;
             SongsPane.Visibility = Visibility.Visible;
@@ -147,9 +192,7 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
             return;
         }
 
-        FolderColumnDef.MinWidth = 0;
         SplitterColumnDef.Width = new GridLength(0);
-        SongsColumnDef.MinWidth = 0;
         PaneSplitter.Visibility = Visibility.Collapsed;
         ShowFoldersButton.Visibility = Visibility.Visible;
 
@@ -170,6 +213,57 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
             TreePane.Padding = new Thickness(0, 0, 16, 0);
         }
     }
+
+    private void ApplySplitColumnWidths(double availableWidth)
+    {
+        var (folder, songs) = ResolveSplitColumnWidths(availableWidth, ViewModel.FolderColumnWidth, ViewModel.SongsColumnWidth);
+        if (!GridLengthsClose(FolderColumnDef.Width, folder))
+            FolderColumnDef.Width = folder;
+        if (!GridLengthsClose(SongsColumnDef.Width, songs))
+            SongsColumnDef.Width = songs;
+    }
+
+    /// <summary>
+    /// 在 WinUI Grid 星形列不设 <c>MinWidth</c> 的前提下按比例夹紧列宽，避免宽屏拖拽后缩窗时触发右侧溢出。
+    /// 保留 <see cref="FolderViewModel"/> 中未夹紧的偏好比例，窗口拉宽后自动恢复。
+    /// </summary>
+    internal static (GridLength Folder, GridLength Songs) ResolveSplitColumnWidths(
+        double availableWidth,
+        GridLength preferredFolder,
+        GridLength preferredSongs)
+    {
+        double starSpace = availableWidth - SplitterPaneWidth;
+        if (preferredFolder.IsStar && preferredSongs.IsStar
+            && double.IsFinite(preferredFolder.Value) && preferredFolder.Value > 0
+            && double.IsFinite(preferredSongs.Value) && preferredSongs.Value > 0)
+        {
+            if (!double.IsFinite(starSpace) || starSpace < MinFolderPaneWidth + MinSongsPaneWidth)
+                return (preferredFolder, preferredSongs);
+
+            double ratio = preferredFolder.Value / (preferredFolder.Value + preferredSongs.Value);
+            double desiredLeft = starSpace * ratio;
+            double maxLeft = starSpace - MinSongsPaneWidth;
+            if (desiredLeft >= MinFolderPaneWidth && desiredLeft <= maxLeft)
+                return (preferredFolder, preferredSongs);
+
+            double clampedLeft = Math.Clamp(desiredLeft, MinFolderPaneWidth, maxLeft);
+            return (new GridLength(clampedLeft, GridUnitType.Star), new GridLength(starSpace - clampedLeft, GridUnitType.Star));
+        }
+
+        if (double.IsFinite(starSpace) && starSpace >= MinFolderPaneWidth + MinSongsPaneWidth)
+        {
+            double desired = preferredFolder.IsAbsolute && double.IsFinite(preferredFolder.Value)
+                ? preferredFolder.Value
+                : starSpace * 0.25d;
+            double clampedLeft = Math.Clamp(desired, MinFolderPaneWidth, starSpace - MinSongsPaneWidth);
+            return (new GridLength(clampedLeft, GridUnitType.Star), new GridLength(starSpace - clampedLeft, GridUnitType.Star));
+        }
+
+        return (new GridLength(1, GridUnitType.Star), new GridLength(3, GridUnitType.Star));
+    }
+
+    private static bool GridLengthsClose(GridLength a, GridLength b) =>
+        a.GridUnitType == b.GridUnitType && Math.Abs(a.Value - b.Value) < 0.01d;
 
     private void FolderTree_KeyDown(object sender, KeyRoutedEventArgs args)
     {
@@ -225,6 +319,7 @@ public sealed partial class FolderBrowsePage : Page, IBrowsePage
     {
         if (!_ownsActivation) return;
         _ownsActivation = false;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.Deactivate();
     }
     void IBrowsePage.Release()

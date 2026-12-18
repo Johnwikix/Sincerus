@@ -62,7 +62,7 @@
     <Compile Include="../../Model/UsbStorageDevice.cs;../../Behaviors/AlbumCoverBehavior.cs;../../Behaviors/CoverGridItemHover.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/CoverRequest.cs;../../Utils/CoverScrollViewport.cs;../../Utils/ArtistHelper.cs" />
     <Compile Include="../../Controls/AutoScrollView.cs;../../Controls/RedirectVisualView.cs;../../Controls/CompositionShadow*.cs" />
     <Compile Include="../../View/Controls/MusicListRowControl.xaml.cs;../../View/Controls/MusicRowPanel.cs;../../View/Controls/MusicGroupGridCardControl.xaml.cs;../../View/Controls/MusicGroupGridCardActions.cs;../../Converters/CollectionViewGroupsConverter.cs" />
-    <Compile Include="../../View/FolderBrowsePage.xaml.cs;../../Model/FolderBrowserNode.cs;../../View/Controls/FolderTreeMotion.cs;../../View/Controls/FolderTreeAnimations.cs" />
+    <Compile Include="../../View/Controls/BoundedGridSplitter.cs;../../View/FolderBrowsePage.xaml.cs;../../Model/FolderBrowserNode.cs;../../View/Controls/FolderTreeMotion.cs;../../View/Controls/FolderTreeAnimations.cs" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.251219" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.WinUI.Managed" Version="3.0.1" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />

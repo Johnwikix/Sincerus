@@ -24,9 +24,9 @@
                     Grid.Row="1"
                     Visibility="{x:Bind tools:BindUtils.VisiblilityToVisibilityConverter(EmptyLibraryGrid.Visibility), Mode=OneWay}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="FolderColumnDef" Width="{x:Bind ViewModel.FolderColumnWidth, Mode=TwoWay}" MinWidth="170" />
+                        <ColumnDefinition x:Name="FolderColumnDef" Width="1*" />
                         <ColumnDefinition x:Name="SplitterColumnDef" Width="12" />
-                        <ColumnDefinition x:Name="SongsColumnDef" Width="{x:Bind ViewModel.SongsColumnWidth, Mode=TwoWay}" MinWidth="280" />
+                        <ColumnDefinition x:Name="SongsColumnDef" Width="3*" />
                     </Grid.ColumnDefinitions>
                     <Grid
                         x:Name="TreePane"
@@ -133,13 +133,16 @@
                             Grid.Row="2"
                             IsHitTestVisible="False" />
                     </Grid>
-                    <toolkit:GridSplitter
+                    <controls:BoundedGridSplitter
                         x:Name="PaneSplitter"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"
                         AutomationProperties.Name="{x:Bind ViewModel.ResizePanesLabel}"
                         Background="Transparent"
+                        ColumnsResized="PaneSplitter_ColumnsResized"
+                        MinNextWidth="280"
+                        MinPreviousWidth="170"
                         ResizeBehavior="PreviousAndNext"
                         ResizeDirection="Columns"
                         ToolTipService.ToolTip="{x:Bind ViewModel.ResizePanesLabel}" />
