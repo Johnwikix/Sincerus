@@ -1,3 +1,8 @@
+## 2026-12-18 音乐详情页窄模式下增大封面以对齐操作按钮底边
+
+- `View/Controls/MusicDetailControl.xaml.cs`：移除极窄（`< 560` DIP）下的 `84` DIP 封面缩档，在堆叠布局下将 `HeroText.VerticalAlignment` 设为 `Top` 并以 `HeroText` 实际高度（限制在 `112–156` DIP）同步方形封面尺寸，使窄窗下封面底边与操作按钮底边齐平。
+- `_tools/HomeUiRegression/Program.cs`：将窄窗音乐详情断言更新为校验方形封面尺寸（`>= 112` DIP）及其底边与 `Actions` 底边对齐。
+
 ## 2026-12-18 主窗口与播放详情底栏常驻保留当前播放列表按钮并统一播放栏对称布局
 
 - `View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：将 `CurrentPlayListButton` 与 `CurrentPlayListButtonPlayingDetail` 设为 `OverflowPriority="0"` 并移除 `OverflowItem="Queue"`，溢出菜单不再重复挂载队列项；主栏 `PlayPauseButton` 图标尺寸统一为 `32×32`（`FontSize="26"`）、右侧按钮顺序对齐为 `CurrentPlayListButton` → `VolumeButton`（`Margin="5"`）→ `DesktopLyricsButton` → `PlayModeButton` → `MainPlaybackMoreButton`，并将 `PlaybackBarLayout.CompactMinLeftWidth` 调整为 `150`；播放详情页将 `LyricsTranslationButton` 调整为 `OverflowPriority="3"`，使最窄宽度下左右两侧保持 `3 vs 3` 对称。

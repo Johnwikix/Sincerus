@@ -1224,8 +1224,15 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(narrowHost).GetPattern(PatternInterface.Invoke)).Invoke();
             await Wait(() => home.IsInDetailMode && !Field<bool>(page, "_detailTransitioning"));
             var coverHost = (Border)details.FindName("CoverHost");
-            Check(Grid.GetRow((StackPanel)details.FindName("HeroText")) == 0 && coverHost.ActualWidth == 84 && coverHost.ActualHeight == 84,
-                "compact song properties use a square cover and identity ribbon above the editing workspace");
+            var heroText = (StackPanel)details.FindName("HeroText");
+            var detailActions = (StackPanel)details.FindName("Actions");
+            var coverBottom = coverHost.TransformToVisual(details).TransformPoint(new Windows.Foundation.Point(0, coverHost.ActualHeight)).Y;
+            var actionsBottom = detailActions.TransformToVisual(details).TransformPoint(new Windows.Foundation.Point(0, detailActions.ActualHeight)).Y;
+            Check(Grid.GetRow(heroText) == 0
+                && Math.Abs(coverHost.ActualWidth - coverHost.ActualHeight) < 0.5
+                && coverHost.ActualWidth >= 112
+                && Math.Abs(coverBottom - actionsBottom) < 1.5,
+                $"compact song properties enlarge the square cover to align with action buttons ({coverHost.ActualWidth:F1}x{coverHost.ActualHeight:F1}, bottom {coverBottom:F1} vs {actionsBottom:F1})");
             await Capture(page, "home-song-properties-narrow.png");
             Check(!offThread, "view-model state notifications stay on the real WinUI dispatcher");
             var retained = home.Songs;
