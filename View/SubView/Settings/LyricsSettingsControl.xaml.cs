@@ -118,14 +118,15 @@ namespace WinUIMusicPlayer.View.SubView.Settings
                     return;
                 }
 
-                LlmCircuitStatus breaker = _llm.GetCircuitStatus(active!.DailyAutoLimit);
+                LlmCircuitStatus breaker = await Task.Run(() => _llm.GetCircuitStatus(active!.DailyAutoLimit));
+                if (!IsLoaded || session != _viewSession) return;
                 if (breaker.IsBlocked)
                 {
                     LlmStatusText = string.Format(
                         CultureInfo.CurrentCulture,
                         ToolUtils.GetString("LlmStatusBlocked"),
-                        breaker.Kind,
-                        breaker.Reason ?? "");
+                        ToolUtils.GetString(LlmErrorClassifier.GetFailureKindResourceKey(breaker.Kind)),
+                        LlmLocalizedErrors.FormatBreakerReason(breaker));
                 }
                 else if (active.Enabled)
                 {
@@ -172,7 +173,7 @@ namespace WinUIMusicPlayer.View.SubView.Settings
             long session = _viewSession;
             try
             {
-                var vm = App.Services.GetRequiredService<LlmSettingsViewModel>();
+                using var vm = new LlmSettingsViewModel(_llm);
                 var dialog = new LlmSettingsDialog(vm);
                 dialog.UpdateResponsiveBounds(root);
                 _activeDialog = dialog;

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -6,6 +7,25 @@ using System.Text.RegularExpressions;
 using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.Services.Llm;
+
+public enum LlmErrorCode
+{
+    None = 0,
+    ModelRequired = 1,
+    InvalidBaseUrl = 2,
+    InsecureHttpNotAllowed = 3,
+    UnsupportedProtocol = 4,
+    NoTranslatableLyrics = 5,
+    LyricsTooLong = 6,
+    DailyAutoLimitReached = 7,
+    DuplicateProfileId = 8,
+    SettingsTooLarge = 9,
+    RedirectBlocked = 10,
+    RequestTimedOut = 11,
+    ModelListTimedOut = 12,
+    ResponseTooLarge = 13,
+    VaultAccessFailed = 14
+}
 
 public enum LlmFailureKind
 {
@@ -36,6 +56,8 @@ public sealed class LlmTranslationException : Exception
     public LlmFailureKind Kind { get; }
     public HttpStatusCode? StatusCode { get; }
     public TimeSpan? RetryAfter { get; }
+    public LlmErrorCode ErrorCode { get; init; }
+    public string[] ErrorArgs { get; init; } = [];
     internal LlmDowngradeFlags DowngradeHint { get; init; }
 
     public LlmTranslationException(
@@ -92,6 +114,8 @@ internal static partial class LlmErrorClassifier
         int code = (int)statusCode;
         LlmFailureKind kind;
         LlmDowngradeFlags downgradeHint = LlmDowngradeFlags.None;
+        LlmErrorCode errorCode = LlmErrorCode.None;
+        string[] errorArgs = [];
         if (code is 401 or 402 or 403)
         {
             kind = LlmFailureKind.AuthOrAccountFatal;
@@ -111,6 +135,13 @@ internal static partial class LlmErrorClassifier
                 ? LlmFailureKind.UnsupportedParameter
                 : LlmFailureKind.ConfigurationFatal;
         }
+        else if (code is >= 300 and < 400)
+        {
+            kind = LlmFailureKind.ConfigurationFatal;
+            errorCode = LlmErrorCode.RedirectBlocked;
+            errorArgs = [code.ToString(CultureInfo.InvariantCulture)];
+            summary = $"HTTP {code} ({reasonPhrase}): Redirect blocked for security.";
+        }
         else if (code == 408 || code >= 500)
         {
             kind = LlmFailureKind.Transient;
@@ -124,17 +155,63 @@ internal static partial class LlmErrorClassifier
             kind = LlmFailureKind.Transient;
         }
 
-        return new LlmTranslationException(kind, summary, statusCode, retryAfter) { DowngradeHint = downgradeHint };
+        return new LlmTranslationException(kind, summary, statusCode, retryAfter)
+        {
+            DowngradeHint = downgradeHint,
+            ErrorCode = errorCode,
+            ErrorArgs = errorArgs
+        };
+    }
+
+    internal static string? GetErrorCodeResourceKey(LlmErrorCode code) => code switch
+    {
+        LlmErrorCode.ModelRequired => "LlmErrModelRequired",
+        LlmErrorCode.InvalidBaseUrl => "LlmErrInvalidBaseUrl",
+        LlmErrorCode.InsecureHttpNotAllowed => "LlmErrInsecureHttp",
+        LlmErrorCode.UnsupportedProtocol => "LlmErrUnsupportedProtocol",
+        LlmErrorCode.NoTranslatableLyrics => "LlmErrNoTranslatableLyrics",
+        LlmErrorCode.LyricsTooLong => "LlmErrLyricsTooLong",
+        LlmErrorCode.DailyAutoLimitReached => "LlmErrDailyLimitFormat",
+        LlmErrorCode.DuplicateProfileId => "LlmErrDuplicateProfileId",
+        LlmErrorCode.SettingsTooLarge => "LlmErrSettingsTooLarge",
+        LlmErrorCode.RedirectBlocked => "LlmErrRedirectBlocked",
+        LlmErrorCode.RequestTimedOut => "LlmErrRequestTimedOut",
+        LlmErrorCode.ModelListTimedOut => "LlmErrModelListTimedOut",
+        LlmErrorCode.ResponseTooLarge => "LlmErrResponseTooLarge",
+        LlmErrorCode.VaultAccessFailed => "LlmErrVaultAccessFailed",
+        _ => null
+    };
+
+    internal static string GetFailureKindResourceKey(LlmFailureKind kind) => kind switch
+    {
+        LlmFailureKind.AuthOrAccountFatal => "LlmFailureAuth",
+        LlmFailureKind.ConfigurationFatal => "LlmFailureConfig",
+        LlmFailureKind.RateLimited => "LlmFailureRateLimit",
+        LlmFailureKind.UnsupportedParameter => "LlmFailureUnsupportedParam",
+        LlmFailureKind.Transient => "LlmFailureTransient",
+        LlmFailureKind.ContentOrFormatFailure => "LlmFailureContent",
+        _ => "LlmFailureTransient"
+    };
+
+    private static bool IsMaxTokensLimitMessage(string text)
+    {
+        return text.Contains("max_tokens", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("max_output_tokens", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("maxOutputTokens", StringComparison.OrdinalIgnoreCase)
+            || (text.Contains("in the completion", StringComparison.OrdinalIgnoreCase)
+                && text.Contains("context length", StringComparison.OrdinalIgnoreCase))
+            || (text.Contains("completion tokens", StringComparison.OrdinalIgnoreCase)
+                && (text.Contains("too large", StringComparison.OrdinalIgnoreCase)
+                    || text.Contains("at most", StringComparison.OrdinalIgnoreCase)
+                    || text.Contains("exceeds", StringComparison.OrdinalIgnoreCase)));
     }
 
     private static bool IsUnsupportedParameterMessage(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
         return text.Contains("temperature", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("max_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("max_output_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("maxOutputTokens", StringComparison.OrdinalIgnoreCase)
+            || IsMaxTokensLimitMessage(text)
             || text.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase)
             || text.Contains("reasoning", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinking", StringComparison.OrdinalIgnoreCase)
@@ -154,10 +231,7 @@ internal static partial class LlmErrorClassifier
         if (text.Contains("temperature", StringComparison.OrdinalIgnoreCase))
             flags |= LlmDowngradeFlags.StripTemperature;
 
-        if (text.Contains("max_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("max_output_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("maxOutputTokens", StringComparison.OrdinalIgnoreCase))
+        if (IsMaxTokensLimitMessage(text))
         {
             flags |= protocol == LlmApiProtocol.Anthropic
                 ? LlmDowngradeFlags.CapAnthropicMaxTokens

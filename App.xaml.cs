@@ -170,7 +170,6 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<ILlmTranslationService>(sp => sp.GetRequiredService<LlmTranslationService>());
                  services.AddSingleton<WinUIMusicPlayer.Services.Llm.AutoLyricsTranslationCoordinator>();
                  services.AddSingleton<ILyricsTranslationLifecycle>(sp => sp.GetRequiredService<WinUIMusicPlayer.Services.Llm.AutoLyricsTranslationCoordinator>());
-                 services.AddTransient<LlmSettingsViewModel>();
                  services.AddTransient<DspSettingsViewModel>();
                  services.AddSingleton<CurvePresetService>();
                  services.AddTransient<ConvolutionCurveViewModel>();

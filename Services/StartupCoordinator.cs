@@ -14,6 +14,7 @@ using WinUIEx;
 using WinUIMusicPlayer.DesktopLyrics;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.ViewModel;
 
@@ -346,6 +347,9 @@ namespace WinUIMusicPlayer.Services
             UpdatePlaybackEngineReady();
             App.Services.GetRequiredService<DesktopLyricsViewModel>().IsMainWindowShown =
                 App.MainWindow.Visible;
+            App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized =
+                App.MainWindow.AppWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter mainPresenter
+                && mainPresenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
             App.MainWindow.InitializeTaskbarHelper();
             var usb = App.Services.GetRequiredService<UsbDeviceService>();
             usb.StartWatching();

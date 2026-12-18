@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -35,6 +36,7 @@ try
     await RunCircuitBreakerAndQuotaChecksAsync(tempRoot, Check);
     await RunCoordinatorStateMachineChecksAsync(tempRoot, Check);
     await RunCacheAndSidecarChecksAsync(tempRoot, Check);
+    await RunCodexFixChecksAsync(tempRoot, Check);
     Console.WriteLine($"\nALL {passed} CHECKS PASSED.");
 }
 finally
@@ -420,6 +422,65 @@ static async Task RunProtocolAndUrlChecksAsync(string root, Action<bool, string>
     check(!emptyProbe.Success && emptyProbe.FailureKind == LlmFailureKind.ContentOrFormatFailure && emptyProbe.Message.Contains("empty text"),
         "TestConnection reports empty output with finish_reason instead of returning OK");
 
+    // vLLM (Local) preset + LAN/HTTPS/Anthropic keyless requests + vLLM context-length 400 downgrade
+    LlmProviderPreset vllmPreset = LlmProviderPresets.All.Single(x => x.Id == "vllm");
+    check(string.IsNullOrEmpty(vllmPreset.DefaultModel), "vLLM preset leaves DefaultModel blank for /models discovery");
+    CheckUrl(new LlmProviderProfile { Protocol = vllmPreset.Protocol, BaseUrl = vllmPreset.BaseUrl, Model = "Qwen/Qwen2.5-7B-Instruct" },
+        "http://127.0.0.1:8000/v1/chat/completions",
+        "http://127.0.0.1:8000/v1/models",
+        "vLLM (Local) preset");
+
+    handler.Responder = req =>
+    {
+        check(!req.Headers.ContainsKey("Authorization") && !req.Headers.ContainsKey("x-api-key"),
+            $"Keyless request to {req.Uri} omits auth headers");
+        if (req.Uri.AbsolutePath.EndsWith("/responses", StringComparison.Ordinal))
+            return JsonResponse(HttpStatusCode.OK, """{"status":"completed","output_text":"1|远端无密"}""");
+        if (req.Uri.AbsolutePath.EndsWith("/messages", StringComparison.Ordinal))
+            return JsonResponse(HttpStatusCode.OK, """{"stop_reason":"end_turn","content":[{"type":"text","text":"1|本地Anthropic"}]}""");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    var lanVllm = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "http://192.168.1.50:8000/v1", Model = "vllm-qwen", AllowInsecureHttp = true };
+    var httpsVllm = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAiResponses, BaseUrl = "https://vllm.myhome.example/v1", Model = "vllm-resp" };
+    var lanProbe = await client.TestConnectionAsync(lanVllm, null, default);
+    var httpsVllmRes = await client.CompleteAsync(httpsVllm, null, "sys", "1|Hi", default);
+    var localAnthRes = await client.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.Anthropic, BaseUrl = "http://127.0.0.1:8000", Model = "local-claude" }, null, "sys", "1|Hi", default);
+    check(lanProbe.Success && httpsVllmRes.Text == "1|远端无密" && localAnthRes.Text == "1|本地Anthropic",
+        "Keyless LAN HTTP, remote HTTPS Responses, and local Anthropic complete without client key blocking");
+
+    handler.Responder = _ => JsonResponse(HttpStatusCode.Unauthorized, """{"error":{"message":"Authentication required"}}""");
+    var unauthRemote = await client.TestConnectionAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "https://api.openai.com/v1", Model = "gpt-4o-mini" }, null, default);
+    check(!unauthRemote.Success && unauthRemote.FailureKind == LlmFailureKind.AuthOrAccountFatal,
+        "Server 401 when API key omitted classifies as AuthOrAccountFatal");
+
+    // vLLM context length error ("in the completion") strips max_tokens while keeping temperature
+    int vllmCtxAttempts = 0;
+    handler.Responder = req =>
+    {
+        vllmCtxAttempts++;
+        if (vllmCtxAttempts == 1)
+        {
+            check(req.Body.Contains("\"max_tokens\":32768") && req.Body.Contains("\"temperature\":0.2"),
+                "vLLM initial attempt sends max_tokens=32768 and temperature=0.2");
+            return JsonResponse(HttpStatusCode.BadRequest,
+                """{"error":{"message":"This model's maximum context length is 8192 tokens. However, you requested 33120 tokens (352 in the messages, 32768 in the completion). Please reduce the length of the messages or completion."}}""");
+        }
+        check(!req.Body.Contains("\"max_tokens\"") && req.Body.Contains("\"temperature\":0.2"),
+            "vLLM context-length retry strips max_tokens while preserving temperature");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|截断恢复"}}]}""");
+    };
+    var vllmCtxProfile = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "http://192.168.1.50:8000/v1", Model = "qwen-8k", AllowInsecureHttp = true };
+    var vllmCtxRes = await client.CompleteAsync(vllmCtxProfile, null, "sys", "1|Hi", default);
+    check(vllmCtxAttempts == 2 && vllmCtxRes.Text == "1|截断恢复",
+        "vLLM maximum context length completion error auto-strips max_tokens and recovers");
+
+    // FailureKind localized resource keys have no dotted suffixes
+    foreach (LlmFailureKind kind in Enum.GetValues<LlmFailureKind>())
+    {
+        string key = LlmErrorClassifier.GetFailureKindResourceKey(kind);
+        check(!string.IsNullOrWhiteSpace(key) && !key.Contains('.'), $"FailureKind {kind} maps to valid key {key}");
+    }
+
     void CheckUrl(LlmProviderProfile profile, string expectedChat, string? expectedModels, string label)
     {
         string actualChat = LlmUrlHelper.BuildChatUri(profile).ToString();
@@ -735,6 +796,16 @@ static async Task RunCircuitBreakerAndQuotaChecksAsync(string root, Action<bool,
         && legacyLoaded.Profiles[0].MaxOutputTokens == 32768
         && legacyLoaded.Profiles[1].MaxOutputTokens == 32768,
         "Legacy settings missing MaxOutputTokens or with 0 normalize to 32768");
+
+    // 6. useExplicitApiKey:true (used by staged Clear before Save) omits saved credential without deleting it
+    handler.Responder = req =>
+    {
+        check(!req.Headers.ContainsKey("Authorization"), "TestConnection with useExplicitApiKey omits saved vault key");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    var explicitNullProbe = await svc.TestConnectionAsync(settings.Profiles[0], overrideApiKey: null, token: default, useExplicitApiKey: true);
+    check(explicitNullProbe.Success && await creds.GetApiKeyAsync("default") == "key-1",
+        "Explicit null key test probes keyless while preserving saved credential until Save");
 }
 
 static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool, string> check)
@@ -1048,8 +1119,804 @@ static async Task RunCacheAndSidecarChecksAsync(string root, Action<bool, string
     check(cache.GetStats().EntryCount == 0, "Clear deletes all cached entries");
 }
 
+static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check)
+{
+    string dir = Path.Combine(root, "codex-fixes");
+    Directory.CreateDirectory(dir);
+    string settingsPath = Path.Combine(dir, "Llm.json");
+    string cacheDir = Path.Combine(dir, "cache");
+    var handler = new RecordingHttpHandler();
+    using var client = new LlmProtocolClient(handler, transientRetryDelay: TimeSpan.Zero);
+    var store = new SpyCredentialStore();
+    DateTimeOffset clockNow = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+    using var llm = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => cacheDir),
+        client,
+        store,
+        () => settingsPath,
+        () => clockNow);
+
+    // H1: Changing BaseUrl/preset does not send saved key bound to previous origin
+    var openAiProfile = new LlmProviderProfile
+    {
+        Id = "p-origin",
+        Protocol = LlmApiProtocol.OpenAi,
+        BaseUrl = "https://api.openai.com/v1",
+        Model = "gpt-4o-mini",
+        ApiKeyBoundOrigin = "https://api.openai.com:443",
+        Enabled = true,
+        DwellSeconds = 3
+    };
+    await llm.SaveWithCredentialsAsync(
+        new LlmSettingsFile { ActiveProfileId = "p-origin", Profiles = [openAiProfile] },
+        new Dictionary<string, string?> { ["p-origin"] = "sk-openai-bound-secret" },
+        []);
+    var loadedH1 = await llm.GetSettingsAsync();
+    check(loadedH1.Profiles[0].ApiKeyBoundOrigin == "https://api.openai.com:443",
+        "Saved profile retains normalized ApiKeyBoundOrigin");
+
+    handler.Captured.Clear();
+    handler.Responder = _ => JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    var switchedToVllm = new LlmProviderProfile
+    {
+        Id = "p-origin",
+        Protocol = LlmApiProtocol.OpenAi,
+        BaseUrl = "http://192.168.1.50:8000/v1",
+        Model = "Qwen/Qwen2.5-7B-Instruct",
+        AllowInsecureHttp = true,
+        ApiKeyBoundOrigin = loadedH1.Profiles[0].ApiKeyBoundOrigin
+    };
+    var switchedTest = await llm.TestConnectionAsync(switchedToVllm);
+    check(switchedTest.Success && !handler.Captured.Last().Headers.ContainsKey("Authorization"),
+        "Origin mismatch omits saved key from TestConnection to new server");
+
+    handler.Captured.Clear();
+    handler.Responder = _ => JsonResponse(HttpStatusCode.OK, """{"data":[{"id":"qwen-local"}]}""");
+    var switchedModels = await llm.ListModelsAsync(switchedToVllm);
+    check(switchedModels.Count == 1 && !handler.Captured.Last().Headers.ContainsKey("Authorization"),
+        "Origin mismatch omits saved key from ListModels to new server");
+
+    // H2: Malformed URL preserved on load and rejected BEFORE credential lookup or HTTP call
+    await File.WriteAllTextAsync(settingsPath, """
+        {
+          "SchemaVersion": 2,
+          "ActiveProfileId": "bad-url",
+          "Profiles": [
+            { "Id": "bad-url", "Protocol": 0, "BaseUrl": "192.168.1.50:8000/v1", "Model": "test-m" }
+          ]
+        }
+        """);
+    var h2Store = new SpyCredentialStore();
+    await h2Store.SetApiKeyAsync("bad-url", "sk-should-never-read");
+    var h2Handler = new RecordingHttpHandler();
+    using var h2Client = new LlmProtocolClient(h2Handler, transientRetryDelay: TimeSpan.Zero);
+    using var h2Svc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(dir, "h2-cache")),
+        h2Client,
+        h2Store,
+        () => settingsPath);
+    var h2Loaded = await h2Svc.GetSettingsAsync();
+    check(h2Loaded.Profiles[0].BaseUrl == "192.168.1.50:8000/v1",
+        "Malformed persisted BaseUrl is preserved instead of silently becoming OpenAI");
+    int callsBefore = h2Handler.Calls;
+    int vaultReadsBefore = h2Store.GetCalls;
+    var h2Test = await h2Svc.TestConnectionAsync(h2Loaded.Profiles[0]);
+    check(!h2Test.Success && h2Test.ErrorCode == LlmErrorCode.InvalidBaseUrl &&
+          h2Handler.Calls == callsBefore && h2Store.GetCalls == vaultReadsBefore,
+        "Malformed BaseUrl fails TestConnection before credential lookup or network request");
+    bool listThrewInvalid = false;
+    try { await h2Svc.ListModelsAsync(h2Loaded.Profiles[0]); }
+    catch (LlmTranslationException ex) when (ex.ErrorCode == LlmErrorCode.InvalidBaseUrl) { listThrewInvalid = true; }
+    check(listThrewInvalid && h2Handler.Calls == callsBefore && h2Store.GetCalls == vaultReadsBefore,
+        "Malformed BaseUrl fails ListModels before credential lookup or network request");
+
+    // H3: Default SocketsHttpHandler blocks HTTP redirects & ClassifyHttpFailure reports RedirectBlocked
+    var redirectEx = LlmErrorClassifier.ClassifyHttpFailure(
+        LlmApiProtocol.Anthropic, HttpStatusCode.Found, "Found", null, "", "sk-secret");
+    check(redirectEx.Kind == LlmFailureKind.ConfigurationFatal &&
+          redirectEx.ErrorCode == LlmErrorCode.RedirectBlocked &&
+          redirectEx.ErrorArgs.SequenceEqual(["302"]),
+        "3xx HTTP redirect classifies as ConfigurationFatal RedirectBlocked");
+
+    // Loopback test against real TcpListener verifying LlmProtocolClient() default handler does not follow 302 redirect
+    using (var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0))
+    {
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        int targetHits = 0;
+        Task acceptTask = Task.Run(async () =>
+        {
+            using var s1 = await listener.AcceptTcpClientAsync();
+            await using var stream1 = s1.GetStream();
+            byte[] buf = new byte[4096];
+            _ = await stream1.ReadAsync(buf);
+            byte[] resp = Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:{port}/leaked\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            await stream1.WriteAsync(resp);
+            await stream1.FlushAsync();
+
+            using var cts = new CancellationTokenSource(200);
+            try
+            {
+                using var s2 = await listener.AcceptTcpClientAsync(cts.Token);
+                Interlocked.Increment(ref targetHits);
+            }
+            catch { }
+        });
+        using var realClient = new LlmProtocolClient();
+        var anthropicLoopback = new LlmProviderProfile
+        {
+            Protocol = LlmApiProtocol.Anthropic,
+            BaseUrl = $"http://127.0.0.1:{port}/v1",
+            Model = "claude-test"
+        };
+        var redirRes = await realClient.TestConnectionAsync(anthropicLoopback, "sk-ant-topsecret", CancellationToken.None);
+        await acceptTask;
+        check(!redirRes.Success && redirRes.ErrorCode == LlmErrorCode.RedirectBlocked && targetHits == 0,
+            "Default SocketsHttpHandler refuses 307 redirect without forwarding auth headers");
+    }
+
+    // H4 & H5: SaveWithCredentialsAsync rolls back vault mutations on vault write or disk failure
+    string h4Path = Path.Combine(dir, "h4-Llm.json");
+    var h4Store = new SpyCredentialStore();
+    await h4Store.SetApiKeyAsync("p1", "old-key-1");
+    await h4Store.SetApiKeyAsync("p2", "old-key-2");
+    using var h4Svc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(dir, "h4-cache")),
+        new LlmProtocolClient(new RecordingHttpHandler()),
+        h4Store,
+        () => h4Path);
+    var h4Settings = new LlmSettingsFile
+    {
+        ActiveProfileId = "p1",
+        Profiles =
+        [
+            new LlmProviderProfile { Id = "p1", BaseUrl = "https://api.openai.com/v1", Model = "m1" },
+            new LlmProviderProfile { Id = "p2", BaseUrl = "https://api.openai.com/v1", Model = "m2" }
+        ]
+    };
+    await h4Svc.SaveAsync(h4Settings);
+    h4Store.ThrowOnceOnSetProfileId = "p2";
+    bool h4Threw = false;
+    try
+    {
+        await h4Svc.SaveWithCredentialsAsync(
+            h4Settings,
+            new Dictionary<string, string?> { ["p1"] = "new-key-1", ["p2"] = "new-key-2" },
+            []);
+    }
+    catch (LlmTranslationException ex) when (ex.ErrorCode == LlmErrorCode.VaultAccessFailed)
+    {
+        h4Threw = true;
+    }
+    h4Store.ThrowOnceOnSetProfileId = null;
+    check(h4Threw &&
+          await h4Store.GetApiKeyAsync("p1") == "old-key-1" &&
+          await h4Store.GetApiKeyAsync("p2") == "old-key-2",
+        "Partial credential write failure rolls back earlier vault mutations");
+
+    h4Store.ThrowOnSetProfileId = "p2";
+    bool rollbackContinuesOnDoubleFault = false;
+    try
+    {
+        await h4Svc.SaveWithCredentialsAsync(
+            h4Settings,
+            new Dictionary<string, string?> { ["p1"] = "new-key-1", ["p2"] = "new-key-2" },
+            []);
+    }
+    catch (AggregateException)
+    {
+        rollbackContinuesOnDoubleFault = true;
+    }
+    h4Store.ThrowOnSetProfileId = null;
+    check(rollbackContinuesOnDoubleFault && await h4Store.GetApiKeyAsync("p1") == "old-key-1",
+        "Rollback continues restoring earlier profiles even if one rollback fails");
+
+    // Blocking settings directory creation via file must also roll back all credential mutations
+    string fileBlocker = Path.Combine(dir, "blocked-dir-file");
+    await File.WriteAllTextAsync(fileBlocker, "not-a-directory");
+    using var diskFailSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(dir, "h4-disk-cache")),
+        new LlmProtocolClient(new RecordingHttpHandler()),
+        h4Store,
+        () => Path.Combine(fileBlocker, "Llm.json"));
+    bool diskThrew = false;
+    try
+    {
+        await diskFailSvc.SaveWithCredentialsAsync(
+            h4Settings,
+            new Dictionary<string, string?> { ["p1"] = null },
+            []);
+    }
+    catch (Exception) { diskThrew = true; }
+    check(diskThrew && await h4Store.GetApiKeyAsync("p1") == "old-key-1",
+        "Failed settings write preserves previous saved API key instead of losing clear");
+
+    // M6: Duplicate profile IDs rejected in strict mode & deduplicated cleanly on load
+    bool dupRejected = false;
+    try
+    {
+        await h4Svc.SaveAsync(new LlmSettingsFile
+        {
+            ActiveProfileId = "dup",
+            Profiles =
+            [
+                new LlmProviderProfile { Id = "dup", BaseUrl = "https://api.openai.com/v1" },
+                new LlmProviderProfile { Id = "dup", BaseUrl = "https://api.anthropic.com/v1" }
+            ]
+        });
+    }
+    catch (LlmTranslationException ex) when (ex.ErrorCode == LlmErrorCode.DuplicateProfileId)
+    {
+        dupRejected = true;
+    }
+    check(dupRejected, "Strict SaveAsync rejects duplicate profile IDs");
+
+    string dupLoadPath = Path.Combine(dir, "dup-load.json");
+    await File.WriteAllTextAsync(dupLoadPath, """
+        {
+          "SchemaVersion": 2,
+          "ActiveProfileId": "same",
+          "Profiles": [
+            { "Id": "same", "BaseUrl": "https://api.openai.com/v1", "Model": "m1" },
+            { "Id": "same", "BaseUrl": "http://127.0.0.1:8000/v1", "AllowInsecureHttp": true, "Model": "m2" }
+          ]
+        }
+        """);
+    using var dupSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(dir, "dup-cache")),
+        new LlmProtocolClient(new RecordingHttpHandler()),
+        new SpyCredentialStore(),
+        () => dupLoadPath);
+    var dupLoaded = await dupSvc.GetSettingsAsync();
+    check(dupLoaded.Profiles.Count == 2 &&
+          dupLoaded.Profiles[0].Id != dupLoaded.Profiles[1].Id &&
+          dupLoaded.Profiles[1].ApiKeyBoundOrigin == string.Empty,
+        "Non-strict load deduplicates IDs without sharing credentials");
+
+    // M10: Daily quota persists across service restart on same day and resets next day
+    string quotaDir = Path.Combine(dir, "quota-persist");
+    Directory.CreateDirectory(quotaDir);
+    string quotaSettingsPath = Path.Combine(quotaDir, "Llm.json");
+    DateTimeOffset dayNow = new(2026, 12, 18, 14, 0, 0, TimeSpan.Zero);
+    var qHandler = new RecordingHttpHandler
+    {
+        Responder = _ => JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|译1"}}]}""")
+    };
+    using (var qClient = new LlmProtocolClient(qHandler, transientRetryDelay: TimeSpan.Zero))
+    using (var qSvc1 = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(quotaDir, "cache")),
+        qClient,
+        new MemoryCredentialStore(),
+        () => quotaSettingsPath,
+        () => dayNow))
+    {
+        var qProfile = new LlmProviderProfile
+        {
+            Id = "default",
+            BaseUrl = "https://api.openai.com/v1",
+            Model = "gpt-4o-mini",
+            TargetLanguage = "简体中文",
+            Enabled = true,
+            DailyAutoLimit = 1
+        };
+        await qSvc1.SaveAsync(new LlmSettingsFile { ActiveProfileId = "default", Profiles = [qProfile] });
+        var qDoc = new LyricsDocument(new("[00:01.000]Hello world\n", LyricsFormat.Lrc), null);
+        string? res = await qSvc1.TranslateAsync(new Music { Id = 1, Title = "Q1" }, qDoc);
+        check(res is not null, "First track uses 1/1 daily quota");
+    }
+    using (var qClient2 = new LlmProtocolClient(qHandler, transientRetryDelay: TimeSpan.Zero))
+    using (var qSvc2 = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(quotaDir, "cache")),
+        qClient2,
+        new MemoryCredentialStore(),
+        () => quotaSettingsPath,
+        () => dayNow))
+    {
+        _ = await qSvc2.GetSettingsAsync();
+        bool allowedSameDay = qSvc2.CanAutoTranslate("OTHER_HASH", "简体中文", 1, out _);
+        dayNow = dayNow.AddDays(1);
+        bool allowedNextDay = qSvc2.CanAutoTranslate("OTHER_HASH", "简体中文", 1, out _);
+        check(!allowedSameDay && allowedNextDay,
+            "Daily quota survives service restart on same date and resets on next date");
+    }
+
+    // M11: >400 lines (420 lines) translates completely without truncation; >1000 lines fails explicitly
+    var parser = new LyricsParser();
+    var sb420 = new StringBuilder();
+    for (int i = 0; i < 420; i++)
+        sb420.Append(CultureInfo.InvariantCulture, $"[{i / 60:00}:{i % 60:00}.000]Line number {i + 1}\n");
+    var doc420 = new LyricsDocument(new(sb420.ToString(), LyricsFormat.Lrc), null);
+    var prep420 = LyricsTranslationPipeline.Prepare(parser, doc420, 450_000, "简体中文", skipSameLanguage: false, CancellationToken.None);
+    check(prep420 is not null && prep420.UniqueLines.Count == 420 && !prep420.ExceedsLineLimit,
+        "420 unique lines are prepared in full without silent 400-line truncation");
+
+    var sb1050 = new StringBuilder();
+    for (int i = 0; i < 1050; i++)
+        sb1050.Append(CultureInfo.InvariantCulture, $"[{i / 60:00}:{i % 60:00}.000]Unique line {i + 1}\n");
+    var prep1050 = LyricsTranslationPipeline.Prepare(
+        parser, new LyricsDocument(new(sb1050.ToString(), LyricsFormat.Lrc), null), 1_100_000, "简体中文", false, CancellationToken.None);
+    check(prep1050 is not null && prep1050.ExceedsLineLimit, "Song >1000 unique lines sets ExceedsLineLimit");
+    bool overLimitThrew = false;
+    var overHandler = new RecordingHttpHandler();
+    using (var overClient = new LlmProtocolClient(overHandler, transientRetryDelay: TimeSpan.Zero))
+    {
+        try
+        {
+            await LyricsTranslationPipeline.TranslatePreparedAsync(
+                overClient,
+                new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
+                "k",
+                new Music { Id = 2, Title = "TooLong" },
+                prep1050!,
+                CancellationToken.None);
+        }
+        catch (LlmTranslationException ex) when (ex.ErrorCode == LlmErrorCode.LyricsTooLong) { overLimitThrew = true; }
+    }
+    check(overLimitThrew && overHandler.Calls == 0, "Exceeding 1000 lines throws LyricsTooLong with 0 HTTP calls");
+
+    // M12: Clean 1..30 local numbering on chunk 2 remaps cleanly without "1|" prefix; garbled numbering rejected
+    var sb60 = new StringBuilder();
+    for (int i = 0; i < 60; i++)
+        sb60.Append(CultureInfo.InvariantCulture, $"[00:{i:00}.000]English verse {i + 1}\n");
+    var prep60 = LyricsTranslationPipeline.Prepare(
+        parser, new LyricsDocument(new(sb60.ToString(), LyricsFormat.Lrc), null), 70_000, "简体中文", false, CancellationToken.None)!;
+    int chunkCall = 0;
+    var remapHandler = new RecordingHttpHandler
+    {
+        Responder = _ =>
+        {
+            chunkCall++;
+            var bodySb = new StringBuilder();
+            for (int n = 1; n <= 30; n++)
+                bodySb.Append(chunkCall == 1 ? $"{n}|第一组第{n}行\n" : $"{n}|第二组第{n}行\n");
+            string escaped = bodySb.ToString().Replace("\n", "\\n");
+            return JsonResponse(HttpStatusCode.OK, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"" + escaped + "\"}}]}");
+        }
+    };
+    using (var remapClient = new LlmProtocolClient(remapHandler, transientRetryDelay: TimeSpan.Zero))
+    {
+        string remapped = await LyricsTranslationPipeline.TranslatePreparedAsync(
+            remapClient,
+            new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
+            null,
+            new Music { Id = 3, Title = "Remap" },
+            prep60,
+            CancellationToken.None);
+        check(remapped.Contains("第二组第1行") && !remapped.Contains("1|"),
+            "1-based restarted chunk numbering remaps cleanly without 1| prefix");
+    }
+
+    var badNumHandler = new RecordingHttpHandler
+    {
+        Responder = _ =>
+        {
+            var sb = new StringBuilder();
+            for (int n = 1; n <= 30; n++)
+                sb.Append($"{n + 90}|错误编号{n}\n");
+            string escaped = sb.ToString().Replace("\n", "\\n");
+            return JsonResponse(HttpStatusCode.OK, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"" + escaped + "\"}}]}");
+        }
+    };
+    using (var badNumClient = new LlmProtocolClient(badNumHandler, transientRetryDelay: TimeSpan.Zero))
+    {
+        bool badNumRejected = false;
+        try
+        {
+            await LyricsTranslationPipeline.TranslatePreparedAsync(
+                badNumClient,
+                new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
+                null,
+                new Music { Id = 4, Title = "BadNum" },
+                prep60,
+                CancellationToken.None);
+        }
+        catch (LlmTranslationException ex) when (ex.Kind == LlmFailureKind.ContentOrFormatFailure) { badNumRejected = true; }
+        check(badNumRejected, "Non-1-based unexpected numbering is rejected as ContentOrFormatFailure");
+    }
+
+    // M13: >256 KiB settings save fails & oversized persisted settings sets LoadWarningCode
+    var hugeSettings = new LlmSettingsFile { ActiveProfileId = "big-0", Profiles = [] };
+    for (int i = 0; i < 600; i++)
+    {
+        hugeSettings.Profiles.Add(new LlmProviderProfile
+        {
+            Id = $"big-{i}",
+            Name = new string('x', 500),
+            BaseUrl = "https://api.openai.com/v1",
+            Model = "gpt-4o-mini"
+        });
+    }
+    bool tooLargeSaveRejected = false;
+    try { await h4Svc.SaveAsync(hugeSettings); }
+    catch (LlmTranslationException ex) when (ex.ErrorCode == LlmErrorCode.SettingsTooLarge) { tooLargeSaveRejected = true; }
+    check(tooLargeSaveRejected, "Settings exceeding 256 KiB rejected before saving");
+
+    string oversizedFile = Path.Combine(dir, "oversized-Llm.json");
+    await File.WriteAllTextAsync(oversizedFile, new string(' ', LlmTranslationService.MaxSettingsBytes + 64));
+    using var oversizedSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        new LyricsParser(),
+        new LlmTranslationCache(() => Path.Combine(dir, "oversized-cache")),
+        new LlmProtocolClient(new RecordingHttpHandler()),
+        new MemoryCredentialStore(),
+        () => oversizedFile);
+    _ = await oversizedSvc.GetSettingsAsync();
+    check(oversizedSvc.LoadWarningCode == LlmErrorCode.SettingsTooLarge,
+        "Loading >256 KiB settings sets SettingsTooLarge LoadWarningCode");
+
+    // M14: Cache directory blocked by file still succeeds in TranslateAutoPreparedAsync
+    string cacheBlocker = Path.Combine(dir, "cache-blocker-file");
+    await File.WriteAllTextAsync(cacheBlocker, "blocker");
+    var m14Handler = new RecordingHttpHandler
+    {
+        Responder = _ => JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|成功译文"}}]}""")
+    };
+    using var m14Client = new LlmProtocolClient(m14Handler, transientRetryDelay: TimeSpan.Zero);
+    using var m14Svc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        new LlmTranslationCache(() => cacheBlocker),
+        m14Client,
+        new MemoryCredentialStore(),
+        () => Path.Combine(dir, "m14-Llm.json"));
+    var m14Prof = new LlmProviderProfile { Id = "default", BaseUrl = "https://api.openai.com/v1", Model = "m1", Enabled = true, TargetLanguage = "简体中文" };
+    var m14Prep = LyricsTranslationPipeline.Prepare(parser, new LyricsDocument(new("[00:01.000]Hello\n", LyricsFormat.Lrc), null), 30_000, "简体中文", true, CancellationToken.None)!;
+    string? m14Result = await m14Svc.TranslateAutoPreparedAsync(new Music { Id = 5, Title = "CacheFail" }, m14Prep, m14Prof, CancellationToken.None);
+    check(m14Result is not null && !m14Svc.GetCircuitStatus(10).IsBlocked,
+        "Cache directory blocked by file preserves successful translation without tripping breaker");
+
+    // L1: Gemini & Anthropic model list pagination
+    int gemPage = 0;
+    var pageHandler = new RecordingHttpHandler
+    {
+        Responder = req =>
+        {
+            gemPage++;
+            return gemPage == 1
+                ? JsonResponse(HttpStatusCode.OK, """{"models":[{"name":"models/gem-a","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"tok2"}""")
+                : JsonResponse(HttpStatusCode.OK, """{"models":[{"name":"models/gem-b","supportedGenerationMethods":["generateContent"]}]}""");
+        }
+    };
+    using (var pageClient = new LlmProtocolClient(pageHandler, transientRetryDelay: TimeSpan.Zero))
+    {
+        var gemModels = await pageClient.ListModelsAsync(new LlmProviderProfile
+        {
+            Protocol = LlmApiProtocol.GoogleGemini,
+            BaseUrl = "https://generativelanguage.googleapis.com/v1beta"
+        }, "k", CancellationToken.None);
+        check(gemModels.Count == 2 && gemModels.Contains("gem-a") && gemModels.Contains("gem-b"),
+            "Gemini model discovery aggregates multi-page nextPageToken responses");
+    }
+
+    int antPage = 0;
+    var antHandler = new RecordingHttpHandler
+    {
+        Responder = _ =>
+        {
+            antPage++;
+            return antPage == 1
+                ? JsonResponse(HttpStatusCode.OK, """{"data":[{"id":"claude-1"}],"has_more":true,"last_id":"claude-1"}""")
+                : JsonResponse(HttpStatusCode.OK, """{"data":[{"id":"claude-2"}],"has_more":false}""");
+        }
+    };
+    using (var antClient = new LlmProtocolClient(antHandler, transientRetryDelay: TimeSpan.Zero))
+    {
+        var antModels = await antClient.ListModelsAsync(new LlmProviderProfile
+        {
+            Protocol = LlmApiProtocol.Anthropic,
+            BaseUrl = "https://api.anthropic.com/v1"
+        }, "k", CancellationToken.None);
+        check(antModels.Count == 2 && antModels.Contains("claude-1") && antModels.Contains("claude-2"),
+            "Anthropic model discovery aggregates has_more/last_id pages");
+    }
+
+    // L2: Streaming CJK UTF-8 > 4 MiB bytes (< 4M chars) without Content-Length is rejected
+    string hugeCjk = new('あ', 1_500_000); // 1.5M chars, 4.5M UTF-8 bytes
+    byte[] hugeBytes = Encoding.UTF8.GetBytes("{\"choices\":[{\"message\":{\"content\":\"" + hugeCjk + "\"}}]}");
+    var l2Handler = new RecordingHttpHandler
+    {
+        Responder = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new MemoryStream(hugeBytes))
+        }
+    };
+    using (var l2Client = new LlmProtocolClient(l2Handler, transientRetryDelay: TimeSpan.Zero))
+    {
+        var l2Res = await l2Client.TestConnectionAsync(
+            new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1" }, "k", CancellationToken.None);
+        check(!l2Res.Success && l2Res.ErrorCode == LlmErrorCode.ResponseTooLarge,
+            "Chunked multibyte UTF-8 response exceeding 4 MiB bytes rejects with ResponseTooLarge");
+    }
+
+    // L3: Every non-None LlmErrorCode has a resource key & TranslateManuallyAsync populates LastManualErrorResourceKey
+    bool allCodesMapped = Enum.GetValues<LlmErrorCode>()
+        .Where(c => c != LlmErrorCode.None)
+        .All(c => !string.IsNullOrWhiteSpace(LlmErrorClassifier.GetErrorCodeResourceKey(c)));
+    await m14Svc.SaveAsync(new LlmSettingsFile
+    {
+        ActiveProfileId = "default",
+        Profiles = [new LlmProviderProfile { Id = "default", BaseUrl = "https://api.openai.com/v1", Model = "" }]
+    });
+    _ = await m14Svc.TranslateManuallyAsync(new Music { Id = 6, Title = "NoModel" }, new LyricsDocument(new("[00:01.000]Hello\n", LyricsFormat.Lrc), null));
+    check(allCodesMapped && m14Svc.LastManualErrorResourceKey == "LlmErrModelRequired",
+        "All LlmErrorCode values map to resource keys and manual errors populate resource key");
+
+    // H6, H7, M1, M2, M3, M9 Coordinator behavior tests
+    string coordDir = Path.Combine(dir, "coord");
+    string coordTracks = Path.Combine(coordDir, "tracks");
+    Directory.CreateDirectory(coordTracks);
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "A.lrc"), "[00:01.000]English line one\n");
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "A_Translated.lrc"), "[00:01.000]你好旧译文\n");
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "B.lrc"), "[00:01.000]English line two\n");
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "C.lrc"), "[00:01.000]English line three\n");
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "D.lrc"), "[00:01.000]English line four\n");
+
+    string coordDbPath = Path.Combine(coordDir, "lib.db");
+    var cDb = new SQLiteAsyncConnection(coordDbPath);
+    await cDb.ExecuteAsync("CREATE TABLE Music(Id INTEGER PRIMARY KEY)");
+    await cDb.ExecuteAsync("INSERT INTO Music(Id) VALUES(1),(2),(3),(4),(5),(6)");
+    await cDb.CreateTableAsync<MusicLyrics>();
+    var cDbService = new MusicDatabaseService(cDb, parser);
+    await cDbService.Lyrics.InitializeAsync();
+    var tA = new Music { Id = 1, Title = "A", Path = Path.Combine(coordTracks, "A.mp3"), Duration = TimeSpan.FromMinutes(3) };
+    var tB = new Music { Id = 2, Title = "B", Path = Path.Combine(coordTracks, "B.mp3"), Duration = TimeSpan.FromMinutes(3) };
+    var tC = new Music { Id = 3, Title = "C", Path = Path.Combine(coordTracks, "C.mp3"), Duration = TimeSpan.FromMinutes(3) };
+    var tD = new Music { Id = 4, Title = "D", Path = Path.Combine(coordTracks, "D.mp3"), Duration = TimeSpan.FromMinutes(3) };
+
+    var cLifecycle = new AppLifecycle();
+    var cState = new AppState(cLifecycle);
+    var cScheduler = new VirtualUiScheduler();
+    App.MainWindow = new TestWindow(new Microsoft.UI.Dispatching.DispatcherQueue(cScheduler));
+    cState.DesktopLyrics.IsMainWindowShown = true;
+    cState.DesktopLyrics.IsMainWindowMinimized = false;
+    cState.DesktopLyrics.IsPlayingDetailVisible = true;
+    cState.DesktopLyrics.IsEnabled = false;
+    cState.Preferences.IsLyricsTranslationEnabled = true;
+    cState.Playback.IsPlaying = true;
+
+    var cTasks = new ApplicationTasks(cLifecycle);
+    var cHandler = new RecordingHttpHandler();
+    using var cClient = new LlmProtocolClient(cHandler, transientRetryDelay: TimeSpan.Zero);
+    using var cLlm = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        new LlmTranslationCache(() => Path.Combine(coordDir, "cache")),
+        cClient,
+        new MemoryCredentialStore(),
+        () => Path.Combine(coordDir, "Llm.json"),
+        () => cScheduler.Now);
+    await cLlm.SaveAsync(new LlmSettingsFile
+    {
+        ActiveProfileId = "default",
+        Profiles =
+        [
+            new LlmProviderProfile
+            {
+                Id = "default",
+                BaseUrl = "https://api.openai.com/v1",
+                Model = "gpt-4o-mini",
+                TargetLanguage = "简体中文",
+                Enabled = true,
+                DwellSeconds = 3,
+                SaveTranslationFile = true
+            }
+        ]
+    });
+
+    var cRefresh = new LyricsRefreshService(cDbService, parser, new LyricsOnlineSearch(), new WebDavLibraryService(), cLlm, new LyricsRomanizer(), NullLogger<LyricsRefreshService>.Instance);
+    var cCoord = new AutoLyricsTranslationCoordinator(cState, cLlm, cRefresh, parser, cTasks, NullLogger<AutoLyricsTranslationCoordinator>.Instance, cScheduler, () => cScheduler.Now);
+    var cLoader = new LyricsLoader(cState, cRefresh, cTasks, NullLogger<LyricsLoader>.Instance, cCoord);
+    cScheduler.Post(() => cCoord.Start(cScheduler));
+    await cScheduler.PumpAsync();
+
+    async Task LoadCoordTrackAsync(Music track)
+    {
+        cScheduler.Post(() =>
+        {
+            cState.Playback.CurrentPlayingMusic = track;
+            cLoader.ShowTransitionTrack(track);
+        });
+        await cScheduler.WaitUntilAsync(() => cState.Presentation.UILyrics.Count > 0);
+        await cScheduler.PumpAsync();
+    }
+
+    // M3: Minimized window closes auto-translate visibility gate (0 HTTP calls)
+    cState.DesktopLyrics.IsMainWindowMinimized = true;
+    await LoadCoordTrackAsync(tB);
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(4.0));
+    check(cHandler.Calls == 0, "Minimized main window with desktop lyrics off makes 0 LLM HTTP calls");
+
+    cHandler.Responder = _ => JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|译文B"}}]}""");
+    cState.DesktopLyrics.IsMainWindowMinimized = false;
+    await cScheduler.PumpAsync();
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await cScheduler.WaitUntilAsync(() => cHandler.Calls == 1 && File.Exists(Path.Combine(coordTracks, "B_Translated.lrc")));
+    check(cHandler.Calls == 1, "Restoring window reopens visibility gate and completes translation");
+
+    // H7: Existing/newly-created user _Translated.lrc during in-flight translation is preserved
+    var cStartedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var cReleaseTcs = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    cHandler.AsyncResponder = async (_, ct) =>
+    {
+        cStartedTcs.TrySetResult();
+        using var reg = ct.Register(() => cReleaseTcs.TrySetCanceled(ct));
+        return await cReleaseTcs.Task;
+    };
+    await LoadCoordTrackAsync(tC);
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await cStartedTcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    string cSidecar = Path.Combine(coordTracks, "C_Translated.lrc");
+    await File.WriteAllTextAsync(cSidecar, "[00:01.000]User edited translation\n");
+    cReleaseTcs.TrySetResult(JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|Automatic overwrite"}}]}"""));
+    await cScheduler.WaitUntilAsync(() => cState.Presentation.UILyrics.Count > 0 && cState.Presentation.UILyrics[0].TransLateText == "Automatic overwrite");
+    await Task.Delay(50);
+    check(File.ReadAllText(cSidecar).Contains("User edited translation"),
+        "Auto translation does not overwrite newly created user _Translated.lrc");
+
+    // H6: Disabling Enabled=false after >=1.5s cancels request immediately instead of entering grace
+    var h6Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    CancellationToken h6Token = default;
+    cHandler.AsyncResponder = async (_, ct) =>
+    {
+        h6Token = ct;
+        h6Started.TrySetResult();
+        await Task.Delay(Timeout.Infinite, ct);
+        return JsonResponse(HttpStatusCode.OK, "{}");
+    };
+    await LoadCoordTrackAsync(tD);
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await h6Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(2.0)); // >= 1.5s
+    var disabledSettings = await cLlm.GetSettingsAsync();
+    disabledSettings.Profiles[0].Enabled = false;
+    await cLlm.SaveAsync(disabledSettings);
+    await cScheduler.PumpAsync();
+    check(h6Token.IsCancellationRequested,
+        "Disabling auto-translation immediately cancels >=1.5s active request instead of grace continuation");
+
+    // M9: Track with cached translation overlay clears it when switching TargetLanguage to same language
+    var enabledSettings = await cLlm.GetSettingsAsync();
+    enabledSettings.Profiles[0].Enabled = true;
+    enabledSettings.Profiles[0].TargetLanguage = "简体中文";
+    enabledSettings.Profiles[0].SaveTranslationFile = false;
+    await cLlm.SaveAsync(enabledSettings);
+    cLlm.SaveCacheEntry(LyricsTranslationPipeline.ComputeOriginalHash(parser.Parse(new LyricsDocument(new("[00:01.000]English lyric line\n", LyricsFormat.Lrc), null), 180_000, CancellationToken.None)), "简体中文", "gpt-4o-mini", "[00:01.000]英文歌词");
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "A.lrc"), "[00:01.000]English lyric line\n");
+    File.Delete(Path.Combine(coordTracks, "A_Translated.lrc"));
+    int callsBeforeM9 = cHandler.Calls;
+    await LoadCoordTrackAsync(tA);
+    await cScheduler.WaitUntilAsync(() => cState.Presentation.UILyrics.Count > 0 && cState.Presentation.UILyrics[0].TransLateText == "英文歌词");
+    enabledSettings.Profiles[0].TargetLanguage = "English";
+    await cLlm.SaveAsync(enabledSettings);
+    await cScheduler.WaitUntilAsync(() => cState.Presentation.UILyrics.Count > 0 && string.IsNullOrEmpty(cState.Presentation.UILyrics[0].TransLateText));
+    check(string.IsNullOrEmpty(cState.Presentation.UILyrics[0].TransLateText) && cHandler.Calls == callsBeforeM9,
+        "Switching TargetLanguage to English clears stale cached translation overlay cleanly");
+
+    // M1: Cancelled <1.5s unwinding job is NOT promoted on fast pause/resume; launches replacement
+    enabledSettings.Profiles[0].TargetLanguage = "简体中文";
+    await cLlm.SaveAsync(enabledSettings);
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "E_m1.lrc"), "[00:01.000]English unwind check\n");
+    var tE = new Music { Id = 5, Title = "E", Path = Path.Combine(coordTracks, "E_m1.mp3"), Duration = TimeSpan.FromMinutes(3) };
+    var m1Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var m1Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    int m1Calls = 0;
+    cHandler.AsyncResponder = async (_, ct) =>
+    {
+        int n = Interlocked.Increment(ref m1Calls);
+        if (n == 1)
+        {
+            m1Started.TrySetResult();
+            await m1Gate.Task;
+            ct.ThrowIfCancellationRequested();
+        }
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|恢复译文E"}}]}""");
+    };
+    await LoadCoordTrackAsync(tE);
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await m1Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(0.5)); // < 1.5s quick cancel window
+    cState.Playback.IsPlaying = false;
+    await cScheduler.PumpAsync();
+    cState.Playback.IsPlaying = true; // resume BEFORE m1Gate releases
+    await cScheduler.PumpAsync();
+    m1Gate.TrySetResult();
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await cScheduler.WaitUntilAsync(() => m1Calls >= 2 && cState.Presentation.UILyrics.Count > 0 && cState.Presentation.UILyrics[0].TransLateText == "恢复译文E");
+    check(m1Calls == 2, "Paused-and-resumed quick-cancelled job schedules fresh replacement instead of reusing cancelled job");
+
+    // M2: Promoting grace job and demoting again starts fresh grace epoch (cannot be killed at old timer remainder)
+    await File.WriteAllTextAsync(Path.Combine(coordTracks, "F_m2.lrc"), "[00:01.000]English grace epoch check\n");
+    var tF = new Music { Id = 6, Title = "F", Path = Path.Combine(coordTracks, "F_m2.mp3"), Duration = TimeSpan.FromMinutes(3) };
+    var m2Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    CancellationToken m2Token = default;
+    cHandler.AsyncResponder = async (_, ct) =>
+    {
+        m2Token = ct;
+        m2Started.TrySetResult();
+        await Task.Delay(Timeout.Infinite, ct);
+        return JsonResponse(HttpStatusCode.OK, "{}");
+    };
+    await LoadCoordTrackAsync(tF);
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await m2Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(2.0)); // >= 1.5s
+    await LoadCoordTrackAsync(tB); // B already cached, F enters grace epoch 1
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(4.5)); // 4.5s into grace epoch 1
+    await LoadCoordTrackAsync(tF); // promote back to foreground
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(0.1));
+    await LoadCoordTrackAsync(tB); // demote again -> fresh grace epoch with new 5s budget
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(2.0)); // would be 6.6s since first demotion, only 2s into second
+    check(!m2Token.IsCancellationRequested, "Promoted and re-demoted job receives fresh grace window without premature cancellation");
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(3.5)); // >5s in grace epoch 2
+    check(m2Token.IsCancellationRequested, "New grace epoch cancels cleanly after full 5s timeout");
+
+    cLifecycle.TryBeginExit(out _);
+    cLoader.Dispose();
+    Task cStop = cCoord.StopAsync();
+    while (!cStop.IsCompleted)
+    {
+        await cScheduler.PumpAsync();
+        if (!cStop.IsCompleted) await Task.Delay(5);
+    }
+    await cStop;
+    await cTasks.DrainAsync();
+    await cDb.CloseAsync();
+}
+
 static HttpResponseMessage JsonResponse(HttpStatusCode status, string json)
     => new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+sealed class SpyCredentialStore : ILlmCredentialStore
+{
+    private readonly ConcurrentDictionary<string, string?> _keys = new(StringComparer.Ordinal);
+    private int _getCalls;
+    public int GetCalls => Volatile.Read(ref _getCalls);
+    public string? ThrowOnceOnSetProfileId { get; set; }
+    public string? ThrowOnSetProfileId { get; set; }
+
+    public Task<string?> GetApiKeyAsync(string profileId, CancellationToken token = default)
+    {
+        Interlocked.Increment(ref _getCalls);
+        return Task.FromResult(_keys.TryGetValue(profileId, out string? v) ? v : null);
+    }
+
+    public Task SetApiKeyAsync(string profileId, string? apiKey, CancellationToken token = default)
+    {
+        if (ThrowOnceOnSetProfileId is not null && string.Equals(ThrowOnceOnSetProfileId, profileId, StringComparison.Ordinal))
+        {
+            ThrowOnceOnSetProfileId = null;
+            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Simulated vault error")
+            {
+                ErrorCode = LlmErrorCode.VaultAccessFailed
+            };
+        }
+        if (ThrowOnSetProfileId is not null && string.Equals(ThrowOnSetProfileId, profileId, StringComparison.Ordinal))
+        {
+            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Simulated vault error")
+            {
+                ErrorCode = LlmErrorCode.VaultAccessFailed
+            };
+        }
+        if (string.IsNullOrWhiteSpace(apiKey)) _keys.TryRemove(profileId, out _);
+        else _keys[profileId] = apiKey.Trim();
+        return Task.CompletedTask;
+    }
+}
 
 internal sealed class MemoryCredentialStore : ILlmCredentialStore
 {
@@ -1069,6 +1936,7 @@ internal sealed class RecordingHttpHandler : HttpMessageHandler
     internal sealed record CapturedRequest(Uri Uri, Dictionary<string, string> Headers, string Body);
     private int _calls;
     public int Calls => Volatile.Read(ref _calls);
+    public ConcurrentQueue<CapturedRequest> Captured { get; } = new();
     public Func<CapturedRequest, HttpResponseMessage>? Responder { get; set; }
     public Func<CapturedRequest, CancellationToken, Task<HttpResponseMessage>>? AsyncResponder { get; set; }
 
@@ -1079,6 +1947,7 @@ internal sealed class RecordingHttpHandler : HttpMessageHandler
         foreach (var h in request.Headers) headers[h.Key] = string.Join(", ", h.Value);
         string body = request.Content is not null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
         var captured = new CapturedRequest(request.RequestUri!, headers, body);
+        Captured.Enqueue(captured);
         if (AsyncResponder is not null) return await AsyncResponder(captured, cancellationToken);
         if (Responder is not null) return Responder(captured);
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };

@@ -137,6 +137,13 @@ namespace WinUIMusicPlayer
         private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
         {
             if (AppWindow == null) return;
+            if (App.Services.GetRequiredService<AppViewModel>().IsInitialized && (args.DidPresenterChange || args.DidVisibilityChange))
+            {
+                bool isMinimized = sender.Presenter is OverlappedPresenter minimizedCheck
+                    && minimizedCheck.State == OverlappedPresenterState.Minimized;
+                App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized = isMinimized;
+            }
+
             // 仅窗口可见性（收进/弹出托盘）参与桌面歌词的详情页隐藏判断：
             // 失焦、最小化到任务栏时窗口仍存在，AppWindow.IsVisible 保持 true，不恢复歌词。
             // 最小化只改 Presenter 状态不触发 DidVisibilityChange，无需单独处理。

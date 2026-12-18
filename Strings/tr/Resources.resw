@@ -3711,4 +3711,28 @@ Sunucu: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Modelleri almak için API anahtarı gerekiyor (HTTP {0}). Önce API anahtarı girin veya model adını el ile yazın.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>Yapay zekâ çeviri önbelleği temizlendi.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Şarkı sözlerini yapay zekâyla çevir</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API anahtarı silinmek üzere işaretlendi (Kaydet'e basıldığında uygulanır).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Kimlik doğrulama veya hesap hatası</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Yapılandırma hatası</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Hız veya kota sınırı</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Desteklenmeyen parametre</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Geçici ağ veya hizmet hatası</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Çeviri içeriği veya biçim hatası</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Sunucu adresi değişti; önceki kayıtlı anahtar yeni adrese gönderilmeyecek (Kaydet ile silinir veya yeni anahtar girin).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Windows Kimlik Bilgisi Yöneticisi'nden API anahtarı durumu okunamadı.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>LLM ayar dosyası 256 KiB sınırını aştığı için varsayılan ayarlara dönüldü.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Model veya dağıtım adı gereklidir.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API adresi geçerli bir http:// veya https:// URL'si olmalıdır.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Şifresiz HTTP açıkça etkinleştirilmedikçe yerel olmayan uç noktalar HTTPS gerektirir.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Desteklenmeyen LLM API protokolü.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Çevrilebilecek geçerli şarkı sözü satırı yok.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Şarkı, {0} benzersiz çevrilebilir satır sınırını aşıyor.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Günlük otomatik çeviri sınırına ulaşıldı ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Yinelenen LLM profil kimliği algılandı.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM ayarları 256 KiB dosya boyutu sınırını aştığından kaydedilemiyor.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>Kimlik bilgilerini korumak için HTTP {0} yönlendirmesi engellendi.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>LLM isteği zaman aşımına uğradı.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Model listesi alınırken zaman aşımına uğradı.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM yanıtı 4 MiB boyut sınırını aştı.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows Kimlik Bilgisi Yöneticisi'ne erişilemedi.</value></data>
 </root>

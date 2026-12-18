@@ -3711,4 +3711,28 @@ SHA-256: {5}
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>モデル一覧の取得には API キーが必要です（HTTP {0}）。先に API キーを入力するか、モデル名を手入力してください。</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>AI翻訳キャッシュを消去しました。</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>AIで歌詞を翻訳</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API キーの削除を予約しました（「保存」で確定します）。</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>認証またはアカウントエラー</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>設定エラー</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>レート制限または上限超過</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>未対応のパラメーター</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>一時的なネットワーク・サービス障害</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>翻訳内容・形式エラー</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>サーバー URL が変更されたため、保存済みのキーは新しい接続先へ送信されません（「保存」で削除するか新しいキーを入力してください）。</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Windows 資格情報マネージャーから API キーの状態を読み取れませんでした。</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>LLM 設定ファイルが 256 KiB の上限を超えたため、既定の設定を使用しました。</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>モデル名またはデプロイ名を入力してください。</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API URL は有効な http:// または https:// アドレスである必要があります。</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>ローカル以外のアドレスでは HTTPS が必要です（非暗号化 HTTP の許可を有効にする場合を除く）。</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>サポートされていない LLM API プロトコルです。</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>翻訳可能な歌詞行が見つかりません。</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>翻訳可能なユニーク歌詞行が上限の {0} 行を超えているため中止しました。</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>本日の自動翻訳上限に達しました（{0}/{1}）。</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>重複する LLM プロファイル ID が検出されました。</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM 設定サイズが 256 KiB の上限を超えているため保存できません。</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>資格情報保護のため HTTP {0} リダイレクトをブロックしました。</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>LLM リクエストがタイムアウトしました。</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>モデル一覧の取得がタイムアウトしました。</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM 応答が 4 MiB の上限を超えました。</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows 資格情報マネージャーへのアクセスに失敗しました。</value></data>
 </root>

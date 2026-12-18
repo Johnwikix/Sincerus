@@ -3711,4 +3711,28 @@ SHA-256: {5}
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Для получения списка моделей нужен ключ API (HTTP {0}). Сначала введите ключ API или укажите модель вручную.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>Кэш переводов ИИ очищен.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Перевести текст с ИИ</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>Ключ API помечен к удалению (вступит в силу после сохранения).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Ошибка авторизации или аккаунта</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Ошибка конфигурации</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Превышен лимит запросов или квоты</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Неподдерживаемый параметр</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Временная ошибка сети или сервиса</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Ошибка содержимого или формата</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Адрес сервера изменился; сохранённый ключ не будет отправлен на новый адрес (удалится при сохранении или введите новый ключ).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Не удалось прочитать статус ключа API из Диспетчера учётных данных Windows.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>Файл настроек LLM превысил лимит 256 КиБ; загружены параметры по умолчанию.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Необходимо указать имя модели или развёртывания.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>URL API должен быть корректным адресом http:// или https://.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Для нелокальных адресов требуется HTTPS, если не разрешён незашифрованный HTTP.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Неподдерживаемый протокол API LLM.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Не найдены строки текста, пригодные для перевода.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Песня превышает лимит в {0} уникальных переводимых строк.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Достигнут дневной лимит автоперевода ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Обнаружен повторяющийся идентификатор профиля LLM.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>Настройки LLM превышают лимит размера файла в 256 КиБ и не могут быть сохранены.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>Перенаправление HTTP {0} заблокировано для защиты учётных данных.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>Истекло время ожидания запроса к LLM.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Истекло время ожидания при получении списка моделей.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Ответ LLM превысил лимит размера в 4 МиБ.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Не удалось получить доступ к Диспетчеру учётных данных Windows.</value></data>
 </root>

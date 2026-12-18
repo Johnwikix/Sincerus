@@ -3711,4 +3711,28 @@ Servidor: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Obtener la lista de modelos requiere una clave API (HTTP {0}). Introduce una clave primero o escribe el modelo manualmente.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>Caché de traducción con IA vaciada.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Traducir letra con IA</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>Clave API marcada para eliminar (se aplicará al guardar).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Error de autenticación o cuenta</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Error de configuración</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Límite de frecuencia o cuota</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Parámetro no compatible</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Error temporal de red o servicio</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Error de contenido o formato</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>La dirección del servidor cambió; la clave guardada anteriormente no se enviará al nuevo servidor (se borrará al guardar o introduce una clave nueva).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>No se pudo leer el estado de la clave API desde el Administrador de credenciales de Windows.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>El archivo de configuración del LLM superó el límite de 256 KiB y se restauraron los valores predeterminados.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Se requiere el nombre del modelo o implementación.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>La URL de la API debe ser una dirección http:// o https:// válida.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Los puntos de conexión no locales requieren HTTPS salvo que se permita HTTP sin cifrar.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Protocolo de API de LLM no compatible.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>No hay líneas de letra traducibles.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>La canción supera el límite de {0} líneas únicas traducibles.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Se alcanzó el límite diario de traducción automática ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Se detectó un identificador de perfil LLM duplicado.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>La configuración del LLM supera el límite de 256 KiB y no puede guardarse.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>Se bloqueó la redirección HTTP {0} para proteger las credenciales.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>Se agotó el tiempo de espera de la solicitud al LLM.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Se agotó el tiempo de espera al obtener la lista de modelos.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>La respuesta del LLM superó el límite de 4 MiB.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Error al acceder al Administrador de credenciales de Windows.</value></data>
 </root>

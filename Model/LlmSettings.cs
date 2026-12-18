@@ -86,6 +86,7 @@ public static class LlmProviderPresets
             SuggestedModels: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"]),
         new("ollama", "Ollama (Local)", LlmApiProtocol.OpenAi, "http://127.0.0.1:11434/v1", "qwen2.5:7b",
             SuggestedModels: ["qwen2.5:7b", "qwen3:8b", "gemma3:4b"]),
+        new("vllm", "vLLM (Local)", LlmApiProtocol.OpenAi, "http://127.0.0.1:8000/v1", ""),
         new("custom", "Custom", LlmApiProtocol.OpenAi, "", "")
     ];
 }
@@ -110,6 +111,7 @@ public sealed class LlmProviderProfile
     public bool Enabled { get; set; }
     public bool SaveTranslationFile { get; set; }
     public string ApiVersion { get; set; } = "2024-10-21";
+    public string ApiKeyBoundOrigin { get; set; } = "";
     public bool AllowInsecureHttp { get; set; }
     public bool AnthropicUseBearerAuth { get; set; }
     public int DwellSeconds { get; set; } = 3;
@@ -285,8 +287,15 @@ internal sealed class LlmTranslationCacheEntry
     public DateTime CachedAtUtc { get; set; }
 }
 
+internal sealed class LlmDailyQuotaState
+{
+    public string LocalDate { get; set; } = "";
+    public int AutoUsed { get; set; }
+}
+
 [JsonSerializable(typeof(LlmSettingsFile))]
 [JsonSerializable(typeof(LlmProviderProfile))]
+[JsonSerializable(typeof(LlmDailyQuotaState))]
 [JsonSourceGenerationOptions(WriteIndented = true)]
 internal partial class LlmSettingsJsonContext : JsonSerializerContext { }
 

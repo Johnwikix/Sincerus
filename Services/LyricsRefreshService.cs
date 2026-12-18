@@ -22,6 +22,8 @@ public interface ILlmTranslationService
         Music music, LyricsDocument document, CancellationToken token = default)
         => (await TryGetCachedTranslationAsync(music, document, token).ConfigureAwait(false), null);
     string? LastManualError => null;
+    string? LastManualErrorResourceKey => null;
+    string[] LastManualErrorArgs => [];
 }
 
 internal sealed record LyricsResolutionResult(
@@ -176,7 +178,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
                     }
                     if (accepted && !music.IsRemote && selectedSource == LyricsSource.File)
                     {
-                        try { await LyricsExporter.SaveTranslationFileAsync(LyricsFilePolicy.SidecarBase(music), translation, token).ConfigureAwait(false); }
+                        try { await LyricsExporter.TryCreateTranslationFileIfAbsentAsync(LyricsFilePolicy.SidecarBase(music), translation, formatOrder, token).ConfigureAwait(false); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         { logger.LogWarning(ex, "无法写入大模型翻译侧车文件: {Path}", music.Path); }
                     }

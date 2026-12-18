@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
+using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.Services.Llm;
 
@@ -10,7 +15,9 @@ public sealed record LlmCircuitStatus(
     string? Reason,
     DateTimeOffset? BackoffUntilUtc,
     int DailyAutoUsed,
-    int DailyAutoLimit);
+    int DailyAutoLimit,
+    LlmErrorCode ReasonCode = LlmErrorCode.None,
+    string[]? ReasonArgs = null);
 
 internal sealed class LlmCircuitBreaker
 {
@@ -28,7 +35,9 @@ internal sealed class LlmCircuitBreaker
     private const int MaxTrackEntries = 512;
 
     private readonly Lock _gate = new();
+    private readonly Lock _quotaIoGate = new();
     private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<string>? _quotaPathProvider;
     private readonly Dictionary<string, DateTimeOffset> _trackCooldowns = new(StringComparer.Ordinal);
 
     private LlmFailureKind _globalFatalKind = LlmFailureKind.None;
@@ -40,11 +49,24 @@ internal sealed class LlmCircuitBreaker
     private int _consecutiveTransients;
     private DateOnly _dailyDate;
     private int _dailyAutoUsed;
+    private bool _quotaLoaded;
+    private long _quotaWriteVersion;
+    private long _writtenQuotaVersion;
 
-    internal LlmCircuitBreaker(Func<DateTimeOffset>? clock = null)
+    internal LlmCircuitBreaker(Func<DateTimeOffset>? clock = null, Func<string>? quotaPathProvider = null)
     {
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _quotaPathProvider = quotaPathProvider;
         _dailyDate = DateOnly.FromDateTime(_clock().LocalDateTime);
+    }
+
+    internal void EnsureQuotaLoaded()
+    {
+        DateTimeOffset now = _clock();
+        lock (_gate)
+        {
+            EnsureQuotaLoadedLocked(now);
+        }
     }
 
     internal bool CanAutoTranslate(string trackKey, int dailyLimit, out string? blockedReason)
@@ -52,6 +74,7 @@ internal sealed class LlmCircuitBreaker
         DateTimeOffset now = _clock();
         lock (_gate)
         {
+            EnsureQuotaLoadedLocked(now);
             RollDailyQuotaIfNeeded(now);
 
             if (_globalFatalKind != LlmFailureKind.None)
@@ -95,9 +118,13 @@ internal sealed class LlmCircuitBreaker
     internal void RecordSuccess(string trackKey, bool countTowardDailyQuota)
     {
         DateTimeOffset now = _clock();
+        string? persistDate = null;
+        int persistUsed = 0;
+        long writeVersion = 0;
         lock (_gate)
         {
-            RollDailyQuotaIfNeeded(now);
+            EnsureQuotaLoadedLocked(now);
+            bool dateRolled = RollDailyQuotaIfNeeded(now);
             _globalFatalKind = LlmFailureKind.None;
             _globalFatalReason = null;
             _globalBackoffUntil = DateTimeOffset.MinValue;
@@ -109,7 +136,15 @@ internal sealed class LlmCircuitBreaker
                 _trackCooldowns.Remove(trackKey);
             if (countTowardDailyQuota)
                 _dailyAutoUsed++;
+            if ((countTowardDailyQuota || dateRolled) && _quotaPathProvider is not null)
+            {
+                persistDate = _dailyDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                persistUsed = _dailyAutoUsed;
+                writeVersion = ++_quotaWriteVersion;
+            }
         }
+        if (persistDate is not null)
+            PersistQuotaBestEffort(persistDate, persistUsed, writeVersion);
     }
 
     internal void RecordFailure(string trackKey, LlmTranslationException error, bool isAuto)
@@ -192,25 +227,93 @@ internal sealed class LlmCircuitBreaker
         DateTimeOffset now = _clock();
         lock (_gate)
         {
+            EnsureQuotaLoadedLocked(now);
             RollDailyQuotaIfNeeded(now);
             if (_globalFatalKind != LlmFailureKind.None)
                 return new(true, _globalFatalKind, _globalFatalReason, null, _dailyAutoUsed, dailyLimit);
             if (_globalBackoffUntil > now)
                 return new(true, _globalBackoffKind, _globalBackoffReason, _globalBackoffUntil, _dailyAutoUsed, dailyLimit);
             if (dailyLimit > 0 && _dailyAutoUsed >= dailyLimit)
-                return new(true, LlmFailureKind.RateLimited, $"Daily auto-translation limit reached ({_dailyAutoUsed}/{dailyLimit}).", null, _dailyAutoUsed, dailyLimit);
+            {
+                return new(
+                    true,
+                    LlmFailureKind.RateLimited,
+                    $"Daily auto-translation limit reached ({_dailyAutoUsed}/{dailyLimit}).",
+                    null,
+                    _dailyAutoUsed,
+                    dailyLimit,
+                    LlmErrorCode.DailyAutoLimitReached,
+                    [_dailyAutoUsed.ToString(CultureInfo.InvariantCulture), dailyLimit.ToString(CultureInfo.InvariantCulture)]);
+            }
             return new(false, LlmFailureKind.None, null, null, _dailyAutoUsed, dailyLimit);
         }
     }
 
-    private void RollDailyQuotaIfNeeded(DateTimeOffset now)
+    private void EnsureQuotaLoadedLocked(DateTimeOffset now)
+    {
+        if (_quotaLoaded) return;
+        _quotaLoaded = true;
+        if (_quotaPathProvider is null) return;
+        try
+        {
+            string path = _quotaPathProvider();
+            if (!File.Exists(path)) return;
+            var info = new FileInfo(path);
+            if (info.Length <= 0 || info.Length > 4096) return;
+            string json = File.ReadAllText(path, Encoding.UTF8);
+            var state = JsonSerializer.Deserialize(json, LlmSettingsJsonContext.Default.LlmDailyQuotaState);
+            if (state is null || state.AutoUsed < 0) return;
+            if (DateOnly.TryParseExact(state.LocalDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly savedDate) &&
+                savedDate == DateOnly.FromDateTime(now.LocalDateTime))
+            {
+                _dailyDate = savedDate;
+                _dailyAutoUsed = state.AutoUsed;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { }
+    }
+
+    private void PersistQuotaBestEffort(string localDate, int autoUsed, long writeVersion)
+    {
+        if (_quotaPathProvider is null) return;
+        lock (_quotaIoGate)
+        {
+            if (writeVersion < _writtenQuotaVersion) return;
+            _writtenQuotaVersion = writeVersion;
+            string? temporary = null;
+            try
+            {
+                string path = _quotaPathProvider();
+                string? directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrWhiteSpace(directory))
+                    Directory.CreateDirectory(directory);
+                temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                var payload = new LlmDailyQuotaState { LocalDate = localDate, AutoUsed = autoUsed };
+                string json = JsonSerializer.Serialize(payload, LlmSettingsJsonContext.Default.LlmDailyQuotaState);
+                File.WriteAllText(temporary, json, new UTF8Encoding(false));
+                File.Move(temporary, path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                try { if (temporary is not null && File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+            }
+            finally
+            {
+                try { if (temporary is not null && File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+            }
+        }
+    }
+
+    private bool RollDailyQuotaIfNeeded(DateTimeOffset now)
     {
         DateOnly today = DateOnly.FromDateTime(now.LocalDateTime);
         if (today != _dailyDate)
         {
             _dailyDate = today;
             _dailyAutoUsed = 0;
+            return true;
         }
+        return false;
     }
 
     private void SetTrackCooldownLocked(string trackKey, DateTimeOffset until, DateTimeOffset now)

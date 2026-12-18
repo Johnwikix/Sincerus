@@ -157,6 +157,8 @@ namespace WinUIMusicPlayer.Services.Lyrics
     {
         Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token);
         string? LastManualError => null;
+        string? LastManualErrorResourceKey => null;
+        string[] LastManualErrorArgs => [];
     }
 }
 

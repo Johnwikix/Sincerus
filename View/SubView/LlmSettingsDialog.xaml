@@ -7,6 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:utils="using:WinUIMusicPlayer.Utils"
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     Title="{x:Bind utils:ToolUtils.GetString('LlmSettingsTitle')}"
     CloseButtonText="{x:Bind utils:ToolUtils.GetString('LlmDialogCloseButton')}"
     DefaultButton="Primary"
@@ -34,6 +35,7 @@
                     <ComboBox
                         HorizontalAlignment="Stretch"
                         Header="{x:Bind utils:ToolUtils.GetString('LlmProfileLabel')}"
+                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         ItemsSource="{x:Bind ViewModel.ProfileNames, Mode=OneWay}"
                         SelectedIndex="{x:Bind ViewModel.SelectedProfileIndex, Mode=TwoWay}" />
                     <Button
@@ -51,17 +53,20 @@
                 <ComboBox
                     HorizontalAlignment="Stretch"
                     Header="{x:Bind utils:ToolUtils.GetString('LlmPresetLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.PresetNames, Mode=OneWay}"
                     SelectedIndex="{x:Bind ViewModel.SelectedPresetIndex, Mode=TwoWay}" />
 
                 <ComboBox
                     HorizontalAlignment="Stretch"
                     Header="{x:Bind utils:ToolUtils.GetString('LlmProtocolLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.ProtocolNames, Mode=OneWay}"
                     SelectedIndex="{x:Bind ViewModel.ProtocolIndex, Mode=TwoWay}" />
 
                 <TextBox
                     Header="{x:Bind utils:ToolUtils.GetString('LlmBaseUrlLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     PlaceholderText="https://api.openai.com/v1"
                     Text="{x:Bind ViewModel.BaseUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <TextBlock
@@ -72,6 +77,7 @@
 
                 <TextBox
                     Header="{x:Bind utils:ToolUtils.GetString('LlmAzureApiVersionLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     PlaceholderText="2024-10-21"
                     Text="{x:Bind ViewModel.ApiVersion, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     Visibility="{x:Bind ViewModel.AzureVisibility, Mode=OneWay}" />
@@ -79,16 +85,19 @@
                 <CheckBox
                     Content="{x:Bind utils:ToolUtils.GetString('LlmAnthropicBearerAuth')}"
                     IsChecked="{x:Bind ViewModel.AnthropicUseBearerAuth, Mode=TwoWay}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.AnthropicVisibility, Mode=OneWay}" />
 
                 <CheckBox
                     Content="{x:Bind utils:ToolUtils.GetString('LlmAllowInsecureHttp')}"
-                    IsChecked="{x:Bind ViewModel.AllowInsecureHttp, Mode=TwoWay}" />
+                    IsChecked="{x:Bind ViewModel.AllowInsecureHttp, Mode=TwoWay}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}" />
 
                 <StackPanel Spacing="6">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <PasswordBox
                             Header="{x:Bind utils:ToolUtils.GetString('LlmApiKeyLabel')}"
+                            IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                             Password="{x:Bind ViewModel.ApiKeyInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             PlaceholderText="{x:Bind utils:ToolUtils.GetString('LlmApiKeyPlaceholder')}" />
                         <Button
@@ -107,6 +116,7 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBox
                         Header="{x:Bind utils:ToolUtils.GetString('LlmModelLabel')}"
+                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         PlaceholderText="gpt-4o-mini"
                         Text="{x:Bind ViewModel.Model, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <Button
@@ -119,6 +129,7 @@
                 <ComboBox
                     HorizontalAlignment="Stretch"
                     Header="{x:Bind utils:ToolUtils.GetString('LlmFetchedModelsLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.AvailableModels, Mode=OneWay}"
                     SelectedIndex="{x:Bind ViewModel.SelectedFetchedModelIndex, Mode=TwoWay}"
                     Visibility="{x:Bind ViewModel.AvailableModelsVisibility, Mode=OneWay}" />
@@ -126,11 +137,13 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBox
                         Header="{x:Bind utils:ToolUtils.GetString('LlmTargetLanguageLabel')}"
+                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         Text="{x:Bind ViewModel.TargetLanguage, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <DropDownButton
                         Grid.Column="1"
                         VerticalAlignment="Bottom"
-                        Content="{x:Bind utils:ToolUtils.GetString('LlmLanguagePresets')}">
+                        Content="{x:Bind utils:ToolUtils.GetString('LlmLanguagePresets')}"
+                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}">
                         <DropDownButton.Flyout>
                             <MenuFlyout>
                                 <MenuFlyoutItem Click="TargetLanguagePreset_Click" Tag="简体中文" Text="简体中文" />
@@ -150,11 +163,13 @@
                 <ComboBox
                     HorizontalAlignment="Stretch"
                     Header="{x:Bind utils:ToolUtils.GetString('LlmThinkingLevelLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.ThinkingNames, Mode=OneWay}"
                     SelectedIndex="{x:Bind ViewModel.ThinkingIndex, Mode=TwoWay}" />
 
                 <NumberBox
                     Header="{x:Bind utils:ToolUtils.GetString('LlmMaxTokensLabel')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     LargeChange="4096"
                     Maximum="131072"
                     Minimum="1024"
@@ -164,11 +179,13 @@
 
                 <ToggleSwitch
                     Header="{x:Bind utils:ToolUtils.GetString('LlmEnableAutoTranslate')}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                     IsOn="{x:Bind ViewModel.Enabled, Mode=TwoWay}" />
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                     <NumberBox
                         Header="{x:Bind utils:ToolUtils.GetString('LlmDwellSecondsLabel')}"
+                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         Maximum="15"
                         Minimum="1"
                         SpinButtonPlacementMode="Inline"
@@ -176,6 +193,7 @@
                     <NumberBox
                         Grid.Column="1"
                         Header="{x:Bind utils:ToolUtils.GetString('LlmDailyLimitLabel')}"
+                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         LargeChange="20"
                         Maximum="10000"
                         Minimum="0"
@@ -186,16 +204,17 @@
 
                 <CheckBox
                     Content="{x:Bind utils:ToolUtils.GetString('LlmSaveSidecarOption')}"
-                    IsChecked="{x:Bind ViewModel.SaveTranslationFile, Mode=TwoWay}" />
+                    IsChecked="{x:Bind ViewModel.SaveTranslationFile, Mode=TwoWay}"
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}" />
 
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                     <Button
                         Command="{x:Bind ViewModel.TestConnectionCommand, Mode=OneWay}"
                         Content="{x:Bind utils:ToolUtils.GetString('LlmTestConnectionButton')}" />
                     <Button
                         Command="{x:Bind ViewModel.ClearCacheCommand, Mode=OneWay}"
                         Content="{x:Bind utils:ToolUtils.GetString('LlmClearCacheButton')}" />
-                </StackPanel>
+                </toolkit:WrapPanel>
 
                 <TextBlock
                     FontSize="12"

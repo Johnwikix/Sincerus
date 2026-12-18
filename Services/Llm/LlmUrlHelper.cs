@@ -18,6 +18,23 @@ internal static partial class LlmUrlHelper
         return IPAddress.TryParse(uri.Host, out IPAddress? ip) && IPAddress.IsLoopback(ip);
     }
 
+    internal static bool TryGetNormalizedOrigin(string? baseUrl, out string origin)
+    {
+        origin = string.Empty;
+        if (string.IsNullOrWhiteSpace(baseUrl)) return false;
+        string raw = baseUrl.Trim();
+        if (raw.EndsWith('#')) raw = raw[..^1].TrimEnd();
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+            return false;
+        if (string.IsNullOrWhiteSpace(uri.IdnHost))
+            return false;
+        string host = uri.IdnHost.Contains(':') && !uri.IdnHost.StartsWith('[')
+            ? $"[{uri.IdnHost}]"
+            : uri.IdnHost;
+        origin = $"{uri.Scheme.ToLowerInvariant()}://{host.ToLowerInvariant()}:{uri.Port}";
+        return true;
+    }
+
     internal static (Uri Uri, bool Verbatim) ValidateBaseUri(LlmProviderProfile profile)
     {
         string raw = (profile.BaseUrl ?? string.Empty).Trim();
@@ -25,11 +42,17 @@ internal static partial class LlmUrlHelper
         if (verbatim) raw = raw[..^1].TrimEnd();
 
         if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
-            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "API URL must be a valid http:// or https:// URL.");
+            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "API URL must be a valid http:// or https:// URL.")
+            {
+                ErrorCode = LlmErrorCode.InvalidBaseUrl
+            };
 
         if (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && !IsLoopback(uri) && !profile.AllowInsecureHttp)
             throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal,
-                "Non-local endpoints require HTTPS unless insecure HTTP is enabled.");
+                "Non-local endpoints require HTTPS unless insecure HTTP is enabled.")
+            {
+                ErrorCode = LlmErrorCode.InsecureHttpNotAllowed
+            };
 
         return (uri, verbatim);
     }
@@ -64,7 +87,10 @@ internal static partial class LlmUrlHelper
             {
                 string model = NormalizeGeminiModelName(profile.Model);
                 if (string.IsNullOrWhiteSpace(model))
-                    throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Model name is required.");
+                    throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Model name is required.")
+                    {
+                        ErrorCode = LlmErrorCode.ModelRequired
+                    };
                 if (path.Contains(":generateContent", StringComparison.OrdinalIgnoreCase) ||
                     path.Contains(":streamGenerateContent", StringComparison.OrdinalIgnoreCase))
                     return uri;
@@ -99,7 +125,10 @@ internal static partial class LlmUrlHelper
                 else
                 {
                     if (string.IsNullOrWhiteSpace(profile.Model))
-                        throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Azure deployment or model name is required.");
+                        throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Azure deployment or model name is required.")
+                        {
+                            ErrorCode = LlmErrorCode.ModelRequired
+                        };
                     string deployment = Uri.EscapeDataString(profile.Model.Trim());
                     azureTarget = path.EndsWith("/openai", StringComparison.OrdinalIgnoreCase)
                         ? $"{basePath}/deployments/{deployment}/chat/completions"
@@ -109,7 +138,10 @@ internal static partial class LlmUrlHelper
             }
 
             default:
-                throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.");
+                throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.")
+                {
+                    ErrorCode = LlmErrorCode.UnsupportedProtocol
+                };
         }
     }
 
@@ -193,7 +225,10 @@ internal static partial class LlmUrlHelper
             }
 
             default:
-                throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.");
+                throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.")
+                {
+                    ErrorCode = LlmErrorCode.UnsupportedProtocol
+                };
         }
     }
 

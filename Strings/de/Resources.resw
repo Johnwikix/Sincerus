@@ -3711,4 +3711,28 @@ Server: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Zum Laden der Modelle ist ein API-Schlüssel erforderlich (HTTP {0}). Geben Sie zuerst einen Schlüssel ein oder tragen Sie das Modell manuell ein.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>KI-Übersetzungs-Cache geleert.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Liedtext mit KI übersetzen</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API-Schlüssel zum Löschen vorgemerkt (wird beim Speichern übernommen).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Authentifizierungs- oder Kontofehler</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Konfigurationsfehler</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Raten- oder Kontingentlimit</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Nicht unterstützter Parameter</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Vorübergehender Netzwerk-/Dienstfehler</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Inhalts- oder Formatfehler</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Serveradresse geändert; der zuvor gespeicherte Schlüssel wird nicht an die neue Adresse gesendet (wird beim Speichern entfernt oder neuen Schlüssel eingeben).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>API-Schlüsselstatus konnte nicht aus der Windows-Anmeldeinformationsverwaltung gelesen werden.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>Die LLM-Einstellungsdatei überschreitet das Limit von 256 KiB; Standardwerte wurden geladen.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Bitte geben Sie einen Modell- oder Bereitstellungsnamen ein.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>Die API-Adresse muss eine gültige http://- oder https://-URL sein.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Nicht lokale Endpunkte erfordern HTTPS, sofern unverschlüsseltes HTTP nicht ausdrücklich erlaubt ist.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Nicht unterstütztes LLM-API-Protokoll.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Keine übersetzbaren Liedtextzeilen gefunden.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Der Titel überschreitet das Limit von {0} eindeutigen übersetzbaren Zeilen.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Tägliches Kontingent für automatische Übersetzungen erreicht ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Doppelte LLM-Profilkennung erkannt.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>Die LLM-Einstellungen überschreiten das Dateigrößenlimit von 256 KiB.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>HTTP-{0}-Weiterleitung wurde aus Sicherheitsgründen blockiert.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>Zeitüberschreitung bei der LLM-Anfrage.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Zeitüberschreitung beim Abrufen der Modellliste.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Die LLM-Antwort überschreitet das Byte-Limit von 4 MiB.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Zugriff auf die Windows-Anmeldeinformationsverwaltung fehlgeschlagen.</value></data>
 </root>

@@ -21,41 +21,80 @@ public interface ILlmCredentialStore
     Task SetApiKeyAsync(string profileId, string? apiKey, CancellationToken token = default);
 }
 
+internal sealed record LlmActiveSettingsSnapshot(
+    long Generation,
+    bool Enabled,
+    bool SaveTranslationFile,
+    string? TargetLanguage,
+    string? ProfileId,
+    string? Model);
+
 internal sealed class WindowsVaultLlmCredentialStore : ILlmCredentialStore
 {
     private const string VaultResource = "OriginalSoundPlayer.Llm";
+    private const int HResultElementNotFound = unchecked((int)0x80070490);
 
     public Task<string?> GetApiKeyAsync(string profileId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(profileId)) return Task.FromResult<string?>(null);
-        try
+        return Task.Run<string?>(() =>
         {
-            var credential = new PasswordVault().Retrieve(VaultResource, profileId);
-            credential.RetrievePassword();
-            return Task.FromResult(string.IsNullOrWhiteSpace(credential.Password) ? null : credential.Password);
-        }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070490))
-        {
-            return Task.FromResult<string?>(null);
-        }
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var credential = new PasswordVault().Retrieve(VaultResource, profileId);
+                credential.RetrievePassword();
+                return string.IsNullOrWhiteSpace(credential.Password) ? null : credential.Password;
+            }
+            catch (Exception ex) when (ex.HResult == HResultElementNotFound)
+            {
+                return null;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                throw new LlmTranslationException(
+                    LlmFailureKind.ConfigurationFatal,
+                    $"Failed to access Windows Credential Manager: {ex.Message}",
+                    innerException: ex)
+                {
+                    ErrorCode = LlmErrorCode.VaultAccessFailed
+                };
+            }
+        }, token);
     }
 
     public Task SetApiKeyAsync(string profileId, string? apiKey, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(profileId)) throw new ArgumentException("Profile id is required.", nameof(profileId));
-        var vault = new PasswordVault();
-        try
+        return Task.Run(() =>
         {
-            var old = vault.Retrieve(VaultResource, profileId);
-            vault.Remove(old);
-        }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070490)) { }
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var vault = new PasswordVault();
+                try
+                {
+                    var old = vault.Retrieve(VaultResource, profileId);
+                    vault.Remove(old);
+                }
+                catch (Exception ex) when (ex.HResult == HResultElementNotFound) { }
 
-        if (!string.IsNullOrWhiteSpace(apiKey))
-            vault.Add(new PasswordCredential(VaultResource, profileId, apiKey.Trim()));
-        return Task.CompletedTask;
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                    vault.Add(new PasswordCredential(VaultResource, profileId, apiKey.Trim()));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                throw new LlmTranslationException(
+                    LlmFailureKind.ConfigurationFatal,
+                    $"Failed to update Windows Credential Manager: {ex.Message}",
+                    innerException: ex)
+                {
+                    ErrorCode = LlmErrorCode.VaultAccessFailed
+                };
+            }
+        }, token);
     }
 }
 
@@ -65,6 +104,8 @@ internal sealed class WindowsVaultLlmCredentialStore : ILlmCredentialStore
 /// </summary>
 public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 {
+    internal const int MaxSettingsBytes = 256 * 1024;
+
     private readonly ILogger<LlmTranslationService> _logger;
     private readonly Lyrics.LyricsParser _parser;
     private readonly LlmTranslationCache _cache;
@@ -78,13 +119,18 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     private LlmSettingsFile? _settings;
     private string? _settingsPath;
     private bool _disposed;
+    private long _settingsGeneration;
+    private LlmActiveSettingsSnapshot _activeSnapshot = new(0, false, false, null, null, null);
 
     public event EventHandler? SettingsChanged;
 
     public bool HandlesBackgroundScheduling => true;
     public string? LastManualError { get; private set; }
-    internal string? CurrentTargetLanguage => Volatile.Read(ref _currentTargetLanguage);
-    private string? _currentTargetLanguage;
+    public string? LastManualErrorResourceKey { get; private set; }
+    public string[] LastManualErrorArgs { get; private set; } = [];
+    internal LlmErrorCode LoadWarningCode { get; private set; }
+    internal LlmActiveSettingsSnapshot CurrentActiveSnapshot => Volatile.Read(ref _activeSnapshot);
+    internal string? CurrentTargetLanguage => CurrentActiveSnapshot.TargetLanguage;
 
     [ActivatorUtilitiesConstructor]
     public LlmTranslationService(
@@ -107,8 +153,8 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         _cache = cache;
         _client = client ?? new LlmProtocolClient();
         _credentials = credentialStore ?? new WindowsVaultLlmCredentialStore();
-        _breaker = new LlmCircuitBreaker(clock);
         _settingsPathProvider = settingsPathProvider ?? GetDefaultSettingsPath;
+        _breaker = new LlmCircuitBreaker(clock, GetQuotaStatePath);
     }
 
     public async Task<LlmSettingsFile> GetSettingsAsync(CancellationToken token = default)
@@ -118,30 +164,11 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         try
         {
             if (_settings is not null) return Clone(_settings);
-            _settingsPath ??= _settingsPathProvider();
-            LlmSettingsFile? loaded = null;
-            if (File.Exists(_settingsPath))
-            {
-                try
-                {
-                    if (new FileInfo(_settingsPath).Length <= 256 * 1024)
-                    {
-                        string text = await File.ReadAllTextAsync(_settingsPath, token).ConfigureAwait(false);
-                        loaded = JsonSerializer.Deserialize(text, LlmSettingsJsonContext.Default.LlmSettingsFile);
-                    }
-                }
-                catch (JsonException ex)
-                {
-                    PreserveCorrupt(_settingsPath);
-                    _logger.LogWarning(ex, "读取大模型配置失败，将使用默认配置");
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogWarning(ex, "读取大模型配置失败，将使用默认配置");
-                }
-            }
+            string path = _settingsPath ??= _settingsPathProvider();
+            var (loaded, loadWarning) = await Task.Run(() => ReadSettingsFromDisk(path), token).ConfigureAwait(false);
+            LoadWarningCode = loadWarning;
             _settings = Normalize(loaded ?? new(), strictValidation: false);
-            UpdateCurrentTargetLanguage(_settings);
+            UpdateActiveSnapshot(_settings, bumpGeneration: false);
             return Clone(_settings);
         }
         finally
@@ -150,24 +177,141 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         }
     }
 
-    public async Task SaveAsync(LlmSettingsFile settings, CancellationToken token = default)
+    private (LlmSettingsFile? Loaded, LlmErrorCode Warning) ReadSettingsFromDisk(string path)
+    {
+        _breaker.EnsureQuotaLoaded();
+        if (!File.Exists(path))
+            return (null, LlmErrorCode.None);
+
+        try
+        {
+            long length = new FileInfo(path).Length;
+            if (length > MaxSettingsBytes)
+            {
+                _logger.LogWarning("大模型配置文件大小 {Bytes} 字节超过 {Limit} 字节上限，已跳过读取并回退默认配置。", length, MaxSettingsBytes);
+                return (null, LlmErrorCode.SettingsTooLarge);
+            }
+            string text = File.ReadAllText(path, Encoding.UTF8);
+            var parsed = JsonSerializer.Deserialize(text, LlmSettingsJsonContext.Default.LlmSettingsFile);
+            return (parsed, LlmErrorCode.None);
+        }
+        catch (JsonException ex)
+        {
+            PreserveCorrupt(path);
+            _logger.LogWarning(ex, "读取大模型配置失败，将使用默认配置");
+            return (null, LlmErrorCode.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "读取大模型配置失败，将使用默认配置");
+            return (null, LlmErrorCode.None);
+        }
+    }
+
+    public Task SaveAsync(LlmSettingsFile settings, CancellationToken token = default)
+        => SaveWithCredentialsAsync(settings, credentialUpdates: null, deletedProfileIds: null, token);
+
+    internal async Task SaveWithCredentialsAsync(
+        LlmSettingsFile settings,
+        IReadOnlyDictionary<string, string?>? credentialUpdates,
+        IReadOnlyCollection<string>? deletedProfileIds,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ObjectDisposedException.ThrowIf(_disposed, this);
         LlmSettingsFile normalized = Normalize(Clone(settings), strictValidation: true);
+        string json = JsonSerializer.Serialize(normalized, LlmSettingsJsonContext.Default.LlmSettingsFile);
+        if (Encoding.UTF8.GetByteCount(json) > MaxSettingsBytes)
+        {
+            throw new LlmTranslationException(
+                LlmFailureKind.ConfigurationFatal,
+                "LLM settings file exceeds the 256 KiB size limit.")
+            {
+                ErrorCode = LlmErrorCode.SettingsTooLarge
+            };
+        }
+
+        var mutations = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (credentialUpdates is not null)
+        {
+            foreach (var pair in credentialUpdates)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key) && normalized.Profiles.Any(x => x.Id == pair.Key))
+                    mutations[pair.Key] = string.IsNullOrWhiteSpace(pair.Value) ? null : pair.Value.Trim();
+            }
+        }
+        if (deletedProfileIds is not null)
+        {
+            foreach (string deletedId in deletedProfileIds)
+            {
+                if (!string.IsNullOrWhiteSpace(deletedId) && normalized.Profiles.All(x => x.Id != deletedId))
+                    mutations[deletedId] = null;
+            }
+        }
+
         string path = _settingsPath ??= _settingsPathProvider();
         await _configGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string? directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                string json = JsonSerializer.Serialize(normalized, LlmSettingsJsonContext.Default.LlmSettingsFile);
                 await File.WriteAllTextAsync(temporary, json, new UTF8Encoding(false), token).ConfigureAwait(false);
-                File.Move(temporary, path, overwrite: true);
+
+                if (mutations.Count > 0)
+                {
+                    var previousKeys = new Dictionary<string, string?>(mutations.Count, StringComparer.Ordinal);
+                    foreach (string profileId in mutations.Keys)
+                    {
+                        previousKeys[profileId] = await _credentials.GetApiKeyAsync(profileId, token).ConfigureAwait(false);
+                    }
+
+                    var appliedIds = new List<string>(mutations.Count);
+                    try
+                    {
+                        foreach (var pair in mutations)
+                        {
+                            if (pair.Value is null && previousKeys[pair.Key] is null)
+                                continue;
+                            appliedIds.Add(pair.Key);
+                            await _credentials.SetApiKeyAsync(pair.Key, pair.Value, token).ConfigureAwait(false);
+                        }
+                        token.ThrowIfCancellationRequested();
+                        File.Move(temporary, path, overwrite: true);
+                    }
+                    catch (Exception failure)
+                    {
+                        List<Exception>? rollbackErrors = null;
+                        for (int i = appliedIds.Count - 1; i >= 0; i--)
+                        {
+                            string id = appliedIds[i];
+                            try
+                            {
+                                await _credentials.SetApiKeyAsync(id, previousKeys[id], CancellationToken.None).ConfigureAwait(false);
+                            }
+                            catch (Exception rollbackEx) when (rollbackEx is not OutOfMemoryException)
+                            {
+                                rollbackErrors ??= [failure];
+                                rollbackErrors.Add(rollbackEx);
+                            }
+                        }
+                        if (rollbackErrors is not null)
+                            throw new AggregateException("Failed to roll back LLM credential changes after save failure.", rollbackErrors);
+                        throw;
+                    }
+                }
+                else
+                {
+                    token.ThrowIfCancellationRequested();
+                    File.Move(temporary, path, overwrite: true);
+                }
+
                 _settings = normalized;
-                UpdateCurrentTargetLanguage(normalized);
+                LoadWarningCode = LlmErrorCode.None;
+                UpdateActiveSnapshot(normalized, bumpGeneration: true);
             }
             finally
             {
@@ -189,11 +333,16 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     public Task<string?> GetApiKeyAsync(string profileId, CancellationToken token = default)
         => _credentials.GetApiKeyAsync(profileId, token);
 
-    public async Task SetApiKeyAsync(string profileId, string? apiKey, CancellationToken token = default)
+    public Task SetApiKeyAsync(string profileId, string? apiKey, CancellationToken token = default)
+        => SetApiKeyCoreAsync(profileId, apiKey, notify: true, token);
+
+    internal async Task SetApiKeyCoreAsync(string profileId, string? apiKey, bool notify, CancellationToken token = default)
     {
         await _credentials.SetApiKeyAsync(profileId, apiKey, token).ConfigureAwait(false);
         _breaker.ResetGlobal();
-        SettingsChanged?.Invoke(this, EventArgs.Empty);
+        _client.ClearDowngradeCache();
+        if (notify)
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task<string?> TryGetCachedTranslationAsync(Music music, LyricsDocument document, CancellationToken token = default)
@@ -264,9 +413,13 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         if (!_breaker.CanAutoTranslate(trackKey, profile.DailyAutoLimit, out _))
             return null;
 
-        string? apiKey = await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false);
+        string? apiKey = null;
         try
         {
+            LlmUrlHelper.ValidateBaseUri(profile);
+            if (IsSavedKeyAllowedForOrigin(profile))
+                apiKey = await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false);
+
             string lrc = await LyricsTranslationPipeline.TranslatePreparedAsync(
                 _client, profile, apiKey, music, prepared, token).ConfigureAwait(false);
             _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc);
@@ -297,25 +450,29 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     /// <summary>手动翻译允许覆盖现有译文，跳过同语种屏蔽与每日限额。</summary>
     public async Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
     {
-        LastManualError = null;
+        ClearManualError();
         if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content)) return null;
         LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
         LlmProviderProfile? profile = GetActiveProfile(settings);
         if (profile is null || string.IsNullOrWhiteSpace(profile.Model))
         {
-            LastManualError = "No LLM model configured.";
+            SetManualError(LlmErrorCode.ModelRequired, "No LLM model configured.");
             return null;
         }
 
-        string? apiKey = await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false);
+        string? apiKey = null;
         string trackKey = string.Empty;
         try
         {
+            LlmUrlHelper.ValidateBaseUri(profile);
+            if (IsSavedKeyAllowedForOrigin(profile))
+                apiKey = await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false);
+
             PreparedLyricTranslation? prepared = LyricsTranslationPipeline.Prepare(
                 _parser, document, music.Duration.TotalMilliseconds, profile.TargetLanguage, skipSameLanguage: false, token);
             if (prepared is null || prepared.UniqueLines.Count == 0)
             {
-                LastManualError = "No translatable lyric lines.";
+                SetManualError(LlmErrorCode.NoTranslatableLyrics, "No translatable lyric lines.");
                 return null;
             }
             trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
@@ -331,27 +488,43 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         }
         catch (LlmTranslationException ex)
         {
-            LastManualError = ex.Message;
+            SetManualError(ex.ErrorCode, ex.Message, ex.ErrorArgs);
             _breaker.RecordFailure(trackKey, ex, isAuto: false);
             _logger.LogWarning("手动歌词翻译失败 [{Kind}] ({Title}): {Message}", ex.Kind, music.Title, ex.Message);
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            LastManualError = LlmErrorClassifier.SanitizeMessage(ex.Message, apiKey);
+            SetManualError(LlmErrorCode.None, LlmErrorClassifier.SanitizeMessage(ex.Message, apiKey));
             _logger.LogWarning(ex, "手动歌词翻译失败: {Title}", music.Title);
             return null;
         }
     }
 
-    internal async Task<LlmConnectionTestResult> TestConnectionAsync(LlmProviderProfile profile, string? overrideApiKey = null, CancellationToken token = default)
+    internal async Task<LlmConnectionTestResult> TestConnectionAsync(
+        LlmProviderProfile profile,
+        string? overrideApiKey = null,
+        CancellationToken token = default,
+        bool useExplicitApiKey = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         LlmProviderProfile copy = CloneProfile(profile);
-        NormalizeProfile(copy, strictValidation: false);
-        string? apiKey = !string.IsNullOrWhiteSpace(overrideApiKey)
-            ? overrideApiKey
-            : await _credentials.GetApiKeyAsync(copy.Id, token).ConfigureAwait(false);
+        try
+        {
+            NormalizeProfile(copy, strictValidation: true);
+        }
+        catch (LlmTranslationException ex)
+        {
+            return new(false, ex.Kind, ex.Message, 0, ex.ErrorCode, ex.ErrorArgs);
+        }
+
+        string? apiKey = useExplicitApiKey
+            ? (string.IsNullOrWhiteSpace(overrideApiKey) ? null : overrideApiKey.Trim())
+            : (!string.IsNullOrWhiteSpace(overrideApiKey)
+                ? overrideApiKey.Trim()
+                : (IsSavedKeyAllowedForOrigin(copy)
+                    ? await _credentials.GetApiKeyAsync(copy.Id, token).ConfigureAwait(false)
+                    : null));
         LlmConnectionTestResult result = await _client.TestConnectionAsync(copy, apiKey, token).ConfigureAwait(false);
         if (result.Success)
         {
@@ -361,14 +534,22 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         return result;
     }
 
-    internal async Task<IReadOnlyList<string>> ListModelsAsync(LlmProviderProfile profile, string? overrideApiKey = null, CancellationToken token = default)
+    internal async Task<IReadOnlyList<string>> ListModelsAsync(
+        LlmProviderProfile profile,
+        string? overrideApiKey = null,
+        CancellationToken token = default,
+        bool useExplicitApiKey = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         LlmProviderProfile copy = CloneProfile(profile);
-        NormalizeProfile(copy, strictValidation: false);
-        string? apiKey = !string.IsNullOrWhiteSpace(overrideApiKey)
-            ? overrideApiKey
-            : await _credentials.GetApiKeyAsync(copy.Id, token).ConfigureAwait(false);
+        NormalizeProfile(copy, strictValidation: true);
+        string? apiKey = useExplicitApiKey
+            ? (string.IsNullOrWhiteSpace(overrideApiKey) ? null : overrideApiKey.Trim())
+            : (!string.IsNullOrWhiteSpace(overrideApiKey)
+                ? overrideApiKey.Trim()
+                : (IsSavedKeyAllowedForOrigin(copy)
+                    ? await _credentials.GetApiKeyAsync(copy.Id, token).ConfigureAwait(false)
+                    : null));
         return await _client.ListModelsAsync(copy, apiKey, token).ConfigureAwait(false);
     }
 
@@ -406,8 +587,50 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         => settings.Profiles.FirstOrDefault(x => x is not null && x.Id == settings.ActiveProfileId)
            ?? settings.Profiles.FirstOrDefault(x => x is not null);
 
-    private void UpdateCurrentTargetLanguage(LlmSettingsFile settings)
-        => Volatile.Write(ref _currentTargetLanguage, GetActiveProfile(settings)?.TargetLanguage);
+    internal static bool IsSavedKeyAllowedForOrigin(LlmProviderProfile profile)
+    {
+        if (!LlmUrlHelper.TryGetNormalizedOrigin(profile.BaseUrl, out string currentOrigin))
+            return false;
+        if (string.IsNullOrWhiteSpace(profile.ApiKeyBoundOrigin))
+            return true;
+        return string.Equals(profile.ApiKeyBoundOrigin, currentOrigin, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void UpdateActiveSnapshot(LlmSettingsFile settings, bool bumpGeneration)
+    {
+        long gen = bumpGeneration
+            ? Interlocked.Increment(ref _settingsGeneration)
+            : Volatile.Read(ref _settingsGeneration);
+        LlmProviderProfile? active = GetActiveProfile(settings);
+        Volatile.Write(ref _activeSnapshot, new LlmActiveSettingsSnapshot(
+            gen,
+            active?.Enabled == true,
+            active?.SaveTranslationFile == true,
+            active?.TargetLanguage,
+            active?.Id,
+            active?.Model));
+    }
+
+    private void ClearManualError()
+    {
+        LastManualError = null;
+        LastManualErrorResourceKey = null;
+        LastManualErrorArgs = [];
+    }
+
+    private void SetManualError(LlmErrorCode code, string fallback, string[]? args = null)
+    {
+        LastManualError = fallback;
+        LastManualErrorResourceKey = LlmErrorClassifier.GetErrorCodeResourceKey(code);
+        LastManualErrorArgs = args ?? [];
+    }
+
+    private string GetQuotaStatePath()
+    {
+        string settingsPath = _settingsPath ?? _settingsPathProvider();
+        string? directory = Path.GetDirectoryName(settingsPath);
+        return Path.Combine(string.IsNullOrWhiteSpace(directory) ? AppContext.BaseDirectory : directory, "LlmQuota.json");
+    }
 
     private static string BuildTrackKey(string originalHash, string targetLanguage)
         => $"{originalHash}|{LlmTranslationCache.NormalizeTargetLanguageKey(targetLanguage)}";
@@ -417,6 +640,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         bool migratingFromV1 = value.SchemaVersion < 2;
         value.Profiles ??= [];
         if (value.Profiles.Count == 0) value.Profiles.Add(new());
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
         for (int index = 0; index < value.Profiles.Count; index++)
         {
             value.Profiles[index] ??= new();
@@ -424,6 +648,23 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
             if (migratingFromV1 && !profile.Enabled)
                 profile.SaveTranslationFile = false;
             NormalizeProfile(profile, strictValidation);
+            if (!seenIds.Add(profile.Id))
+            {
+                if (strictValidation)
+                {
+                    throw new LlmTranslationException(
+                        LlmFailureKind.ConfigurationFatal,
+                        $"Duplicate LLM profile id '{profile.Id}'.")
+                    {
+                        ErrorCode = LlmErrorCode.DuplicateProfileId
+                    };
+                }
+                string uniqueId;
+                do { uniqueId = Guid.NewGuid().ToString("N")[..12]; }
+                while (!seenIds.Add(uniqueId));
+                profile.Id = uniqueId;
+                profile.ApiKeyBoundOrigin = string.Empty;
+            }
         }
         if (value.Profiles.All(x => x.Id != value.ActiveProfileId))
             value.ActiveProfileId = value.Profiles[0].Id;
@@ -433,34 +674,21 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
     private static void NormalizeProfile(LlmProviderProfile profile, bool strictValidation)
     {
-        profile.Id = string.IsNullOrWhiteSpace(profile.Id) ? Guid.NewGuid().ToString("N") : profile.Id.Trim();
+        profile.Id = string.IsNullOrWhiteSpace(profile.Id) ? Guid.NewGuid().ToString("N")[..12] : profile.Id.Trim();
         profile.Name = string.IsNullOrWhiteSpace(profile.Name) ? profile.Id : profile.Name.Trim();
         if (!Enum.IsDefined(profile.Protocol)) profile.Protocol = LlmApiProtocol.OpenAi;
 
-        if (string.IsNullOrWhiteSpace(profile.BaseUrl))
-        {
-            profile.BaseUrl = profile.Protocol switch
-            {
-                LlmApiProtocol.Anthropic => "https://api.anthropic.com/v1",
-                LlmApiProtocol.GoogleGemini => "https://generativelanguage.googleapis.com/v1beta",
-                LlmApiProtocol.AzureOpenAi => "https://your-resource.openai.azure.com",
-                _ => "https://api.openai.com/v1"
-            };
-        }
-        else
-        {
-            profile.BaseUrl = profile.BaseUrl.Trim();
-        }
+        profile.BaseUrl = profile.BaseUrl?.Trim() ?? string.Empty;
+        profile.ApiKeyBoundOrigin = profile.ApiKeyBoundOrigin?.Trim() ?? string.Empty;
 
         if (strictValidation)
         {
             LlmUrlHelper.ValidateBaseUri(profile);
         }
-        else
+        else if (string.IsNullOrWhiteSpace(profile.ApiKeyBoundOrigin) &&
+                 LlmUrlHelper.TryGetNormalizedOrigin(profile.BaseUrl, out string loadedOrigin))
         {
-            string probe = profile.BaseUrl.EndsWith('#') ? profile.BaseUrl[..^1].TrimEnd() : profile.BaseUrl;
-            if (!Uri.TryCreate(probe, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
-                profile.BaseUrl = "https://api.openai.com/v1";
+            profile.ApiKeyBoundOrigin = loadedOrigin;
         }
 
         profile.Model = profile.Model?.Trim() ?? string.Empty;
@@ -494,7 +722,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    private static LlmSettingsFile Clone(LlmSettingsFile source) => JsonSerializer.Deserialize(
+    internal static LlmSettingsFile Clone(LlmSettingsFile source) => JsonSerializer.Deserialize(
         JsonSerializer.Serialize(source, LlmSettingsJsonContext.Default.LlmSettingsFile),
         LlmSettingsJsonContext.Default.LlmSettingsFile)!;
 

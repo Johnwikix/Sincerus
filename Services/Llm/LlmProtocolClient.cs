@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,14 +17,21 @@ namespace WinUIMusicPlayer.Services.Llm;
 
 internal sealed record LlmCompletionResult(string Text, string? FinishReason);
 
-internal sealed record LlmConnectionTestResult(bool Success, LlmFailureKind FailureKind, string Message, long ElapsedMs);
+internal sealed record LlmConnectionTestResult(
+    bool Success,
+    LlmFailureKind FailureKind,
+    string Message,
+    long ElapsedMs,
+    LlmErrorCode ErrorCode = LlmErrorCode.None,
+    string[]? ErrorArgs = null);
 
 internal sealed class LlmProtocolClient : IDisposable
 {
     private const int MaxResponseBytes = 4 * 1024 * 1024;
+    private const int MaxModelListPages = 10;
     private const string AnthropicVersion = "2023-06-01";
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(90);
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -37,6 +45,7 @@ internal sealed class LlmProtocolClient : IDisposable
         {
             var sockets = new SocketsHttpHandler
             {
+                AllowAutoRedirect = false,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
                 AutomaticDecompression = DecompressionMethods.All
             };
@@ -64,7 +73,6 @@ internal sealed class LlmProtocolClient : IDisposable
         bool disableThinking = false)
     {
         Uri endpoint = LlmUrlHelper.BuildChatUri(profile);
-        ValidateCredentials(profile, endpoint, apiKey);
 
         string tuningKey = $"{profile.Protocol}|{endpoint.GetLeftPart(UriPartial.Path)}|{profile.Model}";
         TimeSpan timeout = timeoutOverride ?? RequestTimeout;
@@ -155,7 +163,7 @@ internal sealed class LlmProtocolClient : IDisposable
         catch (LlmTranslationException ex)
         {
             long elapsedMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            return new(false, ex.Kind, ex.Message, elapsedMs);
+            return new(false, ex.Kind, ex.Message, elapsedMs, ex.ErrorCode, ex.ErrorArgs);
         }
         catch (Exception ex)
         {
@@ -177,20 +185,45 @@ internal sealed class LlmProtocolClient : IDisposable
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-            ApplyAuthHeaders(request, profile, apiKey);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var seenCursors = new HashSet<string>(StringComparer.Ordinal);
+            Uri currentUri = endpoint;
 
-            using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linkedToken)
-                .ConfigureAwait(false);
-            string body = await ReadBoundedAsync(response, apiKey, linkedToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                throw LlmErrorClassifier.ClassifyHttpFailure(profile.Protocol, response.StatusCode, response.ReasonPhrase, response.Headers, body, apiKey);
+            for (int page = 0; page < MaxModelListPages; page++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+                ApplyAuthHeaders(request, profile, apiKey);
 
-            return ParseModelsResponse(profile.Protocol, body);
+                using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linkedToken)
+                    .ConfigureAwait(false);
+                string body = await ReadBoundedAsync(response, apiKey, linkedToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    throw LlmErrorClassifier.ClassifyHttpFailure(profile.Protocol, response.StatusCode, response.ReasonPhrase, response.Headers, body, apiKey);
+
+                string? nextCursor = ParseModelsPage(profile.Protocol, body, ids);
+                if (string.IsNullOrWhiteSpace(nextCursor) || !seenCursors.Add(nextCursor))
+                    break;
+
+                currentUri = profile.Protocol switch
+                {
+                    LlmApiProtocol.GoogleGemini => WithQueryParameter(endpoint, "pageToken", nextCursor),
+                    LlmApiProtocol.Anthropic => WithQueryParameter(endpoint, "after_id", nextCursor),
+                    _ => currentUri
+                };
+                if (profile.Protocol is not (LlmApiProtocol.GoogleGemini or LlmApiProtocol.Anthropic))
+                    break;
+            }
+
+            var sorted = new List<string>(ids);
+            sorted.Sort(StringComparer.OrdinalIgnoreCase);
+            return sorted;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new LlmTranslationException(LlmFailureKind.Transient, "Model list request timed out.");
+            throw new LlmTranslationException(LlmFailureKind.Transient, "Model list request timed out.")
+            {
+                ErrorCode = LlmErrorCode.ModelListTimedOut
+            };
         }
         catch (HttpRequestException ex)
         {
@@ -212,7 +245,10 @@ internal sealed class LlmProtocolClient : IDisposable
         CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(profile.Model))
-            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Model name is required.");
+            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Model name is required.")
+            {
+                ErrorCode = LlmErrorCode.ModelRequired
+            };
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeoutCts.CancelAfter(timeout);
@@ -237,7 +273,10 @@ internal sealed class LlmProtocolClient : IDisposable
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new LlmTranslationException(LlmFailureKind.Transient, "LLM request timed out.");
+            throw new LlmTranslationException(LlmFailureKind.Transient, "LLM request timed out.")
+            {
+                ErrorCode = LlmErrorCode.RequestTimedOut
+            };
         }
         catch (HttpRequestException ex)
         {
@@ -249,14 +288,6 @@ internal sealed class LlmProtocolClient : IDisposable
             throw new LlmTranslationException(LlmFailureKind.Transient,
                 LlmErrorClassifier.SanitizeMessage(ex.Message, apiKey), innerException: ex);
         }
-    }
-
-    private static void ValidateCredentials(LlmProviderProfile profile, Uri endpoint, string? apiKey)
-    {
-        if (!string.IsNullOrWhiteSpace(apiKey)) return;
-        if (profile.Protocol is LlmApiProtocol.OpenAi or LlmApiProtocol.OpenAiResponses && LlmUrlHelper.IsLoopback(endpoint))
-            return;
-        throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "API key is not configured.");
     }
 
     private static void ApplyAuthHeaders(HttpRequestMessage request, LlmProviderProfile profile, string? apiKey)
@@ -408,7 +439,10 @@ internal sealed class LlmProtocolClient : IDisposable
             }
 
             default:
-                throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.");
+                throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.")
+                {
+                    ErrorCode = LlmErrorCode.UnsupportedProtocol
+                };
         }
     }
 
@@ -539,7 +573,10 @@ internal sealed class LlmProtocolClient : IDisposable
                 }
 
                 default:
-                    throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.");
+                    throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Unsupported LLM protocol.")
+                    {
+                        ErrorCode = LlmErrorCode.UnsupportedProtocol
+                    };
             }
         }
         catch (JsonException ex)
@@ -568,13 +605,13 @@ internal sealed class LlmProtocolClient : IDisposable
         return sb.ToString();
     }
 
-    private static IReadOnlyList<string> ParseModelsResponse(LlmApiProtocol protocol, string body)
+    private static string? ParseModelsPage(LlmApiProtocol protocol, string body, HashSet<string> ids)
     {
         try
         {
             using JsonDocument json = JsonDocument.Parse(body);
             JsonElement root = json.RootElement;
-            var ids = new HashSet<string>(StringComparer.Ordinal);
+            string? nextCursor = null;
 
             if (protocol == LlmApiProtocol.GoogleGemini)
             {
@@ -602,6 +639,11 @@ internal sealed class LlmProtocolClient : IDisposable
                         if (!string.IsNullOrWhiteSpace(name)) ids.Add(name);
                     }
                 }
+                if (root.TryGetProperty("nextPageToken", out JsonElement tokenEl) && tokenEl.ValueKind == JsonValueKind.String)
+                {
+                    string? next = tokenEl.GetString();
+                    if (!string.IsNullOrWhiteSpace(next)) nextCursor = next.Trim();
+                }
             }
             else if (root.ValueKind == JsonValueKind.Object)
             {
@@ -609,20 +651,49 @@ internal sealed class LlmProtocolClient : IDisposable
                     CollectIdStrings(data, ids);
                 else if (root.TryGetProperty("value", out JsonElement values) && values.ValueKind == JsonValueKind.Array)
                     CollectIdStrings(values, ids);
+
+                if (protocol == LlmApiProtocol.Anthropic &&
+                    root.TryGetProperty("has_more", out JsonElement hasMoreEl) &&
+                    hasMoreEl.ValueKind == JsonValueKind.True &&
+                    root.TryGetProperty("last_id", out JsonElement lastIdEl) &&
+                    lastIdEl.ValueKind == JsonValueKind.String)
+                {
+                    string? lastId = lastIdEl.GetString();
+                    if (!string.IsNullOrWhiteSpace(lastId)) nextCursor = lastId.Trim();
+                }
             }
             else if (root.ValueKind == JsonValueKind.Array)
             {
                 CollectIdStrings(root, ids);
             }
 
-            var sorted = new List<string>(ids);
-            sorted.Sort(StringComparer.OrdinalIgnoreCase);
-            return sorted;
+            return nextCursor;
         }
         catch (JsonException ex)
         {
             throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, $"Malformed models response: {ex.Message}", innerException: ex);
         }
+    }
+
+    private static Uri WithQueryParameter(Uri baseUri, string paramName, string paramValue)
+    {
+        string pathPart = baseUri.GetLeftPart(UriPartial.Path);
+        string rawQuery = baseUri.Query;
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(rawQuery) && rawQuery.Length > 1)
+        {
+            foreach (string segment in rawQuery[1..].Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = segment.IndexOf('=');
+                string key = eq >= 0
+                    ? Uri.UnescapeDataString(segment[..eq].Replace('+', ' '))
+                    : Uri.UnescapeDataString(segment.Replace('+', ' '));
+                if (!string.Equals(key, paramName, StringComparison.OrdinalIgnoreCase))
+                    parts.Add(segment);
+            }
+        }
+        parts.Add($"{Uri.EscapeDataString(paramName)}={Uri.EscapeDataString(paramValue)}");
+        return new Uri($"{pathPart}?{string.Join('&', parts)}", UriKind.Absolute);
     }
 
     private static void CollectIdStrings(JsonElement array, HashSet<string> ids)
@@ -653,19 +724,39 @@ internal sealed class LlmProtocolClient : IDisposable
     private static async Task<string> ReadBoundedAsync(HttpResponseMessage response, string? secretToMask, CancellationToken token)
     {
         if (response.Content.Headers.ContentLength > MaxResponseBytes)
-            throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "LLM response is too large.");
-        await using Stream stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        char[] buffer = new char[16 * 1024];
-        var output = new StringBuilder();
-        int read;
-        while ((read = await reader.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
         {
-            output.Append(buffer, 0, read);
-            if (output.Length > MaxResponseBytes)
-                throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "LLM response is too large.");
+            throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "LLM response is too large.")
+            {
+                ErrorCode = LlmErrorCode.ResponseTooLarge
+            };
         }
-        return output.ToString();
+        await using Stream stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        using var memory = new MemoryStream();
+        try
+        {
+            int totalBytes = 0;
+            int read;
+            while ((read = await stream.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) > 0)
+            {
+                totalBytes += read;
+                if (totalBytes > MaxResponseBytes)
+                {
+                    throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "LLM response is too large.")
+                    {
+                        ErrorCode = LlmErrorCode.ResponseTooLarge
+                    };
+                }
+                memory.Write(buffer, 0, read);
+            }
+            memory.Position = 0;
+            using var reader = new StreamReader(memory, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static int ResolveAnthropicMaxTokens(

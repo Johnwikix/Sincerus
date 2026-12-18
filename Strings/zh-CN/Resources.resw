@@ -3710,4 +3710,28 @@ SHA-256：{5}
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>该服务拉取模型列表需要 API 密钥（HTTP {0}），请先输入 API 密钥或手动填写模型名称。</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>已清空 AI 歌词翻译缓存。</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>使用 AI 翻译歌词</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>已标记清除 API 密钥（点击“保存”后生效）。</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>认证或账户错误</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>配置错误</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>限流或配额上限</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>参数不兼容</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>临时网络或服务异常</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>译文格式或内容异常</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>服务器地址已变更，原保存的密钥将不会发送到新地址（点击“保存”后清除，或输入新密钥）。</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>无法读取 Windows 凭据管理器中的密钥状态。</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>大模型配置文件超过 256 KiB 上限，已回退默认配置。</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>请先填写模型或部署名称。</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API 地址必须是有效的 http:// 或 https:// 网址。</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>非本机地址必须使用 HTTPS，或先勾选允许未加密 HTTP。</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>不支持当前所选的接口协议。</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>没有可翻译的有效歌词文本行。</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>歌曲可翻译唯一歌词行超过 {0} 行上限，已停止翻译以避免截断。</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>已达到今日自动翻译上限（{0}/{1}）。</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>存在重复的配置方案标识，请重新加载或保存。</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>配置方案内容超过 256 KiB 文件大小上限，无法保存。</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>出于安全策略，已拦截 HTTP {0} 跨站重定向。</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>请求大模型接口超时。</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>拉取可用模型列表超时。</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>大模型返回的数据体积超过 4 MiB 上限。</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>访问 Windows 凭据管理器失败，未能读取或更新 API 密钥。</value></data>
 </root>

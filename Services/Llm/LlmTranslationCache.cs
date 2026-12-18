@@ -26,7 +26,7 @@ public sealed class LlmTranslationCache
         _directoryProvider = directoryProvider ?? GetDefaultDirectory;
     }
 
-    internal static string NormalizeTargetLanguageKey(string targetLanguage)
+    internal static string NormalizeTargetLanguageKey(string? targetLanguage)
         => (targetLanguage ?? string.Empty).Trim().ToLowerInvariant();
 
     internal LlmTranslationCacheEntry? TryGet(string originalHash, string targetLanguage)
@@ -36,10 +36,11 @@ public sealed class LlmTranslationCache
 
         lock (_gate)
         {
-            string file = GetFilePath(originalHash, targetLanguage);
-            if (!File.Exists(file)) return null;
+            string? file = null;
             try
             {
+                file = GetFilePath(originalHash, targetLanguage);
+                if (!File.Exists(file)) return null;
                 var info = new FileInfo(file);
                 if (info.Length <= 0 || info.Length > MaxFileBytes) return null;
                 string json = File.ReadAllText(file, Encoding.UTF8);
@@ -55,10 +56,10 @@ public sealed class LlmTranslationCache
             }
             catch (JsonException)
             {
-                TryDeleteFile(file);
+                if (file is not null) TryDeleteFile(file);
                 return null;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
             {
                 return null;
             }
@@ -74,12 +75,13 @@ public sealed class LlmTranslationCache
 
         lock (_gate)
         {
-            string directory = _directoryProvider();
-            Directory.CreateDirectory(directory);
-            string target = GetFilePath(directory, originalHash, targetLanguage);
-            string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string? temporary = null;
             try
             {
+                string directory = _directoryProvider();
+                Directory.CreateDirectory(directory);
+                string target = GetFilePath(directory, originalHash, targetLanguage);
+                temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 var entry = new LlmTranslationCacheEntry
                 {
                     SchemaVersion = 1,
@@ -94,13 +96,13 @@ public sealed class LlmTranslationCache
                 File.Move(temporary, target, overwrite: true);
                 PruneIfNeededLocked(directory);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
             {
-                TryDeleteFile(temporary);
+                if (temporary is not null) TryDeleteFile(temporary);
             }
             finally
             {
-                TryDeleteFile(temporary);
+                if (temporary is not null) TryDeleteFile(temporary);
             }
         }
     }
@@ -111,10 +113,17 @@ public sealed class LlmTranslationCache
             return false;
         lock (_gate)
         {
-            string file = GetFilePath(originalHash, targetLanguage);
-            if (!File.Exists(file)) return false;
-            TryDeleteFile(file);
-            return !File.Exists(file);
+            try
+            {
+                string file = GetFilePath(originalHash, targetLanguage);
+                if (!File.Exists(file)) return false;
+                TryDeleteFile(file);
+                return !File.Exists(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
         }
     }
 
@@ -122,16 +131,16 @@ public sealed class LlmTranslationCache
     {
         lock (_gate)
         {
-            string directory = _directoryProvider();
-            if (!Directory.Exists(directory)) return;
             try
             {
+                string directory = _directoryProvider();
+                if (!Directory.Exists(directory)) return;
                 foreach (string file in Directory.EnumerateFiles(directory, "*.json"))
                     TryDeleteFile(file);
                 foreach (string temp in Directory.EnumerateFiles(directory, "*.tmp"))
                     TryDeleteFile(temp);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException) { }
         }
     }
 
@@ -139,19 +148,19 @@ public sealed class LlmTranslationCache
     {
         lock (_gate)
         {
-            string directory = _directoryProvider();
-            if (!Directory.Exists(directory)) return new(0, 0);
             int count = 0;
             long bytes = 0;
             try
             {
+                string directory = _directoryProvider();
+                if (!Directory.Exists(directory)) return new(0, 0);
                 foreach (var info in new DirectoryInfo(directory).EnumerateFiles("*.json"))
                 {
                     count++;
                     bytes += info.Length;
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException) { }
             return new(count, bytes);
         }
     }

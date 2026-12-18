@@ -3711,4 +3711,28 @@ Server: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Listing models requires an API key (HTTP {0}). Enter an API key first or type the model name manually.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>AI translation cache cleared.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Translate lyrics with AI</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API key marked for removal (takes effect on Save).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Auth or account error</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Configuration error</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Rate or quota limit</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Unsupported parameter</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Temporary network/service error</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Translation content/format error</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Server address changed; the previously saved key will not be sent to the new address (cleared on Save, or enter a new key).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Could not read API key status from Windows Credential Manager.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>LLM settings file exceeded the 256 KiB limit and fell back to defaults.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Model or deployment name is required.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API URL must be a valid http:// or https:// URL.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Non-local endpoints require HTTPS unless unencrypted HTTP is allowed.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Unsupported LLM API protocol.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>No translatable lyric lines found.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Song exceeds the limit of {0} unique translatable lyric lines.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Daily auto-translation limit reached ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Duplicate LLM profile identifier detected.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM settings exceed the 256 KiB file size limit and cannot be saved.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>HTTP {0} redirect was blocked to protect credentials.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>LLM request timed out.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Fetching the model list timed out.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM response exceeded the 4 MiB byte limit.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Failed to access Windows Credential Manager.</value></data>
 </root>

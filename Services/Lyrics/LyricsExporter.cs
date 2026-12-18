@@ -36,6 +36,47 @@ public static class LyricsExporter
         }
     }
 
+    /// <summary>仅当目录中尚未存在任何翻译侧车文件时原子写入 _Translated.lrc，避免覆盖用户新建或修改的译文。</summary>
+    public static async Task<string?> TryCreateTranslationFileIfAbsentAsync(
+        string musicPath,
+        string translationLrc,
+        string? formatOrder,
+        CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(musicPath)) throw new ArgumentException("Music path is required.", nameof(musicPath));
+        if (string.IsNullOrWhiteSpace(translationLrc)) throw new ArgumentException("Translation is empty.", nameof(translationLrc));
+        string? folder = Path.GetDirectoryName(musicPath);
+        if (folder is null) throw new IOException("The music file has no parent directory.");
+        string stem = Path.GetFileNameWithoutExtension(musicPath);
+        string target = Path.Combine(folder, stem + "_Translated.lrc");
+        await Gate.WaitAsync(token).ConfigureAwait(false);
+        string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            foreach (string name in LyricsFilePolicy.TranslationNames(stem, Path.GetExtension(musicPath), formatOrder ?? LyricsFilePolicy.DefaultOrder))
+            {
+                if (File.Exists(Path.Combine(folder, name)))
+                    return null;
+            }
+            await File.WriteAllTextAsync(temporary, translationLrc, new UTF8Encoding(false), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(temporary, target, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(target))
+            {
+                return null;
+            }
+            return target;
+        }
+        finally
+        {
+            try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+            Gate.Release();
+        }
+    }
+
     public static async Task<string> SaveFilesAsync(string musicPath, LyricsDocument document, CancellationToken token)
     {
         if (document.Original.Format == LyricsFormat.Unknown) throw new FormatException("The original lyrics format cannot be exported.");

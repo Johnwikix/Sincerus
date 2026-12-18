@@ -18,14 +18,15 @@ internal sealed record PreparedLyricTranslation(
     string OriginalHash,
     bool SkippedSameLanguage,
     ImmutableArray<ParsedLyricLine> ParsedLines,
-    IReadOnlyList<LyricsTranslationUniqueLine> UniqueLines);
+    IReadOnlyList<LyricsTranslationUniqueLine> UniqueLines,
+    bool ExceedsLineLimit = false);
 
 internal static partial class LyricsTranslationPipeline
 {
     private const int SingleRequestLineLimit = 35;
     private const int ChunkLineLimit = 30;
     private const int ContextLineCount = 2;
-    private const int MaxLinesPerSong = 400;
+    internal const int MaxUniqueLinesPerSong = 1000;
 
     private static readonly Regex ThinkBlockRegex = CreateThinkBlockRegex();
     private static readonly Regex NumberedLineRegex = CreateNumberedLineRegex();
@@ -66,7 +67,7 @@ internal static partial class LyricsTranslationPipeline
 
         string originalHash = ComputeOriginalHash(parsed);
         var validLines = new List<(int Index, string Text)>(parsed.Length);
-        for (int i = 0; i < parsed.Length && validLines.Count < MaxLinesPerSong; i++)
+        for (int i = 0; i < parsed.Length; i++)
         {
             token.ThrowIfCancellationRequested();
             string trimmed = parsed[i].Text.Trim();
@@ -96,7 +97,7 @@ internal static partial class LyricsTranslationPipeline
             entry.LineIndices.Add(index);
         }
 
-        return new(originalHash, false, parsed, unique);
+        return new(originalHash, false, parsed, unique, unique.Count > MaxUniqueLinesPerSong);
     }
 
     internal static async Task<string> TranslatePreparedAsync(
@@ -107,9 +108,25 @@ internal static partial class LyricsTranslationPipeline
         PreparedLyricTranslation prepared,
         CancellationToken token)
     {
+        if (prepared.ExceedsLineLimit)
+        {
+            throw new LlmTranslationException(
+                LlmFailureKind.ContentOrFormatFailure,
+                $"Song exceeds maximum translatable line limit ({MaxUniqueLinesPerSong}).")
+            {
+                ErrorCode = LlmErrorCode.LyricsTooLong,
+                ErrorArgs = [MaxUniqueLinesPerSong.ToString(CultureInfo.InvariantCulture)]
+            };
+        }
+
         IReadOnlyList<LyricsTranslationUniqueLine> unique = prepared.UniqueLines;
         if (unique.Count == 0)
-            throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "No translatable lyric lines.");
+        {
+            throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "No translatable lyric lines.")
+            {
+                ErrorCode = LlmErrorCode.NoTranslatableLyrics
+            };
+        }
 
         var translatedByNumber = new Dictionary<int, string>(unique.Count);
         string systemPrompt = BuildSystemPrompt(profile.TargetLanguage);
@@ -271,6 +288,7 @@ internal static partial class LyricsTranslationPipeline
         foreach (var line in chunk) expected.Add(line.Number);
 
         parsedMap = new Dictionary<int, string>(chunk.Count);
+        var unexpectedNumbered = new List<(int Number, string Text)>(chunk.Count);
         var plainLines = new List<string>(chunk.Count);
 
         foreach (var rawSpan in cleaned.AsSpan().EnumerateLines())
@@ -279,12 +297,18 @@ internal static partial class LyricsTranslationPipeline
             if (line.Length == 0) continue;
 
             Match match = NumberedLineRegex.Match(line);
-            if (match.Success && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int num) &&
-                expected.Contains(num))
+            if (match.Success && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int num))
             {
                 string text = LeadingTimeTagRegex.Replace(match.Groups[2].Value, string.Empty).Trim();
-                if (!string.IsNullOrWhiteSpace(text))
-                    parsedMap[num] = text;
+                if (expected.Contains(num))
+                {
+                    if (!string.IsNullOrWhiteSpace(text))
+                        parsedMap[num] = text;
+                }
+                else
+                {
+                    unexpectedNumbered.Add((num, text));
+                }
             }
             else
             {
@@ -294,7 +318,29 @@ internal static partial class LyricsTranslationPipeline
             }
         }
 
-        if (parsedMap.Count == 0 && plainLines.Count == chunk.Count && !LooksLikeRefusal(plainLines))
+        if (parsedMap.Count == 0 && plainLines.Count == 0 && unexpectedNumbered.Count == chunk.Count)
+        {
+            bool isSequentialOneBased = true;
+            for (int i = 0; i < chunk.Count; i++)
+            {
+                if (unexpectedNumbered[i].Number != i + 1 || string.IsNullOrWhiteSpace(unexpectedNumbered[i].Text))
+                {
+                    isSequentialOneBased = false;
+                    break;
+                }
+            }
+            if (isSequentialOneBased)
+            {
+                var remappedTexts = new List<string>(chunk.Count);
+                foreach (var item in unexpectedNumbered) remappedTexts.Add(item.Text);
+                if (!LooksLikeRefusal(remappedTexts))
+                {
+                    for (int i = 0; i < chunk.Count; i++)
+                        parsedMap[chunk[i].Number] = unexpectedNumbered[i].Text;
+                }
+            }
+        }
+        else if (parsedMap.Count == 0 && unexpectedNumbered.Count == 0 && plainLines.Count == chunk.Count && !LooksLikeRefusal(plainLines))
         {
             for (int i = 0; i < chunk.Count; i++)
                 parsedMap[chunk[i].Number] = plainLines[i];
