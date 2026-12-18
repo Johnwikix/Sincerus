@@ -1,7 +1,7 @@
-## 2026-12-18 主窗口与播放详情底栏常驻保留当前播放列表按钮
+## 2026-12-18 主窗口与播放详情底栏常驻保留当前播放列表按钮并统一播放栏对称布局
 
-- `View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：将 `CurrentPlayListButton` 与 `CurrentPlayListButtonPlayingDetail` 设为 `OverflowPriority="0"` 并移除 `OverflowItem="Queue"`，主窗口播放栏收紧按钮水平外边距至 `4,0,4,0` 并将 `PlaybackBarLayout.CompactMinLeftWidth` 调整为 `150`，使各宽度下始终保留播放列表按钮供 `CurrentPlayListTeachingTip` 直接锚定，且溢出菜单不再重复挂载队列项。
-- `_tools/ManualLocationUiRegression/ResponsiveLayoutChecks.cs`：补充 `464/500 DIP` 下 `MainPage` 播放栏尺寸的当前播放列表按钮常驻与无重叠回归断言。
+- `View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：将 `CurrentPlayListButton` 与 `CurrentPlayListButtonPlayingDetail` 设为 `OverflowPriority="0"` 并移除 `OverflowItem="Queue"`，溢出菜单不再重复挂载队列项；主栏 `PlayPauseButton` 图标尺寸统一为 `32×32`（`FontSize="26"`）、右侧按钮顺序对齐为 `CurrentPlayListButton` → `VolumeButton`（`Margin="5"`）→ `DesktopLyricsButton` → `PlayModeButton` → `MainPlaybackMoreButton`，并将 `PlaybackBarLayout.CompactMinLeftWidth` 调整为 `150`；播放详情页将 `LyricsTranslationButton` 调整为 `OverflowPriority="3"`，使最窄宽度下左右两侧保持 `3 vs 3` 对称。
+- `_tools/ManualLocationUiRegression/ResponsiveLayoutChecks.cs`：补充主栏 `464/500 DIP`（队列→音量→更多）及播放详情底栏 `452/500 DIP` 左右 `3 vs 3` 对称居中回归断言。
 
 ## 2026-12-17 修复统计页间距、窄行标题间隔、竖屏歌词高度与详情页头对齐
 

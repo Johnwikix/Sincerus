@@ -241,7 +241,7 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             uc:PlaybackBarPanel.OverflowItem="LyricsTranslation"
-                            uc:PlaybackBarPanel.OverflowPriority="2"
+                            uc:PlaybackBarPanel.OverflowPriority="3"
                             uc:PlaybackBarPanel.Slot="Left"
                             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('LyricsTranslationToggle')}"
                             Background="Transparent"

@@ -173,16 +173,19 @@ internal static class ResponsiveLayoutChecks
             bar.UpdateLayout();
             Check(!bar.ContainsMeasured(replacement), "removed button leaves playback groups", output);
 
-            // 2b. MainPage 真实尺寸下在 464/500 DIP 仍保留当前播放列表按钮且不重叠
+            // 2b. MainPage 真实尺寸下在 464/500 DIP 仍保留当前播放列表按钮（队列->音量->更多）且不重叠
             bar.CompactMinLeftWidth = 150;
             prev.Width = 48;
-            play.Width = 75;
+            play.Width = 62;
             next.Width = 48;
-            vol.Width = 34;
-            queue.Width = 42;
+            queue.Width = 46;
+            vol.Width = 46;
             more.Width = 39;
             PlaybackBarPanel.SetOverflowPriority(queue, 0);
             PlaybackBarPanel.SetOverflowItem(queue, PlaybackBarOverflow.None);
+            int volIdx = bar.Children.IndexOf(vol);
+            bar.Children.Remove(queue);
+            bar.Children.Insert(volIdx, queue);
 
             foreach (double narrowWidth in new[] { 464.0, 500.0 })
             {
@@ -192,19 +195,78 @@ internal static class ResponsiveLayoutChecks
                 var bMainLeft = Bounds(leftInfo, bar);
                 var bMainPrev = Bounds(prev, bar);
                 var bMainNext = Bounds(next, bar);
-                var bMainVol = Bounds(vol, bar);
                 var bMainQueue = Bounds(queue, bar);
+                var bMainVol = Bounds(vol, bar);
                 var bMainMore = Bounds(more, bar);
                 Check(queue.Visibility == Visibility.Visible
                     && !bar.ActiveOverflow.HasFlag(PlaybackBarOverflow.Queue)
                     && bMainLeft.Right <= bMainPrev.Left + 0.5
-                    && bMainNext.Right <= bMainVol.Left + 0.5
-                    && bMainVol.Right <= bMainQueue.Left + 0.5
-                    && bMainQueue.Right <= bMainMore.Left + 0.5
+                    && bMainNext.Right <= bMainQueue.Left + 0.5
+                    && bMainQueue.Right <= bMainVol.Left + 0.5
+                    && bMainVol.Right <= bMainMore.Left + 0.5
                     && bMainMore.Right <= bar.ActualWidth + 0.5,
-                    $"{narrowWidth:F0} DIP keeps Queue button visible without overlap (left={bMainLeft.Right:F1}, prev={bMainPrev.Left:F1}, next={bMainNext.Right:F1}, vol={bMainVol.Left:F1}, queue={bMainQueue.Left:F1}-{bMainQueue.Right:F1}, more={bMainMore.Right:F1}/{bar.ActualWidth:F1})",
+                    $"{narrowWidth:F0} DIP keeps Queue->Volume->More without overlap (left={bMainLeft.Right:F1}, prev={bMainPrev.Left:F1}, next={bMainNext.Right:F1}, queue={bMainQueue.Left:F1}-{bMainQueue.Right:F1}, vol={bMainVol.Left:F1}, more={bMainMore.Right:F1}/{bar.ActualWidth:F1})",
                     output);
             }
+
+            // 2c. PlayingDetailBarLayout 在最窄宽度（452/500 DIP）下左右均为 3 个按钮且对称居中
+            var detailBar = new PlaybackBarPanel
+            {
+                Height = 80,
+                MinLeftWidth = 0,
+                GroupSpacing = 8,
+                AsymmetricThreshold = 0,
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            Button DetailBtn(PlaybackBarSlot slot, int pri, double width = 44, PlaybackBarOverflow ov = PlaybackBarOverflow.None)
+            {
+                var b = new Button { Width = width, Height = 36, Padding = new Thickness(0), Content = "x" };
+                PlaybackBarPanel.SetSlot(b, slot);
+                PlaybackBarPanel.SetOverflowPriority(b, pri);
+                if (ov != PlaybackBarOverflow.None) PlaybackBarPanel.SetOverflowItem(b, ov);
+                detailBar.Children.Add(b);
+                return b;
+            }
+            var dSettings = DetailBtn(PlaybackBarSlot.Left, 3, 44, PlaybackBarOverflow.Settings);
+            var dOffset = DetailBtn(PlaybackBarSlot.Left, 3, 44, PlaybackBarOverflow.LyricsOffset);
+            var dTrans = DetailBtn(PlaybackBarSlot.Left, 3, 44, PlaybackBarOverflow.LyricsTranslation);
+            var dPron = DetailBtn(PlaybackBarSlot.Left, 2, 44, PlaybackBarOverflow.LyricsPronunciation);
+            _ = DetailBtn(PlaybackBarSlot.Center, 2, 44, PlaybackBarOverflow.Favourite);
+            _ = DetailBtn(PlaybackBarSlot.Center, 1, 44, PlaybackBarOverflow.SkipBackward);
+            var dPrev = DetailBtn(PlaybackBarSlot.Center, 0, 44);
+            var dPlay = DetailBtn(PlaybackBarSlot.Center, 0, 62);
+            var dNext = DetailBtn(PlaybackBarSlot.Center, 0, 44);
+            _ = DetailBtn(PlaybackBarSlot.Center, 1, 44, PlaybackBarOverflow.SkipForward);
+            _ = DetailBtn(PlaybackBarSlot.Center, 2, 44, PlaybackBarOverflow.Stop);
+            var dQueue = DetailBtn(PlaybackBarSlot.Right, 0, 44);
+            var dVol = DetailBtn(PlaybackBarSlot.Right, 0, 44);
+            _ = DetailBtn(PlaybackBarSlot.Right, 2, 44, PlaybackBarOverflow.PlayMode);
+            var dMore = DetailBtn(PlaybackBarSlot.Right, 0, 39);
+
+            root.Children[0] = detailBar;
+            foreach (double detailWidth in new[] { 452.0, 500.0 })
+            {
+                Resize(detailWidth);
+                await WaitAsync(() => Math.Abs(root.ActualWidth - detailWidth) < 2, $"detail bar {detailWidth} DIP settled");
+                root.UpdateLayout();
+                double dPlayCenter = Bounds(dPlay, detailBar).Left + dPlay.ActualWidth * 0.5;
+                bool leftThreeVisible = dSettings.Visibility == Visibility.Visible
+                    && dOffset.Visibility == Visibility.Visible
+                    && dTrans.Visibility == Visibility.Visible
+                    && dPron.Visibility == Visibility.Collapsed;
+                bool rightThreeVisible = dQueue.Visibility == Visibility.Visible
+                    && dVol.Visibility == Visibility.Visible
+                    && dMore.Visibility == Visibility.Visible;
+                Check(leftThreeVisible && rightThreeVisible
+                    && Math.Abs(dPlayCenter - detailBar.ActualWidth * 0.5) < 2.0
+                    && Bounds(dTrans, detailBar).Right <= Bounds(dPrev, detailBar).Left + 0.5
+                    && Bounds(dNext, detailBar).Right <= Bounds(dQueue, detailBar).Left + 0.5
+                    && Bounds(dMore, detailBar).Right <= detailBar.ActualWidth + 0.5,
+                    $"PlayingDetail {detailWidth:F0} DIP keeps 3 left + 3 right buttons symmetric around centered Play ({dPlayCenter:F1} vs {detailBar.ActualWidth * 0.5:F1})",
+                    output);
+            }
+            root.Children[0] = bar;
+            root.UpdateLayout();
 
             // 3. MusicRowPanel 跨行固定槽位对齐检查（模拟 MP3 无徽标 / CD / DSD / MQA 与不同曲目序号）
             var rowsStack = new StackPanel();
