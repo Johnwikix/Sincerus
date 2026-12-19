@@ -307,27 +307,128 @@ await Run("播放原图缓存完整发布、命中不重写且不修改输入", 
     string path = Path.Combine(root, "remote-version_raw.bin");
     byte[] bytes = new byte[262144];
     new Random(42).NextBytes(bytes);
-    await PlaybackCoverCache.StoreAsync(path, bytes, default);
-    Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes));
-    DateTime stamp = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-    File.SetLastWriteTimeUtc(path, stamp);
-    await PlaybackCoverCache.StoreAsync(path, bytes, default);
-    Check(File.GetLastWriteTimeUtc(path) == stamp);
-    Check(!Directory.EnumerateFiles(root, "*.part").Any());
-    File.Delete(path);
-    Directory.Delete(root);
+    byte[] original = bytes.ToArray();
+    int published = 0;
+    void CountPublication(PlaybackCoverCache.PublishedFile file)
+    {
+        if (file.Path == path) published++;
+    }
+    PlaybackCoverCache.Published += CountPublication;
+    try
+    {
+        await PlaybackCoverCache.StoreAsync(path, bytes, default);
+        Check(published == 1 && File.ReadAllBytes(path).AsSpan().SequenceEqual(original));
+        DateTime stamp = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, stamp);
+        await PlaybackCoverCache.StoreAsync(path, bytes, default);
+        Check(File.GetLastWriteTimeUtc(path) == stamp);
+        await PlaybackCoverCache.StoreAsync(path, original, default);
+        Check(File.GetLastWriteTimeUtc(path) == stamp && published == 1);
+        Check(bytes.AsSpan().SequenceEqual(original));
+        Check(!Directory.EnumerateFiles(root, "*.part").Any());
+    }
+    finally
+    {
+        PlaybackCoverCache.Published -= CountPublication;
+        File.Delete(path);
+        Directory.Delete(root);
+    }
 });
-await Run("播放原图缓存并发发布相同版本保持完整", async () =>
+await Run("播放原图缓存同长度末字节变化时替换，截断时修复", async () =>
 {
-    string root = Path.Combine(Path.GetTempPath(), "playback-cover-" + Guid.NewGuid().ToString("N"));
+    string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
+    string path = Path.Combine(root, "changed_raw.bin");
+    // 末块只有一个字节变化，不能只比较长度、首块或完整块。调用方可传入带偏移的切片。
+    byte[] buffer = new byte[262147];
+    new Random(45).NextBytes(buffer);
+    var replacement = buffer.AsMemory(1, buffer.Length - 2);
+    try
+    {
+        await PlaybackCoverCache.StoreAsync(path, replacement, default);
+        replacement.Span[^1] ^= 1;
+        await PlaybackCoverCache.StoreAsync(path, replacement, default);
+        Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(replacement.Span));
+
+        File.WriteAllBytes(path, replacement.Span[..^1]);
+        await PlaybackCoverCache.StoreAsync(path, replacement, default);
+        Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(replacement.Span));
+        Check(!Directory.EnumerateFiles(root, "*.part").Any());
+    }
+    finally
+    {
+        File.Delete(path);
+        Directory.Delete(root);
+    }
+});
+await Run("播放原图缓存并发相同版本只发布一次，不同版本保持完整", async () =>
+{
+    string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
     string path = Path.Combine(root, "shared_raw.bin");
     byte[] bytes = new byte[262144];
     new Random(43).NextBytes(bytes);
-    await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => PlaybackCoverCache.StoreAsync(path, bytes, default)));
-    Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes));
-    Check(!Directory.EnumerateFiles(root, "*.part").Any());
-    File.Delete(path);
-    Directory.Delete(root);
+    int published = 0;
+    void CountPublication(PlaybackCoverCache.PublishedFile file)
+    {
+        if (file.Path == path) Interlocked.Increment(ref published);
+    }
+    PlaybackCoverCache.Published += CountPublication;
+    try
+    {
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => PlaybackCoverCache.StoreAsync(path, bytes, default)));
+        Check(published == 1 && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes));
+
+        byte[] first = new byte[bytes.Length];
+        byte[] second = new byte[bytes.Length];
+        new Random(46).NextBytes(first);
+        new Random(47).NextBytes(second);
+        await Task.WhenAll(PlaybackCoverCache.StoreAsync(path, first, default),
+            PlaybackCoverCache.StoreAsync(path, second, default));
+        byte[] saved = File.ReadAllBytes(path);
+        Check(published == 3 && (saved.AsSpan().SequenceEqual(first) || saved.AsSpan().SequenceEqual(second)));
+        Check(!Directory.EnumerateFiles(root, "*.part").Any());
+    }
+    finally
+    {
+        PlaybackCoverCache.Published -= CountPublication;
+        File.Delete(path);
+        Directory.Delete(root);
+    }
+});
+await Run("播放原图缓存等待同路径写入时响应取消并拒绝旧代写入", async () =>
+{
+    string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
+    string path = Path.Combine(root, "queue_raw.bin");
+    using var cancel = new CancellationTokenSource();
+    Task? cancelled = null, stale = null;
+    void QueueMoreWrites(PlaybackCoverCache.PublishedFile file)
+    {
+        if (file.Path != path || cancelled is not null) return;
+        // 首次发布仍持有此路径的写入权。在回调内只排队，不等待任何写入完成。
+        cancelled = PlaybackCoverCache.StoreAsync(path, new byte[2], cancel.Token);
+        stale = PlaybackCoverCache.StoreAsync(path, new byte[3], default);
+        cancel.Cancel();
+        using var clearing = PlaybackCoverCache.BeginClear();
+    }
+    PlaybackCoverCache.Published += QueueMoreWrites;
+    try
+    {
+        await PlaybackCoverCache.StoreAsync(path, new byte[1], default);
+        if (cancelled is null || stale is null) throw new Exception("未收到首次发布通知");
+        await stale.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            await cancelled.WaitAsync(TimeSpan.FromSeconds(5));
+            throw new Exception("未传播排队取消");
+        }
+        catch (OperationCanceledException) when (cancelled.IsCanceled) { }
+        Check(new FileInfo(path).Length == 1 && !Directory.EnumerateFiles(root, "*.part").Any());
+    }
+    finally
+    {
+        PlaybackCoverCache.Published -= QueueMoreWrites;
+        File.Delete(path);
+        Directory.Delete(root);
+    }
 });
 await Run("播放原图缓存取消或发布失败不留下半成品", async () =>
 {
@@ -369,6 +470,13 @@ await Run("远程版本无封面时完整保存空结果，避免重复请求", 
     string path = Path.Combine(root, "empty_raw.bin");
     await PlaybackCoverCache.StoreAsync(path, ReadOnlyMemory<byte>.Empty, default);
     Check(File.Exists(path) && new FileInfo(path).Length == 0);
+    DateTime stamp = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    File.SetLastWriteTimeUtc(path, stamp);
+    await PlaybackCoverCache.StoreAsync(path, ReadOnlyMemory<byte>.Empty, default);
+    Check(File.GetLastWriteTimeUtc(path) == stamp);
+    byte[] available = [1, 2, 3];
+    await PlaybackCoverCache.StoreAsync(path, available, default);
+    Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(available));
     File.Delete(path);
     Directory.Delete(root);
 });
@@ -377,7 +485,7 @@ return failed == 0 ? 0 : 1;
 async Task Run(string name, Func<Task> test)
 {
     try { await test(); Console.WriteLine($"PASS {name}"); }
-    catch (Exception ex) { failed++; Console.WriteLine($"FAIL {name}: {ex.Message}"); }
+    catch (Exception ex) { failed++; Console.WriteLine($"FAIL {name}: {ex}"); }
 }
 static void Check(bool condition) { if (!condition) throw new Exception("断言失败"); }
 static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };

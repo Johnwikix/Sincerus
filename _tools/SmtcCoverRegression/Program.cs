@@ -29,6 +29,16 @@ File.SetLastWriteTimeUtc(previousDisplay, DateTime.UtcNow.AddMinutes(-1));
 string shared = await PlaybackCoverImage.GetOrCreateAsync(large, default);
 Check(Path.GetFileName(shared) == "large_raw_display1280_v2.png", "An old display cache was reused instead of being regenerated from the raw image.");
 await ExpectSize(shared, 1280, 1280);
+
+// 同专辑另一首歌再次取得相同原图，已经生成的展示图仍应可直接使用。
+File.SetLastWriteTimeUtc(shared, File.GetLastWriteTimeUtc(large).AddSeconds(90));
+DateTime originalDisplayTime = File.GetLastWriteTimeUtc(shared);
+await PlaybackCoverCache.StoreAsync(large, await File.ReadAllBytesAsync(large), default);
+Check(await PlaybackCoverImage.GetOrCreateAsync(large, default) == shared &&
+    File.GetLastWriteTimeUtc(shared) == originalDisplayTime,
+    "重复取得相同原图导致重新编码共享展示图");
+Console.WriteLine("PASS: 重复取得相同原图保留已生成的 1280px 展示图");
+
 string portraitShared = await PlaybackCoverImage.GetOrCreateAsync(portrait, default);
 await ExpectSize(portraitShared, 427, 1280);
 Check(await PlaybackCoverImage.GetOrCreateAsync(small, default) == small, "小图应复用原文件");

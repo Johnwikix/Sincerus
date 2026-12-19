@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,8 @@ namespace WinUIMusicPlayer.Helper;
 internal static class PlaybackCoverCache
 {
     private static readonly Lock Publication = new();
+    // Windows 上即使读取者共享删除权限，也可能阻止覆盖目标。分片串行同路径的比较和发布。
+    private static readonly SemaphoreSlim[] Writers = Array.ConvertAll(new int[32], static _ => new SemaphoreSlim(1, 1));
     private static int _generation;
     private static int _clearing;
 
@@ -42,10 +45,11 @@ internal static class PlaybackCoverCache
         }
     }
 
-    internal static bool TryPublish(string temporary, string path, int generation)
+    internal static bool TryPublish(string temporary, string path, int generation, CancellationToken token = default)
     {
         lock (Publication)
         {
+            token.ThrowIfCancellationRequested();
             if (_clearing != 0 || generation != _generation) return false;
             var listener = Published;
             // Read the complete temporary file's metadata before moving it to the final path.
@@ -73,23 +77,75 @@ internal static class PlaybackCoverCache
         }
     }
 
+    // 原图时间决定展示图是否过期。匹配封面与远程版本键未必是内容摘要，不能只看路径和长度。
+    private static async ValueTask<bool> HasSameContentAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token)
+    {
+        try
+        {
+            var existing = new FileInfo(path);
+            if (!existing.Exists || existing.Length != bytes.Length || (existing.Attributes & FileAttributes.ReparsePoint) != 0)
+                return false;
+
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            // 初查后文件可能已被原子替换，以打开的文件为准。零长度也可表示已确认无封面。
+            if (file.Length != bytes.Length) return false;
+            if (bytes.IsEmpty) return true;
+
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(Math.Min(bytes.Length, 64 * 1024));
+            try
+            {
+                while (!bytes.IsEmpty)
+                {
+                    int count = Math.Min(buffer.Length, bytes.Length);
+                    await file.ReadExactlyAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+                    if (!buffer.AsSpan(0, count).SequenceEqual(bytes.Span[..count])) return false;
+                    bytes = bytes[count..];
+                }
+                return true;
+            }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 缓存被移走或无法确认内容时，仍按原路径尝试发布完整文件。
+            return false;
+        }
+    }
+
     public static async Task StoreAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token,
         int? generation = null)
     {
         token.ThrowIfCancellationRequested();
         int expectedGeneration = generation ?? Generation;
         if (path.Length == 0 || IsClearing || expectedGeneration != Generation) return;
+        path = Path.GetFullPath(path);
+        var writer = Writers[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(path) % Writers.Length];
+        await writer.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (IsClearing || expectedGeneration != Generation) return;
+            bool unchanged = await HasSameContentAsync(path, bytes, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (unchanged || IsClearing || expectedGeneration != Generation) return;
+            await WriteAndPublishAsync(path, bytes, expectedGeneration, token).ConfigureAwait(false);
+        }
+        finally { writer.Release(); }
+    }
+
+    private static async Task WriteAndPublishAsync(string path, ReadOnlyMemory<byte> bytes, int expectedGeneration, CancellationToken token)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
-            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 4096, FileOptions.Asynchronous))
+            var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 4096, FileOptions.Asynchronous);
+            await using (file.ConfigureAwait(false))
             {
                 await file.WriteAsync(bytes, token).ConfigureAwait(false);
             }
-            token.ThrowIfCancellationRequested();
-            TryPublish(temporary, path, expectedGeneration);
+            TryPublish(temporary, path, expectedGeneration, token);
         }
         finally
         {

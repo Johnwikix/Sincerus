@@ -1,3 +1,7 @@
+## 2026-12-19 复用内容相同的播放封面
+
+- `PlaybackCoverCache.cs` 保留相同原图的写入时间，避免重复生成展示图。内容变更时即使文件长度相同也会原子替换。
+
 ## 2026-12-19 明确 AI 歌词翻译开关与请求范围
 
 - `LyricsSettingsControl.xaml`、`LlmSettingsDialog.xaml`、`LlmTranslationCardViewModel.cs`、`LlmSettingsViewModel.cs` 只在歌词设置页保留 AI 总开关，关闭时也能预设各方案的自动翻译和限额，保存方案不改变总开关。服务来源变化时清除未保存的密钥输入，避免向新服务发送旧密钥。
