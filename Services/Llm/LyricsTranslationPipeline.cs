@@ -520,7 +520,7 @@ internal static partial class LyricsTranslationPipeline
             || reason.Contains("spii", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsLengthFinishReason(string? reason)
+    internal static bool IsLengthFinishReason(string? reason)
     {
         if (string.IsNullOrWhiteSpace(reason)) return false;
         return reason.Equals("length", StringComparison.OrdinalIgnoreCase)

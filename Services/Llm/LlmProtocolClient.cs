@@ -87,12 +87,27 @@ internal sealed class LlmProtocolClient : IDisposable
                 LlmDowngradeFlags flags = _downgradeFlags.TryGetValue(tuningKey, out var cachedFlags)
                     ? cachedFlags
                     : LlmDowngradeFlags.None;
+                bool pendingHeuristicStrip = false;
                 for (int downgradeStep = 0; ; downgradeStep++)
                 {
+                    bool sentReasoningParam = false;
                     try
                     {
-                        return await SendCompleteAttemptAsync(profile, endpoint, apiKey, systemPrompt, userPrompt,
-                            flags, maxOutputTokens, timeout, disableThinking, token).ConfigureAwait(false);
+                        if (string.IsNullOrWhiteSpace(profile.Model))
+                        {
+                            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Model name is required.")
+                            {
+                                ErrorCode = LlmErrorCode.ModelRequired
+                            };
+                        }
+                        var (payloadJson, sentReasoning) = SerializeRequest(
+                            profile, endpoint, systemPrompt, userPrompt, flags, maxOutputTokens, disableThinking);
+                        sentReasoningParam = sentReasoning;
+                        LlmCompletionResult result = await SendCompleteAttemptAsync(
+                            profile, endpoint, apiKey, payloadJson, timeout, token).ConfigureAwait(false);
+                        if (pendingHeuristicStrip)
+                            _downgradeFlags.AddOrUpdate(tuningKey, LlmDowngradeFlags.StripReasoning, (_, prev) => prev | LlmDowngradeFlags.StripReasoning);
+                        return result;
                     }
                     catch (LlmTranslationException ex) when (ex.Kind == LlmFailureKind.UnsupportedParameter && downgradeStep < 4)
                     {
@@ -113,8 +128,24 @@ internal sealed class LlmProtocolClient : IDisposable
                             nextFlags = flags | LlmDowngradeFlags.StripAll;
                         if (nextFlags == flags)
                             throw;
+                        LlmDowngradeFlags flagsToCache = pendingHeuristicStrip
+                            ? (nextFlags & ~LlmDowngradeFlags.StripReasoning)
+                            : nextFlags;
                         flags = nextFlags;
-                        _downgradeFlags.AddOrUpdate(tuningKey, flags, (_, prev) => prev | flags);
+                        if (flagsToCache != LlmDowngradeFlags.None)
+                            _downgradeFlags.AddOrUpdate(tuningKey, flagsToCache, (_, prev) => prev | flagsToCache);
+                    }
+                    catch (LlmTranslationException ex) when (
+                        ex.Kind == LlmFailureKind.ConfigurationFatal &&
+                        ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity &&
+                        sentReasoningParam &&
+                        !flags.HasFlag(LlmDowngradeFlags.StripReasoning) &&
+                        !LlmErrorClassifier.IsModelOrEndpointNotFoundMessage(ex.Message) &&
+                        downgradeStep < 4)
+                    {
+                        // Only commit heuristic StripReasoning to _downgradeFlags once the retry actually succeeds.
+                        flags |= LlmDowngradeFlags.StripReasoning;
+                        pendingHeuristicStrip = true;
                     }
                 }
             }
@@ -134,6 +165,7 @@ internal sealed class LlmProtocolClient : IDisposable
         long started = Stopwatch.GetTimestamp();
         try
         {
+            bool disableThinking = !string.Equals(NormalizeThinking(profile.ThinkingLevel), "auto", StringComparison.Ordinal);
             LlmCompletionResult result = await CompleteAsync(
                 profile,
                 apiKey,
@@ -143,7 +175,22 @@ internal sealed class LlmProtocolClient : IDisposable
                 maxOutputTokens: 256,
                 timeoutOverride: ProbeTimeout,
                 allowTransientRetry: false,
-                disableThinking: true).ConfigureAwait(false);
+                disableThinking: disableThinking).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(result.Text) &&
+                LyricsTranslationPipeline.IsLengthFinishReason(result.FinishReason))
+            {
+                int retryBudget = Math.Clamp(LlmProviderProfile.NormalizeMaxOutputTokens(profile.MaxOutputTokens), 2048, 4096);
+                result = await CompleteAsync(
+                    profile,
+                    apiKey,
+                    "Reply with OK only.",
+                    "OK",
+                    token,
+                    maxOutputTokens: retryBudget,
+                    timeoutOverride: ProbeTimeout,
+                    allowTransientRetry: false,
+                    disableThinking: false).ConfigureAwait(false);
+            }
             long elapsedMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             if (string.IsNullOrWhiteSpace(result.Text))
             {
@@ -238,27 +285,16 @@ internal sealed class LlmProtocolClient : IDisposable
         LlmProviderProfile profile,
         Uri endpoint,
         string? apiKey,
-        string systemPrompt,
-        string userPrompt,
-        LlmDowngradeFlags flags,
-        int? maxOutputTokens,
+        string payloadJson,
         TimeSpan timeout,
-        bool disableThinking,
         CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(profile.Model))
-            throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "Model name is required.")
-            {
-                ErrorCode = LlmErrorCode.ModelRequired
-            };
-
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeoutCts.CancelAfter(timeout);
         CancellationToken linkedToken = timeoutCts.Token;
 
         try
         {
-            string payloadJson = SerializeRequest(profile, endpoint, systemPrompt, userPrompt, flags, maxOutputTokens, disableThinking);
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
             {
                 Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
@@ -325,7 +361,7 @@ internal sealed class LlmProtocolClient : IDisposable
         }
     }
 
-    private static string SerializeRequest(
+    private static (string Json, bool SentReasoningParam) SerializeRequest(
         LlmProviderProfile profile,
         Uri endpoint,
         string systemPrompt,
@@ -347,7 +383,7 @@ internal sealed class LlmProtocolClient : IDisposable
             {
                 string? reasoningEffort = null;
                 LlmChatTemplateKwargs? chatTemplateKwargs = null;
-                if (!stripReasoning)
+                if (!stripReasoning && thinking != "auto")
                 {
                     if (thinking != "off")
                     {
@@ -375,13 +411,14 @@ internal sealed class LlmProtocolClient : IDisposable
                     ReasoningEffort = reasoningEffort,
                     ChatTemplateKwargs = chatTemplateKwargs
                 };
-                return JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmOpenAiRequest);
+                return (JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmOpenAiRequest),
+                    reasoningEffort is not null || chatTemplateKwargs is not null);
             }
 
             case LlmApiProtocol.OpenAiResponses:
             {
                 LlmOpenAiResponsesReasoning? reasoning = null;
-                if (!stripReasoning)
+                if (!stripReasoning && thinking != "auto")
                 {
                     if (thinking != "off")
                         reasoning = new LlmOpenAiResponsesReasoning { Effort = thinking };
@@ -397,12 +434,13 @@ internal sealed class LlmProtocolClient : IDisposable
                     MaxOutputTokens = stripMax ? null : effectiveMax,
                     Reasoning = reasoning
                 };
-                return JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmOpenAiResponsesRequest);
+                return (JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmOpenAiResponsesRequest),
+                    reasoning is not null);
             }
 
             case LlmApiProtocol.Anthropic:
             {
-                bool enableThinking = !stripReasoning && thinking != "off";
+                bool enableThinking = !stripReasoning && thinking is not ("off" or "auto");
                 int budgetTokens = thinking switch { "high" => 4096, "medium" => 2048, _ => 1024 };
                 int maxTokens = ResolveAnthropicMaxTokens(profile, flags, maxOutputTokens, disableThinking);
                 var body = new LlmAnthropicRequest
@@ -420,13 +458,14 @@ internal sealed class LlmProtocolClient : IDisposable
                         }
                         : null
                 };
-                return JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmAnthropicRequest);
+                return (JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmAnthropicRequest),
+                    enableThinking);
             }
 
             case LlmApiProtocol.GoogleGemini:
             {
                 LlmGeminiThinkingConfig? thinkingConfig = null;
-                if (!stripReasoning)
+                if (!stripReasoning && thinking != "auto")
                 {
                     thinkingConfig = thinking switch
                     {
@@ -462,7 +501,8 @@ internal sealed class LlmProtocolClient : IDisposable
                             ThinkingConfig = thinkingConfig
                         }
                 };
-                return JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmGeminiRequest);
+                return (JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmGeminiRequest),
+                    thinkingConfig is not null);
             }
 
             default:
@@ -794,7 +834,7 @@ internal sealed class LlmProtocolClient : IDisposable
     {
         string thinking = disableThinking ? "off" : NormalizeThinking(profile.ThinkingLevel);
         bool stripReasoning = flags.HasFlag(LlmDowngradeFlags.StripReasoning);
-        bool enableThinking = !stripReasoning && thinking != "off";
+        bool enableThinking = !stripReasoning && thinking is not ("off" or "auto");
         int budgetTokens = thinking switch { "high" => 4096, "medium" => 2048, _ => 1024 };
 
         int maxTokens = maxOutputTokens ?? LlmProviderProfile.NormalizeMaxOutputTokens(profile.MaxOutputTokens);
@@ -819,6 +859,7 @@ internal sealed class LlmProtocolClient : IDisposable
 
     private static string NormalizeThinking(string? level) => (level ?? string.Empty).Trim().ToLowerInvariant() switch
     {
+        "auto" => "auto",
         "low" => "low",
         "medium" => "medium",
         "high" => "high",

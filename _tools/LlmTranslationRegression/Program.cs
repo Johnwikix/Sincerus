@@ -38,6 +38,7 @@ try
     await RunCacheAndSidecarChecksAsync(tempRoot, Check);
     await RunCodexFixChecksAsync(tempRoot, Check);
     await RunOptionASpeedChecksAsync(tempRoot, Check);
+    await RunThinkingAndFeatureToggleChecksAsync(tempRoot, Check);
     Console.WriteLine($"\nALL {passed} CHECKS PASSED.");
 }
 finally
@@ -686,6 +687,7 @@ static async Task RunCircuitBreakerAndQuotaChecksAsync(string root, Action<bool,
 
     var settings = new LlmSettingsFile
     {
+        FeatureEnabled = true,
         ActiveProfileId = "default",
         Profiles =
         [
@@ -844,6 +846,7 @@ static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool
 
     await llm.SaveAsync(new LlmSettingsFile
     {
+        FeatureEnabled = true,
         ActiveProfileId = "default",
         Profiles =
         [
@@ -1413,7 +1416,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
             Enabled = true,
             DailyAutoLimit = 1
         };
-        await qSvc1.SaveAsync(new LlmSettingsFile { ActiveProfileId = "default", Profiles = [qProfile] });
+        await qSvc1.SaveAsync(new LlmSettingsFile { FeatureEnabled = true, ActiveProfileId = "default", Profiles = [qProfile] });
         var qDoc = new LyricsDocument(new("[00:01.000]Hello world\n", LyricsFormat.Lrc), null);
         string? res = await qSvc1.TranslateAsync(new Music { Id = 1, Title = "Q1" }, qDoc);
         check(res is not null, "First track uses 1/1 daily quota");
@@ -1577,6 +1580,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         new MemoryCredentialStore(),
         () => Path.Combine(dir, "m14-Llm.json"));
     var m14Prof = new LlmProviderProfile { Id = "default", BaseUrl = "https://api.openai.com/v1", Model = "m1", Enabled = true, TargetLanguage = "简体中文" };
+    await m14Svc.SaveAsync(new LlmSettingsFile { FeatureEnabled = true, ActiveProfileId = "default", Profiles = [m14Prof] });
     var m14Prep = LyricsTranslationPipeline.Prepare(parser, new LyricsDocument(new("[00:01.000]Hello\n", LyricsFormat.Lrc), null), 30_000, "简体中文", true, CancellationToken.None)!;
     string? m14Result = await m14Svc.TranslateAutoPreparedAsync(new Music { Id = 5, Title = "CacheFail" }, m14Prep, m14Prof, CancellationToken.None);
     check(m14Result is not null && !m14Svc.GetCircuitStatus(10).IsBlocked,
@@ -1651,6 +1655,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         .All(c => !string.IsNullOrWhiteSpace(LlmErrorClassifier.GetErrorCodeResourceKey(c)));
     await m14Svc.SaveAsync(new LlmSettingsFile
     {
+        FeatureEnabled = true,
         ActiveProfileId = "default",
         Profiles = [new LlmProviderProfile { Id = "default", BaseUrl = "https://api.openai.com/v1", Model = "" }]
     });
@@ -1704,6 +1709,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         () => cScheduler.Now);
     await cLlm.SaveAsync(new LlmSettingsFile
     {
+        FeatureEnabled = true,
         ActiveProfileId = "default",
         Profiles =
         [
@@ -2230,6 +2236,354 @@ static async Task RunOptionASpeedChecksAsync(string root, Action<bool, string> c
         Model = "gpt-5-mini",
         ThinkingLevel = "off"
     }, "k", "sys", "1|Hi", CancellationToken.None);
+}
+
+static async Task RunThinkingAndFeatureToggleChecksAsync(string root, Action<bool, string> check)
+{
+    var parser = new LyricsParser();
+    string dir = Path.Combine(root, "thinking-feature");
+    Directory.CreateDirectory(dir);
+
+    // 1. V2 -> V3 migration
+    string v2OnPath = Path.Combine(dir, "v2-on.json");
+    await File.WriteAllTextAsync(v2OnPath,
+        """{"SchemaVersion":2,"ActiveProfileId":"a","Profiles":[{"Id":"a","BaseUrl":"https://api.openai.com/v1","Model":"gpt-4o-mini","Enabled":true}]}""");
+    using (var v2OnSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        new LlmTranslationCache(() => Path.Combine(dir, "c1")),
+        new LlmProtocolClient(new RecordingHttpHandler(), TimeSpan.Zero),
+        new MemoryCredentialStore(),
+        () => v2OnPath))
+    {
+        var loaded = await v2OnSvc.GetSettingsAsync();
+        check(loaded.SchemaVersion == 3 && loaded.FeatureEnabled && v2OnSvc.IsFeatureReady,
+            "V2->V3 migration enables FeatureEnabled when active profile had Enabled=true");
+    }
+
+    string v2OffPath = Path.Combine(dir, "v2-off.json");
+    await File.WriteAllTextAsync(v2OffPath,
+        """{"SchemaVersion":2,"ActiveProfileId":"a","Profiles":[{"Id":"a","BaseUrl":"https://api.openai.com/v1","Model":"gpt-4o-mini","Enabled":false},{"Id":"b","BaseUrl":"https://api.openai.com/v1","Model":"gpt-4o","Enabled":true}]}""");
+    using (var v2OffSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        new LlmTranslationCache(() => Path.Combine(dir, "c2")),
+        new LlmProtocolClient(new RecordingHttpHandler(), TimeSpan.Zero),
+        new MemoryCredentialStore(),
+        () => v2OffPath))
+    {
+        var loaded = await v2OffSvc.GetSettingsAsync();
+        check(loaded.SchemaVersion == 3 && !loaded.FeatureEnabled && !v2OffSvc.IsFeatureReady,
+            "V2->V3 migration keeps FeatureEnabled=false when active profile had Enabled=false");
+    }
+
+    // 2. Two-tier toggle gating (FeatureEnabled vs profile.Enabled)
+    var gateHandler = new RecordingHttpHandler
+    {
+        Responder = _ => JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|你好"}}]}""")
+    };
+    using var gateClient = new LlmProtocolClient(gateHandler, TimeSpan.Zero);
+    var gateCache = new LlmTranslationCache(() => Path.Combine(dir, "gate-cache"));
+    string gateSettingsPath = Path.Combine(dir, "gate.json");
+    using var gateSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        gateCache,
+        gateClient,
+        new MemoryCredentialStore(),
+        () => gateSettingsPath);
+
+    var gateSettings = new LlmSettingsFile
+    {
+        FeatureEnabled = false,
+        ActiveProfileId = "p",
+        Profiles =
+        [
+            new LlmProviderProfile
+            {
+                Id = "p",
+                Protocol = LlmApiProtocol.OpenAi,
+                BaseUrl = "https://api.openai.com/v1",
+                Model = "gpt-4o-mini",
+                TargetLanguage = "简体中文",
+                Enabled = true
+            }
+        ]
+    };
+    await gateSvc.SaveAsync(gateSettings);
+    var gateDoc = new LyricsDocument(new("[00:01.000]Hello gate\n", LyricsFormat.Lrc), null);
+    int callsBeforeOff = gateHandler.Calls;
+    string? autoOff = await gateSvc.TranslateAsync(new Music { Id = 1, Title = "G1" }, gateDoc);
+    string? manualOff = await gateSvc.TranslateManuallyAsync(new Music { Id = 1, Title = "G1" }, gateDoc);
+    check(!gateSvc.IsFeatureReady
+        && autoOff is null
+        && manualOff is null
+        && gateSvc.LastManualErrorResourceKey == "LlmErrFeatureDisabled"
+        && gateHandler.Calls == callsBeforeOff,
+        "FeatureEnabled=false blocks auto and manual translation with LlmErrFeatureDisabled and 0 HTTP calls");
+
+    gateSettings.FeatureEnabled = true;
+    gateSettings.Profiles[0].Enabled = false;
+    await gateSvc.SaveAsync(gateSettings);
+    string? autoManualOnly = await gateSvc.TranslateAsync(new Music { Id = 2, Title = "G2" }, gateDoc);
+    string? manualOnlyOk = await gateSvc.TranslateManuallyAsync(new Music { Id = 2, Title = "G2" }, gateDoc);
+    check(gateSvc.IsFeatureReady
+        && autoManualOnly is null
+        && manualOnlyOk == "[00:01.000]你好\n"
+        && gateHandler.Calls == callsBeforeOff + 1,
+        "FeatureEnabled=true with profile.Enabled=false allows manual translation while blocking auto");
+
+    // Verify SetFeatureEnabledQuickAsync(false) cancels active coordinator job immediately
+    var cScheduler = new VirtualUiScheduler();
+    string cDbPath = Path.Combine(dir, "feature-cancel.db");
+    var cDb = new SQLiteAsyncConnection(cDbPath);
+    await cDb.ExecuteAsync("CREATE TABLE Music(Id INTEGER PRIMARY KEY)");
+    await cDb.ExecuteAsync("INSERT INTO Music(Id) VALUES(1)");
+    var cDbSvc = new MusicDatabaseService(cDb, parser);
+    await cDbSvc.Lyrics.InitializeAsync();
+    var cLifecycle = new AppLifecycle();
+    var cState = new AppState(cLifecycle);
+    cState.Playback.IsPlaying = true;
+    cState.DesktopLyrics.IsMainWindowShown = true;
+    cState.DesktopLyrics.IsMainWindowMinimized = false;
+    cState.DesktopLyrics.IsPlayingDetailVisible = true;
+    cState.Preferences.IsLyricsTranslationEnabled = true;
+    var cTasks = new ApplicationTasks(cLifecycle);
+    var cCancelStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var cCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var cHandler = new RecordingHttpHandler
+    {
+        AsyncResponder = async (_, tok) =>
+        {
+            cCancelStarted.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, tok); }
+            catch (OperationCanceledException) { cCancelled.TrySetResult(); throw; }
+            return JsonResponse(HttpStatusCode.OK, "{}");
+        }
+    };
+    using var cClient = new LlmProtocolClient(cHandler, TimeSpan.Zero);
+    using var cSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        new LlmTranslationCache(() => Path.Combine(dir, "c-cancel-cache")),
+        cClient,
+        new MemoryCredentialStore(),
+        () => Path.Combine(dir, "c-cancel.json"),
+        () => cScheduler.Now);
+    await cSvc.SaveAsync(new LlmSettingsFile
+    {
+        FeatureEnabled = true,
+        ActiveProfileId = "default",
+        Profiles =
+        [
+            new LlmProviderProfile
+            {
+                Id = "default",
+                BaseUrl = "https://api.openai.com/v1",
+                Model = "gpt-4o-mini",
+                TargetLanguage = "简体中文",
+                Enabled = true,
+                DwellSeconds = 2
+            }
+        ]
+    });
+    var cRefresh = new LyricsRefreshService(cDbSvc, parser, new LyricsOnlineSearch(), new WebDavLibraryService(), cSvc, new LyricsRomanizer(), NullLogger<LyricsRefreshService>.Instance);
+    var cCoord = new AutoLyricsTranslationCoordinator(cState, cSvc, cRefresh, parser, cTasks, NullLogger<AutoLyricsTranslationCoordinator>.Instance, cScheduler, () => cScheduler.Now);
+    cScheduler.Post(() => cCoord.Start(cScheduler));
+    await cScheduler.PumpAsync();
+    var cTrack = new Music { Id = 1, Title = "CancelMe", Duration = TimeSpan.FromSeconds(120) };
+    var cDoc = new LyricsDocument(new("[00:01.000]Hello cancel world\n", LyricsFormat.Lrc), null);
+    cState.Playback.CurrentPlayingMusic = cTrack;
+    cCoord.NotifyTrackLyricsResolved(new ResolvedLyricsContext(1, cTrack, cDoc, null, LyricsSource.Database, false, null));
+    await cScheduler.PumpAsync();
+    await cScheduler.AdvanceAsync(TimeSpan.FromSeconds(2));
+    await cCancelStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    await cSvc.SetFeatureEnabledQuickAsync(false);
+    await cScheduler.PumpAsync();
+    await cCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    cLifecycle.TryBeginExit(out _);
+    Task cStop = cCoord.StopAsync();
+    while (!cStop.IsCompleted)
+    {
+        await cScheduler.PumpAsync();
+        await Task.Delay(5);
+    }
+    await cStop;
+    await cTasks.DrainAsync();
+    await cDb.CloseAsync();
+    check(!cSvc.IsFeatureReady, "SetFeatureEnabledQuickAsync(false) immediately cancels active auto-translation job");
+
+    // 3. Manual override cache (IsManualOverride) vs authoritative translation
+    string moFolder = Path.Combine(dir, "manual-override");
+    Directory.CreateDirectory(moFolder);
+    string moSongPath = Path.Combine(moFolder, "track.flac");
+    await File.WriteAllTextAsync(Path.ChangeExtension(moSongPath, ".lrc"), "[00:01.000]Original line\n");
+    await File.WriteAllTextAsync(Path.Combine(moFolder, "track_Translated.lrc"), "[00:01.000]权威译文\n");
+    var moCache = new LlmTranslationCache(() => Path.Combine(dir, "mo-cache"));
+    using var moSvc = new LlmTranslationService(
+        NullLogger<LlmTranslationService>.Instance,
+        parser,
+        moCache,
+        gateClient,
+        new MemoryCredentialStore(),
+        () => Path.Combine(dir, "mo.json"));
+    await moSvc.SaveAsync(new LlmSettingsFile
+    {
+        FeatureEnabled = true,
+        ActiveProfileId = "p",
+        Profiles = [new LlmProviderProfile { Id = "p", BaseUrl = "https://api.openai.com/v1", Model = "gpt-4o-mini", TargetLanguage = "简体中文" }]
+    });
+    string prevOrder = AppSettings.LyricsSourceOrder;
+    AppSettings.LyricsSourceOrder = LyricsSourcePriority.DefaultOrder;
+    try
+    {
+        var moDb = new SQLiteAsyncConnection(Path.Combine(dir, "mo.db"));
+        var moDbSvc = new MusicDatabaseService(moDb, parser);
+        await moDbSvc.Lyrics.InitializeAsync();
+        var moRefresh = new LyricsRefreshService(moDbSvc, parser, new LyricsOnlineSearch(), new WebDavLibraryService(), moSvc, new LyricsRomanizer(), NullLogger<LyricsRefreshService>.Instance);
+        var moMusic = new Music { Id = 0, Path = moSongPath, Title = "MO", Duration = TimeSpan.FromSeconds(60) };
+        var moAuthDoc = parser.Import("[00:01.000]Original line\n", "[00:01.000]权威译文\n");
+        var moPrep = LyricsTranslationPipeline.Prepare(parser, moAuthDoc, 60000, "简体中文", skipSameLanguage: false, CancellationToken.None)!;
+
+        moCache.Save(moPrep.OriginalHash, "简体中文", "gpt-4o-mini", "[00:01.000]自动缓存译文\n", isManualOverride: false);
+        var normalRes = await moRefresh.ResolveAndProjectAsync(moMusic, CancellationToken.None);
+        check(normalRes.HasAuthoritativeTranslation && normalRes.Lines.Count == 1 && normalRes.Lines[0].TransLateText == "权威译文",
+            "Authoritative translation wins over non-override cache entry");
+
+        moCache.Save(moPrep.OriginalHash, "简体中文", "gpt-4o-mini", "[00:01.000]手动覆盖译文\n", isManualOverride: true);
+        var overrideRes = await moRefresh.ResolveAndProjectAsync(moMusic, CancellationToken.None);
+        check(overrideRes.HasAuthoritativeTranslation && overrideRes.Lines.Count == 1 && overrideRes.Lines[0].TransLateText == "手动覆盖译文",
+            "Manual override cache entry overrides display translation while preserving HasAuthoritativeTranslation");
+        await moDb.CloseAsync();
+    }
+    finally
+    {
+        AppSettings.LyricsSourceOrder = prevOrder;
+    }
+
+    // 4. Models that do not support disabling thinking mode
+    var autoHandler = new RecordingHttpHandler();
+    using var autoClient = new LlmProtocolClient(autoHandler, TimeSpan.Zero);
+
+    // 4a. ThinkingLevel="auto" omits all reasoning/thinking params across protocols
+    autoHandler.Responder = req =>
+    {
+        check(!req.Body.Contains("thinkingConfig")
+            && !req.Body.Contains("reasoning_effort")
+            && !req.Body.Contains("\"reasoning\"")
+            && !req.Body.Contains("\"thinking\"")
+            && !req.Body.Contains("chat_template_kwargs"),
+            $"ThinkingLevel=auto omits disable-thinking params for {req.Uri}");
+        if (req.Uri.AbsolutePath.Contains("generateContent", StringComparison.Ordinal))
+            return JsonResponse(HttpStatusCode.OK, """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"1|自动"}]}}]}""");
+        if (req.Uri.AbsolutePath.EndsWith("/responses", StringComparison.Ordinal))
+            return JsonResponse(HttpStatusCode.OK, """{"status":"completed","output_text":"1|自动"}""");
+        if (req.Uri.AbsolutePath.EndsWith("/messages", StringComparison.Ordinal))
+            return JsonResponse(HttpStatusCode.OK, """{"stop_reason":"end_turn","content":[{"type":"text","text":"1|自动"}]}""");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|自动"}}]}""");
+    };
+    _ = await autoClient.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.GoogleGemini, BaseUrl = "https://generativelanguage.googleapis.com/v1beta", Model = "gemini-2.5-pro", ThinkingLevel = "auto" }, "k", "sys", "1|Hi", CancellationToken.None);
+    _ = await autoClient.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "https://api.openai.com/v1", Model = "gpt-5-mini", ThinkingLevel = "auto" }, "k", "sys", "1|Hi", CancellationToken.None);
+    _ = await autoClient.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAiResponses, BaseUrl = "https://api.openai.com/v1", Model = "gpt-5-mini", ThinkingLevel = "auto" }, "k", "sys", "1|Hi", CancellationToken.None);
+    _ = await autoClient.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.Anthropic, BaseUrl = "https://api.anthropic.com/v1", Model = "claude-sonnet-4-5", ThinkingLevel = "auto" }, "k", "sys", "1|Hi", CancellationToken.None);
+    _ = await autoClient.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "http://127.0.0.1:8000/v1", Model = "qwen3-8b", ThinkingLevel = "auto" }, null, "sys", "1|Hi", CancellationToken.None);
+
+    // 4b. Heuristic HTTP 400 fallback & success-gated cache (Gemini terse "Budget 0 is invalid", OpenAI "Unsupported value: 'minimal'")
+    int gemAttempt = 0;
+    autoHandler.Responder = req =>
+    {
+        gemAttempt++;
+        if (gemAttempt == 1)
+        {
+            check(req.Body.Contains("\"thinkingBudget\":0"), "Gemini 2.5 Pro initially sends thinkingBudget=0 when ThinkingLevel=off");
+            return JsonResponse(HttpStatusCode.BadRequest, """{"error":{"message":"Budget 0 is invalid"}}""");
+        }
+        check(!req.Body.Contains("thinkingConfig"), "Gemini 2.5 Pro strips thinkingConfig on retry and caches StripReasoning");
+        return JsonResponse(HttpStatusCode.OK, """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"1|宝玉"}]}}]}""");
+    };
+    var gemPro = new LlmProviderProfile { Protocol = LlmApiProtocol.GoogleGemini, BaseUrl = "https://generativelanguage.googleapis.com/v1beta", Model = "gemini-2.5-pro", ThinkingLevel = "off" };
+    var gemRes1 = await autoClient.CompleteAsync(gemPro, "k", "sys", "1|Hi", CancellationToken.None);
+    var gemRes2 = await autoClient.CompleteAsync(gemPro, "k", "sys", "1|Bye", CancellationToken.None);
+    check(gemAttempt == 3 && gemRes1.Text == "1|宝玉" && gemRes2.Text == "1|宝玉",
+        "Gemini 'Budget 0 is invalid' downgrades and caches StripReasoning");
+
+    int gpt5Attempt = 0;
+    autoHandler.Responder = req =>
+    {
+        gpt5Attempt++;
+        if (gpt5Attempt == 1)
+        {
+            check(req.Body.Contains("\"reasoning_effort\":\"minimal\""), "GPT-5 Pro initially sends reasoning_effort=minimal");
+            return JsonResponse(HttpStatusCode.BadRequest, """{"error":{"message":"Unsupported value: 'minimal'"}}""");
+        }
+        check(!req.Body.Contains("reasoning_effort"), "GPT-5 Pro strips reasoning_effort on retry and caches StripReasoning");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|专业版"}}]}""");
+    };
+    var gpt5Pro = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "https://api.openai.com/v1", Model = "gpt-5-pro", ThinkingLevel = "off" };
+    var gpt5Res1 = await autoClient.CompleteAsync(gpt5Pro, "k", "sys", "1|Hi", CancellationToken.None);
+    var gpt5Res2 = await autoClient.CompleteAsync(gpt5Pro, "k", "sys", "1|Bye", CancellationToken.None);
+    check(gpt5Attempt == 3 && gpt5Res1.Text == "1|专业版" && gpt5Res2.Text == "1|专业版",
+        "GPT-5 'Unsupported value: minimal' downgrades and caches StripReasoning");
+
+    // 4c. Invalid model error MUST NOT trigger heuristic downgrade retry
+    int badModelCalls = 0;
+    autoHandler.Responder = _ =>
+    {
+        badModelCalls++;
+        return JsonResponse(HttpStatusCode.BadRequest, """{"error":{"message":"model 'gpt-5-bad' does not exist"}}""");
+    };
+    bool threwBadModel = false;
+    try
+    {
+        _ = await autoClient.CompleteAsync(new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "https://api.openai.com/v1", Model = "gpt-5-bad", ThinkingLevel = "off" }, "k", "sys", "1|Hi", CancellationToken.None);
+    }
+    catch (LlmTranslationException ex) when (ex.Kind == LlmFailureKind.ConfigurationFatal)
+    {
+        threwBadModel = true;
+    }
+    check(threwBadModel && badModelCalls == 1, "Invalid model HTTP 400 does not trigger heuristic reasoning downgrade retry");
+
+    // 4d. Heuristic fallback with failing retry does NOT pollute downgrade cache
+    int opaqueAttempt = 0;
+    autoHandler.Responder = _ =>
+    {
+        opaqueAttempt++;
+        return JsonResponse(HttpStatusCode.BadRequest, """{"error":{"message":"bad request payload"}}""");
+    };
+    var opaqueProfile = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "https://api.openai.com/v1", Model = "gpt-5-opaque", ThinkingLevel = "off" };
+    try { _ = await autoClient.CompleteAsync(opaqueProfile, "k", "sys", "1|Hi", CancellationToken.None); }
+    catch (LlmTranslationException) { }
+    int callsAfterFirstOpaque = opaqueAttempt;
+    int secondOpaqueSentReasoning = 0;
+    autoHandler.Responder = req =>
+    {
+        if (req.Body.Contains("\"reasoning_effort\":\"minimal\"")) secondOpaqueSentReasoning++;
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|恢复"}}]}""");
+    };
+    var opaqueRecovered = await autoClient.CompleteAsync(opaqueProfile, "k", "sys", "1|Hi", CancellationToken.None);
+    check(callsAfterFirstOpaque == 2 && secondOpaqueSentReasoning == 1 && opaqueRecovered.Text == "1|恢复",
+        "Failed heuristic StripReasoning retry does not pollute downgrade cache");
+
+    // 4e. TestConnectionAsync retries with 2048-4096 budget when 256 tokens exhaust on mandatory thinking
+    int probeAttempt = 0;
+    autoHandler.Responder = req =>
+    {
+        probeAttempt++;
+        if (probeAttempt == 1)
+        {
+            check(req.Body.Contains("\"max_tokens\":256") && req.Body.Contains("chat_template_kwargs"),
+                "TestConnection initial probe uses max_tokens=256 and disables thinking when ThinkingLevel!=auto");
+            return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"length","message":{"content":""}}]}""");
+        }
+        check(req.Body.Contains("\"max_tokens\":4096") && !req.Body.Contains("chat_template_kwargs") && req.Body.Contains("\"reasoning_effort\":\"low\""),
+            "TestConnection mandatory-thinking retry expands budget to 4096 and stops forcing disableThinking");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    var probeOk = await autoClient.TestConnectionAsync(
+        new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "http://127.0.0.1:8000/v1", Model = "thinking-only-vllm", ThinkingLevel = "low", MaxOutputTokens = 32768 },
+        null,
+        CancellationToken.None);
+    check(probeOk.Success && probeAttempt == 2, "TestConnection retries with expanded token budget and succeeds on mandatory-thinking model");
 }
 
 static HttpResponseMessage JsonResponse(HttpStatusCode status, string json)

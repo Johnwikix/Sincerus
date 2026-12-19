@@ -3661,8 +3661,8 @@ Server: {1}</value>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Configure</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Enable AI lyric translation</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Not configured yet. Click Configure to set up an endpoint and model.</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>Configured ({0}) · Auto-translation is off</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>Auto-translation on · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Configured ({0}) · Disabled</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Enabled (auto + manual) · {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>Paused ({0}): {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Profile</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Add</value></data>
@@ -3688,7 +3688,7 @@ Server: {1}</value>
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Target language</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>Presets</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Reasoning / Thinking</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>Off (Recommended)</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Off when supported (Recommended)</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>Low</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Medium</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>High</value></data>
@@ -3735,4 +3735,11 @@ Server: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Fetching the model list timed out.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM response exceeded the 4 MiB byte limit.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Failed to access Windows Credential Manager.</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>Enable AI lyric translation (context menu and manual translation)</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>Model default (omit disable parameters)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Enabled (manual only) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI lyric translation is disabled. Enable it in Lyrics settings first.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Translating lyrics with AI</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Translated lyrics for {0} track(s) with AI.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
 </root>

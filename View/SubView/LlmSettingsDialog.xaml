@@ -178,14 +178,19 @@
                     Value="{x:Bind ViewModel.MaxOutputTokens, Mode=TwoWay}" />
 
                 <ToggleSwitch
-                    Header="{x:Bind utils:ToolUtils.GetString('LlmEnableAutoTranslate')}"
+                    Header="{x:Bind utils:ToolUtils.GetString('LlmEnableFeature')}"
                     IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
+                    IsOn="{x:Bind ViewModel.FeatureEnabled, Mode=TwoWay}" />
+
+                <ToggleSwitch
+                    Header="{x:Bind utils:ToolUtils.GetString('LlmEnableAutoTranslate')}"
+                    IsEnabled="{x:Bind ViewModel.CanConfigureAutoTranslate, Mode=OneWay}"
                     IsOn="{x:Bind ViewModel.Enabled, Mode=TwoWay}" />
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                     <NumberBox
                         Header="{x:Bind utils:ToolUtils.GetString('LlmDwellSecondsLabel')}"
-                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanConfigureAutoTranslateOptions, Mode=OneWay}"
                         Maximum="15"
                         Minimum="1"
                         SpinButtonPlacementMode="Inline"
@@ -193,7 +198,7 @@
                     <NumberBox
                         Grid.Column="1"
                         Header="{x:Bind utils:ToolUtils.GetString('LlmDailyLimitLabel')}"
-                        IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanConfigureAutoTranslateOptions, Mode=OneWay}"
                         LargeChange="20"
                         Maximum="10000"
                         Minimum="0"

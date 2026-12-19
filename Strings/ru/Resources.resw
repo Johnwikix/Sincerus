@@ -3661,8 +3661,8 @@ SHA-256: {5}
   <data name="LlmConfigureButton" xml:space="preserve"><value>Настроить</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Включить перевод текста с ИИ</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Ещё не настроено. Нажмите «Настроить», чтобы указать адрес API и модель.</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>Настроено ({0}) · Автоперевод выключен</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>Автоперевод включён · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Настроено ({0}) · Выключено</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Включено (авто + вручную) · {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>Приостановлено ({0}): {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Профиль</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Добавить</value></data>
@@ -3688,7 +3688,7 @@ SHA-256: {5}
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Язык перевода</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>Пресеты</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Уровень рассуждений</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>Выкл. (рекомендуется)</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Выкл., если поддерживается (рекомендуется)</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>Низкий</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Средний</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Высокий</value></data>
@@ -3735,4 +3735,11 @@ SHA-256: {5}
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Истекло время ожидания при получении списка моделей.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Ответ LLM превысил лимит размера в 4 МиБ.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Не удалось получить доступ к Диспетчеру учётных данных Windows.</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>Включить перевод текста с ИИ (контекстное меню и ручной перевод)</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>По умолчанию модели (не отправлять параметры отключения)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Включено (только вручную) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Перевод текста с ИИ выключен. Сначала включите его в настройках текста.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Перевод текста с помощью ИИ</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Текст переведён с ИИ для треков: {0}.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
 </root>

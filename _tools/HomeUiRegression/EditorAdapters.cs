@@ -155,6 +155,8 @@ namespace WinUIMusicPlayer.Services.Lyrics
     }
     public interface ILlmTranslationService
     {
+        bool IsFeatureReady => true;
+        event System.EventHandler? SettingsChanged { add { } remove { } }
         Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token);
         string? LastManualError => null;
         string? LastManualErrorResourceKey => null;

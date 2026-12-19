@@ -66,7 +66,7 @@ public sealed class LlmTranslationCache
         }
     }
 
-    internal void Save(string originalHash, string targetLanguage, string model, string translationLrc)
+    internal void Save(string originalHash, string targetLanguage, string model, string translationLrc, bool isManualOverride = false)
     {
         if (string.IsNullOrWhiteSpace(originalHash) ||
             string.IsNullOrWhiteSpace(targetLanguage) ||
@@ -89,6 +89,7 @@ public sealed class LlmTranslationCache
                     TargetLanguage = targetLanguage.Trim(),
                     Model = model?.Trim() ?? string.Empty,
                     TranslationLrc = translationLrc,
+                    IsManualOverride = isManualOverride,
                     CachedAtUtc = DateTime.UtcNow
                 };
                 string json = JsonSerializer.Serialize(entry, LlmCacheJsonContext.Default.LlmTranslationCacheEntry);

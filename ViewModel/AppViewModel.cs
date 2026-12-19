@@ -737,6 +737,9 @@ namespace WinUIMusicPlayer.ViewModel
         public Task ReGetLyrics(IEnumerable<Music> songs, Music? selectedMusic = null)
             => App.Services.GetRequiredService<LibraryTrackActions>().RefreshLyricsAsync(songs);
 
+        public Task AiTranslateLyrics(IEnumerable<Music> songs, Music? selectedMusic = null)
+            => App.Services.GetRequiredService<LibraryTrackActions>().TranslateLyricsAsync(songs, selectedMusic);
+
         public async Task EditPlayListName(PlayList playList, Func<Task<string>> getNameCallback)
         {
             if (playList is null || getNameCallback is null) return;

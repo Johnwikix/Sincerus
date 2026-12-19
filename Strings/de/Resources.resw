@@ -3661,8 +3661,8 @@ Server: {1}</value>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Konfigurieren</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>KI-Liedtextübersetzung aktivieren</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Noch nicht konfiguriert. Klicken Sie auf Konfigurieren, um Endpunkt und Modell einzurichten.</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>Konfiguriert ({0}) · Automatische Übersetzung aus</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>Automatische Übersetzung ein · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Konfiguriert ({0}) · Deaktiviert</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Aktiviert (automatisch + manuell) · {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>Pausiert ({0}): {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Neu</value></data>
@@ -3688,7 +3688,7 @@ Server: {1}</value>
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Zielsprache</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>Vorlagen</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Denkstufe</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>Aus (Empfohlen)</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Aus, sofern unterstützt (Empfohlen)</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>Niedrig</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Mittel</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Hoch</value></data>
@@ -3735,4 +3735,11 @@ Server: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Zeitüberschreitung beim Abrufen der Modellliste.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Die LLM-Antwort überschreitet das Byte-Limit von 4 MiB.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Zugriff auf die Windows-Anmeldeinformationsverwaltung fehlgeschlagen.</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>KI-Liedtextübersetzung aktivieren (Kontextmenü und manuelle Übersetzung)</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>Modellstandard (keine Deaktivierungsparameter senden)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Aktiviert (nur manuell) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Die KI-Liedtextübersetzung ist deaktiviert. Bitte zuerst in den Liedtext-Einstellungen aktivieren.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Liedtexte werden mit KI übersetzt</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Liedtexte für {0} Titel mit KI übersetzt.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
 </root>

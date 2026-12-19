@@ -3661,8 +3661,8 @@ Servidor: {1}</value>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Configurar</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Activar traducción de letras con IA</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Aún no configurado. Haz clic en Configurar para definir el punto de conexión y el modelo.</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>Configurado ({0}) · Traducción automática desactivada</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>Traducción automática activada · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Configurado ({0}) · Desactivado</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Activado (automático + manual) · {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>Pausado ({0}): {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Perfil</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Añadir</value></data>
@@ -3688,7 +3688,7 @@ Servidor: {1}</value>
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Idioma de destino</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>Preajustes</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Razonamiento</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>Desactivado (Recomendado)</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Desactivado si es compatible (Recomendado)</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>Bajo</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Medio</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Alto</value></data>
@@ -3735,4 +3735,11 @@ Servidor: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Se agotó el tiempo de espera al obtener la lista de modelos.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>La respuesta del LLM superó el límite de 4 MiB.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Error al acceder al Administrador de credenciales de Windows.</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>Activar traducción de letras con IA (menú contextual y traducción manual)</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>Predeterminado del modelo (sin parámetros de desactivación)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Activado (solo manual) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>La traducción de letras con IA está desactivada. Actívala primero en los ajustes de letras.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Traduciendo letras con IA</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Se tradujeron las letras de {0} pista(s) con IA.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Traducción con IA finalizada: {0} correcta(s), {1} fallida(s). Primer error: {2}</value></data>
 </root>

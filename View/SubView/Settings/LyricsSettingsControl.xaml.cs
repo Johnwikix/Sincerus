@@ -18,7 +18,7 @@ namespace WinUIMusicPlayer.View.SubView.Settings
     {
         public SettingsViewModel ViewModel { get; }
         private readonly LlmTranslationService _llm;
-        private bool _isLlmAutoEnabled;
+        private bool _isLlmFeatureEnabled;
         private string _llmStatusText = ToolUtils.GetString("LlmCardDescription");
         private bool _hasConfiguredModel;
         private bool _syncingLlmState;
@@ -28,25 +28,25 @@ namespace WinUIMusicPlayer.View.SubView.Settings
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public bool IsLlmAutoEnabled
+        public bool IsLlmFeatureEnabled
         {
-            get => _isLlmAutoEnabled;
+            get => _isLlmFeatureEnabled;
             set
             {
-                if (_isLlmAutoEnabled == value) return;
-                _isLlmAutoEnabled = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLlmAutoEnabled)));
+                if (_isLlmFeatureEnabled == value) return;
+                _isLlmFeatureEnabled = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLlmFeatureEnabled)));
                 if (_syncingLlmState) return;
                 if (value && !_hasConfiguredModel)
                 {
                     _syncingLlmState = true;
-                    _isLlmAutoEnabled = false;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLlmAutoEnabled)));
+                    _isLlmFeatureEnabled = false;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLlmFeatureEnabled)));
                     _syncingLlmState = false;
                     _ = OpenLlmSettingsDialogAsync();
                     return;
                 }
-                _ = ToggleLlmAutoAsync(value);
+                _ = ToggleLlmFeatureAsync(value);
             }
         }
 
@@ -107,20 +107,29 @@ namespace WinUIMusicPlayer.View.SubView.Settings
                 _syncingLlmState = true;
                 try
                 {
-                    _isLlmAutoEnabled = active?.Enabled == true;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLlmAutoEnabled)));
+                    _isLlmFeatureEnabled = settings.FeatureEnabled && _hasConfiguredModel;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLlmFeatureEnabled)));
                 }
                 finally { _syncingLlmState = false; }
 
-                if (!_hasConfiguredModel)
+                if (!_hasConfiguredModel || active is null)
                 {
                     LlmStatusText = ToolUtils.GetString("LlmStatusNotConfigured");
                     return;
                 }
 
-                LlmCircuitStatus breaker = await Task.Run(() => _llm.GetCircuitStatus(active!.DailyAutoLimit));
+                if (!settings.FeatureEnabled)
+                {
+                    LlmStatusText = string.Format(
+                        CultureInfo.CurrentCulture,
+                        ToolUtils.GetString("LlmStatusDisabled"),
+                        active.Model);
+                    return;
+                }
+
+                LlmCircuitStatus breaker = await Task.Run(() => _llm.GetCircuitStatus(active.DailyAutoLimit));
                 if (!IsLoaded || session != _viewSession) return;
-                if (breaker.IsBlocked)
+                if (active.Enabled && breaker.IsBlocked)
                 {
                     LlmStatusText = string.Format(
                         CultureInfo.CurrentCulture,
@@ -140,8 +149,9 @@ namespace WinUIMusicPlayer.View.SubView.Settings
                 {
                     LlmStatusText = string.Format(
                         CultureInfo.CurrentCulture,
-                        ToolUtils.GetString("LlmStatusDisabled"),
-                        active.Model);
+                        ToolUtils.GetString("LlmStatusManualOnly"),
+                        active.Model,
+                        active.TargetLanguage);
                 }
             }
             catch
@@ -150,11 +160,11 @@ namespace WinUIMusicPlayer.View.SubView.Settings
             }
         }
 
-        private async Task ToggleLlmAutoAsync(bool enabled)
+        private async Task ToggleLlmFeatureAsync(bool enabled)
         {
             try
             {
-                await _llm.SetAutoEnabledQuickAsync(enabled);
+                await _llm.SetFeatureEnabledQuickAsync(enabled);
                 await RefreshLlmCardAsync(_viewSession);
             }
             catch

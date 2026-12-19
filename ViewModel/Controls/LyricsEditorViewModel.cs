@@ -21,6 +21,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
     private readonly LyricsOnlineSearch _online;
     private readonly ApplicationTasks _tasks;
     private readonly ILlmTranslationService? _llm;
+    private readonly SynchronizationContext? _syncContext = SynchronizationContext.Current;
     private readonly CancellationTokenSource _closed = new();
     private LyricsEditDraft _draft = new();
     private LyricsDocument _savedDocument { get => _draft.SavedDocument; set => _draft.SavedDocument = value; }
@@ -83,10 +84,27 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         _tasks = tasks;
         _llm = llm;
         _draft.PropertyChanged += DraftChanged;
+        if (_llm is not null) _llm.SettingsChanged += OnLlmSettingsChanged;
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _loaded && !IsBusy && !_disposed);
         ExportCommand = new AsyncRelayCommand(ExportAsync, () => _loaded && !IsBusy && !_disposed && !_music.IsRemote);
-        TranslateCommand = new AsyncRelayCommand(TranslateAsync, () => _loaded && !IsBusy && !_disposed && _llm is not null);
+        TranslateCommand = new AsyncRelayCommand(TranslateAsync, () => _loaded && !IsBusy && !_disposed && _llm is { IsFeatureReady: true });
         RestoreLegacyCommand = new AsyncRelayCommand<string>(RestoreAsync, _ => _loaded && !IsBusy && !_disposed);
+    }
+
+    private void OnLlmSettingsChanged(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        if (_syncContext is { } ctx)
+        {
+            ctx.Post(_ =>
+            {
+                if (!_disposed) TranslateCommand.NotifyCanExecuteChanged();
+            }, null);
+        }
+        else
+        {
+            TranslateCommand.NotifyCanExecuteChanged();
+        }
     }
 
     public Task LoadAsync() => _loaded ? _draft.Operation : RunAsync(async token =>
@@ -460,6 +478,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         _disposed = true;
         _closed.Cancel();
         _draft.PropertyChanged -= DraftChanged;
+        if (_llm is not null) _llm.SettingsChanged -= OnLlmSettingsChanged;
         if (_operationTask.IsCompleted) _closed.Dispose();
     }
 }

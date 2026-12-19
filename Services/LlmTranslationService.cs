@@ -23,6 +23,7 @@ public interface ILlmCredentialStore
 
 internal sealed record LlmActiveSettingsSnapshot(
     long Generation,
+    bool FeatureEnabled,
     bool Enabled,
     bool SaveTranslationFile,
     string? TargetLanguage,
@@ -120,11 +121,13 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     private string? _settingsPath;
     private bool _disposed;
     private long _settingsGeneration;
-    private LlmActiveSettingsSnapshot _activeSnapshot = new(0, false, false, null, null, null);
+    private LlmActiveSettingsSnapshot _activeSnapshot = new(0, false, false, false, null, null, null);
 
     public event EventHandler? SettingsChanged;
 
+    public bool IsFeatureReady => CurrentActiveSnapshot is { FeatureEnabled: true } s && !string.IsNullOrWhiteSpace(s.Model);
     public bool HandlesBackgroundScheduling => true;
+    public LlmFailureKind LastManualErrorKind { get; private set; }
     public string? LastManualError { get; private set; }
     public string? LastManualErrorResourceKey { get; private set; }
     public string[] LastManualErrorArgs { get; private set; } = [];
@@ -351,25 +354,37 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     public async Task<(string? TranslationLrc, string? TargetLanguage)> TryGetCachedTranslationWithLanguageAsync(
         Music music, LyricsDocument document, CancellationToken token = default)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content) || !string.IsNullOrWhiteSpace(document.TranslationLrc))
+        if (!string.IsNullOrWhiteSpace(document.TranslationLrc))
             return (null, null);
+        var (lrc, lang, _) = await TryGetCachedTranslationEntryAsync(music, document, token).ConfigureAwait(false);
+        return (lrc, lang);
+    }
+
+    public async Task<(string? TranslationLrc, string? TargetLanguage, bool IsManualOverride)> TryGetCachedTranslationEntryAsync(
+        Music music, LyricsDocument document, CancellationToken token = default)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content))
+            return (null, null, false);
         LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
         LlmProviderProfile? profile = GetActiveProfile(settings);
-        if (profile is null || string.IsNullOrWhiteSpace(profile.TargetLanguage)) return (null, null);
+        if (profile is null || string.IsNullOrWhiteSpace(profile.TargetLanguage)) return (null, null, false);
 
         try
         {
             var prepared = LyricsTranslationPipeline.Prepare(_parser, document, music.Duration.TotalMilliseconds,
                 profile.TargetLanguage, skipSameLanguage: false, token);
-            if (prepared is null) return (null, null);
-            string? lrc = _cache.TryGet(prepared.OriginalHash, profile.TargetLanguage)?.TranslationLrc;
-            return lrc is null ? (null, null) : (lrc, profile.TargetLanguage);
+            if (prepared is null) return (null, null, false);
+            LlmTranslationCacheEntry? entry = _cache.TryGet(prepared.OriginalHash, profile.TargetLanguage);
+            if (entry is null) return (null, null, false);
+            if (!string.IsNullOrWhiteSpace(document.TranslationLrc) && !entry.IsManualOverride)
+                return (null, null, false);
+            return (entry.TranslationLrc, profile.TargetLanguage, entry.IsManualOverride);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "读取 LLM 缓存译文失败: {Title}", music.Title);
-            return (null, null);
+            return (null, null, false);
         }
     }
 
@@ -379,7 +394,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
             return null;
         LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
         LlmProviderProfile? profile = GetActiveProfile(settings);
-        if (profile is null || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
+        if (!settings.FeatureEnabled || profile is null || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
             return null;
 
         PreparedLyricTranslation? prepared = LyricsTranslationPipeline.Prepare(
@@ -407,7 +422,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         LlmProviderProfile profile,
         CancellationToken token)
     {
-        if (_disposed || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
+        if (_disposed || !CurrentActiveSnapshot.FeatureEnabled || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
             return null;
         string trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
         if (!_breaker.CanAutoTranslate(trackKey, profile.DailyAutoLimit, out _))
@@ -448,15 +463,27 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     }
 
     /// <summary>手动翻译允许覆盖现有译文，跳过同语种屏蔽与每日限额。</summary>
-    public async Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
+    public Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
+        => TranslateManuallyAsync(music, document, markAsManualOverride: false, token);
+
+    internal async Task<string?> TranslateManuallyAsync(
+        Music music,
+        LyricsDocument document,
+        bool markAsManualOverride,
+        CancellationToken token = default)
     {
         ClearManualError();
         if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content)) return null;
         LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
+        if (!settings.FeatureEnabled)
+        {
+            SetManualError(LlmFailureKind.ConfigurationFatal, LlmErrorCode.FeatureDisabled, "AI lyrics translation is disabled.");
+            return null;
+        }
         LlmProviderProfile? profile = GetActiveProfile(settings);
         if (profile is null || string.IsNullOrWhiteSpace(profile.Model))
         {
-            SetManualError(LlmErrorCode.ModelRequired, "No LLM model configured.");
+            SetManualError(LlmFailureKind.ConfigurationFatal, LlmErrorCode.ModelRequired, "No LLM model configured.");
             return null;
         }
 
@@ -472,13 +499,13 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
                 _parser, document, music.Duration.TotalMilliseconds, profile.TargetLanguage, skipSameLanguage: false, token);
             if (prepared is null || prepared.UniqueLines.Count == 0)
             {
-                SetManualError(LlmErrorCode.NoTranslatableLyrics, "No translatable lyric lines.");
+                SetManualError(LlmFailureKind.ContentOrFormatFailure, LlmErrorCode.NoTranslatableLyrics, "No translatable lyric lines.");
                 return null;
             }
             trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
             string lrc = await LyricsTranslationPipeline.TranslatePreparedAsync(
                 _client, profile, apiKey, music, prepared, token).ConfigureAwait(false);
-            _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc);
+            _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc, isManualOverride: markAsManualOverride);
             _breaker.RecordSuccess(trackKey, countTowardDailyQuota: false);
             return lrc;
         }
@@ -488,14 +515,14 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         }
         catch (LlmTranslationException ex)
         {
-            SetManualError(ex.ErrorCode, ex.Message, ex.ErrorArgs);
+            SetManualError(ex.Kind, ex.ErrorCode, ex.Message, ex.ErrorArgs);
             _breaker.RecordFailure(trackKey, ex, isAuto: false);
             _logger.LogWarning("手动歌词翻译失败 [{Kind}] ({Title}): {Message}", ex.Kind, music.Title, ex.Message);
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            SetManualError(LlmErrorCode.None, LlmErrorClassifier.SanitizeMessage(ex.Message, apiKey));
+            SetManualError(LlmFailureKind.Transient, LlmErrorCode.None, LlmErrorClassifier.SanitizeMessage(ex.Message, apiKey));
             _logger.LogWarning(ex, "手动歌词翻译失败: {Title}", music.Title);
             return null;
         }
@@ -553,12 +580,11 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         return await _client.ListModelsAsync(copy, apiKey, token).ConfigureAwait(false);
     }
 
-    internal async Task SetAutoEnabledQuickAsync(bool enabled, CancellationToken token = default)
+    internal async Task SetFeatureEnabledQuickAsync(bool enabled, CancellationToken token = default)
     {
         LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
-        LlmProviderProfile? active = GetActiveProfile(settings);
-        if (active is null || active.Enabled == enabled) return;
-        active.Enabled = enabled;
+        if (settings.FeatureEnabled == enabled) return;
+        settings.FeatureEnabled = enabled;
         await SaveAsync(settings, token).ConfigureAwait(false);
     }
 
@@ -604,7 +630,8 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         LlmProviderProfile? active = GetActiveProfile(settings);
         Volatile.Write(ref _activeSnapshot, new LlmActiveSettingsSnapshot(
             gen,
-            active?.Enabled == true,
+            settings.FeatureEnabled,
+            settings.FeatureEnabled && active?.Enabled == true,
             active?.SaveTranslationFile == true,
             active?.TargetLanguage,
             active?.Id,
@@ -613,13 +640,15 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
     private void ClearManualError()
     {
+        LastManualErrorKind = LlmFailureKind.None;
         LastManualError = null;
         LastManualErrorResourceKey = null;
         LastManualErrorArgs = [];
     }
 
-    private void SetManualError(LlmErrorCode code, string fallback, string[]? args = null)
+    private void SetManualError(LlmFailureKind kind, LlmErrorCode code, string fallback, string[]? args = null)
     {
+        LastManualErrorKind = kind;
         LastManualError = fallback;
         LastManualErrorResourceKey = LlmErrorClassifier.GetErrorCodeResourceKey(code);
         LastManualErrorArgs = args ?? [];
@@ -638,6 +667,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     private static LlmSettingsFile Normalize(LlmSettingsFile value, bool strictValidation)
     {
         bool migratingFromV1 = value.SchemaVersion < 2;
+        bool migratingFromV2 = value.SchemaVersion < 3;
         value.Profiles ??= [];
         if (value.Profiles.Count == 0) value.Profiles.Add(new());
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
@@ -668,7 +698,9 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         }
         if (value.Profiles.All(x => x.Id != value.ActiveProfileId))
             value.ActiveProfileId = value.Profiles[0].Id;
-        value.SchemaVersion = 2;
+        if (migratingFromV2 && GetActiveProfile(value)?.Enabled == true)
+            value.FeatureEnabled = true;
+        value.SchemaVersion = 3;
         return value;
     }
 
@@ -693,7 +725,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
         profile.Model = profile.Model?.Trim() ?? string.Empty;
         profile.TargetLanguage = string.IsNullOrWhiteSpace(profile.TargetLanguage) ? "简体中文" : profile.TargetLanguage.Trim();
-        profile.ThinkingLevel = profile.ThinkingLevel is "off" or "low" or "medium" or "high"
+        profile.ThinkingLevel = profile.ThinkingLevel is "off" or "auto" or "low" or "medium" or "high"
             ? profile.ThinkingLevel
             : "off";
         profile.ApiVersion = string.IsNullOrWhiteSpace(profile.ApiVersion) ? "2024-10-21" : profile.ApiVersion.Trim();

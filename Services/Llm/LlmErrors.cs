@@ -24,7 +24,8 @@ public enum LlmErrorCode
     RequestTimedOut = 11,
     ModelListTimedOut = 12,
     ResponseTooLarge = 13,
-    VaultAccessFailed = 14
+    VaultAccessFailed = 14,
+    FeatureDisabled = 15
 }
 
 public enum LlmFailureKind
@@ -179,6 +180,7 @@ internal static partial class LlmErrorClassifier
         LlmErrorCode.ModelListTimedOut => "LlmErrModelListTimedOut",
         LlmErrorCode.ResponseTooLarge => "LlmErrResponseTooLarge",
         LlmErrorCode.VaultAccessFailed => "LlmErrVaultAccessFailed",
+        LlmErrorCode.FeatureDisabled => "LlmErrFeatureDisabled",
         _ => null
     };
 
@@ -212,19 +214,47 @@ internal static partial class LlmErrorClassifier
         if (string.IsNullOrWhiteSpace(text)) return false;
         return text.Contains("temperature", StringComparison.OrdinalIgnoreCase)
             || IsMaxTokensLimitMessage(text)
-            || text.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase)
+            || IsReasoningParameterMessage(text)
+            || text.Contains("unsupported parameter", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("unknown parameter", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("unrecognized request argument", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsReasoningParameterMessage(string text)
+    {
+        bool hasUnsupportedValue = text.Contains("unsupported value", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("invalid value", StringComparison.OrdinalIgnoreCase);
+        bool mentionsEffortOrBudget = text.Contains("minimal", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("effort", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("budget", StringComparison.OrdinalIgnoreCase);
+
+        return text.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase)
             || text.Contains("reasoning", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinking", StringComparison.OrdinalIgnoreCase)
             || text.Contains("budget_tokens", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("thinking_budget", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("thinking_level", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinkingConfig", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinkingBudget", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("budget 0", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("cannot be disabled", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("disable thinking", StringComparison.OrdinalIgnoreCase)
             || text.Contains("chat_template_kwargs", StringComparison.OrdinalIgnoreCase)
             || text.Contains("enable_thinking", StringComparison.OrdinalIgnoreCase)
             || text.Contains("extra_forbidden", StringComparison.OrdinalIgnoreCase)
             || text.Contains("unknown field", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("unsupported parameter", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("unknown parameter", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("unrecognized request argument", StringComparison.OrdinalIgnoreCase);
+            || (hasUnsupportedValue && mentionsEffortOrBudget);
+    }
+
+    internal static bool IsModelOrEndpointNotFoundMessage(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !text.Contains("model", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return text.Contains("not found", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("invalid model", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("unknown model", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("not available", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static LlmDowngradeFlags DetectDowngradeFlags(LlmApiProtocol protocol, string? text)
@@ -242,19 +272,8 @@ internal static partial class LlmErrorClassifier
                 : LlmDowngradeFlags.StripMaxTokens;
         }
 
-        if (text.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("reasoning", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("thinking", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("budget_tokens", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("thinkingConfig", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("thinkingBudget", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("chat_template_kwargs", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("enable_thinking", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("extra_forbidden", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("unknown field", StringComparison.OrdinalIgnoreCase))
-        {
+        if (IsReasoningParameterMessage(text))
             flags |= LlmDowngradeFlags.StripReasoning;
-        }
 
         if (flags == LlmDowngradeFlags.None && IsUnsupportedParameterMessage(text))
             flags = LlmDowngradeFlags.StripAll;

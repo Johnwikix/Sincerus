@@ -3661,8 +3661,8 @@ SHA-256: {5}
   <data name="LlmConfigureButton" xml:space="preserve"><value>設定</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>AI歌詞翻訳を有効にする</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>未設定です。「設定」をクリックしてAPIとモデルを構成してください。</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>設定済み（{0}）· 自動翻訳オフ</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>自動翻訳オン · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>設定済み（{0}）· オフ</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>オン（自動＋手動）· {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>一時停止（{0}）: {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>追加</value></data>
@@ -3688,7 +3688,7 @@ SHA-256: {5}
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>対象言語</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>プリセット</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>推論 / 思考レベル</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>オフ（推奨）</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>対応時はオフ（推奨）</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>低</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
@@ -3735,4 +3735,11 @@ SHA-256: {5}
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>モデル一覧の取得がタイムアウトしました。</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM 応答が 4 MiB の上限を超えました。</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows 資格情報マネージャーへのアクセスに失敗しました。</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>AI 歌詞翻訳を有効にする（右クリックメニューと手動翻訳）</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>モデル既定（無効化パラメータを送らない）</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>オン（手動のみ）· {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI 歌詞翻訳が無効です。先に歌詞設定で有効にしてください。</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>AI で歌詞を翻訳中</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
 </root>

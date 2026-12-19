@@ -120,7 +120,8 @@ public sealed class LlmProviderProfile
 
 public sealed class LlmSettingsFile
 {
-    public int SchemaVersion { get; set; } = 2;
+    public int SchemaVersion { get; set; } = 3;
+    public bool FeatureEnabled { get; set; }
     public string ActiveProfileId { get; set; } = "default";
     public List<LlmProviderProfile> Profiles { get; set; } = [new()];
 }
@@ -294,6 +295,7 @@ internal sealed class LlmTranslationCacheEntry
     public string TargetLanguage { get; set; } = "";
     public string Model { get; set; } = "";
     public string TranslationLrc { get; set; } = "";
+    public bool IsManualOverride { get; set; }
     public DateTime CachedAtUtc { get; set; }
 }
 

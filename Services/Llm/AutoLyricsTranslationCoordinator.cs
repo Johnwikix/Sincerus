@@ -338,7 +338,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
             if (ctx is null) return;
         }
 
-        if (profile is null || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
+        if (!settings.FeatureEnabled || profile is null || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
         {
             RunOnUi(() =>
             {

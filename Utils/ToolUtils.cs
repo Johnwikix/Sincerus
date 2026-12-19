@@ -195,6 +195,8 @@ namespace WinUIMusicPlayer.Utils
             SetMenuEnabled(options, "Play", hasSelection);
             SetMenuEnabled(options, "ConvertAudio", hasSelection && !hasOffline);
             SetMenuEnabled(options, "ReGetLyrics", hasSelection && !hasOffline);
+            bool llmFeatureReady = App.Services?.GetService<LlmTranslationService>()?.IsFeatureReady == true;
+            SetMenuEnabled(options, "AiTranslateLyrics", hasSelection && !hasOffline && llmFeatureReady);
             // "打开文件位置"只对本地曲目可用；远程曲目置灰，与行按钮的 CanEditFile 门控一致。
             SetMenuEnabled(options, "DeleteMenuItem", hasSelection && !protectedFile);
             SetMenuEnabled(options, "OpenInExplorer", hasSelection && !hasRemote);

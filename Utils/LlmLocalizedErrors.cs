@@ -43,4 +43,24 @@ internal static class LlmLocalizedErrors
 
     internal static string FormatBreakerReason(LlmCircuitStatus status)
         => Format(status.ReasonCode, status.ReasonArgs, status.Reason);
+
+    internal static string FormatManualError(Services.ILlmTranslationService llm)
+    {
+        if (llm.LastManualErrorResourceKey is { } resKey)
+        {
+            string pattern = ToolUtils.GetString(resKey);
+            if (!string.IsNullOrWhiteSpace(pattern) && !string.Equals(pattern, resKey, StringComparison.Ordinal))
+            {
+                if (llm.LastManualErrorArgs is { Length: > 0 } errArgs)
+                {
+                    try { return string.Format(CultureInfo.CurrentCulture, pattern, errArgs); }
+                    catch (FormatException) { }
+                }
+                return pattern;
+            }
+        }
+        return !string.IsNullOrWhiteSpace(llm.LastManualError)
+            ? llm.LastManualError
+            : ToolUtils.GetString("LlmManualTranslationFailed");
+    }
 }

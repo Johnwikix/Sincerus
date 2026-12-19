@@ -146,11 +146,11 @@
                         Orientation="Horizontal"
                         Spacing="8">
                         <ToggleSwitch
-                            x:Name="LlmAutoEnabledToggle"
+                            x:Name="LlmFeatureEnabledToggle"
                             MinWidth="0"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LlmCardEnabledSwitchName')}"
-                            IsOn="{x:Bind IsLlmAutoEnabled, Mode=TwoWay}"
+                            IsOn="{x:Bind IsLlmFeatureEnabled, Mode=TwoWay}"
                             OffContent=""
                             OnContent="" />
                         <Button

@@ -145,9 +145,12 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterStop(remoteSources.StopAsync);
             shutdown.RegisterStop(remoteLibrary.StopAsync);
             shutdown.RegisterStop(appViewModel.StopAsync);
+            var llmService = App.Services.GetRequiredService<LlmTranslationService>();
+            shutdown.RegisterCleanup(llmService.Dispose);
             var lastFmInitialization = StartLastFmAsync(lastFm, logger, cancellationToken);
             var remoteSourcesInitialization = StartRemoteSourcesAsync();
-            await Task.WhenAll(lastFmInitialization, remoteSourcesInitialization);
+            var llmInitialization = StartLlmSettingsAsync(llmService, logger, cancellationToken);
+            await Task.WhenAll(lastFmInitialization, remoteSourcesInitialization, llmInitialization);
             cancellationToken.ThrowIfCancellationRequested();
 
             async Task StartRemoteSourcesAsync()
@@ -160,11 +163,9 @@ namespace WinUIMusicPlayer.Services
 
             var autoTranslation = App.Services.GetRequiredService<Llm.AutoLyricsTranslationCoordinator>();
             autoTranslation.Start(App.MainWindow.DispatcherQueue);
-            var llmService = App.Services.GetRequiredService<LlmTranslationService>();
             var lyricsLoader = App.Services.GetRequiredService<LyricsLoader>();
             shutdown.RegisterStop(() => { lyricsLoader.Dispose(); return Task.CompletedTask; });
             shutdown.RegisterStop(autoTranslation.StopAsync);
-            shutdown.RegisterCleanup(llmService.Dispose);
             shutdown.RegisterStop(applicationTasks.DrainAsync);
             _ = applicationTasks.RunAsync(async token =>
             {
@@ -368,6 +369,13 @@ namespace WinUIMusicPlayer.Services
             try { await lastFm.StartAsync(); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex) { logger.LogWarning("Last.fm initialization failed: {Type}", ex.GetType().Name); }
+        }
+
+        private static async Task StartLlmSettingsAsync(LlmTranslationService llm, ILogger logger, CancellationToken token)
+        {
+            try { await llm.GetSettingsAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex) { logger.LogWarning("LLM settings warmup failed: {Type}", ex.GetType().Name); }
         }
 
         private static async Task WaitForContentLoadedAsync(FrameworkElement content, CancellationToken token)

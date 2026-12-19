@@ -20,7 +20,7 @@ namespace WinUIMusicPlayer.ViewModel;
 
 public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 {
-    private static readonly string[] ThinkingValues = ["off", "low", "medium", "high"];
+    private static readonly string[] ThinkingValues = ["off", "auto", "low", "medium", "high"];
 
     private enum PendingApiKeyAction
     {
@@ -55,6 +55,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     public ObservableCollection<string> ThinkingNames { get; } =
     [
         ToolUtils.GetString("LlmThinkingOff"),
+        ToolUtils.GetString("LlmThinkingAuto"),
         ToolUtils.GetString("LlmThinkingLow"),
         ToolUtils.GetString("LlmThinkingMedium"),
         ToolUtils.GetString("LlmThinkingHigh")
@@ -104,6 +105,8 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref field, value)) return;
             OnPropertyChanged(nameof(CanInteract));
             OnPropertyChanged(nameof(CanDeleteProfile));
+            OnPropertyChanged(nameof(CanConfigureAutoTranslate));
+            OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
             TestConnectionCommand.NotifyCanExecuteChanged();
             FetchModelsCommand.NotifyCanExecuteChanged();
             ClearApiKeyCommand.NotifyCanExecuteChanged();
@@ -116,6 +119,8 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     public bool CanInteract => _loaded && !IsBusy && !_disposed;
     public bool CanDeleteProfile => CanInteract && _settings.Profiles.Count > 1;
+    public bool CanConfigureAutoTranslate => CanInteract && FeatureEnabled;
+    public bool CanConfigureAutoTranslateOptions => CanInteract && FeatureEnabled && Enabled;
 
     public int SelectedProfileIndex
     {
@@ -260,7 +265,26 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 : LlmProviderProfile.DefaultMaxOutputTokens);
     } = LlmProviderProfile.DefaultMaxOutputTokens;
 
-    public bool Enabled { get => field; set => SetProperty(ref field, value); }
+    public bool FeatureEnabled
+    {
+        get => field;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            OnPropertyChanged(nameof(CanConfigureAutoTranslate));
+            OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
+        }
+    }
+
+    public bool Enabled
+    {
+        get => field;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
+        }
+    }
 
     public double DwellSeconds
     {
@@ -314,6 +338,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             _syncingFields = true;
             try
             {
+                FeatureEnabled = _settings.FeatureEnabled;
                 RebuildProfileList();
                 int activeIndex = _settings.Profiles.FindIndex(x => x.Id == _settings.ActiveProfileId);
                 if (activeIndex < 0) activeIndex = 0;
@@ -324,6 +349,8 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             _loaded = true;
             OnPropertyChanged(nameof(CanInteract));
             OnPropertyChanged(nameof(CanDeleteProfile));
+            OnPropertyChanged(nameof(CanConfigureAutoTranslate));
+            OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
             await LoadProfileFieldsAsync(_settings.Profiles[Math.Max(0, SelectedProfileIndex)]);
             await RefreshCacheAndBreakerAsync();
             if (!_disposed && _service.LoadWarningCode == LlmErrorCode.SettingsTooLarge)
@@ -348,6 +375,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         try
         {
             LlmSettingsFile draftSettings = LlmTranslationService.Clone(_settings);
+            draftSettings.FeatureEnabled = FeatureEnabled;
             int activeIndex = Math.Clamp(SelectedProfileIndex, 0, draftSettings.Profiles.Count - 1);
             CommitFieldsToProfile(draftSettings.Profiles[activeIndex]);
             LlmProviderProfile activeDraft = draftSettings.Profiles[activeIndex];
@@ -1019,6 +1047,10 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        OnPropertyChanged(nameof(CanInteract));
+        OnPropertyChanged(nameof(CanDeleteProfile));
+        OnPropertyChanged(nameof(CanConfigureAutoTranslate));
+        OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
         _syncingFields = true;
         try { ApiKeyInput = ""; }
         finally { _syncingFields = false; }

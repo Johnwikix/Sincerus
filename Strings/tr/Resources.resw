@@ -3661,8 +3661,8 @@ Sunucu: {1}</value>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Yapılandır</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisini etkinleştir</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Henüz yapılandırılmadı. Uç nokta ve model eklemek için Yapılandır'a tıklayın.</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>Yapılandırıldı ({0}) · Otomatik çeviri kapalı</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>Otomatik çeviri açık · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Yapılandırıldı ({0}) · Kapalı</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Açık (otomatik + elle) · {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>Duraklatıldı ({0}): {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Ekle</value></data>
@@ -3688,7 +3688,7 @@ Sunucu: {1}</value>
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Hedef dil</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>Ön ayarlar</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Düşünme düzeyi</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>Kapalı (Önerilen)</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Destekleniyorsa kapalı (Önerilen)</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>Düşük</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Orta</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Yüksek</value></data>
@@ -3735,4 +3735,11 @@ Sunucu: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Model listesi alınırken zaman aşımına uğradı.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM yanıtı 4 MiB boyut sınırını aştı.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows Kimlik Bilgisi Yöneticisi'ne erişilemedi.</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisini etkinleştir (sağ tık menüsü ve elle çeviri)</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>Model varsayılanı (devre dışı bırakma parametresi gönderme)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Açık (yalnızca elle) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi devre dışı. Önce Şarkı Sözleri ayarlarından etkinleştirin.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Şarkı sözleri yapay zekâ ile çevriliyor</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} parça için şarkı sözleri yapay zekâ ile çevrildi.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
 </root>

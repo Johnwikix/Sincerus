@@ -3658,10 +3658,10 @@ SHA-256：{5}
   <data name="LlmCardHeader" xml:space="preserve"><value>AI 歌词翻译</value></data>
   <data name="LlmCardDescription" xml:space="preserve"><value>使用自定义在线或本地 LLM 服务为可见歌词自动补译。</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>配置</value></data>
-  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>启用 AI 自动歌词翻译</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>启用 AI 歌词翻译</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>尚未配置接口。点击“配置”设置 API 地址与模型。</value></data>
-  <data name="LlmStatusDisabled" xml:space="preserve"><value>已配置（{0}）· 自动翻译已关闭</value></data>
-  <data name="LlmStatusEnabled" xml:space="preserve"><value>自动翻译已开启 · {0} · {1}</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>已配置（{0}）· 已关闭</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>已启用（自动 + 手动）· {0} · {1}</value></data>
   <data name="LlmStatusBlocked" xml:space="preserve"><value>已暂停（{0}）：{1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>配置方案</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>新建</value></data>
@@ -3687,7 +3687,7 @@ SHA-256：{5}
   <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>目标语言</value></data>
   <data name="LlmLanguagePresets" xml:space="preserve"><value>常用语种</value></data>
   <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>推理 / 思考强度</value></data>
-  <data name="LlmThinkingOff" xml:space="preserve"><value>关闭（推荐）</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>尽量关闭（推荐）</value></data>
   <data name="LlmThinkingLow" xml:space="preserve"><value>低</value></data>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
@@ -3734,4 +3734,11 @@ SHA-256：{5}
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>拉取可用模型列表超时。</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>大模型返回的数据体积超过 4 MiB 上限。</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>访问 Windows 凭据管理器失败，未能读取或更新 API 密钥。</value></data>
+  <data name="LlmEnableFeature" xml:space="preserve"><value>启用 AI 歌词翻译（开启右键菜单和手动翻译）</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>跟随模型默认（不发送关闭参数）</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>已启用（仅手动）· {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI 歌词翻译功能未启用，请先在歌词设置中开启。</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>正在使用 AI 翻译歌词</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
 </root>
