@@ -1,3 +1,7 @@
+## 2026-12-19 任务栏歌词按实际内容调整字号
+
+- `DesktopLyricsWindow.xaml.cs`、`TextBlockLyricsRenderer.cs`、`TaskbarLyricsLayout.cs` 在设定字号内，按当前歌词、译文和发音实测布局。空行不占位，空间不足时优先显示原文，过长的原句随播放进度横移。
+
 ## 2026-12-19 复用内容相同的播放封面
 
 - `PlaybackCoverCache.cs` 保留相同原图的写入时间，避免重复生成展示图。内容变更时即使文件长度相同也会原子替换。

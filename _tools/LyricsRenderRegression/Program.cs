@@ -26,8 +26,9 @@ internal static class Program
 internal sealed partial class RegressionApplication : Application, IXamlMetadataProvider
 {
     private readonly IXamlMetadataProvider _metadata = new Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider();
-    public IXamlType GetXamlType(Type type) => _metadata.GetXamlType(type);
-    public IXamlType GetXamlType(string name) => _metadata.GetXamlType(name);
+    private readonly IXamlMetadataProvider _local = (IXamlMetadataProvider)Activator.CreateInstance(typeof(Program).Assembly.GetType("LyricsRenderRegression.LyricsRenderRegression_XamlTypeInfo.XamlMetaDataProvider", throwOnError: true)!)!;
+    public IXamlType GetXamlType(Type type) => _local.GetXamlType(type) ?? _metadata.GetXamlType(type);
+    public IXamlType GetXamlType(string name) => _local.GetXamlType(name) ?? _metadata.GetXamlType(name);
     public XmlnsDefinition[] GetXmlnsDefinitions() => [];
     private static readonly FieldInfo LinesField = typeof(LyricsRenderCoordinator).GetField("_renderLines", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static List<RenderLyricsLine> Lines(LyricsRenderCoordinator coordinator) => (List<RenderLyricsLine>)LinesField.GetValue(coordinator)!;
@@ -43,6 +44,17 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         string output = Path.Combine(AppContext.BaseDirectory, "result.txt");
         File.WriteAllText(output, "RUNNING\n");
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        if (Environment.GetCommandLineArgs().Contains("--taskbar-layout"))
+        {
+            try
+            {
+                await TaskbarLayoutChecks.RunAsync(output);
+                File.AppendAllText(output, "PASS\n");
+            }
+            catch (Exception ex) { File.AppendAllText(output, "FAIL: " + ex); }
+            finally { Exit(); }
+            return;
+        }
         var canvas = new CanvasAnimatedControl();
         var coordinator = new LyricsRenderCoordinator { Canvas = canvas, LyricsRegion = new Rect(0, 0, 600, 400) };
         var window = new Window { Content = canvas, Title = "Lyrics native resource regression" };

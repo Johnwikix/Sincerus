@@ -6,6 +6,8 @@
 dotnet build _tools/LyricsRenderRegression
 ```
 
+执行 `LyricsRenderRegression.exe --taskbar-layout` 可单独运行任务栏歌词回归。宿主使用生产 `TextBlockLyricsRenderer`、阴影模板和换句动画，在屏幕外检查单行、译音增减、窄栏换行与省略、长句跟随播放及回拖、暂停与恢复、无歌词和浮窗原有字号。请用系统文字大小 100% 运行，以便复现固定行数边界。结果写入同目录的 `result.txt`，同时输出实测 PNG。缩放用例调整逻辑宽高后输出同一像素尺寸，不改变系统 DPI，也不接入实际任务栏。
+
 运行生产 `LyricsRenderCoordinator` 和真实 `CanvasAnimatedControl`。第一帧生成 Win2D 缓存后，暂时保持绘制回调未返回；UI 线程连续发布两份歌词，检查活动帧的 CommandList／文字布局仍然存活。释放帧后，检查最新歌词生效、旧资源释放。随后覆盖 300 次快速发布、暂停时重绘、空歌词、带待发布内容的重复关闭。
 
 `MotionChecks` 在真实游戏循环线程运行生产协调器和动画器，控制播放时钟逐帧推进，检查可见区顶部传播、播放行位移与缩放／模糊／透明度共同等待、短句削弱与关闭错峰、seek 清除延迟和布局重建，并用真实 Win2D 渲染目标绘制更新后的效果。
