@@ -78,6 +78,11 @@ public sealed partial class PlayingDetailControl
 
     private void OnSceneCoverChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(AppViewModel.DisplayedPlaybackMusic))
+        {
+            if (DispatcherQueue.HasThreadAccess) ClearNavigationPreview();
+            else DispatcherQueue.TryEnqueue(ClearNavigationPreview);
+        }
         if (args.PropertyName is nameof(AppViewModel.LyricPageBackgroundHash) or nameof(AppViewModel.PlaybackHdrDisplayAvailable)
             or nameof(AppViewModel.PlaybackHdrEnabled) or nameof(AppViewModel.IsPlayingDetailVisible)
             or nameof(AppViewModel.IsFluidBackgroundEnabled) or nameof(AppViewModel.WindowBackgroundImagePath)
@@ -211,6 +216,7 @@ public sealed partial class PlayingDetailControl
         _showingDefaultCover = useDefault;
         if (_coverReady) return;
         _coverReady = true;
+        if (_coverPreviewHidden) ClearNavigationPreview();
         _sceneCoverPresenter.SetLayout(_sceneCoverSlot, DetailCoverSwitcher.CornerRadiusAmount, DetailCoverSwitcher.ShadowAmount);
         _sceneCoverCanvas?.SetSceneCover(_sceneCoverPresenter);
         UpdateHdrPresentation();
@@ -218,6 +224,7 @@ public sealed partial class PlayingDetailControl
 
     private void ReportCoverUnavailable()
     {
+        if (_coverPreviewHidden) ClearNavigationPreview();
         _coverReady = false;
         _sceneCoverCanvas?.SetSceneCover(null);
         _sceneCoverPresenter.Clear();
@@ -313,6 +320,7 @@ public sealed partial class PlayingDetailControl
 
     private void DisposeSceneCover()
     {
+        ClearNavigationPreview();
         Loaded -= OnSceneCoverPageLoaded;
         Unloaded -= OnSceneCoverPageUnloaded;
         DetachSceneCover();

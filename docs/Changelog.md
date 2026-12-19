@@ -1,3 +1,9 @@
+## 2026-12-19 统一播放页封面展开和收回动画
+
+- `PlaybackOverlay*.cs`、`PlayingDetailControl.HdrEntrance.cs`、`PlaybackSceneCoverPresenter.cs` 让透明、着色器和自定义图片背景都从底栏封面展开并收回。切换背景后等待当前画布就绪，窗口尺寸、显示缩放和 3D 投影变化时按实际画面定位封面。
+- `MainPage.xaml*`、`FadeImageBehavior.cs`、`ImageSwitcher.xaml.cs`、`PlayingDetailControl.HdrCover.cs` 在大图加载期间借用当前歌曲的底栏缩略图，即使动画已结束也保留到大图接管，换歌或退出时释放引用。
+- `PlayingDetailControl.xaml`、`PlayingDetailViewModel.Presentation.cs` 让独立歌词始终使用透明绘制，修复横屏过渡中歌词区域遮断浏览页的问题。
+
 ## 2026-12-19 播放页从底栏封面展开，进退场保持实时绘制
 
 - `PlaybackOverlay*.cs`、`PlayingDetailControl.HdrEntrance.cs` 根据实际封面位置展开和收回播放页，途中返回可从当前位置收回。封面未就绪时从底边展开，关闭系统动画时直接切换。

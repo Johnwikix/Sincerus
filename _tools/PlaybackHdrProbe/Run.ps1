@@ -11,15 +11,17 @@ if ($PublishedControls) {
     $env:PLAYBACK_HDR_PROBE_CONTROLS_HASH = (Get-FileHash -LiteralPath $releaseControls.FullName).Hash
 }
 $native = Join-Path $PSScriptRoot 'CompositionProbe.cpp'
-if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+if (-not $CheckPlaybackOverlay -and -not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     $locator = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
     $vs = & $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
 }
 Push-Location $bin
 try {
-    cl.exe /nologo /EHsc /std:c++20 /W4 /LD $native /link /OUT:PlaybackHdrComposition.dll d3d11.lib dxgi.lib dcomp.lib dwmapi.lib user32.lib gdi32.lib windowsapp.lib
-    if ($LASTEXITCODE -ne 0) { throw 'Native composition probe build failed' }
+    if (-not $CheckPlaybackOverlay) {
+        cl.exe /nologo /EHsc /std:c++20 /W4 /LD $native /link /OUT:PlaybackHdrComposition.dll d3d11.lib dxgi.lib dcomp.lib dwmapi.lib user32.lib gdi32.lib windowsapp.lib
+        if ($LASTEXITCODE -ne 0) { throw 'Native composition probe build failed' }
+    }
     if ($PublishedControls) {
         $hostControls = Join-Path $bin $releaseControls.Name
         $originalControls = [IO.File]::ReadAllBytes($hostControls)

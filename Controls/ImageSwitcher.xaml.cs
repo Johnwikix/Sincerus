@@ -87,6 +87,44 @@ namespace WinUIMusicPlayer.Controls
         internal Windows.Foundation.Rect GetArtworkBounds(UIElement relativeTo) => AlbumArtImage.GetArtworkBounds(relativeTo);
         private CancellationTokenSource? _cts;
         private DispatcherQueueTimer? _lastSourceClearTimer;
+        private Image? _previewOwner;
+        private ShadowImage? _navigationPreview;
+        private long _sourceChangedToken;
+
+        // The footer owns this source. Only borrow it while this control is
+        // loading; never pass it through ReplaceImageSource, which disposes it.
+        internal void ShowNavigationPreview(Image owner, bool loadingScene)
+        {
+            // On a warm scene change the old canvas can still suppress the
+            // XAML loader until it reports its first frame without artwork.
+            if ((_cts is null && !loadingScene) || AlbumArtImage.Source is not null ||
+                _navigationPreview is not null || owner.Source is null || Content is not Grid panel) return;
+            _navigationPreview = new ShadowImage
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+                CornerRadiusAmount = CornerRadiusAmount,
+                ShadowAmount = ShadowAmount,
+                Stretch = Stretch,
+                Source = owner.Source
+            };
+            _previewOwner = owner;
+            _sourceChangedToken = owner.RegisterPropertyChangedCallback(Image.SourceProperty, OnPreviewSourceChanged);
+            panel.Children.Add(_navigationPreview);
+        }
+
+        private void OnPreviewSourceChanged(DependencyObject sender, DependencyProperty property) => ClearNavigationPreview();
+
+        internal void ClearNavigationPreview()
+        {
+            if (_navigationPreview is not { } preview) return;
+            _navigationPreview = null;
+            _previewOwner?.UnregisterPropertyChangedCallback(Image.SourceProperty, _sourceChangedToken);
+            _previewOwner = null;
+            preview.Source = null;
+            if (preview.Parent is Grid panel) panel.Children.Remove(preview);
+        }
 
         public ImageSwitcher()
         {
@@ -97,6 +135,7 @@ namespace WinUIMusicPlayer.Controls
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            ClearNavigationPreview();
             StopPendingWork(clearLastSource: true);
             _loadState.Reset();
             _presentedHash = null;
@@ -107,6 +146,7 @@ namespace WinUIMusicPlayer.Controls
         private static void OnImageHashChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             if (d is not ImageSwitcher switcher) return;
+            switcher.ClearNavigationPreview();
             _ = switcher.UpdateSourceAsync();
         }
 
@@ -145,6 +185,7 @@ namespace WinUIMusicPlayer.Controls
             Opacity = suppressed ? 0 : 1;
             if (suppressed)
             {
+                ClearNavigationPreview();
                 StopPendingWork(clearLastSource: false);
                 _loadState.Reset();
                 _presentedHash = null;
@@ -230,7 +271,11 @@ namespace WinUIMusicPlayer.Controls
             catch (Exception ex) { _logger.LogWarning(ex, "ImageSwitcher 无法更新封面"); }
             finally
             {
-                if (ReferenceEquals(_cts, cts)) _cts = null;
+                if (ReferenceEquals(_cts, cts))
+                {
+                    _cts = null;
+                    ClearNavigationPreview();
+                }
                 if (!IsSourceOwned(imageSource))
                     DisposeImageSource(imageSource);
             }

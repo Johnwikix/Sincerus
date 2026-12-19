@@ -142,6 +142,7 @@
                                     Height="80">
                                     <Grid x:Name="AlbumCoverImage" Canvas.ZIndex="1">
                                         <Image
+                                            x:Name="AlbumCoverPixels"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
                                             Stretch="UniformToFill">

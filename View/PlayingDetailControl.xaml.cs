@@ -121,7 +121,7 @@ namespace WinUIMusicPlayer.View
         {
             if (e.PropertyName == nameof(PlayingDetailViewModel.UseHdrPresentation))
                 UpdateHdrPresentation();
-            else if (e.PropertyName == nameof(PlayingDetailViewModel.UseAcrylicLyricsPresentation))
+            else if (e.PropertyName == nameof(PlayingDetailViewModel.IsLyricsActive))
                 ScheduleLyricsRegionUpdate();
         }
 

@@ -52,6 +52,7 @@
                 Grid.Column="1"
                 IsHitTestVisible="False"
                 SizeChanged="LyricsRegionHost_SizeChanged" />
+            <!-- 透明交换链会在转场中穿透下层浏览页，独立歌词始终使用可合成的图像表面。 -->
             <lyrics:AdvanceLyricsCanvasControl
                 x:Name="LyricsView"
                 Grid.ColumnSpan="2"
@@ -61,7 +62,7 @@
                 IsActive="{x:Bind ViewModel.IsLyricsActive, Mode=OneWay}"
                 RenderError="LyricsView_ExceptionInteracted"
                 LyricLineClicked="LyricsView_LyricInteracted"
-                UseTransparentPresentation="{x:Bind ViewModel.UseAcrylicLyricsPresentation, Mode=OneWay}" />
+                UseTransparentPresentation="True" />
             <Grid
                 x:Name="LeftControlPanel"
                 Grid.Column="0"

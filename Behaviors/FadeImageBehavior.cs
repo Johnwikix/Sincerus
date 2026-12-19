@@ -22,6 +22,9 @@ namespace WinUIMusicPlayer.Behaviors
         private CancellationTokenSource? _cts;
         private readonly CoverLoadState _loadState = new();
 
+        internal bool CanPreview(string? hash) => AssociatedObject is { Source: not null } image && ImageHash == hash &&
+            _loadState.MatchesDisplay(hash, image.ActualTheme == ElementTheme.Dark);
+
         public void Invalidate()
         {
             _loadState.Reset();

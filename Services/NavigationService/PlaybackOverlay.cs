@@ -17,6 +17,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
     private readonly ContentControl _host;
     private readonly UIElement? _underlay;
     private readonly FrameworkElement? _cover;
+    private readonly Func<Image?>? _getThumbnail;
     private readonly Func<PlayingDetailControl> _create;
     private readonly ILogger<PlaybackOverlay> _logger;
     private readonly UISettings _settings = new();
@@ -28,11 +29,13 @@ internal sealed partial class PlaybackOverlay : IDisposable
     internal bool IsMoving { get; private set; }
 
     internal PlaybackOverlay(ContentControl host, Func<PlayingDetailControl> create,
-        ILogger<PlaybackOverlay> logger, UIElement? underlay = null, FrameworkElement? cover = null)
+        ILogger<PlaybackOverlay> logger, UIElement? underlay = null, FrameworkElement? cover = null,
+        Func<Image?>? getThumbnail = null)
     {
         _host = host;
         _underlay = underlay;
         _cover = cover;
+        _getThumbnail = getThumbnail;
         _create = create;
         _logger = logger;
         ElementCompositionPreview.SetIsTranslationEnabled(host, true);
@@ -53,7 +56,6 @@ internal sealed partial class PlaybackOverlay : IDisposable
         }
 
         _expiry.Stop();
-        _sourceBounds = default;
         _completed = onCompleted;
         IsPreparingShow = true;
         _operation = new CancellationTokenSource();
@@ -76,8 +78,12 @@ internal sealed partial class PlaybackOverlay : IDisposable
             if (_host.Content is null) _host.Content = control;
             _host.Visibility = Visibility.Visible;
             control.ResumeCanvasRendering(hdr);
-            if (!control.IsLoaded || control.ActualHeight <= 0)
-                await WaitForLayoutAsync(control, token);
+            // A cached page can still have the old orientation or a freshly
+            // created x:Load canvas. Let layout select the active surface first.
+            bool needsLayout = !control.IsLoaded || control.ActualHeight <= 0 || !control.IsNavigationCanvasLoaded
+                || (_underlay is not null && control.ActualSize != _underlay.ActualSize);
+            if (hdr && needsLayout) await WaitForLayoutAsync(control, token);
+            if (!hdr && !await PrepareSdrAsync(control, needsLayout, duration, token)) duration = 0;
             token.ThrowIfCancellationRequested();
 
             // HDR must stay opaque. A display or mode change invalidates the
@@ -88,7 +94,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
                 if (!control.IsHdrEntrancePresented) continue;
                 if (duration > 0 && _settings.AnimationsEnabled &&
                     !await control.RunHdrEntranceMotionAsync(
-                        ct => MoveAsync(true, true, duration, StartOnce, ct), () => _host.Opacity = 0, token))
+                        ct => MoveAsync(true, duration, StartOnce, ct), () => _host.Opacity = 0, token))
                     continue;
                 token.ThrowIfCancellationRequested();
                 _host.Opacity = 1;
@@ -98,15 +104,11 @@ internal sealed partial class PlaybackOverlay : IDisposable
                 return;
             }
 
-            // HDR fallback already waits for its swap chain handoff. Direct SDR
-            // must also be drawing before we expose a cached or newly created page.
+            // HDR fallback already waits for its swap chain handoff.
             if (hdr)
                 await control.PrepareSdrEntranceAsync().WaitAsync(token);
-            else if (duration > 0 && _settings.AnimationsEnabled &&
-                !await control.WaitForSdrEntranceFrameAsync(token))
-                duration = 0;
             token.ThrowIfCancellationRequested();
-            await MoveAsync(true, false, duration, StartOnce, token);
+            await MoveAsync(true, duration, StartOnce, token);
             token.ThrowIfCancellationRequested();
             Notify(reveal);
             await control.SetCanvasNavigationTransitionAsync(false).WaitAsync(token);
@@ -131,7 +133,25 @@ internal sealed partial class PlaybackOverlay : IDisposable
         }
     }
 
-    private static async Task WaitForLayoutAsync(FrameworkElement view, CancellationToken token)
+    private async Task<bool> PrepareSdrAsync(PlayingDetailControl view, bool needsLayout, int duration, CancellationToken token)
+    {
+        if (duration <= 0 || !_settings.AnimationsEnabled) return false;
+        if (!needsLayout) return await view.WaitForSdrEntranceFrameAsync(token);
+        // Cold layout and the first fresh frames share the navigation deadline.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromMilliseconds(250));
+        try
+        {
+            await WaitForLayoutAsync(view, budget.Token);
+            return await view.WaitForSdrEntranceFrameAsync(budget.Token);
+        }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private static async Task WaitForLayoutAsync(PlayingDetailControl view, CancellationToken token)
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         view.LayoutUpdated += Arranged;
@@ -140,7 +160,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
 
         void Arranged(object? sender, object args)
         {
-            if (view.IsLoaded && view.ActualHeight > 0) ready.TrySetResult();
+            if (view.IsLoaded && view.ActualHeight > 0 && view.IsNavigationCanvasLoaded) ready.TrySetResult();
         }
     }
 
@@ -197,7 +217,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
             bool hdr = control.TryBeginHdrDismissMotion();
             if (!hdr) await control.SetCanvasNavigationTransitionAsync(true).WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            await MoveAsync(false, hdr, duration, null, token);
+            await MoveAsync(false, duration, null, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { _logger.LogError(error, "播放详情退场失败"); }
@@ -234,6 +254,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
             _host.Visibility = Visibility.Collapsed;
             if (_host.Content is PlayingDetailControl view)
             {
+                view.ClearNavigationPreview();
                 view.PauseCanvasRendering();
                 _ = view.SetCanvasNavigationTransitionAsync(false);
             }

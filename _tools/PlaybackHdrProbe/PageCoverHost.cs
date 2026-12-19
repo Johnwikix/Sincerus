@@ -39,9 +39,12 @@ namespace WinUIMusicPlayer.Utils
     internal static partial class ToolUtils
     {
         internal static string GetDisplayCoverCachePath(string path) => PlaybackCoverImage.GetCachePath(path);
+        internal static Task? RawCoverGate { get; set; }
         internal static int RawCoverLookups { get; private set; }
         internal static string FindRawCachePath(string hash)
         {
+            // Only the background decoders wait. The UI can still reveal or dismiss the page.
+            if (Thread.CurrentThread.IsThreadPoolThread) RawCoverGate?.Wait(TimeSpan.FromSeconds(5));
             RawCoverLookups++;
             return hash;
         }
@@ -267,7 +270,7 @@ namespace WinUIMusicPlayer.View
         private void UpdatePresentation(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(PlayingDetailViewModel.UseHdrPresentation)) UpdateHdrPresentation();
-            else if (e.PropertyName == nameof(PlayingDetailViewModel.UseAcrylicLyricsPresentation)) ScheduleLyricsRegionUpdate();
+            else if (e.PropertyName == nameof(PlayingDetailViewModel.IsLyricsActive)) ScheduleLyricsRegionUpdate();
         }
 
         private void ScheduleLyricsRegionUpdate()

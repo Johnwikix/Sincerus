@@ -55,6 +55,8 @@ public sealed partial class ProbeApp
             await File.WriteAllBytesAsync(coverPath, Convert.FromBase64String(coverPng));
             await File.WriteAllBytesAsync(backgroundPath, Convert.FromBase64String(backgroundPng));
             await File.WriteAllBytesAsync(nextPath, Convert.FromBase64String(nextPng));
+            // Place the probe on its target display before converting the layout from DIPs.
+            window.AppWindow.Move(new PointInt32(output.WorkArea.X, output.WorkArea.Y));
             Position(830, 530);
             window.Activate();
             ShowWindow(hwnd, 5);
@@ -91,9 +93,12 @@ public sealed partial class ProbeApp
             File.Delete(displayCache);
         }
 
-        void Position(int width, int height)
+        void Position(int widthDip, int heightDip)
         {
             var work = output.WorkArea;
+            double scale = GetDpiForWindow(hwnd) / 96d;
+            int width = (int)Math.Round(widthDip * scale);
+            int height = (int)Math.Round(heightDip * scale);
             window.AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
                 work.Y + (work.Height - height) / 2, width, height));
         }
@@ -170,7 +175,8 @@ public sealed partial class ProbeApp
                     await WaitUntilAsync(() => vm.PlaybackHdrActive && page.Cover.Opacity == 0, "HDR re-enabled");
                     window.SystemBackdrop = new CustomAcrylicSystemBackdrop(window) { TintOpacity = 0, LuminosityOpacity = .4 };
                     vm.WindowBackgroundImagePath = null;
-                    await WaitUntilAsync(() => page.ViewModel.UseAcrylicLyricsPresentation && !vm.PlaybackHdrActive &&
+                    await WaitUntilAsync(() => page.StandaloneLyrics is { IsActive: true, UseTransparentPresentation: true } &&
+                        !vm.PlaybackHdrActive &&
                         panel.SwapChain is null && page.Cover.Opacity == 1, "XAML preview on acrylic with HDR setting enabled");
                     await Task.Delay(130);
                     AssertSdrArtwork(SampleArt(sdrArt, "transparent acrylic fallback"), "acrylic");
@@ -216,8 +222,15 @@ public sealed partial class ProbeApp
                 await WaitUntilAsync(() => canvas.UseImageBackground && page.Cover.Opacity == 1 &&
                     page.Cover.IsCoverSettled(coverPath), "SDR custom image restores the XAML cover");
                 AssertStable(art, page.Cover.GetArtworkBounds(page), "SDR shader to XAML");
+                vm.Lyrics3DYAngle = 20;
+                vm.Is3DLyricsEnabled = true;
+                await WaitUntilAsync(() => page.Cover.Projection is not null, "manual cover tilt");
+                Rect tilted = page.Cover.GetArtworkBounds(page);
                 vm.IsFluidBackgroundEnabled = true;
                 await WaitUntilAsync(() => !canvas.UseImageBackground && page.Cover.Opacity == 0, "SDR shader reclaims its cover");
+                AssertStable(tilted, page.GetNavigationArtworkBounds(out bool presented), "tilted XAML to shader anchor");
+                if (!presented) throw new InvalidOperationException("The projected scene cover was still a placeholder.");
+                vm.Is3DLyricsEnabled = false;
 
                 if (!hdrOutput)
                 {
@@ -241,7 +254,7 @@ public sealed partial class ProbeApp
                 IsFluidBackgroundEnabled = true,
                 LyricPageBackgroundHash = Path.Combine(AppContext.BaseDirectory, "Assets", "default_cover_white.png")
             };
-            using var page = new PlayingDetailControl(vm) { Width = 1000, Height = 1320 };
+            using var page = new PlayingDetailControl(vm) { Width = 929, Height = 1320 };
             var host = new Canvas();
             host.Children.Add(page);
             window.Content = host;
@@ -255,7 +268,7 @@ public sealed partial class ProbeApp
                 page.Height = 1450;
                 int large = Math.Min(746, small * 2);
                 await WaitUntilAsync(() => page.SceneCoverPixelWidth >= large, "cover reloads after enlarging the viewport");
-                page.Width = 1000;
+                page.Width = 929;
                 page.Height = 1320;
                 await WaitUntilAsync(() => page.SceneCoverPixelWidth == small, "cover releases the larger resolution after shrinking");
                 Console.WriteLine($"PASS playback cover resolution grows and shrinks with the viewport at {dpiScale:F2}x DPI.");
@@ -266,9 +279,10 @@ public sealed partial class ProbeApp
         async Task CheckPortraitResizeAsync()
         {
             // The Canvas measures an explicit page viewport even when its bottom is outside the test window.
-            // This reaches the portrait text/cover breakpoint on both short and tall test displays.
+            // At 929 DIPs, 28% of the width minus the two insets leaves 220 DIPs.
+            // At 1080 DIPs the portrait header is capped at 280 DIPs, leaving 240.
             var vm = new AppViewModel { LyricPageBackgroundHash = coverPath };
-            using var page = new PlayingDetailControl(vm) { Width = 1000, Height = 1320 };
+            using var page = new PlayingDetailControl(vm) { Width = 929, Height = 1320 };
             var host = new Canvas();
             host.Children.Add(page);
             window.Content = host;

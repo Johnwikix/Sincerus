@@ -45,6 +45,19 @@ namespace WinUIMusicPlayer.View
         internal MusicBrowsePage? CurrentLibraryPage => MainFrame.Content as MusicBrowsePage;
 
         public bool IsPlayingDetailVisible => PlaybackHost.Visibility == Visibility.Visible;
+
+        private Image? GetCurrentThumbnail()
+        {
+            var app = ViewModel.AppViewModel;
+            // During a track change the last published hash can still belong
+            // to the previous song, even though the title has already changed.
+            if (!ReferenceEquals(app.PlaybackCoverMusic, app.DisplayedPlaybackMusic)) return null;
+            foreach (var behavior in Microsoft.Xaml.Interactivity.Interaction.GetBehaviors(AlbumCoverPixels))
+                if (behavior is FadeImageBehavior fade && fade.CanPreview(app.LyricPageBackgroundHash))
+                    return AlbumCoverPixels;
+            return null;
+        }
+
         public MainPage(MainViewModel viewModel)
         {
             InitializeComponent();
@@ -56,7 +69,7 @@ namespace WinUIMusicPlayer.View
             input.Attach(ProgressSlider, VolumeButton, VolumeSlider);
             _playingNavigation = new PlaybackOverlay(PlaybackHost,
                 () => new PlayingDetailControl(App.Services.GetRequiredService<PlayingDetailViewModel>(), input, OpenQueue),
-                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid);
+                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid, GetCurrentThumbnail);
             MainFrame.CreatePage = CreateBrowsePage;
             MainFrame.ReportError = static error => App.GetLogger<BrowseHost>().LogWarning(error, "浏览导航动画或清理失败");
             _detailsPresenter = new MusicDetailsPresenter(MainFrame);
