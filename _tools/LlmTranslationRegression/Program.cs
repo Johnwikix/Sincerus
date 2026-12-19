@@ -37,6 +37,7 @@ try
     await RunCoordinatorStateMachineChecksAsync(tempRoot, Check);
     await RunCacheAndSidecarChecksAsync(tempRoot, Check);
     await RunCodexFixChecksAsync(tempRoot, Check);
+    await RunOptionASpeedChecksAsync(tempRoot, Check);
     Console.WriteLine($"\nALL {passed} CHECKS PASSED.");
 }
 finally
@@ -551,7 +552,7 @@ static async Task RunPipelineAndAlignmentChecksAsync(string root, Action<bool, s
     using var client = new LlmProtocolClient(handler, TimeSpan.Zero);
     var profile = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "https://api.openai.com/v1", Model = "gpt-4o-mini", TargetLanguage = "简体中文" };
     string translated = await LyricsTranslationPipeline.TranslatePreparedAsync(client, profile, "k", new Music { Title = "Song", Duration = TimeSpan.FromSeconds(90) }, prepared!, default);
-    check(chunkCalls == 3, "75 unique lines split into 3 chunks (30 + 30 + 15)");
+    check(chunkCalls == 1, "75 unique lines fit in a single request (<= 90 limit)");
     var parsedTranslated = parser.Parse(doc with { TranslationLrc = translated }, 90000);
     check(parsedTranslated[0].Translation == "译文1" && parsedTranslated[75].Translation == "" &&
         parsedTranslated[76].Translation == "译文1" && parsedTranslated[77].Translation == "译文2",
@@ -1469,21 +1470,22 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
     }
     check(overLimitThrew && overHandler.Calls == 0, "Exceeding 1000 lines throws LyricsTooLong with 0 HTTP calls");
 
-    // M12: Clean 1..30 local numbering on chunk 2 remaps cleanly without "1|" prefix; garbled numbering rejected
-    var sb60 = new StringBuilder();
-    for (int i = 0; i < 60; i++)
-        sb60.Append(CultureInfo.InvariantCulture, $"[00:{i:00}.000]English verse {i + 1}\n");
-    var prep60 = LyricsTranslationPipeline.Prepare(
-        parser, new LyricsDocument(new(sb60.ToString(), LyricsFormat.Lrc), null), 70_000, "简体中文", false, CancellationToken.None)!;
-    int chunkCall = 0;
+    // M12: Clean 1..50 local numbering on chunk 2 (100 unique lines -> 50 + 50) remaps cleanly without "1|" prefix; garbled numbering rejected
+    var sb100 = new StringBuilder();
+    for (int i = 0; i < 100; i++)
+        sb100.Append(CultureInfo.InvariantCulture, $"[{i / 60:00}:{i % 60:00}.000]English verse {i + 1}\n");
+    var prep100 = LyricsTranslationPipeline.Prepare(
+        parser, new LyricsDocument(new(sb100.ToString(), LyricsFormat.Lrc), null), 120_000, "简体中文", false, CancellationToken.None)!;
     var remapHandler = new RecordingHttpHandler
     {
-        Responder = _ =>
+        Responder = req =>
         {
-            chunkCall++;
+            using var json = JsonDocument.Parse(req.Body);
+            string userMsg = json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+            int firstNum = ExtractPromptNumbers(userMsg).First();
             var bodySb = new StringBuilder();
-            for (int n = 1; n <= 30; n++)
-                bodySb.Append(chunkCall == 1 ? $"{n}|第一组第{n}行\n" : $"{n}|第二组第{n}行\n");
+            for (int n = 1; n <= 50; n++)
+                bodySb.Append(firstNum == 1 ? $"{n}|第一组第{n}行\n" : $"{n}|第二组第{n}行\n");
             string escaped = bodySb.ToString().Replace("\n", "\\n");
             return JsonResponse(HttpStatusCode.OK, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"" + escaped + "\"}}]}");
         }
@@ -1495,9 +1497,9 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
             new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
             null,
             new Music { Id = 3, Title = "Remap" },
-            prep60,
+            prep100,
             CancellationToken.None);
-        check(remapped.Contains("第二组第1行") && !remapped.Contains("1|"),
+        check(remapped.Contains("第一组第1行") && remapped.Contains("第二组第1行") && !remapped.Contains("1|"),
             "1-based restarted chunk numbering remaps cleanly without 1| prefix");
     }
 
@@ -1506,8 +1508,8 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         Responder = _ =>
         {
             var sb = new StringBuilder();
-            for (int n = 1; n <= 30; n++)
-                sb.Append($"{n + 90}|错误编号{n}\n");
+            for (int n = 1; n <= 50; n++)
+                sb.Append($"{n + 140}|错误编号{n}\n");
             string escaped = sb.ToString().Replace("\n", "\\n");
             return JsonResponse(HttpStatusCode.OK, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"" + escaped + "\"}}]}");
         }
@@ -1522,7 +1524,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
                 new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
                 null,
                 new Music { Id = 4, Title = "BadNum" },
-                prep60,
+                prep100,
                 CancellationToken.None);
         }
         catch (LlmTranslationException ex) when (ex.Kind == LlmFailureKind.ContentOrFormatFailure) { badNumRejected = true; }
@@ -1876,6 +1878,358 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
     await cStop;
     await cTasks.DrainAsync();
     await cDb.CloseAsync();
+}
+
+static List<int> ExtractPromptNumbers(string userMsg)
+{
+    var nums = new List<int>();
+    bool inLines = false;
+    foreach (string line in userMsg.Split('\n'))
+    {
+        if (!inLines)
+        {
+            if (line.Trim() == "Lines:") inLines = true;
+            continue;
+        }
+        int bar = line.IndexOf('|');
+        if (bar > 0 && int.TryParse(line[..bar], NumberStyles.None, CultureInfo.InvariantCulture, out int num))
+            nums.Add(num);
+    }
+    return nums;
+}
+
+static PreparedLyricTranslation PrepareEnglishLines(LyricsParser parser, int count)
+{
+    var sb = new StringBuilder(count * 32);
+    for (int i = 0; i < count; i++)
+        sb.Append(CultureInfo.InvariantCulture, $"[{i / 60:00}:{i % 60:00}.000]English lyric line {i + 1}\n");
+    return LyricsTranslationPipeline.Prepare(
+        parser,
+        new LyricsDocument(new(sb.ToString(), LyricsFormat.Lrc), null),
+        (count + 10) * 1000d,
+        "简体中文",
+        skipSameLanguage: false,
+        CancellationToken.None)!;
+}
+
+static async Task RunOptionASpeedChecksAsync(string root, Action<bool, string> check)
+{
+    var parser = new LyricsParser();
+    var cloudProfile = new LlmProviderProfile
+    {
+        Protocol = LlmApiProtocol.OpenAi,
+        BaseUrl = "https://api.openai.com/v1",
+        Model = "gpt-4o-mini",
+        TargetLanguage = "简体中文",
+        ThinkingLevel = "off"
+    };
+
+    // 1. Balanced parallel chunking: 130 lines -> 3 chunks (44 + 43 + 43), concurrency 2..3
+    var prep130 = PrepareEnglishLines(parser, 130);
+    var chunkSizes = new ConcurrentBag<int>();
+    int inFlight = 0;
+    int peakConcurrent = 0;
+    var parallelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    int entered = 0;
+    var parallelHandler = new RecordingHttpHandler
+    {
+        AsyncResponder = async (req, ct) =>
+        {
+            int cur = Interlocked.Increment(ref inFlight);
+            while (true)
+            {
+                int prev = Volatile.Read(ref peakConcurrent);
+                if (cur <= prev || Interlocked.CompareExchange(ref peakConcurrent, cur, prev) == prev)
+                    break;
+            }
+            if (Interlocked.Increment(ref entered) >= 2)
+                parallelGate.TrySetResult();
+            try
+            {
+                await parallelGate.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+                using var json = JsonDocument.Parse(req.Body);
+                string userMsg = json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+                var nums = ExtractPromptNumbers(userMsg);
+                chunkSizes.Add(nums.Count);
+                var sb = new StringBuilder();
+                foreach (int n in nums) sb.Append(n).Append("|并行译文").Append(n).Append('\n');
+                string escaped = JsonEncodedText.Encode(sb.ToString()).Value;
+                return JsonResponse(HttpStatusCode.OK, $"{{\"choices\":[{{\"finish_reason\":\"stop\",\"message\":{{\"content\":\"{escaped}\"}}}}]}}");
+            }
+            finally
+            {
+                Interlocked.Decrement(ref inFlight);
+            }
+        }
+    };
+    using (var parallelClient = new LlmProtocolClient(parallelHandler, TimeSpan.Zero))
+    {
+        string out130 = await LyricsTranslationPipeline.TranslatePreparedAsync(
+            parallelClient, cloudProfile, "k", new Music { Title = "Parallel130" }, prep130, CancellationToken.None);
+        var sortedSizes = chunkSizes.OrderByDescending(x => x).ToArray();
+        var parsed130 = parser.Parse(new LyricsDocument(prep130.ParsedLines[0].Text is not null ? new(string.Join('\n', Enumerable.Range(0, 130).Select(i => $"[{i / 60:00}:{i % 60:00}.000]English lyric line {i + 1}")), LyricsFormat.Lrc) : new("", LyricsFormat.Lrc), out130), 150_000);
+        check(sortedSizes.SequenceEqual([44, 43, 43]) && peakConcurrent is >= 2 and <= 3 && parsed130.Length == 130 && parsed130.All(l => l.Translation.StartsWith("并行译文")),
+            "130 unique lines split into balanced 44+43+43 chunks and run with bounded concurrency 2..3");
+    }
+
+    // 2. 429 during parallel batch falls back to serial only for unfinished chunks
+    var prep120 = PrepareEnglishLines(parser, 120);
+    int c1Calls = 0, c2Calls = 0, c3Calls = 0;
+    var c1Done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var fallbackHandler = new RecordingHttpHandler
+    {
+        AsyncResponder = async (req, ct) =>
+        {
+            using var json = JsonDocument.Parse(req.Body);
+            string userMsg = json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+            var nums = ExtractPromptNumbers(userMsg);
+            int first = nums[0];
+            if (first == 1)
+            {
+                Interlocked.Increment(ref c1Calls);
+                var sb = new StringBuilder();
+                foreach (int n in nums) sb.Append(n).Append("|完成").Append(n).Append('\n');
+                string escaped = JsonEncodedText.Encode(sb.ToString()).Value;
+                c1Done.TrySetResult();
+                return JsonResponse(HttpStatusCode.OK, $"{{\"choices\":[{{\"finish_reason\":\"stop\",\"message\":{{\"content\":\"{escaped}\"}}}}]}}");
+            }
+            if (first == 41)
+            {
+                if (Interlocked.Increment(ref c2Calls) == 1)
+                {
+                    await c1Done.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+                    await Task.Delay(30, ct);
+                    return JsonResponse(HttpStatusCode.TooManyRequests, """{"error":{"message":"rate limit"}}""");
+                }
+            }
+            else if (first == 81)
+            {
+                if (Interlocked.Increment(ref c3Calls) == 1)
+                {
+                    await c1Done.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+                    await Task.Delay(30, ct);
+                    return JsonResponse(HttpStatusCode.TooManyRequests, """{"error":{"message":"rate limit"}}""");
+                }
+            }
+            var outSb = new StringBuilder();
+            foreach (int n in nums) outSb.Append(n).Append("|完成").Append(n).Append('\n');
+            string okEscaped = JsonEncodedText.Encode(outSb.ToString()).Value;
+            return JsonResponse(HttpStatusCode.OK, $"{{\"choices\":[{{\"finish_reason\":\"stop\",\"message\":{{\"content\":\"{okEscaped}\"}}}}]}}");
+        }
+    };
+    using (var fallbackClient = new LlmProtocolClient(fallbackHandler, TimeSpan.Zero))
+    {
+        string out120 = await LyricsTranslationPipeline.TranslatePreparedAsync(
+            fallbackClient, cloudProfile, "k", new Music { Title = "Fallback429" }, prep120, CancellationToken.None);
+        int lineCount = out120.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+        check(lineCount == 120 && c1Calls == 1 && c2Calls == 2 && c3Calls == 2,
+            "Short 429 during parallel batch falls back serially without re-translating finished chunk 1");
+    }
+
+    // 3. 429 with long Retry-After (>2s) does NOT retry serially
+    int longRetryCalls = 0;
+    var longRetryHandler = new RecordingHttpHandler
+    {
+        Responder = _ =>
+        {
+            Interlocked.Increment(ref longRetryCalls);
+            var msg = JsonResponse(HttpStatusCode.TooManyRequests, """{"error":{"message":"slow down"}}""");
+            msg.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(5));
+            return msg;
+        }
+    };
+    using (var longRetryClient = new LlmProtocolClient(longRetryHandler, TimeSpan.Zero))
+    {
+        bool stayedRateLimited = false;
+        try
+        {
+            await LyricsTranslationPipeline.TranslatePreparedAsync(
+                longRetryClient, cloudProfile, "k", new Music { Title = "LongRetryAfter" }, prep120, CancellationToken.None);
+        }
+        catch (LlmTranslationException ex) when (ex.Kind == LlmFailureKind.RateLimited && ex.RetryAfter == TimeSpan.FromSeconds(5))
+        {
+            stayedRateLimited = true;
+        }
+        check(stayedRateLimited && longRetryCalls <= 3,
+            "429 with Retry-After > 2s propagates immediately without serial retry");
+    }
+
+    // 4. Fatal error cancels sibling parallel chunks
+    var siblingCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var fatalStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var fatalHandler = new RecordingHttpHandler
+    {
+        AsyncResponder = async (req, ct) =>
+        {
+            using var json = JsonDocument.Parse(req.Body);
+            int first = ExtractPromptNumbers(json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!)[0];
+            if (first == 1)
+            {
+                await fatalStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+                return JsonResponse(HttpStatusCode.Unauthorized, """{"error":{"message":"bad key"}}""");
+            }
+            fatalStarted.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return JsonResponse(HttpStatusCode.OK, "{}");
+            }
+            catch (OperationCanceledException)
+            {
+                siblingCancelled.TrySetResult();
+                throw;
+            }
+        }
+    };
+    using (var fatalClient = new LlmProtocolClient(fatalHandler, TimeSpan.Zero))
+    {
+        bool authFailed = false;
+        try
+        {
+            await LyricsTranslationPipeline.TranslatePreparedAsync(
+                fatalClient, cloudProfile, "k", new Music { Title = "FatalParallel" }, prep120, CancellationToken.None);
+        }
+        catch (LlmTranslationException ex) when (ex.Kind == LlmFailureKind.AuthOrAccountFatal)
+        {
+            authFailed = true;
+        }
+        check(authFailed && siblingCancelled.Task.IsCompletedSuccessfully,
+            "Fatal 401 in parallel batch cancels sibling in-flight chunks immediately");
+    }
+
+    // 5. 90-line bisection recovery down to <=23 lines (MaxBisectionDepth=3)
+    var prep90 = PrepareEnglishLines(parser, 90);
+    int bisectCalls = 0;
+    var bisectHandler = new RecordingHttpHandler
+    {
+        Responder = req =>
+        {
+            bisectCalls++;
+            using var json = JsonDocument.Parse(req.Body);
+            var nums = ExtractPromptNumbers(json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+            if (nums.Count > 23)
+                return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"length","message":{"content":""}}]}""");
+            var sb = new StringBuilder();
+            foreach (int n in nums) sb.Append(n).Append("|二分").Append(n).Append('\n');
+            string escaped = JsonEncodedText.Encode(sb.ToString()).Value;
+            return JsonResponse(HttpStatusCode.OK, $"{{\"choices\":[{{\"finish_reason\":\"stop\",\"message\":{{\"content\":\"{escaped}\"}}}}]}}");
+        }
+    };
+    using (var bisectClient = new LlmProtocolClient(bisectHandler, TimeSpan.Zero))
+    {
+        string out90 = await LyricsTranslationPipeline.TranslatePreparedAsync(
+            bisectClient, cloudProfile, "k", new Music { Title = "Bisect90" }, prep90, CancellationToken.None);
+        int count90 = out90.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+        check(count90 == 90 && bisectCalls == 7,
+            "90-line single request bisects down to <=23 lines and recovers all 90 lines");
+    }
+
+    // 6. Explicit disable-thinking parameters & HTTP 400 downgrade cache
+    int vllmKwargsAttempts = 0;
+    var thinkingHandler = new RecordingHttpHandler();
+    using var thinkingClient = new LlmProtocolClient(thinkingHandler, TimeSpan.Zero);
+
+    thinkingHandler.Responder = req =>
+    {
+        vllmKwargsAttempts++;
+        if (vllmKwargsAttempts == 1)
+        {
+            check(req.Body.Contains("\"chat_template_kwargs\":{\"enable_thinking\":false}"),
+                "Local vLLM with ThinkingLevel=off sends chat_template_kwargs.enable_thinking=false");
+            return JsonResponse(HttpStatusCode.BadRequest, """{"error":{"message":"extra_forbidden: chat_template_kwargs is not permitted"}}""");
+        }
+        check(!req.Body.Contains("chat_template_kwargs"),
+            "HTTP 400 on chat_template_kwargs strips reasoning parameter on retry");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|本地译文"}}]}""");
+    };
+    var localVllmProfile = new LlmProviderProfile { Protocol = LlmApiProtocol.OpenAi, BaseUrl = "http://127.0.0.1:8000/v1", Model = "qwen3-8b", ThinkingLevel = "off" };
+    var vllmRes1 = await thinkingClient.CompleteAsync(localVllmProfile, null, "sys", "1|Hi", CancellationToken.None);
+    int afterFirst = vllmKwargsAttempts;
+    var vllmRes2 = await thinkingClient.CompleteAsync(localVllmProfile, null, "sys", "1|Bye", CancellationToken.None);
+    check(vllmRes1.Text == "1|本地译文" && vllmRes2.Text == "1|本地译文" && afterFirst == 2 && vllmKwargsAttempts == 3,
+        "Local vLLM caches StripReasoning downgrade after chat_template_kwargs 400");
+
+    // LAN IPv4 vLLM sends chat_template_kwargs
+    thinkingHandler.Responder = req =>
+    {
+        check(req.Body.Contains("\"chat_template_kwargs\":{\"enable_thinking\":false}"),
+            "Private LAN IPv4 vLLM with ThinkingLevel=off sends chat_template_kwargs.enable_thinking=false");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    _ = await thinkingClient.CompleteAsync(new LlmProviderProfile
+    {
+        Protocol = LlmApiProtocol.OpenAi,
+        BaseUrl = "http://192.168.1.50:8000/v1",
+        Model = "qwen3-lan",
+        AllowInsecureHttp = true,
+        ThinkingLevel = "off"
+    }, null, "sys", "1|Hi", CancellationToken.None);
+
+    // Non-private domain does NOT send chat_template_kwargs
+    thinkingHandler.Responder = req =>
+    {
+        check(!req.Body.Contains("chat_template_kwargs") && !req.Body.Contains("reasoning_effort"),
+            "Cloud OpenAI gpt-4o-mini with ThinkingLevel=off omits chat_template_kwargs and reasoning_effort");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    _ = await thinkingClient.CompleteAsync(cloudProfile, "k", "sys", "1|Hi", CancellationToken.None);
+
+    thinkingHandler.Responder = req =>
+    {
+        check(!req.Body.Contains("chat_template_kwargs"),
+            "Remote HTTPS domain vLLM omits chat_template_kwargs");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    _ = await thinkingClient.CompleteAsync(new LlmProviderProfile
+    {
+        Protocol = LlmApiProtocol.OpenAi,
+        BaseUrl = "https://vllm.example.com/v1",
+        Model = "qwen3-remote",
+        ThinkingLevel = "off"
+    }, "k", "sys", "1|Hi", CancellationToken.None);
+
+    // gpt-5-mini sends reasoning_effort=minimal (Chat + Azure) and reasoning.effort=minimal (Responses)
+    thinkingHandler.Responder = req =>
+    {
+        check(req.Body.Contains("\"reasoning_effort\":\"minimal\"") && !req.Body.Contains("chat_template_kwargs"),
+            "Cloud OpenAI gpt-5-mini Chat with ThinkingLevel=off sends reasoning_effort=minimal");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    _ = await thinkingClient.CompleteAsync(new LlmProviderProfile
+    {
+        Protocol = LlmApiProtocol.OpenAi,
+        BaseUrl = "https://api.openai.com/v1",
+        Model = "openai/gpt-5-mini",
+        ThinkingLevel = "off"
+    }, "k", "sys", "1|Hi", CancellationToken.None);
+
+    thinkingHandler.Responder = req =>
+    {
+        check(req.Body.Contains("\"reasoning\":{\"effort\":\"minimal\"}"),
+            "OpenAI Responses gpt-5-mini with ThinkingLevel=off sends reasoning.effort=minimal");
+        return JsonResponse(HttpStatusCode.OK, """{"status":"completed","output_text":"OK"}""");
+    };
+    _ = await thinkingClient.CompleteAsync(new LlmProviderProfile
+    {
+        Protocol = LlmApiProtocol.OpenAiResponses,
+        BaseUrl = "https://api.openai.com/v1",
+        Model = "gpt-5-mini",
+        ThinkingLevel = "off"
+    }, "k", "sys", "1|Hi", CancellationToken.None);
+
+    thinkingHandler.Responder = req =>
+    {
+        check(req.Body.Contains("\"reasoning_effort\":\"minimal\"") && !req.Body.Contains("chat_template_kwargs"),
+            "Azure OpenAI gpt-5-mini with ThinkingLevel=off sends reasoning_effort=minimal");
+        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
+    };
+    _ = await thinkingClient.CompleteAsync(new LlmProviderProfile
+    {
+        Protocol = LlmApiProtocol.AzureOpenAi,
+        BaseUrl = "https://myres.openai.azure.com",
+        Model = "gpt-5-mini",
+        ThinkingLevel = "off"
+    }, "k", "sys", "1|Hi", CancellationToken.None);
 }
 
 static HttpResponseMessage JsonResponse(HttpStatusCode status, string json)

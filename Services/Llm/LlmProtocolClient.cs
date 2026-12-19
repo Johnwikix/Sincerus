@@ -61,6 +61,8 @@ internal sealed class LlmProtocolClient : IDisposable
 
     internal void ClearDowngradeCache() => _downgradeFlags.Clear();
 
+    internal TimeSpan ParallelFallbackDelay => _transientRetryDelay > TimeSpan.Zero ? TimeSpan.FromMilliseconds(500) : TimeSpan.Zero;
+
     internal async Task<LlmCompletionResult> CompleteAsync(
         LlmProviderProfile profile,
         string? apiKey,
@@ -256,7 +258,7 @@ internal sealed class LlmProtocolClient : IDisposable
 
         try
         {
-            string payloadJson = SerializeRequest(profile, systemPrompt, userPrompt, flags, maxOutputTokens, disableThinking);
+            string payloadJson = SerializeRequest(profile, endpoint, systemPrompt, userPrompt, flags, maxOutputTokens, disableThinking);
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
             {
                 Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
@@ -325,6 +327,7 @@ internal sealed class LlmProtocolClient : IDisposable
 
     private static string SerializeRequest(
         LlmProviderProfile profile,
+        Uri endpoint,
         string systemPrompt,
         string userPrompt,
         LlmDowngradeFlags flags,
@@ -342,6 +345,23 @@ internal sealed class LlmProtocolClient : IDisposable
             case LlmApiProtocol.OpenAi:
             case LlmApiProtocol.AzureOpenAi:
             {
+                string? reasoningEffort = null;
+                LlmChatTemplateKwargs? chatTemplateKwargs = null;
+                if (!stripReasoning)
+                {
+                    if (thinking != "off")
+                    {
+                        reasoningEffort = thinking;
+                    }
+                    else if (IsGpt5FamilyModel(profile.Model))
+                    {
+                        reasoningEffort = "minimal";
+                    }
+                    else if (profile.Protocol == LlmApiProtocol.OpenAi && LlmUrlHelper.IsLoopbackOrPrivateNetwork(endpoint))
+                    {
+                        chatTemplateKwargs = new LlmChatTemplateKwargs { EnableThinking = false };
+                    }
+                }
                 var body = new LlmOpenAiRequest
                 {
                     Model = profile.Model.Trim(),
@@ -352,13 +372,22 @@ internal sealed class LlmProtocolClient : IDisposable
                     ],
                     Temperature = stripTemp ? null : 0.2,
                     MaxTokens = stripMax ? null : effectiveMax,
-                    ReasoningEffort = !stripReasoning && thinking != "off" ? thinking : null
+                    ReasoningEffort = reasoningEffort,
+                    ChatTemplateKwargs = chatTemplateKwargs
                 };
                 return JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmOpenAiRequest);
             }
 
             case LlmApiProtocol.OpenAiResponses:
             {
+                LlmOpenAiResponsesReasoning? reasoning = null;
+                if (!stripReasoning)
+                {
+                    if (thinking != "off")
+                        reasoning = new LlmOpenAiResponsesReasoning { Effort = thinking };
+                    else if (IsGpt5FamilyModel(profile.Model))
+                        reasoning = new LlmOpenAiResponsesReasoning { Effort = "minimal" };
+                }
                 var body = new LlmOpenAiResponsesRequest
                 {
                     Model = profile.Model.Trim(),
@@ -366,9 +395,7 @@ internal sealed class LlmProtocolClient : IDisposable
                     Input = userPrompt,
                     Temperature = stripTemp ? null : 0.2,
                     MaxOutputTokens = stripMax ? null : effectiveMax,
-                    Reasoning = !stripReasoning && thinking != "off"
-                        ? new LlmOpenAiResponsesReasoning { Effort = thinking }
-                        : null
+                    Reasoning = reasoning
                 };
                 return JsonSerializer.Serialize(body, LlmRequestJsonContext.Default.LlmOpenAiResponsesRequest);
             }
@@ -778,6 +805,16 @@ internal sealed class LlmProtocolClient : IDisposable
         else if (flags.HasFlag(LlmDowngradeFlags.CapAnthropicMaxTokens16K))
             maxTokens = Math.Min(maxTokens, 16384);
         return maxTokens;
+    }
+
+    private static bool IsGpt5FamilyModel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return false;
+        string name = model.Trim();
+        int slash = name.LastIndexOf('/');
+        if (slash >= 0 && slash + 1 < name.Length)
+            name = name[(slash + 1)..];
+        return name.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string NormalizeThinking(string? level) => (level ?? string.Empty).Trim().ToLowerInvariant() switch

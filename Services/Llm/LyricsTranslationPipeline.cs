@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -23,8 +24,10 @@ internal sealed record PreparedLyricTranslation(
 
 internal static partial class LyricsTranslationPipeline
 {
-    private const int SingleRequestLineLimit = 35;
-    private const int ChunkLineLimit = 30;
+    internal const int SingleRequestLineLimit = 90;
+    internal const int ChunkLineLimit = 50;
+    private const int MaxChunkConcurrency = 3;
+    private const int MaxBisectionDepth = 3;
     private const int ContextLineCount = 2;
     internal const int MaxUniqueLinesPerSong = 1000;
 
@@ -139,20 +142,90 @@ internal static partial class LyricsTranslationPipeline
         }
         else
         {
-            for (int offset = 0; offset < unique.Count; offset += ChunkLineLimit)
+            List<(List<LyricsTranslationUniqueLine> Chunk, List<string> Context)> chunks = BuildBalancedChunks(unique);
+            bool[] completed = new bool[chunks.Count];
+            var mergeGate = new Lock();
+            Exception? firstError = null;
+
+            using var gate = new SemaphoreSlim(Math.Min(MaxChunkConcurrency, chunks.Count));
+            using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var workers = new Task[chunks.Count];
+            for (int i = 0; i < chunks.Count; i++)
             {
-                token.ThrowIfCancellationRequested();
-                int count = Math.Min(ChunkLineLimit, unique.Count - offset);
-                var chunk = new List<LyricsTranslationUniqueLine>(count);
-                for (int i = 0; i < count; i++) chunk.Add(unique[offset + i]);
+                int index = i;
+                workers[i] = Task.Run(async () =>
+                {
+                    bool acquired = false;
+                    try
+                    {
+                        await gate.WaitAsync(batchCts.Token).ConfigureAwait(false);
+                        acquired = true;
+                        var localMap = new Dictionary<int, string>(chunks[index].Chunk.Count);
+                        await TranslateChunkWithAdaptiveSplitAsync(
+                            client,
+                            profile,
+                            apiKey,
+                            music,
+                            systemPrompt,
+                            chunks[index].Chunk,
+                            chunks[index].Context,
+                            localMap,
+                            depth: 0,
+                            batchCts.Token).ConfigureAwait(false);
+                        lock (mergeGate)
+                        {
+                            foreach (var pair in localMap)
+                                translatedByNumber[pair.Key] = pair.Value;
+                            completed[index] = true;
+                        }
+                    }
+                    catch (OperationCanceledException) when (batchCts.IsCancellationRequested)
+                    {
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        Interlocked.CompareExchange(ref firstError, ex, null);
+                        try { batchCts.Cancel(); }
+                        catch (ObjectDisposedException) { }
+                    }
+                    finally
+                    {
+                        if (acquired) gate.Release();
+                    }
+                }, CancellationToken.None);
+            }
 
-                var context = new List<string>(ContextLineCount);
-                for (int c = Math.Max(0, offset - ContextLineCount); c < offset; c++)
-                    context.Add(unique[c].Text);
+            await Task.WhenAll(workers).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
 
-                await TranslateChunkWithAdaptiveSplitAsync(
-                    client, profile, apiKey, music, systemPrompt, chunk, context, translatedByNumber, depth: 0, token)
-                    .ConfigureAwait(false);
+            if (firstError is LlmTranslationException { Kind: LlmFailureKind.RateLimited } rateEx &&
+                (rateEx.RetryAfter is null || rateEx.RetryAfter.Value <= TimeSpan.FromSeconds(2)))
+            {
+                TimeSpan wait = rateEx.RetryAfter ?? client.ParallelFallbackDelay;
+                if (wait > TimeSpan.Zero)
+                    await Task.Delay(wait, token).ConfigureAwait(false);
+
+                for (int i = 0; i < chunks.Count; i++)
+                {
+                    if (completed[i]) continue;
+                    token.ThrowIfCancellationRequested();
+                    await TranslateChunkWithAdaptiveSplitAsync(
+                        client,
+                        profile,
+                        apiKey,
+                        music,
+                        systemPrompt,
+                        chunks[i].Chunk,
+                        chunks[i].Context,
+                        translatedByNumber,
+                        depth: 0,
+                        token).ConfigureAwait(false);
+                    completed[i] = true;
+                }
+            }
+            else if (firstError is not null)
+            {
+                ExceptionDispatchInfo.Capture(firstError).Throw();
             }
         }
 
@@ -204,6 +277,31 @@ internal static partial class LyricsTranslationPipeline
         return cleaned.Trim();
     }
 
+    private static List<(List<LyricsTranslationUniqueLine> Chunk, List<string> Context)> BuildBalancedChunks(
+        IReadOnlyList<LyricsTranslationUniqueLine> unique)
+    {
+        int chunkCount = (unique.Count + ChunkLineLimit - 1) / ChunkLineLimit;
+        int baseSize = unique.Count / chunkCount;
+        int remainder = unique.Count % chunkCount;
+        var result = new List<(List<LyricsTranslationUniqueLine> Chunk, List<string> Context)>(chunkCount);
+        int offset = 0;
+        for (int i = 0; i < chunkCount; i++)
+        {
+            int size = baseSize + (i < remainder ? 1 : 0);
+            var chunk = new List<LyricsTranslationUniqueLine>(size);
+            for (int j = 0; j < size; j++)
+                chunk.Add(unique[offset + j]);
+
+            var context = new List<string>(ContextLineCount);
+            for (int c = Math.Max(0, offset - ContextLineCount); c < offset; c++)
+                context.Add(unique[c].Text);
+
+            result.Add((chunk, context));
+            offset += size;
+        }
+        return result;
+    }
+
     private static async Task TranslateChunkWithAdaptiveSplitAsync(
         LlmProtocolClient client,
         LlmProviderProfile profile,
@@ -226,7 +324,7 @@ internal static partial class LyricsTranslationPipeline
             return;
         }
 
-        if (exhaustedLength && chunk.Count >= 12 && depth < 2)
+        if (exhaustedLength && chunk.Count >= 12 && depth < MaxBisectionDepth)
         {
             int mid = chunk.Count / 2;
             var left = new List<LyricsTranslationUniqueLine>(mid);

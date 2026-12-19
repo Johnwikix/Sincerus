@@ -218,6 +218,10 @@ internal static partial class LlmErrorClassifier
             || text.Contains("budget_tokens", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinkingConfig", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinkingBudget", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("chat_template_kwargs", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("enable_thinking", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("extra_forbidden", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("unknown field", StringComparison.OrdinalIgnoreCase)
             || text.Contains("unsupported parameter", StringComparison.OrdinalIgnoreCase)
             || text.Contains("unknown parameter", StringComparison.OrdinalIgnoreCase)
             || text.Contains("unrecognized request argument", StringComparison.OrdinalIgnoreCase);
@@ -243,7 +247,11 @@ internal static partial class LlmErrorClassifier
             || text.Contains("thinking", StringComparison.OrdinalIgnoreCase)
             || text.Contains("budget_tokens", StringComparison.OrdinalIgnoreCase)
             || text.Contains("thinkingConfig", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("thinkingBudget", StringComparison.OrdinalIgnoreCase))
+            || text.Contains("thinkingBudget", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("chat_template_kwargs", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("enable_thinking", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("extra_forbidden", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("unknown field", StringComparison.OrdinalIgnoreCase))
         {
             flags |= LlmDowngradeFlags.StripReasoning;
         }

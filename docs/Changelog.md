@@ -1,3 +1,9 @@
+## 2026-12-19 优化 LLM 歌词翻译速度（单次全曲上限提至 90 行 + 均衡并发 + 关闭思考显式传参）
+
+- `Services/Llm/LyricsTranslationPipeline.cs`：将 `SingleRequestLineLimit` 从 `35` 提升至 `90`（常见歌曲一次请求完成并保留全曲上下文、节省往返与 RPM），超长歌曲按 `ChunkLineLimit = 50` 均衡分块并以最多 `3` 路并发执行；遇无长 `Retry-After`（`<= 2s`）的 HTTP `429` 时仅对未完成分块回退串行，遇认证/配置等致命错误立即取消同批兄弟请求；将长度耗尽递归二分深度放宽至 `3` 层（支持 `90` 行向下拆分至 `<= 23` 行）。
+- `Model/LlmSettings.cs`、`Services/Llm/LlmUrlHelper.cs`、`Services/Llm/LlmErrors.cs`、`Services/Llm/LlmProtocolClient.cs`：新增源生成 `LlmChatTemplateKwargs` 与 `IsLoopbackOrPrivateNetwork` 判断；当 `ThinkingLevel = "off"` 时，对 OpenAI Chat/Responses/Azure 的 `gpt-5*` 系列显式发送 `reasoning_effort`/`reasoning.effort: "minimal"`，对本地/私网 OpenAI 兼容端点（如 vLLM）显式发送 `chat_template_kwargs: { enable_thinking: false }`（公网非 `gpt-5` 不附加该字段），并将 `chat_template_kwargs`/`enable_thinking`/`extra_forbidden`/`unknown field` 纳入 HTTP `400` 自动剥离与端点降级缓存。
+- `_tools/LlmTranslationRegression/Program.cs`：同步更新 `75` 行单请求与 `100` 行跨块重编号断言，新增 `130` 行均衡并发（`44+43+43`）、短 `429` 串行回退、长 `Retry-After` 不重试、`401` 取消兄弟请求、`90` 行二分恢复及 `chat_template_kwargs`/`minimal` 传参与 `400` 降级缓存回归（共 `222` 项全部通过）；Release/x64 剪裁及 ReadyToRun 发布验证通过。
+
 ## 2026-12-19 延迟清除 API 密钥、接入本地无密钥 vLLM 并完成 Codex 审查全部修复
 
 - `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml`、`View/SubView/Settings/LyricsSettingsControl.xaml.cs`、`App.xaml.cs`：将“清除密钥”改为先在草稿中暂存清除标记（`Replace`/`Clear`/未改动三态分离），仅在点击“保存”后原子写入 `PasswordVault`，取消或直接关闭保留原有凭据，且暂存清除/清空输入框期间点击“测试连接”或“拉取模型”按无密钥探测；在地址或预设变更且与已绑定来源 `ApiKeyBoundOrigin` 不一致时，拦截旧密钥跨服外发并提示来源变更；请求期间锁定设置控件并校对 `_providerEditGeneration` 防止响应串写到切换后的配置；改由弹窗调用方直接持有并 `Dispose` `LlmSettingsViewModel`；将操作按钮容器替换为 `CommunityToolkit.WinUI.Controls.WrapPanel` 避免长译文/大字号换行溢出；异步化缓存统计、清理与熔断读取，并在加载超限配置文件时显示警告。

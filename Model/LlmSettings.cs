@@ -135,6 +135,12 @@ internal sealed class LlmChatMessage
     public string Content { get; set; } = "";
 }
 
+internal sealed class LlmChatTemplateKwargs
+{
+    [JsonPropertyName("enable_thinking")]
+    public bool EnableThinking { get; set; }
+}
+
 internal sealed class LlmOpenAiRequest
 {
     [JsonPropertyName("model")]
@@ -154,6 +160,10 @@ internal sealed class LlmOpenAiRequest
     [JsonPropertyName("reasoning_effort")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ReasoningEffort { get; set; }
+
+    [JsonPropertyName("chat_template_kwargs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LlmChatTemplateKwargs? ChatTemplateKwargs { get; set; }
 }
 
 internal sealed class LlmOpenAiResponsesReasoning

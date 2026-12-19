@@ -15,7 +15,31 @@ internal static partial class LlmUrlHelper
     internal static bool IsLoopback(Uri uri)
     {
         if (uri.IsLoopback) return true;
-        return IPAddress.TryParse(uri.Host, out IPAddress? ip) && IPAddress.IsLoopback(ip);
+        return IPAddress.TryParse(uri.Host.Trim('[', ']'), out IPAddress? ip) && IPAddress.IsLoopback(ip);
+    }
+
+    internal static bool IsLoopbackOrPrivateNetwork(Uri uri)
+    {
+        if (IsLoopback(uri)) return true;
+        if (!IPAddress.TryParse(uri.Host.Trim('[', ']'), out IPAddress? ip))
+            return false;
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            if (ip.IsIPv4MappedToIPv6)
+                ip = ip.MapToIPv4();
+            else
+                return ip.IsIPv6LinkLocal || (ip.GetAddressBytes()[0] & 0xFE) == 0xFC;
+        }
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            byte[] b = ip.GetAddressBytes();
+            return b[0] == 10
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254)
+                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+        }
+        return false;
     }
 
     internal static bool TryGetNormalizedOrigin(string? baseUrl, out string origin)
