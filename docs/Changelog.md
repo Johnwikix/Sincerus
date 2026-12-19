@@ -1,3 +1,14 @@
+## 2026-12-19 播放页从底栏封面展开，进退场保持实时绘制
+
+- `PlaybackOverlay*.cs`、`PlayingDetailControl.HdrEntrance.cs` 根据实际封面位置展开和收回播放页，途中返回可从当前位置收回。封面未就绪时从底边展开，关闭系统动画时直接切换。
+- `NavigationFrameGate.cs`、`NowPlayingCanvas.cs`、`AdvanceLyricsCanvasControl*.cs` 等待 SDR 背景或独立歌词恢复绘制后再开始动画，等待超时则跳过动画，避免旧画面随页面移动。
+- `PlayingDetailControl.HdrCover.cs` 在播放页原有的 2.5 秒保留期内，仅当歌曲、封面标识和解码尺寸相同时复用封面像素，离场时仍释放 GPU 纹理。
+- `MainPage*.cs`、`HotKeyService.cs` 在退场期间按最后一次请求处理播放页、歌曲详情和返回操作。
+
+## 2026-12-19 任务栏歌词悬浮按钮不再挤压歌词
+
+- `DesktopLyricsWindow.xaml.cs` 右上角按钮覆盖在歌词上方，显隐和解锁时保持歌词的可用宽度、字号与位置不变。
+
 ## 2026-12-19 任务栏歌词按实际内容调整字号
 
 - `DesktopLyricsWindow.xaml.cs`、`TextBlockLyricsRenderer.cs`、`TaskbarLyricsLayout.cs` 在设定字号内，按当前歌词、译文和发音实测布局。空行不占位，空间不足时优先显示原文，过长的原句随播放进度横移。

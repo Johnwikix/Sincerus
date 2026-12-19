@@ -3,6 +3,7 @@ using System;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.Foundation;
 
 namespace WinUIMusicPlayer.View;
 
@@ -16,6 +17,26 @@ public sealed partial class PlayingDetailControl
 
     internal bool ShouldPrepareHdrEntrance => ViewModel.UseHdrPresentation;
     internal bool IsHdrEntrancePresented => ShouldPrepareHdrEntrance && NowPlaying?.IsHdrFramePresented == true;
+
+    internal Task<bool> WaitForSdrEntranceFrameAsync(CancellationToken token) =>
+        (ViewModel.IsBackgroundActive
+            ? NowPlaying?.WaitForNavigationFrameAsync(token)
+            : LyricsView?.WaitForNavigationFrameAsync(token)) ?? Task.FromResult(false);
+
+    // Use the painted artwork, not the layout slot. The slot can be empty or
+    // letterboxed, and the XAML preview is suppressed when Win2D owns the cover.
+    internal Rect GetNavigationArtworkBounds()
+    {
+        if (!ViewModel.IsBackgroundActive || GetSceneCoverHash() is not { } hash)
+            return default;
+        if (!_coverPreviewHidden)
+            return DetailCoverSwitcher.IsCoverSettled(hash) ? DetailCoverSwitcher.GetArtworkBounds(this) : default;
+        if (_coverReady && !_showingDefaultCover && _sceneCoverHash == hash &&
+            ReferenceEquals(_sceneCoverDecodedTrack, _sceneCoverTrack) && NowPlaying is { } scene &&
+            ((IPlaybackSceneCover)_sceneCoverPresenter).TryGetArtworkBounds(out var bounds, out _))
+            return scene.TransformToVisual(this).TransformBounds(bounds);
+        return default;
+    }
 
     internal async Task<bool> PrepareHdrEntranceAsync(CancellationToken cancellationToken)
     {

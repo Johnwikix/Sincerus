@@ -95,11 +95,7 @@ public sealed class HotKeyService(AppState state, MusicDatabaseService database,
         {
             if (_disposed || !state.Lifecycle.IsReady) return;
             if (window is not { Visible: true }) return;
-            var mainPage = App.Services.GetRequiredService<MainPage>();
-            if (mainPage.IsPlayingDetailVisible)
-                mainPage.NavigatebackToMusicBrowsePage();
-            else
-                mainPage.NavigateToPlayingDetailPage();
+            App.Services.GetRequiredService<MainPage>().TogglePlayingDetailPage();
         });
 
         GlobalHotKeyHook.UpdateHotKey(window, ShortcutId.Back, state.HotKeys.BackShortcut, () =>

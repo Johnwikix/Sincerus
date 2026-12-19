@@ -38,6 +38,8 @@ public sealed partial class AdvanceLyricsCanvasControl
     private static void OnTransparentPresentationChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var control = (AdvanceLyricsCanvasControl)sender;
+        if (control._canvas is not null)
+            control._navigationFrames.Stop();
         control._useTransparentPresentation = (bool)args.NewValue;
         control.ApplyPresentationMode();
     }
@@ -111,6 +113,7 @@ public sealed partial class AdvanceLyricsCanvasControl
                 ? new CanvasImageSource(device, (float)size.Width, (float)size.Height, dpi, CanvasAlphaMode.Premultiplied)
                 : _transparentSource!;
             if (replace) _coordinator.OnCreateResources();
+            var navigation = _navigationFrames.Pending;
             _coordinator.OnUpdate(device, elapsed > TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : elapsed);
             using (var drawing = surface.CreateDrawingSession(Colors.Transparent))
             using (var session = CanvasDrawingSessionScope.Borrow(drawing))
@@ -122,6 +125,8 @@ public sealed partial class AdvanceLyricsCanvasControl
                 _transparentSize = size;
                 _transparentDpi = dpi;
             }
+            navigation?.Updated();
+            navigation?.Drawn();
         }
         catch (Exception ex) when (_transparentDevice?.IsDeviceLost(ex.HResult) == true)
         {

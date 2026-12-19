@@ -19,6 +19,7 @@ public sealed partial class PlayingDetailControl
     private string? _sceneCoverHash;
     private CancellationTokenSource? _sceneCoverRequest;
     private readonly PlaybackSceneCoverPresenter _sceneCoverPresenter = new();
+    private (object? Music, string Hash, uint Limit, PlaybackSceneCover Artwork)? _pausedArtwork;
     private Rect _sceneCoverSlot;
     private uint _sceneCoverLayoutLimit;
     private uint _sceneCoverRequestedLimit;
@@ -57,6 +58,7 @@ public sealed partial class PlayingDetailControl
     {
         if (!_coverAttached) return;
         _coverAttached = false;
+        _pausedArtwork = null;
         DetailCoverSwitcher.LayoutUpdated -= OnSceneLayoutUpdated;
         ViewModel.AppViewModel.PropertyChanged -= OnSceneCoverChanged;
         ClearSceneCover();
@@ -108,10 +110,15 @@ public sealed partial class PlayingDetailControl
         if (!_coverAttached) return;
 
         var vm = ViewModel.AppViewModel;
+        string? hash = GetSceneCoverHash();
+        bool useSceneCover = vm.IsFluidBackgroundEnabled || ViewModel.UseHdrPresentation;
+        if (_pausedArtwork is { } previous && (!useSceneCover || previous.Hash != hash ||
+            !ReferenceEquals(previous.Music, vm.DisplayedPlaybackMusic)))
+            _pausedArtwork = null;
         // The navigation state switches first. Keep the current cover and HDR mode
         // until the outgoing page has slid out and its canvas stops rendering.
         if (!vm.IsPlayingDetailVisible) return;
-        if (!vm.IsFluidBackgroundEnabled && !ViewModel.UseHdrPresentation)
+        if (!useSceneCover)
         {
             StopSceneCoverRendering();
             return;
@@ -120,7 +127,6 @@ public sealed partial class PlayingDetailControl
         uint limit = _sceneCoverLayoutLimit;
         if (limit == 0) return;
 
-        string? hash = GetSceneCoverHash();
         bool sameTrack = _coverRequested && _sceneCoverHash == hash
             && (_useDarkDefaultCover == vm.IsDarkMode || (_coverReady && !_showingDefaultCover && _sceneCoverRequest is null));
         // Upgrade when needed, but keep the current size through small layout oscillations.
@@ -134,6 +140,15 @@ public sealed partial class PlayingDetailControl
         _sceneCoverRequestedLimit = limit;
         if (!sameTrack)
             _sceneCoverTrack = new object();
+        if (_pausedArtwork is { } paused)
+        {
+            _pausedArtwork = null;
+            if (paused.Limit == limit)
+            {
+                PresentSceneCover(paused.Artwork, _sceneCoverTrack!, useDefault: false, animate: false);
+                return;
+            }
+        }
         _sceneCoverRequest = new CancellationTokenSource();
         _ = LoadSceneCoverAsync(hash, _useDarkDefaultCover, limit, _sceneCoverTrack!, _sceneCoverRequest);
     }
@@ -172,16 +187,7 @@ public sealed partial class PlayingDetailControl
                 return;
             }
             bool animate = _coverPreviewHidden && !resizing && (!_showingDefaultCover || !useDefault) && IsCoverMotionEnabled;
-            _sceneCoverPresenter.SetArtwork(art, DetailCoverSwitcher.SwitchType, animate, track);
-            _sceneCoverDecodedTrack = track;
-            _showingDefaultCover = useDefault;
-            if (!_coverReady)
-            {
-                _coverReady = true;
-                _sceneCoverPresenter.SetLayout(_sceneCoverSlot, DetailCoverSwitcher.CornerRadiusAmount, DetailCoverSwitcher.ShadowAmount);
-                _sceneCoverCanvas?.SetSceneCover(_sceneCoverPresenter);
-                UpdateHdrPresentation();
-            }
+            PresentSceneCover(art, track, useDefault, animate);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
@@ -196,6 +202,18 @@ public sealed partial class PlayingDetailControl
             if (ReferenceEquals(_sceneCoverRequest, request)) _sceneCoverRequest = null;
             request.Dispose();
         }
+    }
+
+    private void PresentSceneCover(PlaybackSceneCover artwork, object track, bool useDefault, bool animate)
+    {
+        _sceneCoverPresenter.SetArtwork(artwork, DetailCoverSwitcher.SwitchType, animate, track);
+        _sceneCoverDecodedTrack = track;
+        _showingDefaultCover = useDefault;
+        if (_coverReady) return;
+        _coverReady = true;
+        _sceneCoverPresenter.SetLayout(_sceneCoverSlot, DetailCoverSwitcher.CornerRadiusAmount, DetailCoverSwitcher.ShadowAmount);
+        _sceneCoverCanvas?.SetSceneCover(_sceneCoverPresenter);
+        UpdateHdrPresentation();
     }
 
     private void ReportCoverUnavailable()
@@ -282,6 +300,13 @@ public sealed partial class PlayingDetailControl
     private void StopSceneCoverRendering()
     {
         if (!_coverRequested) return;
+        // Keep only the decoded pixels while the overlay is briefly parked.
+        // ClearSceneCover still releases both GPU textures and cancels I/O.
+        if (_spatialPagePaused && _coverReady && !_showingDefaultCover && _sceneCoverRequest is null &&
+            _sceneCoverHash is { } hash && hash == GetSceneCoverHash() &&
+            ReferenceEquals(_sceneCoverTrack, _sceneCoverDecodedTrack) &&
+            _sceneCoverPresenter.RequestedArtwork is { } artwork)
+            _pausedArtwork = (ViewModel.AppViewModel.DisplayedPlaybackMusic, hash, _sceneCoverRequestedLimit, artwork);
         ClearSceneCover();
         UpdateHdrPresentation();
     }

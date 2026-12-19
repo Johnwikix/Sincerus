@@ -135,7 +135,6 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 TaskbarMediaPanel.Margin = new Thickness(0, 0, TaskbarDesktopLyricsHost.MediaPanelGap, 0);
                 TaskbarMediaPanel.Visibility = Visibility.Visible;
                 ControlPanel.Margin = new Thickness(0, 0, TaskbarResizeGrip, 0);
-                ControlPanel.SizeChanged += TaskbarControlPanel_SizeChanged;
                 ControlPanel.Opacity = 1;
                 // Anchor both mode and lock at the right edge when editing controls appear or disappear.
                 ControlPanel.Children.Remove(ResetLyricsBoundsButton);
@@ -911,16 +910,6 @@ namespace WinUIMusicPlayer.DesktopLyrics
             HideLyricsButton.Visibility = editingVisibility;
             ControlPanel.Visibility = _isOverlayVisible && (unlocked || _taskbarLyricsPointerOver || LyricsModeFlyout.IsOpen)
                 ? Visibility.Visible : Visibility.Collapsed;
-            UpdateTaskbarTextInset();
-        }
-
-        private void TaskbarControlPanel_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateTaskbarTextInset();
-
-        private void UpdateTaskbarTextInset()
-        {
-            // 只收窄文字宿主，保留 LyricsRegion 的悬停命中范围，鼠标移入按钮时不会反复显隐。
-            double right = ControlPanel.Visibility == Visibility.Visible ? ControlPanel.ActualWidth + ControlPanel.Margin.Right : 0;
-            if (RendererHost.Margin.Right != right) RendererHost.Margin = new Thickness(0, 0, right, 0);
         }
 
         private void LyricsModeFlyout_Closed(object sender, object e)
@@ -1387,7 +1376,6 @@ namespace WinUIMusicPlayer.DesktopLyrics
             TaskbarCoverFade.Enable = false;
             if (_mode == DesktopLyricsMode.Taskbar)
             {
-                ControlPanel.SizeChanged -= TaskbarControlPanel_SizeChanged;
                 if (TaskbarOutputFlyout.IsOpen) TaskbarOutputFlyout.Hide();
                 TaskbarOutputFlyout.Content = null;
                 SetTaskbarCursor(TaskbarResizeEdge.None);

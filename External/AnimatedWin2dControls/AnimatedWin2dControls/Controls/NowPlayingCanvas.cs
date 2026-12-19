@@ -16,6 +16,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.Graphics.DirectX;
 
@@ -222,6 +223,7 @@ namespace AnimatedWin2dControls.Controls
         private string _backgroundImagePath = string.Empty;
         private double _backgroundImageBlurAmount = 20;
 
+        private readonly NavigationFrameGate _navigationFrames = new();
         private bool _pausedByParent;
         private bool _pausedByWindow;
         private long _visibilityCallbackToken;
@@ -621,6 +623,7 @@ namespace AnimatedWin2dControls.Controls
 
         private void OnControlUnloaded(object sender, RoutedEventArgs e)
         {
+            _navigationFrames.Stop();
             SetActiveSpectrumSource(null);
             _sdrFrameEnabled = false;
             if (_canvas is not null)
@@ -646,6 +649,12 @@ namespace AnimatedWin2dControls.Controls
 
         // ── 暂停管理 ──────────────────────────────────────────────────────────
 
+        /// <summary>Waits for the resumed SDR game loop to draw fresh scene content before revealing it.</summary>
+        public Task<bool> WaitForNavigationFrameAsync(CancellationToken cancellationToken)
+            => _pausedByWindow || _pausedByParent || _hdrShuttingDown
+                ? Task.FromResult(false)
+                : _navigationFrames.WaitAsync(cancellationToken);
+
         public void PauseRendering() { _pausedByParent = true; UpdateCanvasPaused(); }
         public void ResumeRendering()
         {
@@ -667,6 +676,7 @@ namespace AnimatedWin2dControls.Controls
             bool canPresentSdr = CanRenderScene && _sdrAllowed && !canPresentHdr;
             if (!canPresentSdr)
             {
+                _navigationFrames.Stop();
                 _sdrCoverVisible = false;
                 _sdrFrameEnabled = false;
             }
@@ -782,8 +792,10 @@ namespace AnimatedWin2dControls.Controls
             try
             {
                 if (_hdrOwnsFrame || !_sdrFrameEnabled || !_rendererResourcesLoaded || _sdrDevice is not { } device) return;
+                var navigation = _navigationFrames.Pending;
                 PrepareSceneResources(device);
                 UpdateScene(canvas, elapsed);
+                navigation?.Updated();
             }
             catch (Exception ex)
             {
@@ -812,11 +824,13 @@ namespace AnimatedWin2dControls.Controls
             try
             {
                 if (_hdrOwnsFrame || !_sdrFrameEnabled || !_rendererResourcesLoaded) return;
+                var navigation = _navigationFrames.Pending;
                 var frame = new PlaybackCanvasFrame(canvas);
                 if (PrepareSceneResources(frame.Device))
                     UpdateScene(frame.Device, TimeSpan.Zero);
                 var projection = _coordinator.GetPlaybackSpatialProjection();
                 ReportSdrCoverDraw(DrawPlaybackScene(frame, ds, projection));
+                navigation?.Drawn();
                 if (!_sdrFrameSubmitted)
                     _sdrFrameSubmitted = true;
             }
@@ -985,6 +999,7 @@ namespace AnimatedWin2dControls.Controls
         public void PrepareForShutdown()
         {
             _hdrShuttingDown = true;
+            _navigationFrames.Stop();
             SpectrumSource = null;
             _sdrFrameEnabled = false;
             DetachHdrPanel();

@@ -215,17 +215,32 @@ namespace WinUIMusicPlayer.View
 
         public void PauseCanvasRendering()
         {
+            _spatialPagePaused = true;
+            RefreshSpatialProjection();
             if (ProbeTitle is { } title) title.IsActive = false;
             NowPlaying?.PauseRendering();
+            LyricsView?.PauseRendering();
             SetTitleScenePreparation(false);
             StopSceneCoverRendering();
+            Bindings.StopTracking();
         }
 
         public void ResumeCanvasRendering(bool prepareHdr = false)
         {
+            if (_spatialPagePaused)
+            {
+                _spatialPagePaused = false;
+                ViewModel.RefreshPresentation();
+                Bindings.Initialize();
+                UpdateSceneCoverBounds();
+                RefreshSceneCover();
+                ScheduleLyricsRegionUpdate();
+            }
+            RefreshSpatialProjection();
             SetTitleScenePreparation(prepareHdr);
             if (ProbeTitle is { } title) title.IsActive = true;
             NowPlaying?.ResumeRendering();
+            LyricsView?.ResumeRendering();
         }
 
         private void SetTitleScenePreparation(bool preparing) => ProbeTitle?.PrepareScenePresentation(preparing);
