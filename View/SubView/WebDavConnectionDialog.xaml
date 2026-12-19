@@ -7,6 +7,7 @@
     xmlns:utils="using:WinUIMusicPlayer.Utils"
     x:Uid="WebDavConnectionDialog"
     Title="{x:Bind ViewModel.SourceName}"
+    CornerRadius="10"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}"
     PrimaryButtonClick="Save_Click">
     <Grid RowDefinitions="*,Auto">

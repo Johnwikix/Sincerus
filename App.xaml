@@ -28,6 +28,18 @@
             </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">1200</x:Double>
             <x:Double x:Key="ContentDialogMaxHeight">900</x:Double>
+            <Style
+                x:Key="ContentDialogButtonStyle"
+                BasedOn="{StaticResource DefaultButtonStyle}"
+                TargetType="Button">
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+            <Style BasedOn="{StaticResource DefaultContentDialogStyle}" TargetType="ContentDialog">
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="PrimaryButtonStyle" Value="{StaticResource ContentDialogButtonStyle}" />
+                <Setter Property="SecondaryButtonStyle" Value="{StaticResource ContentDialogButtonStyle}" />
+                <Setter Property="CloseButtonStyle" Value="{StaticResource ContentDialogButtonStyle}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -8,7 +8,8 @@ namespace WinUIMusicPlayer.Helper;
 internal static class ContentDialogLayout
 {
     private static readonly Thickness VerticalMargin = new(0, 12, 0, 12);
-    private static readonly CornerRadius CloseButtonRadius = new(4);
+    private static readonly CornerRadius DialogCornerRadius = new(10);
+    private static readonly CornerRadius ButtonCornerRadius = new(4);
 
     internal static IAsyncOperation<ContentDialogResult> ShowWithLayoutAsync(this ContentDialog dialog)
     {
@@ -40,11 +41,15 @@ internal static class ContentDialogLayout
         // For in-tree dialogs WinUI can transplant LayoutRoot into a separate popup.
         if (dialog.XamlRoot is { } xamlRoot)
         {
-            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+            var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot);
+            foreach (var popup in popups)
             {
-                if (popup.Child is { } child &&
-                    (child == dialog || child is FrameworkElement { Name: "LayoutRoot" }) &&
-                    TryApplyLayout(child)) return;
+                if (popup.Child == dialog && TryApplyLayout(dialog)) return;
+            }
+            foreach (var popup in popups)
+            {
+                if (popup.Child is FrameworkElement { Name: "LayoutRoot" } layoutRoot &&
+                    TryApplyLayout(layoutRoot)) return;
             }
         }
 
@@ -56,9 +61,23 @@ internal static class ContentDialogLayout
         // In WinUI's default template the surface and smoke layer are separate.
         if (FindPart(root, "BackgroundElement") is not Border surface) return false;
         surface.Margin = VerticalMargin;
-        if (FindPart(surface, "CloseButton") is Button closeButton)
-            closeButton.CornerRadius = CloseButtonRadius;
+        surface.CornerRadius = DialogCornerRadius;
+        if (FindPart(surface, "DialogSpace") is Grid dialogSpace)
+            dialogSpace.CornerRadius = DialogCornerRadius;
+        // Scope to CommandSpace so in-content buttons named CloseButton (e.g. header icons) stay untouched.
+        if (FindPart(surface, "CommandSpace") is Grid commandSpace)
+        {
+            ApplyButtonRadius(commandSpace, "PrimaryButton");
+            ApplyButtonRadius(commandSpace, "SecondaryButton");
+            ApplyButtonRadius(commandSpace, "CloseButton");
+        }
         return true;
+    }
+
+    private static void ApplyButtonRadius(DependencyObject commandSpace, string name)
+    {
+        if (FindPart(commandSpace, name) is Button button)
+            button.CornerRadius = ButtonCornerRadius;
     }
 
     private static FrameworkElement? FindPart(DependencyObject root, string name)

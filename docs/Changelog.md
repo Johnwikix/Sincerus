@@ -1,3 +1,9 @@
+## 2026-12-19 统一全部 ContentDialog 及底部按钮圆角
+
+- `App.xaml`：新增 `ContentDialogButtonStyle`（基于 `DefaultButtonStyle`，`CornerRadius="4"`）与隐式 `ContentDialog` 样式（基于 `DefaultContentDialogStyle`，`CornerRadius="10"`，并绑定 `PrimaryButtonStyle`/`SecondaryButtonStyle`/`CloseButtonStyle`），覆盖所有 XAML 与代码创建的对话框。
+- `Helper/ContentDialogLayout.cs`：将外层 `BackgroundElement` 与 `DialogSpace` 统一设为 `10` DIP 圆角，优先匹配当前对话框对应的 Popup；底部按钮圆角查找限定在 `CommandSpace` 内（避免误改 `EqualizerDialog`/`SettingsDialog` 内容区标题栏同名的 `CloseButton`），并将 `PrimaryButton`、`SecondaryButton`、`CloseButton` 均显式设为 `4` DIP 圆角（在 `DefaultButtonStates` 切换 `AccentButtonStyle` 或资源解析异常时仍保持圆角）。
+- `View/ListeningReportPreviewDialog.xaml`、`View/SubView/LlmSettingsDialog.xaml`、`View/SubView/UserAgreementDialog.xaml`、`View/SubView/WebDavBrowserDialog.xaml`、`View/SubView/WebDavConnectionDialog.xaml`：补齐显式 `CornerRadius="10"`，与既有 5 个对话框保持一致（含独立回归宿主场景）。
+
 ## 2026-12-19 新增 AI 翻译总开关、歌曲列表右键 AI 翻译入口与不可关思考模型兼容加固
 
 - `Model/LlmSettings.cs`、`Services/LlmTranslationService.cs`、`Services/Llm/AutoLyricsTranslationCoordinator.cs`、`Services/StartupCoordinator.cs`：将总开关与自动翻译拆分为两级——`LlmSettingsFile.FeatureEnabled`（控制右键菜单与手动翻译，默认关闭，`SchemaVersion` 升至 `3`）与 `LlmProviderProfile.Enabled`（控制播放且歌词可见时自动补译）；V2→V3 迁移时仅当活动配置原 `Enabled=true` 自动开启 `FeatureEnabled`；启动阶段并发预热 `GetSettingsAsync` 以便冷启动立即可用右键菜单；`SetFeatureEnabledQuickAsync` 替代原 `SetAutoEnabledQuickAsync`，关闭总开关立即取消在途及宽限任务。

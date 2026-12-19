@@ -10,6 +10,7 @@
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     Title="{x:Bind utils:ToolUtils.GetString('LlmSettingsTitle')}"
     CloseButtonText="{x:Bind utils:ToolUtils.GetString('LlmDialogCloseButton')}"
+    CornerRadius="10"
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
     PrimaryButtonClick="Save_Click"
