@@ -25,7 +25,9 @@ public enum LlmErrorCode
     ModelListTimedOut = 12,
     ResponseTooLarge = 13,
     VaultAccessFailed = 14,
-    FeatureDisabled = 15
+    FeatureDisabled = 15,
+    ApiKeyRequired = 16,
+    SettingsChanged = 17
 }
 
 public enum LlmFailureKind
@@ -181,6 +183,8 @@ internal static partial class LlmErrorClassifier
         LlmErrorCode.ResponseTooLarge => "LlmErrResponseTooLarge",
         LlmErrorCode.VaultAccessFailed => "LlmErrVaultAccessFailed",
         LlmErrorCode.FeatureDisabled => "LlmErrFeatureDisabled",
+        LlmErrorCode.ApiKeyRequired => "LlmErrApiKeyRequired",
+        LlmErrorCode.SettingsChanged => "LlmErrSettingsChanged",
         _ => null
     };
 

@@ -1638,7 +1638,7 @@
     <value>Özel renk geçersiz kılma</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Masaüstü şarkı sözleri çevirisi</value>
+    <value>Masaüstünde ve görev çubuğunda çevirileri göster</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Masaüstü sözlerinde telaffuzu göster</value>
@@ -2516,8 +2516,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>Yapay zekâ ile şarkı sözü çevirisi başarısız. Yapılandırmayı ve günlükleri kontrol edin.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>Yapay zekâ çevirisi oluşturuldu. Dosyaya veya veritabanına yazmak için sözleri kaydedin.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Telaffuz</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Şarkı sözü çevirisini göster</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Şarkı sözü çevirilerini otomatik olarak ayır</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Elle girilen şarkı sözlerinde ve şarkı sözü dosyalarında çeviriyi özgün metinden ayırmayı dener.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Çalma ekranında çevirileri göster</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Çeviri varsa çeviri parçasını göster.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Şarkı sözlerinin görünümü</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Şarkı sözü telaffuzunu göster</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Telaffuz varsa telaffuz parçasını göster.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Telaffuz dilleri</value></data>
@@ -3657,13 +3660,13 @@ Sunucu: {1}</value>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Gezinmeyi aç/kapat</value></data>
   <data name="LlmSettingsTitle" xml:space="preserve"><value>Yapay Zekâ Şarkı Sözü Çevirisi Ayarları</value></data>
   <data name="LlmCardHeader" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi</value></data>
-  <data name="LlmCardDescription" xml:space="preserve"><value>Çalarken görünür durumda olan ve çevirisi eksik sözleri özel çevrimiçi veya yerel LLM hizmetiyle çevirir.</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Şarkı sözlerini çevrim içi veya yerel bir modelle elle ya da otomatik olarak çevirin.</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Yapılandır</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisini etkinleştir</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Henüz yapılandırılmadı. Uç nokta ve model eklemek için Yapılandır'a tıklayın.</value></data>
   <data name="LlmStatusDisabled" xml:space="preserve"><value>Yapılandırıldı ({0}) · Kapalı</value></data>
   <data name="LlmStatusEnabled" xml:space="preserve"><value>Açık (otomatik + elle) · {0} · {1}</value></data>
-  <data name="LlmStatusBlocked" xml:space="preserve"><value>Duraklatıldı ({0}): {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Otomatik çeviri duraklatıldı ({0}). Elle çevirmeyi deneyebilirsiniz. {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Ekle</value></data>
   <data name="LlmDeleteProfile" xml:space="preserve"><value>Sil</value></data>
@@ -3693,10 +3696,10 @@ Sunucu: {1}</value>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Orta</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Yüksek</value></data>
   <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Maksimum çıkış token sayısı (max_tokens)</value></data>
-  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Çalma sırasında sözler görünürken eksik çevirileri otomatik çevir</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Bu profilde çalma sırasında görünen ve çevirisi olmayan sözleri otomatik çevir</value></data>
   <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Parça bekleme gecikmesi (saniye)</value></data>
   <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Günlük otomatik çeviri sınırı (0 = sınırsız)</value></data>
-  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Yerel söz dosyalarının yanına _Translated.lrc dosyasını da kaydet</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Yerel şarkı sözleri için mevcut dosyaların üzerine yazmadan _Translated.lrc oluştur.</value></data>
   <data name="LlmTestConnectionButton" xml:space="preserve"><value>Bağlantıyı sına</value></data>
   <data name="LlmClearCacheButton" xml:space="preserve"><value>Çeviri önbelleğini temizle</value></data>
   <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Çeviri önbelleği: {0} parça ({1})</value></data>
@@ -3711,6 +3714,8 @@ Sunucu: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Modelleri almak için API anahtarı gerekiyor (HTTP {0}). Önce API anahtarı girin veya model adını el ile yazın.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>Yapay zekâ çeviri önbelleği temizlendi.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Şarkı sözlerini yapay zekâyla çevir</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>Yeni anahtar, profil kaydedildiğinde geçerli olur.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>Hizmet adresi değişti. Yeni adres için bir anahtar girin.</value></data>
   <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API anahtarı silinmek üzere işaretlendi (Kaydet'e basıldığında uygulanır).</value></data>
   <data name="LlmFailureAuth" xml:space="preserve"><value>Kimlik doğrulama veya hesap hatası</value></data>
   <data name="LlmFailureConfig" xml:space="preserve"><value>Yapılandırma hatası</value></data>
@@ -3735,7 +3740,13 @@ Sunucu: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Model listesi alınırken zaman aşımına uğradı.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM yanıtı 4 MiB boyut sınırını aştı.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows Kimlik Bilgisi Yöneticisi'ne erişilemedi.</value></data>
-  <data name="LlmEnableFeature" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisini etkinleştir (sağ tık menüsü ve elle çeviri)</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>Yapay zekâ çevirisi kapalı. Profili kaydetmek çeviriyi açmaz. Bağlantıyı sınamak ve modelleri almak yine de istek gönderir.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Bu hizmet bir API anahtarı gerektirir. Anahtarı yapay zekâ ile şarkı sözü çevirisi ayarlarına girip kaydedin.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Çeviri ayarları değişti. Görev durduruldu.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>{0} şarkının elle yapılan çevirileri önbelleğe kaydedilemedi. Yeniden yüklendiğinde görünmeyebilir.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Oluşturulan çeviri dosyası: {0}. Korunan mevcut dosya: {1}. Başarısız yazma: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Ayarlar değişti. {0} çeviri dosyasının yazılması atlandı.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>Yapay zekâ çevirisi ayarları güncellenemedi. Yeniden deneyin.</value></data>
   <data name="LlmThinkingAuto" xml:space="preserve"><value>Model varsayılanı (devre dışı bırakma parametresi gönderme)</value></data>
   <data name="LlmStatusManualOnly" xml:space="preserve"><value>Açık (yalnızca elle) · {0} · {1}</value></data>
   <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi devre dışı. Önce Şarkı Sözleri ayarlarından etkinleştirin.</value></data>

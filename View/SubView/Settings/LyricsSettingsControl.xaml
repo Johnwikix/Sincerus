@@ -134,13 +134,26 @@
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsAutoLyricsEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
+                <TextBlock x:Uid="LyricsTranslationTab" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
+
                 <controls:SettingsCard x:Uid="LyricsShowTranslation">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsLyricsTranslationEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
+                <controls:SettingsCard>
+                    <controls:SettingsCard.Header>
+                        <TextBlock x:Uid="DesktopLyricsTranslation" TextWrapping="Wrap" />
+                    </controls:SettingsCard.Header>
+                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsTranslationEnabled, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard x:Uid="AutoSeparateLyricTranslation">
+                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.AutoSeparateLyricTranslation, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
                 <controls:SettingsCard
                     x:Name="LlmTranslationCard"
-                    Description="{x:Bind LlmStatusText, Mode=OneWay}"
+                    Description="{x:Bind LlmCard.StatusText, Mode=OneWay}"
                     Header="{x:Bind tool:ToolUtils.GetString('LlmCardHeader')}">
                     <StackPanel
                         Orientation="Horizontal"
@@ -150,16 +163,20 @@
                             MinWidth="0"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LlmCardEnabledSwitchName')}"
-                            IsOn="{x:Bind IsLlmFeatureEnabled, Mode=TwoWay}"
+                            IsEnabled="{x:Bind LlmCard.CanInteract, Mode=OneWay}"
+                            IsOn="{x:Bind LlmCard.FeatureEnabled, Mode=TwoWay}"
                             OffContent=""
                             OnContent="" />
                         <Button
                             x:Name="LlmConfigureButton"
                             VerticalAlignment="Center"
                             Click="ConfigureLlm_Click"
+                            IsEnabled="{x:Bind LlmCard.CanInteract, Mode=OneWay}"
                             Content="{x:Bind tool:ToolUtils.GetString('LlmConfigureButton')}" />
                     </StackPanel>
                 </controls:SettingsCard>
+
+                <TextBlock x:Uid="LyricsDisplaySettings" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
                 <controls:SettingsExpander x:Uid="LyricsShowPronunciation">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsLyricsPronunciationEnabled, Mode=TwoWay}" />
@@ -636,13 +653,6 @@
                             IsEnabled="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsCustomColorEnabled, Mode=OneWay}"
                             SelectedColor="{x:Bind ViewModel.AppViewModel.DesktopLyricsColor, Mode=TwoWay}" />
                     </Grid>
-                </controls:SettingsCard>
-
-                <controls:SettingsCard>
-                    <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="DesktopLyricsTranslation" TextWrapping="Wrap" />
-                    </controls:SettingsCard.Header>
-                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsTranslationEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard>

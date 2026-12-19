@@ -105,7 +105,6 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref field, value)) return;
             OnPropertyChanged(nameof(CanInteract));
             OnPropertyChanged(nameof(CanDeleteProfile));
-            OnPropertyChanged(nameof(CanConfigureAutoTranslate));
             OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
             TestConnectionCommand.NotifyCanExecuteChanged();
             FetchModelsCommand.NotifyCanExecuteChanged();
@@ -119,8 +118,8 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     public bool CanInteract => _loaded && !IsBusy && !_disposed;
     public bool CanDeleteProfile => CanInteract && _settings.Profiles.Count > 1;
-    public bool CanConfigureAutoTranslate => CanInteract && FeatureEnabled;
-    public bool CanConfigureAutoTranslateOptions => CanInteract && FeatureEnabled && Enabled;
+    public Visibility FeatureDisabledHintVisibility => _loaded && !_service.CurrentActiveSnapshot.FeatureEnabled ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanConfigureAutoTranslateOptions => CanInteract && AutoTranslateEnabled;
 
     public int SelectedProfileIndex
     {
@@ -135,7 +134,6 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 if ((uint)previous < _settings.Profiles.Count)
                 {
                     CommitFieldsToProfile(_settings.Profiles[previous]);
-                    StageCurrentApiKeyInput(_settings.Profiles[previous].Id);
                     RefreshProfileDisplayNameAt(previous);
                 }
                 _settings.ActiveProfileId = _settings.Profiles[value].Id;
@@ -220,12 +218,14 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             string id = CurrentProfile().Id;
             if (!string.IsNullOrWhiteSpace(value))
             {
-                bool wasPendingClear = _pendingApiKeys.TryGetValue(id, out PendingApiKeyChange? previous) &&
-                                       previous.Action == PendingApiKeyAction.Clear;
+                if (!_pendingApiKeys.TryGetValue(id, out var previous) || previous.Action != PendingApiKeyAction.Replace)
+                {
+                    _profileLoadGeneration++;
+                    StatusMessage = "";
+                    ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingReplace");
+                }
                 string? origin = LlmUrlHelper.TryGetNormalizedOrigin(BaseUrl, out string parsed) ? parsed : null;
                 _pendingApiKeys[id] = new(PendingApiKeyAction.Replace, value.Trim(), origin);
-                if (wasPendingClear)
-                    _ = RefreshApiKeyStatusAsync(id, ++_profileLoadGeneration);
             }
             else if (_pendingApiKeys.TryGetValue(id, out PendingApiKeyChange? existing) &&
                      existing.Action == PendingApiKeyAction.Replace)
@@ -265,24 +265,14 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 : LlmProviderProfile.DefaultMaxOutputTokens);
     } = LlmProviderProfile.DefaultMaxOutputTokens;
 
-    public bool FeatureEnabled
-    {
-        get => field;
-        set
-        {
-            if (!SetProperty(ref field, value)) return;
-            OnPropertyChanged(nameof(CanConfigureAutoTranslate));
-            OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
-        }
-    }
-
-    public bool Enabled
+    public bool AutoTranslateEnabled
     {
         get => field;
         set
         {
             if (!SetProperty(ref field, value)) return;
             OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
+            OnPropertyChanged(nameof(HasBreakerAlert));
         }
     }
 
@@ -322,7 +312,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(HasBreakerAlert));
         }
     } = "";
-    public bool HasBreakerAlert => !string.IsNullOrWhiteSpace(BreakerMessage);
+    public bool HasBreakerAlert => _service.CurrentActiveSnapshot.IsFeatureReady && AutoTranslateEnabled && !string.IsNullOrWhiteSpace(BreakerMessage);
 
     public string CacheStatsText { get => field; private set => SetProperty(ref field, value); } = "";
 
@@ -338,7 +328,6 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             _syncingFields = true;
             try
             {
-                FeatureEnabled = _settings.FeatureEnabled;
                 RebuildProfileList();
                 int activeIndex = _settings.Profiles.FindIndex(x => x.Id == _settings.ActiveProfileId);
                 if (activeIndex < 0) activeIndex = 0;
@@ -347,9 +336,9 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             finally { _syncingFields = false; }
 
             _loaded = true;
+            OnPropertyChanged(nameof(FeatureDisabledHintVisibility));
             OnPropertyChanged(nameof(CanInteract));
             OnPropertyChanged(nameof(CanDeleteProfile));
-            OnPropertyChanged(nameof(CanConfigureAutoTranslate));
             OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
             await LoadProfileFieldsAsync(_settings.Profiles[Math.Max(0, SelectedProfileIndex)]);
             await RefreshCacheAndBreakerAsync();
@@ -369,18 +358,16 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     public async Task<bool> SaveChangesAsync()
     {
-        if (_disposed || !_loaded) return false;
+        if (!CanInteract) return false;
         IsBusy = true;
         StatusMessage = "";
         try
         {
             LlmSettingsFile draftSettings = LlmTranslationService.Clone(_settings);
-            draftSettings.FeatureEnabled = FeatureEnabled;
             int activeIndex = Math.Clamp(SelectedProfileIndex, 0, draftSettings.Profiles.Count - 1);
             CommitFieldsToProfile(draftSettings.Profiles[activeIndex]);
             LlmProviderProfile activeDraft = draftSettings.Profiles[activeIndex];
             draftSettings.ActiveProfileId = activeDraft.Id;
-            StageCurrentApiKeyInput(activeDraft.Id);
 
             var credentialUpdates = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (LlmProviderProfile profile in draftSettings.Profiles)
@@ -399,6 +386,11 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                     }
                     else if (!string.IsNullOrWhiteSpace(pending.Value))
                     {
+                        if (!string.Equals(pending.BoundOrigin, newOrigin, StringComparison.OrdinalIgnoreCase))
+                        {
+                            SetStatus(ToolUtils.GetString("LlmApiKeyDraftOriginChanged"), InfoBarSeverity.Warning);
+                            return false;
+                        }
                         credentialUpdates[profile.Id] = pending.Value.Trim();
                         profile.ApiKeyBoundOrigin = newOrigin;
                     }
@@ -415,10 +407,13 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 draftSettings,
                 credentialUpdates,
                 _deletedProfileIds.ToArray(),
-                _lifetimeCts.Token);
+                _lifetimeCts.Token,
+                preserveFeatureEnabled: true);
             if (_disposed) return false;
 
             _settings = draftSettings;
+            OnPropertyChanged(nameof(FeatureDisabledHintVisibility));
+            OnPropertyChanged(nameof(HasBreakerAlert));
             _pendingApiKeys.Clear();
             _deletedProfileIds.Clear();
 
@@ -474,25 +469,11 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         profile.ThinkingLevel = (uint)ThinkingIndex < ThinkingValues.Length ? ThinkingValues[ThinkingIndex] : "off";
         profile.MaxOutputTokens = LlmProviderProfile.NormalizeMaxOutputTokens(
             double.IsFinite(MaxOutputTokens) ? (int)Math.Round(MaxOutputTokens) : LlmProviderProfile.DefaultMaxOutputTokens);
-        profile.Enabled = Enabled;
+        profile.Enabled = AutoTranslateEnabled;
         profile.DwellSeconds = (int)Math.Clamp(Math.Round(DwellSeconds), 1, 15);
         profile.DailyAutoLimit = (int)Math.Clamp(Math.Round(DailyAutoLimit), 0, 10000);
         profile.SaveTranslationFile = SaveTranslationFile;
         profile.Name = DeriveProfileName(profile);
-    }
-
-    private void StageCurrentApiKeyInput(string profileId)
-    {
-        if (!string.IsNullOrWhiteSpace(ApiKeyInput))
-        {
-            string? origin = LlmUrlHelper.TryGetNormalizedOrigin(BaseUrl, out string parsed) ? parsed : null;
-            _pendingApiKeys[profileId] = new(PendingApiKeyAction.Replace, ApiKeyInput.Trim(), origin);
-        }
-        else if (_pendingApiKeys.TryGetValue(profileId, out PendingApiKeyChange? existing) &&
-                 existing.Action == PendingApiKeyAction.Replace)
-        {
-            _pendingApiKeys.Remove(profileId);
-        }
     }
 
     private static bool IsSavedOriginMismatched(LlmProviderProfile profile, string currentBaseUrl)
@@ -506,23 +487,13 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     private (string? ApiKey, bool UseExplicit) GetEffectiveApiKeyOverride(LlmProviderProfile draft)
     {
-        if (!string.IsNullOrWhiteSpace(ApiKeyInput))
-            return (ApiKeyInput.Trim(), true);
-
         if (_pendingApiKeys.TryGetValue(draft.Id, out PendingApiKeyChange? staged))
         {
-            if (staged.Action == PendingApiKeyAction.Clear)
-                return (null, true);
-            if (!string.IsNullOrWhiteSpace(staged.Value))
-            {
-                if (string.IsNullOrWhiteSpace(staged.BoundOrigin) ||
-                    (LlmUrlHelper.TryGetNormalizedOrigin(draft.BaseUrl, out string curOrigin) &&
-                     string.Equals(staged.BoundOrigin, curOrigin, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return (staged.Value, true);
-                }
-                return (null, true);
-            }
+            if (staged.Action == PendingApiKeyAction.Replace
+                && LlmUrlHelper.TryGetNormalizedOrigin(draft.BaseUrl, out string origin)
+                && string.Equals(staged.BoundOrigin, origin, StringComparison.OrdinalIgnoreCase))
+                return (staged.Value, true);
+            return (null, true);
         }
 
         if (IsSavedOriginMismatched(draft, draft.BaseUrl))
@@ -548,7 +519,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             ThinkingLevel = (uint)ThinkingIndex < ThinkingValues.Length ? ThinkingValues[ThinkingIndex] : "off",
             MaxOutputTokens = LlmProviderProfile.NormalizeMaxOutputTokens(
                 double.IsFinite(MaxOutputTokens) ? (int)Math.Round(MaxOutputTokens) : LlmProviderProfile.DefaultMaxOutputTokens),
-            Enabled = Enabled,
+            Enabled = AutoTranslateEnabled,
             DwellSeconds = (int)Math.Clamp(Math.Round(DwellSeconds), 1, 15),
             DailyAutoLimit = (int)Math.Clamp(Math.Round(DailyAutoLimit), 0, 10000),
             SaveTranslationFile = SaveTranslationFile
@@ -573,7 +544,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             TargetLanguage = profile.TargetLanguage;
             ThinkingIndex = Math.Max(0, Array.IndexOf(ThinkingValues, profile.ThinkingLevel));
             MaxOutputTokens = LlmProviderProfile.NormalizeMaxOutputTokens(profile.MaxOutputTokens);
-            Enabled = profile.Enabled;
+            AutoTranslateEnabled = profile.Enabled;
             DwellSeconds = Math.Clamp(profile.DwellSeconds, 1, 15);
             DailyAutoLimit = Math.Clamp(profile.DailyAutoLimit, 0, 10000);
             SaveTranslationFile = profile.SaveTranslationFile;
@@ -609,12 +580,26 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     private async Task RefreshApiKeyStatusAsync(string profileId, int generation)
     {
-        if (_pendingApiKeys.TryGetValue(profileId, out PendingApiKeyChange? staged) &&
-            staged.Action == PendingApiKeyAction.Clear)
-        {
-            if (!_disposed && generation == _profileLoadGeneration && _settings.Profiles.Count > 0 && CurrentProfile().Id == profileId)
-                ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingClear");
+        if (_disposed || generation != _profileLoadGeneration || _settings.Profiles.Count == 0 || CurrentProfile().Id != profileId)
             return;
+        if (_pendingApiKeys.TryGetValue(profileId, out PendingApiKeyChange? staged))
+        {
+            if (staged.Action == PendingApiKeyAction.Clear)
+            {
+                ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingClear");
+                return;
+            }
+
+            // 编辑地址时允许短暂的无效输入。只有得到不同的有效来源才清除草稿，不改动凭据库。
+            if (!LlmUrlHelper.TryGetNormalizedOrigin(BaseUrl, out string origin)
+                || string.Equals(staged.BoundOrigin, origin, StringComparison.OrdinalIgnoreCase))
+            {
+                ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingReplace");
+                return;
+            }
+            _pendingApiKeys.Remove(profileId);
+            ApiKeyInput = "";
+            SetStatus(ToolUtils.GetString("LlmApiKeyDraftOriginChanged"), InfoBarSeverity.Warning);
         }
 
         string? existing;
@@ -840,7 +825,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         finally { _syncingFields = false; }
         _profileLoadGeneration++;
         ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingClear");
-        SetStatus(ToolUtils.GetString("LlmApiKeyPendingClear"), InfoBarSeverity.Informational);
+        StatusMessage = "";
         return Task.CompletedTask;
     }
 
@@ -848,7 +833,6 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     {
         if (!_loaded || IsBusy || _disposed) return;
         CommitFieldsToCurrentProfile();
-        StageCurrentApiKeyInput(CurrentProfile().Id);
         string newId;
         do { newId = Guid.NewGuid().ToString("N")[..12]; }
         while (_settings.Profiles.Any(x => x.Id == newId));
@@ -1049,7 +1033,6 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         _disposed = true;
         OnPropertyChanged(nameof(CanInteract));
         OnPropertyChanged(nameof(CanDeleteProfile));
-        OnPropertyChanged(nameof(CanConfigureAutoTranslate));
         OnPropertyChanged(nameof(CanConfigureAutoTranslateOptions));
         _syncingFields = true;
         try { ApiKeyInput = ""; }

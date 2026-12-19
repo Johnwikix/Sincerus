@@ -12,6 +12,7 @@ void Check(bool condition, string description)
 }
 
 LineEndingChecks.Run(parser, Check);
+MixedTranslationChecks.Run(parser, Check);
 
 var lrc = parser.Import("[00:01.00][00:03.000]Hello\n[00:04.00]World", "[00:01.000]译文");
 var parsed = parser.Parse(lrc, 6000);
@@ -286,6 +287,7 @@ finally
     AppSettings.IsKoreanPronunciationEnabled = savedKoreanEnabled;
 }
 await LineEndingChecks.CheckPlaybackAsync(resolver, repository, db, folder, Check);
+await MixedTranslationIntegrationChecks.RunAsync(parser, resolver, repository, db, folder, Check);
 await EmptyTimestampChecks.RunAsync(parser, resolver, folder, Check);
 await PlaybackCompatibilityChecks.RunAsync(parser, resolver, folder, Check);
 await HighlightTimingChecks.RunAsync(parser, resolver, repository, db, folder, Check);

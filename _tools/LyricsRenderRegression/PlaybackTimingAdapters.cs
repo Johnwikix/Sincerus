@@ -39,6 +39,7 @@ namespace WinUIMusicPlayer.Model
         public static string LocalLyricsFormatOrder => "krc,qrc,lrc,ttml";
         public static string LyricsSourceOrder => LyricsSourcePriority.DefaultOrder;
         public static bool IsAutoLyricsEnabled => false;
+        public static bool AutoSeparateLyricTranslation => true;
         public static bool IsLyricsPronunciationEnabled => true;
         public static bool IsMandarinPronunciationEnabled => true;
         public static bool IsCantonesePronunciationEnabled => true;

@@ -20,6 +20,12 @@
     <Grid x:Name="DialogBody" RowDefinitions="*,Auto">
         <ScrollViewer x:Name="DialogScrollViewer" MaxHeight="480" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="12" Padding="0,0,10,0">
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind utils:ToolUtils.GetString('LlmFeatureDisabledHint')}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.FeatureDisabledHintVisibility, Mode=OneWay}" />
+
                 <InfoBar
                     IsClosable="False"
                     IsOpen="{x:Bind ViewModel.HasBreakerAlert, Mode=OneWay}"
@@ -179,14 +185,12 @@
                     Value="{x:Bind ViewModel.MaxOutputTokens, Mode=TwoWay}" />
 
                 <ToggleSwitch
-                    Header="{x:Bind utils:ToolUtils.GetString('LlmEnableFeature')}"
                     IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
-                    IsOn="{x:Bind ViewModel.FeatureEnabled, Mode=TwoWay}" />
-
-                <ToggleSwitch
-                    Header="{x:Bind utils:ToolUtils.GetString('LlmEnableAutoTranslate')}"
-                    IsEnabled="{x:Bind ViewModel.CanConfigureAutoTranslate, Mode=OneWay}"
-                    IsOn="{x:Bind ViewModel.Enabled, Mode=TwoWay}" />
+                    IsOn="{x:Bind ViewModel.AutoTranslateEnabled, Mode=TwoWay}">
+                    <ToggleSwitch.Header>
+                        <TextBlock Text="{x:Bind utils:ToolUtils.GetString('LlmEnableAutoTranslate')}" TextWrapping="Wrap" />
+                    </ToggleSwitch.Header>
+                </ToggleSwitch>
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                     <NumberBox
@@ -209,9 +213,10 @@
                 </Grid>
 
                 <CheckBox
-                    Content="{x:Bind utils:ToolUtils.GetString('LlmSaveSidecarOption')}"
                     IsChecked="{x:Bind ViewModel.SaveTranslationFile, Mode=TwoWay}"
-                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}" />
+                    IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind utils:ToolUtils.GetString('LlmSaveSidecarOption')}" TextWrapping="Wrap" />
+                </CheckBox>
 
                 <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                     <Button

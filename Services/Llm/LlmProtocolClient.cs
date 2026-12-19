@@ -74,7 +74,9 @@ internal sealed class LlmProtocolClient : IDisposable
         bool allowTransientRetry = true,
         bool disableThinking = false)
     {
+        token.ThrowIfCancellationRequested();
         Uri endpoint = LlmUrlHelper.BuildChatUri(profile);
+        LlmAuthentication.EnsureAuthorized(endpoint, apiKey);
 
         string tuningKey = $"{profile.Protocol}|{endpoint.GetLeftPart(UriPartial.Path)}|{profile.Model}";
         TimeSpan timeout = timeoutOverride ?? RequestTimeout;

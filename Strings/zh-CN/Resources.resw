@@ -1637,7 +1637,7 @@
     <value>自定义颜色覆盖</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>桌面歌词翻译</value>
+    <value>在桌面和任务栏歌词中显示译文</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>桌面歌词发音</value>
@@ -2515,8 +2515,11 @@ SHA-256：{5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>大模型歌词翻译失败，请检查配置和日志。</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>大模型歌词翻译已生成，请保存歌词以写入文件或数据库。</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>发音</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>显示歌词翻译</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>自动分离歌词翻译</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>尝试从手动输入的歌词和歌词文件中分离原文与译文。</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>在播放详情页显示译文</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>有可用翻译时显示翻译轨。</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>歌词显示</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>显示歌词发音</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>有可用发音时显示发音轨。</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>发音语言</value></data>
@@ -3656,13 +3659,13 @@ SHA-256：{5}
   <data name="NavigationTogglePane" xml:space="preserve"><value>切换导航菜单</value></data>
   <data name="LlmSettingsTitle" xml:space="preserve"><value>AI 歌词翻译设置</value></data>
   <data name="LlmCardHeader" xml:space="preserve"><value>AI 歌词翻译</value></data>
-  <data name="LlmCardDescription" xml:space="preserve"><value>使用自定义在线或本地 LLM 服务为可见歌词自动补译。</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>使用在线或本地模型手动或自动翻译歌词。</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>配置</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>启用 AI 歌词翻译</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>尚未配置接口。点击“配置”设置 API 地址与模型。</value></data>
   <data name="LlmStatusDisabled" xml:space="preserve"><value>已配置（{0}）· 已关闭</value></data>
   <data name="LlmStatusEnabled" xml:space="preserve"><value>已启用（自动 + 手动）· {0} · {1}</value></data>
-  <data name="LlmStatusBlocked" xml:space="preserve"><value>已暂停（{0}）：{1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>自动翻译已暂停（{0}），仍可手动尝试。{1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>配置方案</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>新建</value></data>
   <data name="LlmDeleteProfile" xml:space="preserve"><value>删除</value></data>
@@ -3692,10 +3695,10 @@ SHA-256：{5}
   <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
   <data name="LlmMaxTokensLabel" xml:space="preserve"><value>最大输出 Token 数（max_tokens）</value></data>
-  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>播放且歌词可见时自动翻译缺少译文的歌曲</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>当前方案：播放时为可见且缺少译文的歌词自动翻译</value></data>
   <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>切歌静置延迟（秒）</value></data>
   <data name="LlmDailyLimitLabel" xml:space="preserve"><value>每日自动翻译上限（0 为不限）</value></data>
-  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>为本地歌词文件同步写入 _Translated.lrc 侧车文件</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>为本地歌词新建 _Translated.lrc，不覆盖已有文件。</value></data>
   <data name="LlmTestConnectionButton" xml:space="preserve"><value>测试连接</value></data>
   <data name="LlmClearCacheButton" xml:space="preserve"><value>清空译文缓存</value></data>
   <data name="LlmCacheStatsFormat" xml:space="preserve"><value>独立缓存：{0} 首（{1}）</value></data>
@@ -3710,6 +3713,8 @@ SHA-256：{5}
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>该服务拉取模型列表需要 API 密钥（HTTP {0}），请先输入 API 密钥或手动填写模型名称。</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>已清空 AI 歌词翻译缓存。</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>使用 AI 翻译歌词</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>新密钥将在保存方案后生效。</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>服务地址已更改。请为新地址重新输入密钥。</value></data>
   <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>已标记清除 API 密钥（点击“保存”后生效）。</value></data>
   <data name="LlmFailureAuth" xml:space="preserve"><value>认证或账户错误</value></data>
   <data name="LlmFailureConfig" xml:space="preserve"><value>配置错误</value></data>
@@ -3734,7 +3739,13 @@ SHA-256：{5}
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>拉取可用模型列表超时。</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>大模型返回的数据体积超过 4 MiB 上限。</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>访问 Windows 凭据管理器失败，未能读取或更新 API 密钥。</value></data>
-  <data name="LlmEnableFeature" xml:space="preserve"><value>启用 AI 歌词翻译（开启右键菜单和手动翻译）</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>AI 歌词翻译已关闭。保存方案不会开启翻译。测试连接和获取模型仍会发送请求。</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>此服务需要 API 密钥。请在 AI 歌词翻译设置中填写密钥并保存。</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>翻译设置已更改，本次任务已停止。</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>有 {0} 首歌的手动译文未能写入缓存，重新加载时可能无法显示。</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>译文文件：已新建 {0} 个，保留已有文件 {1} 个，写入失败 {2} 个。</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>设置已更改，跳过写入 {0} 个译文文件。</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>无法更新 AI 翻译设置，请重试。</value></data>
   <data name="LlmThinkingAuto" xml:space="preserve"><value>跟随模型默认（不发送关闭参数）</value></data>
   <data name="LlmStatusManualOnly" xml:space="preserve"><value>已启用（仅手动）· {0} · {1}</value></data>
   <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI 歌词翻译功能未启用，请先在歌词设置中开启。</value></data>

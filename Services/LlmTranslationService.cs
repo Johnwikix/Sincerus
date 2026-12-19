@@ -28,7 +28,14 @@ internal sealed record LlmActiveSettingsSnapshot(
     bool SaveTranslationFile,
     string? TargetLanguage,
     string? ProfileId,
-    string? Model);
+    string? Model,
+    bool HasRequiredCredentials = false,
+    long AutoGeneration = 0,
+    CancellationToken RequestToken = default,
+    CancellationToken AutoToken = default)
+{
+    public bool IsFeatureReady => FeatureEnabled && HasRequiredCredentials && !string.IsNullOrWhiteSpace(Model);
+}
 
 internal sealed class WindowsVaultLlmCredentialStore : ILlmCredentialStore
 {
@@ -119,13 +126,14 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
     private LlmSettingsFile? _settings;
     private string? _settingsPath;
-    private bool _disposed;
-    private long _settingsGeneration;
+    private volatile bool _disposed;
+    private CancellationTokenSource _requestLifetime = new();
+    private CancellationTokenSource _autoLifetime = new();
     private LlmActiveSettingsSnapshot _activeSnapshot = new(0, false, false, false, null, null, null);
 
     public event EventHandler? SettingsChanged;
 
-    public bool IsFeatureReady => CurrentActiveSnapshot is { FeatureEnabled: true } s && !string.IsNullOrWhiteSpace(s.Model);
+    public bool IsFeatureReady => CurrentActiveSnapshot.IsFeatureReady;
     public bool HandlesBackgroundScheduling => true;
     public LlmFailureKind LastManualErrorKind { get; private set; }
     public string? LastManualError { get; private set; }
@@ -161,23 +169,30 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     }
 
     public async Task<LlmSettingsFile> GetSettingsAsync(CancellationToken token = default)
+        => (await GetSettingsSnapshotAsync(token).ConfigureAwait(false)).Settings;
+
+    internal async Task<(LlmSettingsFile Settings, LlmActiveSettingsSnapshot Snapshot)> GetSettingsSnapshotAsync(
+        CancellationToken token = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         await _configGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (_settings is not null) return Clone(_settings);
-            string path = _settingsPath ??= _settingsPathProvider();
-            var (loaded, loadWarning) = await Task.Run(() => ReadSettingsFromDisk(path), token).ConfigureAwait(false);
-            LoadWarningCode = loadWarning;
-            _settings = Normalize(loaded ?? new(), strictValidation: false);
-            UpdateActiveSnapshot(_settings, bumpGeneration: false);
-            return Clone(_settings);
+            await EnsureLoadedLockedAsync(token).ConfigureAwait(false);
+            return (Clone(_settings!), CurrentActiveSnapshot);
         }
-        finally
-        {
-            _configGate.Release();
-        }
+        finally { _configGate.Release(); }
+    }
+
+    private async Task EnsureLoadedLockedAsync(CancellationToken token)
+    {
+        if (_settings is not null) return;
+        string path = _settingsPath ??= _settingsPathProvider();
+        var (loaded, warning) = await Task.Run(() => ReadSettingsFromDisk(path), token).ConfigureAwait(false);
+        LoadWarningCode = warning;
+        var settings = Normalize(loaded ?? new(), strictValidation: false);
+        bool ready = await HasCredentialsAsync(GetActiveProfile(settings)!, token).ConfigureAwait(false);
+        PublishSettingsLocked(settings, ready, false);
     }
 
     private (LlmSettingsFile? Loaded, LlmErrorCode Warning) ReadSettingsFromDisk(string path)
@@ -214,15 +229,44 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     public Task SaveAsync(LlmSettingsFile settings, CancellationToken token = default)
         => SaveWithCredentialsAsync(settings, credentialUpdates: null, deletedProfileIds: null, token);
 
-    internal async Task SaveWithCredentialsAsync(
+    internal Task SaveWithCredentialsAsync(
         LlmSettingsFile settings,
         IReadOnlyDictionary<string, string?>? credentialUpdates,
         IReadOnlyCollection<string>? deletedProfileIds,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        bool preserveFeatureEnabled = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        return SaveCoreAsync(settings, credentialUpdates, deletedProfileIds, preserveFeatureEnabled, null, token);
+    }
+
+    private async Task SaveCoreAsync(LlmSettingsFile? settings, IReadOnlyDictionary<string, string?>? credentialUpdates,
+        IReadOnlyCollection<string>? deletedProfileIds, bool preserveFeatureEnabled, bool? quickToggle, CancellationToken token)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        LlmSettingsFile normalized = Normalize(Clone(settings), strictValidation: true);
+        (CancellationTokenSource? Requests, CancellationTokenSource? Automatic) retired = default;
+        await _configGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            // 卡片和弹窗仅提交各自拥有的字段，合并与落盘使用同一份最新配置。
+            if (quickToggle.HasValue || preserveFeatureEnabled)
+                await EnsureLoadedLockedAsync(token).ConfigureAwait(false);
+            if (quickToggle == _settings?.FeatureEnabled && quickToggle.HasValue) return;
+            var normalized = Normalize(Clone(settings ?? _settings!), strictValidation: !quickToggle.HasValue);
+            if (quickToggle is bool enabled) normalized.FeatureEnabled = enabled;
+            else if (preserveFeatureEnabled) normalized.FeatureEnabled = _settings!.FeatureEnabled;
+            // 凭据读取可能同步完成，目录创建和原子替换都不能占用设置页线程。
+            retired = await Task.Run(() => PersistLockedAsync(normalized, credentialUpdates, deletedProfileIds, token),
+                token).ConfigureAwait(false);
+        }
+        finally { _configGate.Release(); }
+        NotifySettingsChanged(retired);
+    }
+
+    private async Task<(CancellationTokenSource? Requests, CancellationTokenSource? Automatic)> PersistLockedAsync(
+        LlmSettingsFile normalized, IReadOnlyDictionary<string, string?>? credentialUpdates,
+        IReadOnlyCollection<string>? deletedProfileIds, CancellationToken token)
+    {
         string json = JsonSerializer.Serialize(normalized, LlmSettingsJsonContext.Default.LlmSettingsFile);
         if (Encoding.UTF8.GetByteCount(json) > MaxSettingsBytes)
         {
@@ -253,81 +297,84 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         }
 
         string path = _settingsPath ??= _settingsPathProvider();
-        await _configGate.WaitAsync(token).ConfigureAwait(false);
+        var active = GetActiveProfile(normalized)!;
+        bool changedKey = mutations.TryGetValue(active.Id, out string? newKey);
+        bool ready = changedKey
+            ? !LlmAuthentication.RequiresApiKey(active) || !string.IsNullOrWhiteSpace(newKey) && IsSavedKeyAllowedForOrigin(active)
+            : await HasCredentialsAsync(active, token).ConfigureAwait(false);
+        string? directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(directory))
+            Directory.CreateDirectory(directory);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            string? directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(directory))
-                Directory.CreateDirectory(directory);
-            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            await File.WriteAllTextAsync(temporary, json, new UTF8Encoding(false), token).ConfigureAwait(false);
+
+            if (mutations.Count > 0)
             {
-                await File.WriteAllTextAsync(temporary, json, new UTF8Encoding(false), token).ConfigureAwait(false);
-
-                if (mutations.Count > 0)
+                var previousKeys = new Dictionary<string, string?>(mutations.Count, StringComparer.Ordinal);
+                foreach (string profileId in mutations.Keys)
                 {
-                    var previousKeys = new Dictionary<string, string?>(mutations.Count, StringComparer.Ordinal);
-                    foreach (string profileId in mutations.Keys)
-                    {
-                        previousKeys[profileId] = await _credentials.GetApiKeyAsync(profileId, token).ConfigureAwait(false);
-                    }
-
-                    var appliedIds = new List<string>(mutations.Count);
-                    try
-                    {
-                        foreach (var pair in mutations)
-                        {
-                            if (pair.Value is null && previousKeys[pair.Key] is null)
-                                continue;
-                            appliedIds.Add(pair.Key);
-                            await _credentials.SetApiKeyAsync(pair.Key, pair.Value, token).ConfigureAwait(false);
-                        }
-                        token.ThrowIfCancellationRequested();
-                        File.Move(temporary, path, overwrite: true);
-                    }
-                    catch (Exception failure)
-                    {
-                        List<Exception>? rollbackErrors = null;
-                        for (int i = appliedIds.Count - 1; i >= 0; i--)
-                        {
-                            string id = appliedIds[i];
-                            try
-                            {
-                                await _credentials.SetApiKeyAsync(id, previousKeys[id], CancellationToken.None).ConfigureAwait(false);
-                            }
-                            catch (Exception rollbackEx) when (rollbackEx is not OutOfMemoryException)
-                            {
-                                rollbackErrors ??= [failure];
-                                rollbackErrors.Add(rollbackEx);
-                            }
-                        }
-                        if (rollbackErrors is not null)
-                            throw new AggregateException("Failed to roll back LLM credential changes after save failure.", rollbackErrors);
-                        throw;
-                    }
+                    previousKeys[profileId] = await _credentials.GetApiKeyAsync(profileId, token).ConfigureAwait(false);
                 }
-                else
+
+                var appliedIds = new List<string>(mutations.Count);
+                try
                 {
+                    foreach (var pair in mutations)
+                    {
+                        if (pair.Value is null && previousKeys[pair.Key] is null)
+                            continue;
+                        appliedIds.Add(pair.Key);
+                        await _credentials.SetApiKeyAsync(pair.Key, pair.Value, token).ConfigureAwait(false);
+                    }
                     token.ThrowIfCancellationRequested();
                     File.Move(temporary, path, overwrite: true);
                 }
-
-                _settings = normalized;
-                LoadWarningCode = LlmErrorCode.None;
-                UpdateActiveSnapshot(normalized, bumpGeneration: true);
-            }
-            finally
-            {
-                if (File.Exists(temporary))
+                catch (Exception failure)
                 {
-                    try { File.Delete(temporary); } catch (IOException) { }
+                    List<Exception>? rollbackErrors = null;
+                    for (int i = appliedIds.Count - 1; i >= 0; i--)
+                    {
+                        string id = appliedIds[i];
+                        try
+                        {
+                            await _credentials.SetApiKeyAsync(id, previousKeys[id], CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception rollbackEx) when (rollbackEx is not OutOfMemoryException)
+                        {
+                            rollbackErrors ??= [failure];
+                            rollbackErrors.Add(rollbackEx);
+                        }
+                    }
+                    if (rollbackErrors is not null)
+                        throw new AggregateException("Failed to roll back LLM credential changes after save failure.", rollbackErrors);
+                    throw;
                 }
             }
+            else
+            {
+                token.ThrowIfCancellationRequested();
+                File.Move(temporary, path, overwrite: true);
+            }
+
+            LoadWarningCode = LlmErrorCode.None;
+            return PublishSettingsLocked(normalized, ready, changedKey);
         }
         finally
         {
-            _configGate.Release();
+            if (File.Exists(temporary))
+            {
+                try { File.Delete(temporary); } catch (IOException) { }
+            }
         }
+    }
+
+    private void NotifySettingsChanged((CancellationTokenSource? Requests, CancellationTokenSource? Automatic) retired)
+    {
+        // 取消回调可重入服务，不能占用配置锁。
+        Retire(retired.Requests);
+        Retire(retired.Automatic);
         _breaker.ResetGlobal();
         _client.ClearDowngradeCache();
         SettingsChanged?.Invoke(this, EventArgs.Empty);
@@ -341,7 +388,22 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
     internal async Task SetApiKeyCoreAsync(string profileId, string? apiKey, bool notify, CancellationToken token = default)
     {
-        await _credentials.SetApiKeyAsync(profileId, apiKey, token).ConfigureAwait(false);
+        (CancellationTokenSource? Requests, CancellationTokenSource? Automatic) retired = default;
+        await _configGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            await EnsureLoadedLockedAsync(token).ConfigureAwait(false);
+            await _credentials.SetApiKeyAsync(profileId, apiKey, token).ConfigureAwait(false);
+            if (GetActiveProfile(_settings!) is { } active && active.Id == profileId)
+            {
+                bool ready = !LlmAuthentication.RequiresApiKey(active) ||
+                    !string.IsNullOrWhiteSpace(apiKey) && IsSavedKeyAllowedForOrigin(active);
+                retired = PublishSettingsLocked(_settings!, ready, true);
+            }
+        }
+        finally { _configGate.Release(); }
+        Retire(retired.Requests);
+        Retire(retired.Automatic);
         _breaker.ResetGlobal();
         _client.ClearDowngradeCache();
         if (notify)
@@ -375,7 +437,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
                 profile.TargetLanguage, skipSameLanguage: false, token);
             if (prepared is null) return (null, null, false);
             LlmTranslationCacheEntry? entry = _cache.TryGet(prepared.OriginalHash, profile.TargetLanguage);
-            if (entry is null) return (null, null, false);
+            if (entry is null || !LlmTranslationCache.MatchesSource(entry, document.TranslationLrc)) return (null, null, false);
             if (!string.IsNullOrWhiteSpace(document.TranslationLrc) && !entry.IsManualOverride)
                 return (null, null, false);
             return (entry.TranslationLrc, profile.TargetLanguage, entry.IsManualOverride);
@@ -392,9 +454,9 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     {
         if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content) || !string.IsNullOrWhiteSpace(document.TranslationLrc))
             return null;
-        LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
+        var (settings, snapshot) = await GetSettingsSnapshotAsync(token).ConfigureAwait(false);
         LlmProviderProfile? profile = GetActiveProfile(settings);
-        if (!settings.FeatureEnabled || profile is null || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
+        if (!snapshot.Enabled || profile is null || string.IsNullOrWhiteSpace(profile.Model))
             return null;
 
         PreparedLyricTranslation? prepared = LyricsTranslationPipeline.Prepare(
@@ -402,13 +464,13 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         if (prepared is null || prepared.SkippedSameLanguage || prepared.UniqueLines.Count == 0)
             return null;
 
-        if (_cache.TryGet(prepared.OriginalHash, profile.TargetLanguage) is { } cached)
+        if (TryGetCacheEntry(prepared.OriginalHash, profile.TargetLanguage) is { } cached)
             return cached.TranslationLrc;
 
         await _legacyAutoGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await TranslateAutoPreparedAsync(music, prepared, profile, token).ConfigureAwait(false);
+            return await TranslateAutoPreparedAsync(music, prepared, profile, token, snapshot.AutoGeneration).ConfigureAwait(false);
         }
         finally
         {
@@ -420,30 +482,47 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         Music music,
         PreparedLyricTranslation prepared,
         LlmProviderProfile profile,
-        CancellationToken token)
+        CancellationToken token,
+        long? expectedGeneration = null)
     {
-        if (_disposed || !CurrentActiveSnapshot.FeatureEnabled || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model))
+        var snapshot = CurrentActiveSnapshot;
+        if (_disposed || !snapshot.Enabled || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model) ||
+            expectedGeneration.HasValue && expectedGeneration != snapshot.AutoGeneration)
             return null;
         string trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
         if (!_breaker.CanAutoTranslate(trackKey, profile.DailyAutoLimit, out _))
             return null;
 
         string? apiKey = null;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, snapshot.AutoToken);
         try
         {
-            LlmUrlHelper.ValidateBaseUri(profile);
-            if (IsSavedKeyAllowedForOrigin(profile))
-                apiKey = await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false);
-
+            apiKey = await ReadRequestKeyAsync(profile, snapshot.Generation, linked.Token).ConfigureAwait(false);
             string lrc = await LyricsTranslationPipeline.TranslatePreparedAsync(
-                _client, profile, apiKey, music, prepared, token).ConfigureAwait(false);
-            _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc);
-            _breaker.RecordSuccess(trackKey, countTowardDailyQuota: true);
-            return lrc;
+                _client, profile, apiKey, music, prepared, linked.Token).ConfigureAwait(false);
+
+            await _configGate.WaitAsync(linked.Token).ConfigureAwait(false);
+            try
+            {
+                if (_disposed || snapshot.AutoGeneration != CurrentActiveSnapshot.AutoGeneration) return null;
+                if (!_cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc, token: linked.Token))
+                    return null;
+                _breaker.RecordSuccess(trackKey, countTowardDailyQuota: true);
+                return lrc;
+            }
+            finally { _configGate.Release(); }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Translation cancelled.", ex, token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && (_disposed || snapshot.AutoGeneration != CurrentActiveSnapshot.AutoGeneration))
+        {
+            return null;
         }
         catch (LlmTranslationException ex)
         {
@@ -463,68 +542,139 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     }
 
     /// <summary>手动翻译允许覆盖现有译文，跳过同语种屏蔽与每日限额。</summary>
-    public Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
-        => TranslateManuallyAsync(music, document, markAsManualOverride: false, token);
+    public async Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
+        => (await TranslateManualCoreAsync(music, document, token, expectedGeneration: null).ConfigureAwait(false)).Translation;
 
-    internal async Task<string?> TranslateManuallyAsync(
-        Music music,
-        LyricsDocument document,
-        bool markAsManualOverride,
-        CancellationToken token = default)
+    internal Task<(string? Translation, bool CacheWriteFailed)> TranslateForBatchAsync(
+        Music music, LyricsDocument document, CancellationToken token, long expectedGeneration)
+        => TranslateManualCoreAsync(music, document, token, expectedGeneration);
+
+    private async Task<(string? Translation, bool CacheWriteFailed)> TranslateManualCoreAsync(
+        Music music, LyricsDocument document, CancellationToken token, long? expectedGeneration)
     {
         ClearManualError();
-        if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content)) return null;
-        LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
+        if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content)) return default;
+        var (settings, snapshot) = await GetSettingsSnapshotAsync(token).ConfigureAwait(false);
+        if (expectedGeneration.HasValue && expectedGeneration != snapshot.Generation)
+            return ReportSettingsChanged();
         if (!settings.FeatureEnabled)
         {
             SetManualError(LlmFailureKind.ConfigurationFatal, LlmErrorCode.FeatureDisabled, "AI lyrics translation is disabled.");
-            return null;
+            return default;
         }
         LlmProviderProfile? profile = GetActiveProfile(settings);
         if (profile is null || string.IsNullOrWhiteSpace(profile.Model))
         {
             SetManualError(LlmFailureKind.ConfigurationFatal, LlmErrorCode.ModelRequired, "No LLM model configured.");
-            return null;
+            return default;
         }
 
         string? apiKey = null;
         string trackKey = string.Empty;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, snapshot.RequestToken);
         try
         {
-            LlmUrlHelper.ValidateBaseUri(profile);
-            if (IsSavedKeyAllowedForOrigin(profile))
-                apiKey = await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false);
+            apiKey = await ReadRequestKeyAsync(profile, snapshot.Generation, linked.Token).ConfigureAwait(false);
 
             PreparedLyricTranslation? prepared = LyricsTranslationPipeline.Prepare(
                 _parser, document, music.Duration.TotalMilliseconds, profile.TargetLanguage, skipSameLanguage: false, token);
             if (prepared is null || prepared.UniqueLines.Count == 0)
             {
                 SetManualError(LlmFailureKind.ContentOrFormatFailure, LlmErrorCode.NoTranslatableLyrics, "No translatable lyric lines.");
-                return null;
+                return default;
             }
             trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
             string lrc = await LyricsTranslationPipeline.TranslatePreparedAsync(
-                _client, profile, apiKey, music, prepared, token).ConfigureAwait(false);
-            _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc, isManualOverride: markAsManualOverride);
-            _breaker.RecordSuccess(trackKey, countTowardDailyQuota: false);
-            return lrc;
+                _client, profile, apiKey, music, prepared, linked.Token).ConfigureAwait(false);
+            await _configGate.WaitAsync(linked.Token).ConfigureAwait(false);
+            try
+            {
+                if (_disposed || snapshot.Generation != CurrentActiveSnapshot.Generation) return ReportSettingsChanged();
+                // 编辑器只生成草稿，只有右键显式覆盖才写入共享缓存。
+                bool cacheWriteFailed = expectedGeneration.HasValue &&
+                    !await Task.Run(() => _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc,
+                        isManualOverride: true, sourceTranslation: document.TranslationLrc ?? "", token: linked.Token),
+                        linked.Token).ConfigureAwait(false);
+                _breaker.RecordSuccess(trackKey, countTowardDailyQuota: false);
+                return (lrc, cacheWriteFailed);
+            }
+            finally { _configGate.Release(); }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Translation cancelled.", ex, token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && (_disposed || snapshot.Generation != CurrentActiveSnapshot.Generation))
+        {
+            return ReportSettingsChanged();
         }
         catch (LlmTranslationException ex)
         {
             SetManualError(ex.Kind, ex.ErrorCode, ex.Message, ex.ErrorArgs);
             _breaker.RecordFailure(trackKey, ex, isAuto: false);
             _logger.LogWarning("手动歌词翻译失败 [{Kind}] ({Title}): {Message}", ex.Kind, music.Title, ex.Message);
-            return null;
+            return default;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             SetManualError(LlmFailureKind.Transient, LlmErrorCode.None, LlmErrorClassifier.SanitizeMessage(ex.Message, apiKey));
             _logger.LogWarning(ex, "手动歌词翻译失败: {Title}", music.Title);
-            return null;
+            return default;
+        }
+    }
+
+    private (string? Translation, bool CacheWriteFailed) ReportSettingsChanged()
+    {
+        SetManualError(LlmFailureKind.ConfigurationFatal, LlmErrorCode.SettingsChanged, "Translation settings changed.");
+        return default;
+    }
+
+    // 取密钥时复核同一方案，避免旧端点取得刚换上的凭据。网络请求始终在锁外执行。
+    private async Task<string?> ReadRequestKeyAsync(LlmProviderProfile profile, long generation, CancellationToken token)
+    {
+        LlmUrlHelper.ValidateBaseUri(profile);
+        (CancellationTokenSource? Requests, CancellationTokenSource? Automatic) retired = default;
+        await _configGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var active = CurrentActiveSnapshot;
+            if (active.Generation != generation || _settings is null || !SameRequest(GetActiveProfile(_settings)!, profile))
+                throw new OperationCanceledException(token);
+            string? key = IsSavedKeyAllowedForOrigin(profile)
+                ? await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false) : null;
+            if (active.HasRequiredCredentials && LlmAuthentication.RequiresApiKey(profile) && string.IsNullOrWhiteSpace(key))
+                retired = PublishSettingsLocked(_settings, false, false);
+            return key;
+        }
+        finally
+        {
+            _configGate.Release();
+            if (retired.Requests is not null) NotifySettingsChanged(retired);
+        }
+    }
+
+    public async Task OnTranslationSavedAsync(LyricsDocument document)
+    {
+        // 旧版手动覆盖没有源译轨摘要，显式提交后仅撤销当前语言的旧覆盖。
+        if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content)) return;
+        try
+        {
+            string? language = CurrentTargetLanguage ?? (await GetSettingsSnapshotAsync().ConfigureAwait(false)).Snapshot.TargetLanguage;
+            if (string.IsNullOrWhiteSpace(language)) return;
+            await Task.Run(() =>
+            {
+                var lines = _parser.Parse(document, 0);
+                if (!lines.IsDefaultOrEmpty)
+                    _cache.RemoveLegacyOverride(LyricsTranslationPipeline.ComputeOriginalHash(lines), language);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogWarning(ex, "无法清理旧版翻译覆盖");
         }
     }
 
@@ -580,19 +730,18 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         return await _client.ListModelsAsync(copy, apiKey, token).ConfigureAwait(false);
     }
 
-    internal async Task SetFeatureEnabledQuickAsync(bool enabled, CancellationToken token = default)
-    {
-        LlmSettingsFile settings = await GetSettingsAsync(token).ConfigureAwait(false);
-        if (settings.FeatureEnabled == enabled) return;
-        settings.FeatureEnabled = enabled;
-        await SaveAsync(settings, token).ConfigureAwait(false);
-    }
+    internal Task SetFeatureEnabledQuickAsync(bool enabled, CancellationToken token = default)
+        => SaveCoreAsync(null, null, null, false, enabled, token);
 
     internal LlmCircuitStatus GetCircuitStatus(int dailyLimit) => _breaker.GetStatus(dailyLimit);
     internal bool CanAutoTranslate(string originalHash, string targetLanguage, int dailyLimit, out string? blockedReason)
         => _breaker.CanAutoTranslate(BuildTrackKey(originalHash, targetLanguage), dailyLimit, out blockedReason);
+    internal long ManualCacheRevision => _cache.ManualRevision;
     internal LlmTranslationCacheEntry? TryGetCacheEntry(string originalHash, string targetLanguage)
-        => _cache.TryGet(originalHash, targetLanguage);
+    {
+        var entry = _cache.TryGet(originalHash, targetLanguage);
+        return entry is not null && LlmTranslationCache.MatchesSource(entry, null) ? entry : null;
+    }
     internal void SaveCacheEntry(string originalHash, string targetLanguage, string model, string translationLrc)
         => _cache.Save(originalHash, targetLanguage, model, translationLrc);
     internal LlmCacheStats GetCacheStats() => _cache.GetStats();
@@ -622,20 +771,54 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         return string.Equals(profile.ApiKeyBoundOrigin, currentOrigin, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void UpdateActiveSnapshot(LlmSettingsFile settings, bool bumpGeneration)
+    private async Task<bool> HasCredentialsAsync(LlmProviderProfile profile, CancellationToken token)
     {
-        long gen = bumpGeneration
-            ? Interlocked.Increment(ref _settingsGeneration)
-            : Volatile.Read(ref _settingsGeneration);
-        LlmProviderProfile? active = GetActiveProfile(settings);
+        if (!LlmUrlHelper.TryGetNormalizedOrigin(profile.BaseUrl, out _)) return false;
+        if (!LlmAuthentication.RequiresApiKey(profile)) return true;
+        if (!IsSavedKeyAllowedForOrigin(profile)) return false;
+        try { return !string.IsNullOrWhiteSpace(await _credentials.GetApiKeyAsync(profile.Id, token).ConfigureAwait(false)); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _logger.LogWarning(ex, "无法读取当前翻译方案凭据");
+            return false;
+        }
+    }
+
+    // 仅更改请求身份或权限才中断在途任务。修改名称、额度、静置时间或保存侧车不影响已发出的内容。
+    private (CancellationTokenSource? Requests, CancellationTokenSource? Automatic) PublishSettingsLocked(
+        LlmSettingsFile settings, bool credentialsReady, bool keyChanged)
+    {
+        var active = GetActiveProfile(settings)!;
+        var previous = CurrentActiveSnapshot;
+        bool enabled = settings.FeatureEnabled && credentialsReady && active.Enabled;
+        bool changed = _settings is not null && (keyChanged || previous.FeatureEnabled != settings.FeatureEnabled ||
+            previous.HasRequiredCredentials != credentialsReady || !SameRequest(GetActiveProfile(_settings)!, active));
+        bool autoChanged = changed || _settings is not null && previous.Enabled != enabled;
+        CancellationTokenSource? requests = changed ? _requestLifetime : null;
+        CancellationTokenSource? automatic = autoChanged ? _autoLifetime : null;
+        if (changed) _requestLifetime = new();
+        if (autoChanged) _autoLifetime = new();
+        _settings = settings;
         Volatile.Write(ref _activeSnapshot, new LlmActiveSettingsSnapshot(
-            gen,
-            settings.FeatureEnabled,
-            settings.FeatureEnabled && active?.Enabled == true,
-            active?.SaveTranslationFile == true,
-            active?.TargetLanguage,
-            active?.Id,
-            active?.Model));
+            previous.Generation + (changed ? 1 : 0), settings.FeatureEnabled, enabled, active.SaveTranslationFile,
+            active.TargetLanguage, active.Id, active.Model, credentialsReady,
+            previous.AutoGeneration + (autoChanged ? 1 : 0), _requestLifetime.Token, _autoLifetime.Token));
+        return (requests, automatic);
+    }
+
+    private static bool SameRequest(LlmProviderProfile a, LlmProviderProfile b) =>
+        a.Id == b.Id && a.BaseUrl == b.BaseUrl && a.Protocol == b.Protocol && a.Model == b.Model &&
+        a.ApiVersion == b.ApiVersion && a.ApiKeyBoundOrigin == b.ApiKeyBoundOrigin &&
+        a.AnthropicUseBearerAuth == b.AnthropicUseBearerAuth && a.AllowInsecureHttp == b.AllowInsecureHttp &&
+        a.ThinkingLevel == b.ThinkingLevel && a.MaxOutputTokens == b.MaxOutputTokens &&
+        a.TargetLanguage == b.TargetLanguage;
+
+    private void Retire(CancellationTokenSource? source)
+    {
+        if (source is null) return;
+        try { source.Cancel(); }
+        catch (AggregateException ex) { _logger.LogWarning(ex, "翻译请求取消回调失败"); }
+        finally { source.Dispose(); }
     }
 
     private void ClearManualError()
@@ -766,8 +949,9 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Retire(_requestLifetime);
+        Retire(_autoLifetime);
         _client.Dispose();
-        _configGate.Dispose();
-        _legacyAutoGate.Dispose();
+        // 不使用 AvailableWaitHandle。让在途任务释放托管信号量，避免退出时 Release 与 Dispose 竞争。
     }
 }

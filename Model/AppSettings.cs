@@ -44,6 +44,7 @@ namespace WinUIMusicPlayer.Model
         public static string LocalLyricsFormatOrder { get; set; } = "krc,qrc,lrc,ttml";
         public static string LyricsSourceOrder { get; set; } = LyricsSourcePriority.DefaultOrder;
         public static bool IsAutoLyricsEnabled { get; set; } = true;
+        public static bool AutoSeparateLyricTranslation { get; set; } = true;
         public static bool IsLyricsTranslationEnabled { get; set; } = true;
         public static bool IsLyricsPronunciationEnabled { get; set; } = true;
         public static bool IsMandarinPronunciationEnabled { get; set; } = true;

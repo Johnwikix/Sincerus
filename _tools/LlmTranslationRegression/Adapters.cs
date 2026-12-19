@@ -5,6 +5,16 @@ using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.Lyrics;
 
+namespace Microsoft.UI.Xaml
+{
+    public enum Visibility { Visible, Collapsed }
+}
+
+namespace Microsoft.UI.Xaml.Controls
+{
+    public enum InfoBarSeverity { Informational, Warning, Error, Success }
+}
+
 namespace Microsoft.UI.Dispatching
 {
     public delegate void DispatcherQueueHandler();
@@ -31,6 +41,7 @@ namespace WinUIMusicPlayer
 
     public static class App
     {
+        public static IServiceProvider Services => throw new NotSupportedException();
         public static TestWindow MainWindow { get; set; } = new(new());
     }
 
@@ -49,6 +60,8 @@ namespace WinUIMusicPlayer.Model
         [Ignore] public bool HasVersionLyrics { get; set; }
         public int SourceId { get; set; }
         [Ignore] public bool IsRemote => SourceId != 0;
+        [Ignore] public bool IsRemoteOffline { get; set; }
+        [Ignore] public string? FolderPath => System.IO.Path.GetDirectoryName(Path);
         public string Path { get; set; } = "";
         public string Title { get; set; } = "Test";
         public string Author { get; set; } = "Author";
@@ -68,6 +81,7 @@ namespace WinUIMusicPlayer.Model
         public static string LocalLyricsFormatOrder = "krc,qrc,lrc,ttml";
         public static string LyricsSourceOrder = LyricsSourcePriority.DefaultOrder;
         public static bool IsAutoLyricsEnabled = true;
+        public static bool AutoSeparateLyricTranslation = true;
         public static bool IsLyricsPronunciationEnabled = true;
         public static bool IsMandarinPronunciationEnabled = true;
         public static bool IsCantonesePronunciationEnabled = true;
@@ -90,9 +104,18 @@ namespace WinUIMusicPlayer.State
         public int LastLyricIndex { get; set; } = -1;
     }
 
+    public sealed class TestShell
+    {
+        public string InfoBarTitle { get; set; } = "";
+        public string InfoBarMessage { get; set; } = "";
+        public bool InfoBarIsOpen { get; set; }
+    }
+
     public sealed class AppState(AppLifecycle lifecycle)
     {
         public AppLifecycle Lifecycle { get; } = lifecycle;
+        public TestShell Shell { get; } = new();
+        public ViewModel.ProgressCenter Operations { get; } = new();
         public DesktopLyricsState DesktopLyrics { get; } = new();
         public PlaybackState Playback { get; } = new();
         public PreferencesState Preferences { get; } = new();
@@ -104,6 +127,7 @@ namespace WinUIMusicPlayer.Services
 {
     public class MusicDatabaseService(SQLiteAsyncConnection db, LyricsParser parser)
     {
+        public void RescanFolderByPath(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
         public LyricsRepository Lyrics { get; } = new(db, parser);
         public Dictionary<int, WebDavSource> RemoteSources { get; } = [];
         public SQLiteAsyncConnection GetDbConnection() => db;
@@ -112,6 +136,8 @@ namespace WinUIMusicPlayer.Services
 
     public class WebDavLibraryService
     {
+        public Task<(WebDavSource, bool)> ResolveAsync(Music music) => throw new NotSupportedException();
+        public Task ScanAsync(WebDavSource source) => throw new NotSupportedException();
         public Task<(LyricsDocument? Document, bool SourceAvailable, bool RequestFailed, int SourceRevision)> ReadLyricsDocumentAsync(
             Music music, RemoteSourceKind expectedKind, string order, CancellationToken token)
             => Task.FromResult<(LyricsDocument?, bool, bool, int)>((null, false, false, 0));
@@ -141,6 +167,32 @@ namespace WinUIMusicPlayer.Utils
 {
     internal static class ToolUtils
     {
-        internal static string GetString(string key) => key;
+        internal static string GetString(string key) => key switch
+        {
+            "LlmBatchCacheFailuresFormat" => "CacheFailures={0}",
+            "LlmBatchFilesFormat" => "Created={0} Preserved={1} Failed={2}",
+            "LlmBatchFilesSkippedFormat" => "Skipped={0}",
+            "LlmBatchPartialFormat" => "Translated={0} Failed={1} Error={2}",
+            _ => key
+        };
+    }
+}
+
+namespace WinUIMusicPlayer.ViewModel
+{
+    public sealed class ProgressCenter
+    {
+        public static class Keys { public const string LlmTranslating = nameof(LlmTranslating); }
+        public void Begin(string key, string label, double progress) { }
+        public void Report(string key, double progress) { }
+        public void Complete(string key) { }
+    }
+}
+
+namespace WinUIMusicPlayer.Helper
+{
+    public static class CurrentTrackLookup
+    {
+        public static bool Matches(Music first, Music second) => ReferenceEquals(first, second);
     }
 }

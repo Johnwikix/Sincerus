@@ -1635,7 +1635,7 @@
     <value>Usar color personalizado</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Traducción (letra en el escritorio)</value>
+    <value>Mostrar traducciones en el escritorio y la barra de tareas</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Mostrar pronunciación en letras de escritorio</value>
@@ -2516,8 +2516,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>La traducción de la letra con IA falló. Comprueba la configuración y los registros.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>Traducción de la letra generada. Guarda la letra para escribirla en el archivo o la base de datos.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Pronunciación</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Mostrar traducciones</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Separar las traducciones automáticamente</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Intenta separar la traducción de la letra original en los textos introducidos a mano y en los archivos de letras.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Mostrar traducciones en la vista de reproducción</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Muestra la traducción cuando esté disponible.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Visualización de letras</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Mostrar pronunciación</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Muestra la pronunciación cuando esté disponible.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Idiomas de pronunciación</value></data>
@@ -3657,13 +3660,13 @@ Servidor: {1}</value>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Alternar navegación</value></data>
   <data name="LlmSettingsTitle" xml:space="preserve"><value>Configuración de traducción de letras con IA</value></data>
   <data name="LlmCardHeader" xml:space="preserve"><value>Traducción de letras con IA</value></data>
-  <data name="LlmCardDescription" xml:space="preserve"><value>Traduce letras visibles sin traducción mediante un servicio LLM personalizado en línea o local.</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Traduce letras de forma manual o automática con un modelo local o en línea.</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Configurar</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Activar traducción de letras con IA</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Aún no configurado. Haz clic en Configurar para definir el punto de conexión y el modelo.</value></data>
   <data name="LlmStatusDisabled" xml:space="preserve"><value>Configurado ({0}) · Desactivado</value></data>
   <data name="LlmStatusEnabled" xml:space="preserve"><value>Activado (automático + manual) · {0} · {1}</value></data>
-  <data name="LlmStatusBlocked" xml:space="preserve"><value>Pausado ({0}): {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Traducción automática en pausa ({0}). Puedes intentarlo manualmente. {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Perfil</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Añadir</value></data>
   <data name="LlmDeleteProfile" xml:space="preserve"><value>Eliminar</value></data>
@@ -3693,10 +3696,10 @@ Servidor: {1}</value>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Medio</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Alto</value></data>
   <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Máximo de tokens de salida (max_tokens)</value></data>
-  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Traducir automáticamente cuando las letras sean visibles al reproducir</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Traducir automáticamente con este perfil las letras visibles sin traducción durante la reproducción</value></data>
   <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Espera antes de traducir (segundos)</value></data>
   <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Límite diario automático (0 = ilimitado)</value></data>
-  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Guardar también archivos _Translated.lrc junto a letras locales</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Crear _Translated.lrc para letras locales sin sobrescribir archivos existentes.</value></data>
   <data name="LlmTestConnectionButton" xml:space="preserve"><value>Probar conexión</value></data>
   <data name="LlmClearCacheButton" xml:space="preserve"><value>Vaciar caché de traducción</value></data>
   <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Caché de traducción: {0} pistas ({1})</value></data>
@@ -3711,6 +3714,8 @@ Servidor: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Obtener la lista de modelos requiere una clave API (HTTP {0}). Introduce una clave primero o escribe el modelo manualmente.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>Caché de traducción con IA vaciada.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Traducir letra con IA</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>La nueva clave se aplicará al guardar el perfil.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>La dirección del servicio ha cambiado. Introduce una clave para la nueva dirección.</value></data>
   <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>Clave API marcada para eliminar (se aplicará al guardar).</value></data>
   <data name="LlmFailureAuth" xml:space="preserve"><value>Error de autenticación o cuenta</value></data>
   <data name="LlmFailureConfig" xml:space="preserve"><value>Error de configuración</value></data>
@@ -3735,7 +3740,13 @@ Servidor: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Se agotó el tiempo de espera al obtener la lista de modelos.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>La respuesta del LLM superó el límite de 4 MiB.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Error al acceder al Administrador de credenciales de Windows.</value></data>
-  <data name="LlmEnableFeature" xml:space="preserve"><value>Activar traducción de letras con IA (menú contextual y traducción manual)</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>La traducción con IA está desactivada. Guardar el perfil no la activa. Probar la conexión y obtener modelos sí envían solicitudes.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Este servicio requiere una clave de API. Introdúcela y guárdala en la configuración de traducción de letras con IA.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Se modificó la configuración de traducción. La tarea se detuvo.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>No se pudieron guardar en la caché las traducciones manuales de {0} canciones. Es posible que no se muestren al volver a cargar las letras.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Archivos de traducción creados: {0}. Archivos existentes conservados: {1}. Errores de escritura: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Cambió la configuración. Se omitió la escritura de {0} archivos de traducción.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>No se pudo actualizar la configuración de traducción con IA. Inténtalo de nuevo.</value></data>
   <data name="LlmThinkingAuto" xml:space="preserve"><value>Predeterminado del modelo (sin parámetros de desactivación)</value></data>
   <data name="LlmStatusManualOnly" xml:space="preserve"><value>Activado (solo manual) · {0} · {1}</value></data>
   <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>La traducción de letras con IA está desactivada. Actívala primero en los ajustes de letras.</value></data>

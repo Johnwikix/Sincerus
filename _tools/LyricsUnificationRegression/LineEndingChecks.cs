@@ -97,6 +97,8 @@ internal static class LineEndingChecks
         })
         {
             var document = parser.Import(content);
+            check(ReferenceEquals(document, parser.SeparateMixedTranslation(document, "zh-CN")),
+                name + ": mixed-language verses, backing vocals and credits are preserved");
             var lines = parser.Parse(document, DurationMs);
             check(lines.Length == SampleLineCount, $"{name}: full LRC sample has 65 rows (actual {lines.Length})");
             check(document.Original.Format == LyricsFormat.Lrc && document.Original.Content == content,

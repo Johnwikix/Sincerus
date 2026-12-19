@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.Llm;
+using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.ViewModel;
@@ -20,11 +21,11 @@ public sealed class LibraryTrackActions(
     MusicDatabaseService database,
     ApplicationTasks tasks,
     ILogger<LibraryTrackActions> logger,
-    WinUIMusicPlayer.Services.Lyrics.LyricsOnlineSearch lyricsSearch,
+    LyricsOnlineSearch lyricsSearch,
     LyricsRefreshService lyricsRefresh,
     LyricsLoader lyricsLoader,
     LlmTranslationService llm,
-    WinUIMusicPlayer.Services.Lyrics.LyricsParser lyricsParser)
+    LyricsParser lyricsParser)
 {
     private readonly SemaphoreSlim _translateGate = new(1, 1);
 
@@ -97,13 +98,16 @@ public sealed class LibraryTrackActions(
             string? progressKey = null;
             int succeeded = 0;
             int failed = 0;
+            int createdFiles = 0, preservedFiles = 0, failedFiles = 0, skippedFiles = 0;
+            int cacheFailures = 0;
+            bool firstFailureWasCache = false;
             string? firstError = null;
             try
             {
                 await _translateGate.WaitAsync(token).ConfigureAwait(false);
                 entered = true;
 
-                LlmSettingsFile settings = await llm.GetSettingsAsync(token).ConfigureAwait(false);
+                var (settings, initial) = await llm.GetSettingsSnapshotAsync(token).ConfigureAwait(false);
                 LlmProviderProfile? active = LlmTranslationService.GetActiveProfile(settings);
                 if (!settings.FeatureEnabled)
                 {
@@ -116,12 +120,35 @@ public sealed class LibraryTrackActions(
                     return;
                 }
 
+                if (!LlmUrlHelper.TryGetNormalizedOrigin(active.BaseUrl, out _))
+                {
+                    PostInfoBar(ToolUtils.GetString("LlmCardHeader"), ToolUtils.GetString("LlmErrInvalidBaseUrl"));
+                    return;
+                }
+                if (!initial.HasRequiredCredentials)
+                {
+                    PostInfoBar(ToolUtils.GetString("LlmCardHeader"), ToolUtils.GetString("LlmErrApiKeyRequired"));
+                    return;
+                }
+
+                bool CanWriteFile()
+                {
+                    var current = llm.CurrentActiveSnapshot;
+                    return current.Generation == initial.Generation && current.SaveTranslationFile;
+                }
+
                 progressKey = $"{ProgressCenter.Keys.LlmTranslating}:{Guid.NewGuid():N}";
                 state.Operations.Begin(progressKey, ToolUtils.GetString("ProgressAiTranslating"), snapshot.Count > 1 ? 0 : -1);
 
                 for (int index = 0; index < snapshot.Count; index++)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (llm.CurrentActiveSnapshot.Generation != initial.Generation)
+                    {
+                        failed += snapshot.Count - index;
+                        firstError ??= ToolUtils.GetString("LlmErrSettingsChanged");
+                        break;
+                    }
                     Music music = snapshot[index];
                     try
                     {
@@ -140,8 +167,8 @@ public sealed class LibraryTrackActions(
                             }
                             else
                             {
-                                string? translation = await llm.TranslateManuallyAsync(
-                                    music, resolved.Document, markAsManualOverride: true, token).ConfigureAwait(false);
+                                var (translation, cacheWriteFailed) = await llm.TranslateForBatchAsync(
+                                    music, resolved.Document, token, initial.Generation).ConfigureAwait(false);
                                 if (string.IsNullOrWhiteSpace(translation))
                                 {
                                     failed++;
@@ -154,20 +181,42 @@ public sealed class LibraryTrackActions(
                                 }
                                 else
                                 {
+                                    bool fileCreated = false;
                                     if (active.SaveTranslationFile && !music.IsRemote && resolved.SelectedSource == LyricsSource.File)
                                     {
                                         try
                                         {
-                                            await Lyrics.LyricsExporter.SaveTranslationFileAsync(
-                                                Lyrics.LyricsFilePolicy.SidecarBase(music), translation, token).ConfigureAwait(false);
+                                            var file = await LyricsExporter.TryCreateTranslationFileIfAbsentAsync(
+                                                LyricsFilePolicy.SidecarBase(music), translation, AppSettings.LocalLyricsFormatOrder,
+                                                token, CanWriteFile).ConfigureAwait(false);
+                                            switch (file.Status)
+                                            {
+                                                case TranslationFileStatus.Created:
+                                                    fileCreated = true;
+                                                    createdFiles++;
+                                                    break;
+                                                case TranslationFileStatus.Preserved: preservedFiles++; break;
+                                                case TranslationFileStatus.Skipped: skippedFiles++; break;
+                                            }
                                         }
-                                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                                         {
+                                            failedFiles++;
                                             logger.LogWarning(ex, "无法写入大模型翻译侧车文件: {Path}", music.Path);
                                         }
                                     }
-                                    succeeded++;
-                                    ReloadIfDisplayed(music);
+                                    // 重新加载只会读取缓存或独立译轨；保留已有文件并不能保存本次生成的译文。
+                                    if (cacheWriteFailed) cacheFailures++;
+                                    if (cacheWriteFailed && !fileCreated)
+                                    {
+                                        firstFailureWasCache |= failed == 0;
+                                        failed++;
+                                    }
+                                    else
+                                    {
+                                        succeeded++;
+                                        ReloadIfDisplayed(music);
+                                    }
                                 }
                             }
                         }
@@ -186,23 +235,28 @@ public sealed class LibraryTrackActions(
 
                 if (!token.IsCancellationRequested)
                 {
-                    if (failed == 0 && succeeded > 0)
+                    string cacheWarning = cacheFailures == 0 ? ""
+                        : string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmBatchCacheFailuresFormat"), cacheFailures);
+                    if (firstFailureWasCache) firstError = cacheWarning;
+                    string translated = failed == 0
+                        ? string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmBatchCompletedFormat"), succeeded)
+                        : string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmBatchPartialFormat"),
+                            succeeded, failed, firstError ?? ToolUtils.GetString("LlmManualTranslationFailed"));
+                    string files = createdFiles + preservedFiles + failedFiles == 0 ? ""
+                        : string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmBatchFilesFormat"),
+                            createdFiles, preservedFiles, failedFiles);
+                    if (skippedFiles > 0)
                     {
-                        PostInfoBar(
-                            ToolUtils.GetString("LlmCardHeader"),
-                            string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmBatchCompletedFormat"), succeeded));
+                        if (files.Length > 0) files += Environment.NewLine;
+                        files += string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmBatchFilesSkippedFormat"), skippedFiles);
                     }
-                    else if (failed > 0)
-                    {
-                        PostInfoBar(
-                            succeeded == 0 ? ToolUtils.GetString("Error") : ToolUtils.GetString("LlmCardHeader"),
-                            string.Format(
-                                CultureInfo.CurrentCulture,
-                                ToolUtils.GetString("LlmBatchPartialFormat"),
-                                succeeded,
-                                failed,
-                                firstError ?? ToolUtils.GetString("LlmManualTranslationFailed")));
-                    }
+                    string message = translated;
+                    if (files.Length > 0)
+                        message = failedFiles > 0 || skippedFiles > 0
+                            ? files + Environment.NewLine + translated : translated + Environment.NewLine + files;
+                    if (cacheFailures > 0 && !firstFailureWasCache)
+                        message = cacheWarning + Environment.NewLine + message;
+                    PostInfoBar(succeeded == 0 ? ToolUtils.GetString("Error") : ToolUtils.GetString("LlmCardHeader"), message);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }

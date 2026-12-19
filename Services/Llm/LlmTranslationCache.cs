@@ -20,6 +20,8 @@ public sealed class LlmTranslationCache
 
     private readonly Func<string> _directoryProvider;
     private readonly Lock _gate = new();
+    private long _manualRevision;
+    internal long ManualRevision => Volatile.Read(ref _manualRevision);
 
     public LlmTranslationCache(Func<string>? directoryProvider = null)
     {
@@ -66,15 +68,36 @@ public sealed class LlmTranslationCache
         }
     }
 
-    internal void Save(string originalHash, string targetLanguage, string model, string translationLrc, bool isManualOverride = false)
+    private static string TranslationHash(string? translation) =>
+        string.IsNullOrWhiteSpace(translation) ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(translation)));
+
+    internal static bool MatchesSource(LlmTranslationCacheEntry entry, string? translation) =>
+        !entry.IsManualOverride || entry.OverrideSourceHash is null ||
+        entry.OverrideSourceHash == TranslationHash(translation);
+
+    internal void RemoveLegacyOverride(string originalHash, string targetLanguage)
+    {
+        lock (_gate)
+        {
+            if (TryGet(originalHash, targetLanguage) is { IsManualOverride: true, OverrideSourceHash: null })
+                Remove(originalHash, targetLanguage);
+        }
+    }
+
+    // 自动任务遇到手动覆盖就丢弃；磁盘不可用可临时展示自动译文，手动翻译须向批处理反馈写入失败。
+    internal bool Save(string originalHash, string targetLanguage, string model, string translationLrc,
+        bool isManualOverride = false, string? sourceTranslation = null, CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(originalHash) ||
             string.IsNullOrWhiteSpace(targetLanguage) ||
             string.IsNullOrWhiteSpace(translationLrc))
-            return;
+            return false;
 
         lock (_gate)
         {
+            token.ThrowIfCancellationRequested();
+            if (!isManualOverride && TryGet(originalHash, targetLanguage) is { IsManualOverride: true } manual &&
+                MatchesSource(manual, sourceTranslation)) return false;
             string? temporary = null;
             try
             {
@@ -90,21 +113,26 @@ public sealed class LlmTranslationCache
                     Model = model?.Trim() ?? string.Empty,
                     TranslationLrc = translationLrc,
                     IsManualOverride = isManualOverride,
+                    OverrideSourceHash = isManualOverride && sourceTranslation is not null ? TranslationHash(sourceTranslation) : null,
                     CachedAtUtc = DateTime.UtcNow
                 };
                 string json = JsonSerializer.Serialize(entry, LlmCacheJsonContext.Default.LlmTranslationCacheEntry);
                 File.WriteAllText(temporary, json, new UTF8Encoding(false));
+                token.ThrowIfCancellationRequested();
                 File.Move(temporary, target, overwrite: true);
+                temporary = null;
+                if (isManualOverride) Interlocked.Increment(ref _manualRevision);
                 PruneIfNeededLocked(directory);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
             {
-                if (temporary is not null) TryDeleteFile(temporary);
+                return !isManualOverride;
             }
             finally
             {
                 if (temporary is not null) TryDeleteFile(temporary);
             }
+            return true;
         }
     }
 

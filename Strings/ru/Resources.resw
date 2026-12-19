@@ -1635,7 +1635,7 @@
     <value>Использовать свой цвет</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Перевод текста на рабочем столе</value>
+    <value>Показывать перевод на рабочем столе и панели задач</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Показывать произношение в тексте рабочего стола</value>
@@ -2516,8 +2516,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>Перевод текста с ИИ не выполнен. Проверьте настройки и журнал.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>Перевод с ИИ создан. Сохраните текст, чтобы записать его в файл или базу данных.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Произношение</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Показывать перевод текста</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Автоматически отделять перевод</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Пытаться отделить перевод от оригинала в текстах песен, введённых вручную или загруженных из файлов.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Показывать перевод на экране воспроизведения</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Показывать перевод, если он доступен.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Отображение текста песни</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Показывать произношение</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Показывать произношение, если оно доступно.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Языки произношения</value></data>
@@ -3657,13 +3660,13 @@ SHA-256: {5}
   <data name="NavigationTogglePane" xml:space="preserve"><value>Переключить навигацию</value></data>
   <data name="LlmSettingsTitle" xml:space="preserve"><value>Настройки перевода текста с ИИ</value></data>
   <data name="LlmCardHeader" xml:space="preserve"><value>Перевод текста с ИИ</value></data>
-  <data name="LlmCardDescription" xml:space="preserve"><value>Переводит отображаемые тексты песен без перевода через пользовательский онлайн или локальный сервис LLM.</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Переводите тексты песен вручную или автоматически с помощью локальной или сетевой модели.</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Настроить</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Включить перевод текста с ИИ</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Ещё не настроено. Нажмите «Настроить», чтобы указать адрес API и модель.</value></data>
   <data name="LlmStatusDisabled" xml:space="preserve"><value>Настроено ({0}) · Выключено</value></data>
   <data name="LlmStatusEnabled" xml:space="preserve"><value>Включено (авто + вручную) · {0} · {1}</value></data>
-  <data name="LlmStatusBlocked" xml:space="preserve"><value>Приостановлено ({0}): {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Автоперевод приостановлен ({0}). Можно попробовать перевести вручную. {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Профиль</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Добавить</value></data>
   <data name="LlmDeleteProfile" xml:space="preserve"><value>Удалить</value></data>
@@ -3693,10 +3696,10 @@ SHA-256: {5}
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Средний</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Высокий</value></data>
   <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Макс. выходных токенов (max_tokens)</value></data>
-  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Автоматически переводить при видимом тексте во время воспроизведения</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>В этом профиле автоматически переводить видимый текст без перевода во время воспроизведения</value></data>
   <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Задержка после переключения (сек.)</value></data>
   <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Дневной лимит автоперевода (0 = без лимита)</value></data>
-  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Также сохранять файлы _Translated.lrc рядом с локальными текстами</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Создавать _Translated.lrc для локальных текстов без перезаписи существующих файлов.</value></data>
   <data name="LlmTestConnectionButton" xml:space="preserve"><value>Проверить связь</value></data>
   <data name="LlmClearCacheButton" xml:space="preserve"><value>Очистить кэш переводов</value></data>
   <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Кэш переводов: {0} треков ({1})</value></data>
@@ -3711,6 +3714,8 @@ SHA-256: {5}
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Для получения списка моделей нужен ключ API (HTTP {0}). Сначала введите ключ API или укажите модель вручную.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>Кэш переводов ИИ очищен.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Перевести текст с ИИ</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>Новый ключ вступит в силу после сохранения профиля.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>Адрес сервиса изменился. Введите ключ для нового адреса.</value></data>
   <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>Ключ API помечен к удалению (вступит в силу после сохранения).</value></data>
   <data name="LlmFailureAuth" xml:space="preserve"><value>Ошибка авторизации или аккаунта</value></data>
   <data name="LlmFailureConfig" xml:space="preserve"><value>Ошибка конфигурации</value></data>
@@ -3735,7 +3740,13 @@ SHA-256: {5}
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Истекло время ожидания при получении списка моделей.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Ответ LLM превысил лимит размера в 4 МиБ.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Не удалось получить доступ к Диспетчеру учётных данных Windows.</value></data>
-  <data name="LlmEnableFeature" xml:space="preserve"><value>Включить перевод текста с ИИ (контекстное меню и ручной перевод)</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>ИИ-перевод выключен. Сохранение профиля его не включает. Проверка подключения и получение списка моделей отправляют запросы.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Для этого сервиса нужен ключ API. Введите и сохраните его в настройках ИИ-перевода текстов песен.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Настройки перевода изменились. Задача остановлена.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>Не удалось сохранить в кэше ручные переводы песен ({0}). После перезагрузки они могут не отобразиться.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Файлов перевода создано: {0}. Сохранено существующих файлов: {1}. Ошибок записи: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Настройки изменились. Пропущена запись файлов перевода: {0}.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>Не удалось обновить настройки ИИ-перевода. Повторите попытку.</value></data>
   <data name="LlmThinkingAuto" xml:space="preserve"><value>По умолчанию модели (не отправлять параметры отключения)</value></data>
   <data name="LlmStatusManualOnly" xml:space="preserve"><value>Включено (только вручную) · {0} · {1}</value></data>
   <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Перевод текста с ИИ выключен. Сначала включите его в настройках текста.</value></data>

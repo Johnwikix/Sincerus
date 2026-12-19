@@ -31,9 +31,12 @@ string tempRoot = Path.Combine(Path.GetTempPath(), "llm-translation-regression-"
 Directory.CreateDirectory(tempRoot);
 try
 {
+    await LlmSettingsChecks.RunAsync(tempRoot, Check);
+    await SidecarAndAuthChecks.RunAsync(tempRoot, Check);
     await RunProtocolAndUrlChecksAsync(tempRoot, Check);
     await RunPipelineAndAlignmentChecksAsync(tempRoot, Check);
     await RunCircuitBreakerAndQuotaChecksAsync(tempRoot, Check);
+    await RunRequestLifetimeChecksAsync(tempRoot, Check);
     await RunCoordinatorStateMachineChecksAsync(tempRoot, Check);
     await RunCacheAndSidecarChecksAsync(tempRoot, Check);
     await RunCodexFixChecksAsync(tempRoot, Check);
@@ -800,15 +803,100 @@ static async Task RunCircuitBreakerAndQuotaChecksAsync(string root, Action<bool,
         && legacyLoaded.Profiles[1].MaxOutputTokens == 32768,
         "Legacy settings missing MaxOutputTokens or with 0 normalize to 32768");
 
-    // 6. useExplicitApiKey:true (used by staged Clear before Save) omits saved credential without deleting it
-    handler.Responder = req =>
-    {
-        check(!req.Headers.ContainsKey("Authorization"), "TestConnection with useExplicitApiKey omits saved vault key");
-        return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"OK"}}]}""");
-    };
+    // 预设云服务清空密钥后应在本地拒绝测试，不能回退到保管库中的旧凭据。
+    handler.Responder = _ => throw new InvalidOperationException("Unexpected unauthenticated cloud probe.");
     var explicitNullProbe = await svc.TestConnectionAsync(settings.Profiles[0], overrideApiKey: null, token: default, useExplicitApiKey: true);
-    check(explicitNullProbe.Success && await creds.GetApiKeyAsync("default") == "key-1",
-        "Explicit null key test probes keyless while preserving saved credential until Save");
+    check(!explicitNullProbe.Success && explicitNullProbe.ErrorCode == LlmErrorCode.ApiKeyRequired &&
+          await creds.GetApiKeyAsync("default") == "key-1",
+        "Explicit null key blocks cloud probe while preserving saved credential until Save");
+}
+
+static async Task RunRequestLifetimeChecksAsync(string root, Action<bool, string> check)
+{
+    string dir = Path.Combine(root, "request-lifetime");
+    var credentials = new MemoryCredentialStore();
+    var parser = new LyricsParser();
+    var handler = new RecordingHttpHandler();
+    var cache = new LlmTranslationCache(() => Path.Combine(dir, "cache"));
+    using var client = new LlmProtocolClient(handler, TimeSpan.Zero);
+    using var service = new LlmTranslationService(NullLogger<LlmTranslationService>.Instance, parser,
+        cache, client, credentials, () => Path.Combine(dir, "settings.json"));
+    var music = new Music { Title = "Lifetime", Duration = TimeSpan.FromMinutes(2) };
+    const string target = "简体中文";
+    foreach (string change in new[] { "endpoint", "credential", "feature", "automatic", "name" })
+    {
+        await credentials.SetApiKeyAsync("p", "fake");
+        var config = new LlmSettingsFile
+        {
+            FeatureEnabled = true,
+            ActiveProfileId = "p",
+            Profiles = [new LlmProviderProfile
+            {
+                Id = "p", BaseUrl = "https://api.openai.com/v1", Model = "m", Enabled = true, TargetLanguage = target
+            }]
+        };
+        await service.SaveAsync(config);
+        var sourceAuto = parser.Import("[00:01]Automatic translation " + change);
+        var sourceManual = parser.Import("[00:01]Manual translation " + change);
+        var before = service.CurrentActiveSnapshot;
+        int quota = service.GetCircuitStatus(100).DailyAutoUsed;
+        var startedAuto = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var startedManual = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        handler.AsyncResponder = async (request, ct) =>
+        {
+            var started = request.Body.Contains("Automatic translation", StringComparison.Ordinal) ? startedAuto : startedManual;
+            started.TrySetResult(ct);
+            await release.Task;
+            return JsonResponse(HttpStatusCode.OK, """{"choices":[{"finish_reason":"stop","message":{"content":"1|请求已返回"}}]}""");
+        };
+        var automatic = service.TranslateAsync(music, sourceAuto);
+        var manual = service.TranslateForBatchAsync(music, sourceManual, default, before.Generation);
+        var autoToken = await startedAuto.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var manualToken = await startedManual.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        switch (change)
+        {
+            case "endpoint":
+                config.Profiles[0].BaseUrl = "https://api.openai.com/other/v1";
+                await service.SaveAsync(config);
+                break;
+            case "credential":
+                await service.SetApiKeyAsync("p", null);
+                break;
+            case "feature":
+                await service.SetFeatureEnabledQuickAsync(false);
+                break;
+            case "automatic":
+                config.Profiles[0].Enabled = false;
+                await service.SaveAsync(config);
+                break;
+            case "name":
+                config.Profiles[0].Name = "Another display name";
+                await service.SaveAsync(config);
+                break;
+        }
+        bool cancelAuto = change != "name";
+        bool cancelManual = cancelAuto && change != "automatic";
+        release.SetResult();
+        var autoResult = await automatic;
+        var manualResult = await manual;
+        check(autoToken.IsCancellationRequested == cancelAuto && manualToken.IsCancellationRequested == cancelManual,
+            $"Changing {change} cancels only the affected HTTP requests");
+        check((autoResult is null) == cancelAuto && (manualResult.Translation is null) == cancelManual &&
+              !manualResult.CacheWriteFailed && (!cancelManual || service.LastManualErrorResourceKey == "LlmErrSettingsChanged"),
+            $"Changing {change} rejects stale results with actionable manual error");
+        check(((await service.TryGetCachedTranslationEntryAsync(music, sourceAuto)).TranslationLrc is null) == cancelAuto &&
+              (await service.TryGetCachedTranslationEntryAsync(music, sourceManual)).IsManualOverride == !cancelManual &&
+              service.GetCircuitStatus(100).DailyAutoUsed == quota + (cancelAuto ? 0 : 1),
+            $"Changing {change} allows only valid cache and quota commits");
+        if (cancelManual)
+        {
+            int calls = handler.Calls;
+            var stale = await service.TranslateForBatchAsync(music, sourceManual, default, before.Generation);
+            check(stale.Translation is null && handler.Calls == calls,
+                $"Stale batch cannot submit another request after changing {change}");
+        }
+    }
 }
 
 static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool, string> check)
@@ -910,7 +998,30 @@ static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool
     await scheduler.AdvanceAsync(TimeSpan.FromSeconds(10));
     check(handler.Calls == 0, "Paused startup/playback makes 0 LLM HTTP calls");
 
+    var mixedTrack = MakeTrack(0, "mixed", "[00:01]Hello world\n[00:01]你好世界\n[00:03]再见朋友\n[00:03]See you again");
     state.Playback.IsPlaying = true;
+    await SwitchToAsync(mixedTrack);
+    await scheduler.AdvanceAsync(TimeSpan.FromSeconds(10));
+    check(handler.Calls == 0 && state.Presentation.UILyrics is [{ TransLateText: "你好世界" }, { TransLateText: "再见朋友" }],
+        "visible mixed lyrics suppress automatic translation even after the dwell period");
+    scheduler.Post(() =>
+    {
+        AppSettings.AutoSeparateLyricTranslation = false;
+        loader.Load(mixedTrack);
+    });
+    await scheduler.WaitUntilAsync(() => state.Presentation.UILyrics.Count == 4);
+    check(state.Presentation.UILyrics.All(line => line.TransLateText.Length == 0),
+        "reloading the displayed track after disabling separation restores all source rows");
+    scheduler.Post(() =>
+    {
+        AppSettings.AutoSeparateLyricTranslation = true;
+        loader.Load(mixedTrack);
+    });
+    await SwitchToAsync(trackA);
+    check(state.Presentation.UILyrics.Count == 1 &&
+        string.Concat(state.Presentation.UILyrics[0].Words.Select(word => word.Word)) == "こんにちは",
+        "a track switch supersedes a pending reload of the mixed lyrics");
+
     state.DesktopLyrics.IsPlayingDetailVisible = false; // 不在详情页
     state.DesktopLyrics.IsEnabled = false;
     await scheduler.PumpAsync();
@@ -1071,6 +1182,126 @@ static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool
     check(!trackCToken.IsCancellationRequested, "Grace job stays alive before 5s timeout");
     await scheduler.AdvanceAsync(TimeSpan.FromSeconds(1.2));
     check(trackCToken.IsCancellationRequested, "Grace job cancels cleanly after 5s timeout");
+
+    static HttpResponseMessage Translated(string text) => JsonResponse(HttpStatusCode.OK,
+        $$$"""{"choices":[{"finish_reason":"stop","message":{"content":"1|{{{text}}}"}}]}""");
+
+    // 真实静置、切歌和宽限时序。服务端无视取消并最终返回 HTTP 200。
+    var bDoc = parser.Import("[00:01.000]Hello world B\n");
+    string bHash = LyricsTranslationPipeline.ComputeOriginalHash(parser.Parse(bDoc, 120000));
+    int baselineQuota = llm.GetCircuitStatus(100).DailyAutoUsed;
+    state.Playback.IsPlaying = true;
+    await scheduler.PumpAsync();
+    foreach (bool disableFeature in new[] { true, false })
+    {
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        handler.AsyncResponder = (_, ct) =>
+        {
+            started.TrySetResult(ct);
+            return release.Task;
+        };
+        await SwitchToAsync(trackB);
+        await scheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+        var httpToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await scheduler.AdvanceAsync(TimeSpan.FromSeconds(2));
+        await SwitchToAsync(trackC);
+        check(!httpToken.IsCancellationRequested, "Previous song remains active in grace before disabling translation");
+        if (disableFeature)
+            await llm.SetFeatureEnabledQuickAsync(false);
+        else
+        {
+            updated.Profiles[0].Enabled = false;
+            await llm.SaveAsync(updated);
+        }
+        await scheduler.PumpAsync();
+        string toggle = disableFeature ? "global" : "automatic";
+        var persisted = JsonSerializer.Deserialize(File.ReadAllText(settingsPath), LlmSettingsJsonContext.Default.LlmSettingsFile)!;
+        check(httpToken.IsCancellationRequested &&
+              (disableFeature ? !persisted.FeatureEnabled : !persisted.Profiles[0].Enabled),
+            $"Disabling {toggle} translation persists settings and cancels a grace job without collection errors");
+        int callsBefore = handler.Calls;
+        release.SetResult(Translated("已过期"));
+        await scheduler.AdvanceAsync(TimeSpan.FromSeconds(6));
+        check(handler.Calls == callsBefore && cache.TryGet(bHash, "简体中文") is null &&
+              llm.GetCircuitStatus(100).DailyAutoUsed == baselineQuota &&
+              state.Presentation.UILyrics.All(line => line.TransLateText.Length == 0),
+            $"Late success after disabling {toggle} translation has no cache, quota, UI or subsequent request");
+        updated.Profiles[0].Enabled = true;
+        await llm.SaveAsync(updated);
+        await scheduler.PumpAsync();
+    }
+
+    // 自动翻译先发、手动翻译先完成，刷新仍应显示手动结果。
+    updated.Profiles[0].SaveTranslationFile = true;
+    await llm.SaveAsync(updated);
+    await scheduler.PumpAsync();
+    var autoStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var autoRelease = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    handler.AsyncResponder = (_, _) =>
+    {
+        autoStarted.TrySetResult();
+        return autoRelease.Task;
+    };
+    await SwitchToAsync(trackB);
+    await scheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
+    await autoStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    handler.AsyncResponder = (_, _) => Task.FromResult(Translated("手动优先"));
+    var (winner, _) = await llm.TranslateForBatchAsync(trackB, bDoc, default, llm.CurrentActiveSnapshot.Generation);
+    check(winner is not null && cache.TryGet(bHash, "简体中文") is { IsManualOverride: true, OverrideSourceHash: "" },
+        "Manual override with no existing translation records an empty source distinct from legacy entries");
+    autoRelease.SetResult(Translated("自动迟到"));
+    await scheduler.PumpAsync();
+    scheduler.Post(() => loader.Load(trackB));
+    await scheduler.WaitUntilAsync(() => state.Presentation.UILyrics is [{ TransLateText: "手动优先" }]);
+    check(cache.TryGet(bHash, "简体中文")?.TranslationLrc == winner &&
+          !File.Exists(Path.Combine(tracksDir, "B_Translated.lrc")) &&
+          llm.GetCircuitStatus(100).DailyAutoUsed == baselineQuota,
+        "Late automatic response cannot overwrite a manual result, save a sidecar, charge quota or publish stale lyrics");
+    cache.Remove(bHash, "简体中文");
+    await SwitchToAsync(trackD);
+
+    // 已有独立或分离译轨时，右键覆盖不应阻止目标语言变更恢复原译轨。
+    var authoritativeTrack = MakeTrack(0, "authoritative", "[00:01]Independent source");
+    await File.WriteAllTextAsync(Path.Combine(tracksDir, "authoritative_Translated.lrc"), "[00:01]原有译文");
+    foreach (var song in new[] { authoritativeTrack, mixedTrack })
+    {
+        var resolved = await refresh.ResolveSourceDocumentAsync(song, default);
+        var source = resolved.Document!;
+        string hash = LyricsTranslationPipeline.ComputeOriginalHash(parser.Parse(source, 120000));
+        string overlay = song == authoritativeTrack ? "[00:01]覆盖" :
+            "[00:01]覆盖\n[00:01]第二行\n[00:03]第三行\n[00:03]第四行";
+        cache.Save(hash, "简体中文", "m", overlay, isManualOverride: true, sourceTranslation: source.TranslationLrc ?? "");
+        int before = handler.Calls;
+        await SwitchToAsync(song);
+        check(state.Presentation.UILyrics[0].TransLateText == "覆盖",
+            $"Manual override applies above {song.Title} translation");
+        updated.Profiles[0].Name = "Renamed " + song.Title;
+        await llm.SaveAsync(updated);
+        await scheduler.PumpAsync();
+        check(state.Presentation.UILyrics[0].TransLateText == "覆盖", "Unrelated changes keep the manual override");
+        updated.Profiles[0].TargetLanguage = "English";
+        await llm.SaveAsync(updated);
+        string expected = song == authoritativeTrack ? "原有译文" : "你好世界";
+        await scheduler.WaitUntilAsync(() => state.Presentation.UILyrics.FirstOrDefault()?.TransLateText == expected);
+        await scheduler.AdvanceAsync(TimeSpan.FromSeconds(4));
+        check(handler.Calls == before && (song != mixedTrack || state.Presentation.UILyrics.Count == 2),
+            $"Changing target restores {song.Title} translation without requesting an automatic translation");
+        updated.Profiles[0].TargetLanguage = "简体中文";
+        await llm.SaveAsync(updated);
+        await scheduler.PumpAsync();
+    }
+
+    await SwitchToAsync(authoritativeTrack);
+    updated.Profiles[0].TargetLanguage = "English";
+    await llm.SaveAsync(updated);
+    await scheduler.PumpAsync();
+    await SwitchToAsync(trackD);
+    check(state.Presentation.UILyrics is [{ TransLateText.Length: 0 }] && state.Playback.DisplayedPlaybackMusic == trackD,
+        "Switching tracks supersedes target-language restoration");
+    updated.Profiles[0].TargetLanguage = "简体中文";
+    await llm.SaveAsync(updated);
+    await scheduler.PumpAsync();
 
     // 8. StopAsync 优雅停机取消挂起请求且无异常
     state.Playback.IsPlaying = true;
@@ -1410,7 +1641,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         var qProfile = new LlmProviderProfile
         {
             Id = "default",
-            BaseUrl = "https://api.openai.com/v1",
+            BaseUrl = "https://gateway.example/v1",
             Model = "gpt-4o-mini",
             TargetLanguage = "简体中文",
             Enabled = true,
@@ -1463,7 +1694,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         {
             await LyricsTranslationPipeline.TranslatePreparedAsync(
                 overClient,
-                new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
+                new LlmProviderProfile { BaseUrl = "https://gateway.example/v1", Model = "m1", TargetLanguage = "简体中文" },
                 "k",
                 new Music { Id = 2, Title = "TooLong" },
                 prep1050!,
@@ -1497,7 +1728,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
     {
         string remapped = await LyricsTranslationPipeline.TranslatePreparedAsync(
             remapClient,
-            new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
+            new LlmProviderProfile { BaseUrl = "https://gateway.example/v1", Model = "m1", TargetLanguage = "简体中文" },
             null,
             new Music { Id = 3, Title = "Remap" },
             prep100,
@@ -1524,7 +1755,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         {
             await LyricsTranslationPipeline.TranslatePreparedAsync(
                 badNumClient,
-                new LlmProviderProfile { BaseUrl = "https://api.openai.com/v1", Model = "m1", TargetLanguage = "简体中文" },
+                new LlmProviderProfile { BaseUrl = "https://gateway.example/v1", Model = "m1", TargetLanguage = "简体中文" },
                 null,
                 new Music { Id = 4, Title = "BadNum" },
                 prep100,
@@ -1579,7 +1810,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
         m14Client,
         new MemoryCredentialStore(),
         () => Path.Combine(dir, "m14-Llm.json"));
-    var m14Prof = new LlmProviderProfile { Id = "default", BaseUrl = "https://api.openai.com/v1", Model = "m1", Enabled = true, TargetLanguage = "简体中文" };
+    var m14Prof = new LlmProviderProfile { Id = "default", BaseUrl = "https://gateway.example/v1", Model = "m1", Enabled = true, TargetLanguage = "简体中文" };
     await m14Svc.SaveAsync(new LlmSettingsFile { FeatureEnabled = true, ActiveProfileId = "default", Profiles = [m14Prof] });
     var m14Prep = LyricsTranslationPipeline.Prepare(parser, new LyricsDocument(new("[00:01.000]Hello\n", LyricsFormat.Lrc), null), 30_000, "简体中文", true, CancellationToken.None)!;
     string? m14Result = await m14Svc.TranslateAutoPreparedAsync(new Music { Id = 5, Title = "CacheFail" }, m14Prep, m14Prof, CancellationToken.None);
@@ -1716,7 +1947,7 @@ static async Task RunCodexFixChecksAsync(string root, Action<bool, string> check
             new LlmProviderProfile
             {
                 Id = "default",
-                BaseUrl = "https://api.openai.com/v1",
+                BaseUrl = "https://gateway.example/v1",
                 Model = "gpt-4o-mini",
                 TargetLanguage = "简体中文",
                 Enabled = true,
@@ -2247,7 +2478,7 @@ static async Task RunThinkingAndFeatureToggleChecksAsync(string root, Action<boo
     // 1. V2 -> V3 migration
     string v2OnPath = Path.Combine(dir, "v2-on.json");
     await File.WriteAllTextAsync(v2OnPath,
-        """{"SchemaVersion":2,"ActiveProfileId":"a","Profiles":[{"Id":"a","BaseUrl":"https://api.openai.com/v1","Model":"gpt-4o-mini","Enabled":true}]}""");
+        """{"SchemaVersion":2,"ActiveProfileId":"a","Profiles":[{"Id":"a","BaseUrl":"https://gateway.example/v1","Model":"gpt-4o-mini","Enabled":true}]}""");
     using (var v2OnSvc = new LlmTranslationService(
         NullLogger<LlmTranslationService>.Instance,
         parser,
@@ -2303,7 +2534,7 @@ static async Task RunThinkingAndFeatureToggleChecksAsync(string root, Action<boo
             {
                 Id = "p",
                 Protocol = LlmApiProtocol.OpenAi,
-                BaseUrl = "https://api.openai.com/v1",
+                BaseUrl = "https://gateway.example/v1",
                 Model = "gpt-4o-mini",
                 TargetLanguage = "简体中文",
                 Enabled = true
@@ -2379,7 +2610,7 @@ static async Task RunThinkingAndFeatureToggleChecksAsync(string root, Action<boo
             new LlmProviderProfile
             {
                 Id = "default",
-                BaseUrl = "https://api.openai.com/v1",
+                BaseUrl = "https://gateway.example/v1",
                 Model = "gpt-4o-mini",
                 TargetLanguage = "简体中文",
                 Enabled = true,
@@ -2431,7 +2662,7 @@ static async Task RunThinkingAndFeatureToggleChecksAsync(string root, Action<boo
     {
         FeatureEnabled = true,
         ActiveProfileId = "p",
-        Profiles = [new LlmProviderProfile { Id = "p", BaseUrl = "https://api.openai.com/v1", Model = "gpt-4o-mini", TargetLanguage = "简体中文" }]
+        Profiles = [new LlmProviderProfile { Id = "p", BaseUrl = "https://gateway.example/v1", Model = "gpt-4o-mini", TargetLanguage = "简体中文" }]
     });
     string prevOrder = AppSettings.LyricsSourceOrder;
     AppSettings.LyricsSourceOrder = LyricsSourcePriority.DefaultOrder;
@@ -2454,6 +2685,55 @@ static async Task RunThinkingAndFeatureToggleChecksAsync(string root, Action<boo
         var overrideRes = await moRefresh.ResolveAndProjectAsync(moMusic, CancellationToken.None);
         check(overrideRes.HasAuthoritativeTranslation && overrideRes.Lines.Count == 1 && overrideRes.Lines[0].TransLateText == "手动覆盖译文",
             "Manual override cache entry overrides display translation while preserving HasAuthoritativeTranslation");
+
+        check((await moSvc.TranslateManuallyAsync(moMusic, moAuthDoc))?.Contains("你好") == true &&
+              moCache.TryGet(moPrep.OriginalHash, "简体中文")?.TranslationLrc == "[00:01.000]手动覆盖译文\n",
+            "Generating editor draft leaves the legacy manual override intact");
+        var changed = moAuthDoc with { TranslationLrc = "[00:01.000]用户保存\n" };
+        await moSvc.OnTranslationSavedAsync(changed);
+        check(moCache.TryGet(moPrep.OriginalHash, "简体中文") is null,
+            "Explicit editor save invalidates only an old unbound manual override");
+        var (savedOverride, failedWrite) = await moSvc.TranslateForBatchAsync(moMusic, moAuthDoc, default, moSvc.CurrentActiveSnapshot.Generation);
+        check(!failedWrite && savedOverride is not null &&
+              (await moRefresh.ResolveAndProjectAsync(moMusic, default)).Lines[0].TransLateText == "你好",
+            "Right-click translation may override an existing independent translation");
+        await moSvc.OnTranslationSavedAsync(changed);
+        await File.WriteAllTextAsync(Path.Combine(moFolder, "track_Translated.lrc"), changed.TranslationLrc);
+        check((await moRefresh.ResolveAndProjectAsync(moMusic, default)).Lines[0].TransLateText == "用户保存" &&
+              (await moSvc.TryGetCachedTranslationEntryAsync(moMusic, moAuthDoc)).TranslationLrc == savedOverride,
+            "Changing the independent track restores the saved lyrics and retains a source-bound override for its original input");
+        var removed = moAuthDoc with { TranslationLrc = null };
+        check((await moSvc.TryGetCachedTranslationEntryAsync(moMusic, removed)).TranslationLrc is null &&
+              moCache.Save(moPrep.OriginalHash, "简体中文", "m", "[00:01]新自动译文") &&
+              (await moSvc.TryGetCachedTranslationEntryAsync(moMusic, removed)).TranslationLrc == "[00:01]新自动译文",
+            "Removing a previously overridden translation allows an automatic translation for the now-empty source");
+        var draftOnly = parser.Import("[00:01]New draft only");
+        await moSvc.TranslateManuallyAsync(moMusic, draftOnly);
+        check((await moSvc.TryGetCachedTranslationEntryAsync(moMusic, draftOnly)).TranslationLrc is null,
+            "Discarding a translation draft for a new song cannot create a cache entry");
+        var keyless = await moSvc.GetSettingsAsync();
+        keyless.Profiles[0].BaseUrl = "https://api.openai.com/v1";
+        await moSvc.SaveAsync(keyless);
+        check(!moSvc.IsFeatureReady && (await moSvc.TryGetCachedTranslationEntryAsync(moMusic, removed)).TranslationLrc == "[00:01]新自动译文",
+            "An existing translation cache remains usable when the current provider lacks a key");
+
+        const string mixed = "[00:01]Hello world\n[00:01]你好世界\n[00:02]再见朋友\n[00:02]See you again";
+        const string overrides = "[00:01]第一行\n[00:01]第二行\n[00:02]第三行\n[00:02]第四行";
+        moMusic.Path = Path.Combine(moFolder, "mixed.flac");
+        await File.WriteAllTextAsync(Path.ChangeExtension(moMusic.Path, ".lrc"), mixed);
+        var rawDocument = parser.Import(mixed);
+        var prepared = LyricsTranslationPipeline.Prepare(parser, rawDocument, 60000, "简体中文",
+            skipSameLanguage: false, CancellationToken.None)!;
+        moCache.Save(prepared.OriginalHash, "简体中文", "gpt-4o-mini", overrides, isManualOverride: false);
+        var inferred = await moRefresh.ResolveAndProjectAsync(moMusic, CancellationToken.None);
+        check(inferred.HasAuthoritativeTranslation && inferred.Document == rawDocument &&
+            inferred.Lines.Select(line => line.TransLateText).SequenceEqual(["你好世界", "再见朋友"]),
+            "separated translation wins over automatic cache and suppresses new automatic translation");
+        moCache.Save(prepared.OriginalHash, "简体中文", "gpt-4o-mini", overrides, isManualOverride: true);
+        var manual = await moRefresh.ResolveAndProjectAsync(moMusic, CancellationToken.None);
+        check(manual.HasAuthoritativeTranslation && manual.Document == rawDocument &&
+            manual.Lines.Select(line => line.TransLateText).SequenceEqual(["第一行", "第二行", "第三行", "第四行"]),
+            "manual override keyed by the unsplit source keeps all duplicate timestamp rows aligned");
         await moDb.CloseAsync();
     }
     finally

@@ -37,6 +37,7 @@ public sealed class LyricsPreferencesState : ObservableObject
     public string LocalLyricsFormatOrder { get => field; set => SetProperty(ref field, WinUIMusicPlayer.Services.Lyrics.LyricsFilePolicy.NormalizeOrder(value)); } = "krc,qrc,lrc,ttml";
     public string LyricsSourceOrder { get => field; set => SetProperty(ref field, LyricsSourcePriority.NormalizeOrder(value)); } = LyricsSourcePriority.DefaultOrder;
     public bool IsAutoLyricsEnabled { get; set => SetProperty(ref field, value); } = true;
+    public bool AutoSeparateLyricTranslation { get; set => SetProperty(ref field, value); } = true;
     public bool IsLyricsTranslationEnabled { get; set => SetProperty(ref field, value); } = true;
     public bool IsLyricsPronunciationEnabled { get; set => SetProperty(ref field, value); } = true;
     public bool IsMandarinPronunciationEnabled { get; set => SetProperty(ref field, value); } = true;

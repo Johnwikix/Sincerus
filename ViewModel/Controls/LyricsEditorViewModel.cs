@@ -237,11 +237,12 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
             OriginalText, TranslationText, PronunciationText);
         var database = _database;
         var parser = _parser;
-        return _tasks.TryRunCommittedAsync(() => SaveDatabaseSnapshotAsync(database, parser, snapshot, saved, failed), out operation);
+        var llm = _llm;
+        return _tasks.TryRunCommittedAsync(() => SaveDatabaseSnapshotAsync(database, parser, llm, snapshot, saved, failed), out operation);
     }
 
     private static async Task SaveDatabaseSnapshotAsync(MusicDatabaseService database, LyricsParser parser,
-        DatabaseSaveSnapshot snapshot, Action saved, Action<Exception> failed)
+        ILlmTranslationService? llm, DatabaseSaveSnapshot snapshot, Action saved, Action<Exception> failed)
     {
         // 先把任务登记完并发出关闭请求；解析、文件缓存与数据库工作均不延迟点击响应。
         await Task.Yield();
@@ -268,6 +269,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
             else if (lyricsChanged && !await database.Lyrics.SaveAsync(snapshot.Metadata.Id, document, snapshot.Revision,
                 "User", expectedOwnerId: snapshot.OwnerId))
                 throw new InvalidOperationException("LyricsEditConflict");
+            await NotifyTranslationSavedAsync(llm, snapshot.SavedDocument, document);
         }
         catch (Exception exception)
         {
@@ -277,6 +279,10 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         // 保留 UI 同步上下文；规范曲目、全库通知与失败提示由宿主在 UI 线程发布。
         saved();
     }
+
+    private static Task NotifyTranslationSavedAsync(ILlmTranslationService? llm, LyricsDocument saved, LyricsDocument document)
+        => llm is null || LyricsEditDraft.TextEquals(saved.TranslationLrc ?? "", document.TranslationLrc ?? "")
+            ? Task.CompletedTask : llm.OnTranslationSavedAsync(document);
 
     public async Task<bool> SaveAsync(byte[]? cover = null, bool queueMetadata = false, Music? metadataDraft = null)
     {
@@ -312,6 +318,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
                 await _database.SaveDetailsAsync(metadataDraft, document, _revision, token, lyricsChanged: lyricsChanged, expectedOwnerId: _ownerId, cover: cover);
             else if (lyricsChanged && !await _database.Lyrics.SaveAsync(_music.Id, document, _revision, "User", token: token, expectedOwnerId: _ownerId))
                 throw new InvalidOperationException("LyricsEditConflict");
+            await NotifyTranslationSavedAsync(_llm, _savedDocument, document);
             if (lyricsChanged || _music.Id <= 0) _revision++;
             _savedDocument = document;
             LastCommittedMetadata = metadataDraft;
@@ -342,6 +349,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         string original = OriginalText, translation = TranslationText, pronunciation = PronunciationText;
         var document = await Task.Run(() => _parser.Import(original, translation, token: token, pronunciation: pronunciation), token);
         string path = await LyricsExporter.SaveFilesAsync(LyricsFilePolicy.SidecarBase(_music), document, token);
+        await NotifyTranslationSavedAsync(_llm, _savedDocument, document);
         if (!_disposed) Status = ToolUtils.GetString("LyricsFilesSaved") + " " + path;
     });
 

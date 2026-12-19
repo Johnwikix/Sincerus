@@ -1,3 +1,19 @@
+## 2026-12-19 明确 AI 歌词翻译开关与请求范围
+
+- `LyricsSettingsControl.xaml`、`LlmSettingsDialog.xaml`、`LlmTranslationCardViewModel.cs`、`LlmSettingsViewModel.cs` 只在歌词设置页保留 AI 总开关，关闭时也能预设各方案的自动翻译和限额，保存方案不改变总开关。服务来源变化时清除未保存的密钥输入，避免向新服务发送旧密钥。
+- `LlmTranslationService.cs`、`LlmAuthentication.cs`、`AutoLyricsTranslationCoordinator.cs` 检查云服务所需密钥，设置变化时取消不再适用的请求，保留本地免密服务支持。
+- `LlmTranslationCache.cs`、`LyricsRefreshService.cs`、`LyricsEditorViewModel.cs` 区分手动覆盖与自动缓存，保护已有译文和编辑中的草稿。
+- `LibraryTrackActions.cs`、`LyricsExporter.cs`、`Strings/*/Resources.resw` 只新建译文文件，保留已有文件，批量翻译后分别报告生成、缓存失败和文件写入结果。
+
+## 2026-12-19 歌词设置中的翻译选项单独分组
+
+- `LyricsSettingsControl.xaml`、`Strings/*/Resources.resw` 将播放详情页与桌面及任务栏的译文显示、自动分离和 AI 歌词翻译集中到“翻译”组，保留原有开关行为。
+
+## 2026-12-19 自动分离混排歌词中的译文
+
+- `LyricsSettingsControl.xaml`、`SettingsCoordinator.cs` 新增“自动分离歌词翻译”开关，新老用户默认开启，切换后重新加载当前歌曲的歌词。
+- `LyricsParser.MixedTranslation.cs`、`LyricsRefreshService.cs` 在播放时尝试分离手动输入和歌词文件中混排的 LRC 原文与译文，优先使用已有独立译文，保留编辑原稿、文件及缓存。
+
 ## 2026-12-19 恢复窗口时校验歌曲列表列布局
 
 - `MainWindow.xaml.cs`、`View/Controls/TrackListAdaptiveColumns.cs` 在切回前台、从托盘显示或从最小化还原后，按列表实际宽度校验已实现的行，仅修正不一致的列布局。同宽恢复保留原来的宽窄切换迟滞。

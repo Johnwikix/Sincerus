@@ -1635,7 +1635,7 @@
     <value>Eigene Farbe verwenden</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Übersetzung (Desktop-Songtext)</value>
+    <value>Übersetzungen auf dem Desktop und in der Taskleiste anzeigen</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Aussprache in Desktop-Lyrics anzeigen</value>
@@ -2516,8 +2516,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>KI-Liedtextübersetzung fehlgeschlagen. Konfiguration und Protokoll prüfen.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>KI-Übersetzung erstellt. Liedtext speichern, um ihn in Datei oder Datenbank zu schreiben.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Aussprache</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Übersetzungen anzeigen</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Übersetzungen automatisch trennen</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Versucht, Übersetzungen in manuell eingegebenen Liedtexten und Liedtextdateien vom Original zu trennen.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Übersetzungen in der Wiedergabeansicht anzeigen</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Übersetzung anzeigen, wenn sie verfügbar ist.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Liedtextanzeige</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Aussprache anzeigen</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Aussprache anzeigen, wenn sie verfügbar ist.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Aussprachen-Sprachen</value></data>
@@ -3657,13 +3660,13 @@ Server: {1}</value>
   <data name="NavigationTogglePane" xml:space="preserve"><value>Navigation umschalten</value></data>
   <data name="LlmSettingsTitle" xml:space="preserve"><value>KI-Liedtextübersetzung konfigurieren</value></data>
   <data name="LlmCardHeader" xml:space="preserve"><value>KI-Liedtextübersetzung</value></data>
-  <data name="LlmCardDescription" xml:space="preserve"><value>Übersetzt sichtbare Liedtexte ohne Übersetzung über einen benutzerdefinierten Online- oder lokalen LLM-Dienst.</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Liedtexte mit einem lokalen oder einem Online-Modell manuell oder automatisch übersetzen.</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>Konfigurieren</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>KI-Liedtextübersetzung aktivieren</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Noch nicht konfiguriert. Klicken Sie auf Konfigurieren, um Endpunkt und Modell einzurichten.</value></data>
   <data name="LlmStatusDisabled" xml:space="preserve"><value>Konfiguriert ({0}) · Deaktiviert</value></data>
   <data name="LlmStatusEnabled" xml:space="preserve"><value>Aktiviert (automatisch + manuell) · {0} · {1}</value></data>
-  <data name="LlmStatusBlocked" xml:space="preserve"><value>Pausiert ({0}): {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Automatische Übersetzung pausiert ({0}). Manuelle Versuche sind weiterhin möglich. {1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>Neu</value></data>
   <data name="LlmDeleteProfile" xml:space="preserve"><value>Löschen</value></data>
@@ -3693,10 +3696,10 @@ Server: {1}</value>
   <data name="LlmThinkingMedium" xml:space="preserve"><value>Mittel</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>Hoch</value></data>
   <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Maximale Ausgabetokens (max_tokens)</value></data>
-  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Fehlende Liedtexte bei sichtbarer Anzeige während der Wiedergabe automatisch übersetzen</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Mit diesem Profil sichtbare Liedtexte ohne Übersetzung bei der Wiedergabe automatisch übersetzen</value></data>
   <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Verweildauer vor Start (Sekunden)</value></data>
   <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Tageslimit für Auto-Übersetzung (0 = unbegrenzt)</value></data>
-  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>_Translated.lrc-Begleitdateien auch für lokale Liedtexte schreiben</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Für lokale Liedtexte _Translated.lrc erstellen, ohne vorhandene Dateien zu überschreiben.</value></data>
   <data name="LlmTestConnectionButton" xml:space="preserve"><value>Verbindung testen</value></data>
   <data name="LlmClearCacheButton" xml:space="preserve"><value>Übersetzungs-Cache leeren</value></data>
   <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Übersetzungs-Cache: {0} Titel ({1})</value></data>
@@ -3711,6 +3714,8 @@ Server: {1}</value>
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Zum Laden der Modelle ist ein API-Schlüssel erforderlich (HTTP {0}). Geben Sie zuerst einen Schlüssel ein oder tragen Sie das Modell manuell ein.</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>KI-Übersetzungs-Cache geleert.</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Liedtext mit KI übersetzen</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>Der neue Schlüssel wird beim Speichern des Profils übernommen.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>Die Dienstadresse hat sich geändert. Gib einen Schlüssel für die neue Adresse ein.</value></data>
   <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API-Schlüssel zum Löschen vorgemerkt (wird beim Speichern übernommen).</value></data>
   <data name="LlmFailureAuth" xml:space="preserve"><value>Authentifizierungs- oder Kontofehler</value></data>
   <data name="LlmFailureConfig" xml:space="preserve"><value>Konfigurationsfehler</value></data>
@@ -3735,7 +3740,13 @@ Server: {1}</value>
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Zeitüberschreitung beim Abrufen der Modellliste.</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Die LLM-Antwort überschreitet das Byte-Limit von 4 MiB.</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Zugriff auf die Windows-Anmeldeinformationsverwaltung fehlgeschlagen.</value></data>
-  <data name="LlmEnableFeature" xml:space="preserve"><value>KI-Liedtextübersetzung aktivieren (Kontextmenü und manuelle Übersetzung)</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>Die KI-Übersetzung bleibt beim Speichern des Profils ausgeschaltet. Beim Testen der Verbindung und Abrufen der Modelle werden weiterhin Anfragen gesendet.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Dieser Dienst erfordert einen API-Schlüssel. Gib ihn in den Einstellungen für die KI-Übersetzung ein und speichere ihn.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Die Übersetzungseinstellungen wurden geändert. Der Vorgang wurde gestoppt.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>Manuelle Übersetzungen für {0} Titel konnten nicht im Cache gespeichert werden. Sie werden nach dem Neuladen möglicherweise nicht angezeigt.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Übersetzungsdateien erstellt: {0}. Vorhandene Dateien beibehalten: {1}. Schreibfehler: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Einstellungen geändert. {0} Übersetzungsdateien wurden übersprungen.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>KI-Übersetzungseinstellungen konnten nicht aktualisiert werden. Bitte erneut versuchen.</value></data>
   <data name="LlmThinkingAuto" xml:space="preserve"><value>Modellstandard (keine Deaktivierungsparameter senden)</value></data>
   <data name="LlmStatusManualOnly" xml:space="preserve"><value>Aktiviert (nur manuell) · {0} · {1}</value></data>
   <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Die KI-Liedtextübersetzung ist deaktiviert. Bitte zuerst in den Liedtext-Einstellungen aktivieren.</value></data>

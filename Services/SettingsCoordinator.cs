@@ -168,6 +168,15 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                     _ = database.SaveSettingAsync();
                 }
                 break;
+            case nameof(state.Preferences.AutoSeparateLyricTranslation):
+                AppSettings.AutoSeparateLyricTranslation = state.Preferences.AutoSeparateLyricTranslation;
+                if (state.Lifecycle.IsReady)
+                {
+                    _ = database.SaveSettingAsync();
+                    if (state.Playback.DisplayedPlaybackMusic is { } music)
+                        lyricsLoader.Load(music);
+                }
+                break;
             case nameof(state.Preferences.IsLyricsTranslationEnabled):
                 AppSettings.IsLyricsTranslationEnabled = state.Preferences.IsLyricsTranslationEnabled;
                 if (state.Lifecycle.IsReady)

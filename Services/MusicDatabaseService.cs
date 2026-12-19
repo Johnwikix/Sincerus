@@ -1197,12 +1197,14 @@ namespace WinUIMusicPlayer.Services
                 AppSettings.DesktopLyricsFontWeight = settings.DesktopLyricsFontWeight;
                 AppSettings.LyricsFontWeight = settings.LyricsFontWeight;
                 AppViewModel.IsAutoLyricsEnabled = settings.IsAutoLyricsEnabled;
+                AppSettings.AutoSeparateLyricTranslation = settings.AutoSeparateLyricTranslation;
                 AppSettings.IsLyricsTranslationEnabled = settings.IsLyricsTranslationEnabled;
                 AppSettings.IsLyricsPronunciationEnabled = settings.IsLyricsPronunciationEnabled;
                 AppSettings.IsMandarinPronunciationEnabled = settings.IsMandarinPronunciationEnabled;
                 AppSettings.IsCantonesePronunciationEnabled = settings.IsCantonesePronunciationEnabled;
                 AppSettings.IsJapanesePronunciationEnabled = settings.IsJapanesePronunciationEnabled;
                 AppSettings.IsKoreanPronunciationEnabled = settings.IsKoreanPronunciationEnabled;
+                AppViewModel.AutoSeparateLyricTranslation = settings.AutoSeparateLyricTranslation;
                 AppViewModel.IsLyricsTranslationEnabled = settings.IsLyricsTranslationEnabled;
                 AppViewModel.IsLyricsPronunciationEnabled = settings.IsLyricsPronunciationEnabled;
                 AppViewModel.IsMandarinPronunciationEnabled = settings.IsMandarinPronunciationEnabled;

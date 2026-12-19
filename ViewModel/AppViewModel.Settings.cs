@@ -54,6 +54,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         public bool IsAutoLyricsEnabled { get => State.Preferences.IsAutoLyricsEnabled; set => State.Preferences.IsAutoLyricsEnabled = value; }
 
+        public bool AutoSeparateLyricTranslation { get => State.Preferences.AutoSeparateLyricTranslation; set => State.Preferences.AutoSeparateLyricTranslation = value; }
         public bool IsLyricsTranslationEnabled { get => State.Preferences.IsLyricsTranslationEnabled; set => State.Preferences.IsLyricsTranslationEnabled = value; }
 
         public bool IsLyricsPronunciationEnabled { get => State.Preferences.IsLyricsPronunciationEnabled; set => State.Preferences.IsLyricsPronunciationEnabled = value; }

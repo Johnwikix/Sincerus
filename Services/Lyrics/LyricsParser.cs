@@ -25,7 +25,7 @@ public sealed partial class LyricsParser
     private readonly List<(string Content, LyricsFormat Format, List<SourceLine> Lines)> _recent = [];
 
     private sealed record SourceLine(string Text, double Start, double? End,
-        ImmutableArray<ParsedLyricWord> Words, string? Key = null);
+        ImmutableArray<ParsedLyricWord> Words, string? Key = null, int LrcRow = -1);
 
     public LyricsFormat Detect(string? content)
     {
@@ -229,9 +229,11 @@ public sealed partial class LyricsParser
         if (offsetMatch.Success && (!double.TryParse(offsetMatch.Groups[1].Value, NumberStyles.AllowLeadingSign,
             CultureInfo.InvariantCulture, out offset) || !double.IsFinite(offset) || Math.Abs(offset) > 604800000))
             throw new FormatException("Invalid lyrics offset.");
+        int lrcRow = -1;
         foreach (var raw in content.AsSpan().EnumerateLines())
         {
             token.ThrowIfCancellationRequested();
+            lrcRow++;
             string line = raw.Trim().ToString();
             if (line.Length == 0) continue;
             if (format is LyricsFormat.Krc or LyricsFormat.Qrc)
@@ -278,7 +280,7 @@ public sealed partial class LyricsParser
                 {
                     string text = string.Concat(words.Select(word => word.Text));
                     if (!string.IsNullOrWhiteSpace(text))
-                        result.Add(new(text, Time(tags[0].Groups[1].Value) + offset, null, words.ToImmutable()));
+                        result.Add(new(text, Time(tags[0].Groups[1].Value) + offset, null, words.ToImmutable(), LrcRow: lrcRow));
                 }
             }
             else
@@ -289,7 +291,7 @@ public sealed partial class LyricsParser
                 foreach (Match tag in tags)
                 {
                     double start = Time(tag.Groups[1].Value) + offset;
-                    if (seen.Add(start)) result.Add(new(text, start, null, []));
+                    if (seen.Add(start)) result.Add(new(text, start, null, [], LrcRow: lrcRow));
                 }
             }
         }

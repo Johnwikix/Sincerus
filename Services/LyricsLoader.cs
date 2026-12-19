@@ -12,7 +12,7 @@ namespace WinUIMusicPlayer.Services;
 public interface ILyricsTranslationLifecycle
 {
     void OnTrackChanged(int ticket);
-    void OnTrackLyricsResolved(int ticket, Music music, Music snapshot, List<LyricLine> projectedLines);
+    void OnTrackLyricsResolved(int ticket, Music music, Music snapshot, Action<Music> reload);
 }
 
 /// <summary>歌词解析的代次所有者；退出及切歌后不发布过期结果，实际任务由 ApplicationTasks 排空。</summary>
@@ -82,7 +82,7 @@ public sealed class LyricsLoader(
                         if (!linked.IsCancellationRequested && CanPublish())
                         {
                             state.Presentation.UILyrics = EnsureDisplayLyrics(lyrics, snapshot.Duration);
-                            translationLifecycle?.OnTrackLyricsResolved(ticket, music, snapshot, lyrics);
+                            translationLifecycle?.OnTrackLyricsResolved(ticket, music, snapshot, Load);
                         }
                     }
                     catch (OperationCanceledException) when (linked.IsCancellationRequested) { }

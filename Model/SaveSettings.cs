@@ -65,6 +65,7 @@ namespace WinUIMusicPlayer.Model
         // 兼容只支持文件和数据库排序的旧设置。
         public bool PreferDatabaseLyrics { get; set; }
         public bool IsAutoLyricsEnabled { get; set; } = true;
+        public bool AutoSeparateLyricTranslation { get; set; } = true;
         public bool IsLyricsTranslationEnabled { get; set; } = true;
         public bool IsLyricsPronunciationEnabled { get; set; } = true;
         public bool IsMandarinPronunciationEnabled { get; set; } = true;

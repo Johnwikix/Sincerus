@@ -1635,7 +1635,7 @@
     <value>カスタム色で上書き</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>デスクトップ歌詞の翻訳</value>
+    <value>デスクトップとタスクバーの歌詞に訳文を表示</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>デスクトップ歌詞に発音を表示</value>
@@ -2516,8 +2516,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>AIによる歌詞翻訳に失敗しました。設定とログを確認してください。</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>AI翻訳を生成しました。ファイルまたはデータベースに保存するには歌詞を保存してください。</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>発音</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>歌詞の翻訳を表示</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>歌詞の翻訳を自動分離</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>手入力した歌詞や歌詞ファイルから、原文と訳文を可能な範囲で分離します。</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>再生詳細画面に訳文を表示</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>翻訳がある場合に翻訳トラックを表示します。</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>歌詞の表示</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>歌詞の発音を表示</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>発音がある場合に発音トラックを表示します。</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>発音の言語</value></data>
@@ -3657,13 +3660,13 @@ SHA-256: {5}
   <data name="NavigationTogglePane" xml:space="preserve"><value>ナビゲーションを切り替え</value></data>
   <data name="LlmSettingsTitle" xml:space="preserve"><value>AI歌詞翻訳設定</value></data>
   <data name="LlmCardHeader" xml:space="preserve"><value>AI歌詞翻訳</value></data>
-  <data name="LlmCardDescription" xml:space="preserve"><value>カスタムのオンラインまたはローカルLLMサービスで、表示中の未翻訳歌詞を翻訳します。</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>オンラインまたはローカルのモデルで歌詞を手動または自動で翻訳します。</value></data>
   <data name="LlmConfigureButton" xml:space="preserve"><value>設定</value></data>
   <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>AI歌詞翻訳を有効にする</value></data>
   <data name="LlmStatusNotConfigured" xml:space="preserve"><value>未設定です。「設定」をクリックしてAPIとモデルを構成してください。</value></data>
   <data name="LlmStatusDisabled" xml:space="preserve"><value>設定済み（{0}）· オフ</value></data>
   <data name="LlmStatusEnabled" xml:space="preserve"><value>オン（自動＋手動）· {0} · {1}</value></data>
-  <data name="LlmStatusBlocked" xml:space="preserve"><value>一時停止（{0}）: {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>自動翻訳は一時停止中です（{0}）。手動翻訳は引き続き試せます。{1}</value></data>
   <data name="LlmProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
   <data name="LlmAddProfile" xml:space="preserve"><value>追加</value></data>
   <data name="LlmDeleteProfile" xml:space="preserve"><value>削除</value></data>
@@ -3693,10 +3696,10 @@ SHA-256: {5}
   <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
   <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
   <data name="LlmMaxTokensLabel" xml:space="preserve"><value>最大出力トークン数（max_tokens）</value></data>
-  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>再生中で歌詞が表示されているときに未翻訳歌詞を自動翻訳</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>このプロファイルで再生中に表示される未翻訳の歌詞を自動翻訳する</value></data>
   <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>再生待機時間（秒）</value></data>
   <data name="LlmDailyLimitLabel" xml:space="preserve"><value>1日の自動翻訳上限（0 = 無制限）</value></data>
-  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>ローカル歌詞の横に _Translated.lrc ファイルも保存する</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>ローカルの歌詞用に _Translated.lrc を新規作成します。既存のファイルは上書きしません。</value></data>
   <data name="LlmTestConnectionButton" xml:space="preserve"><value>接続テスト</value></data>
   <data name="LlmClearCacheButton" xml:space="preserve"><value>翻訳キャッシュを消去</value></data>
   <data name="LlmCacheStatsFormat" xml:space="preserve"><value>翻訳キャッシュ：{0} 曲（{1}）</value></data>
@@ -3711,6 +3714,8 @@ SHA-256: {5}
   <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>モデル一覧の取得には API キーが必要です（HTTP {0}）。先に API キーを入力するか、モデル名を手入力してください。</value></data>
   <data name="LlmCacheCleared" xml:space="preserve"><value>AI翻訳キャッシュを消去しました。</value></data>
   <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>AIで歌詞を翻訳</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>新しいキーはプロファイルの保存後に有効になります。</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>サービスのアドレスが変更されました。新しいアドレス用のキーを入力してください。</value></data>
   <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API キーの削除を予約しました（「保存」で確定します）。</value></data>
   <data name="LlmFailureAuth" xml:space="preserve"><value>認証またはアカウントエラー</value></data>
   <data name="LlmFailureConfig" xml:space="preserve"><value>設定エラー</value></data>
@@ -3735,7 +3740,13 @@ SHA-256: {5}
   <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>モデル一覧の取得がタイムアウトしました。</value></data>
   <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM 応答が 4 MiB の上限を超えました。</value></data>
   <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows 資格情報マネージャーへのアクセスに失敗しました。</value></data>
-  <data name="LlmEnableFeature" xml:space="preserve"><value>AI 歌詞翻訳を有効にする（右クリックメニューと手動翻訳）</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>AI 歌詞翻訳はオフです。プロファイルを保存してもオンになりません。接続テストとモデル取得ではリクエストを送信します。</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>このサービスには API キーが必要です。AI 歌詞翻訳の設定でキーを入力して保存してください。</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>翻訳設定が変更されたため、処理を停止しました。</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>{0} 曲の手動翻訳をキャッシュに保存できませんでした。再読み込み後に訳文が表示されない場合があります。</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>翻訳ファイルの新規作成 {0} 件、既存ファイルの保持 {1} 件、書き込み失敗 {2} 件。</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>設定が変更されたため、翻訳ファイル {0} 件の書き込みをスキップしました。</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>AI 翻訳設定を更新できませんでした。もう一度お試しください。</value></data>
   <data name="LlmThinkingAuto" xml:space="preserve"><value>モデル既定（無効化パラメータを送らない）</value></data>
   <data name="LlmStatusManualOnly" xml:space="preserve"><value>オン（手動のみ）· {0} · {1}</value></data>
   <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI 歌詞翻訳が無効です。先に歌詞設定で有効にしてください。</value></data>

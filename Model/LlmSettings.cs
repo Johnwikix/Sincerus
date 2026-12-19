@@ -296,6 +296,8 @@ internal sealed class LlmTranslationCacheEntry
     public string Model { get; set; } = "";
     public string TranslationLrc { get; set; } = "";
     public bool IsManualOverride { get; set; }
+    // null 表示旧版覆盖。新覆盖仅适用于执行右键翻译时的独立译轨。
+    public string? OverrideSourceHash { get; set; }
     public DateTime CachedAtUtc { get; set; }
 }
 
