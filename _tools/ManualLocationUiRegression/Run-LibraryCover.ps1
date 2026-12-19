@@ -1,7 +1,8 @@
 param(
     [string]$ScratchRoot = $PSScriptRoot,
     [int]$TimeoutSeconds = 45,
-    [int]$ScalePercent
+    [int]$ScalePercent,
+    [switch]$TrackListRestore
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +32,9 @@ try {
 
     $env:LIBRARY_COVER_CHECK = '1'
     $env:LIBRARY_COVER_SCALE_PERCENT = if ($ScalePercent) { [string]$ScalePercent } else { $null }
-    $process = Start-Process -FilePath $entry.FullName -WorkingDirectory $entry.DirectoryName -WindowStyle Hidden -PassThru
+    $startOptions = @{}
+    if ($TrackListRestore) { $startOptions.ArgumentList = '--track-list-restore' }
+    $process = Start-Process -FilePath $entry.FullName -WorkingDirectory $entry.DirectoryName -WindowStyle Hidden -PassThru @startOptions
     if (!$process.WaitForExit($TimeoutSeconds * 1000)) { throw 'Library cover fixture did not exit' }
     $resultPath = Join-Path $entry.DirectoryName 'artifacts/state.json'
     $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
@@ -41,7 +44,8 @@ try {
         if (Test-Path -LiteralPath $failure) { Get-Content -LiteralPath $failure }
         throw "Library cover regression failed. $($result.Status) Foreground violations $($result.ForegroundViolations)"
     }
-    Write-Output "Library cover regression passed ($($result.Checks.Count) checks)."
+    $suite = if ($TrackListRestore) { "Track list restore" } else { "Library cover" }
+    Write-Output "$suite regression passed ($($result.Checks.Count) checks)."
 }
 finally {
     if ($process -and !$process.HasExited) {

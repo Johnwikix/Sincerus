@@ -31,6 +31,11 @@ internal sealed partial class TestWindow
             await Wait(() => (int)Math.Round(_root.XamlRoot.RasterizationScale * 100) == scale);
             Check(true, $"fixture is running on a display at {scale}% scale");
         }
+        if (Environment.GetCommandLineArgs().Contains("--track-list-restore"))
+        {
+            await CheckTrackListRestore(Songs(ActiveTab!));
+            return;
+        }
         double windowScale = _root.XamlRoot.RasterizationScale;
         AppWindow.ResizeClient(new((int)Math.Ceiling(860 * windowScale), (int)Math.Ceiling(850 * windowScale)));
         _app.SelectedPlaybackMusic = _all[1];

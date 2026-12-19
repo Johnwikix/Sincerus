@@ -24,6 +24,7 @@ using WinUIMusicPlayer.Taskbar;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel;
+using TrackListAdaptiveColumns = WinUIMusicPlayer.View.Controls.TrackListAdaptiveColumns;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -48,6 +49,7 @@ namespace WinUIMusicPlayer
         private readonly DispatcherQueueHandler _updateTaskbarProgress;
         private bool _taskbarButtonCreated;
         private bool _taskbarProgressQueued;
+        private bool _trackListMinimized;
         private bool _disposed;
         private Controls.NotifyIconControl? _notifyIconControl;
         private ILogger<MainWindow> _logger;
@@ -137,11 +139,13 @@ namespace WinUIMusicPlayer
         private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
         {
             if (AppWindow == null) return;
-            if (App.Services.GetRequiredService<AppViewModel>().IsInitialized && (args.DidPresenterChange || args.DidVisibilityChange))
+            if (args.DidPresenterChange || args.DidVisibilityChange)
             {
                 bool isMinimized = sender.Presenter is OverlappedPresenter minimizedCheck
                     && minimizedCheck.State == OverlappedPresenterState.Minimized;
-                App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized = isMinimized;
+                NotifyTrackListPresentation(sender, isMinimized);
+                if (App.Services.GetRequiredService<AppViewModel>().IsInitialized)
+                    App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized = isMinimized;
             }
 
             // 仅窗口可见性（收进/弹出托盘）参与桌面歌词的详情页隐藏判断：
@@ -174,12 +178,24 @@ namespace WinUIMusicPlayer
                 // FullScreenPresenter (二者是 AppWindowPresenter 的兄弟类, 不是父子),
                 // 此时 `is OverlappedPresenter` 永远为 false 是预期行为 — FullScreen 下
                 // _lastRestoredBounds 不应被刷新 (配合尺寸合理性校验 200..10000 双重防御)。
-                if (AppWindow.Presenter is OverlappedPresenter op
-                    && op.State == OverlappedPresenterState.Restored)
+                if (AppWindow.Presenter is OverlappedPresenter op)
                 {
-                    CaptureRestoredBounds();
+                    var state = op.State;
+                    // 快速 Restore(false) 可能只有尺寸通知。复用此处的状态读取，普通拖动不触发列表校验。
+                    bool minimized = state == OverlappedPresenterState.Minimized;
+                    if (_trackListMinimized != minimized)
+                        NotifyTrackListPresentation(sender, minimized);
+                    if (state == OverlappedPresenterState.Restored)
+                        CaptureRestoredBounds();
                 }
             }
+        }
+
+        private void NotifyTrackListPresentation(Microsoft.UI.Windowing.AppWindow window, bool minimized)
+        {
+            if (_disposed) return;
+            _trackListMinimized = minimized;
+            TrackListAdaptiveColumns.OnWindowPresentationChanged(Content?.XamlRoot, window.IsVisible && !minimized);
         }
 
         private void SetWindow()
@@ -399,8 +415,11 @@ namespace WinUIMusicPlayer
 
         private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
         {
-            if (!_disposed && args.WindowActivationState != WindowActivationState.Deactivated)
-                VisibleCoverLoader.RefreshRoot(Content?.XamlRoot);
+            if (_disposed) return;
+            bool active = args.WindowActivationState != WindowActivationState.Deactivated;
+            var root = Content?.XamlRoot;
+            TrackListAdaptiveColumns.OnWindowActivationChanged(root, active);
+            if (active) VisibleCoverLoader.RefreshRoot(root);
         }
 
         private void OnPlaybackHdrPreferenceChanged(object? sender, PropertyChangedEventArgs args)
@@ -421,6 +440,7 @@ namespace WinUIMusicPlayer
             {
                 _disposed = true;
                 this.Activated -= MainWindow_Activated;
+                TrackListAdaptiveColumns.OnWindowClosed(Content?.XamlRoot);
                 _playbackState.PropertyChanged -= OnTaskbarPlaybackChanged;
                 _taskbarHelper?.Dispose();
                 ViewModel.PropertyChanged -= OnPlaybackHdrPreferenceChanged;

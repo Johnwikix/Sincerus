@@ -1,3 +1,8 @@
+## 2026-12-19 恢复窗口时校验歌曲列表列布局
+
+- `MainWindow.xaml.cs`、`View/Controls/TrackListAdaptiveColumns.cs` 在切回前台、从托盘显示或从最小化还原后，按列表实际宽度校验已实现的行，仅修正不一致的列布局。同宽恢复保留原来的宽窄切换迟滞。
+- `_tools/ManualLocationUiRegression/Run-LibraryCover.ps1 -TrackListRestore` 验证隐藏和最小化还原、模拟重新激活后的整表与单行错档修正，以及临界宽度的迟滞行为。
+
 ## 2026-12-19 统一 HDR 流波歌词末字辉光衰减，优化播放页频谱和伪星空背景
 
 - `NowPlayingCanvas*.cs`、`LyricsRenderCoordinator.cs`、`LyricsAnimator.cs`、`HdrWordGlowExit.cs` 让流波切行时的 HDR 余亮按同一速率衰减，亮度更高的字稍晚退完，快速连唱时沿用相同速率，额外时长最多 650 毫秒。
