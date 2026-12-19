@@ -3800,4 +3800,6 @@ SHA-256: {5}
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Объединить песни</value></data>
   <data name="LibraryReviewYes" xml:space="preserve"><value>Да</value></data>
   <data name="LibraryReviewNo" xml:space="preserve"><value>Нет</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Отменить «{0}», группа {1} → исходная группа {2}. Версии {3}. Восстановить {4}/{5} записей плейлистов, избранное и настройки автосопоставления. Удалить созданную группу {6}. Удалить созданный текст версии {7}.</value></data>
+  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Трек недоступен или перемещён. Это разрешение на него не распространяется.</value></data>
 </root>

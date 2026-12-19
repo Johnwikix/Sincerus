@@ -23,6 +23,12 @@ internal static partial class LyricsTranslationPipeline
 {
     internal const int MaxUniqueLinesPerSong = 1000;
 
+    internal static string TranslationHash(string? translation) =>
+        string.IsNullOrWhiteSpace(translation) ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(translation)));
+
+    internal static bool MatchesSource(bool manual, string? overrideSourceHash, string? translation) =>
+        !manual || overrideSourceHash is null || overrideSourceHash == TranslationHash(translation);
+
     internal static string ComputeOriginalHash(ImmutableArray<ParsedLyricLine> parsedLines, CancellationToken token = default)
     {
         return HashOriginalLines(Originals(), token, requireTranslatable: false)!;

@@ -15,7 +15,7 @@ namespace WinUIMusicPlayer.Services.Automation;
 // ATL 只接收受控句柄，绝不以文件名打开原件写入。文件级操作仅开放已验证音频区间的格式。
 internal static class AudioTags
 {
-    private const long Limit = 512L * 1024 * 1024;
+    internal const long Limit = 512L * 1024 * 1024;
 
     private static Track Open(FileStream stream, string path, bool writing)
     {
@@ -38,13 +38,18 @@ internal static class AudioTags
             throw new InvalidDataException("unsupported_attributes");
     }
 
-    internal static Dictionary<string, string> Read(FileStream stream, string path, bool writing)
+    internal static Dictionary<string, string> Read(FileStream stream, string path,
+        Dictionary<string, string>? proposed, CancellationToken token)
     {
         try
         {
-            if (writing) ValidateWritable(stream);
-            var track = Open(stream, path, writing);
-            if (writing) ValidateAudioRegion(stream, track);
+            if (proposed != null) ValidateWritable(stream);
+            var track = Open(stream, path, proposed != null);
+            if (proposed != null)
+            {
+                ValidateAudioRegion(stream, track);
+                ProcessFields(stream, path, track, proposed, token, validateOnly: true);
+            }
             return Values(track);
         }
         catch (Exception ex) when (ex is not (InvalidDataException or OperationCanceledException or OutOfMemoryException))
@@ -66,6 +71,23 @@ internal static class AudioTags
         };
         if (values.Values.Any(v => v.Length > 4096)) throw new InvalidDataException("too_large");
         return values;
+    }
+
+    internal static void Copy(FileStream input, FileStream output, CancellationToken token)
+    {
+        input.Position = 0;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+        try
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                int count = input.Read(buffer);
+                if (count == 0) return;
+                output.Write(buffer, 0, count);
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
     // 同目录临时文件就地移动尾部，按移动方向分块复制，避免装入整首音频。
@@ -95,6 +117,20 @@ internal static class AudioTags
         finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
+    // 预演和暂存使用同一解析器在只读句柄上计算补丁，格式不支持时不产生待审批任务。
+    private static void ProcessFields(FileStream stream, string path, Track track,
+        Dictionary<string, string> fields, CancellationToken token, bool validateOnly)
+    {
+        token.ThrowIfCancellationRequested();
+        if (track.Chapters.Count != 0) throw new InvalidDataException("unsupported_chapters");
+        if (fields.ContainsKey("year") && track.Date is DateTime date &&
+            (date.Month != 1 || date.Day != 1 || date.TimeOfDay != TimeSpan.Zero))
+            throw new InvalidDataException("date_precision");
+        if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+            Id3Fields.Write(stream, track, fields, token, validateOnly);
+        else FlacFields.Write(stream, fields, token, validateOnly);
+    }
+
     internal static void Edit(FileStream copy, string path, Dictionary<string, string> fields, CancellationToken token)
     {
         try
@@ -102,14 +138,8 @@ internal static class AudioTags
             var track = Open(copy, path, true);
             var expected = Values(track);
             var guard = Guard(copy, track, token);
-            if (fields.ContainsKey("year") && track.Date is DateTime date &&
-                (date.Month != 1 || date.Day != 1 || date.TimeOfDay != TimeSpan.Zero))
-                throw new InvalidDataException("date_precision");
             foreach (var pair in fields) expected[pair.Key] = pair.Value;
-            token.ThrowIfCancellationRequested();
-            if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase))
-                Id3Fields.Write(copy, track, fields, token);
-            else FlacFields.Write(copy, fields, token);
+            ProcessFields(copy, path, track, fields, token, validateOnly: false);
             copy.Flush(true);
             var saved = Open(copy, path, true);
             if (Values(saved).Any(pair => pair.Value != expected[pair.Key]) || Guard(copy, saved, token) != guard)
@@ -132,7 +162,6 @@ internal static class AudioTags
     private static string Guard(FileStream stream, Track track, CancellationToken token)
     {
         ValidateAudioRegion(stream, track);
-        if (track.Chapters.Count != 0) throw new InvalidDataException("unsupported_chapters");
         var info = track.TechnicalInformation;
         string hash = Hash(stream, token, info.AudioDataOffset, info.AudioDataSize);
         var tags = new StringBuilder(hash);

@@ -350,7 +350,7 @@ namespace WinUIMusicPlayer.Services
             App.Services.GetRequiredService<PlaybackCheckpointCoordinator>().Start(App.MainWindow);
             App.Services.GetRequiredService<AppLifecycle>().TransitionTo(AppPhase.Ready);
             _libraryAccess = App.Services.GetRequiredService<LibraryAccessViewModel>();
-            _libraryAccess.Start();
+            _libraryAccess.Start(App.Services.GetRequiredService<AppLifecycle>().StoppingToken);
             // Ready 不再隐含 IPC 已连接：引擎初始化未完成时播放入口保持置灰，完成时由引擎轨再次刷新。
             UpdatePlaybackEngineReady();
             App.Services.GetRequiredService<DesktopLyricsViewModel>().IsMainWindowShown =

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using System;
 using System.ComponentModel;
+using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -20,9 +21,12 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     private DispatcherQueue? _dispatcher;
     private DispatcherQueueTimer? _expiration;
     private Task _pending = Task.CompletedTask;
+    private CancellationToken _lifetime;
     private bool _stopping;
     private int _access;
     private int _queued;
+    private ReadPolicy? _configuredPolicy;
+    private int _refreshQueued;
 
     public bool CanChange
     {
@@ -51,8 +55,9 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         }
     }
 
-    internal void Start()
+    internal void Start(CancellationToken lifetime)
     {
+        _lifetime = lifetime;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         state.Preferences.Lyrics.PropertyChanged += LyricsChanged;
         llm.SettingsChanged += TargetChanged;
@@ -66,10 +71,24 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             TargetChanged(sender, e);
     }
 
-    private void TargetChanged(object? sender, EventArgs e) => _dispatcher?.TryEnqueue(() =>
+    private ReadPolicy CurrentPolicy()
     {
-        if (!_stopping && (_access != 0 || _queued != 0)) Queue(null);
-    });
+        var lyrics = state.Preferences.Lyrics;
+        return new(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder, lyrics.AutoSeparateLyricTranslation,
+            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文");
+    }
+
+    private void TargetChanged(object? sender, EventArgs e)
+    {
+        // 额度和连接测试也会广播 SettingsChanged。仅在读取策略真正变化时切换管道。
+        if (Interlocked.Exchange(ref _refreshQueued, 1) != 0) return;
+        if (_dispatcher?.TryEnqueue(() =>
+        {
+            Interlocked.Exchange(ref _refreshQueued, 0);
+            if (!_stopping && (_access != 0 || _queued != 0) &&
+                (_queued != 0 || _configuredPolicy != CurrentPolicy())) Queue(null);
+        }) != true) Interlocked.Exchange(ref _refreshQueued, 0);
+    }
 
     private void Queue(int? requested)
     {
@@ -83,11 +102,12 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         await previous;
         try
         {
-            var lyrics = state.Preferences.Lyrics;
-            var policy = new ReadPolicy(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder,
-                lyrics.AutoSeparateLyricTranslation, AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文");
-            _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync);
+            var policy = CurrentPolicy();
+            if (requested == null && policy == _configuredPolicy &&
+                (_access != 3 || _host!.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return;
+            _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime);
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
+            _configuredPolicy = policy;
             _expiration?.Stop();
             if (_access == 3 && !_stopping)
             {
@@ -107,6 +127,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         {
             logger.LogWarning(error, "更新曲库自动化授权失败");
             _access = 0;
+            _configuredPolicy = null;
             Error = ToolUtils.GetString("LibraryAccessError");
         }
         finally
@@ -146,8 +167,12 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         }
         state.Preferences.Lyrics.PropertyChanged -= LyricsChanged;
         llm.SettingsChanged -= TargetChanged;
-        await _pending;
-        await _reviewWrite;
-        if (_host != null) await _host.StopAsync();
+        try { await _pending; }
+        finally
+        {
+            // 不等待用户关闭弹窗。只排空实际发出的读写，即便审批失败也必须停止管道。
+            var stopping = _host?.StopAsync() ?? Task.CompletedTask;
+            await Task.WhenAll(stopping, _reviewOperation);
+        }
     }
 }

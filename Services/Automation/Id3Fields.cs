@@ -15,7 +15,7 @@ internal static class Id3Fields
 {
     private const int MaxTag = 16 * 1024 * 1024;
 
-    internal static void Write(FileStream copy, Track track, Dictionary<string, string> fields, CancellationToken token)
+    internal static void Write(FileStream copy, Track track, Dictionary<string, string> fields, CancellationToken token, bool validateOnly)
     {
         copy.Position = 0;
         Span<byte> header = stackalloc byte[10];
@@ -82,6 +82,8 @@ internal static class Id3Fields
         output.SetLength(newSize);
         int oldPrefix = present ? oldSize + 10 : 0;
         int delta = newSize + 10 - oldPrefix;
+        if (copy.Length + delta > AudioTags.Limit) throw new InvalidDataException("media_size_limit");
+        if (validateOnly) return;
         if (delta > 0) AudioTags.Shift(copy, oldPrefix, delta, token);
         WriteSize(header[6..], newSize, true);
         copy.Position = 0;

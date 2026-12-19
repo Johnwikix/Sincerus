@@ -3800,4 +3800,6 @@ Server: {1}</value>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Titel zusammenführen</value></data>
   <data name="LibraryReviewYes" xml:space="preserve"><value>Ja</value></data>
   <data name="LibraryReviewNo" xml:space="preserve"><value>Nein</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>„{0}“ rückgängig machen, Gruppe {1} → ursprüngliche Gruppe {2}. Versionen {3}. {4}/{5} Playlist-Einträge, Favoriten und automatische Zuordnung wiederherstellen. Erstellte Gruppe entfernen {6}. Erstellten Versionstext entfernen {7}.</value></data>
+  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Titel nicht verfügbar oder verschoben. Von dieser Genehmigung ausgeschlossen.</value></data>
 </root>

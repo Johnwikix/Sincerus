@@ -43,6 +43,35 @@ internal readonly record struct LibraryLocation(string? Documents, string Local)
         return Exists(local) ? local : null;
     }
 
+    // LocalState 根由当前包提供，根本身可能是系统重解析点。其下及文档目录的每级路径都须核对。
+    internal static bool IsLocalFile(string path, string local)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.Length < 3 || path[1] != ':' ||
+            new DriveInfo(path[..3]).DriveType != DriveType.Fixed) throw new InvalidDataException("unsupported_location");
+        string full = Path.GetFullPath(path);
+        int start = full.StartsWith(local + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? local.Length + 1 : 3;
+        for (int i = start; i <= full.Length; i++)
+        {
+            if (i < full.Length && full[i] != Path.DirectorySeparatorChar) continue;
+            try
+            {
+                if ((File.GetAttributes(full[..i]) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
+                    throw new InvalidDataException("unsupported_location");
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+        }
+        return true;
+    }
+
+    internal void ValidateAutomationPaths()
+    {
+        IsLocalFile(PreferredPath, Local);
+        IsLocalFile(LocalPath, Local);
+        IsLocalFile(Path.Combine(Local, "LibraryAutomation", "player.gate"), Local);
+    }
+
     internal static bool HasJournal(string path) => Exists(path + "-wal") || Exists(path + "-shm") || Exists(path + "-journal");
 
     // File.Exists 会把拒绝访问也当作不存在，不能因此改选旧库或创建空库。

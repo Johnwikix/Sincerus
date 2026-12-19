@@ -13,6 +13,18 @@ public sealed partial class SongVersionStore
 {
     private readonly SemaphoreSlim _automaticGate = new(1, 1);
 
+    // 补曲序、碟序也会产生远程别名候选。未被用户接管的标签不能触发审批范围外的二次合并。
+    // 必须先用完整候选集判断署名歧义，否则排除 A/B 会把原本无法确定归属的 A 错分到 A/C。
+    private static bool HasOwnedMatchTags(SQLiteConnection db, List<SongRecord> group)
+    {
+        string ids = string.Join(',', group.Select(song => song.Id));
+        return db.ExecuteScalar<int>($"""
+            SELECT EXISTS(SELECT 1 FROM Music member JOIN AutomationFieldState f ON f.MusicId=member.Id
+                WHERE member.SongId IN ({ids}) AND f.CurrentChangeId IS NOT NULL
+                AND f.FieldKey IN ('title','artist','album','trackNumber','diskNumber'))
+            """) != 0;
+    }
+
     /// <summary>处理旧库和增量变更，按完整三项标签自动关联；取消或失败后的待办保存在数据库中。</summary>
     public async Task<int> ApplyAutomaticLinksAsync(LyricsRepository lyrics, CancellationToken token = default)
     {
@@ -20,6 +32,7 @@ public sealed partial class SongVersionStore
         try
         {
             int merged = 0;
+            bool? hasAutomation = null;
             while (true)
             {
                 token.ThrowIfCancellationRequested();
@@ -51,6 +64,10 @@ public sealed partial class SongVersionStore
                 if (indexed) continue;
                 var pending = await database.QueryAsync<SongAutoLinkPendingRecord>("SELECT * FROM SongAutoLinkPending ORDER BY MatchKey LIMIT 64").ConfigureAwait(false);
                 if (pending.Count == 0) return merged;
+                // 旧库初始化可能早于自动化表的创建。
+                hasAutomation ??= await database.ExecuteScalarAsync<int>(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationFieldState')")
+                    .ConfigureAwait(false) != 0;
                 object[] keys = new object[pending.Count];
                 for (int i = 0; i < pending.Count; i++) keys[i] = pending[i].MatchKey;
                 string parameters = string.Join(',', System.Linq.Enumerable.Repeat("?", keys.Length));
@@ -67,7 +84,7 @@ public sealed partial class SongVersionStore
                     token.ThrowIfCancellationRequested();
                     if (item.MatchKey.StartsWith(RemoteAliasPrefix, StringComparison.Ordinal))
                     {
-                        merged += await ApplyRemoteAliasesAsync(item.MatchKey, lyrics, token).ConfigureAwait(false);
+                        merged += await ApplyRemoteAliasesAsync(item.MatchKey, lyrics, hasAutomation.Value, token).ConfigureAwait(false);
                         continue;
                     }
                     await database.RunInTransactionAsync(db =>
@@ -94,6 +111,7 @@ public sealed partial class SongVersionStore
                         foreach (var group in groups)
                         {
                             if (group.Count < 2 || HasCueAlternatives(db, group)) continue;
+                            if (hasAutomation.Value && HasOwnedMatchTags(db, group)) continue;
                             group.Sort(static (left, right) => left.Id.CompareTo(right.Id));
                             MergeAutomaticBucket(db, group, token);
                             merged += group.Count - 1;

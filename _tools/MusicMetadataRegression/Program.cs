@@ -21,6 +21,34 @@ try
 {
     MqaBadgeChecks.Run(root, Check);
     if (args is ["--mqa"]) return;
+    var playing = new Music { Id = 43, Title = "Before", MetadataRevision = 2 };
+    var waiting = new MusicMetadataEditorViewModel(playing);
+    playing.Title = "Published";
+    playing.MetadataRevision++;
+    waiting.ApplyReloaded(playing);
+    Check(!waiting.HasChanges && waiting.Draft.Title == "Published" && waiting.Capture().MetadataRevision == 3,
+        "An untouched editor follows a playback object updated while waiting for a batch");
+    waiting.Draft.Title = "Manual";
+    playing.Title = "Later";
+    playing.MetadataRevision++;
+    waiting.ApplyReloaded(playing);
+    Check(waiting.HasChanges && waiting.Draft.Title == "Manual" && waiting.Capture().MetadataRevision == 3,
+        "A local draft retains its original revision after an external change");
+
+    waiting.Draft.Composer = "Earlier";
+    var delayed = waiting.Capture();
+    delayed.MetadataRevision = 4;
+    delayed.AdditionalMetadataRead = true;
+    delayed.Composer = "Earlier";
+    playing.MetadataRevision = 5;
+    playing.Composer = "Current";
+    waiting.AcceptSaved(delayed);
+    Check(playing.MetadataRevision == 5 && playing.Title == "Later" && playing.Composer == "Current" &&
+        waiting.Draft.MetadataRevision == 4, "A delayed save callback cannot roll back the playback object");
+    waiting.ApplyReloaded(playing);
+    Check(!waiting.AcceptSaved(delayed) && waiting.Draft.MetadataRevision == 5 && waiting.Draft.Title == "Later",
+        "A delayed receipt cannot replace a newer draft baseline");
+
     var playlist = new StringBuilder().AppendLine("#EXTM3U");
     var segments = Enumerable.Range(1, 2).Select(i => new Music { Id = i, Path = Path.Combine(root, "whole.flac"), CuePath = Path.Combine(root, "whole.cue"), CueMappingActive = true,
         CueTrackNo = i, StartSample = (i - 1) * 44100, EndSample = i * 44100, SampleRate = 44100 }).ToList();

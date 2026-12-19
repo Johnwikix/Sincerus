@@ -11,18 +11,26 @@ internal static class LibraryProbe
     {
 #if !LIBRARY_PROBE_HARNESS
         var grant = AutomationIdentity.Load(AutomationIdentity.Local) ?? throw new UnauthorizedAccessException();
-        if (grant.PackageFamily != AutomationIdentity.Family || grant.PhysicalKey != AutomationIdentity.Key(path))
-            throw new UnauthorizedAccessException();
         new LibraryReader(new Query("status"), grant).CheckAccess(db);
 #endif
         return Sample(db, versions);
     });
 
-    internal static T WithDatabase<T>(string path, Func<sqlite3, LibraryVersions, T> read, bool write = false)
+    internal static T WithDatabase<T>(string path, Func<sqlite3, LibraryVersions, T> read, bool write = false,
+        Registration? expected = null)
     {
         // 普通只读连接也会为干净的 WAL 库创建 -wal/-shm。仅在 Windows 句柄拒绝
         // 写入和替换、且无任何日志需要恢复时，才允许 SQLite 按不可变文件读取。
         using var guard = File.OpenHandle(path, FileMode.Open, FileAccess.Read, write ? FileShare.ReadWrite : FileShare.Read);
+#if !LIBRARY_PROBE_HARNESS
+        // 持有拒绝删除的实际数据库句柄，先校验授权及物理身份，之后才允许 SQLite 接触该库。
+        string local = AutomationIdentity.Local;
+        LibraryLocation.IsLocalFile(path, local);
+        var current = AutomationIdentity.Load(local) ?? throw new UnauthorizedAccessException();
+        if (expected != null && current != expected || current.Access is < 1 or > 2 ||
+            current.PackageFamily != AutomationIdentity.Family ||
+            current.PhysicalKey != AutomationIdentity.Key(guard, path)) throw new UnauthorizedAccessException();
+#endif
         if (LibraryLocation.HasJournal(path)) throw new InvalidDataException("recovery_required");
         if (RandomAccess.GetLength(guard) == 0) throw new InvalidDataException("empty_library");
         string uri = write ? path : new Uri(path).AbsoluteUri + "?immutable=1";

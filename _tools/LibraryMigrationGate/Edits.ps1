@@ -11,10 +11,12 @@ foreach ($ext in 'flac','mp3') {
     Assert-Fixture ($LASTEXITCODE -eq 0) 'Cannot generate audio fixture'
 }
 $media = Split-Path -Parent $db
-foreach ($number in 11..20) {
+foreach ($number in 11..26) {
     $ext = if ($number -eq 16) { 'mp3' } else { 'flac' }
     $directory = if ($number -eq 20) { $local } else { $media }
-    Copy-Item -LiteralPath "$root\seed.$ext" -Destination "$directory\edit$number.$ext"
+    $audio = if ($number -eq 21) { "$root\install\blank.flac" } else { "$root\seed.$ext" }
+    Copy-Item -LiteralPath $audio -Destination "$directory\edit$number.$ext"
+    [IO.File]::SetAttributes("$directory\edit$number.$ext", [IO.FileAttributes]::Normal)
 }
 $flac = "$media\edit11.flac"
 $mp3 = "$media\edit16.mp3"
@@ -53,7 +55,7 @@ function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switc
     $items | ForEach-Object { $_ | ConvertTo-Json -Depth 10 -Compress } | Set-Content -LiteralPath $file -Encoding utf8
     $preview = (Invoke-Query 'online' @('batch','preview','--input',$file)).data.items
     foreach ($proposal in $preview) {
-        Assert-Fixture ($proposal.state -in 'would_edit','would_fill') "$batchId preview $($proposal.state)"
+        Assert-Fixture ($proposal.state -in 'would_edit','would_fill','would_translate') "$batchId preview $($proposal.state)"
     }
     $route = 'online'
     if ($Offline) {
@@ -99,6 +101,8 @@ if ((Get-Item -LiteralPath "$local\edit20.flac").Attributes -band [IO.FileAttrib
     $encrypted | ConvertTo-Json -Depth 10 -Compress | Set-Content "$root\encrypted.jsonl"
     $null = Invoke-Query 'online' @('batch','stage','--batch-id','efs','--input',"$root\encrypted.jsonl") 'unsupported_attributes'
 }
+. "$PSScriptRoot\Consistency.ps1"
+
 $privateEvidence = New-EditItem 11 @{year='2014'}
 $privateEvidence.evidence = 'https://example.invalid/booklet?private=fixture'
 $privateEvidence | ConvertTo-Json -Compress -Depth 10 | Set-Content "$root\evidence.jsonl"
@@ -194,6 +198,10 @@ $split = (Invoke-Query 'online' $splitArgs).batch
 Set-PlayerState 'check-queue' '3'
 Assert-Fixture ($split.batch.changed -eq 2 -and (Get-EditTrack 13).songId -ne 113 -and (Get-EditTrack 14).songId -eq 113) 'Bad split'
 $null = Invoke-Query 'online' @('batch','undo-plan','split','--only-fields','artist') 'partial_dependency'
+$inverse = (Invoke-Query 'online' @('batch','undo-plan','split')).batch.items[0].edit.restoreGroup
+Assert-Fixture ($inverse.fromSongId -eq (Get-EditTrack 13).songId -and $inverse.toSongId -eq 113 -and
+    $inverse.removeCreatedSong -and !$inverse.removeCreatedOverride) 'Wrong inverse group scope'
+Set-PlayerState 'v25-split' '3'
 $unsplit = Get-EditUndo 'split'
 . $closePlayer
 $null = Invoke-Query 'offline' $unsplit
@@ -282,14 +290,18 @@ Write-Host 'PASS file consent, FLAC and regroup atomicity, receipt faults, exit 
 
 $mediaBatch = New-EditBatch 'multi' @((New-EditItem 16 @{genre='Pop'} -ToFile),(New-EditItem 17 @{genre='Folk'} -ToFile))
 . $closePlayer
-$uiTest = Start-FixtureProcess $player @('--review-test')
-try {
-    if (-not $uiTest.WaitForExit(35000)) { $uiTest.Kill(); throw 'WinUI approval test timed out' }
-    $log = Get-Content "$local\review.log" -Raw -ErrorAction SilentlyContinue
-    Assert-Fixture ($uiTest.ExitCode -eq 0) "Review failed $($uiTest.ExitCode) $log $($uiTest.StandardError.ReadToEnd())"
-} finally { $uiTest.Dispose() }
+foreach ($reviewRun in 1..3) {
+    $uiTest = Start-FixtureProcess $player @('--review-test')
+    try {
+        if (-not $uiTest.WaitForExit(35000)) { $uiTest.Kill(); throw 'WinUI approval test timed out' }
+        $log = Get-Content "$local\review.log" -Raw -ErrorAction SilentlyContinue
+        Assert-Fixture ($uiTest.ExitCode -eq 0) "Review run $reviewRun failed $($uiTest.ExitCode) $log $($uiTest.StandardError.ReadToEnd())"
+    } finally { $uiTest.Dispose() }
+    $afterDialog = (Invoke-Query 'offline' @('batch','status','multi')).batch
+    Assert-Fixture ($afterDialog.approval -eq 'required' -and $afterDialog.batch.next -eq 0) 'Closing the dialog allowed file writes'
+}
 . $openPlayer
-Write-Host 'PASS real WinUI approval dialog, localized resources, page and consent bindings, default cancel'
+Write-Host 'PASS three WinUI approval launches, pre-show bindings, localized resources, paging, file consent and default cancel'
 Set-PlayerState 'approve|multi|apply' '3'
 $firstMedia = (Invoke-Query 'online' $mediaBatch).batch.batch
 Assert-Fixture ($firstMedia.state -eq 'applying' -and $firstMedia.chunkSize -eq 1) 'File chunk size mismatch'

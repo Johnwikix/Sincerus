@@ -36,7 +36,9 @@ internal sealed record ResolvedLyricsContext(
     string? DisplayedCacheTargetLanguage,
     LocalLyricsSource? LocalSource = null)
 {
-    internal long CommitVersion { get; } = TranslationCommitGate.Version(Music.Id);
+    internal long CommitVersion { get; init; } = TranslationCommitGate.Version(Music.Id);
+    internal string? TargetAtResolution { get; init; }
+    internal Action<Music>? Reload { get; init; }
 }
 
 /// <summary>
@@ -76,6 +78,8 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
     {
         public required string JobKey { get; init; }
         public required long SettingsGeneration { get; init; }
+        public required long CommitVersion { get; init; }
+        public required int MusicId { get; init; }
         public required string OriginalHash { get; init; }
         public required DateTimeOffset StartedUtc { get; init; }
         public required CancellationTokenSource Cts { get; init; }
@@ -191,7 +195,12 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
             resolved.SelectedSource,
             resolved.HasAuthoritativeTranslation,
             resolved.DisplayedCacheTargetLanguage,
-            resolved.LocalSource));
+            resolved.LocalSource)
+        {
+            CommitVersion = resolved.CommitVersion,
+            TargetAtResolution = resolved.TargetAtResolution,
+            Reload = reload
+        });
     }
 
     internal void ClearCurrentTrack(int ticket, (Music Music, string Language, Action<Music> Reload)? overlay = null)
@@ -231,7 +240,9 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
                 return;
             }
 
+            _authoritativeOverride = null;
             _current = context;
+            if (ReloadStaleResolution()) return;
             _currentOriginalHash = null;
             _evaluationGeneration++;
             _ = EvaluateCurrentTrackAsync(_evaluationGeneration);
@@ -291,10 +302,28 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
     {
         if (_authoritativeOverride is not { } overlay ||
             !ReferenceEquals(overlay.Music, _state.Playback.DisplayedPlaybackMusic) ||
-            string.Equals(overlay.Language, _llm.CurrentTargetLanguage, StringComparison.OrdinalIgnoreCase))
+            string.Equals(overlay.Language, _llm.CurrentTargetLanguage ?? "简体中文", StringComparison.Ordinal))
             return;
         _authoritativeOverride = null;
         overlay.Reload(overlay.Music);
+    }
+
+    private bool ReloadStaleResolution()
+    {
+        if (_current is not { Reload: { } reload } ctx ||
+            !ReferenceEquals(ctx.Music, _state.Playback.DisplayedPlaybackMusic)) return false;
+        if (ctx.CommitVersion == TranslationCommitGate.Version(ctx.Music.Id) &&
+            string.Equals(ctx.TargetAtResolution, _llm.CurrentTargetLanguage ?? "简体中文",
+                StringComparison.Ordinal)) return false;
+
+        // 目标语切换后即使上次没找到译文，也必须重新查库；旧任务不能复用新一轮解析的版本。
+        _current = null;
+        _currentOriginalHash = null;
+        _evaluationGeneration++;
+        CancelDwell();
+        DemoteForegroundJobToGrace();
+        reload(ctx.Music);
+        return true;
     }
 
     private void OnLlmSettingsChanged(object? sender, EventArgs e)
@@ -305,7 +334,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
             // 即使当前曲目没有可译歌词，也要清理上一曲的宽限任务。
             CancelIncompatibleJobs(_llm.CurrentActiveSnapshot.AutoGeneration);
             ReloadStaleOverride();
-            ScheduleEvaluation();
+            if (!ReloadStaleResolution()) ScheduleEvaluation();
         });
     }
 
@@ -483,7 +512,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
         if (!_llm.CanAutoTranslate(prepared.OriginalHash, profile.TargetLanguage, profile.DailyAutoLimit, out _))
             return;
 
-        string jobKey = $"{prepared.OriginalHash}|{settingsGeneration}";
+        string jobKey = $"{prepared.OriginalHash}|{settingsGeneration}|{ctx.CommitVersion}";
 
         bool demoteCurrent = false;
         InFlightJob? existingToPromote = null;
@@ -609,6 +638,8 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
         var job = new InFlightJob
         {
             JobKey = jobKey,
+            MusicId = ctx.Music.Id,
+            CommitVersion = ctx.CommitVersion,
             SettingsGeneration = settingsGeneration,
             OriginalHash = prepared.OriginalHash,
             StartedUtc = _clock(),
@@ -642,7 +673,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
                         return (cached.TranslationLrc, true);
 
                     string? translated = await _llm
-                        .TranslateAutoPreparedAsync(ctx.Music, prepared, profile, linked.Token, settingsGeneration)
+                        .TranslateAutoPreparedAsync(ctx.Music, prepared, profile, linked.Token, settingsGeneration, ctx.CommitVersion)
                         .ConfigureAwait(false);
                     return (translated, false);
                 }, linked.Token).ConfigureAwait(false);
@@ -667,11 +698,13 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
         }
         FinishJobRecord(job);
 
-        if (_stopping || wasCancelled || string.IsNullOrWhiteSpace(translationLrc)) return;
+        if (_stopping || wasCancelled || string.IsNullOrWhiteSpace(translationLrc) ||
+            job.CommitVersion != TranslationCommitGate.Version(job.MusicId)) return;
         LlmActiveSettingsSnapshot activeSnapshot = _llm.CurrentActiveSnapshot;
         if (!activeSnapshot.Enabled || activeSnapshot.AutoGeneration != job.SettingsGeneration) return;
 
         if (_current is { } ctx &&
+            ctx.CommitVersion == job.CommitVersion &&
             !ctx.HasAuthoritativeTranslation &&
             ReferenceEquals(ctx.Music, _state.Playback.DisplayedPlaybackMusic) &&
             IsTranslationSurfaceVisible(_state) &&
@@ -961,6 +994,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
     {
         if (_stopping || _state.Lifecycle.Phase == AppPhase.Stopping) return false;
         if (!ReferenceEquals(ctx.Music, _state.Playback.DisplayedPlaybackMusic)) return false;
+        if (ctx.CommitVersion != TranslationCommitGate.Version(ctx.Music.Id)) return false;
         if (!_state.Playback.IsPlaying) return false;
         if (!IsTranslationSurfaceVisible(_state)) return false;
         return true;

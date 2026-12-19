@@ -151,7 +151,8 @@ namespace WinUIMusicPlayer.Utils
         };
         public static bool LastPreserveLyrics;
         public static Model.Music? LastWrittenMusic;
-        public static void SaveMetaData(Model.Music music, FileStream file, byte[]? cover, string? lyrics, bool preserveLyrics = false)
+        public static void SaveMetaData(Model.Music music, FileStream file, byte[]? cover, string? lyrics, bool preserveLyrics = false,
+            System.Collections.Generic.ICollection<string>? preserveFields = null)
         {
             LastPreserveLyrics = preserveLyrics;
             LastWrittenMusic = music;

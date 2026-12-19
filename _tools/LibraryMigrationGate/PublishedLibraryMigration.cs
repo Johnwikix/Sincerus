@@ -185,7 +185,7 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
     Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*'") == 0,
-        "backup predates v23-v25 automation objects");
+        "backup predates v23-v26 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -214,6 +214,9 @@ try
         db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationFileOperation") == 0 &&
         db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
         "v25 approvals, file journal and group history available");
+    Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_SongLyrics_INSERT' AND sql LIKE '%json_extract%'") == 1,
+        "v26 merged-song lookup and source-aware translation guards available");
     CheckIdentity(db, historicalSongId: songId);
     Check(db.ExecuteScalar<string>($"SELECT Value FROM {archiveName} WHERE SourceTable='Music' AND MusicId=? AND Field='Lyrics'", musicId) == oldLyric &&
         db.ExecuteScalar<int>("SELECT count(*) FROM Music WHERE Id=? AND Lyrics IS NULL", musicId) == 1,
@@ -249,6 +252,9 @@ try
         db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationFileOperation") == 0 &&
         db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
         "v25 approvals, file journal and group history available");
+    Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_SongLyrics_INSERT' AND sql LIKE '%json_extract%'") == 1,
+        "v26 merged-song lookup and source-aware translation guards available");
     CheckIdentity(db, historicalSongId: songId);
 }
 finally { same.CloseAsync().GetAwaiter().GetResult(); }

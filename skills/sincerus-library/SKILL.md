@@ -28,11 +28,11 @@ description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查
 
 1. 每批用唯一 `batchId`。每个写操作提前保存独立的 `requestId`。同一操作的重试使用原 ID 和原参数，切换路由时也一样。只记录必要的曲库身份、批次、请求、摘要和进度，避免持久化原词与路径。
 2. `batch_stage` 每帧最多 16 项，从 0 连续编号。用最后一帧的累计摘要和帧数 `batch_seal`。分页 `batch_show` 核对对象、证据、译文和数量。计划不符就停止。小批可选单块原子提交。默认遇冲突暂停。
-3. 使用封存后的摘要 `batch_apply` 一次。每次检查 `code`、`batch.batch.state` 和明细。`applying` 时按最新 `version` 和 `planHash` 调用 `batch_resume`，每次只推进一块。仅在进度前移时继续。播放器启停后重新核对曲库身份和 `batch_status`，不重建批次。
+3. 使用封存后的摘要 `batch_apply` 一次。每次检查 `code`、`batch.recovery`、`batch.batch.state` 和明细。即便 `code=ok`，遇到 `batch.recovery=recovery_required` 也要停止续做，用原请求号查回执，告知用户当前块已提交、待播放器重启清理。`applying` 时按最新 `version` 和 `planHash` 调用 `batch_resume`，每次只推进一块。仅在进度前移时继续。播放器启停后重新核对曲库身份和 `batch_status`，不重建批次。
 4. 遇到 `paused`、基线失效、授权变化或配额耗尽停止，报告原因。状态竞争时重新读取。忙碌时短暂退避，最多重试两次。未收到完整响应或 `outcome_unknown` 时先用 `request_status` 查回执，必要时以原请求重试一次，仍不确定就停止。回执反映当时结果，最新进度以 `batch_status` 为准。
 
 ## 撤销与核对
 
-用 `batch_list` 查找既有批次，只撤销用户指定的批次。需要缩小范围时让预演和执行使用相同的 `onlyMusicId`、`onlyFields`。对涉及分组、文件或完整标签补读的曲目保留整项依赖。父批次仍在执行时先暂停。已有撤销子批次时检查它的进度。新撤销先分页 `batch_undo_plan`，汇总可恢复项和人工修改。仅在允许部分撤销时使用 `skip-conflicts`，绝不强制覆盖。用相同设置和 `undoHash` 调用 `batch_undo`，随后按**子批次**的 ID、版本和摘要续做。
+用 `batch_list` 查找既有批次，只撤销用户指定的批次。需要缩小范围时让预演和执行使用相同的 `onlyMusicId`、`onlyFields`。对涉及分组、文件或完整标签补读的曲目保留整项依赖。父批次仍在执行时先暂停。已有撤销子批次时检查它的进度。新撤销先分页 `batch_undo_plan`，汇总可恢复项、审批排除项和人工修改。改组时核对 `edit.restoreGroup` 给出的实际组号及要移除的组或版本歌词。仅在允许部分撤销时使用 `skip-conflicts`，绝不强制覆盖。用相同设置和 `undoHash` 调用 `batch_undo`，随后按**子批次**的 ID、版本和摘要续做。
 
-完成后查父批次 `changed`、`restored` 和子批次明细，再用查询或缺译状态抽查实际结果。告诉用户批次 ID、成功数量、保留的人工修改、冲突及未完成项。分别报告字段、整份译轨、补读和文件状态。`groupOperationId` 对应本次分组，`fileState=backed_up` 表示已备份并写入，`restored` 表示已还原。`recovery_required` 时停止，提示用播放器完成恢复，不手动替换文件。
+完成后查父批次 `changed`、`restored` 和子批次明细，再用查询或缺译状态抽查实际结果。告诉用户批次 ID、成功数量、保留的人工修改、冲突及未完成项。分别报告字段、整份译轨、补读和文件状态。`groupOperationId` 对应本次分组，`fileState=backed_up` 表示已备份并写入，`restored` 表示已还原。`recovery_required` 时停止，提示用播放器完成恢复，不手动替换文件。`cleanup_pending` 表示撤销已提交、曲库可用，告知用户播放器将重新核验临时件，不要重复撤销。

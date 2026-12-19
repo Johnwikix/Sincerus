@@ -86,14 +86,16 @@ namespace WinUIMusicPlayer.Services
             });
         }
         /// <summary>专辑文件写入桩：不触碰真实文件，按 AlbumFailPaths 模拟占用失败并复刻真实提交语义。</summary>
-        public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
+        public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token,
+            Action<int, long>? committed = null)
         {
             await Task.Yield();
             await AlbumWriteGate;
             token.ThrowIfCancellationRequested();
             List<string> failed = [];
-            foreach (var music in tracks)
+            for (int i = 0; i < tracks.Count; i++)
             {
+                var music = tracks[i];
                 AlbumWriteStarted++;
                 if (AlbumFailPaths.Contains(music.Path)) { failed.Add(music.Path); continue; }
                 await _dbConnection.RunInTransactionAsync(db =>
@@ -109,11 +111,14 @@ namespace WinUIMusicPlayer.Services
                 if (edit.AlbumArtist is { } albumArtist) music.AlbumArtist = albumArtist;
                 if (edit.Genre is { } genre) music.Genre = genre;
                 music.AdditionalMetadataRead = true;
+                music.MetadataRevision++;
+                committed?.Invoke(i, music.MetadataRevision);
             }
             return failed;
         }
         /// <summary>专辑仅数据库保存桩：与真实实现同样只更新已读取可选标签的曲目。</summary>
-        public async Task SaveAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
+        public async Task SaveAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token,
+            Action<int, long>? committed = null)
         {
             await Task.Yield();
             token.ThrowIfCancellationRequested();
@@ -128,8 +133,11 @@ namespace WinUIMusicPlayer.Services
                             edit.AlbumArtist ?? music.AlbumArtist, edit.Genre ?? music.Genre, music.Id);
                 }
             });
-            foreach (var music in tracks)
+            for (int i = 0; i < tracks.Count; i++)
             {
+                var music = tracks[i];
+                music.MetadataRevision++;
+                committed?.Invoke(i, music.MetadataRevision);
                 if (edit.Album is { } album) music.Album = album;
                 if (edit.Year is { } year) music.Year = year;
                 if ((edit.AlbumArtist is not null || edit.Genre is not null) && music.AdditionalMetadataRead)

@@ -50,10 +50,11 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
     {
         if (grant.Access is < 1 or > 2 || grant != RegistrationFrom(db)) throw new UnauthorizedAccessException();
         // 只有持有本次替换票据的事务能在日志未收尾时读取。外部查询和其他批次均须等待恢复。
-        if (BatchSql.Scalar(db, "SELECT 1 FROM AutomationFileOperation WHERE InstanceId=? AND Cleaned=0 AND Ticket IS NOT ?",
+        if (query.Batch?.Action != "request" &&
+            BatchSql.Scalar(db, "SELECT 1 FROM AutomationFileOperation WHERE InstanceId=? AND Cleaned=0 AND Ticket IS NOT ?",
             grant.InstanceId, pendingTicket) != null)
             throw new InvalidDataException("recovery_required");
-        if (query.Items?.Any(p => p.Advanced) == true &&
+        if (query.Items?.Any(p => p.Advanced || p.Fields != null && p.TaskId != null) == true &&
             (grant.Access != 2 || grant.Policy.WriteUntil <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
             throw new UnauthorizedAccessException();
         if (grant.Access < 2 && (query.Command == "export" || query.Items?.Any(p => p.Lines != null) == true))
@@ -151,8 +152,11 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             size += (document?.Original.Content.Length ?? 0) + (document?.TranslationLrc?.Length ?? 0);
             if (size > Wire.MaxBytes * 2) throw new InvalidDataException("too_large");
             string path = Text(row, 16);
-            track = track with { TaskId = Wire.Digest(JsonSerializer.Serialize(track, AutomationJson.Default.TrackInfo)
-                + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration) + Wire.Digest(path)) };
+            // 批次的两次事务都要核对内部快照，包括纯译文。查询输出只提供可用的标签任务摘要。
+            if (query.Batch != null || query.Command == "tracks" && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
+                query.Items?.Any(p => p.MusicId == track.MusicId && p.Fields != null && p.TaskId != null) == true)
+                track = track with { TaskId = Wire.Digest(JsonSerializer.Serialize(track, AutomationJson.Default.TrackInfo)
+                    + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration) + Wire.Digest(path)) };
             string? source = null;
             long generation = 0;
             if (lyrics)
@@ -197,10 +201,19 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             {
                 token.ThrowIfCancellationRequested();
                 var snapshot = _tracks.Find(t => t.Track.MusicId == proposal.MusicId);
-                if (snapshot is null) result.Add(new(null, "unsupported_track", MusicId: proposal.MusicId));
-                else if (snapshot.Pending) result.Add(new(snapshot.Track, "pending_file_write"));
-                else if (proposal.Fields != null) result.Add(MetadataEdits.Preview(snapshot, proposal, token));
-                else result.Add(await resolver.ResolveAsync(snapshot, false, proposal, token).ConfigureAwait(false));
+                if (snapshot is null)
+                {
+                    result.Add(new(null, "unsupported_track", MusicId: proposal.MusicId));
+                    continue;
+                }
+                var item = snapshot.Pending ? new ReadItem(snapshot.Track, "pending_file_write") :
+                    proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, token) :
+                    await resolver.ResolveAsync(snapshot, false, proposal, token).ConfigureAwait(false);
+                // 同一版本可同时预演译文与标签。共享快照中的内部摘要没有绑定文件，不能当作任务返回。
+                if (item.Track is { TaskId: not null } track &&
+                    (proposal.Fields == null || proposal.TaskId == null || item.State is not ("would_edit" or "would_fill")))
+                    item = item with { Track = track with { TaskId = null } };
+                result.Add(item);
             }
         }
         else
@@ -226,6 +239,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                             continue;
                         }
                     }
+                    else track = track with { TaskId = null };
                     result.Add(new(track, snapshot.Pending ? "pending_file_write" :
                         !track.AdditionalMetadataRead ? "needs_tag_read" : "ok"));
                 }

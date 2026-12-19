@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)] [string]$ScratchRoot,
     [Parameter(Mandatory)] [string]$MakeAppx,
     [switch]$AgentSession,
-    [switch]$EditsOnly
+    [switch]$EditsOnly,
+    [switch]$Scale
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -107,6 +108,8 @@ try {
     $null = New-Item -Path $testDocuments -ItemType Directory
     $created = $true
     Copy-Item -Path "$Publish\*" -Destination $layout -Recurse
+    & ffmpeg.exe -nostdin -v error -f lavfi -i 'anullsrc=r=44100:cl=stereo' -t 1 "$layout\blank.flac"
+    if ($LASTEXITCODE) { throw 'Cannot create the empty-tag FLAC fixture' }
     # WinUI 通过包标识查询资源。保留发布产物中的 XBF 和资源，仅将隔离副本的索引名改为测试包名。
     $makePri = Join-Path (Split-Path $MakeAppx) 'makepri.exe'
     @"
@@ -161,6 +164,15 @@ try {
     $status = @('library','status')
     $export = @('lyrics','export','--music-id','1','--target','zh-CN')
     $null = Invoke-Query 'auto' $status 'access_denied'
+    $probe = Start-FixtureProcess $cli @('library','probe')
+    try {
+        Assert-Fixture ($probe.WaitForExit(8000) -and $probe.ExitCode -eq 3 -and
+            ($probe.StandardOutput.ReadToEnd() | ConvertFrom-Json).code -eq 'access_denied') 'Unauthorised owner probe'
+    } finally { $probe.Dispose() }
+    if ($Scale) {
+        . "$PSScriptRoot\Scale.ps1"
+        return
+    }
     if ($EditsOnly) {
         . "$PSScriptRoot\Mcp.ps1"
         . "$PSScriptRoot\Edits.ps1"
@@ -254,6 +266,26 @@ try {
     Assert-Fixture ($before -ceq (Get-FixtureHashes)) 'Library, cache or fixture files changed'
     Assert-Fixture (-not (Test-Path "$db-*")) 'Unexpected SQLite journal'
     Write-Host "PASS $($cases.Count) online/offline pairs, library $($grant.libraryId), instance $($grant.instanceId), task $($task.taskId)"
+    # 切换测试库目录到联接，再以损坏文件替换同名数据库。两种情况都必须在 SQLite 打开前拒绝。
+    $parent = Split-Path -Parent $db
+    $savedDirectory = Join-Path (Split-Path -Parent $parent) 'fixture-saved'
+    Assert-Fixture ($parent.StartsWith("$testDocuments\") -and !(Test-Path $savedDirectory)) 'Unexpected fixture paths'
+    Move-Item -LiteralPath $parent -Destination $savedDirectory
+    try {
+        $link = New-Item -ItemType Junction -Path $parent -Target $savedDirectory
+        try { $null = Invoke-Query 'offline' $status 'unsupported_location' }
+        finally { $link.Delete() }
+    } finally { Move-Item -LiteralPath $savedDirectory -Destination $parent }
+    Move-Item -LiteralPath $db -Destination "$db.original"
+    try {
+        [IO.File]::WriteAllText($db, 'not a database')
+        $null = Invoke-Query 'offline' $status 'access_denied'
+        Assert-Fixture ([IO.File]::ReadAllText($db) -ceq 'not a database') 'Unregistered DB opened for migration'
+    } finally {
+        if (Test-Path -LiteralPath $db) { Remove-Item -LiteralPath $db }
+        Move-Item -LiteralPath "$db.original" -Destination $db
+    }
+    Write-Host 'PASS disabled probe, junction parent rejection and substituted DB rejected before SQLite'
     Copy-Item -LiteralPath $db -Destination "$local\MusicDatabase.song-v1.db"
     $null = Invoke-Query 'offline' $status 'ambiguous_library'
     Remove-Item -LiteralPath "$local\MusicDatabase.song-v1.db"

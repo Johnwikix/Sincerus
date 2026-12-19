@@ -9,6 +9,8 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal static class BatchApproval
 {
+    internal const string Excluded = "excluded:";
+
     internal static string Scope(BatchHeader batch, bool reverse) => reverse ?
         Wire.Digest(FormattableString.Invariant($"{batch.PlanHash}|undo|{batch.Next}|{batch.Changed}")) : batch.PlanHash;
 
@@ -39,7 +41,9 @@ internal sealed partial class BatchEngine
         {
             string? digest = Scalar(db, "SELECT ApprovedDigest FROM AutomationItem WHERE BatchId=? AND Ordinal=?",
                 batch.BatchId, item.Ordinal);
-            if (digest == null || digest != Wire.Digest(item.Serialized!)) throw new InvalidDataException("plan_changed");
+            string payload = Wire.Digest(item.Serialized!);
+            if (digest == BatchApproval.Excluded + payload) item.Conflict = "target_changed";
+            else if (digest != payload) throw new InvalidDataException("plan_changed");
         }
     }
 

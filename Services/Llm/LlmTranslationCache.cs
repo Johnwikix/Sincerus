@@ -87,12 +87,8 @@ public sealed class LlmTranslationCache
         }
     }
 
-    private static string TranslationHash(string? translation) =>
-        string.IsNullOrWhiteSpace(translation) ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(translation)));
-
     internal static bool MatchesSource(LlmTranslationCacheEntry entry, string? translation) =>
-        !entry.IsManualOverride || entry.OverrideSourceHash is null ||
-        entry.OverrideSourceHash == TranslationHash(translation);
+        LyricsTranslationPipeline.MatchesSource(entry.IsManualOverride, entry.OverrideSourceHash, translation);
 
     internal void RemoveLegacyOverride(string originalHash, string targetLanguage)
     {
@@ -136,7 +132,7 @@ public sealed class LlmTranslationCache
                     Model = model?.Trim() ?? string.Empty,
                     TranslationLrc = translationLrc,
                     IsManualOverride = isManualOverride,
-                    OverrideSourceHash = isManualOverride && sourceTranslation is not null ? TranslationHash(sourceTranslation) : null,
+                    OverrideSourceHash = isManualOverride && sourceTranslation is not null ? LyricsTranslationPipeline.TranslationHash(sourceTranslation) : null,
                     CachedAtUtc = DateTime.UtcNow
                 };
                 byte[] json = JsonSerializer.SerializeToUtf8Bytes(entry, FileJson.LlmTranslationCacheEntry);

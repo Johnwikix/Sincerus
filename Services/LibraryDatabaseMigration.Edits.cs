@@ -79,16 +79,29 @@ internal static partial class LibraryDatabaseMigration
                 END
                 """);
         }
+        InstallRebindGuard(db, preserveFileBaseline: false);
+    }
+
+    private static void InstallRebindGuard(SQLiteConnection db, bool preserveFileBaseline)
+    {
         if (db.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('Music') WHERE name IN ('Path','SongId','SourceId')") != 3)
             return;
         db.Execute("DROP TRIGGER IF EXISTS Automation_Rebind");
-        db.Execute("""
+        // 人工合并和拆组推进代次，阻止旧撤销。但只要仍是同一文件，就不能让未采纳的补丁泄漏到写回队列。
+        string owner = preserveFileBaseline
+            ? """
+              CASE WHEN NEW.SourceId IS OLD.SourceId AND (NEW.Path IS OLD.Path OR
+                EXISTS(SELECT 1 FROM AutomationGroupMutation WHERE MusicId=OLD.Id)) THEN CurrentChangeId END
+              """
+            : "NULL";
+        db.Execute($"""
             CREATE TRIGGER Automation_Rebind AFTER UPDATE OF Path,SongId,SourceId ON Music
             WHEN NEW.Path IS NOT OLD.Path OR NEW.SourceId IS NOT OLD.SourceId OR
                 (NEW.SongId IS NOT OLD.SongId AND NOT EXISTS(SELECT 1 FROM AutomationGroupMutation WHERE MusicId=OLD.Id))
             BEGIN
-                UPDATE AutomationFieldState SET Generation=Generation+1,CurrentChangeId=NULL,Protected=1 WHERE MusicId=OLD.Id;
+                UPDATE AutomationFieldState SET Generation=Generation+1,CurrentChangeId={owner},Protected=1 WHERE MusicId=OLD.Id;
                 UPDATE AutomationTranslation SET Generation=Generation+1,CurrentChangeId=NULL,TranslationLrc=NULL WHERE MusicId=OLD.Id;
+                DELETE FROM AutomationGroupMutation WHERE MusicId=OLD.Id AND NEW.Path IS NOT OLD.Path;
             END
             """);
     }

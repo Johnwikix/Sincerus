@@ -94,12 +94,12 @@ internal static partial class GroupEdits
         if (move && Scalar(db, "SELECT 1 FROM AutomationTranslation WHERE MusicId=? AND CurrentChangeId IS NOT NULL", id) != null)
             throw new InvalidDataException("translation_in_use");
         bool copy = move && target != 0 && Scalar(db, "SELECT 1 FROM VersionLyricsOverride WHERE MusicId=?", id) == null;
-        if (move && Scalar(db, """
-            SELECT 1 FROM Song s WHERE s.Id=? AND NOT EXISTS(SELECT 1 FROM SongLyrics WHERE SongId=s.Id)
+        if (Scalar(db, """
+            SELECT 1 FROM Song s WHERE s.Id IN (?,?) AND NOT EXISTS(SELECT 1 FROM SongLyrics WHERE SongId=s.Id)
               AND NOT EXISTS(SELECT 1 FROM MusicLyricsV2 WHERE MusicId=s.LyricsSourceMusicId AND SchemaVersion=2)
               AND (EXISTS(SELECT 1 FROM MusicLyrics WHERE MusicId=s.LyricsSourceMusicId) OR
                    EXISTS(SELECT 1 FROM MusicLyricsV2 WHERE MusicId=s.LyricsSourceMusicId))
-            """, source) != null) throw new InvalidDataException("needs_lyrics_read");
+            """, source, target) != null) throw new InvalidDataException("needs_lyrics_read");
         int moving = move ? int.Parse(Scalar(db, "SELECT count(*) FROM PlayListMusic WHERE SongId=? AND (?=1 OR RequestedMusicId=?)",
             source, empty ? 1 : 0, id)!, CultureInfo.InvariantCulture) : 0;
         string action = !move ? "rename" : target == 0 ? "split" : empty ? "merge" : "move";
@@ -109,7 +109,7 @@ internal static partial class GroupEdits
     }
 
     // 只持久化逆向写入的列，其余受保护关系只记顺序稳定的摘要。歌词、路径、歌单内容不出库。
-    private static GroupSnapshot Snapshot(sqlite3 db, int source, int target, out string digest)
+    internal static GroupSnapshot Snapshot(sqlite3 db, int source, int target, out string digest, bool legacy = false)
     {
         string ids = FormattableString.Invariant($"({source},{target})");
         if (Scalar(db, $"SELECT 1 FROM SongAutoLinkDirty WHERE SongId IN {ids}") != null ||
@@ -144,13 +144,31 @@ internal static partial class GroupEdits
             hash = Wire.Digest(hash + "|");
         }
         Include($"SELECT json_array(Id,Revision,MergedIntoSongId) FROM Song WHERE Id IN {ids} OR MergedIntoSongId IN {ids} ORDER BY Id");
-        Include($"SELECT json_array(Id,Path,Title,Author,Album,TitleFromFileName,MetadataRevision,LyricsOffsetMs) FROM Music WHERE SongId IN {ids} ORDER BY Id");
+        // 正常重扫也递增 MetadataRevision。关系恢复只依赖成员身份和分组字段，变更字段本身另有归属代次。
+        string revision = legacy ? "MetadataRevision," : "";
+        Include($"SELECT json_array(Id,Path,Title,Author,Album,TitleFromFileName,{revision}LyricsOffsetMs) FROM Music WHERE SongId IN {ids} ORDER BY Id");
         Include($"SELECT json_array(Id,PlayListId,MusicId,RequestedMusicId,[Order]) FROM PlayListMusic WHERE SongId IN {ids} ORDER BY Id");
         const string lyricColumns = "Revision,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,SourceKind,SourceKey,Diagnostic";
-        Include($"SELECT json_array(SongId,{lyricColumns}) FROM SongLyrics WHERE SongId IN {ids} ORDER BY SongId");
+        // v25 已提交的批次仍按原摘要核对。新批次比较 GetSharedAsync 惰性复制前后等价的文档。
+        if (legacy)
+            Include($"SELECT json_array(SongId,{lyricColumns}) FROM SongLyrics WHERE SongId IN {ids} ORDER BY SongId");
+        else Include($"""
+            SELECT json_array(s.Id,COALESCE(l.Revision,v.Revision,1),COALESCE(l.Lyrics,v.Lyrics,''),
+                COALESCE(l.LyricsFormat,v.LyricsFormat,0),COALESCE(l.TranslatedLyrics,v.TranslatedLyrics),
+                COALESCE(l.PronunciationLyrics,v.PronunciationLyrics),COALESCE(l.SourceKind,v.SourceKind,'LegacyUnknown'),
+                COALESCE(l.SourceKey,v.SourceKey,''),COALESCE(l.Diagnostic,v.Diagnostic,''))
+            FROM Song s LEFT JOIN SongLyrics l ON l.SongId=s.Id
+            LEFT JOIN MusicLyricsV2 v ON l.SongId IS NULL AND v.MusicId=s.LyricsSourceMusicId AND v.SchemaVersion=2
+            WHERE s.Id IN {ids} ORDER BY s.Id
+            """);
         Include($"SELECT json_array(MusicId,{lyricColumns}) FROM VersionLyricsOverride WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId");
-        Include($"SELECT json_array(MusicId,{lyricColumns}) FROM MusicLyricsV2 WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
-        Include($"SELECT json_array(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc) FROM MusicLyrics WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
+        if (!legacy)
+            Include($"SELECT json_array(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc) FROM MusicLyrics WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids}) ORDER BY MusicId");
+        else
+        {
+            Include($"SELECT json_array(MusicId,{lyricColumns}) FROM MusicLyricsV2 WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
+            Include($"SELECT json_array(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc) FROM MusicLyrics WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
+        }
         Include($"SELECT json_array(MusicId,LanguageKey,Generation,CurrentChangeId) FROM AutomationTranslation WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId,LanguageKey");
         digest = hash;
         return snapshot;

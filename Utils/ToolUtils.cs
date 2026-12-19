@@ -322,20 +322,19 @@ namespace WinUIMusicPlayer.Utils
             });
         }
 
-        public static void SaveMetaData(Music music, FileStream file, byte[]? pic, string? lyricsText = null, bool preserveLyrics = false)
+        public static void SaveMetaData(Music music, FileStream file, byte[]? pic, string? lyricsText = null, bool preserveLyrics = false,
+            ICollection<string>? preserveFields = null)
         {
             Settings.FileBufferSize = 1024 * 256;
-            Track theTrack = new(file, Path.GetExtension(file.Name))
-            {
-                Title = music.Title,
-                Album = music.Album,
-                Artist = music.Author,
-                TrackNumber = music.TrackNumber,
-                DiscNumber = music.DiskNumber,
-                Year = music.Year
-            };
+            Track theTrack = new(file, Path.GetExtension(file.Name));
+            if (preserveFields?.Contains("title") != true) theTrack.Title = music.Title;
+            if (preserveFields?.Contains("album") != true) theTrack.Album = music.Album;
+            if (preserveFields?.Contains("artist") != true) theTrack.Artist = music.Author;
+            if (preserveFields?.Contains("trackNumber") != true) theTrack.TrackNumber = music.TrackNumber;
+            if (preserveFields?.Contains("diskNumber") != true) theTrack.DiscNumber = music.DiskNumber;
+            if (preserveFields?.Contains("year") != true) theTrack.Year = music.Year;
             if (music.AdditionalMetadataRead)
-                AudioMetadataTags.Write(theTrack, AdditionalMusicMetadata.From(music));
+                AudioMetadataTags.Write(theTrack, AdditionalMusicMetadata.From(music), preserveFields);
             if (pic is not null)
             {
                 theTrack.EmbeddedPictures.Clear();
@@ -851,6 +850,15 @@ namespace WinUIMusicPlayer.Utils
             }
         }
 
+        internal const string MissingArtist = "未知艺术家";
+        internal const string MissingAlbum = "未知专辑";
+
+        internal static string ScannedTag(string? value, string fallback)
+        {
+            string tag = string.IsNullOrWhiteSpace(value) ? fallback : value;
+            return GarbledTextFixer.IsGbkToIso88591Garbled(tag) ? GarbledTextFixer.FixGbkToIso88591(tag) : tag;
+        }
+
         public static async Task<(Music? Music, string? Lyrics)> GetMusicInfo(StorageFile file)
         {
             string lastLevelDirectory = Path.GetDirectoryName(file.Path);
@@ -862,17 +870,13 @@ namespace WinUIMusicPlayer.Utils
             try
             {
                 track = RetryOnFileBusy(() => new Track(file.Path), file.Path);
-                string title = "未知标题";
-                string artist = "未知艺术家";
-                string album = "未知专辑";
+                string title = ScannedTag(track.Title, string.IsNullOrWhiteSpace(track.Title) ? Path.GetFileNameWithoutExtension(file.Name) : "");
+                string artist = ScannedTag(track.Artist, MissingArtist);
+                string album = ScannedTag(track.Album, MissingAlbum);
                 string lyrics = string.Empty;
                 TimeSpan duration = TimeSpan.Zero;
                 int trackNumber = track.TrackNumber ?? 0;
                 int diskNumber = track.DiscNumber ?? 0;
-                title = !string.IsNullOrWhiteSpace(track.Title) ?
-                   track.Title : Path.GetFileNameWithoutExtension(file.Name);
-                if (!string.IsNullOrWhiteSpace(track.Artist)) artist = track.Artist;
-                if (!string.IsNullOrWhiteSpace(track.Album)) album = track.Album;
                 int sampleRate = (int)track.SampleRate;
                 int bitDepth = isWave ? wave?.BitDepth ?? 0
                     : IsDsdExtension(file.Path) ? 1 : track.BitDepth <= 0 ? await GetBitDepth(file) : track.BitDepth;
@@ -890,18 +894,6 @@ namespace WinUIMusicPlayer.Utils
                         sb.Append('[').Append(EncodeTimecode_ms(phrase.TimestampStart)).Append("] ").Append(phrase.Text).Append('\n');
                     }
                     lyrics = synced.Count > 0 ? sb.ToString() : lyricsInfo.UnsynchronizedLyrics;
-                }
-                if (GarbledTextFixer.IsGbkToIso88591Garbled(title))
-                {
-                    title = GarbledTextFixer.FixGbkToIso88591(title);
-                }
-                if (GarbledTextFixer.IsGbkToIso88591Garbled(artist))
-                {
-                    artist = GarbledTextFixer.FixGbkToIso88591(artist);
-                }
-                if (GarbledTextFixer.IsGbkToIso88591Garbled(album))
-                {
-                    album = GarbledTextFixer.FixGbkToIso88591(album);
                 }
                 var music = new Music
                 {

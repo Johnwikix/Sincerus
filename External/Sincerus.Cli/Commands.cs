@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Text;
 using System.Text.Json;
 using SQLitePCL;
 using WinUIMusicPlayer.Services;
@@ -73,7 +74,10 @@ internal static class Commands
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             timeout.Token.ThrowIfCancellationRequested();
-            var online = mode == "offline" ? null : await RequestAsync(query, timeout.Token);
+            // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
+            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
+            if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
+            var online = mode == "offline" ? null : await RequestAsync(query, payload, timeout.Token);
             return online != null ? online with { Route = "online" } :
                 mode == "online" ? new("not_ready") :
                 (await OfflineAsync(query, timeout.Token)) with { Route = "offline" };
@@ -81,7 +85,7 @@ internal static class Commands
         catch (Exception error) { return Wire.Failure(error); }
     }
 
-    private static async Task<Reply?> RequestAsync(Query query, CancellationToken token)
+    private static async Task<Reply?> RequestAsync(Query query, byte[] payload, CancellationToken token)
     {
         using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -92,7 +96,7 @@ internal static class Commands
         if (!greeting.AsSpan().SequenceEqual(AutomationPipe.Greeting)) throw new InvalidDataException("protocol_mismatch");
         try
         {
-            await AutomationPipe.SendAsync(pipe, JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query), token);
+            await AutomationPipe.SendAsync(pipe, payload, token);
             var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
             return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
         }
@@ -109,18 +113,22 @@ internal static class Commands
         var grant = AutomationIdentity.Load(location.Local) ?? throw new UnauthorizedAccessException();
         var reader = new LibraryReader(query, grant);
 
+        void Validate(string path)
+        {
+            if (grant.PackageFamily != AutomationIdentity.Family || grant.Access is < 1 or > 2 ||
+                grant.PhysicalKey != AutomationIdentity.Key(path)) throw new UnauthorizedAccessException();
+        }
+
         LibraryOwnership? fileOwner = null;
         void Read(Action<sqlite3> consume, bool write = false)
         {
-            using var temporary = fileOwner == null ? LibraryOwnership.TryAcquireOffline(location) : null;
+            using var temporary = fileOwner == null ? LibraryOwnership.TryAcquireOffline(location, Validate) : null;
             var lease = fileOwner ?? temporary ?? throw new InvalidDataException("owner_busy");
             LibraryProbe.WithDatabase(lease.ActivePath, (db, _) =>
             {
-                if (grant.PackageFamily != AutomationIdentity.Family || grant != AutomationIdentity.Load(location.Local) ||
-                    grant.PhysicalKey != AutomationIdentity.Key(lease.ActivePath)) throw new UnauthorizedAccessException();
                 consume(db);
                 return true;
-            }, write);
+            }, write, grant);
         }
 
         if (query.Batch != null)
@@ -130,7 +138,7 @@ internal static class Commands
             {
                 Read(action, write);
                 return Task.CompletedTask;
-            }, token, () => fileOwner = LibraryOwnership.TryAcquireOffline(location) ?? throw new InvalidDataException("owner_busy"));
+            }, token, () => fileOwner = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy"));
         }
 
         Read(reader.Capture);
@@ -220,8 +228,8 @@ internal static class Commands
                 if (buffer.Length + count > Wire.MaxBytes) throw Invalid();
                 buffer.Write(bytes, 0, count);
             }
-            buffer.Position = 0;
-            using var lines = new StreamReader(buffer);
+            buffer.Position = buffer.GetBuffer().AsSpan(0, (int)buffer.Length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+            using var lines = new StreamReader(buffer, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: false);
             var items = new List<Proposal>();
             while (lines.ReadLine() is { } line)
             {

@@ -97,6 +97,40 @@ internal static class NavidromeAliasChecks
             check(await SongIdAsync(reopened, incremental) == later.SongId || await SongIdAsync(reopened, later) == incremental.SongId,
                 "a later local scan consumes the indexed Navidrome candidate");
 
+            var guarded = await AddAsync(reopened, directory, "Guarded");
+            var alternate = await AddAsync(reopened, directory, "Guarded (radio.example)", 10);
+            await reopened.ExecuteAsync("UPDATE Music SET TrackNumber=0 WHERE Id=?", guarded.Id);
+            await InitializeAsync(reopened);
+            await reopened.RunInTransactionAsync(db =>
+            {
+                db.Execute("UPDATE Music SET TrackNumber=1 WHERE Id=?", guarded.Id);
+                db.Execute("INSERT INTO AutomationFieldState(MusicId,FieldKey,Generation,CurrentChangeId) VALUES(?,'trackNumber',1,22)", guarded.Id);
+            });
+            await InitializeAsync(reopened);
+            check(await SongIdAsync(reopened, guarded) == guarded.SongId && await SongIdAsync(reopened, alternate) == alternate.SongId,
+                "unadopted track number cannot implicitly merge a remote alias during restart");
+            await reopened.ExecuteAsync("UPDATE AutomationFieldState SET CurrentChangeId=NULL,Protected=1 WHERE MusicId=?", guarded.Id);
+            await reopened.ExecuteAsync("INSERT OR IGNORE INTO SongAutoLinkDirty(SongId) VALUES(?)", guarded.SongId);
+            await InitializeAsync(reopened);
+            check(await SongIdAsync(reopened, guarded) == await SongIdAsync(reopened, alternate),
+                "an explicitly adopted track number participates in later automatic matching");
+
+            var solo = await AddAsync(reopened, directory, "Credits", artist: "A");
+            var duet = await AddAsync(reopened, directory, "Credits", artist: "A / B");
+            var otherDuet = await AddAsync(reopened, directory, "Credits", artist: "A / C");
+            var original = await AddAsync(reopened, directory, "Aliases");
+            var aliasOne = await AddAsync(reopened, directory, "Aliases (one.example)", 10);
+            var aliasTwo = await AddAsync(reopened, directory, "Aliases (two.example)", 10);
+            foreach (var track in new[] { duet, aliasOne })
+                await reopened.ExecuteAsync("INSERT INTO AutomationFieldState(MusicId,FieldKey,Generation,CurrentChangeId) VALUES(?,'trackNumber',1,23)", track.Id);
+            await InitializeAsync(reopened);
+            check(await SongIdAsync(reopened, solo) == solo.SongId && await SongIdAsync(reopened, duet) == duet.SongId &&
+                await SongIdAsync(reopened, otherDuet) == otherDuet.SongId,
+                "owned tags do not suppress ambiguous artist credits");
+            check(await SongIdAsync(reopened, original) == original.SongId && await SongIdAsync(reopened, aliasOne) == aliasOne.SongId &&
+                await SongIdAsync(reopened, aliasTwo) == aliasTwo.SongId,
+                "owned tags do not suppress ambiguous remote candidates");
+
             var versionStore = new SongVersionStore(reopened);
             var operation = await versionStore.GetLastOperationAsync(local.SongId);
             await versionStore.UndoAsync(operation!.Id);
@@ -128,14 +162,14 @@ internal static class NavidromeAliasChecks
     private static Task<int> SongIdAsync(SQLiteAsyncConnection db, Music music) =>
         db.ExecuteScalarAsync<int>("SELECT SongId FROM Music WHERE Id=?", music.Id);
 
-    private static async Task<Music> AddAsync(SQLiteAsyncConnection db, string root, string title, int sourceId = 0, int length = 64)
+    private static async Task<Music> AddAsync(SQLiteAsyncConnection db, string root, string title, int sourceId = 0, int length = 64, string artist = "Artist")
     {
         var music = new Music
         {
             SourceId = sourceId,
-            Path = Path.Combine(root, title + ".flac"),
+            Path = Path.Combine(root, title + (artist == "Artist" ? "" : artist.Replace("/", "-")) + ".flac"),
             Title = title,
-            Author = "Artist",
+            Author = artist,
             Album = "Album",
             Extension = "flac",
             TrackNumber = 1,

@@ -1147,7 +1147,8 @@ static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool
     updated.Profiles[0].TargetLanguage = "English";
     updated.Profiles[0].SaveTranslationFile = true;
     await llm.SaveAsync(updated);
-    await scheduler.PumpAsync();
+    // 切换语言会重新查库。先等真实解析完成，再推进虚拟静置计时。
+    await scheduler.WaitUntilAsync(() => state.Presentation.UILyrics is [{ TransLateText.Length: 0 }]);
     await scheduler.AdvanceAsync(TimeSpan.FromSeconds(3.1));
     await scheduler.WaitUntilAsync(() => state.Presentation.UILyrics.Count > 0 && state.Presentation.UILyrics[0].TransLateText == "Hello there");
     check(state.Presentation.UILyrics[0].TransLateText == "Hello there",
@@ -1191,6 +1192,14 @@ static async Task RunCoordinatorStateMachineChecksAsync(string root, Action<bool
     // 真实静置、切歌和宽限时序。服务端无视取消并最终返回 HTTP 200。
     var bDoc = parser.Import("[00:01.000]Hello world B\n");
     string bHash = LyricsTranslationPipeline.ComputeOriginalHash(parser.Parse(bDoc, 120000));
+    var queued = LyricsTranslationPipeline.Prepare(parser, bDoc, 120000, "简体中文", true, default)!;
+    int callsBeforeCommit = handler.Calls;
+    long versionBeforeCommit = TranslationCommitGate.Version(trackB.Id);
+    using (await TranslationCommitGate.EnterAsync(default)) TranslationCommitGate.Advance([trackB.Id]);
+    var stale = await llm.TranslateAutoPreparedAsync(trackB, queued, updated.Profiles[0], default,
+        llm.CurrentActiveSnapshot.AutoGeneration, versionBeforeCommit);
+    check(stale == null && handler.Calls == callsBeforeCommit && llm.TryGetCacheEntry(bHash, "简体中文") == null,
+        "A queued translation resolved before a batch commit cannot issue a request or write a cache entry");
     int baselineQuota = llm.GetCircuitStatus(100).DailyAutoUsed;
     state.Playback.IsPlaying = true;
     await scheduler.PumpAsync();

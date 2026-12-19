@@ -639,31 +639,49 @@ namespace WinUIMusicPlayer.ViewModel
 
         private void ReconcilePlaybackLibrary()
         {
-            if (CurrentPlayingMusic is null && State.Queue.Sequential.Count == 0) return;
+            if (CurrentPlayingMusic is null && DisplayedPlaybackMusic is null && State.Queue.Sequential.Count == 0) return;
             var songs = _libraryQueries.GetIdIndex();
-            if (CurrentPlayingMusic is { } playing && songs.TryGetValue(playing.Id, out var refreshed))
-            {
-                // 保留音频会话与文件快照，仅同步已经提交的歌曲归属和共享状态。
-                playing.IsDetached = refreshed.IsDetached;
-                playing.IsMissing = refreshed.IsMissing;
-                playing.SongId = refreshed.SongId;
-                playing.SongPreferredMusicId = refreshed.SongPreferredMusicId;
-                playing.IsFavorite = refreshed.IsFavorite;
-                playing.Order = refreshed.Order;
-                playing.HasVersionLyrics = refreshed.HasVersionLyrics;
-                if (!ReferenceEquals(playing, refreshed))
-                {
-                    playing.CoverAudioWriteTicks = refreshed.CoverAudioWriteTicks;
-                    playing.CoverOverridePath = refreshed.CoverOverridePath;
-                    playing.ImageHash = refreshed.ImageHash;
-                    playing.CoverSourceStamp = refreshed.CoverSourceStamp;
-                }
-            }
-            else if (CurrentPlayingMusic is { Id: > 0 } detached)
-            {
-                detached.IsDetached = true;
-            }
+            Reconcile(CurrentPlayingMusic);
+            if (!ReferenceEquals(CurrentPlayingMusic, DisplayedPlaybackMusic)) Reconcile(DisplayedPlaybackMusic);
             State.Queue.ReconcileLibrary(songs, CurrentPlayingMusic, _libraryQueries.FindDisplayVersion);
+
+            void Reconcile(Music? playing)
+            {
+                if (playing is not { Id: > 0 }) return;
+                if (songs.TryGetValue(playing.Id, out var refreshed)) ReconcilePlaybackTrack(playing, refreshed);
+                else playing.IsDetached = true;
+            }
+        }
+
+        // 队列和淡入淡出的展示对象可能仍由解码器持有。只向同一个版本发布已提交状态，不切换音频会话。
+        internal static void ReconcilePlaybackTrack(Music playing, Music refreshed)
+        {
+            if (ReferenceEquals(playing, refreshed) || playing.Id != refreshed.Id) return;
+            playing.IsDetached = refreshed.IsDetached;
+            playing.IsMissing = refreshed.IsMissing;
+            playing.SongId = refreshed.SongId;
+            playing.SongPreferredMusicId = refreshed.SongPreferredMusicId;
+            playing.IsFavorite = refreshed.IsFavorite;
+            playing.Order = refreshed.Order;
+            playing.HasVersionLyrics = refreshed.HasVersionLyrics;
+            playing.CoverAudioWriteTicks = refreshed.CoverAudioWriteTicks;
+            playing.CoverOverridePath = refreshed.CoverOverridePath;
+            playing.ImageHash = refreshed.ImageHash;
+            playing.CoverSourceStamp = refreshed.CoverSourceStamp;
+            if (refreshed.IsDetached || playing.SourceId != refreshed.SourceId ||
+                !string.Equals(playing.Path, refreshed.Path, StringComparison.OrdinalIgnoreCase) ||
+                playing.MetadataRevision > refreshed.MetadataRevision) return;
+            playing.TitleFromFileName = refreshed.TitleFromFileName;
+            playing.Title = refreshed.Title;
+            playing.Author = refreshed.Author;
+            playing.Album = refreshed.Album;
+            playing.Year = refreshed.Year;
+            playing.TrackNumber = refreshed.TrackNumber;
+            playing.DiskNumber = refreshed.DiskNumber;
+            AdditionalMusicMetadata.From(refreshed).ApplyTo(playing);
+            playing.AdditionalMetadataRead = refreshed.AdditionalMetadataRead;
+            playing.UpdateTime = refreshed.UpdateTime;
+            playing.MetadataRevision = refreshed.MetadataRevision;
         }
 
         private HashSet<int>? _appendedSongIds;

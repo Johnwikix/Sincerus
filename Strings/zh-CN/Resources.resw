@@ -3799,4 +3799,6 @@ SHA-256：{5}
   <data name="LibraryGroupMerge" xml:space="preserve"><value>合并歌曲</value></data>
   <data name="LibraryReviewYes" xml:space="preserve"><value>是</value></data>
   <data name="LibraryReviewNo" xml:space="preserve"><value>否</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>撤销“{0}”，组 {1} → 原组 {2}。涉及版本 {3}，还原歌单项 {4}/{5}，恢复原收藏和自动合并设置。删除本次创建的组 {6}，移除本次创建的版本歌词 {7}。</value></data>
+  <data name="LibraryReviewExcluded" xml:space="preserve"><value>歌曲已移动或不可用，本次审批不包含这首歌。</value></data>
 </root>

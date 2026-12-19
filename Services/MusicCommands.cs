@@ -229,14 +229,11 @@ namespace WinUIMusicPlayer.Services
 
         public static void OnLyricsOffsetChanged(Music music, int value)
         {
-            if (!App.Services.GetRequiredService<AppViewModel>().IsInitialized)
-                return;
-
-            // SQLite 在线程池物化对象时也调用 setter，读库不能发布偏移或把半初始化对象写回。
+            // SQLite 在线程池物化对象时也调用 setter。非 UI 读取不能解析视图模型、发布偏移或写回。
             var window = App.MainWindow;
             if (window is null || !window.DispatcherQueue.HasThreadAccess) return;
             var app = App.Services.GetRequiredService<AppViewModel>();
-            if (!app.CanStartPlayback) return;
+            if (!app.IsInitialized || !app.CanStartPlayback) return;
             Music? displayed = app.DisplayedPlaybackMusic;
             if (ReferenceEquals(displayed, music) || (music.Id > 0 && displayed?.Id == music.Id))
                 OffsetMsBus.Publish(value);

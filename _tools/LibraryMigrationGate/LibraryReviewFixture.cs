@@ -20,6 +20,7 @@ namespace WinUIMusicPlayer;
 public partial class App
 {
     private readonly bool _reviewFixture;
+    private readonly IDisposable? _fixtureServices;
     internal static int ReviewExitCode { get; private set; } = 1;
     internal static void LogReview(string stage) =>
         File.AppendAllText(Path.Combine(AutomationIdentity.Local, "review.log"), stage + Environment.NewLine);
@@ -31,6 +32,14 @@ public partial class App
         catch (Exception ex) { LogReview(ex.ToString()); throw; }
     }
 
+    internal static IDisposable UseFixtureServices()
+    {
+        AudioMetadataTags.ConfigureTitleReading();
+        var provider = new ServiceCollection().AddSingleton<ILogger<ToolUtils>>(NullLogger<ToolUtils>.Instance).BuildServiceProvider();
+        Services = provider;
+        return provider;
+    }
+
     private App()
     {
         _reviewFixture = true;
@@ -39,7 +48,7 @@ public partial class App
         _activation = null!;
         _hostInitialization = null!;
         _exitInitializationFailure = null!;
-        Services = new ServiceCollection().AddSingleton<ILogger<ToolUtils>>(NullLogger<ToolUtils>.Instance).BuildServiceProvider();
+        _fixtureServices = UseFixtureServices();
         InitializeComponent();
         LogReview("resources");
     }
@@ -67,6 +76,10 @@ public partial class App
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
             LogReview("opening dialog");
             var dialog = new LibraryReviewDialog(viewModel) { XamlRoot = root.XamlRoot };
+            var initialText = (TextBlock)((ScrollViewer)((Grid)dialog.Content).Children[1]).Content;
+            if (dialog.IsPrimaryButtonEnabled || dialog.IsSecondaryButtonEnabled ||
+                !initialText.Text.Contains("edit16.mp3") || !initialText.Text.Contains("Pop"))
+                throw new InvalidDataException("Review guards or details are not bound before ShowAsync");
             var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             dialog.Opened += (_, _) => opened.TrySetResult();
             LogReview("constructed");
@@ -81,7 +94,9 @@ public partial class App
                 string.IsNullOrWhiteSpace(dialog.CloseButtonText) || box.Visibility != Visibility.Visible ||
                 !viewModel.Summary.Contains("multi") || !text.Text.Contains("edit16.mp3") ||
                 !text.Text.Contains("Pop") || text.Text.Contains("LibraryReviewFile") || !next.IsEnabled)
-                throw new InvalidDataException("Missing localized content, unsafe default or wrong first page");
+                throw new InvalidDataException($"Missing localized content, unsafe default or wrong first page. " +
+                    $"Enabled {dialog.IsPrimaryButtonEnabled}, buttons {dialog.PrimaryButtonText}/{dialog.CloseButtonText}, " +
+                    $"box {box.Visibility}, next {next.IsEnabled}, summary {viewModel.Summary}, body {text.Text}");
             next.Command.Execute(null);
             await Task.Yield();
             if (dialog.IsPrimaryButtonEnabled || !text.Text.Contains("edit17.flac") || next.IsEnabled)
@@ -98,8 +113,12 @@ public partial class App
         finally
         {
             LogReview("closing");
-            await session.CloseAsync(true);
-            window.Close();
+            try { await session.CloseAsync(true); }
+            finally
+            {
+                window.Close();
+                _fixtureServices?.Dispose();
+            }
         }
     }
 }

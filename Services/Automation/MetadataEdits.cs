@@ -15,15 +15,18 @@ internal sealed record TagBaseline(Dictionary<string, string?> Unread, Dictionar
 
 internal sealed record MediaBaseline(string Hash, long Length, Dictionary<string, string> Tags);
 
+internal sealed record GroupRestore(int FromSongId, int ToSongId, bool RemoveCreatedSong, bool RemoveCreatedOverride);
+
 internal sealed record EditPreview(Dictionary<string, string?> Before, bool RequiresApproval, bool AdditionalBaseline,
-    bool WriteFile, long? BackupBytes, Dictionary<string, string>? FileBefore, GroupImpact? Group);
+    bool WriteFile, long? BackupBytes, Dictionary<string, string>? FileBefore, GroupImpact? Group, GroupRestore? RestoreGroup = null);
 
 internal sealed record MetadataPlan(string Title, string Artist, string Album, string PathHash, int? TitleFallback,
     Dictionary<string, FieldOrigin> Origins, TagBaseline? Baseline, MediaBaseline? File, GroupPlan? Group,
     Dictionary<string, string>? OriginalTags)
 {
-    internal EditPreview Preview(Dictionary<string, string?> before, Proposal proposal) =>
-        new(before, proposal.Advanced, Baseline != null, File != null, File?.Length, File?.Tags, Group?.Impact);
+    internal EditPreview Preview(Dictionary<string, string?> before, Proposal proposal, GroupEdits.Operation? reverse = null) =>
+        new(before, proposal.Advanced, Baseline != null, File != null, File?.Length, File?.Tags, Group?.Impact,
+            reverse == null ? null : new(reverse.Destination, Group!.Impact.SourceSongId, reverse.CreatedSong, reverse.CreatedOverride));
 }
 
 internal static class MetadataEdits
@@ -58,18 +61,21 @@ internal static class MetadataEdits
 
     internal static ReadItem Preview(TrackSnapshot track, Proposal proposal, CancellationToken token)
     {
-        if (!proposal.Advanced) return track.Error != null ? new(track.Track, track.Error) :
-            LibraryReader.PreviewFields(track.Track, proposal);
+        // 没有写权限的查询仍可获取不带基线的字段提示。带基线的预演与暂存逐项执行同一检查。
+        if (!proposal.Advanced && proposal.TaskId == null)
+            return track.Error != null ? new(track.Track, track.Error) : LibraryReader.PreviewFields(track.Track, proposal);
         try
         {
             using var stream = AutomationIdentity.HoldAudio(track.Path, out var key);
             var plan = Prepare(track, proposal, stream, key, token);
-            return new(track.Track with { TaskId = proposal.TaskId }, "would_edit", Proposed: proposal.Fields,
-                Edit: plan.Edit!.Preview(plan.Before!, proposal));
+            var current = track.Track with { TaskId = proposal.TaskId };
+            return proposal.Advanced
+                ? new(current, "would_edit", Proposed: proposal.Fields, Edit: plan.Edit!.Preview(plan.Before!, proposal))
+                : new(current, "would_fill", Proposed: proposal.Fields);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException)
         {
-            return new(track.Track, Wire.Failure(ex).Code);
+            return new(track.Track with { TaskId = null }, Wire.Failure(ex).Code);
         }
     }
 
@@ -95,25 +101,22 @@ internal static class MetadataEdits
 
         TagBaseline? baseline = null;
         MediaBaseline? file = null;
-        Dictionary<string, string>? disk = null;
-        if (proposal.Advanced)
+        // 旧库的空值并不证明文件标签为空。播放器日后写其他标签时也要沿用实际的磁盘值。
+        var tags = AudioTags.Read(stream, snapshot.Path, proposal.WriteFile == true ? fields : null, token);
+        var disk = fields.Keys.ToDictionary(k => k, k => tags[k]);
+        if (proposal.Intent is null or "fill" && disk.Values.Any(v => !string.IsNullOrWhiteSpace(v)))
+            throw new InvalidDataException("present_in_file");
+        if (proposal.ReadTags == true)
         {
-            var tags = AudioTags.Read(stream, snapshot.Path, proposal.WriteFile == true);
-            disk = fields.Keys.ToDictionary(k => k, k => tags[k]);
-            if (proposal.ReadTags == true)
-            {
-                var unread = Additional.ToDictionary(k => k, k => snapshot.RawFields[k]);
-                if (unread.Values.Any(v => !string.IsNullOrWhiteSpace(v))) throw new InvalidDataException("needs_tag_read");
-                if (Additional.Any(k => fields.ContainsKey(k) && tags[k].Length > 0)) throw new InvalidDataException("present_in_file");
-                baseline = new(unread, Additional.ToDictionary(k => k, k => tags[k]));
-            }
-            if (proposal.WriteFile == true)
-            {
-                if (proposal.Intent is null or "fill" && disk.Values.Any(v => !string.IsNullOrWhiteSpace(v)))
-                    throw new InvalidDataException("present_in_file");
-                if (fields.All(pair => disk[pair.Key] == pair.Value)) throw new InvalidDataException("file_unchanged");
-                file = new(AudioTags.Hash(stream, token), stream.Length, disk);
-            }
+            var unread = Additional.ToDictionary(k => k, k => snapshot.RawFields[k]);
+            if (unread.Values.Any(v => !string.IsNullOrWhiteSpace(v))) throw new InvalidDataException("needs_tag_read");
+            if (Additional.Any(k => fields.ContainsKey(k) && tags[k].Length > 0)) throw new InvalidDataException("present_in_file");
+            baseline = new(unread, Additional.ToDictionary(k => k, k => tags[k]));
+        }
+        if (proposal.WriteFile == true)
+        {
+            if (fields.All(pair => disk[pair.Key] == pair.Value)) throw new InvalidDataException("file_unchanged");
+            file = new(AudioTags.Hash(stream, token), stream.Length, disk);
         }
         if (proposal.Intent == "regroup" && snapshot.Group == null) throw new InvalidDataException("group_changed");
         return new(proposal, track.SongId, key, null, before,

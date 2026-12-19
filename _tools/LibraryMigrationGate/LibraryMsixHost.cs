@@ -14,7 +14,7 @@ using WinUIMusicPlayer.Services.Llm;
 namespace WinUIMusicPlayer.Services;
 
 // 仅测试发布编入。执行别名启动真实播放器入口，跳过 UI、单实例互斥和音频。
-internal static class LibraryMsixHost
+internal static partial class LibraryMsixHost
 {
     internal static int CrashDuringPreparation;
     internal static int CrashAfterReplace;
@@ -27,6 +27,7 @@ internal static class LibraryMsixHost
         string marker = Path.Combine(local, "state.txt");
         try
         {
+            using var fixture = App.UseFixtureServices();
             var location = LibraryLocation.ForUser(local);
             var session = new PlayerLibrarySession();
             var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, null!);
@@ -34,15 +35,17 @@ internal static class LibraryMsixHost
             var editors = new EditorSessions();
             IDisposable? editor = null;
             int exitAfterCommit = 0;
-            var host = new LibraryAutomationHost(db, location, service, editors, _ =>
+            var host = new LibraryAutomationHost(db, location, service, editors, async engine =>
             {
                 // 发布回调已离开提交事务，此时结束宿主使调用者收不到回执。
                 if (Interlocked.Exchange(ref exitAfterCommit, 0) != 0) Environment.Exit(86);
-                return Task.CompletedTask;
+                await CheckPublicationAsync(db, engine);
             });
             try
             {
                 if (await db.ExecuteScalarAsync<int>("SELECT count(*) FROM Music") == 0) await SeedAsync(db, local);
+                await using var scale = new LibraryScaleFixture(db, service);
+                await LibraryChanges.ReadSnapshotAsync(db, includePlaylists: true);
                 var policy = new ReadPolicy("file,database,online,feiniu", "krc,qrc,lrc,ttml", true, "zh", "简体中文");
                 int access = await host.ConfigureAsync(null, policy);
                 string command = Path.Combine(local, "request.txt");
@@ -54,9 +57,12 @@ internal static class LibraryMsixHost
                     string request = await File.ReadAllTextAsync(command);
                     File.Delete(command);
                     if (request == "stop") break;
+                    if (await scale.HandleAsync(request)) continue;
+                    if (await HandleConsistencyCheckAsync(request, db, service)) continue;
                     if (request.Split('|') is [var action, var id, var direction])
                     {
                         var review = await LibraryApprovalService.ReadAsync(db, id, direction == "undo");
+                        if (direction == "undo") CheckUndoReview(review);
                         if (action == "deny-files")
                         {
                             try { await LibraryApprovalService.DecideAsync(db, review, true, false); }
@@ -120,6 +126,7 @@ internal static class LibraryMsixHost
             }
             finally
             {
+                ReleaseGate();
                 await host.StopAsync();
                 await session.CloseAsync(true);
             }
@@ -137,7 +144,7 @@ internal static class LibraryMsixHost
     {
         await db.RunInTransactionAsync(c =>
         {
-            for (int id = 11; id <= 20; id++)
+            for (int id = 11; id <= 26; id++)
             {
                 string name = id switch { 11 or 15 or 16 => "Old", 12 => "Group", 13 or 14 => "Shared", _ => $"Title {id}" };
                 int song = id == 14 ? 113 : id + 100;
@@ -171,6 +178,8 @@ internal static class LibraryMsixHost
                     id + 800, id, song, id == 14 ? null : id, id + 3);
             }
             c.Execute("INSERT INTO PlayListMusic(Id,PlayListId,MusicId,SongId,[Order]) VALUES(899,12,11,111,100)");
+            c.Execute("UPDATE Music SET Composer='' WHERE Id=24");
+            c.Execute("DELETE FROM SongLyrics WHERE SongId IN (121,126)");
         });
     }
 
@@ -196,7 +205,8 @@ internal static class LibraryMsixHost
         for (int id = 1; id <= 10; id++)
         {
             string path = Path.Combine(local, $"track{id}.flac");
-            await File.WriteAllTextAsync(path, "fixture");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "blank.flac"), path);
+            File.SetAttributes(path, FileAttributes.Normal);
             await db.ExecuteAsync("""
                 INSERT INTO Music(Id,SongId,Title,Author,Album,Path,Duration,MetadataRevision,SourceId,
                     IsMissing,IsDetached,IsCueContainer,AdditionalMetadataRead,Year,Composer)
@@ -289,9 +299,13 @@ public partial class MusicDatabaseService
         editor.Draft.Conductor = "草稿";
         editor.Draft.Conductor = music.Conductor;
         var draft = editor.Capture();
+        if (!editor.HasChanges) throw new InvalidOperationException("Saving the ABA draft would skip the metadata transaction");
+        var lyrics = await Lyrics.GetAsync(1);
+        await CommitDetailsAsync(draft, lyrics.Document, lyrics.Revision, default, false, lyrics.OwnerId, null);
         await db.RunInTransactionAsync(connection =>
         {
-            ObserveManualFields(connection, draft);
+            if (connection.ExecuteScalar<int>("SELECT Protected FROM AutomationFieldState WHERE MusicId=1 AND FieldKey='conductor'") != 1)
+                throw new Exception("The editor did not take ownership of the touched field");
             connection.Execute("UPDATE Music SET Composer='乙',Genre='手动',Year=2009,IsFavorite=1,MetadataRevision=MetadataRevision+1 WHERE Id=1");
             connection.Execute("UPDATE Music SET Genre='Jazz',MetadataRevision=MetadataRevision+1 WHERE Id=1");
             var version = connection.Get<VersionLyricsOverrideRecord>(2);
@@ -304,7 +318,7 @@ public partial class MusicDatabaseService
     {
         if (await db.ExecuteScalarAsync<int>("""
             SELECT COUNT(*) FROM Music WHERE Id=1 AND Composer='乙' AND Lyricist IS NULL AND Genre='Jazz'
-                AND Conductor='指挥' AND Year=2009 AND IsFavorite=1 AND MetadataRevision=11
+                AND Conductor='指挥' AND Year=2009 AND IsFavorite=1 AND MetadataRevision=12
             """) != 1 || (await Lyrics.GetAsync(2)).Document.TranslationLrc != "[00:01.000]手动译文" ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationTranslation WHERE CurrentChangeId IS NOT NULL") != 0 ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationChange WHERE ReversesChangeId IS NOT NULL") != 3)
@@ -324,7 +338,7 @@ public partial class MusicDatabaseService
         {
             RestoreFileTags(connection, request);
             if (music.Year != 1998 || request.Year != 0) throw new Exception("Year leaked into queued file");
-            connection.Insert(request);
+            connection.Insert(request, typeof(PendingMetadataWrite));
         });
         // 夹具音频是合成字节，只模拟播放器改写其他标签后文件长度变化。确认走生产事务。
         await File.AppendAllTextAsync(music.Path, "-player-write");

@@ -3800,4 +3800,6 @@ SHA-256: {5}
   <data name="LibraryGroupMerge" xml:space="preserve"><value>楽曲の統合</value></data>
   <data name="LibraryReviewYes" xml:space="preserve"><value>はい</value></data>
   <data name="LibraryReviewNo" xml:space="preserve"><value>いいえ</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>「{0}」を取り消し、グループ {1} から元のグループ {2} に戻します。対象バージョン {3}。プレイリストの {4}/{5} 件、お気に入り、自動統合の設定を復元します。作成したグループの削除 {6}。作成したバージョン別歌詞の削除 {7}。</value></data>
+  <data name="LibraryReviewExcluded" xml:space="preserve"><value>曲が移動されたか利用できません。今回の承認対象から除外します。</value></data>
 </root>

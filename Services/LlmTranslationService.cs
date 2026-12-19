@@ -142,6 +142,8 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
     public bool IsFeatureReady => CurrentActiveSnapshot.IsFeatureReady;
     public bool HandlesBackgroundScheduling => true;
+    (long Version, string? Target) ILlmTranslationService.CaptureTranslationState(int musicId) =>
+        (TranslationCommitGate.Version(musicId), CurrentTargetLanguage ?? "简体中文");
     public LlmFailureKind LastManualErrorKind { get; private set; }
     public string? LastManualError { get; private set; }
     public string? LastManualErrorResourceKey { get; private set; }
@@ -610,6 +612,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
 
     public async Task<string?> TranslateAsync(Music music, LyricsDocument document, CancellationToken token = default)
     {
+        long commitVersion = TranslationCommitGate.Version(music.Id);
         if (_disposed || string.IsNullOrWhiteSpace(document.Original.Content) || !string.IsNullOrWhiteSpace(document.TranslationLrc))
             return null;
         var (settings, snapshot) = await GetSettingsSnapshotAsync(token).ConfigureAwait(false);
@@ -628,7 +631,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         await _legacyAutoGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await TranslateAutoPreparedAsync(music, prepared, profile, token, snapshot.AutoGeneration).ConfigureAwait(false);
+            return await TranslateAutoPreparedAsync(music, prepared, profile, token, snapshot.AutoGeneration, commitVersion).ConfigureAwait(false);
         }
         finally
         {
@@ -641,14 +644,16 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         PreparedLyricTranslation prepared,
         LlmProviderProfile profile,
         CancellationToken token,
-        long? expectedGeneration = null)
+        long? expectedGeneration = null,
+        long? expectedCommitVersion = null)
     {
         var snapshot = CurrentActiveSnapshot;
         if (_disposed || !snapshot.Enabled || !profile.Enabled || string.IsNullOrWhiteSpace(profile.Model) ||
             expectedGeneration.HasValue && expectedGeneration != snapshot.AutoGeneration)
             return null;
         string trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
-        long commitVersion = TranslationCommitGate.Version(music.Id);
+        long commitVersion = expectedCommitVersion ?? TranslationCommitGate.Version(music.Id);
+        if (TranslationCommitGate.Version(music.Id) != commitVersion) return null;
         if (!_breaker.CanAutoTranslate(trackKey, profile.DailyAutoLimit, out _))
             return null;
 
@@ -657,6 +662,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
         try
         {
             apiKey = await ReadRequestKeyAsync(profile, snapshot.Generation, linked.Token).ConfigureAwait(false);
+            if (TranslationCommitGate.Version(music.Id) != commitVersion) return null;
             string lrc = await LyricsTranslationPipeline.TranslatePreparedAsync(
                 _client, profile, apiKey, music, prepared, linked.Token).ConfigureAwait(false);
 

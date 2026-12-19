@@ -13,7 +13,7 @@ namespace WinUIMusicPlayer.ViewModel;
 public sealed partial class LibraryAccessViewModel
 {
     private bool _reviewing;
-    private Task _reviewWrite = Task.CompletedTask;
+    private Task _reviewOperation = Task.CompletedTask;
 
     public bool ShowReview => Access == 3;
     public bool CanReview => CanChange && ShowReview && !_reviewing;
@@ -38,14 +38,17 @@ public sealed partial class LibraryAccessViewModel
         {
             string id = ReviewId.Trim();
             var connection = database.GetDbConnection();
-            LibraryReview review = await LibraryApprovalService.ReadAsync(connection, id, undo);
+            var read = LibraryApprovalService.ReadAsync(connection, id, undo);
+            _reviewOperation = read;
+            LibraryReview review = await read;
+            _reviewOperation = Task.CompletedTask;
             if (_stopping || !ShowReview) return;
             var model = new LibraryReviewViewModel(review);
             var decision = await prompt(model);
             if (_stopping || !CanChange || !ShowReview || decision == null) return;
-            if (decision.Value && !model.CanApprove) return;
-            _reviewWrite = LibraryApprovalService.DecideAsync(connection, review, decision.Value, model.ConfirmFiles);
-            await _reviewWrite;
+            if (decision.Value ? !model.CanApprove : !model.CanRevoke) return;
+            _reviewOperation = LibraryApprovalService.DecideAsync(connection, review, decision.Value, model.ConfirmFiles);
+            await _reviewOperation;
             ReviewMessage = decision.Value ? ToolUtils.GetString("LibraryApprovalSaved") : ToolUtils.GetString("LibraryApprovalRevoked");
         }
         catch (Exception ex)
@@ -55,7 +58,7 @@ public sealed partial class LibraryAccessViewModel
         }
         finally
         {
-            _reviewWrite = Task.CompletedTask;
+            _reviewOperation = Task.CompletedTask;
             _reviewing = false;
             OnPropertyChanged(nameof(CanReview));
         }
@@ -91,7 +94,8 @@ public sealed class LibraryReviewViewModel : ObservableObject
             if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanApprove));
         }
     }
-    public bool CanApprove => _page == _review.Items.Count - 1 && (!HasFiles || ConfirmFiles);
+    public bool CanApprove => _page == _review.Items.Count - 1 && (!HasFiles || ConfirmFiles) &&
+        _review.Items.Exists(item => item.Path != null);
     public string Position => $"{_page + 1} / {_review.Items.Count}";
     public string Details => Describe(_review.Items[_page]);
 
@@ -152,7 +156,9 @@ public sealed class LibraryReviewViewModel : ObservableObject
     {
         var plan = row.Plan;
         var proposal = plan.Proposal;
-        var details = new StringBuilder().Append('#').Append(proposal.MusicId).Append(' ').AppendLine(Quote(row.Path));
+        var details = new StringBuilder().Append('#').Append(proposal.MusicId).Append(' ');
+        if (row.Path == null) return details.Append(ToolUtils.GetString("LibraryReviewExcluded")).ToString();
+        details.AppendLine(Quote(row.Path));
         void Difference(string key, string? old, string? value)
         {
             if (_review.Undo) (old, value) = (value, old);
@@ -170,9 +176,14 @@ public sealed class LibraryReviewViewModel : ObservableObject
             }
             if (edit.Group?.Impact is { } group)
             {
-                details.AppendFormat(CultureInfo.CurrentCulture, ToolUtils.GetString("LibraryGroupImpact"),
-                    Label(group.Action), group.SourceSongId, group.TargetSongId, group.MusicIds, group.MovingEntries,
-                    group.PlaylistEntries, YesNo(group.PreserveLyrics), YesNo(group.ExcludeAutomatic), YesNo(group.CombinesFavorites)).AppendLine();
+                if (row.RestoreGroup is { } restore)
+                    details.AppendFormat(CultureInfo.CurrentCulture, ToolUtils.GetString("LibraryUndoGroupImpact"),
+                        Label(group.Action), restore.FromSongId, restore.ToSongId, group.MusicIds, group.MovingEntries,
+                        group.PlaylistEntries, YesNo(restore.RemoveCreatedSong), YesNo(restore.RemoveCreatedOverride)).AppendLine();
+                else
+                    details.AppendFormat(CultureInfo.CurrentCulture, ToolUtils.GetString("LibraryGroupImpact"),
+                        Label(group.Action), group.SourceSongId, group.TargetSongId, group.MusicIds, group.MovingEntries,
+                        group.PlaylistEntries, YesNo(group.PreserveLyrics), YesNo(group.ExcludeAutomatic), YesNo(group.CombinesFavorites)).AppendLine();
             }
             if (edit.File is { } file)
             {

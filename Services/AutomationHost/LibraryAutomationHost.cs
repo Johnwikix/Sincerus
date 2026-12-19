@@ -11,7 +11,7 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 // 配置与停止由设置 VM 串行调用。每次只服务一个有界请求，停止时等待实际数据库操作结束。
 internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
-    MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null)
+    MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null, CancellationToken lifetime = default)
 {
     private CancellationTokenSource? _stop;
     private Task? _server;
@@ -32,7 +32,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             var registered = AutomationIdentity.Load(location.Local);
             bool match = previous == registered;
             // 新版本保留已核对实例的查询和导出，旧的写权限须重新开启。
-            bool upgradingReadGrant = registered is { Schema: 23 or 24 } &&
+            bool upgradingReadGrant = registered is { Schema: 23 or 24 or 25 } &&
                 registered == (previous with { Schema = registered.Schema });
             Registration? next = null;
             if (requested != 0)
@@ -42,6 +42,9 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                     Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
                         ? "local" : "documents"
                 };
+                location.ValidateAutomationPaths();
+                LibraryLocation.IsLocalFile(active + ".owner", location.Local);
+                LibraryLocation.IsLocalFile(path, location.Local);
                 string key = AutomationIdentity.Key(active);
                 string family = AutomationIdentity.Family;
                 bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
@@ -88,7 +91,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                 finally { File.Delete(temp); }
             }
             var pipe = OpenPipe();
-            _stop = new();
+            _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             _server = ServeAsync(pipe, next, _stop.Token);
             WriteUntil = next.Policy.WriteUntil;
             return WriteUntil > 0 ? 3 : next.Access;
@@ -107,7 +110,10 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             await database.ExecuteAsync("UPDATE AutomationLibrary SET Access=0,GrantRevision=GrantRevision+1 WHERE Id=1 AND Access<>0")
                 .ConfigureAwait(false);
         }
-        finally { File.Delete(path); }
+        finally
+        {
+            if (LibraryLocation.IsLocalFile(path, location.Local)) File.Delete(path);
+        }
     }
 
     internal async Task StopAsync()
@@ -130,10 +136,17 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         Reply result;
         // 编辑会话覆盖发布。数据库和写入门闩在 UI 调度前释放。
         using var reservation = commit ? editors.ReserveBatch() : null;
+#if LIBRARY_MSIX_TEST
+        using var observer = commit ? LibraryMsixHost.ObserveWaitingClient(token) : default;
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         using (var maintenance = commit ? await LibraryOperationGate.EnterAsync(token, reportBusy: false).ConfigureAwait(false) : null)
         using (var metadata = commit ? await service.EnterAutomationMetadataAsync(token).ConfigureAwait(false) : null)
         using (var lyrics = commit ? await TranslationCommitGate.EnterAsync(token).ConfigureAwait(false) : null)
         {
+#if LIBRARY_MSIX_TEST
+            if (commit) LibraryScaleFixture.ObserveWait(started);
+#endif
             result = await engine.ExecuteAsync((_, action) =>
             {
                 if (grant != AutomationIdentity.Load(location.Local) ||
@@ -157,6 +170,16 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
     private static NamedPipeServerStream OpenPipe() => new(AutomationPipe.Name, PipeDirection.InOut, 1,
         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
 
+    // 每个管道只接受一个请求。客户端取消等待、退出或再发额外数据都应立即中止未提交的操作。
+    private static async Task MonitorClientAsync(NamedPipeServerStream pipe, CancellationTokenSource request)
+    {
+        try { await pipe.ReadAsync(new byte[1], request.Token).ConfigureAwait(false); }
+        catch (IOException) { }
+        catch (InvalidOperationException) when (!pipe.IsConnected) { }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally { request.Cancel(); }
+    }
+
     private async Task ServeAsync(NamedPipeServerStream pipe, Registration grant, CancellationToken stop)
     {
         using (pipe)
@@ -174,9 +197,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                     AutomationPipe.VerifyPeer(pipe, true);
                     await AutomationPipe.SendAsync(pipe, AutomationPipe.Greeting, token).ConfigureAwait(false);
                     Reply result;
+                    Task? client = null;
                     try
                     {
                         var input = await AutomationPipe.ReceiveAsync(pipe, token).ConfigureAwait(false);
+                        client = MonitorClientAsync(pipe, timeout);
                         using var checkedJson = JsonDocument.Parse(input, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
                         var query = checkedJson.Deserialize(AutomationJson.Default.Query) ?? throw new InvalidDataException("invalid_arguments");
                         query.Validate();
@@ -193,17 +218,29 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         if (grant != AutomationIdentity.Load(location.Local)) throw new UnauthorizedAccessException();
                     }
                     catch (Exception error) { result = Wire.Failure(error); }
-                    await AutomationPipe.SendAsync(pipe, AutomationPipe.Serialize(result), token).ConfigureAwait(false);
-                    // Disconnect 会丢弃尚未被客户端读走的字节。等待客户端读完后关闭，仍受本次超时约束。
-                    await pipe.ReadAsync(new byte[1], token).ConfigureAwait(false);
+                    // Disconnect 会丢弃尚未被客户端读走的字节，等待读完后客户端关闭。
+                    client ??= MonitorClientAsync(pipe, timeout);
+                    try { await AutomationPipe.SendAsync(pipe, AutomationPipe.Serialize(result), token).ConfigureAwait(false); }
+                    catch
+                    {
+                        timeout.Cancel();
+                        throw;
+                    }
+                    finally { await client.ConfigureAwait(false); }
                 }
-                catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException)
+                catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException ||
+                    error is InvalidOperationException && !pipe.IsConnected)
                 {
                     // 连接断开、超时或身份不匹配只结束当前请求。
                 }
                 finally
                 {
-                    if (connected) pipe.Disconnect();
+                    if (connected)
+                    {
+                        try { pipe.Disconnect(); }
+                        catch (IOException) when (!pipe.IsConnected) { }
+                        catch (InvalidOperationException) when (!pipe.IsConnected) { }
+                    }
                 }
             }
         }

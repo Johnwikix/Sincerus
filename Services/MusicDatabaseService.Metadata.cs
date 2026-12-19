@@ -30,6 +30,14 @@ public partial class MusicDatabaseService
     /// <summary>Commit editor fields and lyrics together without overwriting playback-owned columns.</summary>
     public async Task SaveDetailsAsync(Music music, LyricsDocument document, long expectedRevision, CancellationToken token, bool lyricsChanged = true, int expectedOwnerId = 0, byte[]? cover = null)
     {
+        await CommitDetailsAsync(music, document, expectedRevision, token, lyricsChanged, expectedOwnerId, cover);
+        await ApplyAutomaticSongLinksAsync([music]);
+        await PublishLibraryChangesAsync();
+    }
+
+    private async Task CommitDetailsAsync(Music music, LyricsDocument document, long expectedRevision,
+        CancellationToken token, bool lyricsChanged, int expectedOwnerId, byte[]? cover)
+    {
         int id = music.Id;
         string title = music.Title, author = music.Author, album = music.Album;
         var track = music.TrackNumber;
@@ -39,21 +47,24 @@ public partial class MusicDatabaseService
         var additional = music.AdditionalMetadataRead ? AdditionalMusicMetadata.From(music) : (AdditionalMusicMetadata?)null;
         long metadataRevision = music.MetadataRevision;
         string? coverPath = cover is null ? null : await SaveVersionCoverAsync(music.Id, cover, token);
-        await _dbConnection.RunInTransactionAsync(db =>
+        await _metadataGate.WaitAsync(token);
+        try
         {
-            token.ThrowIfCancellationRequested();
-            ObserveManualFields(db, music);
-            if (music.IsCueTrack) CueMetadataOverrides.Capture(db, db.Get<Music>(id), music);
-            LyricsRepository.SaveInTransaction(db, id, document, expectedRevision, "User", lyricsChanged, expectedOwnerId);
-            if (db.Execute("UPDATE Music SET TitleFromFileName=CASE WHEN Title IS ? THEN TitleFromFileName ELSE 0 END,Title=?,Author=?,Album=?,TrackNumber=?,DiskNumber=?,Year=?,UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? AND MetadataRevision=?",
-                title, title, author, album, track, disk, year, updated, id, metadataRevision) != 1) throw new InvalidOperationException("MusicMetadataConflict");
-            if (additional is { } tags) MusicMetadataStorage.Save(db, id, tags);
-            if (coverPath is not null) db.Execute("UPDATE Music SET CoverOverridePath=?,ImageHash=? WHERE Id=?", coverPath, Path.GetFileNameWithoutExtension(coverPath), id);
-        });
+            await _dbConnection.RunInTransactionAsync(db =>
+            {
+                token.ThrowIfCancellationRequested();
+                ObserveManualFields(db, music);
+                if (music.IsCueTrack) CueMetadataOverrides.Capture(db, db.Get<Music>(id), music);
+                LyricsRepository.SaveInTransaction(db, id, document, expectedRevision, "User", lyricsChanged, expectedOwnerId);
+                if (db.Execute("UPDATE Music SET TitleFromFileName=CASE WHEN Title IS ? THEN TitleFromFileName ELSE 0 END,Title=?,Author=?,Album=?,TrackNumber=?,DiskNumber=?,Year=?,UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? AND MetadataRevision=?",
+                    title, title, author, album, track, disk, year, updated, id, metadataRevision) != 1) throw new InvalidOperationException("MusicMetadataConflict");
+                if (additional is { } tags) MusicMetadataStorage.Save(db, id, tags);
+                if (coverPath is not null) db.Execute("UPDATE Music SET CoverOverridePath=?,ImageHash=? WHERE Id=?", coverPath, Path.GetFileNameWithoutExtension(coverPath), id);
+            });
+        }
+        finally { _metadataGate.Release(); }
         music.MetadataRevision = metadataRevision + 1;
         if (coverPath is not null) { music.CoverOverridePath = coverPath; music.ImageHash = Path.GetFileNameWithoutExtension(coverPath); }
-        await ApplyAutomaticSongLinksAsync([music]);
-        await PublishLibraryChangesAsync();
     }
 
     /// <summary>持久化编辑快照，供后台在文件释放后写入；重复编辑替换旧任务。</summary>
@@ -121,7 +132,7 @@ public partial class MusicDatabaseService
                 if (request.MetadataVersion == 1)
                     MusicMetadataStorage.Save(db, musicId, new(request.AlbumArtist, request.Genre, request.Composer, request.Lyricist, request.Conductor, request.CatalogNumber));
                 RestoreFileTags(db, request);
-                db.InsertOrReplace(request);
+                db.InsertOrReplace(request, typeof(PendingMetadataWrite));
                 if (coverPath is not null) db.Execute("UPDATE Music SET CoverOverridePath=?,ImageHash=? WHERE Id=?", coverPath, Path.GetFileNameWithoutExtension(coverPath), musicId);
             });
             WakeMetadataWriter();
@@ -262,7 +273,7 @@ public partial class MusicDatabaseService
                     throw new InvalidOperationException(ToolUtils.GetString("SongVersionsFileChanged"));
                 var tags = await _dbConnection.FindWithQueryAsync<PendingMetadataWrite>("""
                     SELECT Title,Album,Author,AlbumArtist,Genre,Composer,Lyricist,Conductor,CatalogNumber,TrackNumber,DiskNumber,Year,
-                           Lyrics,LyricsFormat,TranslationLrc,PronunciationLrc,PreserveFileLyrics
+                           Lyrics,LyricsFormat,TranslationLrc,PronunciationLrc,PreserveFileLyrics,PreserveFileFields
                     FROM PendingMetadataWrite WHERE Path=?
                     """, request.Path).ConfigureAwait(false);
                 string? export = null;
@@ -275,6 +286,8 @@ public partial class MusicDatabaseService
                 cancellationToken.ThrowIfCancellationRequested();
                 var cover = await _dbConnection.ExecuteScalarAsync<byte[]?>("SELECT Cover FROM PendingMetadataWrite WHERE Path=?", request.Path).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
+                // 较早批次的 FileValue 可能只是当时的库值。写盘时以已独占的原件为准，跳过仍受管的字段。
+                var preserve = tags.PreserveFileFields?.Split(',', StringSplitOptions.RemoveEmptyEntries);
                 ToolUtils.SaveMetaData(new Music
                 {
                     Title = version.TitleFromFileName == true && version.Title == tags.Title ? "" : tags.Title,
@@ -282,7 +295,7 @@ public partial class MusicDatabaseService
                     AlbumArtist = tags.AlbumArtist, Genre = tags.Genre, Composer = tags.Composer, Lyricist = tags.Lyricist,
                     Conductor = tags.Conductor, CatalogNumber = tags.CatalogNumber, AdditionalMetadataRead = request.MetadataVersion == 1,
                     TrackNumber = tags.TrackNumber, DiskNumber = tags.DiskNumber, Year = tags.Year
-                }, stream, cover, export, preserveLyrics: tags.PreserveFileLyrics);
+                }, stream, cover, export, preserveLyrics: tags.PreserveFileLyrics, preserveFields: preserve);
                 writtenLength = stream.Length;
             }
             // 成功写入后，即使此时已请求退出，也先确认数据库任务再释放门闩。

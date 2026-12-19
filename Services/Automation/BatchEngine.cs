@@ -87,6 +87,14 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             ?? throw new InvalidDataException("storage_error");
     }
 
+    private static BatchResult? ReportCleanup(sqlite3 db, BatchResult? result)
+    {
+        if (result?.Batch is { IncludesFiles: true, Parent: not null } batch &&
+            Scalar(db, "SELECT 1 FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=2", batch.BatchId) != null)
+            return result with { Recovery = "cleanup_pending" };
+        return result;
+    }
+
     internal async Task<Reply> ExecuteAsync(Func<bool, Action<sqlite3>, Task> transaction, CancellationToken token,
         Func<IDisposable>? reserveFiles = null)
     {
@@ -94,23 +102,29 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         IDisposable? reservation = null;
         IDisposable? mediaGate = null;
         AutomationFiles? files = null;
+        bool committed = false;
+        bool needsRecovery = false;
         try
         {
             await transaction(false, db =>
             {
                 Verify(db);
                 result = Receipt(db);
+                if (_command.Action == "request")
+                    needsRecovery = Scalar(db, "SELECT 1 FROM AutomationFileOperation WHERE InstanceId=? AND Cleaned=0", grant.InstanceId) != null;
                 if (result == null)
                 {
                     result = Begin(db);
                     if (result == null) CheckApproval(db);
                 }
+                result = ReportCleanup(db, result);
             }).ConfigureAwait(false);
             if (result == null)
             {
                 foreach (var item in _work)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (item.Conflict != null || _header.Parent != null && !Selected(item, null)) continue;
 #if !SINCERUS_CLI
                     if (item.Plan?.Edit?.File != null && item.Snapshot != null && _command.Writes)
                         mediaGate = AudioFileWriteGate.BeginWrite(item.Snapshot.Path);
@@ -146,7 +160,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                     if (_header.Expires <= Now && _command.Action != "cancel")
                         throw new InvalidDataException("plan_expired");
                     CheckApproval(db);
-                    result = Commit(db);
+                    result = Commit(db, token);
                     if (!_command.Writes) return;
                     var json = JsonSerializer.Serialize(result, AutomationJson.Default.BatchResult);
                     if (Encoding.UTF8.GetByteCount(json) > Wire.MaxBytes / 2) throw new InvalidDataException("too_large");
@@ -155,7 +169,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                     token.ThrowIfCancellationRequested();
                 }).ConfigureAwait(false);
             }
-            return new("ok", Batch: result);
+            committed = files?.Journaled == true;
         }
         finally
         {
@@ -165,7 +179,22 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             try
             {
                 if (files?.Journaled == true)
-                    await transaction(true, db => AutomationFiles.Recover(db, grant.InstanceId)).ConfigureAwait(false);
+                {
+                    try
+                    {
+                        await transaction(true, db =>
+                        {
+                            files.Finish(db, grant.InstanceId);
+                            result = ReportCleanup(db, result);
+                        }).ConfigureAwait(false);
+                    }
+                    catch (Exception error)
+                    {
+                        if (!committed) throw new InvalidDataException("recovery_required", error);
+                        // 业务与回执已经提交，清理失败不能吞掉发布或要求调用方重写。
+                        needsRecovery = true;
+                    }
+                }
                 else
                     foreach (var item in _work) item.Files?.Discard();
             }
@@ -175,6 +204,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 mediaGate?.Dispose();
             }
         }
+        return new("ok", Batch: needsRecovery ? result! with { Recovery = "recovery_required" } : result);
     }
 
     private BatchResult? Begin(sqlite3 db)
@@ -327,7 +357,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         if (snapshot.Pending) { item.Conflict = "pending_file_write"; return; }
         var track = snapshot.Track;
         string key;
-        try { item.Audio = AutomationIdentity.HoldAudio(snapshot.Path, out key, item.Plan?.Edit?.File != null); }
+        try { item.Audio = AutomationIdentity.HoldAudio(snapshot.Path, out key); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
             item.Conflict = "target_changed";
@@ -348,7 +378,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         {
             try
             {
-                if (reverse && !Selected(item, null)) return;
                 if (!reverse)
                 {
                     var fresh = MetadataEdits.Prepare(snapshot, proposal, item.Audio, key, token);
@@ -363,7 +392,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 }
                 if (reverse && item.Plan!.Edit is { File: null, Baseline: { } baseline })
                 {
-                    var disk = AudioTags.Read(item.Audio, snapshot.Path, false);
+                    var disk = AudioTags.Read(item.Audio, snapshot.Path, null, token);
                     item.BaselineChanged = baseline.Tags.Any(pair => pair.Value != disk[pair.Key]);
                 }
                 if (item.Plan!.Edit?.File != null && _command.Action != "stage")
@@ -392,7 +421,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         item.Serialized ??= BatchJson.Serialize(item.Plan);
     }
 
-    private BatchResult Commit(sqlite3 db)
+    private BatchResult Commit(sqlite3 db, CancellationToken token)
     {
         var entries = new List<BatchEntry>();
         switch (_command.Action)
@@ -417,7 +446,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 _header = _header with { State = "cancelled" };
                 break;
             default:
-                entries = ExecuteBlock(db);
+                entries = ExecuteBlock(db, token);
                 if (_command.Action == "undo-plan") return new(RequestId, _previous!, entries, _undoHash,
                     Approval: BatchApproval.State(db, _previous!, grant, true));
                 break;
@@ -513,7 +542,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
     {
         if (item.Conflict != null) return item.Conflict;
         var previous = item.Snapshot!;
-        if (current == null || current.Path != previous.Path || current.Track.TaskId != previous.Track.TaskId)
+        if (current == null || current.Path != previous.Path || current.Track.SongId != previous.Track.SongId ||
+            current.Track.MetadataRevision != previous.Track.MetadataRevision || current.Track.TaskId != previous.Track.TaskId)
             return "target_changed";
         if (current.Pending) return "pending_file_write";
         if (current.SharedSource) return "shared_source";

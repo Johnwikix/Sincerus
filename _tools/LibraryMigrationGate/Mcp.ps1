@@ -58,6 +58,8 @@ function Stop-McpSession {
 if ($EditsOnly) { return }
 
 foreach ($profile in 'read','export') {
+    if ($profile -eq 'read') { Set-PlayerState '1' '1' }
+    else { Set-PlayerState '2' '2' }
     $parameters = if ($profile -eq 'read') { @('mcp') } else { @('mcp','--access','export') }
     $mcp = Start-FixtureProcess $cli $parameters
     try {
@@ -65,6 +67,11 @@ foreach ($profile in 'read','export') {
         Assert-Fixture ($catalog.name -notcontains 'batch_apply' -and $catalog.name -notcontains 'batch_stage' -and
             $catalog.name -notcontains 'batch_show') 'Restricted session exposes writes or batch history'
         $null = Invoke-McpRequest 'tools/call' @{name='batch_stage';arguments=@{}} -32602
+        $candidate = (Invoke-McpTool 'tracks_list' @{missing='catalogNumber'; limit=1}).data.items[0].track
+        Assert-Fixture ($candidate.PSObject.Properties.Name -notcontains 'taskId') 'Read-only metadata carried an unusable task ID'
+        $basic = @{musicId=$candidate.musicId;metadataRevision=$candidate.metadataRevision;fields=@{catalogNumber='CAT-2'};evidence='Disc'}
+        $previewed = (Invoke-McpTool 'batch_preview' @{items=@($basic)}).data.items[0]
+        Assert-Fixture ($previewed.state -eq 'would_fill') 'Read-only metadata preview required write credentials'
         if ($profile -eq 'read') {
             Assert-Fixture ($catalog.Count -eq 4 -and $catalog.name -notcontains 'lyrics_export') 'Unexpected default tools'
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_export';arguments=@{musicId=3}} -32602
@@ -77,11 +84,15 @@ foreach ($profile in 'read','export') {
     } finally { Stop-McpSession }
 }
 
+Set-PlayerState '3' '3'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $catalog = Initialize-McpSession
     Assert-Fixture ($catalog.Count -eq 17 -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
         -not ($catalog | Where-Object name -EQ 'batch_undo').annotations.readOnlyHint) 'MCP tool annotations'
+    $null = Invoke-McpRequest 'tools/call' @{name='batch_stage';arguments=@{batchId='noId';frame=0;requestId='noId.stage';items=@($basic)}} -32602
+    $basic.intent = 'correct'
+    $null = Invoke-McpRequest 'tools/call' @{name='batch_preview';arguments=@{items=@($basic)}} -32602
     $bad = Receive-McpResponse '{"jsonrpc":"2.0","id":1,"method":"ping","method":"tools/call"}'
     Assert-Fixture ($bad.error.code -eq -32700) 'Duplicate JSON key allowed'
     $large = Receive-McpResponse ('a' * (4MB + 1))
@@ -105,7 +116,9 @@ try {
         @{musicId=3;taskId=$task.taskId;lines=@(@{id=$task.lines[0].id;text='本地旁挂歌词'})}
     )
     $preview = Invoke-McpTool 'batch_preview' @{items=$proposals;target='zh-CN'}
-    Assert-Fixture (($preview.data.items.state -join ',') -eq 'would_fill,would_translate') 'Bad preview'
+    Assert-Fixture (($preview.data.items.state -join ',') -eq 'would_fill,would_translate' -and
+        $preview.data.items[0].track.taskId -ceq $track.taskId -and
+        !$preview.data.items[1].track.PSObject.Properties['taskId']) 'Mixed preview leaked an internal task ID'
     $staged = (Invoke-McpTool 'batch_stage' @{batchId='M1';frame=0;requestId='m.stage';items=$proposals;target='zh-CN'}).batch.batch
     $sealedMcp = (Invoke-McpTool 'batch_seal' @{batchId='M1';frames=1;requestId='m.seal';planHash=$staged.planHash;chunkSize=1}).batch.batch
     $reviewMcp = (Invoke-McpTool 'batch_show' @{batchId='M1'}).batch.items

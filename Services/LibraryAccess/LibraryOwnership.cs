@@ -51,9 +51,9 @@ internal sealed class LibraryOwnership : IDisposable
         }, token);
 
     // 非阻塞。失败后调用方必须在两个锁之外退避，重新探测路径。
-    internal static LibraryOwnership? TryAcquireOffline(LibraryLocation location)
+    internal static LibraryOwnership? TryAcquireOffline(LibraryLocation location, Action<string>? validate = null)
     {
-        if (IsNetwork(location.Preferred) || IsNetwork(location.Local)) throw new InvalidDataException("unsupported_location");
+        location.ValidateAutomationPaths();
         using var gate = TryGate(location);
         if (gate is null) return null;
         string? active = location.FindActive(requireUnique: true);
@@ -64,7 +64,8 @@ internal sealed class LibraryOwnership : IDisposable
             throw new InvalidDataException(location.FindLegacy() is null ? "library_missing" : "upgrade_required");
         }
 
-        if (File.GetAttributes(active).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("unsupported_location");
+        LibraryLocation.IsLocalFile(active + ".owner", location.Local);
+        validate?.Invoke(active);
         var owner = TryLock(active + ".owner");
         if (owner is null) return null;
         try
@@ -79,18 +80,22 @@ internal sealed class LibraryOwnership : IDisposable
         }
     }
 
-    private static bool IsNetwork(string directory) =>
-        directory.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(directory).DriveType == DriveType.Network;
-
     private static FileStream? TryGate(LibraryLocation location)
     {
-        var directory = Directory.CreateDirectory(Path.Combine(location.Local, "LibraryAutomation"));
-        return TryLock(Path.Combine(directory.FullName, "player.gate"));
+        string gate = Path.Combine(location.Local, "LibraryAutomation", "player.gate");
+        LibraryLocation.IsLocalFile(gate, location.Local);
+        Directory.CreateDirectory(Path.GetDirectoryName(gate)!);
+        return TryLock(gate);
     }
 
     private static FileStream? TryLock(string path)
     {
-        try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        try
+        {
+            if (LibraryLocation.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("unsupported_location");
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
         catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020)) { return null; }
     }
 

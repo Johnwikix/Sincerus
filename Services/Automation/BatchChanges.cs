@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using SQLitePCL;
 using static WinUIMusicPlayer.Services.Automation.BatchSql;
 
@@ -23,7 +24,7 @@ internal sealed partial class BatchEngine
         return item.Proposal.Fields?.Keys.Any(k => Array.IndexOf(keys, k) >= 0) ?? Array.IndexOf(keys, "translation") >= 0;
     }
 
-    private List<BatchEntry> ExecuteBlock(sqlite3 db)
+    private List<BatchEntry> ExecuteBlock(sqlite3 db, CancellationToken token)
     {
         var entries = new List<BatchEntry>();
         var changes = new List<Change>();
@@ -34,7 +35,7 @@ internal sealed partial class BatchEngine
         {
             var proposal = item.Proposal;
             var track = current.GetValueOrDefault(proposal.MusicId);
-            string? error = Conflict(item, track);
+            string? error = Selected(item, null) ? Conflict(item, track) : null;
             IEnumerable<string> fields = proposal.Fields is null ? new[] { "translation" } : proposal.Fields.Keys;
             var edit = item.Plan?.Edit;
             bool dependent = edit?.Group != null || edit?.File != null;
@@ -62,7 +63,7 @@ internal sealed partial class BatchEngine
                 entries.Add(new(item.Ordinal, proposal.MusicId, state, field,
                     field == "translation" ? null : change?.Before,
                     field == "translation" ? null : change?.After, Edit: entries.Count == start && edit != null ?
-                        edit.Preview(item.Plan!.Before!, proposal) : null, GroupOperationId: item.Group?.Id));
+                        edit.Preview(item.Plan!.Before!, proposal, reverse ? item.Group : null) : null, GroupOperationId: item.Group?.Id));
             }
             if (edit?.Baseline != null && Selected(item, null))
             {
@@ -99,7 +100,7 @@ internal sealed partial class BatchEngine
             else
             {
                 var work = first.Item;
-                work.Files?.Swap(db);
+                work.Files?.Swap(db, work.Audio!, token);
                 SaveFields(db, group.ToList());
                 if (work.Group != null)
                 {

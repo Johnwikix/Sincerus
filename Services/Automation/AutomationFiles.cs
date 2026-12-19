@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -28,6 +29,7 @@ internal sealed class AutomationFiles
     internal string AfterKey => _intent.AfterKey;
     internal string Ticket => _intent.Ticket;
     internal bool Journaled { get; private set; }
+    private bool _replacementStarted;
 
     private AutomationFiles(string path, FileIntent intent)
     {
@@ -52,6 +54,9 @@ internal sealed class AutomationFiles
     {
         AudioTags.ValidateWritable(current);
         string path = current.Name;
+#if LIBRARY_MSIX_TEST && !SINCERUS_CLI
+        if (!preview) LibraryMsixHost.CheckSourceLock(path);
+#endif
         var baseline = plan.Edit!.File!;
         string ticket = Guid.NewGuid().ToString("N");
         if (reverse)
@@ -71,9 +76,7 @@ internal sealed class AutomationFiles
         var copy = CreateTemporary(prepare.Staged);
         try
         {
-            current.Position = 0;
-            current.CopyTo(copy);
-            token.ThrowIfCancellationRequested();
+            AudioTags.Copy(current, copy, token);
             if (AudioTags.Hash(copy, token) != baseline.Hash) throw new InvalidDataException("file_changed");
             AudioTags.Edit(copy, path, plan.Proposal.Fields!, token);
             // 关闭最后的写句柄时 Windows 才保证自动时间戳可见。先显式固定，避免在日志和替换之间漂移。
@@ -127,6 +130,7 @@ internal sealed class AutomationFiles
 
     internal void Journal(sqlite3 db, string instance, string batch, int ordinal, int music)
     {
+        Verify(_path, _intent.BeforeKey);
         RequireOne(db, """
             INSERT INTO AutomationFileOperation(Ticket,InstanceId,BatchId,Ordinal,MusicId,Intent) VALUES(?,?,?,?,?,?)
             """, _intent.Ticket, instance, batch, ordinal, music, JsonSerializer.Serialize(_intent, AutomationJson.Default.FileIntent));
@@ -144,24 +148,40 @@ internal sealed class AutomationFiles
         }
     }
 
-    internal void Swap(sqlite3 db)
+    internal void Swap(sqlite3 db, FileStream current, CancellationToken token)
     {
         // 替换前复核身份。替换后重新打开实际路径，核对完整内容并禁止写入，直到数据库提交。
         Verify(_path, _intent.BeforeKey);
         Verify(Staged, _intent.AfterKey);
         if (LibraryLocation.Exists(Backup)) throw new InvalidDataException("backup_conflict");
+        // 此前一直拒绝删除共享。只在即将原子替换时释放旧句柄，备份仍按原文件身份复核。
+        token.ThrowIfCancellationRequested();
+        current.Dispose();
+        _replacementStarted = true;
         File.Replace(Staged, _path, Backup);
 #if LIBRARY_MSIX_TEST && !SINCERUS_CLI
         if (Interlocked.Exchange(ref LibraryMsixHost.CrashAfterReplace, 0) != 0) Environment.Exit(87);
 #endif
         _installed = AutomationIdentity.HoldAudio(_path, out string installedKey);
-        if (installedKey != _intent.AfterKey || AudioTags.Hash(_installed, default) != _intent.AfterHash)
+        if (installedKey != _intent.AfterKey || AudioTags.Hash(_installed, token) != _intent.AfterHash)
             throw new InvalidDataException("file_changed");
         Verify(Backup, _intent.BeforeKey);
         RequireOne(db, "UPDATE AutomationFileOperation SET Committed=1 WHERE Ticket=? AND Committed=0", _intent.Ticket);
         if (_intent.RestoreTicket != null)
             RequireOne(db, "UPDATE AutomationFileOperation SET Reversed=1 WHERE Ticket=? AND Committed=1 AND Reversed=0",
                 _intent.RestoreTicket);
+    }
+
+    internal void Finish(sqlite3 db, string instance)
+    {
+        if (_replacementStarted)
+        {
+            Recover(db, instance);
+            return;
+        }
+        // 调用 File.Replace 之前的取消、路径失效和冲突不需要恢复原件。
+        Discard();
+        RequireOne(db, "DELETE FROM AutomationFileOperation WHERE Ticket=? AND InstanceId=? AND Committed=0", Ticket, instance);
     }
 
     internal void Discard()
@@ -172,17 +192,30 @@ internal sealed class AutomationFiles
             _prepared = null;
             return;
         }
-        if (_intent.RestoreTicket == null && LibraryLocation.Exists(Staged))
-        {
-            Verify(Staged, _intent.AfterKey, _intent.AfterHash);
-            File.Delete(Staged);
-        }
+        if (_intent.RestoreTicket == null) DeleteVerifiedCopy(Staged, _intent.AfterKey, _intent.AfterHash);
+    }
+
+    // 核验和删除使用同一独占句柄。不能在关闭核验句柄后再按文件名删除，期间路径可能已被替换。
+    private void DeleteVerifiedCopy(string path, string key, string hash)
+    {
+        if (!LibraryLocation.IsLocalFile(path, AutomationIdentity.Local)) return;
+        // GENERIC_READ | DELETE, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT
+        using var handle = CreateFileW(path, 0x80010000, 0, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        if (handle.IsInvalid) throw new IOException("CreateFile", new Win32Exception(Marshal.GetLastPInvokeError()));
+        using var stream = new FileStream(handle, FileAccess.Read);
+        VerifyContent(stream, path, key, hash, default);
+        DeleteOnClose(handle, true);
     }
 
     private void Verify(string file, string key, string? hash = null, CancellationToken token = default)
     {
         if (!LibraryLocation.Exists(file)) throw new InvalidDataException("backup_missing");
         using var stream = AutomationIdentity.HoldAudio(file, out _);
+        VerifyContent(stream, file, key, hash, token);
+    }
+
+    private void VerifyContent(FileStream stream, string file, string key, string? hash, CancellationToken token)
+    {
         AudioTags.ValidateWritable(stream);
         if (AutomationIdentity.Stamp(stream, _path) != key || hash != null && AudioTags.Hash(stream, token) != hash)
             throw new InvalidDataException(file == _path ? "file_changed" : "backup_changed");
@@ -197,34 +230,80 @@ internal sealed class AutomationFiles
             """, instance);
         if (!row.Next()) return;
         var intent = JsonSerializer.Deserialize(row.Text(1)!, AutomationJson.Default.FileIntent);
-        if (intent == null || row.Text(0) != intent.Ticket || row.Text(3) is not { } path)
+        if (intent == null || row.Text(0) != intent.Ticket || !Guid.TryParseExact(intent.Ticket, "N", out _))
             throw new InvalidDataException("recovery_required");
-        var files = new AutomationFiles(Path.GetFullPath(path), intent);
+        // 已提交的正向原件留作撤销。已提交的逆向操作只剩清理，失败也不能再回滚或阻塞曲库。
         if (row.Number(2) != 0)
         {
-            if (intent.RestoreTicket != null && LibraryLocation.Exists(files.Backup))
-            {
-                files.Verify(files.Backup, intent.BeforeKey, intent.BeforeHash);
-                File.Delete(files.Backup);
-            }
-            RequireOne(db, "UPDATE AutomationFileOperation SET Cleaned=1 WHERE Ticket=?", intent.Ticket);
+            bool cleaned = intent.RestoreTicket == null || TryRemoveUndoFile(row.Text(3), intent);
+            RequireOne(db, "UPDATE AutomationFileOperation SET Cleaned=? WHERE Ticket=?", cleaned ? 1 : 2, intent.Ticket);
+            return;
         }
-        else
+        if (row.Text(3) is not { } path) throw new InvalidDataException("recovery_required");
+        var files = new AutomationFiles(Path.GetFullPath(path), intent);
+        bool rolledBack = LibraryLocation.Exists(files.Backup);
+        if (rolledBack)
         {
-            if (LibraryLocation.Exists(files.Backup))
+            files.Verify(files.Backup, intent.BeforeKey, intent.BeforeHash);
+            if (LibraryLocation.Exists(files._path))
             {
-                files.Verify(files.Backup, intent.BeforeKey, intent.BeforeHash);
-                if (LibraryLocation.Exists(files._path))
-                {
-                    files.Verify(files._path, intent.AfterKey, intent.AfterHash);
-                    if (LibraryLocation.Exists(files.Staged)) throw new InvalidDataException("recovery_required");
-                    File.Replace(files.Backup, files._path, files.Staged);
-                }
-                else File.Move(files.Backup, files._path);
+                files.Verify(files._path, intent.AfterKey, intent.AfterHash);
+                if (LibraryLocation.Exists(files.Staged)) throw new InvalidDataException("recovery_required");
+                File.Replace(files.Backup, files._path, files.Staged);
             }
+            else File.Move(files.Backup, files._path);
+        }
+        // 若经核验的待装文件仍在原位且没有备份，替换尚未发生或已回滚。
+        // 不要求用户后来移动的原曲必须回到旧路径。其余情况仍须验证恢复后的原件。
+        if (rolledBack || !LibraryLocation.Exists(files.Staged))
             files.Verify(files._path, intent.BeforeKey, intent.BeforeHash);
-            files.Discard();
-            RequireOne(db, "DELETE FROM AutomationFileOperation WHERE Ticket=? AND Committed=0", intent.Ticket);
+        else if (intent.RestoreTicket != null)
+            files.Verify(files.Staged, intent.AfterKey, intent.AfterHash);
+        files.Discard();
+        RequireOne(db, "DELETE FROM AutomationFileOperation WHERE Ticket=? AND Committed=0", intent.Ticket);
+    }
+
+    private static bool TryRemoveUndoFile(string? path, FileIntent intent)
+    {
+        if (path == null) return false;
+        try
+        {
+            var files = new AutomationFiles(Path.GetFullPath(path), intent);
+            if (!LibraryLocation.Exists(files.Backup)) return true;
+#if LIBRARY_MSIX_TEST && !SINCERUS_CLI
+            using var occupied = LibraryMsixHost.OccupyUndoFile(files.Backup);
+#endif
+            files.DeleteVerifiedCopy(files.Backup, intent.BeforeKey, intent.BeforeHash);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or ArgumentException or NotSupportedException or Win32Exception)
+        {
+            // 无法证明仍为该次撤销产生的文件时原样保留，批次和请求查询均提示用户。
+            return false;
+        }
+    }
+
+    internal static void RetryCleanup(sqlite3 db, string instance, string? justRecovered)
+    {
+        // 每次只核验四份文件，先取尝试次数少的记录。关闭游标再更新排序键，避免重复访问或漏项。
+        List<(string Ticket, string Json, string? Path)> pending = [];
+        using (var row = new BatchSql(db, """
+            SELECT o.Ticket,o.Intent,m.Path FROM AutomationFileOperation o LEFT JOIN Music m ON m.Id=o.MusicId
+            WHERE o.InstanceId=? AND o.Committed=1 AND o.Cleaned=2 AND o.Ticket IS NOT ?
+            ORDER BY o.CleanupAttempts,o.rowid LIMIT ?
+            """, instance, justRecovered, justRecovered == null ? 4 : 3))
+            while (row.Next()) pending.Add((row.Text(0)!, row.Text(1)!, row.Text(2)));
+        foreach (var entry in pending)
+        {
+            FileIntent? intent = null;
+            try { intent = JsonSerializer.Deserialize(entry.Json, AutomationJson.Default.FileIntent); }
+            catch (JsonException) { }
+            bool cleaned = intent?.RestoreTicket != null && entry.Ticket == intent.Ticket && TryRemoveUndoFile(entry.Path, intent);
+            RequireOne(db, """
+                UPDATE AutomationFileOperation SET CleanupAttempts=CleanupAttempts+1, Cleaned=?
+                WHERE Ticket=? AND Cleaned=2
+                """, cleaned ? 1 : 2, entry.Ticket);
         }
     }
 }

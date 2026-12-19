@@ -10,6 +10,7 @@ internal static class MigrationBackupChecks
         await CheckAutomationUpgradeAsync(root, check);
         await CheckBatchUpgradeAsync(root, check);
         await CheckEditUpgradeAsync(root, check);
+        await CheckGuardUpgradeAsync(root, check);
         string local = Directory.CreateDirectory(Path.Combine(root, "package")).FullName;
         string docs = Path.Combine(root, "documents");
         string legacy = Path.Combine(local, LibraryDatabaseMigration.LegacyFile);
@@ -211,6 +212,72 @@ internal static class MigrationBackupChecks
         using var restored = new SQLiteConnection(Path.Combine(directory, "restored.db"), SQLiteOpenFlags.ReadOnly);
         check(restored.ExecuteScalar<int>("SELECT Id FROM Track") == 42 && restored.ExecuteScalar<int>("PRAGMA user_version") == 8,
             "retained snapshot restores independently after rotation");
+    }
+
+    private static async Task CheckGuardUpgradeAsync(string root, Action<bool, string> check)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "guards-v25")).FullName;
+        var old = await LibraryDatabaseMigration.OpenAsync(null, directory, 25, [], async (db, _) =>
+        {
+            await db.CreateTableAsync<Music>();
+            await db.CreateTableAsync<SongRecord>();
+            await db.CreateTableAsync<SongLyricsRecord>();
+            await db.CreateTableAsync<VersionLyricsOverrideRecord>();
+        }, _ => { });
+        string identity = await old.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary");
+        await old.ExecuteAsync("INSERT INTO Music(Id,SongId,SourceId,Path) VALUES(1,4,0,'fixture.flac')");
+        await old.ExecuteAsync("CREATE TABLE PendingMetadataWrite(MusicId INTEGER PRIMARY KEY, Path TEXT)");
+        await old.ExecuteAsync("INSERT INTO PendingMetadataWrite VALUES(1,'fixture.flac')");
+        await old.ExecuteAsync("INSERT INTO AutomationFieldState(MusicId,FieldKey,Generation,CurrentChangeId,FileKey,FileValue) VALUES(1,'year',2,7,'file','')");
+        await old.ExecuteAsync("""
+            INSERT INTO AutomationTranslation VALUES(1,'de','{"source":"file"}','first',8,2),
+                (1,'fr','{"source":"database"}','second',9,2)
+            """);
+        await old.CloseAsync();
+        var backups = new List<string>();
+        try
+        {
+            await LibraryDatabaseMigration.OpenAsync(null, directory, (db, _) =>
+                throw new OperationCanceledException("v26 interruption"), backups.Add);
+            throw new Exception("v25 interruption did not propagate");
+        }
+        catch (OperationCanceledException ex) when (ex.Message == "v26 interruption") { }
+        using (var snapshot = new SQLiteConnection(backups.Single(), SQLiteOpenFlags.ReadOnly))
+            check(snapshot.ExecuteScalar<int>("PRAGMA user_version") == 25 &&
+                snapshot.ExecuteScalar<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                snapshot.ExecuteScalar<int>("SELECT count(*) FROM AutomationTranslation WHERE CurrentChangeId IS NOT NULL") == 2 &&
+                snapshot.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name='IX_Song_MergedInto'") == 0,
+                "v25 backup reopens independently with the original instance and both translation sources");
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var db = await LibraryDatabaseMigration.OpenAsync(null, directory, async (connection, upgrade) =>
+            {
+                check(upgrade == (pass == 0) && await connection.ExecuteScalarAsync<int>("PRAGMA user_version") ==
+                    (pass == 0 ? 25 : LibraryDatabaseMigration.CurrentVersion), "interrupted guard upgrade retries once");
+            }, backups.Add);
+            try
+            {
+                if (pass == 0)
+                {
+                    await db.ExecuteAsync("INSERT INTO SongLyrics(SongId,Lyrics,Revision) VALUES(4,'lazy',1)");
+                    check(await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationTranslation WHERE LanguageKey='de' AND CurrentChangeId=8 AND Generation=2") == 1 &&
+                        await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationTranslation WHERE LanguageKey='fr' AND CurrentChangeId IS NULL AND Generation=3") == 1,
+                        "lazy shared lyrics invalidate only database-backed translations");
+                    await db.ExecuteAsync("UPDATE Music SET SongId=5 WHERE Id=1");
+                }
+                check(await db.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationFieldState WHERE CurrentChangeId=7 AND Generation=3 AND Protected=1 AND FileKey='file'") == 1,
+                    "v26 guards block stale undo without losing the on-disk baseline or library identity");
+                check(await db.ExecuteScalarAsync<string>("SELECT PreserveFileFields FROM PendingMetadataWrite WHERE MusicId=1") == "year" &&
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM pragma_table_info('AutomationFileOperation') WHERE name='CleanupAttempts'") == 1,
+                    "v26 freezes managed tags for existing queued writes and installs cleanup retry ordering once");
+            }
+            finally { await db.CloseAsync(); }
+        }
+        check(backups.Count == 2 && backups[0] == backups[1] && Directory.GetFiles(Path.Combine(directory, "Backups")).Length == 1,
+            "guard upgrade verifies and reuses the interrupted backup, same-generation restart takes none");
     }
 
     private static async Task CheckEditUpgradeAsync(string root, Action<bool, string> check)

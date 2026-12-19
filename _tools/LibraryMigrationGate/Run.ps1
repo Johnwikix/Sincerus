@@ -122,13 +122,17 @@ function Run-PublishedMigration {
                 LibraryReviewDialog = @('get_ViewModel','InitializeComponent')
                 LibraryReviewViewModel = @('get_Details','get_CanApprove','get_ConfirmFiles','set_ConfirmFiles','get_Previous','get_Next')
                 LibraryApprovalService = @('ReadAsync','DecideAsync')
-                AutomationFiles = @('Prepare','Swap','Recover')
+                AutomationFiles = @('Prepare','Swap','Recover','RetryCleanup')
+                PendingMetadataWrite = @('get_PreserveFileFields','set_PreserveFileFields')
+                MusicDatabaseService = @('RestoreFileTags','CommitDetailsAsync','WritePendingMetadataAsync')
+                MusicMetadataEditorViewModel = @('AcceptSaved','ApplyReloaded')
+                AlbumDetailsViewModel = @('MembersCurrent')
                 LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync')
             }
             foreach ($handle in $reader.TypeDefinitions) {
                 $type = $reader.GetTypeDefinition($handle)
                 $name = $reader.GetString($type.Name)
-                if ($name -eq 'LibraryMsixHost') { throw 'Test approval driver included in normal package.' }
+                if ($name -in 'LibraryMsixHost','LibraryScaleFixture') { throw "Test driver included in normal package $name" }
                 if (-not $required.ContainsKey($name)) { continue }
                 $methods = @($type.GetMethods() | ForEach-Object { $reader.GetString($reader.GetMethodDefinition($_).Name) })
                 foreach ($method in $required[$name]) {

@@ -8,16 +8,32 @@ public sealed partial class MusicMetadataEditorViewModel : ObservableObject
 {
     partial void TrackEdits();
     partial void ResetEdits();
+    partial void CheckManualEdits(ref bool touched);
     partial void IncludeEdits(Music snapshot);
     private readonly Music _source;
-    private AdditionalMusicMetadata _initialAdditional;
+    // 播放器可原地刷新 _source。草稿的基线必须独立，才能区分外部提交和用户输入。
+    private readonly record struct Tags(string Title, string Artist, string Album, int Year, int Track, int Disc,
+        AdditionalMusicMetadata Additional)
+    {
+        public static Tags From(Music music) => new(music.Title, music.Author, music.Album, music.Year,
+            music.TrackNumber, music.DiskNumber, AdditionalMusicMetadata.From(music));
+    }
+    private Tags _initial;
+    private bool _loadingTags;
 
     /// <summary>获取仅供窗口编辑的曲目标签草稿。</summary>
     public Music Draft { get; }
     /// <summary>获取当前版本是否有未保存的标签输入。</summary>
-    public bool HasChanges => Draft.Title != _source.Title || Draft.Author != _source.Author || Draft.Album != _source.Album ||
-        Draft.Year != _source.Year || Draft.TrackNumber != _source.TrackNumber || Draft.DiskNumber != _source.DiskNumber ||
-        AdditionalMusicMetadata.From(Draft) != AdditionalMusicMetadata.From(_source);
+    public bool HasChanges
+    {
+        get
+        {
+            // 改走再改回后按下保存，仍是用户对这个字段的确认，需要提交归属变化。
+            bool touched = false;
+            CheckManualEdits(ref touched);
+            return touched || Tags.From(Draft) != _initial;
+        }
+    }
 
     /// <summary>初始化曲目属性草稿。</summary>
     public MusicMetadataEditorViewModel(Music source)
@@ -25,20 +41,22 @@ public sealed partial class MusicMetadataEditorViewModel : ObservableObject
         _source = source;
         Draft = Copy(source);
         TrackEdits();
-        _initialAdditional = AdditionalMusicMetadata.From(source);
+        _initial = Tags.From(source);
     }
 
     /// <summary>在窗口尚未开放编辑时应用从文件补读且已入库的标签。</summary>
     /// <returns>标签值发生变化时为 <see langword="true" />；仅补齐已知空状态时为 <see langword="false" />。</returns>
     public bool ApplyLoaded(AdditionalMusicMetadata tags)
     {
+        if (_source.MetadataRevision > Draft.MetadataRevision) return false;
         bool changed = AdditionalMusicMetadata.From(_source) != tags;
         tags.ApplyTo(_source);
-        if (AdditionalMusicMetadata.From(Draft) == _initialAdditional)
+        if (AdditionalMusicMetadata.From(Draft) == _initial.Additional)
         {
-            tags.ApplyTo(Draft);
-            _initialAdditional = tags;
-            ResetEdits();
+            _loadingTags = true;
+            try { tags.ApplyTo(Draft); }
+            finally { _loadingTags = false; }
+            _initial = _initial with { Additional = tags };
         }
         return changed;
     }
@@ -48,7 +66,7 @@ public sealed partial class MusicMetadataEditorViewModel : ObservableObject
     {
         var snapshot = Copy(Draft);
         snapshot.AdditionalMetadataRead = Draft.AdditionalMetadataRead ||
-            AdditionalMusicMetadata.From(Draft) != _initialAdditional;
+            AdditionalMusicMetadata.From(Draft) != _initial.Additional;
         IncludeEdits(snapshot);
         return snapshot;
     }
@@ -56,7 +74,8 @@ public sealed partial class MusicMetadataEditorViewModel : ObservableObject
     /// <summary>仅在没有输入草稿时接受扫描后的标签和修订，避免覆盖用户输入。</summary>
     public void ApplyReloaded(Music latest)
     {
-        if (HasChanges || latest.MetadataRevision == _source.MetadataRevision) return;
+        if (HasChanges || latest.MetadataRevision <= Draft.MetadataRevision) return;
+        Draft.SongId = latest.SongId;
         Draft.Title = latest.Title;
         Draft.Author = latest.Author;
         Draft.Album = latest.Album;
@@ -65,42 +84,39 @@ public sealed partial class MusicMetadataEditorViewModel : ObservableObject
         Draft.DiskNumber = latest.DiskNumber;
         Draft.CoverOverridePath = latest.CoverOverridePath;
         Draft.ImageHash = latest.ImageHash;
-        if (latest.AdditionalMetadataRead) AdditionalMusicMetadata.From(latest).ApplyTo(Draft);
+        AdditionalMusicMetadata.From(latest).ApplyTo(Draft);
+        Draft.AdditionalMetadataRead = latest.AdditionalMetadataRead;
         AcceptSaved(latest);
-        _initialAdditional = AdditionalMusicMetadata.From(latest);
     }
 
     /// <summary>提交成功后发布快照，并返回当前草稿是否仍与保存内容一致。</summary>
     public bool AcceptSaved(Music snapshot)
     {
-        bool unchanged = Draft.Title == snapshot.Title &&
-            Draft.Author == snapshot.Author &&
-            Draft.Album == snapshot.Album &&
-            Draft.Year == snapshot.Year &&
-            Draft.TrackNumber == snapshot.TrackNumber &&
-            Draft.DiskNumber == snapshot.DiskNumber &&
-            AdditionalMusicMetadata.From(Draft) == AdditionalMusicMetadata.From(snapshot);
-        _source.TitleFromFileName = snapshot.TitleFromFileName;
+        // 等待译文回调期间另一窗口可能已经提交。发布对象与本窗口草稿分别比对，不能回拨任一版本。
+        if (_source.MetadataRevision <= snapshot.MetadataRevision)
+        {
+            _source.TitleFromFileName = snapshot.TitleFromFileName;
+            _source.Title = snapshot.Title;
+            _source.Author = snapshot.Author;
+            _source.Album = snapshot.Album;
+            _source.Year = snapshot.Year;
+            _source.TrackNumber = snapshot.TrackNumber;
+            _source.DiskNumber = snapshot.DiskNumber;
+            _source.UpdateTime = snapshot.UpdateTime;
+            _source.ImageHash = snapshot.ImageHash;
+            _source.CoverOverridePath = snapshot.CoverOverridePath;
+            if (snapshot.AdditionalMetadataRead) AdditionalMusicMetadata.From(snapshot).ApplyTo(_source);
+            _source.MetadataRevision = snapshot.MetadataRevision;
+        }
+        if (Draft.MetadataRevision > snapshot.MetadataRevision) return false;
+        _initial = Tags.From(snapshot);
+        bool unchanged = Tags.From(Draft) == _initial;
         Draft.TitleFromFileName = snapshot.TitleFromFileName;
-        _source.Title = snapshot.Title;
-        _source.Author = snapshot.Author;
-        _source.Album = snapshot.Album;
-        _source.Year = snapshot.Year;
-        _source.TrackNumber = snapshot.TrackNumber;
-        _source.DiskNumber = snapshot.DiskNumber;
-        _source.UpdateTime = snapshot.UpdateTime;
-        _source.ImageHash = snapshot.ImageHash;
-        _source.CoverOverridePath = snapshot.CoverOverridePath;
-        _source.MetadataRevision = snapshot.MetadataRevision;
         Draft.CoverOverridePath = snapshot.CoverOverridePath;
         Draft.ImageHash = snapshot.ImageHash;
         Draft.MetadataRevision = snapshot.MetadataRevision;
         Draft.UpdateTime = snapshot.UpdateTime;
-        if (snapshot.AdditionalMetadataRead)
-        {
-            AdditionalMusicMetadata.From(snapshot).ApplyTo(_source);
-            Draft.AdditionalMetadataRead = true;
-        }
+        if (snapshot.AdditionalMetadataRead) Draft.AdditionalMetadataRead = true;
         if (unchanged) ResetEdits();
         return unchanged;
     }

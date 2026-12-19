@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ATL;
 using WinUIMusicPlayer.Model;
 
@@ -14,14 +15,14 @@ public static class AudioMetadataTags
     public static AdditionalMusicMetadata Read(Track track) => new(Clean(track.AlbumArtist), Clean(track.Genre), Clean(track.Composer), Clean(track.Lyricist), Clean(track.Conductor), Clean(track.CatalogNumber));
 
     /// <summary>将已知的可选标签写入已打开的文件；空值用于显式清除。</summary>
-    public static void Write(Track track, AdditionalMusicMetadata metadata)
+    public static void Write(Track track, AdditionalMusicMetadata metadata, ICollection<string>? preserveFields = null)
     {
-        track.AlbumArtist = metadata.AlbumArtist ?? "";
-        track.Genre = metadata.Genre ?? "";
-        track.Composer = metadata.Composer ?? "";
-        track.Lyricist = metadata.Lyricist ?? "";
-        track.Conductor = metadata.Conductor ?? "";
-        track.CatalogNumber = metadata.CatalogNumber ?? "";
+        if (preserveFields?.Contains("albumArtist") != true) track.AlbumArtist = metadata.AlbumArtist ?? "";
+        if (preserveFields?.Contains("genre") != true) track.Genre = metadata.Genre ?? "";
+        if (preserveFields?.Contains("composer") != true) track.Composer = metadata.Composer ?? "";
+        if (preserveFields?.Contains("lyricist") != true) track.Lyricist = metadata.Lyricist ?? "";
+        if (preserveFields?.Contains("conductor") != true) track.Conductor = metadata.Conductor ?? "";
+        if (preserveFields?.Contains("catalogNumber") != true) track.CatalogNumber = metadata.CatalogNumber ?? "";
     }
 
     private static string Clean(string? value) => string.IsNullOrWhiteSpace(value) ? "" : value.Trim();

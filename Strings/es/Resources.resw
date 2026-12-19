@@ -3800,4 +3800,6 @@ Servidor: {1}</value>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Combinar canciones</value></data>
   <data name="LibraryReviewYes" xml:space="preserve"><value>Sí</value></data>
   <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Deshacer «{0}» del grupo {1} al grupo original {2}. Versiones {3}. Restaurar {4}/{5} entradas de listas, favoritos y ajustes de vinculación automática. Eliminar el grupo creado {6}. Quitar la letra de versión creada {7}.</value></data>
+  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Pista no disponible o movida. Se excluye de esta autorización.</value></data>
 </root>

@@ -88,7 +88,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 25;
+    internal const int SupportedMain = 26;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 
@@ -97,9 +97,9 @@ internal static class Wire
     internal static Reply Failure(Exception error) => new(error switch
     {
         InvalidDataException invalid when invalid.Message.Length <= 64 &&
-            System.Text.RegularExpressions.Regex.IsMatch(invalid.Message, @"\A[a-z_]+\z") => invalid.Message,
+            System.Text.RegularExpressions.Regex.IsMatch(invalid.Message, @"\A[a-z0-9_]+\z") => invalid.Message,
         UnauthorizedAccessException => "access_denied",
-        JsonException or FormatException => "invalid_arguments",
+        JsonException or FormatException or DecoderFallbackException => "invalid_arguments",
         OperationCanceledException or TimeoutException => "timeout",
         IOException io when (io.HResult & 0xffff) == 32 => "owner_busy",
         _ => "storage_error"

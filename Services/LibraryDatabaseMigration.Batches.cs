@@ -85,6 +85,44 @@ internal static partial class LibraryDatabaseMigration
                 UPDATE AutomationTranslation SET Generation=Generation+1,CurrentChangeId=NULL,TranslationLrc=NULL WHERE MusicId=OLD.Id;
             END
             """);
+        InstallTranslationGuards(db, sourceAware: false);
+    }
+
+    // v26 适用于 v25 及更早来源。惰性建立库内歌词不会改变同名歌词文件的归属。
+    private static void UpgradeAutomationGuards(SQLiteConnection db)
+    {
+        if (HasTable(db, "Song") &&
+            db.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('Song') WHERE name='MergedIntoSongId' COLLATE NOCASE") == 1)
+            db.Execute("""
+                CREATE INDEX IF NOT EXISTS IX_Song_MergedInto ON Song(MergedIntoSongId)
+                WHERE MergedIntoSongId IS NOT NULL
+                """);
+        if (db.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('AutomationFileOperation') WHERE name='CleanupAttempts'") == 0)
+            db.Execute("ALTER TABLE AutomationFileOperation ADD COLUMN CleanupAttempts INTEGER NOT NULL DEFAULT 0");
+        db.Execute("""
+            CREATE INDEX IF NOT EXISTS IX_AutomationFile_Cleanup ON AutomationFileOperation(InstanceId,CleanupAttempts)
+            WHERE Cleaned=2
+            """);
+        // 初始化回调可能已按新模型建列。对老队列冻结升级时仍有归属的列，后续仅存库接管不能改变待写范围。
+        if (HasTable(db, "PendingMetadataWrite") &&
+            db.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('PendingMetadataWrite') WHERE name='MusicId' COLLATE NOCASE") != 0)
+        {
+            if (db.ExecuteScalar<int>("SELECT count(*) FROM pragma_table_info('PendingMetadataWrite') WHERE name='PreserveFileFields' COLLATE NOCASE") == 0)
+                db.Execute("ALTER TABLE PendingMetadataWrite ADD COLUMN PreserveFileFields TEXT");
+            db.Execute("""
+                UPDATE PendingMetadataWrite SET PreserveFileFields=(SELECT group_concat(FieldKey)
+                    FROM AutomationFieldState WHERE MusicId=PendingMetadataWrite.MusicId AND CurrentChangeId IS NOT NULL)
+                WHERE PreserveFileFields IS NULL
+                """);
+        }
+        if (!HasTable(db, "Music")) return;
+        InstallTranslationGuards(db, sourceAware: true);
+        InstallRebindGuard(db, preserveFileBaseline: true);
+    }
+
+    private static void InstallTranslationGuards(SQLiteConnection db, bool sourceAware)
+    {
+        if (!HasTable(db, "VersionLyricsOverride")) return;
         foreach (string table in new[] { "SongLyrics", "VersionLyricsOverride" })
         {
             if (!HasTable(db, table)) continue;
@@ -93,7 +131,11 @@ internal static partial class LibraryDatabaseMigration
                 string row = action == "DELETE" ? "OLD" : "NEW";
                 string predicate = table == "VersionLyricsOverride" ? $"MusicId={row}.MusicId" :
                     $"MusicId IN (SELECT Id FROM Music WHERE SongId={row}.SongId AND NOT EXISTS(SELECT 1 FROM VersionLyricsOverride WHERE MusicId=Music.Id))";
-                if (!HasTable(db, "VersionLyricsOverride")) continue;
+                if (sourceAware)
+                {
+                    db.Execute($"DROP TRIGGER IF EXISTS Automation_{table}_{action}");
+                    predicate += " AND CASE WHEN json_valid(Source) THEN json_extract(Source,'$.source') IS NOT 'file' ELSE 1 END";
+                }
                 db.Execute($"""
                     CREATE TRIGGER IF NOT EXISTS Automation_{table}_{action} AFTER {action} ON {table}
                     WHEN EXISTS(SELECT 1 FROM AutomationTranslation WHERE CurrentChangeId IS NOT NULL LIMIT 1)

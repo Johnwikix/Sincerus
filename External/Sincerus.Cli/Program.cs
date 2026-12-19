@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SQLitePCL;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Automation;
 
 namespace Sincerus.Cli;
 
@@ -51,16 +52,27 @@ internal static class Program
 #else
         if (args is not ["library", "probe"]) return new("invalid_arguments");
         LibraryLocation location;
+        Registration registration;
         try
         {
             if (!Commands.InPackage())
                 return new("package_required");
-            location = LibraryLocation.ForUser(Windows.Storage.ApplicationData.Current.LocalFolder.Path);
+            location = LibraryLocation.ForUser(AutomationIdentity.Local);
+            registration = AutomationIdentity.Load(location.Local) ?? throw new UnauthorizedAccessException();
+            if (registration.PackageFamily != AutomationIdentity.Family || registration.Access is < 1 or > 2)
+                throw new UnauthorizedAccessException();
         }
         catch (InvalidOperationException) { return new("package_required"); }
         catch (System.Runtime.InteropServices.COMException) { return new("package_required"); }
 #endif
+#if LIBRARY_PROBE_HARNESS
         using var lease = LibraryOwnership.TryAcquireOffline(location);
+#else
+        using var lease = LibraryOwnership.TryAcquireOffline(location, path =>
+        {
+            if (registration.PhysicalKey != AutomationIdentity.Key(path)) throw new UnauthorizedAccessException();
+        });
+#endif
         if (lease is null) return new("owner_busy");
         raw.SetProvider(new SQLite3Provider_e_sqlite3());
         var result = LibraryProbe.Read(lease.ActivePath);

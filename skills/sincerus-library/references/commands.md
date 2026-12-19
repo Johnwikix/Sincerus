@@ -42,7 +42,11 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 {"musicId":22,"metadataRevision":4,"taskId":"来自 tracks list","intent":"correct","writeFile":true,"fields":{"genre":"Jazz"},"evidence":"已核实且用户明确要求写入文件"}
 ```
 
+只读权限可不带 `taskId` 预演普通补缺，结果只判断库内值。实际暂存和高级预演都需要重新获取可写权限下的任务号，并核对真实文件。每项使用自己的来源，标签从 `tracks_list` 取 `track.taskId`，译文从 `lyrics_export` 取 `task.taskId`。
+
 `intent` 默认 `fill`。`regroup` 至少带一个分组字段，可用 `targetSongId` 指定兼容组，0 表示独立分组。通常省略并先核对 `edit.group`。不直接修改排除规则。未读曲目用 `readTags: true` 申请同时核对并导入完整六项。文件写回仅限受支持的本地 FLAC 或 MP3。预演成功为 `would_edit`。出现 `batch.approval=required` 时请用户在「设置 → 常规 → 审批曲库批次」输入原始批次 ID，逐页核对并批准相应方向。文件替换必须另外勾选。先在播放器完成批准，退出播放器后仍可继续。写入和撤销均应查本次回执。审批没有 CLI 或 MCP 入口。
+
+审批页会排除已移动或失效的版本。撤销分组时核对 `edit.restoreGroup.fromSongId`、`toSongId`、`removeCreatedSong` 和 `removeCreatedOverride`。只执行用户已审阅的范围。`batch.recovery=recovery_required` 表示业务提交已成功，文件清理待完成。可用 `request_status` 核对回执，等待播放器重开恢复，勿重新写入。`batch.recovery=cleanup_pending` 表示撤销已完成且曲库可用，播放器下次启动将重试核验 `.undo` 临时文件。检查原回执或子批次状态，不要再次撤销或手工删除文件。
 
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 

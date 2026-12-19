@@ -3800,4 +3800,6 @@ Sunucu: {1}</value>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Şarkıları birleştir</value></data>
   <data name="LibraryReviewYes" xml:space="preserve"><value>Evet</value></data>
   <data name="LibraryReviewNo" xml:space="preserve"><value>Hayır</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>“{0}” işlemini geri al, grup {1} → özgün grup {2}. Sürümler {3}. {4}/{5} çalma listesi kaydını, favorileri ve otomatik eşleştirme ayarlarını geri yükle. Oluşturulan grubu kaldır {6}. Sürüme eklenen şarkı sözlerini kaldır {7}.</value></data>
+  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Parça taşınmış veya kullanılamıyor. Bu onayın dışında bırakıldı.</value></data>
 </root>

@@ -12,7 +12,7 @@ internal static class FlacFields
 {
     private const int Maximum = 0xFFFFFF;
 
-    internal static void Write(FileStream stream, Dictionary<string, string> fields, CancellationToken token)
+    internal static void Write(FileStream stream, Dictionary<string, string> fields, CancellationToken token, bool validateOnly)
     {
         Span<byte> header = stackalloc byte[4];
         stream.Position = 0;
@@ -43,11 +43,10 @@ internal static class FlacFields
         }
         byte[] old = new byte[oldLength];
         long end = stream.Position;
-        if (start == 0)
+        bool append = start == 0;
+        if (append)
         {
             start = end;
-            stream.Position = last;
-            stream.WriteByte((byte)(header[0] & 127));
             isLast = true;
         }
         else
@@ -60,7 +59,15 @@ internal static class FlacFields
         using var updated = Comments(old, fields);
         int size = checked((int)updated.Length);
         if (size > Maximum) throw new InvalidDataException("too_large");
-        AudioTags.Shift(stream, end, start + 4 + size - end, token);
+        long delta = start + 4 + size - end;
+        if (stream.Length + delta > AudioTags.Limit) throw new InvalidDataException("media_size_limit");
+        if (validateOnly) return;
+        if (append)
+        {
+            stream.Position = last;
+            stream.WriteByte((byte)(header[0] & 127));
+        }
+        AudioTags.Shift(stream, end, delta, token);
         stream.Position = start;
         BinaryPrimitives.WriteInt32BigEndian(header, size);
         header[0] = (byte)(isLast ? 132 : 4);

@@ -90,9 +90,6 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         if (prepared == null) return new(track, "no_translatable_lines");
         if (prepared.SkippedSameLanguage) return new(track, "same_language");
         if (prepared.ExceedsLineLimit) return new(track, "too_large");
-        if (await HasCacheAsync(prepared.OriginalHash, language, token).ConfigureAwait(false))
-            return new(track, "translation_present");
-
 
         string source = file ? "file" : "database";
         string owner = file || snapshot.Version ? "version" : "song";
@@ -104,6 +101,9 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             capture?.Invoke(basis, "");
             return new(track, "undo_check");
         }
+        // 自动翻译缓存跨版本共享。另一首歌曲后来生成的同文缓存不影响本曲已接受译轨的归属。
+        if (await HasCacheAsync(prepared.OriginalHash, language, token).ConfigureAwait(false))
+            return new(track, "translation_present");
         if (snapshot.TranslationSource != null)
             return new(track, snapshot.TranslationSource == BatchJson.Serialize(basis) ? "translation_present" : "translation_source_changed");
         if (!export && proposal is null) return new(track, "missing");
@@ -167,7 +167,12 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 !name.Equals(lang.GetString(), StringComparison.OrdinalIgnoreCase) ||
                 !root.TryGetProperty("TranslationLrc", out var translation) || translation.ValueKind != JsonValueKind.String ||
                 !LyricsParser.IsReadableTranslationLrc(translation.GetString(), token)) throw new InvalidDataException();
-            return true;
+            if (root.TryGetProperty("IsManualOverride", out var manual) &&
+                manual.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new InvalidDataException();
+            if (root.TryGetProperty("OverrideSourceHash", out var basis) &&
+                basis.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)) throw new InvalidDataException();
+            if (LyricsTranslationPipeline.MatchesSource(manual.ValueKind == JsonValueKind.True,
+                basis.ValueKind == JsonValueKind.String ? basis.GetString() : null, null)) return true;
         }
         return false;
     }
@@ -179,28 +184,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         return exists;
     }
 
-    internal static bool IsLocalFile(string path, string local)
-    {
-        if (!Path.IsPathFullyQualified(path) || !Path.IsPathRooted(path) || path.Length < 3 || path[1] != ':' ||
-            new DriveInfo(path[..3]).DriveType != DriveType.Fixed) throw new InvalidDataException();
-        string full = Path.GetFullPath(path);
-        // MSIX 的 LocalState 本身可以是系统重解析点。只信任系统给当前包返回的根，
-        // 根下的每个路径分量仍须通过检查。
-        int start = full.StartsWith(local + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            ? local.Length + 1 : 3;
-        for (int i = start; i <= full.Length; i++)
-        {
-            if (i < full.Length && full[i] != Path.DirectorySeparatorChar) continue;
-            try
-            {
-                if ((File.GetAttributes(full[..i]) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-                    throw new InvalidDataException();
-            }
-            catch (FileNotFoundException) { return false; }
-            catch (DirectoryNotFoundException) { return false; }
-        }
-        return true;
-    }
+    internal static bool IsLocalFile(string path, string local) => LibraryLocation.IsLocalFile(path, local);
 
     private async Task<byte[]> ReadAsync(string path, int max, CancellationToken token)
     {

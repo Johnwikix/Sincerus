@@ -12,6 +12,31 @@ namespace WinUIMusicPlayer.Services;
 
 public partial class MusicDatabaseService
 {
+    // 在 UI 线程冻结目标身份和修订号。排队期间替换的成员不能被旧窗口的专辑批量保存覆盖。
+    private readonly record struct AlbumTarget(int Id, string Path, string Album, long Revision)
+    {
+        internal static AlbumTarget[] Capture(IReadOnlyList<Music> tracks)
+        {
+            var targets = new AlbumTarget[tracks.Count];
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                var track = tracks[i];
+                targets[i] = new(track.Id, track.Path, track.Album, track.MetadataRevision);
+            }
+            return targets;
+        }
+
+        internal void Verify(SQLite.SQLiteConnection db)
+        {
+            var stored = db.ExecuteScalar<string>("""
+                SELECT COALESCE(Album,'') FROM Music WHERE Id=? AND SourceId=0 AND Path=? AND MetadataRevision=?
+                    AND IsDetached=0 AND IsMissing=0 AND COALESCE(IsCueContainer,0)=0
+                """, Id, Path, Revision);
+            if (stored == null || stored != Album && !(AppData.UnknownAlbums.Contains(stored) && AppData.UnknownAlbums.Contains(Album)))
+                throw new InvalidOperationException("MusicMetadataConflict");
+        }
+    }
+
     private static void ProtectAlbumEdit(SQLite.SQLiteConnection db, int musicId, AlbumTagEdit edit)
     {
         if (edit.Album != null) ProtectField(db, musicId, "album");
@@ -21,11 +46,17 @@ public partial class MusicDatabaseService
     }
 
     /// <summary>把变更字段写入专辑全部曲目的文件并同步数据库；单个文件被占用或失败不中断其余曲目，返回失败路径。</summary>
-    public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
+    public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token,
+        Action<int, long>? committed = null)
     {
+        var targets = AlbumTarget.Capture(tracks);
         await WhenInitialized.WaitAsync(token);
         token.ThrowIfCancellationRequested();
         using var lease = await LibraryOperationGate.EnterAsync(token, reportBusy: false);
+        await _dbConnection.RunInTransactionAsync(db =>
+        {
+            foreach (var requested in targets) requested.Verify(db);
+        });
         foreach (var target in tracks)
         {
             if (!target.CanEditFile || await _dbConnection.ExecuteScalarAsync<int>(
@@ -33,10 +64,12 @@ public partial class MusicDatabaseService
                 throw new InvalidOperationException(ToolUtils.GetString(target.IsRemote ? "WebDavReadOnly" : "CueSharedSource"));
         }
         List<string> failed = [];
-        foreach (var music in tracks)
+        for (int i = 0; i < tracks.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            string path = music.Path;
+            var music = tracks[i];
+            var requested = targets[i];
+            string path = requested.Path;
             if (music.IsRemote) throw new InvalidOperationException(ToolUtils.GetString("WebDavReadOnly"));
             await _metadataGate.WaitAsync(token);
             try
@@ -53,11 +86,13 @@ public partial class MusicDatabaseService
                         continue;
                     }
                 }
+                await _dbConnection.RunInTransactionAsync(requested.Verify);
                 var (tags, updated, length, ticks, writtenLength) = await Task.Run(() => WriteAlbumTagsCore(path, edit, token), token);
                 long committedRevision = 0;
                 await _dbConnection.RunInTransactionAsync(db =>
                 {
-                    ProtectAlbumEdit(db, music.Id, edit);
+                    requested.Verify(db);
+                    ProtectAlbumEdit(db, requested.Id, edit);
                     committedRevision = db.ExecuteScalar<long>("UPDATE Music SET Album=COALESCE(?,Album),Year=COALESCE(?,Year),UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? RETURNING MetadataRevision",
                         edit.Album, edit.Year, updated, music.Id);
                     // 其他标签的曲库补全只叠加到入库值，不参与上面的文件写入。
@@ -74,6 +109,7 @@ public partial class MusicDatabaseService
                 if (edit.Album is { } album) music.Album = album;
                 if (edit.Year is { } year) music.Year = year;
                 music.MetadataRevision = committedRevision;
+                committed?.Invoke(i, committedRevision);
                 music.UpdateTime = updated;
                 tags.ApplyTo(music);
             }
@@ -125,19 +161,29 @@ public partial class MusicDatabaseService
     }
 
     /// <summary>仅把变更字段写入数据库并同步内存对象；可选标签只更新已读取的曲目，未读旧条目保持懒读文件真相。</summary>
-    public async Task SaveAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
+    public async Task SaveAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token,
+        Action<int, long>? committed = null)
     {
+        var targets = AlbumTarget.Capture(tracks);
         await WhenInitialized.WaitAsync(token);
+        using var lease = await LibraryOperationGate.EnterAsync(token, reportBusy: false);
         var revisions = new long[tracks.Count];
         var covers = new string?[tracks.Count];
         if (edit.Cover is { } bytes)
+        {
+            await _dbConnection.RunInTransactionAsync(db =>
+            {
+                foreach (var requested in targets) requested.Verify(db);
+            });
             for (int i = 0; i < tracks.Count; i++)
-                covers[i] = await SaveVersionCoverAsync(tracks[i].Id, bytes, token);
+                covers[i] = await SaveVersionCoverAsync(targets[i].Id, bytes, token);
+        }
         await _dbConnection.RunInTransactionAsync(db =>
         {
             token.ThrowIfCancellationRequested();
             for (int i = 0; i < tracks.Count; i++)
             {
+                targets[i].Verify(db);
                 var music = tracks[i];
                 var before = music.IsCueTrack ? db.Get<Music>(music.Id) : null;
                 ProtectAlbumEdit(db, music.Id, edit);
@@ -153,6 +199,7 @@ public partial class MusicDatabaseService
             if (revisions[i] == 0) continue;
             var music = tracks[i];
             music.MetadataRevision = revisions[i];
+            committed?.Invoke(i, revisions[i]);
             if (covers[i] is { } path)
             {
                 music.CoverOverridePath = path;

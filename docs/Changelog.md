@@ -1,3 +1,12 @@
+## 2026-12-20 修正曲库批次的文件保护、分组和撤销边界
+
+- `LibraryDatabaseMigration.Batches.cs` 升至 v26，按歌词来源保护译文，人工改组后保留文件基线，增加合并关系索引，保留待写任务的字段范围。升级后须重新开启限时写入。
+- `LibraryApprovalService.cs`、`LibraryReviewDialog.xaml.cs`、`LibraryReviewViewModel.cs` 和七种语言资源在显示前绑定审批内容及按钮，显示实际撤销方向和组号，允许排除失效曲目并撤回批准。
+- `Services/Automation`、`LibraryAutomationHost.cs`、`External/Sincerus.Cli` 统一预检，保护准备中的原件，取消断线请求，允许清理故障后查询已提交的回执。
+- `MetadataOwnership.cs`、`SongVersionStore.Automatic.cs`、`AppViewModel.cs`、`AutoLyricsTranslationCoordinator.cs` 保护重扫和人工接管，避免补曲序后误合并，同步播放信息与目标语言。
+- `MusicDatabaseService.Metadata.cs`、`AlbumDetailsViewModel.cs` 与 `MusicMetadataEditorViewModel.cs` 防止延迟写回、其他窗口的旧草稿和迟到回调覆盖后续修改。
+- `_tools/LibraryMigrationGate`、`_tools/SongVersionRegression` 和 `_tools/LlmTranslationRegression` 新增跨进程取消、文件恢复、迁移、自动关联和译文时序回归，`-Scale` 可复验大库并发负载。
+
 ## 2026-12-19 支持逐批审批曲库纠正、歌曲改组和音频文件写回
 
 - `Services/Automation`、`External/Sincerus.Cli`、`skills/sincerus-library` 支持纠正、完整标签补读、改组预演、批次历史、限定范围撤销及同一套 MCP 命令。

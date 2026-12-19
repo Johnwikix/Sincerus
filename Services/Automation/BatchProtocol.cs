@@ -52,7 +52,7 @@ internal sealed record BatchEntry(int Ordinal, int MusicId, string State, string
     long? GroupOperationId = null, string? FileState = null);
 
 internal sealed record BatchResult(string RequestId, BatchHeader? Batch, List<BatchEntry> Items, string? UndoHash = null,
-    string? Publication = null, string? Approval = null, List<BatchHeader>? Batches = null);
+    string? Publication = null, string? Approval = null, List<BatchHeader>? Batches = null, string? Recovery = null);
 
 internal static class BatchJson
 {

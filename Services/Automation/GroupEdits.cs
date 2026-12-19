@@ -27,8 +27,10 @@ internal static partial class GroupEdits
             """, parent, ordinal, id);
         if (!saved.Next()) throw new InvalidDataException("group_changed");
         int target = (int)saved.Number(1);
-        Snapshot(db, impact.SourceSongId, target, out var after);
-        if (after != saved.Text(5)) throw new InvalidDataException("group_changed");
+        string stored = saved.Text(5)!;
+        bool legacy = !stored.StartsWith("v26:", StringComparison.Ordinal);
+        Snapshot(db, impact.SourceSongId, target, out var after, legacy);
+        if (after != (legacy ? stored : stored[4..])) throw new InvalidDataException("group_changed");
         var snapshot = JsonSerializer.Deserialize(saved.Text(0)!, AutomationJson.Default.GroupSnapshot)
             ?? throw new InvalidDataException("group_changed");
         return new(snapshot, target, saved.Number(2), saved.Number(3) != 0, saved.Number(4) != 0);
@@ -92,7 +94,7 @@ internal static partial class GroupEdits
         RequireOne(db, """
             INSERT INTO AutomationGroupOperation(BatchId,Ordinal,MusicId,BeforeState,AfterDigest,Destination,CreatedSong,CreatedOverride)
             VALUES(?,?,?,?,?,?,?,?)
-            """, batch, ordinal, id, JsonSerializer.Serialize(op.Before, AutomationJson.Default.GroupSnapshot), after,
+            """, batch, ordinal, id, JsonSerializer.Serialize(op.Before, AutomationJson.Default.GroupSnapshot), "v26:" + after,
             target, op.CreatedSong ? 1 : 0, op.CreatedOverride ? 1 : 0);
         return raw.sqlite3_last_insert_rowid(db);
     }

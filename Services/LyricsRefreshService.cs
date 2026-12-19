@@ -21,6 +21,7 @@ public interface ILlmTranslationService
         => TranslateAsync(music, document, token);
     Task OnTranslationSavedAsync(LyricsDocument document) => Task.CompletedTask;
     bool HandlesBackgroundScheduling => false;
+    internal (long Version, string? Target) CaptureTranslationState(int musicId) => default;
     Task<string?> TryGetCachedTranslationAsync(Music music, LyricsDocument document, CancellationToken token = default)
         => Task.FromResult<string?>(null);
     async Task<(string? TranslationLrc, string? TargetLanguage)> TryGetCachedTranslationWithLanguageAsync(
@@ -60,7 +61,9 @@ internal sealed record LyricsResolutionResult(
     LyricsSource SelectedSource,
     bool HasAuthoritativeTranslation,
     string? DisplayedCacheTargetLanguage,
-    LocalLyricsSource? LocalSource);
+    LocalLyricsSource? LocalSource,
+    long CommitVersion = 0,
+    string? TargetAtResolution = null);
 
 /// <summary>Source resolution and display projection. The caller owns cancellation and UI publication.</summary>
 public sealed partial class LyricsRefreshService(MusicDatabaseService database, LyricsParser parser,
@@ -303,6 +306,7 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
 
     internal async Task<LyricsResolutionResult> ResolveAndProjectAsync(Music music, CancellationToken token, Action<List<LyricLine>>? publishCached = null)
     {
+        var state = llm?.CaptureTranslationState(music.Id) ?? default;
         ResolvedLyricsSource resolved = await ResolveSourceDocumentAsync(music, token, publishCached).ConfigureAwait(false);
         LyricsDocument? document = resolved.Document;
         LyricsSource selectedSource = resolved.SelectedSource;
@@ -411,7 +415,8 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
             ? cachedTargetLanguage
             : null;
         var projected = Project(displayDocument, music.Duration.TotalMilliseconds, token);
-        return new(projected, document, generatedPronunciation, selectedSource, hasAuthoritativeTranslation, displayedCacheTarget, resolved.LocalSource);
+        return new(projected, document, generatedPronunciation, selectedSource, hasAuthoritativeTranslation, displayedCacheTarget,
+            resolved.LocalSource, state.Version, state.Target);
     }
 
     private LyricsDocument PrepareForDisplay(LyricsDocument document, LyricsSource source, CancellationToken token) =>
