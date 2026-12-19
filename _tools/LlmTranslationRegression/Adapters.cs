@@ -183,9 +183,20 @@ namespace WinUIMusicPlayer.ViewModel
     public sealed class ProgressCenter
     {
         public static class Keys { public const string LlmTranslating = nameof(LlmTranslating); }
-        public void Begin(string key, string label, double progress) { }
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _active = new();
+        private int _begun;
+        public int Begun => Volatile.Read(ref _begun);
+        public int Active => _active.Count;
+        public void Begin(string key, string label, double progress)
+        {
+            if (!_active.TryAdd(key, 0)) throw new InvalidOperationException("Duplicate progress operation.");
+            Interlocked.Increment(ref _begun);
+        }
         public void Report(string key, double progress) { }
-        public void Complete(string key) { }
+        public void Complete(string key)
+        {
+            if (!_active.TryRemove(key, out _)) throw new InvalidOperationException("Unexpected progress completion.");
+        }
     }
 }
 

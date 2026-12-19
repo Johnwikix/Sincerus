@@ -1263,8 +1263,9 @@ namespace WinUIMusicPlayer.DesktopLyrics
         {
             if (!_isOverlayVisible) return;
             if (_mode == DesktopLyricsMode.Taskbar && _renderer is TextBlockLyricsRenderer text)
-                text.SetTrackDuration(AppViewModel.DisplayedPlaybackMusic?.Duration.TotalMilliseconds ?? 0);
-            _renderer?.SetLyrics(value);
+                text.SetLyrics(value, AppViewModel.DisplayedPlaybackMusic?.Duration.TotalMilliseconds ?? 0);
+            else
+                _renderer?.SetLyrics(value);
         }
 
         private void OnTimeProgressChanged(long totalMs)

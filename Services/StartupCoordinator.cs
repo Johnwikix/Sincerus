@@ -149,8 +149,10 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterCleanup(llmService.Dispose);
             var lastFmInitialization = StartLastFmAsync(lastFm, logger, cancellationToken);
             var remoteSourcesInitialization = StartRemoteSourcesAsync();
-            var llmInitialization = StartLlmSettingsAsync(llmService, logger, cancellationToken);
-            await Task.WhenAll(lastFmInitialization, remoteSourcesInitialization, llmInitialization);
+            // 与其他初始化并行，但凭据库延迟不阻塞首窗或交互。清理按逆序等待预热结束后再释放服务。
+            var llmInitialization = StartLlmSettingsAsync(llmService, logger, lifecycle.StoppingToken);
+            shutdown.RegisterCleanup(() => llmInitialization);
+            await Task.WhenAll(lastFmInitialization, remoteSourcesInitialization);
             cancellationToken.ThrowIfCancellationRequested();
 
             async Task StartRemoteSourcesAsync()
@@ -373,8 +375,8 @@ namespace WinUIMusicPlayer.Services
 
         private static async Task StartLlmSettingsAsync(LlmTranslationService llm, ILogger logger, CancellationToken token)
         {
-            try { await llm.GetSettingsAsync(token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            try { await llm.InitializeAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { logger.LogWarning("LLM settings warmup failed: {Type}", ex.GetType().Name); }
         }
 

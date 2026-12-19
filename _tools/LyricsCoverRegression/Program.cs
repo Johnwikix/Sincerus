@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Text;
 using Lyricify.Lyrics.Providers.Web;
@@ -360,6 +361,63 @@ await Run("播放原图缓存同长度末字节变化时替换，截断时修复
         Directory.Delete(root);
     }
 });
+await Run("播放原图比较期间配额淘汰跳过，比较完成后仍可淘汰", async () =>
+{
+    string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
+    string path = Path.Combine(root, "compare_raw.bin");
+    byte[] bytes = new byte[131073];
+    new Random(48).NextBytes(bytes);
+    try
+    {
+        await PlaybackCoverCache.StoreAsync(path, bytes, default);
+        DateTime stamp = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, stamp);
+        int generation = PlaybackCoverCache.Generation;
+        bool Evict(Func<bool> current) =>
+            PlaybackCoverCache.TryEvict(new FileInfo(path), bytes.Length, stamp, generation, current);
+
+        bool? evicted = null;
+        using var input = new ComparisonInput(bytes, () => evicted = Evict(static () => true));
+        await PlaybackCoverCache.StoreAsync(Path.Combine(root, ".", "compare_raw.bin"), input.Content, default);
+        Check(evicted == false && File.GetLastWriteTimeUtc(path) == stamp);
+        Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes));
+
+        try { Evict(static () => throw new IOException("policy unavailable")); throw new Exception("未检查淘汰策略"); }
+        catch (IOException) { }
+        Check(!Evict(static () => false) && File.Exists(path));
+        Check(Evict(static () => true) && !File.Exists(path));
+    }
+    finally
+    {
+        File.Delete(path);
+        Directory.Delete(root);
+    }
+});
+await Run("播放原图比较时手动清空，旧代内容变化也不会恢复文件", async () =>
+{
+    string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
+    string path = Path.Combine(root, "clear_raw.bin");
+    byte[] bytes = new byte[65537];
+    try
+    {
+        await PlaybackCoverCache.StoreAsync(path, bytes, default);
+        bytes[^1] = 1;
+        using var input = new ComparisonInput(bytes, () =>
+        {
+            using var clearing = PlaybackCoverCache.BeginClear();
+            File.Delete(path);
+        });
+        await PlaybackCoverCache.StoreAsync(path, input.Content, default);
+        Check(!File.Exists(path) && !Directory.EnumerateFiles(root, "*.part").Any());
+        await PlaybackCoverCache.StoreAsync(path, bytes, default);
+        Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes));
+    }
+    finally
+    {
+        File.Delete(path);
+        Directory.Delete(root);
+    }
+});
 await Run("播放原图缓存并发相同版本只发布一次，不同版本保持完整", async () =>
 {
     string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
@@ -399,25 +457,46 @@ await Run("播放原图缓存等待同路径写入时响应取消并拒绝旧代
     string root = Directory.CreateTempSubdirectory("playback-cover-").FullName;
     string path = Path.Combine(root, "queue_raw.bin");
     using var cancel = new CancellationTokenSource();
-    Task? cancelled = null, stale = null;
+    var timeout = TimeSpan.FromSeconds(5);
+    var cancelling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    Task? cancelled = null, stale = null, cancellation = null;
     void QueueMoreWrites(PlaybackCoverCache.PublishedFile file)
     {
         if (file.Path != path || cancelled is not null) return;
-        // 首次发布仍持有此路径的写入权。在回调内只排队，不等待任何写入完成。
+        // 首次发布仍持有此路径的写入权，两个请求都要排队。
         cancelled = PlaybackCoverCache.StoreAsync(path, new byte[2], cancel.Token);
         stale = PlaybackCoverCache.StoreAsync(path, new byte[3], default);
-        cancel.Cancel();
         using var clearing = PlaybackCoverCache.BeginClear();
+        cancellation = Task.Run(() =>
+        {
+            // 后注册的回调先执行。令牌已取消时让首次发布释放分片，再让信号量处理取消。
+            using var registration = cancel.Token.Register(() =>
+            {
+                cancelling.SetResult();
+                if (!released.Task.Wait(timeout)) throw new TimeoutException("首次发布未释放分片");
+            });
+            cancel.Cancel();
+        });
+        if (!cancelling.Task.Wait(timeout)) throw new TimeoutException("未进入取消回调");
     }
     PlaybackCoverCache.Published += QueueMoreWrites;
     try
     {
-        await PlaybackCoverCache.StoreAsync(path, new byte[1], default);
-        if (cancelled is null || stale is null) throw new Exception("未收到首次发布通知");
-        await stale.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
-            await cancelled.WaitAsync(TimeSpan.FromSeconds(5));
+            await PlaybackCoverCache.StoreAsync(path, new byte[1], default);
+        }
+        finally
+        {
+            released.SetResult();
+            if (cancellation is not null) await cancellation.WaitAsync(timeout);
+        }
+        if (cancelled is null || stale is null) throw new Exception("未收到首次发布通知");
+        await stale.WaitAsync(timeout);
+        try
+        {
+            await cancelled.WaitAsync(timeout);
             throw new Exception("未传播排队取消");
         }
         catch (OperationCanceledException) when (cancelled.IsCanceled) { }
@@ -501,6 +580,21 @@ static void SetHttp(Func<HttpRequestMessage, HttpResponseMessage> respond)
 sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Task.FromResult(respond(request));
+}
+
+// CreateMemory 不访问字节。在真实文件首块已经读出、首次比较输入时执行一次维护操作。
+sealed class ComparisonInput(byte[] bytes, Action comparing) : MemoryManager<byte>
+{
+    private Action? _comparing = comparing;
+    public ReadOnlyMemory<byte> Content => CreateMemory(bytes.Length);
+    public override Span<byte> GetSpan()
+    {
+        Interlocked.Exchange(ref _comparing, null)?.Invoke();
+        return bytes;
+    }
+    public override MemoryHandle Pin(int elementIndex = 0) => throw new NotSupportedException();
+    public override void Unpin() { }
+    protected override void Dispose(bool disposing) { }
 }
 
 sealed class PendingHandler : HttpMessageHandler

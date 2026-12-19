@@ -82,6 +82,10 @@ public sealed class LlmTranslationCardViewModel(LlmTranslationService service) :
             else if (profile is null || string.IsNullOrWhiteSpace(profile.Model)
                 || !LlmUrlHelper.TryGetNormalizedOrigin(profile.BaseUrl, out _))
                 StatusText = ToolUtils.GetString("LlmStatusNotConfigured");
+            else if (snapshot.Credentials == LlmCredentialState.Unchecked)
+                StatusText = ToolUtils.GetString("LlmCardDescription");
+            else if (snapshot.CredentialReadFailed)
+                StatusText = ToolUtils.GetString("LlmApiKeyReadFailed");
             else if (!snapshot.HasRequiredCredentials)
                 StatusText = ToolUtils.GetString("LlmErrApiKeyRequired");
             else if (!settings.FeatureEnabled)

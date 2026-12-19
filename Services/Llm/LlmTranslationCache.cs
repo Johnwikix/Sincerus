@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading;
 using WinUIMusicPlayer.Model;
@@ -12,11 +13,18 @@ namespace WinUIMusicPlayer.Services.Llm;
 
 public readonly record struct LlmCacheStats(int EntryCount, long TotalBytes);
 
+internal enum LlmCacheWriteResult { Stored, Rejected, Unavailable, TooLarge }
+
 public sealed class LlmTranslationCache
 {
     private const int SoftMaxEntries = 2000;
     private const int PruneTriggerEntries = 2200;
     private const int MaxFileBytes = 4 * LyricsParser.MaxContentLength;
+    // 本地 JSON 文件不嵌入 HTML。保留普通非 ASCII 文本的 UTF-8 表示，避免每个汉字被转义为六个字节。
+    private static readonly LlmCacheJsonContext FileJson = new(new JsonSerializerOptions
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    });
 
     private readonly Func<string> _directoryProvider;
     private readonly Lock _gate = new();
@@ -31,7 +39,7 @@ public sealed class LlmTranslationCache
     internal static string NormalizeTargetLanguageKey(string? targetLanguage)
         => (targetLanguage ?? string.Empty).Trim().ToLowerInvariant();
 
-    internal LlmTranslationCacheEntry? TryGet(string originalHash, string targetLanguage)
+    internal LlmTranslationCacheEntry? TryGet(string originalHash, string targetLanguage, bool manualOnly = false)
     {
         if (string.IsNullOrWhiteSpace(originalHash) || string.IsNullOrWhiteSpace(targetLanguage))
             return null;
@@ -43,14 +51,25 @@ public sealed class LlmTranslationCache
             {
                 file = GetFilePath(originalHash, targetLanguage);
                 if (!File.Exists(file)) return null;
-                var info = new FileInfo(file);
-                if (info.Length <= 0 || info.Length > MaxFileBytes) return null;
-                string json = File.ReadAllText(file, Encoding.UTF8);
-                var entry = JsonSerializer.Deserialize(json, LlmCacheJsonContext.Default.LlmTranslationCacheEntry);
+                using var stream = File.OpenRead(file);
+                if (stream.Length <= 0 || stream.Length > MaxFileBytes) return null;
+                LlmTranslationCacheEntry? entry;
+                if (manualOnly)
+                {
+                    // 有独立译轨时只接受显式覆盖，避免反序列化整首不会展示的自动译文。
+                    using var json = JsonDocument.Parse(stream);
+                    var root = json.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object ||
+                        !root.TryGetProperty(nameof(LlmTranslationCacheEntry.IsManualOverride), out var flag) ||
+                        flag.ValueKind != JsonValueKind.True) return null;
+                    entry = root.Deserialize(FileJson.LlmTranslationCacheEntry);
+                }
+                else
+                    entry = JsonSerializer.Deserialize(stream, FileJson.LlmTranslationCacheEntry);
                 if (entry is null || entry.SchemaVersion != 1 ||
                     !string.Equals(entry.OriginalHash, originalHash, StringComparison.Ordinal) ||
                     !string.Equals(NormalizeTargetLanguageKey(entry.TargetLanguage), NormalizeTargetLanguageKey(targetLanguage), StringComparison.Ordinal) ||
-                    string.IsNullOrWhiteSpace(entry.TranslationLrc))
+                    !LyricsParser.IsReadableTranslationLrc(entry.TranslationLrc))
                 {
                     return null;
                 }
@@ -84,20 +103,24 @@ public sealed class LlmTranslationCache
         }
     }
 
-    // 自动任务遇到手动覆盖就丢弃；磁盘不可用可临时展示自动译文，手动翻译须向批处理反馈写入失败。
     internal bool Save(string originalHash, string targetLanguage, string model, string translationLrc,
+        bool isManualOverride = false, string? sourceTranslation = null, CancellationToken token = default)
+        => Write(originalHash, targetLanguage, model, translationLrc, isManualOverride, sourceTranslation, token) == LlmCacheWriteResult.Stored;
+
+    // 自动任务需要区分被手动覆盖和暂时无法落盘，手动任务只在落盘后报告成功。
+    internal LlmCacheWriteResult Write(string originalHash, string targetLanguage, string model, string translationLrc,
         bool isManualOverride = false, string? sourceTranslation = null, CancellationToken token = default)
     {
         if (string.IsNullOrWhiteSpace(originalHash) ||
             string.IsNullOrWhiteSpace(targetLanguage) ||
-            string.IsNullOrWhiteSpace(translationLrc))
-            return false;
+            string.IsNullOrWhiteSpace(translationLrc) || translationLrc.Length > LyricsParser.MaxContentLength)
+            return LlmCacheWriteResult.Rejected;
 
         lock (_gate)
         {
             token.ThrowIfCancellationRequested();
             if (!isManualOverride && TryGet(originalHash, targetLanguage) is { IsManualOverride: true } manual &&
-                MatchesSource(manual, sourceTranslation)) return false;
+                MatchesSource(manual, sourceTranslation)) return LlmCacheWriteResult.Rejected;
             string? temporary = null;
             try
             {
@@ -116,8 +139,9 @@ public sealed class LlmTranslationCache
                     OverrideSourceHash = isManualOverride && sourceTranslation is not null ? TranslationHash(sourceTranslation) : null,
                     CachedAtUtc = DateTime.UtcNow
                 };
-                string json = JsonSerializer.Serialize(entry, LlmCacheJsonContext.Default.LlmTranslationCacheEntry);
-                File.WriteAllText(temporary, json, new UTF8Encoding(false));
+                byte[] json = JsonSerializer.SerializeToUtf8Bytes(entry, FileJson.LlmTranslationCacheEntry);
+                if (json.Length > MaxFileBytes) return LlmCacheWriteResult.TooLarge;
+                File.WriteAllBytes(temporary, json);
                 token.ThrowIfCancellationRequested();
                 File.Move(temporary, target, overwrite: true);
                 temporary = null;
@@ -126,13 +150,13 @@ public sealed class LlmTranslationCache
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
             {
-                return !isManualOverride;
+                return LlmCacheWriteResult.Unavailable;
             }
             finally
             {
                 if (temporary is not null) TryDeleteFile(temporary);
             }
-            return true;
+            return LlmCacheWriteResult.Stored;
         }
     }
 

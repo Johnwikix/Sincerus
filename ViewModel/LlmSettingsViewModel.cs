@@ -38,7 +38,8 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
     private bool _syncingFields;
     private bool _loaded;
     private bool _disposed;
-    private int _profileLoadGeneration;
+    private CancellationTokenSource? _keyStatusRead;
+    private LlmCredentialState _savedKeyState;
     private int _providerEditGeneration;
     private int _statsGeneration;
 
@@ -170,7 +171,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                     OnPropertyChanged(nameof(AzureVisibility));
                     OnPropertyChanged(nameof(AnthropicVisibility));
                     if (_loaded && _settings.Profiles.Count > 0)
-                        _ = RefreshApiKeyStatusAsync(CurrentProfile().Id, ++_profileLoadGeneration);
+                        UpdateApiKeyStatus();
                 }
             }
         }
@@ -203,7 +204,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref field, value) || _syncingFields) return;
             _providerEditGeneration++;
             if (_loaded && _settings.Profiles.Count > 0)
-                _ = RefreshApiKeyStatusAsync(CurrentProfile().Id, ++_profileLoadGeneration);
+                UpdateApiKeyStatus();
         }
     } = "";
     public string ApiVersion { get => field; set => SetProperty(ref field, value); } = "2024-10-21";
@@ -220,7 +221,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             {
                 if (!_pendingApiKeys.TryGetValue(id, out var previous) || previous.Action != PendingApiKeyAction.Replace)
                 {
-                    _profileLoadGeneration++;
+                    CancelKeyStatusRead();
                     StatusMessage = "";
                     ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingReplace");
                 }
@@ -231,7 +232,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                      existing.Action == PendingApiKeyAction.Replace)
             {
                 _pendingApiKeys.Remove(id);
-                _ = RefreshApiKeyStatusAsync(id, ++_profileLoadGeneration);
+                UpdateApiKeyStatus();
             }
         }
     } = "";
@@ -403,6 +404,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                 }
             }
 
+            CancelKeyStatusRead();
             await _service.SaveWithCredentialsAsync(
                 draftSettings,
                 credentialUpdates,
@@ -420,9 +422,11 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             _syncingFields = true;
             try { ApiKeyInput = ""; }
             finally { _syncingFields = false; }
-            await RefreshApiKeyStatusAsync(activeDraft.Id, ++_profileLoadGeneration);
+            await LoadApiKeyStatusAsync(activeDraft);
+            if (_disposed) return false;
             RebuildProfileListKeepingSelection();
             await RefreshCacheAndBreakerAsync();
+            if (_disposed) return false;
             SetStatus(ToolUtils.GetString("LlmSaved"), InfoBarSeverity.Success);
             return true;
         }
@@ -530,7 +534,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     private async Task LoadProfileFieldsAsync(LlmProviderProfile profile)
     {
-        int generation = ++_profileLoadGeneration;
+        CancelKeyStatusRead();
         _providerEditGeneration++;
         _syncingFields = true;
         try
@@ -562,7 +566,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         {
             _syncingFields = false;
         }
-        await RefreshApiKeyStatusAsync(profile.Id, generation);
+        await LoadApiKeyStatusAsync(profile);
     }
 
     private static int MatchPresetIndex(LlmProviderProfile profile)
@@ -578,72 +582,107 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         return LlmProviderPresets.All.Count - 1;
     }
 
-    private async Task RefreshApiKeyStatusAsync(string profileId, int generation)
+    private void CancelKeyStatusRead()
     {
-        if (_disposed || generation != _profileLoadGeneration || _settings.Profiles.Count == 0 || CurrentProfile().Id != profileId)
+        var pending = _keyStatusRead;
+        _keyStatusRead = null;
+        pending?.Cancel();
+    }
+
+    private async Task LoadApiKeyStatusAsync(LlmProviderProfile profile)
+    {
+        CancelKeyStatusRead();
+        _savedKeyState = LlmCredentialState.Unchecked;
+        if (_disposed) return;
+        if (_pendingApiKeys.ContainsKey(profile.Id) ||
+            !LlmUrlHelper.TryGetNormalizedOrigin(BaseUrl, out _))
+        {
+            UpdateApiKeyStatus();
             return;
-        if (_pendingApiKeys.TryGetValue(profileId, out PendingApiKeyChange? staged))
+        }
+
+        ApiKeyStatusText = "";
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        _keyStatusRead = read;
+        LlmCredentialState state;
+        try
+        {
+            state = await _service.HasSavedApiKeyAsync(profile.Id, read.Token)
+                ? LlmCredentialState.Available : LlmCredentialState.Missing;
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception)
+        {
+            state = LlmCredentialState.ReadFailed;
+        }
+        finally
+        {
+            if (_keyStatusRead == read) _keyStatusRead = null;
+        }
+
+        if (_disposed || read.IsCancellationRequested || !ReferenceEquals(CurrentProfile(), profile)) return;
+        _savedKeyState = state;
+        UpdateApiKeyStatus();
+    }
+
+    // 密钥按方案保存。编辑地址只需对比来源，不在每个字符输入时访问凭据库或缓存明文密钥。
+    private void UpdateApiKeyStatus()
+    {
+        if (_disposed) return;
+        var profile = CurrentProfile();
+        bool valid = LlmUrlHelper.TryGetNormalizedOrigin(BaseUrl, out string origin);
+        if (_pendingApiKeys.TryGetValue(profile.Id, out PendingApiKeyChange? staged))
         {
             if (staged.Action == PendingApiKeyAction.Clear)
             {
                 ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingClear");
                 return;
             }
-
-            // 编辑地址时允许短暂的无效输入。只有得到不同的有效来源才清除草稿，不改动凭据库。
-            if (!LlmUrlHelper.TryGetNormalizedOrigin(BaseUrl, out string origin)
-                || string.Equals(staged.BoundOrigin, origin, StringComparison.OrdinalIgnoreCase))
+            if (!valid || string.Equals(staged.BoundOrigin, origin, StringComparison.OrdinalIgnoreCase))
             {
                 ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingReplace");
                 return;
             }
-            _pendingApiKeys.Remove(profileId);
+            _pendingApiKeys.Remove(profile.Id);
             ApiKeyInput = "";
             SetStatus(ToolUtils.GetString("LlmApiKeyDraftOriginChanged"), InfoBarSeverity.Warning);
         }
 
-        string? existing;
-        try
-        {
-            existing = await _service.GetApiKeyAsync(profileId, _lifetimeCts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (Exception)
-        {
-            if (!_disposed && generation == _profileLoadGeneration && _settings.Profiles.Count > 0 && CurrentProfile().Id == profileId)
-                ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyReadFailed");
-            return;
-        }
-
-        if (_disposed || generation != _profileLoadGeneration || _settings.Profiles.Count == 0 || CurrentProfile().Id != profileId)
-            return;
-
-        if (string.IsNullOrWhiteSpace(existing))
-        {
+        if (!valid)
+            ApiKeyStatusText = ToolUtils.GetString("LlmErrInvalidBaseUrl");
+        else if (_savedKeyState == LlmCredentialState.ReadFailed)
+            ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyReadFailed");
+        else if (_savedKeyState == LlmCredentialState.Missing)
             ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyNotConfigured");
-        }
-        else if (IsSavedOriginMismatched(CurrentProfile(), BaseUrl))
-        {
+        else if (IsSavedOriginMismatched(profile, BaseUrl))
             ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyOriginChanged");
-        }
-        else
-        {
+        else if (_savedKeyState == LlmCredentialState.Available)
             ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyConfigured");
-        }
+        else if (_keyStatusRead is null)
+            _ = LoadApiKeyStatusAsync(profile);
+    }
+
+    private void OnSavedCredentialAccepted(LlmProviderProfile draft, bool useExplicit)
+    {
+        // 模型列表可能无需认证，只有当前方案确认了必需密钥时才更新保存状态。
+        var current = _service.CurrentActiveSnapshot;
+        if (useExplicit || current.ProfileId != draft.Id || !current.HasRequiredCredentials ||
+            !LlmAuthentication.RequiresApiKey(draft)) return;
+        CancelKeyStatusRead();
+        _savedKeyState = LlmCredentialState.Available;
+        UpdateApiKeyStatus();
     }
 
     private async Task TestConnectionAsync()
     {
-        IsBusy = true;
-        SetStatus(ToolUtils.GetString("LlmWorking"), InfoBarSeverity.Informational);
-        LlmProviderProfile draft = BuildDraftProfileSnapshot();
+        if (!CanInteract) return;
         int requestGeneration = _providerEditGeneration;
-        string requestProfileId = draft.Id;
+        string requestProfileId = CurrentProfile().Id;
+        IsBusy = true;
         try
         {
+            SetStatus(ToolUtils.GetString("LlmWorking"), InfoBarSeverity.Informational);
+            LlmProviderProfile draft = BuildDraftProfileSnapshot();
             var (keyOverride, useExplicit) = GetEffectiveApiKeyOverride(draft);
             LlmConnectionTestResult result = await _service.TestConnectionAsync(draft, keyOverride, _lifetimeCts.Token, useExplicit);
             if (_disposed || requestGeneration != _providerEditGeneration ||
@@ -657,6 +696,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             string detail = LlmLocalizedErrors.FormatTestResult(result);
             if (result.Success)
             {
+                OnSavedCredentialAccepted(draft, useExplicit);
                 SetStatus(string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmTestSuccessFormat"), result.ElapsedMs, detail),
                     InfoBarSeverity.Success);
             }
@@ -682,25 +722,30 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
 
     private async Task FetchModelsAsync()
     {
-        IsBusy = true;
-        SetStatus(ToolUtils.GetString("LlmWorking"), InfoBarSeverity.Informational);
-        LlmProviderProfile draft = BuildDraftProfileSnapshot();
+        if (!CanInteract) return;
         int requestGeneration = _providerEditGeneration;
-        string requestProfileId = draft.Id;
-        var (keyOverride, useExplicit) = GetEffectiveApiKeyOverride(draft);
+        string requestProfileId = CurrentProfile().Id;
+        LlmProviderProfile? draft = null;
+        string? keyOverride = null;
+        bool useExplicit = false;
+        IsBusy = true;
         try
         {
+            SetStatus(ToolUtils.GetString("LlmWorking"), InfoBarSeverity.Informational);
+            draft = BuildDraftProfileSnapshot();
+            (keyOverride, useExplicit) = GetEffectiveApiKeyOverride(draft);
             IReadOnlyList<string> models = await _service.ListModelsAsync(draft, keyOverride, _lifetimeCts.Token, useExplicit);
             if (_disposed || requestGeneration != _providerEditGeneration ||
                 _settings.Profiles.Count == 0 || CurrentProfile().Id != requestProfileId)
                 return;
 
+            OnSavedCredentialAccepted(draft, useExplicit);
             PopulateAvailableModels(models);
             SetStatus(string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LlmModelsFetchedFormat"), models.Count),
                 models.Count > 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         }
         catch (OperationCanceledException) { }
-        catch (LlmTranslationException ex)
+        catch (LlmTranslationException ex) when (draft is not null)
         {
             if (_disposed || requestGeneration != _providerEditGeneration ||
                 _settings.Profiles.Count == 0 || CurrentProfile().Id != requestProfileId)
@@ -723,8 +768,12 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
             }
             else if (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                string? savedKey;
-                try { savedKey = useExplicit ? keyOverride : await _service.GetApiKeyAsync(draft.Id, _lifetimeCts.Token); }
+                bool hasKey;
+                try
+                {
+                    hasKey = useExplicit ? !string.IsNullOrWhiteSpace(keyOverride)
+                        : await _service.HasSavedApiKeyAsync(draft.Id, _lifetimeCts.Token);
+                }
                 catch (OperationCanceledException) { return; }
                 catch (Exception vaultEx)
                 {
@@ -740,7 +789,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
                     _settings.Profiles.Count == 0 || CurrentProfile().Id != requestProfileId)
                     return;
 
-                if (string.IsNullOrWhiteSpace(savedKey))
+                if (!hasKey)
                 {
                     if (suggested is { Length: > 0 })
                     {
@@ -823,7 +872,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         _syncingFields = true;
         try { ApiKeyInput = ""; }
         finally { _syncingFields = false; }
-        _profileLoadGeneration++;
+        CancelKeyStatusRead();
         ApiKeyStatusText = ToolUtils.GetString("LlmApiKeyPendingClear");
         StatusMessage = "";
         return Task.CompletedTask;
@@ -1037,6 +1086,7 @@ public sealed partial class LlmSettingsViewModel : ObservableObject, IDisposable
         _syncingFields = true;
         try { ApiKeyInput = ""; }
         finally { _syncingFields = false; }
+        CancelKeyStatusRead();
         _pendingApiKeys.Clear();
         _deletedProfileIds.Clear();
         AvailableModels.Clear();

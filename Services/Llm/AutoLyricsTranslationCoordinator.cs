@@ -33,7 +33,8 @@ internal sealed record ResolvedLyricsContext(
     string? GeneratedPronunciation,
     LyricsSource SelectedSource,
     bool HasAuthoritativeTranslation,
-    string? DisplayedCacheTargetLanguage);
+    string? DisplayedCacheTargetLanguage,
+    LocalLyricsSource? LocalSource = null);
 
 /// <summary>
 /// 严格可见性门控 + 快速切歌防抖/宽限单飞调度器。
@@ -186,7 +187,8 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
             resolved.GeneratedPronunciation,
             resolved.SelectedSource,
             resolved.HasAuthoritativeTranslation,
-            resolved.DisplayedCacheTargetLanguage));
+            resolved.DisplayedCacheTargetLanguage,
+            resolved.LocalSource));
     }
 
     internal void ClearCurrentTrack(int ticket, (Music Music, string Language, Action<Music> Reload)? overlay = null)
@@ -893,13 +895,11 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
             !ctx.Music.IsRemote &&
             ctx.SelectedSource == LyricsSource.File)
         {
-            string basePath = LyricsFilePolicy.SidecarBase(ctx.Music);
-            string formatOrder = AppSettings.LocalLyricsFormatOrder;
             _ = _tasks.RunAsync(token => Task.Run(async () =>
             {
                 try
                 {
-                    await LyricsExporter.TryCreateTranslationFileIfAbsentAsync(basePath, translationLrc, formatOrder, token,
+                    await _refresh.TrySaveLocalTranslationAsync(ctx.Music, ctx.LocalSource, translationLrc, token,
                         () => _llm.CurrentActiveSnapshot is { Enabled: true, SaveTranslationFile: true } current &&
                             current.AutoGeneration == settingsGeneration && !Superseded()).ConfigureAwait(false);
                 }

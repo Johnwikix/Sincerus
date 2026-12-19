@@ -3731,6 +3731,7 @@ SHA-256：{5}
   <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>不支持当前所选的接口协议。</value></data>
   <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>没有可翻译的有效歌词文本行。</value></data>
   <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>歌曲可翻译唯一歌词行超过 {0} 行上限，已停止翻译以避免截断。</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>按时间戳展开后的译文超过歌词长度上限，未保存译文。</value></data>
   <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>已达到今日自动翻译上限（{0}/{1}）。</value></data>
   <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>存在重复的配置方案标识，请重新加载或保存。</value></data>
   <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>配置方案内容超过 256 KiB 文件大小上限，无法保存。</value></data>

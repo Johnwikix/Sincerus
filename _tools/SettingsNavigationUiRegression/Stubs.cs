@@ -14,7 +14,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         public AppViewModel AppViewModel { get; } = new();
     }
-    public sealed class AppViewModel
+    public sealed partial class AppViewModel
     {
         public bool IsRealDevceChange { get; set; }
         public int RefreshCount { get; private set; }

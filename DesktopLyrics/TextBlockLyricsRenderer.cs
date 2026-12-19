@@ -153,8 +153,11 @@ namespace WinUIMusicPlayer.DesktopLyrics
             RefreshShadowMask();   // 字体/字号变化而文本未变时 UpdateText 会早退，mask 需单独刷新
         }
 
-        public void SetLyrics(IList<LyricLine>? lyrics)
+        public void SetLyrics(IList<LyricLine>? lyrics) => SetLyrics(lyrics, 0);
+
+        internal void SetLyrics(IList<LyricLine>? lyrics, double trackDuration)
         {
+            _trackDuration = trackDuration;
             _lyrics = lyrics as List<LyricLine> ?? (lyrics is null ? null : [.. lyrics]);
             _currentIndex = _taskbar is null ? -1 : int.MinValue;
             ApplyCurrentLine(_lastTotalMs - _offsetMs);
@@ -322,8 +325,12 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 double next = _lyrics[_currentIndex + 1].StartMs;
                 if (next > line.StartMs && (!(end > line.StartMs) || next < end)) end = next;
             }
-            // 旧歌词投影在末句延长两秒，横移必须在可播放范围内抵达句尾。
-            if (_trackDuration > 0) end = Math.Min(end, _trackDuration - _offsetMs);
+            // 普通末句的投影可能是未知曲长时的临时值。显式行尾只裁短，不能延长。
+            if (_trackDuration > 0 && double.IsFinite(_trackDuration))
+            {
+                double trackEnd = _trackDuration - _offsetMs;
+                end = line.UsesTrackEnd ? trackEnd : Math.Min(end, trackEnd);
+            }
             _taskbar.SetTiming(line.StartMs, end, _lastTotalMs - _offsetMs, _offsetMs);
         }
 

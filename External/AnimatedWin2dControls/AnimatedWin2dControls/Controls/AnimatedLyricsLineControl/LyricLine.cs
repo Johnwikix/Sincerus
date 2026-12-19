@@ -9,6 +9,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         /// <summary>Indicates whether the source supplied word timing. A null value lets direct callers infer it from the word durations.</summary>
         public bool? HasRealWordTiming { get; set; }
 
+        /// <summary>最后一组普通歌词没有源行尾，滚动展示可随实际曲长更新。</summary>
+        public bool UsesTrackEnd { get; init; }
+
         public string TransLateText
         {
             get => field;

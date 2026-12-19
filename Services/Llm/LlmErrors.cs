@@ -27,7 +27,8 @@ public enum LlmErrorCode
     VaultAccessFailed = 14,
     FeatureDisabled = 15,
     ApiKeyRequired = 16,
-    SettingsChanged = 17
+    SettingsChanged = 17,
+    TranslationTooLong = 18
 }
 
 public enum LlmFailureKind
@@ -174,6 +175,7 @@ internal static partial class LlmErrorClassifier
         LlmErrorCode.UnsupportedProtocol => "LlmErrUnsupportedProtocol",
         LlmErrorCode.NoTranslatableLyrics => "LlmErrNoTranslatableLyrics",
         LlmErrorCode.LyricsTooLong => "LlmErrLyricsTooLong",
+        LlmErrorCode.TranslationTooLong => "LlmErrTranslationTooLong",
         LlmErrorCode.DailyAutoLimitReached => "LlmErrDailyLimitFormat",
         LlmErrorCode.DuplicateProfileId => "LlmErrDuplicateProfileId",
         LlmErrorCode.SettingsTooLarge => "LlmErrSettingsTooLarge",

@@ -31,8 +31,10 @@ string tempRoot = Path.Combine(Path.GetTempPath(), "llm-translation-regression-"
 Directory.CreateDirectory(tempRoot);
 try
 {
+    await CredentialChecks.RunAsync(tempRoot, Check);
     await LlmSettingsChecks.RunAsync(tempRoot, Check);
     await SidecarAndAuthChecks.RunAsync(tempRoot, Check);
+    await TranslationGuardChecks.RunAsync(tempRoot, Check);
     await RunProtocolAndUrlChecksAsync(tempRoot, Check);
     await RunPipelineAndAlignmentChecksAsync(tempRoot, Check);
     await RunCircuitBreakerAndQuotaChecksAsync(tempRoot, Check);

@@ -44,16 +44,48 @@ internal static partial class LyricsTranslationPipeline
     [GeneratedRegex(@"^(?:\[\d{1,5}:\d{2}(?:[.:]\d{1,3})?\]\s*)+", RegexOptions.CultureInvariant)]
     private static partial Regex CreateLeadingTimeTagRegex();
 
-    internal static string ComputeOriginalHash(ImmutableArray<ParsedLyricLine> parsedLines)
+    internal static string ComputeOriginalHash(ImmutableArray<ParsedLyricLine> parsedLines, CancellationToken token = default)
     {
-        var sb = new StringBuilder(parsedLines.Length * 32);
-        foreach (var line in parsedLines)
+        return HashOriginalLines(Originals(), token, requireTranslatable: false)!;
+
+        IEnumerable<(double StartMs, string Text)> Originals()
         {
-            long ms = Math.Max(0, (long)Math.Round(line.StartMs));
-            sb.Append(ms).Append('|').Append(line.Text.Trim()).Append('\n');
+            foreach (var line in parsedLines) yield return (line.StartMs, line.Text);
         }
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
-        return Convert.ToHexString(hash);
+    }
+
+    internal static string? ComputeCacheLookupHash(LyricsParser parser, LyricsDocument document, CancellationToken token)
+        => HashOriginalLines(parser.GetOriginalLines(document, token), token, requireTranslatable: true);
+
+    // 沿用旧缓存的 UTF-8 “毫秒|原文\n” 序列。多时间戳共享长原词时，不拼接整首展开文本。
+    private static string? HashOriginalLines(IEnumerable<(double StartMs, string Text)> lines, CancellationToken token,
+        bool requireTranslatable)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var encoder = Encoding.UTF8.GetEncoder();
+        Span<byte> buffer = stackalloc byte[4096];
+        bool valid = !requireTranslatable;
+        foreach (var line in lines)
+        {
+            token.ThrowIfCancellationRequested();
+            long ms = Math.Max(0, (long)Math.Round(line.StartMs));
+            ms.TryFormat(buffer, out int written);
+            buffer[written++] = (byte)'|';
+            ReadOnlySpan<char> text = line.Text.AsSpan().Trim();
+            valid = valid || HasTranslatableContent(text);
+            do
+            {
+                encoder.Convert(text, buffer[written..^1], flush: true, out int consumed, out int bytes, out bool completed);
+                written += bytes;
+                if (completed) buffer[written++] = (byte)'\n';
+                hash.AppendData(buffer[..written]);
+                text = text[consumed..];
+                written = 0;
+                if (completed) break;
+                token.ThrowIfCancellationRequested();
+            } while (true);
+        }
+        return valid ? Convert.ToHexString(hash.GetHashAndReset()) : null;
     }
 
     internal static PreparedLyricTranslation? Prepare(
@@ -68,7 +100,7 @@ internal static partial class LyricsTranslationPipeline
         ImmutableArray<ParsedLyricLine> parsed = parser.Parse(document, durationMs, token);
         if (parsed.IsDefaultOrEmpty) return null;
 
-        string originalHash = ComputeOriginalHash(parsed);
+        string originalHash = ComputeOriginalHash(parsed, token);
         var validLines = new List<(int Index, string Text)>(parsed.Length);
         for (int i = 0; i < parsed.Length; i++)
         {
@@ -131,20 +163,19 @@ internal static partial class LyricsTranslationPipeline
             };
         }
 
-        var translatedByNumber = new Dictionary<int, string>(unique.Count);
+        var output = new TranslationOutput(prepared.ParsedLines);
         string systemPrompt = BuildSystemPrompt(profile.TargetLanguage);
 
         if (unique.Count <= SingleRequestLineLimit)
         {
             await TranslateChunkWithAdaptiveSplitAsync(
-                client, profile, apiKey, music, systemPrompt, unique, context: [], translatedByNumber, depth: 0, token)
+                client, profile, apiKey, music, systemPrompt, unique, context: [], output, depth: 0, token)
                 .ConfigureAwait(false);
         }
         else
         {
             List<(List<LyricsTranslationUniqueLine> Chunk, List<string> Context)> chunks = BuildBalancedChunks(unique);
             bool[] completed = new bool[chunks.Count];
-            var mergeGate = new Lock();
             Exception? firstError = null;
 
             using var gate = new SemaphoreSlim(Math.Min(MaxChunkConcurrency, chunks.Count));
@@ -160,7 +191,6 @@ internal static partial class LyricsTranslationPipeline
                     {
                         await gate.WaitAsync(batchCts.Token).ConfigureAwait(false);
                         acquired = true;
-                        var localMap = new Dictionary<int, string>(chunks[index].Chunk.Count);
                         await TranslateChunkWithAdaptiveSplitAsync(
                             client,
                             profile,
@@ -169,15 +199,10 @@ internal static partial class LyricsTranslationPipeline
                             systemPrompt,
                             chunks[index].Chunk,
                             chunks[index].Context,
-                            localMap,
+                            output,
                             depth: 0,
                             batchCts.Token).ConfigureAwait(false);
-                        lock (mergeGate)
-                        {
-                            foreach (var pair in localMap)
-                                translatedByNumber[pair.Key] = pair.Value;
-                            completed[index] = true;
-                        }
+                        completed[index] = true;
                     }
                     catch (OperationCanceledException) when (batchCts.IsCancellationRequested)
                     {
@@ -201,6 +226,10 @@ internal static partial class LyricsTranslationPipeline
             if (firstError is LlmTranslationException { Kind: LlmFailureKind.RateLimited } rateEx &&
                 (rateEx.RetryAfter is null || rateEx.RetryAfter.Value <= TimeSpan.FromSeconds(2)))
             {
+                // 二分后的前半块可能已合并。所有未完成块都会整块重试，旧译文不能占用重试的长度额度。
+                for (int i = 0; i < chunks.Count; i++)
+                    if (!completed[i]) output.Discard(chunks[i].Chunk);
+
                 TimeSpan wait = rateEx.RetryAfter ?? client.ParallelFallbackDelay;
                 if (wait > TimeSpan.Zero)
                     await Task.Delay(wait, token).ConfigureAwait(false);
@@ -217,7 +246,7 @@ internal static partial class LyricsTranslationPipeline
                         systemPrompt,
                         chunks[i].Chunk,
                         chunks[i].Context,
-                        translatedByNumber,
+                        output,
                         depth: 0,
                         token).ConfigureAwait(false);
                     completed[i] = true;
@@ -229,29 +258,83 @@ internal static partial class LyricsTranslationPipeline
             }
         }
 
-        var output = new StringBuilder(prepared.ParsedLines.Length * 36);
-        var lineTranslations = new string?[prepared.ParsedLines.Length];
-        foreach (var item in unique)
+        return output.Build(token);
+    }
+
+    // 在每个分块合并时按实际时间戳数计费。避免先展开重复行或保留所有分块后才发现超限。
+    private sealed class TranslationOutput(ImmutableArray<ParsedLyricLine> lines)
+    {
+        private readonly Lock _gate = new();
+        private readonly string?[] _texts = new string?[lines.Length];
+        private int _length;
+
+        public void Merge(IReadOnlyList<LyricsTranslationUniqueLine> chunk, Dictionary<int, string> translations)
         {
-            if (!translatedByNumber.TryGetValue(item.Number, out string? translated) || string.IsNullOrWhiteSpace(translated))
-                continue;
-            foreach (int idx in item.LineIndices)
-                lineTranslations[idx] = translated;
+            lock (_gate)
+            {
+                foreach (var item in chunk)
+                {
+                    if (!translations.TryGetValue(item.Number, out string? text)) continue;
+                    foreach (int index in item.LineIndices)
+                    {
+                        int length = LineLength(index, text);
+                        if (length > LyricsParser.MaxContentLength - _length)
+                            throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "Translated lyrics exceed the size limit.")
+                            {
+                                ErrorCode = LlmErrorCode.TranslationTooLong
+                            };
+                        _length += length;
+                        _texts[index] = text;
+                    }
+                }
+            }
         }
 
-        for (int i = 0; i < prepared.ParsedLines.Length; i++)
+        // 仅在所有并行任务结束后调用。
+        public void Discard(IReadOnlyList<LyricsTranslationUniqueLine> chunk)
         {
-            string? text = lineTranslations[i];
-            if (string.IsNullOrWhiteSpace(text)) continue;
-            long ms = Math.Max(0, (long)Math.Round(prepared.ParsedLines[i].StartMs));
-            output.Append(CultureInfo.InvariantCulture, $"[{ms / 60000:00}:{ms / 1000 % 60:00}.{ms % 1000:000}]");
-            output.Append(text.Replace("\r", "").Replace("\n", " ")).Append('\n');
+            foreach (var item in chunk)
+            {
+                foreach (int index in item.LineIndices)
+                {
+                    if (_texts[index] is not { } previous) continue;
+                    _length -= LineLength(index, previous);
+                    _texts[index] = null;
+                }
+            }
         }
 
-        string lrc = output.ToString();
-        if (string.IsNullOrWhiteSpace(lrc))
-            throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "Model returned no usable translations.");
-        return lrc;
+        private int LineLength(int index, string text)
+        {
+            long minutes = StartMs(index) / 60000;
+            if (minutes > 99999)
+                throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "LRC timestamps allow up to five minute digits.");
+            // [mm:ss.fff] 和行尾换行符，分钟数最少两位。
+            int overhead = minutes switch { < 100 => 12, < 1000 => 13, < 10000 => 14, _ => 15 };
+            return overhead + text.Length;
+        }
+
+        private long StartMs(int index) => Math.Max(0, (long)Math.Round(lines[index].StartMs));
+
+        public string Build(CancellationToken token)
+        {
+            if (_length == 0)
+                throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "Model returned no usable translations.");
+            var result = new StringBuilder(_length);
+            for (int i = 0; i < _texts.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_texts[i] is not { } text) continue;
+                long ms = StartMs(i);
+                result.Append(CultureInfo.InvariantCulture, $"[{ms / 60000:00}:{ms / 1000 % 60:00}.{ms % 1000:000}]");
+                // TryParseChunk 按行读取，每个译文片段均不含换行符。
+                result.Append(text).Append('\n');
+            }
+            string lrc = result.ToString();
+            if (!LyricsParser.IsReadableTranslationLrc(lrc, token))
+                throw new LlmTranslationException(LlmFailureKind.ContentOrFormatFailure, "Model returned invalid LRC translation text.");
+            return lrc;
+        }
     }
 
     internal static string CleanModelOutput(string raw)
@@ -310,7 +393,7 @@ internal static partial class LyricsTranslationPipeline
         string systemPrompt,
         IReadOnlyList<LyricsTranslationUniqueLine> chunk,
         IReadOnlyList<string> context,
-        Dictionary<int, string> destination,
+        TranslationOutput destination,
         int depth,
         CancellationToken token)
     {
@@ -319,8 +402,7 @@ internal static partial class LyricsTranslationPipeline
         LlmCompletionResult response = await client.CompleteAsync(profile, apiKey, systemPrompt, prompt, token).ConfigureAwait(false);
         if (TryParseChunk(response, chunk, out Dictionary<int, string>? parsedMap, out bool exhaustedLength, out string failureMessage))
         {
-            foreach (var pair in parsedMap)
-                destination[pair.Key] = pair.Value;
+            destination.Merge(chunk, parsedMap);
             return;
         }
 
@@ -498,9 +580,8 @@ internal static partial class LyricsTranslationPipeline
         return sb.ToString();
     }
 
-    private static bool HasTranslatableContent(string text)
+    private static bool HasTranslatableContent(ReadOnlySpan<char> text)
     {
-        if (string.IsNullOrWhiteSpace(text) || text == "//") return false;
         foreach (char c in text)
         {
             if (char.IsLetterOrDigit(c)) return true;

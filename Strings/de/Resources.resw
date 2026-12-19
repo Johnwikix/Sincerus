@@ -3732,6 +3732,7 @@ Server: {1}</value>
   <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Nicht unterstütztes LLM-API-Protokoll.</value></data>
   <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Keine übersetzbaren Liedtextzeilen gefunden.</value></data>
   <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Der Titel überschreitet das Limit von {0} eindeutigen übersetzbaren Zeilen.</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>Nach dem Auflösen der Zeitstempel überschreitet die Übersetzung die zulässige Liedtextlänge und wurde nicht gespeichert.</value></data>
   <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Tägliches Kontingent für automatische Übersetzungen erreicht ({0}/{1}).</value></data>
   <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Doppelte LLM-Profilkennung erkannt.</value></data>
   <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>Die LLM-Einstellungen überschreiten das Dateigrößenlimit von 256 KiB.</value></data>

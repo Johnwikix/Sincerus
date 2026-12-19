@@ -3732,6 +3732,7 @@ SHA-256: {5}
   <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Неподдерживаемый протокол API LLM.</value></data>
   <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Не найдены строки текста, пригодные для перевода.</value></data>
   <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Песня превышает лимит в {0} уникальных переводимых строк.</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>После развёртывания временных меток перевод превысил допустимую длину текста песни и не был сохранён.</value></data>
   <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Достигнут дневной лимит автоперевода ({0}/{1}).</value></data>
   <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Обнаружен повторяющийся идентификатор профиля LLM.</value></data>
   <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>Настройки LLM превышают лимит размера файла в 256 КиБ и не могут быть сохранены.</value></data>

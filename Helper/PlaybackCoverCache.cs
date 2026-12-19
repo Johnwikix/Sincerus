@@ -62,19 +62,29 @@ internal static class PlaybackCoverCache
         return true;
     }
 
+    private static SemaphoreSlim WriterFor(string fullPath) =>
+        Writers[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(fullPath) % Writers.Length];
+
     internal static bool TryEvict(FileInfo file, long length, DateTime written, int generation, Func<bool> current)
     {
-        lock (Publication)
+        // 与 StoreAsync 保持相同锁序。配额维护跳过忙碌的分片，避免删除比较命中后将直接复用的原图。
+        var writer = WriterFor(file.FullName);
+        if (!writer.Wait(0)) return false;
+        try
         {
-            if (_clearing != 0 || generation != _generation) return false;
-            file.Refresh();
-            if (!file.Exists) return true;
-            if (file.Length != length || file.LastWriteTimeUtc != written ||
-                (file.Attributes & FileAttributes.ReparsePoint) != 0 || !current())
-                return false;
-            file.Delete();
-            return true;
+            lock (Publication)
+            {
+                if (_clearing != 0 || generation != _generation) return false;
+                file.Refresh();
+                if (!file.Exists) return true;
+                if (file.Length != length || file.LastWriteTimeUtc != written ||
+                    (file.Attributes & FileAttributes.ReparsePoint) != 0 || !current())
+                    return false;
+                file.Delete();
+                return true;
+            }
         }
+        finally { writer.Release(); }
     }
 
     // 原图时间决定展示图是否过期。匹配封面与远程版本键未必是内容摘要，不能只看路径和长度。
@@ -120,10 +130,12 @@ internal static class PlaybackCoverCache
         int expectedGeneration = generation ?? Generation;
         if (path.Length == 0 || IsClearing || expectedGeneration != Generation) return;
         path = Path.GetFullPath(path);
-        var writer = Writers[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(path) % Writers.Length];
+        var writer = WriterFor(path);
         await writer.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            // 释放分片可能先于异步取消完成，旧代返回前仍需检查取消。
+            token.ThrowIfCancellationRequested();
             if (IsClearing || expectedGeneration != Generation) return;
             bool unchanged = await HasSameContentAsync(path, bytes, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();

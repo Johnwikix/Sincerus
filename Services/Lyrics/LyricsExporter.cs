@@ -31,10 +31,14 @@ public static class LyricsExporter
         string translationLrc,
         string? formatOrder,
         CancellationToken token,
-        Func<bool> canCommit)
+        Func<bool> canCommit,
+        Func<CancellationToken, Task<FileStream?>>? openMatchingSource = null)
     {
         if (string.IsNullOrWhiteSpace(musicPath)) throw new ArgumentException("Music path is required.", nameof(musicPath));
         if (string.IsNullOrWhiteSpace(translationLrc)) throw new ArgumentException("Translation is empty.", nameof(translationLrc));
+        // 独立歌词文件的读取限制按字节计，缓存和解析器按字符计。
+        if (Encoding.UTF8.GetByteCount(translationLrc) > LyricsParser.MaxContentLength)
+            return (TranslationFileStatus.Skipped, null);
         string? folder = Path.GetDirectoryName(musicPath);
         if (folder is null) throw new IOException("The music file has no parent directory.");
         string stem = Path.GetFileNameWithoutExtension(musicPath);
@@ -44,15 +48,16 @@ public static class LyricsExporter
         try
         {
             if (!canCommit()) return (TranslationFileStatus.Skipped, null);
-            foreach (string name in LyricsFilePolicy.TranslationNames(stem, Path.GetExtension(musicPath), formatOrder ?? LyricsFilePolicy.DefaultOrder))
-            {
-                if (File.Exists(Path.Combine(folder, name)))
-                    return (TranslationFileStatus.Preserved, null);
-            }
+            if (HasTranslation()) return (TranslationFileStatus.Preserved, null);
             temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             await File.WriteAllTextAsync(temporary, translationLrc, new UTF8Encoding(false), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            // 仅在最终提交窗口持有原词只读句柄，避免核对通过后被改写或替换。
+            using var source = openMatchingSource is null ? null : await openMatchingSource(token).ConfigureAwait(false);
+            if (openMatchingSource is not null && source is null) return (TranslationFileStatus.Skipped, null);
             if (!canCommit()) return (TranslationFileStatus.Skipped, null);
+            if (HasTranslation()) return (TranslationFileStatus.Preserved, null);
+            token.ThrowIfCancellationRequested();
             try
             {
                 File.Move(temporary, target, overwrite: false);
@@ -64,6 +69,13 @@ public static class LyricsExporter
             }
             temporary = null;
             return (TranslationFileStatus.Created, target);
+
+            bool HasTranslation()
+            {
+                foreach (string name in LyricsFilePolicy.TranslationNames(stem, Path.GetExtension(musicPath), formatOrder ?? LyricsFilePolicy.DefaultOrder))
+                    if (File.Exists(Path.Combine(folder, name))) return true;
+                return false;
+            }
         }
         finally
         {

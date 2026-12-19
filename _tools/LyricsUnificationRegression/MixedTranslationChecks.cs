@@ -40,10 +40,42 @@ internal static class MixedTranslationChecks
                 is [{ Text: "Hello", Translation: "你好" }, { Text: "Goodbye", Translation: "再见" }],
             "enhanced time prefixes follow the original parser's accepted closing delimiters");
 
-        var labeledDirection = parser.Import("[00:01]Hello\n[00:01]译文：你好\n[00:03]再见\n[00:03]Goodbye");
-        check(parser.Parse(parser.SeparateMixedTranslation(labeledDirection, "en-US"), 5000)
+        foreach (var (name, content) in new[]
+        {
+            ("paired timestamps", "[00:01]Hello\n[00:01]译文：你好\n[00:03]再见\n[00:03]Goodbye"),
+            ("inline", "[00:01]Hello / 译文：你好\n[00:03]Goodbye / 再见"),
+            ("untimed below", "[00:01]Hello\n译文：你好\n[00:03]Goodbye\n再见"),
+            ("untimed above", "你好\n[00:01]Hello\n【譯文】再见\n[00:03]Goodbye"),
+            ("timed translation with untimed original", "[00:01]Translation: 你好\nHello\n[00:03]再见\nGoodbye"),
+            ("inline before paired timestamps", "[00:01]譯文：你好 | Hello\n[00:03]再见\n[00:03]Goodbye"),
+            ("bracketed after untimed", "[00:01]Hello\n你好\n[00:03]Goodbye（译文：再见）"),
+            ("untimed after inline", "[00:01]你好 / Hello\n[00:03]Goodbye\n[Translation]再见")
+        })
+        {
+            var source = parser.Import(content);
+            check(parser.Parse(parser.SeparateMixedTranslation(source, "en-US"), 5000)
+                    is [{ Text: "Hello", Translation: "你好" }, { Text: "Goodbye", Translation: "再见" }],
+                "an explicit translation sets the direction for unlabeled rows: " + name);
+        }
+
+        var russian = parser.Import("[00:01]Hello / Привет\n[00:03]Goodbye\nTranslation: Пока");
+        check(parser.Parse(parser.SeparateMixedTranslation(russian, "zh-CN"), 5000)
+                is [{ Text: "Hello", Translation: "Привет" }, { Text: "Goodbye", Translation: "Пока" }],
+            "a labeled continuation establishes a script absent from the preferred language");
+        var conflict = parser.Import("[00:01]Hello\n[00:01]译文：你好\n[00:02]再见 / Translation: Goodbye\n[00:03]世界 / World");
+        check(parser.Parse(parser.SeparateMixedTranslation(conflict, "en-US"), 5000)
+                is [{ Text: "Hello", Translation: "你好" }, { Text: "再见", Translation: "Goodbye" },
+                    { Text: "世界", Translation: "World" }],
+            "conflicting labels across layouts preserve explicit pairs and fall back to preference for the rest");
+        var strayCredit = parser.Import("翻译：Alice\n[00:01]Hello / 你好\n[00:03]Goodbye / 再见");
+        check(parser.Parse(parser.SeparateMixedTranslation(strayCredit, "zh-CN"), 5000)
                 is [{ Text: "Hello", Translation: "你好" }, { Text: "Goodbye", Translation: "再见" }],
-            "an explicit translation pair establishes direction for unlabeled rows");
+            "a credit beside a complete inline pair cannot give a direction to the track");
+        var ambiguousLabel = parser.Import("[00:01]Hello\n译文：你好\n[00:02]Goodbye\n[00:03]World / 世界\n[00:04]Night / 夜晚");
+        check(parser.Parse(parser.SeparateMixedTranslation(ambiguousLabel, "en-US"), 5000)
+                is [{ Text: "Hello", Translation: "" }, { Text: "Goodbye", Translation: "" },
+                    { Text: "世界", Translation: "World" }, { Text: "夜晚", Translation: "Night" }],
+            "an equally plausible preceding or following label cannot reorient unrelated pairs");
         foreach (var shortLyrics in new[] { "[00:01]Hello / 你好", "[00:01]你好\n[00:01]Hello", "[00:01]Hello\n译文：你好" })
             check(parser.Parse(parser.SeparateMixedTranslation(parser.Import(shortLyrics)), 5000)
                     is [{ Text: "Hello", Translation: "你好" }], "unambiguous single pair: " + shortLyrics.ReplaceLineEndings("|"));

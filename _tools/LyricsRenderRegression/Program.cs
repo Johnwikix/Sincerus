@@ -44,11 +44,13 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         string output = Path.Combine(AppContext.BaseDirectory, "result.txt");
         File.WriteAllText(output, "RUNNING\n");
         Resources.MergedDictionaries.Add(new XamlControlsResources());
-        if (Environment.GetCommandLineArgs().Contains("--taskbar-layout"))
+        bool transparent = Environment.GetCommandLineArgs().Contains("--transparent-layout");
+        if (transparent || Environment.GetCommandLineArgs().Contains("--taskbar-layout"))
         {
             try
             {
-                await TaskbarLayoutChecks.RunAsync(output);
+                if (transparent) await CheckTransparentLayoutAsync(output);
+                else await TaskbarLayoutChecks.RunAsync(output);
                 File.AppendAllText(output, "PASS\n");
             }
             catch (Exception ex) { File.AppendAllText(output, "FAIL: " + ex); }

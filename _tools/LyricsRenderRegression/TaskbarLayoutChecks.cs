@@ -298,6 +298,52 @@ internal static class TaskbarLayoutChecks
             await Seek(10000);
             Check(main.Text == "下一句" && X() >= 0, "A normal TTML line inherited the previous offset");
 
+            const string plain = "[00:10.00]first\n[01:10.00]" + longText;
+            var live = await PlaybackTimingChecks.LoadAsync(plain, 0);
+            var replay = await PlaybackTimingChecks.LoadAsync(plain, 75);
+            Check(!live[0].UsesTrackEnd && live[^1].UsesTrackEnd && live[^1].EndMs == 72000 &&
+                replay[^1].UsesTrackEnd && replay[^1].EndMs == 77000, "Only the implicit final line follows track duration");
+            renderer.SetLyrics(live);
+            await Seek(70000);
+            double leftEdge = X();
+            await Seek(71800);
+            double travel = leftEdge - X();
+            Check(travel > 30, "Unknown duration should use the original two-second fallback");
+            async Task CheckPan(double expected, string stage)
+            {
+                await Task.Delay(80);
+                double actual = (leftEdge - X()) / travel;
+                Check(Math.Abs(actual - expected) * travel < 2, $"{stage}: expected {expected:P2}, got {actual:P2}");
+            }
+
+            renderer.SetTrackDuration(75000);
+            await CheckPan(.325, "First stream duration arrived");
+            renderer.SetLyrics(replay, 75000);
+            await CheckPan(.325, "Replay with known duration");
+            renderer.SetTrackDuration(78000);
+            await CheckPan(.15625, "Duration corrected");
+            renderer.SetOffset(-2000);
+            await CheckPan(.35, "Negative lyric offset");
+            renderer.SetOffset(1000);
+            await CheckPan((800.0 / 7000 - .1) / .8, "Positive lyric offset");
+            renderer.SetOffset(0);
+            renderer.SetLyrics(live);
+            await CheckPan(1, "Next unknown track must not inherit the old duration");
+            var explicitEnd = await PlaybackTimingChecks.LoadAsync(
+                $"<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"70s\" end=\"72s\">{longText}</p></div></body></tt>", 0);
+            renderer.SetLyrics(explicitEnd, 75000);
+            Check(!explicitEnd[^1].UsesTrackEnd, "An explicit TTML end must survive projection");
+            await CheckPan(1, "Explicit TTML end must not expand");
+            renderer.SetTrackDuration(71000);
+            renderer.SetPlaybackTime(70500);
+            await CheckPan(.5, "Explicit TTML end clamped to a shorter track");
+            var early = await PlaybackTimingChecks.LoadAsync("[00:01.00]" + longText, 0);
+            Check(early[^1].EndMs == 10500, "Early final lyric uses the 10.5s placeholder");
+            renderer.SetLyrics(early);
+            await Seek(10500);
+            renderer.SetTrackDuration(20000);
+            await CheckPan(.5, "Late duration supersedes the 10.5s placeholder");
+
             using var floating = new TextBlockLyricsRenderer();
             floating.SetStyle(Style);
             floating.SetLyrics([Line(0, multiline, "translation", "pronunciation")]);

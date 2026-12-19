@@ -1,3 +1,21 @@
+## 2026-12-19 修复歌词翻译、暂停显示和设置弹窗布局问题
+
+- `LibraryTrackActions.cs` 将排队的手动翻译绑定到提交时的服务配置，请求配置变更后停止旧任务并提示用户。
+- `LyricsTranslationPipeline.cs`、`LyricsParser.cs`、`LlmErrors.cs`、`Strings/*/Resources.resw` 按时间戳展开后的实际长度限制译文，拒绝无效 LRC，遇到 429 转串行重试前清除未完成分块的部分译文。
+- `LlmTranslationCache.cs`、`LlmTranslationService.cs` 按 UTF-8 序列化大小检查缓存，超过 2 MiB 时保留旧文件，临时显示自动译文并暂停该曲的自动重试。
+- `LyricsRefreshService.cs`、`LyricsFilePolicy.cs`、`LyricsExporter.cs`、`AutoLyricsTranslationCoordinator.cs` 在手动和自动另存前复核本地原词来源与内容，跳过已变更的来源并保留已有译文文件。
+- `AdvanceLyricsCanvasControl.Transparent.cs`、`LyricsRenderCoordinator*.cs`、`LyricsSynchronizer.cs` 分帧测量透明歌词，同曲重排时按屏幕上的歌词响应点击并保留滚轮输入，换曲时保留淡入淡出。普通模式暂停稳定后跳过重绘，拖动进度仍能定位歌词，回到前奏时清除旧高亮。
+- `LlmTranslationService.cs`、`LlmTranslationCardViewModel.cs` 区分密钥缺失和读取失败，凭据恢复可用后允许继续翻译。
+- `MainWindow.xaml.cs`、`MainWindowPresentation.cs` 在快速还原窗口时同步最小化状态，更新桌面歌词和曲目列表布局。
+- `LyricsParser.MixedTranslation.cs` 按显式译文标注判断混排歌词的原译方向，兼顾同行和跨行配对。
+- `LlmUrlHelper.cs`、`LlmTranslationService.cs` 拒绝无法规范化的国际化域名，避免修正地址后沿用来源不明的旧密钥。
+- `LyricsParser.cs`、`LyricsTranslationPipeline.cs`、`LlmTranslationCache.cs` 复用原词解析结果，已有独立译轨时仅查找手动覆盖缓存，跳过无关译文的反序列化。
+- `LlmSettingsViewModel.cs`、`LlmTranslationService.cs` 在配置锁外异步查询密钥状态，编辑服务地址时不再逐字读取凭据，切换方案后忽略过期结果。
+- `StartupCoordinator.cs`、`LlmTranslationService.cs` 在后台预热翻译配置，复用首次读取任务，首窗无需等待凭据查询。
+- `PlaybackCoverCache.cs` 让缓存淘汰跳过正在写入或校验复用的封面，删除前复核文件状态。取得写锁后优先响应排队期间的取消请求。
+- `LyricsRefreshService.cs`、`LyricLine.cs`、`DesktopLyricsWindow.xaml.cs`、`TextBlockLyricsRenderer.cs` 让任务栏歌词中未标明结束时间的普通末句随实际曲长更新。
+- `ContentDialogLayout.cs`、`SettingsDialog.xaml` 仅在弹窗模板内调整布局和按钮圆角，设置弹窗恢复原三列宽度上限，窄窗两侧保留边距。
+
 ## 2026-12-19 统一播放页封面展开和收回动画
 
 - `PlaybackOverlay*.cs`、`PlayingDetailControl.HdrEntrance.cs`、`PlaybackSceneCoverPresenter.cs` 让透明、着色器和自定义图片背景都从底栏封面展开并收回。切换背景后等待当前画布就绪，窗口尺寸、显示缩放和 3D 投影变化时按实际画面定位封面。

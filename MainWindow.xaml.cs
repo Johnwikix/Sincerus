@@ -33,7 +33,7 @@ namespace WinUIMusicPlayer
 {
     public sealed partial class MainWindow : WindowEx, IDisposable
     {
-        public AppViewModel ViewModel => App.Services.GetRequiredService<AppViewModel>();
+        public AppViewModel ViewModel { get; } = App.Services.GetRequiredService<AppViewModel>();
         internal event Action? EndingSession;
         public event EventHandler themeChanged;
         public event EventHandler styleChanged;
@@ -49,7 +49,6 @@ namespace WinUIMusicPlayer
         private readonly DispatcherQueueHandler _updateTaskbarProgress;
         private bool _taskbarButtonCreated;
         private bool _taskbarProgressQueued;
-        private bool _trackListMinimized;
         private bool _disposed;
         private Controls.NotifyIconControl? _notifyIconControl;
         private ILogger<MainWindow> _logger;
@@ -138,20 +137,13 @@ namespace WinUIMusicPlayer
 
         private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
         {
-            if (AppWindow == null) return;
-            if (args.DidPresenterChange || args.DidVisibilityChange)
-            {
-                bool isMinimized = sender.Presenter is OverlappedPresenter minimizedCheck
-                    && minimizedCheck.State == OverlappedPresenterState.Minimized;
-                NotifyTrackListPresentation(sender, isMinimized);
-                if (App.Services.GetRequiredService<AppViewModel>().IsInitialized)
-                    App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized = isMinimized;
-            }
+            if (_disposed) return;
+            var state = MainWindowPresentation.Update(sender, args, Content, ViewModel.State.DesktopLyrics);
 
             // 仅窗口可见性（收进/弹出托盘）参与桌面歌词的详情页隐藏判断：
             // 失焦、最小化到任务栏时窗口仍存在，AppWindow.IsVisible 保持 true，不恢复歌词。
             // 最小化只改 Presenter 状态不触发 DidVisibilityChange，无需单独处理。
-            if (App.Services.GetRequiredService<AppViewModel>().IsInitialized && args.DidVisibilityChange)
+            if (args.DidVisibilityChange && ViewModel.IsInitialized)
             {
                 App.Services.GetRequiredService<DesktopLyrics.DesktopLyricsViewModel>().IsMainWindowShown =
                     sender.IsVisible;
@@ -166,36 +158,10 @@ namespace WinUIMusicPlayer
                 }
             }
 
-            // 状态切换瞬间 DidPositionChange/DidSizeChange 会先于 DidPresenterChange 到达,
-            // 此时 op.State 仍是旧值(Restored), 但 AppWindow.Position/Size 已经是新状态
-            // (Maximized/FullScreen/Minimized)的尺寸. 一旦捕获就会污染 _lastRestoredBounds.
-            // 故状态切换期间绝对不捕获 — 根因防御.
-            if (args.DidPresenterChange) return;
-
-            if (args.DidPositionChange || args.DidSizeChange)
-            {
-                // 注意: 窗口进入 FullScreen 时 Presenter 类型会从 OverlappedPresenter 切换到
-                // FullScreenPresenter (二者是 AppWindowPresenter 的兄弟类, 不是父子),
-                // 此时 `is OverlappedPresenter` 永远为 false 是预期行为 — FullScreen 下
-                // _lastRestoredBounds 不应被刷新 (配合尺寸合理性校验 200..10000 双重防御)。
-                if (AppWindow.Presenter is OverlappedPresenter op)
-                {
-                    var state = op.State;
-                    // 快速 Restore(false) 可能只有尺寸通知。复用此处的状态读取，普通拖动不触发列表校验。
-                    bool minimized = state == OverlappedPresenterState.Minimized;
-                    if (_trackListMinimized != minimized)
-                        NotifyTrackListPresentation(sender, minimized);
-                    if (state == OverlappedPresenterState.Restored)
-                        CaptureRestoredBounds();
-                }
-            }
-        }
-
-        private void NotifyTrackListPresentation(Microsoft.UI.Windowing.AppWindow window, bool minimized)
-        {
-            if (_disposed) return;
-            _trackListMinimized = minimized;
-            TrackListAdaptiveColumns.OnWindowPresentationChanged(Content?.XamlRoot, window.IsVisible && !minimized);
+            // Presenter 切换期间尺寸可能先于状态变化，禁止写入正常窗口的还原基准。
+            if (!args.DidPresenterChange && (args.DidPositionChange || args.DidSizeChange)
+                && state == OverlappedPresenterState.Restored)
+                CaptureRestoredBounds();
         }
 
         private void SetWindow()

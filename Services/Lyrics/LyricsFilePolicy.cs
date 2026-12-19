@@ -65,6 +65,11 @@ public static class LyricsFilePolicy
     public static async Task<string> ReadAsync(string file, CancellationToken token)
     {
         await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
+        return await ReadAsync(stream, token).ConfigureAwait(false);
+    }
+
+    internal static async Task<string> ReadAsync(FileStream stream, CancellationToken token)
+    {
         if (stream.Length > LyricsParser.MaxContentLength) throw new FormatException("Lyrics exceed the file size limit.");
         byte[] data = new byte[stream.Length];
         await stream.ReadExactlyAsync(data, token);

@@ -1,29 +1,47 @@
 #if LIBRARY_COVER_CHECK
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WinUIMusicPlayer.Helper;
+using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.View.Controls;
 using Tier = WinUIMusicPlayer.View.Controls.TrackListColumnTier;
 
 internal sealed partial class TestWindow
 {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowPlacement
+    {
+        public int Length, Flags, ShowCommand;
+        public Windows.Graphics.PointInt32 MinPosition, MaxPosition;
+        public Windows.Graphics.RectInt32 NormalBounds;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowPlacement(nint hwnd, ref WindowPlacement placement);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPlacement(nint hwnd, ref WindowPlacement placement);
+
     private async Task CheckTrackListRestore(ListView list)
     {
         var root = _root.XamlRoot;
         var presenter = (OverlappedPresenter)AppWindow.Presenter;
         bool presented = true;
-        bool minimized = false;
+        var lyrics = new DesktopLyricsState();
+        var transitions = new List<bool>();
+        lyrics.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(DesktopLyricsState.IsMainWindowMinimized))
+                transitions.Add(lyrics.IsMainWindowMinimized);
+        };
 
         void OnPresentationChanged(AppWindow window, AppWindowChangedEventArgs args)
         {
-            // Match MainWindow. Restore(false) can send only a size change.
-            bool nowMinimized = presenter.State == OverlappedPresenterState.Minimized;
-            if (!args.DidVisibilityChange && !args.DidPresenterChange &&
-                !(nowMinimized != minimized && (args.DidPositionChange || args.DidSizeChange))) return;
-            minimized = nowMinimized;
-            presented = window.IsVisible && !minimized;
-            TrackListAdaptiveColumns.OnWindowPresentationChanged(root, presented);
+            MainWindowPresentation.Update(window, args, _root, lyrics);
+            presented = window.IsVisible && !lyrics.IsMainWindowMinimized;
         }
 
         // Enumerate materialized children. FindName on x:Load elements can itself load the columns.
@@ -85,6 +103,23 @@ internal sealed partial class TestWindow
             presenter.Restore(false);
             await Wait(() => presented);
             await Expect(550, Tier.Narrow, "restore repairs a single stale row despite unchanged tracker tier");
+
+            Check(transitions.SequenceEqual((bool[])[true, false]), "normal restore publishes one minimize and one resume to lyrics");
+
+            // Maximize() activates the fixture. Request the same restore target while it is minimized.
+            presenter.Minimize(false);
+            await Wait(() => lyrics.IsMainWindowMinimized);
+            var placement = new WindowPlacement { Length = Marshal.SizeOf<WindowPlacement>() };
+            Check(GetWindowPlacement(_hwnd, ref placement), "read minimized window placement");
+            placement.ShowCommand = 7; // SW_SHOWMINNOACTIVE
+            placement.Flags |= 2; // WPF_RESTORETOMAXIMIZED
+            Check(SetWindowPlacement(_hwnd, ref placement), "request maximized restore without activating");
+            presenter.Restore(false);
+            await Wait(() => presented && presenter.State == OverlappedPresenterState.Maximized);
+            Check(transitions.SequenceEqual((bool[])[true, false, true, false]), "maximized restore also resumes lyrics exactly once");
+            presenter.Restore(false);
+            await Wait(() => presenter.State == OverlappedPresenterState.Restored);
+            await Expect(550, Tier.Narrow, "restoring normal bounds after maximize keeps the narrow tier");
 
             list.Width = 570;
             await Expect(570, Tier.Narrow, "widening into the hysteresis band keeps narrow rows");

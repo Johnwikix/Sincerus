@@ -3732,6 +3732,7 @@ SHA-256: {5}
   <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>サポートされていない LLM API プロトコルです。</value></data>
   <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>翻訳可能な歌詞行が見つかりません。</value></data>
   <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>翻訳可能なユニーク歌詞行が上限の {0} 行を超えているため中止しました。</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>タイムスタンプごとに展開した訳文が歌詞の長さの上限を超えたため、保存できませんでした。</value></data>
   <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>本日の自動翻訳上限に達しました（{0}/{1}）。</value></data>
   <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>重複する LLM プロファイル ID が検出されました。</value></data>
   <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM 設定サイズが 256 KiB の上限を超えているため保存できません。</value></data>

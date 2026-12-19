@@ -53,7 +53,9 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         try
         {
             Resources.MergedDictionaries.Add(new XamlControlsResources());
-            using var provider = new ServiceCollection().AddSingleton<SettingsViewModel>().BuildServiceProvider();
+            using var provider = new ServiceCollection().AddSingleton<SettingsViewModel>()
+                .AddSingleton<WinUIMusicPlayer.ViewModel.Controls.PlaybackTransitionsViewModel>()
+                .BuildServiceProvider();
             WinUIMusicPlayer.App.Services = provider;
             var frame = new BrowseHost { CreatePage = type => type == typeof(SettingsPage) ? new SettingsPage() : new Page() };
             var navigation = new NavigationView { PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact,
@@ -70,6 +72,12 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 900));
             window.AppWindow.Move(new Windows.Graphics.PointInt32(-30000, -30000));
             window.AppWindow.Show(false);
+            if (Environment.GetCommandLineArgs().Contains("--dialogs"))
+            {
+                await VerifyDialogsAsync(window, navigation);
+                File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "result.txt"), _results);
+                return;
+            }
             frame.Navigate(typeof(SettingsPage));
             await Settle(frame);
             Check(ProbeSection.Created.Count == 1 && ProbeSection.Created[0] is GeneralSettingsControl,

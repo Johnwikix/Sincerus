@@ -3732,6 +3732,7 @@ Sunucu: {1}</value>
   <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Desteklenmeyen LLM API protokolü.</value></data>
   <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Çevrilebilecek geçerli şarkı sözü satırı yok.</value></data>
   <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Şarkı, {0} benzersiz çevrilebilir satır sınırını aşıyor.</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>Zaman damgaları genişletildiğinde çeviri şarkı sözü uzunluk sınırını aştığı için kaydedilmedi.</value></data>
   <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Günlük otomatik çeviri sınırına ulaşıldı ({0}/{1}).</value></data>
   <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Yinelenen LLM profil kimliği algılandı.</value></data>
   <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM ayarları 256 KiB dosya boyutu sınırını aştığından kaydedilemiyor.</value></data>

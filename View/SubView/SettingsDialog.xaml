@@ -14,12 +14,14 @@
     mc:Ignorable="d">
 
     <ContentDialog.Resources>
+        <Thickness x:Key="ContentDialogSurfaceMargin">12</Thickness>
         <DataTemplate x:Key="FontComboboxTemplate" x:DataType="model:FontInfo">
             <TextBlock FontFamily="{x:Bind FontFamily}" Text="{x:Bind DisplayName}" />
         </DataTemplate>
     </ContentDialog.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <!--  原三列宽度上限：3 × 250 + 2 × 16 列间距 + 两侧各 4 + 10 留白。窄窗仍按可用宽度重排。  -->
+    <Grid MaxWidth="810" RowDefinitions="Auto,Auto,*">
         <Grid Grid.Row="0" Margin="10,0,0,0">
             <TextBlock
                 x:Uid="Settings"

@@ -50,13 +50,26 @@ internal static partial class LlmUrlHelper
         if (raw.EndsWith('#')) raw = raw[..^1].TrimEnd();
         if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
             return false;
-        if (string.IsNullOrWhiteSpace(uri.IdnHost))
-            return false;
-        string host = uri.IdnHost.Contains(':') && !uri.IdnHost.StartsWith('[')
-            ? $"[{uri.IdnHost}]"
-            : uri.IdnHost;
+        if (!TryGetHost(uri, out string host)) return false;
+        if (host.Contains(':') && !host.StartsWith('['))
+            host = $"[{host}]";
         origin = $"{uri.Scheme.ToLowerInvariant()}://{host.ToLowerInvariant()}:{uri.Port}";
         return true;
+    }
+
+    // Uri.TryCreate 延迟执行 IDN 校验，例如含孤立零宽连接符的主机名会在访问 IdnHost 时抛出。
+    private static bool TryGetHost(Uri uri, out string host)
+    {
+        try
+        {
+            host = uri.IdnHost;
+            return !string.IsNullOrWhiteSpace(host);
+        }
+        catch (UriFormatException)
+        {
+            host = string.Empty;
+            return false;
+        }
     }
 
     internal static (Uri Uri, bool Verbatim) ValidateBaseUri(LlmProviderProfile profile)
@@ -65,7 +78,7 @@ internal static partial class LlmUrlHelper
         bool verbatim = raw.EndsWith('#');
         if (verbatim) raw = raw[..^1].TrimEnd();
 
-        if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https") || !TryGetHost(uri, out _))
             throw new LlmTranslationException(LlmFailureKind.ConfigurationFatal, "API URL must be a valid http:// or https:// URL.")
             {
                 ErrorCode = LlmErrorCode.InvalidBaseUrl

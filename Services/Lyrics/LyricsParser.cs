@@ -21,8 +21,11 @@ public sealed partial class LyricsParser
     private static readonly Regex QrcWord = new(@"(.*?)\((\d+),(\d+)\)", RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex Offset = new(@"(?i)(?:^|[\r\n])\[offset:([+-]?\d+)\]", RegexOptions.CultureInvariant, RegexTimeout);
 
+    [GeneratedRegex(@"^\[[0-9]{1,5}:[0-5][0-9](?:[.:][0-9]{1,3})?\]", RegexOptions.CultureInvariant)]
+    private static partial Regex PlainLrcTimestamp();
+
     private readonly object _parseLock = new();
-    private readonly List<(string Content, LyricsFormat Format, List<SourceLine> Lines)> _recent = [];
+    private readonly List<(string Content, LyricsFormat Format, List<SourceLine> Lines, bool Detected)> _recent = [];
 
     private sealed record SourceLine(string Text, double Start, double? End,
         ImmutableArray<ParsedLyricWord> Words, string? Key = null, int LrcRow = -1);
@@ -31,6 +34,10 @@ public sealed partial class LyricsParser
     {
         if (string.IsNullOrWhiteSpace(content)) return LyricsFormat.Unknown;
         CheckSize(content);
+        // 只复用按正文检测过的格式。旧库格式字段和调用方指定的译轨格式不能作为检测依据。
+        lock (_parseLock)
+            foreach (var entry in _recent)
+                if (entry.Detected && entry.Content == content) return entry.Format;
         if (content.AsSpan().TrimStart().StartsWith("<", StringComparison.Ordinal))
             return TryReadXml(content)?.Root?.Name.LocalName == "tt" ? LyricsFormat.Ttml : LyricsFormat.Unknown;
         // .NET 10+ 的 Span 行枚举兼容 CR、LF 和 CRLF，分行无需创建数组或改写原文。
@@ -100,8 +107,53 @@ public sealed partial class LyricsParser
 
     public bool HasLyrics(LyricsDocument document, CancellationToken token = default)
     {
-        try { return ParseSource(document.Original.Content, Detect(document.Original.Content), token).Count > 0; }
+        try { return ParseSource(document.Original.Content, Detect(document.Original.Content), token, detected: true).Count > 0; }
         catch (Exception ex) when (ex is FormatException or OverflowException or RegexMatchTimeoutException or System.Xml.XmlException) { return false; }
+    }
+
+    // 通常模型译轨是每行一个时间戳，直接检查即可。含额外时间码、偏移量等语法时沿用实际解析规则，
+    // 防止旧缓存或模型正文中的非法时间码让整个原文投影失败。
+    internal static bool IsReadableTranslationLrc(string? content, CancellationToken token = default)
+    {
+        if (content is null || content.Length > MaxContentLength) return false;
+        bool hasText = false;
+        try
+        {
+            foreach (var raw in content.AsSpan().EnumerateLines())
+            {
+                token.ThrowIfCancellationRequested();
+                var line = raw.Trim();
+                if (line.IsEmpty) continue;
+                if (!PlainLrcTimestamp().IsMatch(line))
+                    return ParseSourceCore(content, LyricsFormat.Lrc, token).Count > 0;
+                var text = line[(line.IndexOf(']') + 1)..].Trim();
+                if (text.ContainsAny('[', '<') && TimeTag.IsMatch(text))
+                    return ParseSourceCore(content, LyricsFormat.Lrc, token).Count > 0;
+                if (!text.IsEmpty && text is not "//") hasText = true;
+            }
+            return hasText;
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException or RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    // 供缓存身份查询复用已解析的原文，不创建展示行，也不对齐译轨和发音轨。
+    internal IEnumerable<(double StartMs, string Text)> GetOriginalLines(LyricsDocument document, CancellationToken token)
+    {
+        string content = document.Original.Content;
+        var lines = ParseSource(content, Detect(content), token, detected: true);
+        foreach (var line in InTimeOrder(lines)) yield return (line.Start, line.Text);
+    }
+
+    private static List<SourceLine> InTimeOrder(List<SourceLine> lines)
+    {
+        // 时间戳重复时保留原文顺序，排序副本以免改变混排检测依赖的原始行序。
+        for (int i = 1; i < lines.Count; i++)
+            if (lines[i].Start < lines[i - 1].Start)
+                return lines.OrderBy(line => line.Start).ToList();
+        return lines;
     }
 
     internal IEnumerable<string> GetAlignedTranslationLines(LyricsDocument document, CancellationToken token)
@@ -122,9 +174,7 @@ public sealed partial class LyricsParser
     public ImmutableArray<ParsedLyricLine> Parse(LyricsDocument document, double durationMs, CancellationToken token = default)
     {
         var format = Detect(document.Original.Content);
-        var lines = ParseSource(document.Original.Content, format, token);
-        // Stable ordering is essential for duplicate timestamps; duplicate rows remain original rows.
-        lines = lines.OrderBy(line => line.Start).ToList();
+        var lines = InTimeOrder(ParseSource(document.Original.Content, format, token, detected: true));
         var translations = string.IsNullOrWhiteSpace(document.TranslationLrc)
             ? [] : ParseSource(document.TranslationLrc, LyricsFormat.Lrc, token);
         var pronunciations = string.IsNullOrWhiteSpace(document.PronunciationLrc)
@@ -204,22 +254,29 @@ public sealed partial class LyricsParser
         return result;
     }
 
-    private List<SourceLine> ParseSource(string content, LyricsFormat format, CancellationToken token)
+    private List<SourceLine> ParseSource(string content, LyricsFormat format, CancellationToken token, bool detected = false)
     {
         token.ThrowIfCancellationRequested();
         lock (_parseLock)
-            foreach (var entry in _recent)
-                if (entry.Format == format && entry.Content == content) return entry.Lines;
+        {
+            for (int i = 0; i < _recent.Count; i++)
+            {
+                var entry = _recent[i];
+                if (entry.Format != format || entry.Content != content) continue;
+                if (detected && !entry.Detected) _recent[i] = (entry.Content, format, entry.Lines, true);
+                return entry.Lines;
+            }
+        }
         var lines = ParseSourceCore(content, format, token);
         lock (_parseLock)
         {
             if (_recent.Count >= 4) _recent.RemoveAt(0);
-            _recent.Add((content, format, lines));
+            _recent.Add((content, format, lines, detected));
         }
         return lines;
     }
 
-    private List<SourceLine> ParseSourceCore(string content, LyricsFormat format, CancellationToken token)
+    private static List<SourceLine> ParseSourceCore(string content, LyricsFormat format, CancellationToken token)
     {
         CheckSize(content);
         if (format == LyricsFormat.Ttml) return ParseTtml(content, token);

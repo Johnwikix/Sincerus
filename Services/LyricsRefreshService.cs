@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
@@ -35,6 +37,12 @@ public interface ILlmTranslationService
     string[] LastManualErrorArgs => [];
 }
 
+internal sealed record LocalLyricsSource(string BasePath, string SourceOrder, string? OriginalFile,
+    byte[] ContentHash, DateTime? EmbeddedFileWriteTimeUtc = null)
+{
+    internal static byte[] Hash(string content) => SHA256.HashData(MemoryMarshal.AsBytes(content.AsSpan()));
+}
+
 internal sealed record ResolvedLyricsSource(
     LyricsDocument? Document,
     LyricsSource SelectedSource,
@@ -42,7 +50,8 @@ internal sealed record ResolvedLyricsSource(
     LyricsCacheEntry? OneShotCache,
     string? AutomaticKind,
     int AutomaticSourceRevision,
-    long AutomaticRevision);
+    long AutomaticRevision,
+    LocalLyricsSource? LocalSource);
 
 internal sealed record LyricsResolutionResult(
     List<LyricLine> Lines,
@@ -50,7 +59,8 @@ internal sealed record LyricsResolutionResult(
     string? GeneratedPronunciation,
     LyricsSource SelectedSource,
     bool HasAuthoritativeTranslation,
-    string? DisplayedCacheTargetLanguage);
+    string? DisplayedCacheTargetLanguage,
+    LocalLyricsSource? LocalSource);
 
 /// <summary>Source resolution and display projection. The caller owns cancellation and UI publication.</summary>
 public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsParser parser,
@@ -102,6 +112,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
         WebDavSource? remoteSource = null;
         bool remoteSourceResolved = false;
         LyricsDocument? document = null;
+        LocalLyricsSource? localSource = null;
         LyricsSource selectedSource = LyricsSource.Database;
         string? automaticKind = null;
         int automaticSourceRevision = 0;
@@ -122,9 +133,21 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             switch (selectedSource)
             {
                 case LyricsSource.File when !music.IsRemote:
-                    document = await ReadLocalAsync(LyricsFilePolicy.SidecarBase(music), formatOrder, token).ConfigureAwait(false);
-                    if (document is null && music.Id <= 0 && !string.IsNullOrWhiteSpace(music.EmbeddedLyrics))
-                        document = TryImport(music.EmbeddedLyrics, null, token);
+                    string basePath = LyricsFilePolicy.SidecarBase(music);
+                    (document, localSource) = await ReadLocalAsync(basePath, formatOrder, sourceOrder, token).ConfigureAwait(false);
+                    if (document is null && music.Id <= 0 && music.EmbeddedLyrics is { Length: > 0 } embedded)
+                    {
+                        document = TryImport(embedded, null, token);
+                        if (document is not null && File.Exists(music.Path))
+                        {
+                            try
+                            {
+                                localSource = new(basePath, sourceOrder, null, LocalLyricsSource.Hash(embedded), File.GetLastWriteTimeUtc(music.Path));
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                            { logger.LogDebug(ex, "Could not verify embedded lyrics source: {Path}", music.Path); }
+                        }
+                    }
                     break;
                 case LyricsSource.File:
                     if ((await GetRemoteSourceAsync().ConfigureAwait(false)) is not { Kind: RemoteSourceKind.WebDav } davSource) break;
@@ -158,7 +181,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             if (!saved) document = stored.Document;
         }
 
-        return new(document, selectedSource, stored, cached, automaticKind, automaticSourceRevision, automaticRevision);
+        return new(document, selectedSource, stored, cached, automaticKind, automaticSourceRevision, automaticRevision, localSource);
 
         bool HasStoredLyrics() => hasStoredLyrics ??= storedDocument is not null && parser.HasLyrics(storedDocument, token);
 
@@ -278,7 +301,6 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
 
     internal async Task<LyricsResolutionResult> ResolveAndProjectAsync(Music music, CancellationToken token, Action<List<LyricLine>>? publishCached = null)
     {
-        string formatOrder = AppSettings.LocalLyricsFormatOrder;
         ResolvedLyricsSource resolved = await ResolveSourceDocumentAsync(music, token, publishCached).ConfigureAwait(false);
         LyricsDocument? document = resolved.Document;
         LyricsSource selectedSource = resolved.SelectedSource;
@@ -337,7 +359,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
                     }
                     if (accepted && !music.IsRemote && selectedSource == LyricsSource.File)
                     {
-                        try { await LyricsExporter.TryCreateTranslationFileIfAbsentAsync(LyricsFilePolicy.SidecarBase(music), translation, formatOrder, token).ConfigureAwait(false); }
+                        try { await TrySaveLocalTranslationAsync(music, resolved.LocalSource, translation, token, static () => true).ConfigureAwait(false); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         { logger.LogWarning(ex, "无法写入大模型翻译侧车文件: {Path}", music.Path); }
                     }
@@ -375,7 +397,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             ? cachedTargetLanguage
             : null;
         var projected = Project(displayDocument, music.Duration.TotalMilliseconds, token);
-        return new(projected, document, generatedPronunciation, selectedSource, hasAuthoritativeTranslation, displayedCacheTarget);
+        return new(projected, document, generatedPronunciation, selectedSource, hasAuthoritativeTranslation, displayedCacheTarget, resolved.LocalSource);
     }
 
     private LyricsDocument PrepareForDisplay(LyricsDocument document, LyricsSource source, CancellationToken token) =>
@@ -383,11 +405,12 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             ? parser.SeparateMixedTranslation(document, AppData.SystemLanguage, token)
             : document;
 
-    private async Task<LyricsDocument?> ReadLocalAsync(string musicPath, string order, CancellationToken token)
+    private async Task<(LyricsDocument? Document, LocalLyricsSource? Source)> ReadLocalAsync(
+        string musicPath, string order, string sourceOrder, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(musicPath)) return null;
+        if (string.IsNullOrWhiteSpace(musicPath)) return default;
         string? folder = Path.GetDirectoryName(musicPath);
-        if (folder is null) return null;
+        if (folder is null) return default;
         string stem = Path.GetFileNameWithoutExtension(musicPath);
         foreach (string ext in LyricsFilePolicy.Extensions(order))
         {
@@ -429,12 +452,66 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
                     { logger.LogWarning(ex, "Could not read pronunciation: {Path}", pronunciationFile); }
                 }
-                return document;
+                return (document, new(musicPath, sourceOrder, file, LocalLyricsSource.Hash(content)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
             { logger.LogWarning(ex, "Could not read lyrics: {Path}", file); }
         }
-        return null;
+        return default;
+    }
+
+    internal async Task<TranslationFileStatus> TrySaveLocalTranslationAsync(Music music, LocalLyricsSource? source,
+        string translation, CancellationToken token, Func<bool> canCommit)
+    {
+        if (source is null) return TranslationFileStatus.Skipped;
+        string order = AppSettings.LocalLyricsFormatOrder;
+        var result = await LyricsExporter.TryCreateTranslationFileIfAbsentAsync(source.BasePath, translation, order, token,
+            () => canCommit() && !music.IsRemote && LyricsFilePolicy.SidecarBase(music) == source.BasePath &&
+                AppSettings.LyricsSourceOrder == source.SourceOrder && AppSettings.LocalLyricsFormatOrder == order,
+            ct => OpenMatchingOriginalAsync(music, source, order, ct)).ConfigureAwait(false);
+        return result.Status;
+    }
+
+    // 只复核本地原词。重新执行完整来源解析可能触发联网搜索、写库或把另一来源误当作同一文件。
+    private async Task<FileStream?> OpenMatchingOriginalAsync(Music music, LocalLyricsSource source, string order, CancellationToken token)
+    {
+        FileStream? stream = null;
+        try
+        {
+            foreach (string ext in LyricsFilePolicy.Extensions(order))
+            {
+                token.ThrowIfCancellationRequested();
+                string path = Path.ChangeExtension(source.BasePath, ext);
+                if (path == source.OriginalFile)
+                {
+                    stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
+                    string content = await LyricsFilePolicy.ReadAsync(stream, token).ConfigureAwait(false);
+                    if (!LocalLyricsSource.Hash(content).AsSpan().SequenceEqual(source.ContentHash)) return null;
+                    break;
+                }
+                if (!File.Exists(path)) continue;
+                // 新增更高优先级的有效原词时，原译文不再适用于该侧车名。
+                if (TryImport(await LyricsFilePolicy.ReadAsync(path, token).ConfigureAwait(false), null, token) is not null)
+                    return null;
+            }
+            if (source.OriginalFile is null)
+            {
+                if (music.Id > 0 || music.EmbeddedLyrics is not { } embedded ||
+                    !LocalLyricsSource.Hash(embedded).AsSpan().SequenceEqual(source.ContentHash)) return null;
+                stream = new(music.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (File.GetLastWriteTimeUtc(stream.SafeFileHandle) != source.EmbeddedFileWriteTimeUtc) return null;
+            }
+            var matched = stream;
+            stream = null;
+            return matched;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException
+            or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            logger.LogDebug(ex, "Could not verify local lyrics source: {Path}", source.BasePath);
+            return null;
+        }
+        finally { stream?.Dispose(); }
     }
 
     private LyricsDocument? TryImport(string original, string? translation, CancellationToken token)
@@ -492,6 +569,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             {
                 StartMs = source.StartMs,
                 HasRealWordTiming = source.Words.Length > 0,
+                UsesTrackEnd = !preserveExplicitTiming && source.Words.Length == 0 && nextDistinct == parsed.Length,
                 EndMs = preserveExplicitTiming ? source.EndMs : highlightEnd,
                 HighlightEndMs = preserveExplicitTiming ? Math.Max(source.EndMs, highlightEnd) : highlightEnd,
                 TransLateText = source.Translation,

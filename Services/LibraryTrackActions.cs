@@ -67,6 +67,8 @@ public sealed class LibraryTrackActions(
     public Task TranslateLyricsAsync(IEnumerable<Music>? songs, Music? fallback = null)
     {
         if (!state.Lifecycle.IsReady) return Task.CompletedTask;
+        // RunAsync 在执行委托前会先让出线程。排队和延迟启动都必须沿用用户提交时的请求身份。
+        var submitted = llm.CurrentActiveSnapshot;
         List<Music> snapshot = [];
         var seenIds = new HashSet<int>();
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -104,10 +106,17 @@ public sealed class LibraryTrackActions(
             string? firstError = null;
             try
             {
-                await _translateGate.WaitAsync(token).ConfigureAwait(false);
+                using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token, submitted.RequestToken);
+                await _translateGate.WaitAsync(waiting.Token).ConfigureAwait(false);
                 entered = true;
 
-                var (settings, initial) = await llm.GetSettingsSnapshotAsync(token).ConfigureAwait(false);
+                var (settings, initial) = await llm.GetSettingsSnapshotAsync(waiting.Token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (initial.Generation != submitted.Generation)
+                {
+                    PostInfoBar(ToolUtils.GetString("LlmCardHeader"), ToolUtils.GetString("LlmErrSettingsChanged"));
+                    return;
+                }
                 LlmProviderProfile? active = LlmTranslationService.GetActiveProfile(settings);
                 if (!settings.FeatureEnabled)
                 {
@@ -127,7 +136,9 @@ public sealed class LibraryTrackActions(
                 }
                 if (!initial.HasRequiredCredentials)
                 {
-                    PostInfoBar(ToolUtils.GetString("LlmCardHeader"), ToolUtils.GetString("LlmErrApiKeyRequired"));
+                    PostInfoBar(ToolUtils.GetString("LlmCardHeader"), initial.CredentialReadFailed
+                        ? ToolUtils.GetString("LlmApiKeyReadFailed")
+                        : ToolUtils.GetString("LlmErrApiKeyRequired"));
                     return;
                 }
 
@@ -186,10 +197,9 @@ public sealed class LibraryTrackActions(
                                     {
                                         try
                                         {
-                                            var file = await LyricsExporter.TryCreateTranslationFileIfAbsentAsync(
-                                                LyricsFilePolicy.SidecarBase(music), translation, AppSettings.LocalLyricsFormatOrder,
-                                                token, CanWriteFile).ConfigureAwait(false);
-                                            switch (file.Status)
+                                            var status = await lyricsRefresh.TrySaveLocalTranslationAsync(
+                                                music, resolved.LocalSource, translation, token, CanWriteFile).ConfigureAwait(false);
+                                            switch (status)
                                             {
                                                 case TranslationFileStatus.Created:
                                                     fileCreated = true;
@@ -260,6 +270,10 @@ public sealed class LibraryTrackActions(
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (submitted.RequestToken.IsCancellationRequested)
+            {
+                PostInfoBar(ToolUtils.GetString("LlmCardHeader"), ToolUtils.GetString("LlmErrSettingsChanged"));
+            }
             catch (Exception ex) { Report(ex); }
             finally
             {
