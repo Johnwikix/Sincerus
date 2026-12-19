@@ -132,6 +132,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
         /// <summary>Keeps the outgoing word effects visible during the flow-wave exit, independently of musical focus.</summary>
         public bool IsWordEffectsRetiring { get; internal set; }
+        internal HdrWordGlowExit HdrGlowExit;
 
         /// <summary>Determines whether the line retains its display highlight at the given playback position.</summary>
         /// <param name="currentMs">The playback position in milliseconds.</param>
@@ -438,7 +439,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
                 var renderChar = new RenderLyricsChar(bounds)
                 {
                     StartMs = charStartMs,
-                    EndMs = charStartMs + avgCharDuration,
+                    // Keep the exact syllable boundary when the per-character duration is fractional.
+                    EndMs = charIndex == syllable.EndIndex ? syllable.EndMs : charStartMs + avgCharDuration,
                     StartIndex = charIndex,
                     Advance = cellAdvance,
                     IsSingleCellCluster = cellCount == 1,

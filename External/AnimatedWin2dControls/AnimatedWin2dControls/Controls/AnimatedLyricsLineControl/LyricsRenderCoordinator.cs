@@ -162,6 +162,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         private double _cachedOffsetMs;
         private bool _cachedIsPlaying;
         private double _cachedLyricsBlurAmount = 4.0;
+        private PlaybackHdrColor _frameHdr;
         private double _cachedGlowAmount;
         private double _cachedCharFloatAmount;
         private double _cachedCharScaleAmount;
@@ -622,13 +623,20 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         /// <summary>消费帧时间值；原始 ABI 宿主不需要构造托管 Update 事件参数。</summary>
         public void OnUpdate(ICanvasResourceCreator sender, TimeSpan elapsedTime)
+            => OnUpdate(sender, elapsedTime, default);
+
+        public void OnUpdate(ICanvasResourceCreator sender, TimeSpan elapsedTime, PlaybackHdrColor hdr)
         {
             lock (_renderGate)
             {
                 if (_shutdown || _presentationDetached) return;
                 MeasureIncomingLyrics(sender);
                 AdvanceLyricsTransition(elapsedTime);
-                if (!_fadingOut) UpdateCore(sender, elapsedTime);
+                if (!_fadingOut)
+                {
+                    _frameHdr = hdr;
+                    UpdateCore(sender, elapsedTime);
+                }
             }
         }
 
@@ -831,7 +839,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 _cachedScrollEasingMode == EaseMode.FlowWave && !_userScrolling,
                 isSecondaryLayoutAnimating,
                 wordByWordEffectMode: _cachedWordByWordEffectMode,
-                animateLineGlow: _cachedIsPlaying);
+                animateLineGlow: _cachedIsPlaying,
+                hdr: _frameHdr,
+                playedColor: _playedColor);
 
             if (_cachedIsFanLyricsEnabled)
             {
@@ -952,7 +962,11 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             {
                 if (_shutdown || _presentationDetached) return;
                 // Invalidate may request a draw while the animation is paused, without Update.
-                if (consumePendingLyrics && AdvanceLyricsTransition(TimeSpan.Zero)) UpdateCore(sender, TimeSpan.Zero);
+                if (consumePendingLyrics && AdvanceLyricsTransition(TimeSpan.Zero))
+                {
+                    _frameHdr = hdr;
+                    UpdateCore(sender, TimeSpan.Zero);
+                }
                 bool projectionChanged = playbackProjection is { } projection
                     ? SetLyricsProjection(projection)
                     : _usedPlaybackSpatialProjection && UpdateLyricsProjection(TimeSpan.Zero);

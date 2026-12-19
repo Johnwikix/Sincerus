@@ -162,7 +162,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             var playedOpacity = Line.PlayedPrimaryOpacityTransition.Value;
             var unplayedOpacity = Line.UnplayedPrimaryOpacityTransition.Value;
             if (double.IsNaN(playedOpacity) || double.IsNaN(unplayedOpacity)) return;
-            if (playedOpacity <= 0 && unplayedOpacity <= 0) return;
+            if (playedOpacity <= 0 && unplayedOpacity <= 0 && !Line.HdrGlowExit.IsActive) return;
 
             bool completeAtStart = Line.WordsCompleteAtStart && Line.UsesWordAnimation(WordByWordEffectMode);
             if (completeAtStart || entryGlowStrength > 0)
@@ -524,11 +524,12 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
                 : 1;
             ICanvasImage glow = blur;
             IObjectReference? shaderReference = null;
-            if (_hdr.IsEnabled && _hdrGlowPeak > _hdr.White)
+            float strength = _hdr.IsEnabled && _hdrGlowPeak > _hdr.White ? GetHdrGlowStrength(character) : 0;
+            if (strength > 0)
             {
                 var halo = character.GetHdrHalo(out shaderReference);
                 // Reuse the SDR animation and alpha mask. Only the visible glow's RGB gets extra headroom.
-                halo.ConstantBuffer = new PlaybackTextGlowCoreEffect(_hdr.White, _hdrGlowPeak, GetHdrGlowStrength(character));
+                halo.ConstantBuffer = new PlaybackTextGlowCoreEffect(_hdr.White, _hdrGlowPeak, strength);
                 glow = halo;
             }
 
@@ -539,11 +540,11 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         private float GetHdrGlowStrength(RenderLyricsChar character)
         {
             double radius = character.GlowTransition.Value;
-            // Subpixel glow settings reach full strength at their configured radius.
             float strength = (float)Math.Clamp(radius / _hdrGlowFullStrengthRadius, 0d, 1d);
-            if (!Line!.IsWordEffectsRetiring)
-                return strength;
+            if (!Line!.IsWordEffectsRetiring) return strength;
             double start = character.GlowExitStartAmount;
+            if (Line.HdrGlowExit.IsActive && Line.HdrGlowExit.WasSwept(character))
+                return (float)Line.HdrGlowExit.GetStrength(start);
             return start > 0 ? strength * (float)Math.Clamp(radius / start, 0d, 1d) : 0;
         }
 
@@ -560,17 +561,29 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
                 DrawGlyphGlow(ds, line, region, cluster, source, ink, origin);
 
             double blur = line.BlurAmountTransition.Value;
-            if (line.IsWordEffectsRetiring && blur > 0)
+            bool hdrGlow = _hdr.IsEnabled && IsGlowEnabled && _hdrGlowPeak > _hdr.White;
+            if (line.IsWordEffectsRetiring)
             {
-                // Retiring ink defocuses at paper white, independently of the fading halo.
-                var sourceBounds = ink.ExtendForGaussianBlur(blur);
-                cluster.DrawAnimated(ds, cluster.GetDefocus(source, (float)blur), sourceBounds, origin);
+                // Only fully swept HDR ink can use the white glyph mask directly. The halo keeps
+                // its own radius and alpha, independent of the longer core fade.
+                double opacity = line.PlayedPrimaryOpacityTransition.Value;
+                if (hdrGlow && line.HdrGlowExit.TryGetInk(line, cluster, ref opacity, ref blur, out double gain))
+                {
+                    // A display change can lower the current peak during the tail.
+                    float factor = Math.Min((float)gain, _hdrGlowPeak / _hdr.White);
+                    source = cluster.GetExitInk(new Vector4(_playedR * factor, _playedG * factor, _playedB * factor, (float)opacity));
+                }
+                if (blur > 0)
+                {
+                    source = cluster.GetDefocus(source, (float)blur);
+                    ink = ink.ExtendForGaussianBlur(blur);
+                }
+                cluster.DrawAnimated(ds, source, ink, origin);
                 return;
             }
 
             IObjectReference? shaderReference = null;
-            if (_hdr.IsEnabled && IsGlowEnabled && _hdrGlowPeak > _hdr.White
-                && character.GlowTransition.Value > 0 && character.ProgressPlayed > 0)
+            if (hdrGlow && character.GlowTransition.Value > 0 && character.ProgressPlayed > 0)
             {
                 var litInk = character.GetHdrGlow(out shaderReference);
                 if (!ReferenceEquals(litInk.Sources[0], source))

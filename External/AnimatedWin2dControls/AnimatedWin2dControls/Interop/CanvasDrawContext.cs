@@ -152,6 +152,22 @@ public readonly unsafe ref struct CanvasDrawContext
         GC.KeepAlive(geometry);
     }
 
+    /// <summary>Strokes geometry using a brush in the session's color space.</summary>
+    internal void DrawGeometry(CanvasGeometry geometry, ICanvasBrush brush, float strokeWidth)
+    {
+        var shape = ABI.Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateMarshaler2(geometry);
+        try
+        {
+            using var color = new CanvasInterfaceReference<ICanvasBrush>(brush);
+            // ICanvasDrawingSession::DrawGeometryAtOriginWithBrushAndStrokeWidth in the Win2D 1.4.0 headers.
+            ExceptionHelpers.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, nint, nint, float, int>)Method(126))(
+                _session, shape.GetAbi(), color.GetAbi(), strokeWidth));
+            GC.KeepAlive(brush);
+        }
+        finally { shape.Dispose(); }
+        GC.KeepAlive(geometry);
+    }
+
     /// <summary>Creates a scoped native opacity layer.</summary>
     public CanvasActiveLayerScope CreateLayer(float opacity)
     {

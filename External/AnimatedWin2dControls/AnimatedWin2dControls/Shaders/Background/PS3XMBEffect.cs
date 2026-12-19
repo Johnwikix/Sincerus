@@ -9,7 +9,7 @@ namespace AnimatedWin2dControls.Shaders.Background
     /// 原版硬编码 4 个 lerp 端点 (l1..l4) 拉成 color1..4 颜色参数，raymarch 主体逻辑保持不变。
     /// 本地另对 4 色梯度 lerp 加了"呼吸"复合 warp：先按宽高比校正后的 ±60° 双向 sin 旋转（k=0.3，~21s 周期），
     /// 再叠加低速正弦漂移（速度 time*1.5f，振幅 1/30 与 1/60）。
-    /// raymarch 主体与灰尘层（GetDust）保持原状，签名未变。
+    /// 灰尘层保持原有采样密度和强度，跳过没有可见贡献的采样。
     /// </summary>
     [D2DInputCount(0)]
     [D2DShaderProfile(D2D1ShaderProfile.PixelShader50)]
@@ -75,6 +75,9 @@ namespace AnimatedWin2dControls.Shaders.Background
                 pc.Y
             );
 
+            // SmoothStep 在下界及以下为零，星点闪烁噪声无需再采样。
+            if (s <= a) return 0f;
+
             float anim = Value2D(p * 0.1f + new float2(time, time));
             anim = Hlsl.Clamp(anim, 0f, 1f);
             anim = anim * 0.5f + 0.5f;
@@ -84,6 +87,9 @@ namespace AnimatedWin2dControls.Shaders.Background
 
         private static float GetDust(float2 p, float2 size, float f, float time, float2 dispatchSizeLocal)
         {
+            // 远离光带的像素没有灰尘，直接跳过四层星点计算。
+            if (f == 0f) return 0f;
+
             float2 ar = new float2(dispatchSizeLocal.X / dispatchSizeLocal.Y, 1f);
 
             float2 pp = p * size * ar;

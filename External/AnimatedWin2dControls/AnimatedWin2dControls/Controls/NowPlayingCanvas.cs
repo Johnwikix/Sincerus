@@ -794,7 +794,7 @@ namespace AnimatedWin2dControls.Controls
             finally { Monitor.Exit(_cacheGate); }
         }
 
-        private void UpdateScene(ICanvasResourceCreator creator, TimeSpan elapsed)
+        private void UpdateScene(ICanvasResourceCreator creator, TimeSpan elapsed, PlaybackHdrColor hdr = default)
         {
             _background?.Update(elapsed);
             UpdateSpectrum(elapsed);
@@ -802,7 +802,7 @@ namespace AnimatedWin2dControls.Controls
             _snow.Update(elapsed.TotalSeconds);
             _raindrop.Update(elapsed.TotalSeconds);
             if (_advanced)
-                _coordinator.OnUpdate(creator, elapsed);
+                _coordinator.OnUpdate(creator, elapsed, hdr);
         }
 
         private void OnCanvasDraw(CanvasDrawContext ds)

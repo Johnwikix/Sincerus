@@ -224,11 +224,19 @@ internal sealed partial class ProbeApplication
                     updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(16)]);
                     Draw(Matrix4x4.Identity);
 
+                    var renderer = spectrumField.GetValue(scene)!;
+                    if (surfaceField.GetValue(renderer) is not CanvasRenderTarget glowSurface)
+                        throw new InvalidOperationException($"Missing glow surface for {placement}/{style}/{count}.");
+                    float glowHeight = (float)glowSurface.Size.Height;
+                    if (placement == SpectrumPlacement.AroundArtwork
+                        ? MathF.Abs(glowHeight - height) > 2f
+                        : glowHeight < height * .24f || glowHeight > height * .5f)
+                        throw new InvalidOperationException($"Unexpected glow height {glowHeight} DIP for {placement}/{style}/{count}.");
+
                     optionsField.SetValue(scene, (baseBarsOptions with { Placement = placement, Style = style, Count = count, Glow = false }).Normalize());
                     updateSpectrum.Invoke(scene, [TimeSpan.FromMilliseconds(16)]);
                     Draw(Matrix4x4.Identity);
 
-                    var renderer = spectrumField.GetValue(scene)!;
                     if (surfaceField.GetValue(renderer) is not null || collarField.GetValue(renderer) is not null)
                         throw new InvalidOperationException($"Glow = false retained glow surfaces for {placement}/{style}/{count}.");
                 }

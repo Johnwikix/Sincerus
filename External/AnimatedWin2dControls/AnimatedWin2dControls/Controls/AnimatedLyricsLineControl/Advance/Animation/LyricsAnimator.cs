@@ -1,6 +1,8 @@
 using AnimatedWin2dControls.Enums;
+using AnimatedWin2dControls.Interop;
 using System;
 using System.Collections.Generic;
+using Windows.UI;
 
 namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 {
@@ -56,7 +58,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
             bool useFlowWaveWordExit = false,
             bool isLayoutAnimating = false,
             WordByWordEffectMode wordByWordEffectMode = WordByWordEffectMode.Auto,
-            bool animateLineGlow = false)
+            bool animateLineGlow = false,
+            PlaybackHdrColor hdr = default,
+            Color playedColor = default)
         {
             if (lines == null || lines.Count == 0) return;
             if (primaryPlayingLineIndex < 0 || primaryPlayingLineIndex >= lines.Count) return;
@@ -127,7 +131,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
                     }
                 }
 
-                var playProgress = line.GetPlayProgress(currentPositionMs);
+                double targetPlayedOpacity = unplayedPrimaryOpacity;
 
                 if (isLayoutChanged || isLayoutAnimating || isPrimaryPlayingLineChanged || isMouseScrollingChanged || isSecondaryLinePlayingChanged
                     || line.LastProcessedVersion < animationVersion - 1)
@@ -165,7 +169,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
                         glow.Start(stages);
                     }
 
-                    double targetPlayedOpacity = CalculateTargetOpacity(unplayedPrimaryOpacity, isSecondaryLinePlaying ? 1.0 : unplayedPrimaryOpacity, distanceFactor, isMouseScrolling, isLyricsFadeOutEffectEnabled);
+                    targetPlayedOpacity = CalculateTargetOpacity(unplayedPrimaryOpacity, isSecondaryLinePlaying ? 1.0 : unplayedPrimaryOpacity, distanceFactor, isMouseScrolling, isLyricsFadeOutEffectEnabled);
                     double targetUnplayedOpacity = CalculateTargetOpacity(unplayedPrimaryOpacity, unplayedPrimaryOpacity, distanceFactor, isMouseScrolling, isLyricsFadeOutEffectEnabled);
                     double targetSecondaryOpacity = CalculateTargetOpacity(secondaryOpacity, secondaryOpacity, distanceFactor, isMouseScrolling, isLyricsFadeOutEffectEnabled);
 
@@ -244,15 +248,21 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
                     {
                         // 音乐时间照常切句；末字从当前画面状态，随该行的流波延迟和退场一起回落。
                         var (duration, delay) = timing.GetLineTiming(i);
+                        double hdrGlowAmount = hdr.IsEnabled && hdr.Peak > hdr.White && isGlowEnabled ? targetCharGlow : 0;
+                        line.HdrGlowExit.Start(line, hdr, playedColor, hdrGlowAmount, targetPlayedOpacity,
+                            duration, delay, currentPositionMs);
                         foreach (var character in line.PrimaryRenderChars)
                         {
-                            if (character.GlowTransition.Value <= 0.01 && Math.Abs(character.ScaleTransition.Value - 1) <= 0.0001
+                            if (character.GlowTransition.Value <= (hdrGlowAmount > 0 ? 0 : 0.01)
+                                && Math.Abs(character.ScaleTransition.Value - 1) <= 0.0001
                                 && Math.Abs(character.FloatTransition.Value) <= 0.01)
                             {
                                 ResetCharacterEffects(character);
                                 continue;
                             }
                             character.GlowExitStartAmount = character.GlowTransition.Value;
+                            if (line.HdrGlowExit.WasSwept(character))
+                                line.HdrGlowExit.Include(character.GlowExitStartAmount);
                             character.GlowTransition.SetDelay(delay);
                             character.GlowTransition.SetDuration(duration);
                             character.GlowTransition.Start(0);
@@ -270,7 +280,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
 
                     if (line.IsWordEffectsRetiring)
                     {
-                        bool hasPendingEffects = false;
+                        bool hasPendingEffects = line.HdrGlowExit.Advance(elapsedTime);
                         foreach (var character in line.PrimaryRenderChars)
                         {
                             character.ProgressPlayed = character.GetPlayProgress(currentPositionMs);
@@ -399,6 +409,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         private static void ResetWordEffects(RenderLyricsLine line)
         {
             line.IsWordEffectsRetiring = false;
+            line.HdrGlowExit = default;
             foreach (var character in line.PrimaryRenderChars)
                 ResetCharacterEffects(character);
             foreach (var syllable in line.PrimaryRenderSyllables) syllable.IsPlayingLastFrame = false;

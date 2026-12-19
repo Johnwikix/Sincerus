@@ -1,3 +1,11 @@
+## 2026-12-19 统一 HDR 流波歌词末字辉光衰减，优化播放页频谱和伪星空背景
+
+- `NowPlayingCanvas*.cs`、`LyricsRenderCoordinator.cs`、`LyricsAnimator.cs`、`HdrWordGlowExit.cs` 让流波切行时的 HDR 余亮按同一速率衰减，亮度更高的字稍晚退完，快速连唱时沿用相同速率，额外时长最多 650 毫秒。
+- `RenderLyricsLine.cs`、`RenderLyricsGlyphCluster.Drawing.cs`、`LyricsLineRenderer.cs` 让字芯和光晕共用余亮进度，字芯降到纸白后接续普通字的透明度和散焦过渡。
+- `PlaybackSpectrumRenderer.cs`、`CanvasDrawContext.cs` 复用频谱曲线进行填充与直接描边，缩小顶部和底部频谱的辉光纹理。
+- `PS3XMBEffect.cs` 跳过光带外的灰尘采样和不可见星点的闪烁计算。
+- `_tools/DrawPathProbe` 对比同一行不同余亮的 HDR 字形像素和退场时序，并检查频谱辉光纹理尺寸及关闭后的释放。
+
 ## 2026-12-19 统一全部 ContentDialog 及底部按钮圆角
 
 - `App.xaml`：新增 `ContentDialogButtonStyle`（基于 `DefaultButtonStyle`，`CornerRadius="4"`）与隐式 `ContentDialog` 样式（基于 `DefaultContentDialogStyle`，`CornerRadius="10"`，并绑定 `PrimaryButtonStyle`/`SecondaryButtonStyle`/`CloseButtonStyle`），覆盖所有 XAML 与代码创建的对话框。
