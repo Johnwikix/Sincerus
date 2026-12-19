@@ -1,0 +1,238 @@
+using System.IO.Pipes;
+using System.Text.Json;
+using SQLitePCL;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Automation;
+
+namespace Sincerus.Cli;
+
+internal static class Commands
+{
+    internal static bool InPackage()
+    {
+        try
+        {
+#if LIBRARY_MSIX_TEST
+            return Windows.ApplicationModel.Package.Current.Id.Name.StartsWith("Sincerus.LibraryTest.", StringComparison.Ordinal);
+#else
+            return Windows.ApplicationModel.Package.Current.Id.Name == "SennpaiStudio.528762A6196EF";
+#endif
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
+
+    internal static async Task<int> RunAsync(string[] args)
+    {
+        Reply result;
+        try
+        {
+            var (query, mode) = await ParseAsync(args);
+            result = await ExecuteAsync(query, mode, CancellationToken.None);
+        }
+        catch (Exception error) { result = Wire.Failure(error); }
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(result, AutomationJson.Default.Reply);
+        if (bytes.Length > Wire.MaxBytes)
+        {
+            result = new("too_large");
+            bytes = AutomationPipe.Serialize(result);
+        }
+        using var output = Console.OpenStandardOutput();
+        output.Write(bytes);
+        output.WriteByte(10);
+        return result.Code switch
+        {
+            "ok" => 0,
+            "invalid_arguments" or "invalid_cursor" => 2,
+            "access_denied" or "package_required" => 3,
+            "owner_busy" or "not_ready" or "timeout" => 4,
+            "outcome_unknown" => 7,
+            "storage_error" or "too_large" or "storage_full" => 8,
+            "approval_required" or "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" => 5,
+            _ => 6
+        };
+    }
+
+    // CLI 和 stdio MCP 都从这里进入。长期运行的适配器只保留 SQLite 提供程序，每次请求重新选路和检查授权。
+    private static readonly Lazy<bool> Provider = new(() =>
+    {
+        raw.SetProvider(new SQLite3Provider_e_sqlite3());
+        return true;
+    });
+
+    internal static async Task<Reply> ExecuteAsync(Query query, string mode, CancellationToken token)
+    {
+        try
+        {
+            query.Validate();
+            if (mode is not ("auto" or "online" or "offline")) throw new InvalidDataException("invalid_arguments");
+            if (!InPackage()) return new("package_required");
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            timeout.Token.ThrowIfCancellationRequested();
+            var online = mode == "offline" ? null : await RequestAsync(query, timeout.Token);
+            return online != null ? online with { Route = "online" } :
+                mode == "online" ? new("not_ready") :
+                (await OfflineAsync(query, timeout.Token)) with { Route = "offline" };
+        }
+        catch (Exception error) { return Wire.Failure(error); }
+    }
+
+    private static async Task<Reply?> RequestAsync(Query query, CancellationToken token)
+    {
+        using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        try { await pipe.ConnectAsync(250, token); }
+        catch (TimeoutException) { return null; }
+        AutomationPipe.VerifyPeer(pipe, false);
+        var greeting = await AutomationPipe.ReceiveAsync(pipe, token);
+        if (!greeting.AsSpan().SequenceEqual(AutomationPipe.Greeting)) throw new InvalidDataException("protocol_mismatch");
+        try
+        {
+            await AutomationPipe.SendAsync(pipe, JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query), token);
+            var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
+            return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
+        }
+        catch (Exception ex) when (query.Batch?.Writes == true && ex is IOException or OperationCanceledException or JsonException)
+        {
+            return new("outcome_unknown");
+        }
+    }
+
+    private static async Task<Reply> OfflineAsync(Query query, CancellationToken token)
+    {
+        var location = LibraryLocation.ForUser(AutomationIdentity.Local);
+        _ = Provider.Value;
+        var grant = AutomationIdentity.Load(location.Local) ?? throw new UnauthorizedAccessException();
+        var reader = new LibraryReader(query, grant);
+
+        LibraryOwnership? fileOwner = null;
+        void Read(Action<sqlite3> consume, bool write = false)
+        {
+            using var temporary = fileOwner == null ? LibraryOwnership.TryAcquireOffline(location) : null;
+            var lease = fileOwner ?? temporary ?? throw new InvalidDataException("owner_busy");
+            LibraryProbe.WithDatabase(lease.ActivePath, (db, _) =>
+            {
+                if (grant.PackageFamily != AutomationIdentity.Family || grant != AutomationIdentity.Load(location.Local) ||
+                    grant.PhysicalKey != AutomationIdentity.Key(lease.ActivePath)) throw new UnauthorizedAccessException();
+                consume(db);
+                return true;
+            }, write);
+        }
+
+        if (query.Batch != null)
+        {
+            var engine = new BatchEngine(query, grant, location.Local);
+            return await engine.ExecuteAsync((write, action) =>
+            {
+                Read(action, write);
+                return Task.CompletedTask;
+            }, token, () => fileOwner = LibraryOwnership.TryAcquireOffline(location) ?? throw new InvalidDataException("owner_busy"));
+        }
+
+        Read(reader.Capture);
+        var result = await reader.EvaluateAsync(location.Local, token);
+        token.ThrowIfCancellationRequested();
+        Read(reader.CheckAccess);
+        return result;
+    }
+
+    private static async Task<(Query, string)> ParseAsync(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int Number(string value) => int.TryParse(value, out int number) && number > 0 ? number : throw Invalid();
+        string command = args switch
+        {
+            ["library", "status", ..] => "status",
+            ["tracks", "list", ..] => "tracks",
+            ["lyrics", "missing", ..] => "missing",
+            ["lyrics", "export", ..] => "export",
+            ["batch", "preview", ..] => "preview",
+            ["batch", _, ..] or ["request", "status", ..] => "batch",
+            _ => throw Invalid()
+        };
+        int start = 2;
+        BatchCommand? batch = null;
+        if (command == "batch")
+        {
+            var action = args[0] == "request" ? "request" : args[1];
+            string id = action == "list" ? "list" : action == "stage" ? "" : args.Length > 2 ? args[start++] : throw Invalid();
+            batch = new(action, id);
+        }
+        var query = new Query(command);
+        string mode = "auto";
+        string? input = null;
+        var seen = new HashSet<string>();
+        for (int i = start; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--limit" when command is "tracks" or "missing" || batch?.Action is "show" or "list": query = query with { Limit = Number(value) }; break;
+                case "--cursor": query = query with { Cursor = value }; break;
+                case "--missing": query = query with { Missing = value }; break;
+                case "--music-id" when command == "export": query = query with { MusicId = Number(value) }; break;
+                case "--target" when command is "missing" or "export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
+                case "--input" when command == "preview" || batch?.Action == "stage": input = value; break;
+                case "--batch-id" when batch?.Action == "stage": batch = batch with { Id = value }; break;
+                case "--request-id" when batch?.Writes == true: batch = batch with { RequestId = value }; break;
+                case "--plan-hash" when batch?.Action is "seal" or "apply" or "resume" or "undo":
+                    batch = batch with { PlanHash = value };
+                    break;
+                case "--version" when batch != null: batch = batch with { Version = Number(value) }; break;
+                case "--frame" when batch?.Action == "stage": batch = batch with { Frame = value == "0" ? 0 : Number(value) }; break;
+                case "--frames" when batch?.Action == "seal": batch = batch with { Frames = Number(value) }; break;
+                case "--only-music-id" when batch?.Action is "undo" or "undo-plan":
+                    batch = batch with { OnlyMusicId = Number(value) }; break;
+                case "--only-fields" when batch?.Action is "undo" or "undo-plan":
+                    batch = batch with { OnlyFields = value }; break;
+                case "--offset" when batch?.Action is "show" or "undo-plan" or "list":
+                    batch = batch with { Offset = value == "0" ? 0 : Number(value) };
+                    break;
+                case "--chunk-size" when batch?.Action is "seal" or "undo" or "undo-plan":
+                    batch = batch with { ChunkSize = Number(value) };
+                    break;
+                case "--on-conflict" when batch?.Action is "seal" or "undo" or "undo-plan":
+                    batch = batch with { OnConflict = value };
+                    break;
+                case "--commit-mode" when batch?.Action is "seal" or "undo" or "undo-plan":
+                    batch = batch with { Mode = value };
+                    break;
+                default: throw Invalid();
+            }
+        }
+        if (input != null)
+        {
+            using var stream = input == "-" ? Console.OpenStandardInput() : File.OpenRead(input);
+            using var buffer = new MemoryStream();
+            var bytes = new byte[8192];
+            int count;
+            while ((count = await stream.ReadAsync(bytes)) != 0)
+            {
+                if (buffer.Length + count > Wire.MaxBytes) throw Invalid();
+                buffer.Write(bytes, 0, count);
+            }
+            buffer.Position = 0;
+            using var lines = new StreamReader(buffer);
+            var items = new List<Proposal>();
+            while (lines.ReadLine() is { } line)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                if (items.Count == 16) throw Invalid();
+                BatchJson.Validate(line);
+                items.Add(JsonSerializer.Deserialize(line, AutomationJson.Default.Proposal) ?? throw Invalid());
+            }
+            query = query with { Items = items.ToArray() };
+        }
+        query = query with { Batch = batch };
+        return (query, mode);
+    }
+}

@@ -1,0 +1,102 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace WinUIMusicPlayer.Services;
+
+/// <summary>句柄的生命周期覆盖 SQLite 连接。只有播放器可持 gate 等待上一块结束。</summary>
+internal sealed class LibraryOwnership : IDisposable
+{
+    private readonly FileStream? _gate;
+    private readonly FileStream _owner;
+    internal string ActivePath { get; }
+
+    private LibraryOwnership(string active, FileStream owner, FileStream? gate)
+    {
+        ActivePath = active;
+        _owner = owner;
+        _gate = gate;
+    }
+
+    internal static Task<LibraryOwnership> AcquirePlayerAsync(LibraryLocation location, CancellationToken token) =>
+        Task.Run(async () =>
+        {
+            long start = Stopwatch.GetTimestamp();
+            FileStream? gate = null;
+            try
+            {
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(5))
+                        throw new TimeoutException("曲库正由其他进程使用，请稍后重试。");
+
+                    gate ??= TryGate(location);
+                    if (gate is not null)
+                    {
+                        var (active, _) = location.SelectForPlayer();
+                        if (TryLock(active + ".owner") is { } owner)
+                        {
+                            var lease = new LibraryOwnership(active, owner, gate);
+                            gate = null;
+                            return lease;
+                        }
+                    }
+                    await Task.Delay(40, token).ConfigureAwait(false);
+                }
+            }
+            finally { gate?.Dispose(); }
+        }, token);
+
+    // 非阻塞。失败后调用方必须在两个锁之外退避，重新探测路径。
+    internal static LibraryOwnership? TryAcquireOffline(LibraryLocation location)
+    {
+        if (IsNetwork(location.Preferred) || IsNetwork(location.Local)) throw new InvalidDataException("unsupported_location");
+        using var gate = TryGate(location);
+        if (gate is null) return null;
+        string? active = location.FindActive(requireUnique: true);
+        if (active is null)
+        {
+            if (LibraryLocation.HasJournal(location.PreferredPath) || LibraryLocation.HasJournal(location.LocalPath))
+                throw new InvalidDataException("recovery_required");
+            throw new InvalidDataException(location.FindLegacy() is null ? "library_missing" : "upgrade_required");
+        }
+
+        if (File.GetAttributes(active).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("unsupported_location");
+        var owner = TryLock(active + ".owner");
+        if (owner is null) return null;
+        try
+        {
+            if (location.FindActive(requireUnique: true) != active) throw new InvalidDataException("library_changed");
+            return new LibraryOwnership(active, owner, null);
+        }
+        catch
+        {
+            owner.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsNetwork(string directory) =>
+        directory.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(directory).DriveType == DriveType.Network;
+
+    private static FileStream? TryGate(LibraryLocation location)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(location.Local, "LibraryAutomation"));
+        return TryLock(Path.Combine(directory.FullName, "player.gate"));
+    }
+
+    private static FileStream? TryLock(string path)
+    {
+        try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020)) { return null; }
+    }
+
+    public void Dispose()
+    {
+        try { _owner.Dispose(); }
+        finally { _gate?.Dispose(); }
+    }
+}

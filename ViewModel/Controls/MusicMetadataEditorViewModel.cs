@@ -4,8 +4,11 @@ using WinUIMusicPlayer.Model;
 namespace WinUIMusicPlayer.ViewModel;
 
 /// <summary>拥有音乐属性的编辑草稿；取消和失败不向共享曲目发布标签。</summary>
-public sealed class MusicMetadataEditorViewModel : ObservableObject
+public sealed partial class MusicMetadataEditorViewModel : ObservableObject
 {
+    partial void TrackEdits();
+    partial void ResetEdits();
+    partial void IncludeEdits(Music snapshot);
     private readonly Music _source;
     private AdditionalMusicMetadata _initialAdditional;
 
@@ -21,6 +24,7 @@ public sealed class MusicMetadataEditorViewModel : ObservableObject
     {
         _source = source;
         Draft = Copy(source);
+        TrackEdits();
         _initialAdditional = AdditionalMusicMetadata.From(source);
     }
 
@@ -34,6 +38,7 @@ public sealed class MusicMetadataEditorViewModel : ObservableObject
         {
             tags.ApplyTo(Draft);
             _initialAdditional = tags;
+            ResetEdits();
         }
         return changed;
     }
@@ -44,6 +49,7 @@ public sealed class MusicMetadataEditorViewModel : ObservableObject
         var snapshot = Copy(Draft);
         snapshot.AdditionalMetadataRead = Draft.AdditionalMetadataRead ||
             AdditionalMusicMetadata.From(Draft) != _initialAdditional;
+        IncludeEdits(snapshot);
         return snapshot;
     }
 
@@ -95,6 +101,7 @@ public sealed class MusicMetadataEditorViewModel : ObservableObject
             AdditionalMusicMetadata.From(snapshot).ApplyTo(_source);
             Draft.AdditionalMetadataRead = true;
         }
+        if (unchanged) ResetEdits();
         return unchanged;
     }
 

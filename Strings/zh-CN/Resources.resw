@@ -3753,4 +3753,50 @@ SHA-256：{5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>正在使用 AI 翻译歌词</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>曲库命令行访问</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>本机工具在播放器退出后也能查询。导出可能让第三方收到原词。最高权限允许本机工具在 24 小时内修改最多 500 项并撤销最多 500 项。替换音频文件须逐批另行确认。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>导出并允许补全与撤销（24 小时）</value></data>
+  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>关闭</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>仅查询</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>查询并导出原词</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>无法更新曲库访问权限，请检查曲库位置和文件权限。</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>审批曲库批次</value></data>
+  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>纠正、改组和补读标签需要逐批批准。文件替换需额外确认。输入原始批次 ID 可审阅或撤回授权。</value></data>
+  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>原始批次 ID</value></data>
+  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>审阅修改</value></data>
+  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>审阅撤销</value></data>
+  <data name="LibraryApproval.Title" xml:space="preserve"><value>核对曲库批次</value></data>
+  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>批准</value></data>
+  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>撤回授权</value></data>
+  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>取消</value></data>
+  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>上一首</value></data>
+  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>下一首</value></data>
+  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>我同意替换列出的音频文件。原件以 .bak 保留在同目录，撤销将用原件替换当前文件。</value></data>
+  <data name="LibraryApprovalSaved" xml:space="preserve"><value>已批准。工具可在授权期内执行，退出播放器后仍有效。</value></data>
+  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>已撤回。已提交的修改会保留。</value></data>
+  <data name="LibraryApprovalError" xml:space="preserve"><value>无法审批。请核对批次 ID、状态、访问期限和当前曲库后重试。</value></data>
+  <data name="LibraryApplyScope" xml:space="preserve"><value>允许工具在 {1:g} 前执行批次 {0}。计划 {2:N0} 字节，原件 {3:N0} 字节。结束后历史至少保留 30 天。</value></data>
+  <data name="LibraryUndoScope" xml:space="preserve"><value>允许工具在 {1:g} 前撤销批次 {0} 的全部或部分已提交项。计划 {2:N0} 字节，原件 {3:N0} 字节。</value></data>
+  <data name="LibraryReviewBaseline" xml:space="preserve"><value>完整补读以下六项文件标签</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>分组 {0}，原组 {1}，目标组 {2}（0 为新组）。涉及版本 {3}。移动歌单项 {4}/{5}，保留独立歌词 {6}，排除自动合并 {7}，合并收藏 {8}。</value></data>
+  <data name="LibraryReviewFile" xml:space="preserve"><value>替换文件，磁盘标签变更</value></data>
+  <data name="LibraryReviewEvidence" xml:space="preserve"><value>工具提供的依据</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>标题</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>艺术家</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>专辑</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>专辑艺术家</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>年份</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>曲序</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>碟序</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>流派</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>作曲</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>作词</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>指挥</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>目录编号</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>更新原组</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>移动版本</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>拆出新组</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>合并歌曲</value></data>
+  <data name="LibraryReviewYes" xml:space="preserve"><value>是</value></data>
+  <data name="LibraryReviewNo" xml:space="preserve"><value>否</value></data>
 </root>

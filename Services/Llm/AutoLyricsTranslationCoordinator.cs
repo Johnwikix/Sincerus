@@ -34,7 +34,10 @@ internal sealed record ResolvedLyricsContext(
     LyricsSource SelectedSource,
     bool HasAuthoritativeTranslation,
     string? DisplayedCacheTargetLanguage,
-    LocalLyricsSource? LocalSource = null);
+    LocalLyricsSource? LocalSource = null)
+{
+    internal long CommitVersion { get; } = TranslationCommitGate.Version(Music.Id);
+}
 
 /// <summary>
 /// 严格可见性门控 + 快速切歌防抖/宽限单飞调度器。
@@ -887,7 +890,8 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
         LlmActiveSettingsSnapshot initialSnapshot = _llm.CurrentActiveSnapshot;
         if (!initialSnapshot.Enabled || initialSnapshot.AutoGeneration != settingsGeneration) return;
 
-        bool Superseded() => _llm.TryGetCacheEntry(originalHash, profile.TargetLanguage) is { IsManualOverride: true } entry
+        bool Superseded() => ctx.CommitVersion != TranslationCommitGate.Version(ctx.Music.Id) ||
+            _llm.TryGetCacheEntry(originalHash, profile.TargetLanguage) is { IsManualOverride: true } entry
             && entry.TranslationLrc != translationLrc;
 
         if (writeSidecar &&
@@ -899,6 +903,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
             {
                 try
                 {
+                    using var lease = await TranslationCommitGate.EnterAsync(token).ConfigureAwait(false);
                     await _refresh.TrySaveLocalTranslationAsync(ctx.Music, ctx.LocalSource, translationLrc, token,
                         () => _llm.CurrentActiveSnapshot is { Enabled: true, SaveTranslationFile: true } current &&
                             current.AutoGeneration == settingsGeneration && !Superseded()).ConfigureAwait(false);
@@ -932,6 +937,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
                     return true;
                 var current = _llm.CurrentActiveSnapshot;
                 if (!current.Enabled || current.AutoGeneration != settingsGeneration) return true;
+                if (ctx.CommitVersion != TranslationCommitGate.Version(ctx.Music.Id)) return true;
                 if (manualRevision != _llm.ManualCacheRevision) return false;
                 _current = ctx with { DisplayedCacheTargetLanguage = profile.TargetLanguage };
                 _state.Presentation.UILyrics = projected;

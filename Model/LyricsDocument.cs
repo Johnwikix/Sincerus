@@ -22,7 +22,10 @@ public sealed record LyricsSnapshot(LyricsDocument Document, long Revision, stri
     internal const string AutomaticOnlineKind = "AutomaticOnline";
     internal const string FeiNiuKind = "FeiNiu";
 
-    internal bool IsFeiNiuCache => SourceKind == FeiNiuKind || SourceKind == "RemoteSidecar" &&
-        SourceKey.StartsWith("remote://", System.StringComparison.Ordinal);
-    internal bool IsAutomaticCache => SourceKind == AutomaticOnlineKind || IsFeiNiuCache;
+    internal static bool IsServerCache(string? kind, string? key) => kind == FeiNiuKind || kind == "RemoteSidecar" &&
+        key?.StartsWith("remote://", System.StringComparison.Ordinal) == true;
+    internal static bool IsAutomaticSource(string? kind, string? key) => kind == AutomaticOnlineKind || IsServerCache(kind, key);
+
+    internal bool IsFeiNiuCache => IsServerCache(SourceKind, SourceKey);
+    internal bool IsAutomaticCache => IsAutomaticSource(SourceKind, SourceKey);
 }

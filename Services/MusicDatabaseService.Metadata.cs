@@ -14,6 +14,10 @@ namespace WinUIMusicPlayer.Services;
 
 public partial class MusicDatabaseService
 {
+    static partial void ObserveManualFields(SQLiteConnection db, Music draft);
+    static partial void RestoreFileTags(SQLiteConnection db, PendingMetadataWrite request);
+    static partial void ConfirmFileTags(SQLiteConnection db, PendingMetadataWrite request, long writtenLength);
+
     private readonly SemaphoreSlim _metadataGate = new(1, 1);
     private readonly SemaphoreSlim _metadataWriteAvailable = new(0, 1);
     private const int MetadataWriteBatchSize = 16;
@@ -38,6 +42,7 @@ public partial class MusicDatabaseService
         await _dbConnection.RunInTransactionAsync(db =>
         {
             token.ThrowIfCancellationRequested();
+            ObserveManualFields(db, music);
             if (music.IsCueTrack) CueMetadataOverrides.Capture(db, db.Get<Music>(id), music);
             LyricsRepository.SaveInTransaction(db, id, document, expectedRevision, "User", lyricsChanged, expectedOwnerId);
             if (db.Execute("UPDATE Music SET TitleFromFileName=CASE WHEN Title IS ? THEN TitleFromFileName ELSE 0 END,Title=?,Author=?,Album=?,TrackNumber=?,DiskNumber=?,Year=?,UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? AND MetadataRevision=?",
@@ -109,12 +114,14 @@ public partial class MusicDatabaseService
                     request.Conductor = previous.Conductor;
                     request.CatalogNumber = previous.CatalogNumber;
                 }
-                db.InsertOrReplace(request);
+                ObserveManualFields(db, music);
                 if (db.Execute("UPDATE Music SET TitleFromFileName=CASE WHEN Title IS ? THEN TitleFromFileName ELSE 0 END,Title=?,Author=?,Album=?,TrackNumber=?,DiskNumber=?,Year=?,UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? AND MetadataRevision=?",
                     request.Title, request.Title, request.Author, request.Album, request.TrackNumber, request.DiskNumber, request.Year, updated, musicId, metadataRevision) != 1)
                     throw new InvalidOperationException("MusicMetadataConflict");
                 if (request.MetadataVersion == 1)
                     MusicMetadataStorage.Save(db, musicId, new(request.AlbumArtist, request.Genre, request.Composer, request.Lyricist, request.Conductor, request.CatalogNumber));
+                RestoreFileTags(db, request);
+                db.InsertOrReplace(request);
                 if (coverPath is not null) db.Execute("UPDATE Music SET CoverOverridePath=?,ImageHash=? WHERE Id=?", coverPath, Path.GetFileNameWithoutExtension(coverPath), musicId);
             });
             WakeMetadataWriter();
@@ -248,6 +255,7 @@ public partial class MusicDatabaseService
             cancellationToken.ThrowIfCancellationRequested();
             using var write = AudioFileWriteGate.BeginWrite(request.Path);
             // 先取得独占句柄，确保排队的封面不会因播放器仍持有文件而被反复读取。
+            long writtenLength;
             using (var stream = new FileStream(request.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 256 * 1024))
             {
                 if (stream.Length != request.FileLength || File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks != request.FileLastWriteTicks)
@@ -275,9 +283,10 @@ public partial class MusicDatabaseService
                     Conductor = tags.Conductor, CatalogNumber = tags.CatalogNumber, AdditionalMetadataRead = request.MetadataVersion == 1,
                     TrackNumber = tags.TrackNumber, DiskNumber = tags.DiskNumber, Year = tags.Year
                 }, stream, cover, export, preserveLyrics: tags.PreserveFileLyrics);
+                writtenLength = stream.Length;
             }
             // 成功写入后，即使此时已请求退出，也先确认数据库任务再释放门闩。
-            await AcknowledgeMetadataWriteAsync(request).ConfigureAwait(false);
+            await AcknowledgeMetadataWriteAsync(request, writtenLength).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not SQLiteException)
@@ -299,13 +308,18 @@ public partial class MusicDatabaseService
         }
     }
 
-    private async Task AcknowledgeMetadataWriteAsync(PendingMetadataWrite request)
+    private async Task AcknowledgeMetadataWriteAsync(PendingMetadataWrite request, long writtenLength)
     {
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                await _dbConnection.DeleteAsync(request).ConfigureAwait(false);
+                await _dbConnection.RunInTransactionAsync(db =>
+                {
+                    // 先取得写锁，避免先读归属后升级事务时与其他写入者竞争。
+                    if (db.Delete<PendingMetadataWrite>(request.Path) == 1)
+                        ConfirmFileTags(db, request, writtenLength);
+                }).ConfigureAwait(false);
                 return;
             }
             catch (SQLiteException ex) when (attempt < 3 && ex.Result is (SQLite3.Result.Busy or SQLite3.Result.Locked))

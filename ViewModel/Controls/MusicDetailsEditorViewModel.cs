@@ -129,6 +129,8 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         LoadFailed = false;
         try
         {
+            await _sessions.WaitForBatchAsync();
+            _closed.Token.ThrowIfCancellationRequested();
             await Lyrics.LoadAsync();
             _closed.Token.ThrowIfCancellationRequested();
             if (!Lyrics.CanSave)

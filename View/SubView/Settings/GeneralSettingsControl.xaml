@@ -515,6 +515,48 @@
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
+                        <TextBlock x:Uid="LibraryAccessHeader" TextWrapping="Wrap" />
+                    </controls:SettingsCard.Header>
+                    <controls:SettingsCard.Description>
+                        <StackPanel>
+                            <TextBlock x:Uid="LibraryAccessHint" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind LibraryAccess.Error, Mode=OneWay}" TextWrapping="Wrap"
+                                       Visibility="{x:Bind LibraryAccess.HasError, Mode=OneWay}" />
+                        </StackPanel>
+                    </controls:SettingsCard.Description>
+                    <ComboBox IsEnabled="{x:Bind LibraryAccess.CanChange, Mode=OneWay}"
+                              SelectedIndex="{x:Bind LibraryAccess.Access, Mode=TwoWay}">
+                        <ComboBoxItem x:Uid="LibraryAccessOff" />
+                        <ComboBoxItem x:Uid="LibraryAccessRead" />
+                        <ComboBoxItem x:Uid="LibraryAccessExport" />
+                        <ComboBoxItem x:Uid="LibraryAccessWrite" />
+                    </ComboBox>
+                </controls:SettingsCard>
+
+                <controls:SettingsCard Visibility="{x:Bind LibraryAccess.ShowReview, Mode=OneWay}"
+                                       IsEnabled="{x:Bind LibraryAccess.CanReview, Mode=OneWay}">
+                    <controls:SettingsCard.Header>
+                        <TextBlock x:Uid="LibraryReviewHeader" TextWrapping="Wrap" />
+                    </controls:SettingsCard.Header>
+                    <controls:SettingsCard.Description>
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Uid="LibraryReviewHint" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind LibraryAccess.ReviewMessage, Mode=OneWay}" TextWrapping="Wrap"
+                                       Visibility="{x:Bind LibraryAccess.HasReviewMessage, Mode=OneWay}" />
+                        </StackPanel>
+                    </controls:SettingsCard.Description>
+                    <StackPanel Spacing="6">
+                        <TextBox x:Uid="LibraryReviewId" MaxLength="80" MinWidth="240"
+                                 Text="{x:Bind LibraryAccess.ReviewId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button x:Uid="LibraryReviewApply" Click="ReviewApply_Click" />
+                            <Button x:Uid="LibraryReviewUndo" Click="ReviewUndo_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </controls:SettingsCard>
+
+                <controls:SettingsCard>
+                    <controls:SettingsCard.Header>
                         <TextBlock x:Uid="WindowBoundsDescription" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <controls:SettingsCard.Description>

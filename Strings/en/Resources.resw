@@ -3754,4 +3754,50 @@ Server: {1}</value>
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Translating lyrics with AI</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Translated lyrics for {0} track(s) with AI.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Library command-line access</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Local tools can query while the player is closed. Exported lyrics may reach third parties. The highest level also allows up to 500 library changes and 500 reversals in 24 hours. Replacing files requires separate confirmation.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Export, fill and undo (24 hours)</value></data>
+  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>Off</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Queries only</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Queries and lyric export</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>Could not update access. Check the library location and file permissions.</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Review library batches</value></data>
+  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Corrections, regrouping and tag imports require per-batch approval. File replacement needs extra confirmation. Enter the original batch ID to review or revoke.</value></data>
+  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>Original batch ID</value></data>
+  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Review edits</value></data>
+  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Review undo</value></data>
+  <data name="LibraryApproval.Title" xml:space="preserve"><value>Review library batch</value></data>
+  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Approve</value></data>
+  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Revoke</value></data>
+  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
+  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Previous</value></data>
+  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Next</value></data>
+  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>I authorize replacing the listed audio files. Originals stay beside them as .bak files. Undo replaces the current files with these originals.</value></data>
+  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Approved. The tool can run during the grant period, even with the player closed.</value></data>
+  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>Revoked. Committed changes remain.</value></data>
+  <data name="LibraryApprovalError" xml:space="preserve"><value>Cannot review this batch. Check its ID, state, access period and library.</value></data>
+  <data name="LibraryApplyScope" xml:space="preserve"><value>Allow batch {0} until {1:g}. Plan {2:N0} bytes, originals {3:N0} bytes. History is kept for at least 30 days after completion.</value></data>
+  <data name="LibraryUndoScope" xml:space="preserve"><value>Allow all or part of the committed changes in {0} to be undone until {1:g}. Plan {2:N0} bytes, originals {3:N0} bytes.</value></data>
+  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Read all six file tags</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>Grouping {0}, original {1}, destination {2} (0 creates a group). Versions {3}. Playlist entries moved {4}/{5}, separate lyrics {6}, exclude auto-link {7}, combine favorites {8}.</value></data>
+  <data name="LibraryReviewFile" xml:space="preserve"><value>Replace file and change these disk tags</value></data>
+  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Evidence from tool</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>Title</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>Artist</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>Album</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>Album artist</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>Year</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>Track</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>Disc</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>Genre</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>Composer</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>Lyricist</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>Conductor</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>Catalog number</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>Rename group</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>Move version</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>Split group</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>Merge songs</value></data>
+  <data name="LibraryReviewYes" xml:space="preserve"><value>Yes</value></data>
+  <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
 </root>

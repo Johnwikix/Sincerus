@@ -162,7 +162,12 @@ While restricted, your existing settings are never modified or erased — comple
 
 - 🗃️ **Data & Core Capabilities**
   - SQLite-powered music library and playlists
+  - The [official Agent Skill](skills/sincerus-library/SKILL.md) and [optional MCP server](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) support queries, missing tags, lyric translations and batch undo. Library access is off by default.
   - Single-instance enforcement — a second launch activates the running window; minimum window size guard
+
+### Organize the library with an agent
+
+Enable command-line access in **Settings → General**. The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md) and an optional local MCP server. Query tracks, fill gaps and translate lyrics even when the player is closed. Review corrections, grouping changes, full tag imports and their reversals per batch in the player. Replacing audio files requires additional confirmation and keeps original files in the same folder for recovery. See the [workflow and examples](docs/Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回).
 
 ## 🎵 Audio Output Modes
 

@@ -112,6 +112,7 @@ public partial class MusicDatabaseService
             }
         }
 
+        static partial void PreserveAutomationFields(SQLite.SQLiteConnection db, Music scanned);
         private static (Music? Added, int Updated) CommitScanMusic(SQLite.SQLiteConnection db, Music music, LyricsDocument? document,
             bool replaceExistingPath = false)
         {
@@ -141,6 +142,7 @@ public partial class MusicDatabaseService
             }
             else
             {
+                PreserveAutomationFields(db, music);
                 // Update only metadata; favorite/order/play count/lyrics offsets may change during a scan.
                 int changed = db.Execute("UPDATE Music SET Title=?, TitleFromFileName=?, Author=?, Album=?, Duration=?, FolderPath=?, LastLevelFolderPath=?, " +
                     "Path=?, LocalLocatorKey=?, Extension=?, BitDepth=?, BitRate=?, SampleRate=?, Channel=?, TrackNumber=?, DiskNumber=?, Year=?, " +

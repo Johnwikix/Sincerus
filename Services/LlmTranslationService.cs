@@ -648,6 +648,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
             expectedGeneration.HasValue && expectedGeneration != snapshot.AutoGeneration)
             return null;
         string trackKey = BuildTrackKey(prepared.OriginalHash, profile.TargetLanguage);
+        long commitVersion = TranslationCommitGate.Version(music.Id);
         if (!_breaker.CanAutoTranslate(trackKey, profile.DailyAutoLimit, out _))
             return null;
 
@@ -663,6 +664,8 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
             try
             {
                 if (_disposed || snapshot.AutoGeneration != CurrentActiveSnapshot.AutoGeneration) return null;
+                using var lease = await TranslationCommitGate.EnterAsync(linked.Token).ConfigureAwait(false);
+                if (TranslationCommitGate.Version(music.Id) != commitVersion) return null;
                 var write = _cache.Write(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc, token: linked.Token);
                 if (write == LlmCacheWriteResult.Rejected) return null;
                 _breaker.RecordSuccess(trackKey, countTowardDailyQuota: true);
@@ -756,6 +759,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
             {
                 if (_disposed || snapshot.Generation != CurrentActiveSnapshot.Generation) return ReportSettingsChanged();
                 // 编辑器只生成草稿，只有右键显式覆盖才写入共享缓存。
+                using var lease = await TranslationCommitGate.EnterAsync(linked.Token).ConfigureAwait(false);
                 bool cacheWriteFailed = expectedGeneration.HasValue &&
                     !await Task.Run(() => _cache.Save(prepared.OriginalHash, profile.TargetLanguage, profile.Model, lrc,
                         isManualOverride: true, sourceTranslation: document.TranslationLrc ?? "", token: linked.Token),

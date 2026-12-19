@@ -11,6 +11,11 @@ foreach (bool ready in new[] { false, true })
     if (ready) { lifecycle.TransitionTo(AppPhase.Initializing); lifecycle.TransitionTo(AppPhase.Ready); }
     var order = new List<string>();
     var shutdown = new ShutdownCoordinator(lifecycle, NullLogger<ShutdownCoordinator>.Instance);
+    shutdown.RegisterLibraryClose(drained =>
+    {
+        order.Add(drained ? "released" : "retained");
+        return Task.CompletedTask;
+    });
     shutdown.RegisterCleanup(() => order.Add("window"));
     shutdown.RegisterCleanup(() => { order.Add("audio"); throw new IOException("cleanup failure"); });
     shutdown.RegisterSave(() => { order.Add("save"); return Task.CompletedTask; });
@@ -21,7 +26,7 @@ foreach (bool ready in new[] { false, true })
     hold.SetResult();
     Check(await exiting, "First caller owns shutdown");
     Check(lifecycle.StoppingToken.IsCancellationRequested, "Exit must cancel in-flight startup waits");
-    Check(string.Join(',', order) == (ready ? "save,host,audio,window" : "audio,window"), "Shutdown ordering or early persistence is wrong");
+    Check(string.Join(',', order) == (ready ? "save,host,audio,window,retained" : "audio,window,retained"), "Shutdown ordering or early persistence is wrong");
     try { lifecycle.TransitionTo(AppPhase.Ready); throw new Exception("Shutdown resurrected"); }
     catch (OperationCanceledException) { }
     bool lateDisposed = false;
@@ -29,6 +34,37 @@ foreach (bool ready in new[] { false, true })
     Check(lateDisposed, "Late-created resource leaked after shutdown drained");
 }
 Console.WriteLine("PASS: early exit skips persistence/host; ready exit saves once; failure does not skip cleanup; stopping cannot become ready.");
+
+foreach (bool ready in new[] { false, true })
+{
+    var lifecycle = new AppLifecycle();
+    lifecycle.TransitionTo(AppPhase.Initializing);
+    if (ready) lifecycle.TransitionTo(AppPhase.Ready);
+    var shutdown = new ShutdownCoordinator(lifecycle, NullLogger<ShutdownCoordinator>.Instance);
+    var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var order = new List<string>();
+    shutdown.RegisterLibraryClose(clean =>
+    {
+        order.Add(clean ? "release" : "retain");
+        return Task.CompletedTask;
+    });
+    shutdown.RegisterStop(() => { order.Add("stop"); return Task.CompletedTask; });
+    shutdown.RegisterSave(() => { order.Add("save"); return Task.CompletedTask; });
+    if (ready) shutdown.HostStarted(() => { order.Add("host"); return Task.CompletedTask; });
+    shutdown.RegisterCleanup(async () =>
+    {
+        await drained.Task;
+        order.Add("drained");
+    });
+    var exit = shutdown.ShutdownAsync();
+    Check(!exit.IsCompleted && !order.Contains("release"), "Library released while cleanup was in flight");
+    drained.SetResult();
+    Check(await exit, "Library shutdown did not complete");
+    Check(!await shutdown.ShutdownAsync(), "Library closed twice");
+    Check(string.Join(',', order) == (ready ? "stop,save,host,drained,release" : "stop,drained,release"),
+        "Library must close after all producers, final saves and cleanup");
+}
+Console.WriteLine("PASS: normal and early exit release the library once after cleanup drains.");
 
 foreach (bool failCancellation in new[] { true, false })
 {

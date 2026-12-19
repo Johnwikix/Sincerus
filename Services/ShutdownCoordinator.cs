@@ -17,6 +17,10 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
     private readonly Lock _gate = new();
     private bool _finished;
     private Func<Task>? _stopHost;
+    private Func<bool, Task>? _closeLibrary;
+    private bool _cleanupFailed;
+
+    internal void RegisterLibraryClose(Func<bool, Task> close) => _closeLibrary = close;
     public void RegisterSave(Func<Task> save, [CallerArgumentExpression(nameof(save))] string name = "save") => _save.Add((name, save));
     /// <summary>停止生产者、等待在途工作后才构建最终保存快照。</summary>
     public void RegisterStop(Func<Task> stop, [CallerArgumentExpression(nameof(stop))] string name = "stop") => _stop.Add((name, stop));
@@ -42,6 +46,7 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
         catch (Exception ex) when (lifecycle.Phase == AppPhase.Stopping)
         {
             // 阶段已经改变；取消/状态订阅者异常不能使后续请求全部被挡住却无人清理。
+            _cleanupFailed = true;
             logger.LogError(ex, "退出通知失败，继续保存和清理资源");
         }
         for (int i = 0; i < _stop.Count; i++)
@@ -51,7 +56,11 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
                 await RunStepAsync(_save[i].Name, _save[i].Action);
         if (_stopHost is not null)
             try { await _stopHost(); }
-            catch (Exception ex) { logger.LogError(ex, "停止 Host 失败"); }
+            catch (Exception ex)
+            {
+                _cleanupFailed = true;
+                logger.LogError(ex, "停止 Host 失败");
+            }
         while (true)
         {
             (string Name, Func<Task> Action) cleanup;
@@ -61,6 +70,12 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
             }
             await RunStepAsync(cleanup.Name, cleanup.Action);
         }
+        // 标签队列、扫描、统计和启动中的清理都在前面，关闭主库是最后一道屏障。
+        if (_closeLibrary is not null)
+        {
+            try { await _closeLibrary(!_cleanupFailed); }
+            catch (Exception ex) { logger.LogError(ex, "关闭曲库失败，保留所有权至进程退出"); }
+        }
         logger.LogInformation("应用程序退出完成");
         return true;
     }
@@ -68,7 +83,7 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
     {
         long started = Stopwatch.GetTimestamp();
         try { await action(); }
-        catch (Exception ex) { logger.LogError(ex, "退出步骤失败: {Step}", name); }
+        catch (Exception ex) { _cleanupFailed = true; logger.LogError(ex, "退出步骤失败: {Step}", name); }
         finally { logger.LogInformation("退出步骤完成: {Step}, {ElapsedMs} ms", name, Stopwatch.GetElapsedTime(started).TotalMilliseconds); }
     }
 }

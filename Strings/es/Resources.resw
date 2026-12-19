@@ -3754,4 +3754,50 @@ Servidor: {1}</value>
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Traduciendo letras con IA</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Se tradujeron las letras de {0} pista(s) con IA.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Traducción con IA finalizada: {0} correcta(s), {1} fallida(s). Primer error: {2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Acceso a la biblioteca por línea de comandos</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Las herramientas locales pueden consultar con el reproductor cerrado y compartir letras con terceros. El nivel superior permite hasta 500 cambios y 500 reversiones en la biblioteca durante 24 horas. Sustituir archivos requiere otra confirmación.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Exportar, completar y deshacer (24 h)</value></data>
+  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Solo consultas</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Consultas y exportación de letras</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>No se pudo actualizar el acceso. Comprueba la ubicación y los permisos de los archivos.</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Revisar lotes de la biblioteca</value></data>
+  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Las correcciones, los cambios de grupo y la lectura de etiquetas requieren aprobación por lote. Confirma aparte la sustitución de archivos. Introduce el ID original para revisar o revocar.</value></data>
+  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>ID del lote original</value></data>
+  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Revisar cambios</value></data>
+  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Revisar reversión</value></data>
+  <data name="LibraryApproval.Title" xml:space="preserve"><value>Revisar lote</value></data>
+  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Aprobar</value></data>
+  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Revocar</value></data>
+  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Anterior</value></data>
+  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>Autorizo a sustituir los archivos indicados. Los originales se guardan como .bak en la misma carpeta. Al deshacer se restauran estos originales.</value></data>
+  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Aprobado. La herramienta puede actuar durante el plazo incluso con el reproductor cerrado.</value></data>
+  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>Permiso revocado. Se conservan los cambios realizados.</value></data>
+  <data name="LibraryApprovalError" xml:space="preserve"><value>Comprueba el ID, el estado, el plazo de acceso y la biblioteca.</value></data>
+  <data name="LibraryApplyScope" xml:space="preserve"><value>Permitir el lote {0} hasta {1:g}. Plan de {2:N0} bytes, originales de {3:N0} bytes. Historial por al menos 30 días tras finalizar.</value></data>
+  <data name="LibraryUndoScope" xml:space="preserve"><value>Permitir deshacer todo o parte de lo guardado en {0} hasta {1:g}. Plan de {2:N0} bytes, originales de {3:N0} bytes.</value></data>
+  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Leer las seis etiquetas del archivo</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>Grupo {0}, de {1} a {2} (0 crea un grupo). Versiones {3}. Entradas de listas movidas {4}/{5}, letras separadas {6}, excluir enlace automático {7}, combinar favoritos {8}.</value></data>
+  <data name="LibraryReviewFile" xml:space="preserve"><value>Sustituir archivo y cambiar etiquetas</value></data>
+  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Datos de la herramienta</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>Título</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>Artista</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>Álbum</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>Artista del álbum</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>Año</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>Pista</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>Disco</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>Género</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>Compositor</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>Letrista</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>Director</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>N.º de catálogo</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>Renombrar grupo</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>Mover versión</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>Separar grupo</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>Combinar canciones</value></data>
+  <data name="LibraryReviewYes" xml:space="preserve"><value>Sí</value></data>
+  <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
 </root>

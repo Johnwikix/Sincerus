@@ -1,0 +1,153 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.WinUI;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
+using System;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Automation;
+using WinUIMusicPlayer.State;
+using WinUIMusicPlayer.Utils;
+
+namespace WinUIMusicPlayer.ViewModel;
+
+public sealed partial class LibraryAccessViewModel(MusicDatabaseService database, AppState state, LlmTranslationService llm,
+    EditorSessions editors, LyricsLoader loader, ILogger<LibraryAccessViewModel> logger) : ObservableObject
+{
+    private LibraryAutomationHost? _host;
+    private DispatcherQueue? _dispatcher;
+    private DispatcherQueueTimer? _expiration;
+    private Task _pending = Task.CompletedTask;
+    private bool _stopping;
+    private int _access;
+    private int _queued;
+
+    public bool CanChange
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanReview));
+        }
+    }
+    public bool HasError => Error.Length != 0;
+    public string Error
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasError));
+        }
+    } = "";
+    public int Access
+    {
+        get => _access;
+        set
+        {
+            if (!CanChange || value is < 0 or > 3 || value == _access) return;
+            Queue(value);
+        }
+    }
+
+    internal void Start()
+    {
+        _dispatcher = DispatcherQueue.GetForCurrentThread();
+        state.Preferences.Lyrics.PropertyChanged += LyricsChanged;
+        llm.SettingsChanged += TargetChanged;
+        Queue(null);
+    }
+
+    private void LyricsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(LyricsPreferencesState.LyricsSourceOrder) or
+            nameof(LyricsPreferencesState.LocalLyricsFormatOrder) or nameof(LyricsPreferencesState.AutoSeparateLyricTranslation))
+            TargetChanged(sender, e);
+    }
+
+    private void TargetChanged(object? sender, EventArgs e) => _dispatcher?.TryEnqueue(() =>
+    {
+        if (!_stopping && (_access != 0 || _queued != 0)) Queue(null);
+    });
+
+    private void Queue(int? requested)
+    {
+        CanChange = false;
+        _queued++;
+        _pending = UpdateAsync(_pending, requested);
+    }
+
+    private async Task UpdateAsync(Task previous, int? requested)
+    {
+        await previous;
+        try
+        {
+            var lyrics = state.Preferences.Lyrics;
+            var policy = new ReadPolicy(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder,
+                lyrics.AutoSeparateLyricTranslation, AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文");
+            _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync);
+            _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
+            _expiration?.Stop();
+            if (_access == 3 && !_stopping)
+            {
+                if (_expiration == null)
+                {
+                    _expiration = _dispatcher!.CreateTimer();
+                    _expiration.IsRepeating = false;
+                    _expiration.Tick += GrantExpired;
+                }
+                long remaining = _host.WriteUntil - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                _expiration.Interval = TimeSpan.FromSeconds(Math.Max(1, remaining));
+                _expiration.Start();
+            }
+            Error = "";
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "更新曲库自动化授权失败");
+            _access = 0;
+            Error = ToolUtils.GetString("LibraryAccessError");
+        }
+        finally
+        {
+            _queued--;
+            OnPropertyChanged(nameof(Access));
+            OnPropertyChanged(nameof(ShowReview));
+            OnPropertyChanged(nameof(CanReview));
+            CanChange = !_stopping && _queued == 0;
+        }
+    }
+
+    private void GrantExpired(DispatcherQueueTimer sender, object args)
+    {
+        if (!_stopping && _access == 3) Queue(null);
+    }
+
+    private async Task PublishAsync(BatchEngine engine)
+    {
+        await database.PublishLibraryChangesAsync(refreshAllViews: true).ConfigureAwait(false);
+        if (engine.ChangedLyrics.Count != 0)
+            await _dispatcher!.EnqueueAsync(() =>
+            {
+                if (!_stopping && state.Playback.DisplayedPlaybackMusic is { } playing && engine.ChangedLyrics.Contains(playing.Id))
+                    loader.Load(playing);
+            }).ConfigureAwait(false);
+    }
+
+    internal async Task StopAsync()
+    {
+        _stopping = true;
+        CanChange = false;
+        if (_expiration != null)
+        {
+            _expiration.Stop();
+            _expiration.Tick -= GrantExpired;
+        }
+        state.Preferences.Lyrics.PropertyChanged -= LyricsChanged;
+        llm.SettingsChanged -= TargetChanged;
+        await _pending;
+        await _reviewWrite;
+        if (_host != null) await _host.StopAsync();
+    }
+}

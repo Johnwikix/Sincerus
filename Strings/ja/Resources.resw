@@ -3754,4 +3754,50 @@ SHA-256: {5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>AI で歌詞を翻訳中</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>終了後もローカルツールが照会できます。出力した歌詞は第三者に送信される可能性があります。最高権限では24時間以内にライブラリの補完と取り消しが各500件まで可能です。ファイルの置換は別途確認が必要です。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>出力・補完・取り消し（24時間）</value></data>
+  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>オフ</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>照会のみ</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>照会と歌詞のエクスポート</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>ライブラリの一括処理を確認</value></data>
+  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>修正、グループ変更、タグの読み込みは一括処理ごとに承認が必要です。ファイルの置換は別途確認します。確認または承認の取り消しには元の ID を入力してください。</value></data>
+  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>元の一括処理 ID</value></data>
+  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>変更を確認</value></data>
+  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>復元を確認</value></data>
+  <data name="LibraryApproval.Title" xml:space="preserve"><value>一括処理を確認</value></data>
+  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>承認</value></data>
+  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>承認を取り消す</value></data>
+  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>前へ</value></data>
+  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>次へ</value></data>
+  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>表示された音声ファイルの置換に同意します。元のファイルは同じフォルダーに .bak として残り、復元時には現在のファイルを元のファイルで置換します。</value></data>
+  <data name="LibraryApprovalSaved" xml:space="preserve"><value>承認しました。有効期間内はプレーヤー終了後も実行できます。</value></data>
+  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>承認を取り消しました。適用済みの変更は残ります。</value></data>
+  <data name="LibraryApprovalError" xml:space="preserve"><value>ID、処理状態、アクセス期限、ライブラリを確認してください。</value></data>
+  <data name="LibraryApplyScope" xml:space="preserve"><value>{1:g} まで {0} を許可します。計画 {2:N0} バイト、原本 {3:N0} バイト。履歴は完了後 30 日以上保持されます。</value></data>
+  <data name="LibraryUndoScope" xml:space="preserve"><value>{1:g} まで {0} の適用済み項目の全部または一部を復元できます。計画 {2:N0} バイト、原本 {3:N0} バイト。</value></data>
+  <data name="LibraryReviewBaseline" xml:space="preserve"><value>ファイルのタグ 6 項目を読み込みます</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>グループ変更 {0}、元 {1}、移動先 {2}（0 は新規）。バージョン {3}。プレイリストの移動 {4}/{5}、個別歌詞 {6}、自動関連付け除外 {7}、お気に入りの統合 {8}。</value></data>
+  <data name="LibraryReviewFile" xml:space="preserve"><value>ファイルを置換してタグを変更</value></data>
+  <data name="LibraryReviewEvidence" xml:space="preserve"><value>ツールが提示した根拠</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>タイトル</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>アーティスト</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>アルバム</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>アルバムアーティスト</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>年</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>トラック番号</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>ディスク番号</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>ジャンル</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>作曲</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>作詞</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>指揮</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>カタログ番号</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>グループ名の変更</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>バージョンの移動</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>グループの分割</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>楽曲の統合</value></data>
+  <data name="LibraryReviewYes" xml:space="preserve"><value>はい</value></data>
+  <data name="LibraryReviewNo" xml:space="preserve"><value>いいえ</value></data>
 </root>

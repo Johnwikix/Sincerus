@@ -125,6 +125,7 @@ public static class LyricsLanguagePolicy
         };
     }
 
+#if !SINCERUS_CLI
     public static bool IsEnabled(LyricsLanguage language)
         => language switch
         {
@@ -137,6 +138,7 @@ public static class LyricsLanguagePolicy
 
     public static bool IsEnabledForDocument(LyricsDocument document)
         => Detect(document) is { } language && IsEnabled(language);
+#endif
 
     /// <summary>判断歌词正文是否已经主要为目标语言，用于在自动翻译前零成本跳过同语种歌曲。</summary>
     public static bool IsAlreadyTargetLanguage(IReadOnlyList<string> lines, string targetLanguage, LyricsDocument? document = null)

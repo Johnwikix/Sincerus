@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,10 +11,29 @@ namespace WinUIMusicPlayer.View.SubView.Settings
     public sealed partial class GeneralSettingsControl : UserControl
     {
         public SettingsViewModel ViewModel { get; }
+        public LibraryAccessViewModel LibraryAccess { get; }
         public PlaybackTransitionsViewModel PlaybackTransitions { get; }
+
+        private async void ReviewApply_Click(object sender, RoutedEventArgs args) =>
+            await LibraryAccess.ReviewAsync(false, ShowReviewAsync);
+
+        private async void ReviewUndo_Click(object sender, RoutedEventArgs args) =>
+            await LibraryAccess.ReviewAsync(true, ShowReviewAsync);
+
+        private async Task<bool?> ShowReviewAsync(LibraryReviewViewModel viewModel)
+        {
+            var dialog = new LibraryReviewDialog(viewModel) { XamlRoot = XamlRoot };
+            return (await dialog.ShowAsync()) switch
+            {
+                ContentDialogResult.Primary => true,
+                ContentDialogResult.Secondary => false,
+                _ => null
+            };
+        }
 
         public GeneralSettingsControl()
         {
+            LibraryAccess = App.Services.GetRequiredService<LibraryAccessViewModel>();
             InitializeComponent();
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
             ViewModel = App.Services.GetRequiredService<SettingsViewModel>();

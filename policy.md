@@ -2,7 +2,7 @@
 
 ## 隐私政策
 
-2026-11-06.1
+2026-12-19.3
 
 本政策按应用当前的实际功能说明数据处理。应用没有自建用户账号、广告投放或营销订阅系统，也不以出售个人数据为业务。
 
@@ -13,6 +13,8 @@
 标签编辑、转换或保存内容时，应用会按相应操作写入目标位置。本政策不将这些本地操作描述为向开发者上传文件。
 
 本地音频文件、音乐库数据库及播放记录不自动上传；在线匹配仅发送必要的曲目搜索信息。
+
+曲库命令行访问默认关闭。开启后，本机工具可通过命令行查询歌曲信息和缺失译文的曲目，播放器退出后仍然有效。导出原词需要单独选择包含导出的权限。播放器不会因此自动上传内容，外部工具可能将查询结果或原词发送给第三方。限时写入权限允许本机工具在 24 小时内修改最多 500 项并撤销最多 500 项，默认只在曲库补全缺失的标签和译文。纠正已有信息、修改歌曲分组、补读完整标签及其撤销须在播放器逐批批准。修改分组可能改变歌单归属、收藏和歌词关联。替换音频文件还须单独确认，原件以 .bak 文件保留在同目录，撤销时将恢复原件。备份包含完整媒体和标签，请妥善保管，删除后将无法执行文件撤销。已批准的操作在有效期内可由本机工具在播放器退出后继续执行。曲库保留建议、来源说明、译文、变更前后值和操作回执，以便续做及撤销。已完成批次的历史至少保留 30 天。授权到期后仍可查询和导出，关闭访问不会删除历史。请仅向可信工具开放，并在使用后关闭。
 
 ### 2. 网络连接与商店
 
@@ -46,7 +48,7 @@ Microsoft Store 负责商店账号、支付及订单处理。应用读取商店�
 
 ## Privacy Policy
 
-2026-11-06.1
+2026-12-19.3
 
 This policy describes data handling for the app's current features. The app has no developer-operated user accounts, advertising or marketing subscription system, and selling personal data is not its business.
 
@@ -57,6 +59,8 @@ The app reads music folders and files you select to build your library, play aud
 Editing tags, converting or saving content writes to the destination for that operation. This policy does not describe those local operations as uploading files to the developer.
 
 Local audio files, the library database and playback history are not automatically uploaded. Online matching sends only the track search information needed for that operation.
+
+Command-line library access is off by default. When enabled, local tools can query track details and identify missing lyric translations even when the player is closed. Exporting original lyrics requires the export permission. The player does not upload these results. External tools may send query results or lyrics to third parties. Timed access permits up to 500 changes and 500 reversals in 24 hours. By default, tools can only fill missing tags and translations in the library. Corrections, changes to song groups, full tag imports and their reversals require per-batch approval in the player. Grouping can affect playlist membership, favorites and lyrics. Replacing audio files requires additional confirmation. Original files are kept in the same folder as .bak files for undo. Backups contain the full recording and tags. Protect them and retain them if you want to undo the replacement. Local tools may continue approved operations until access expires, even with the player closed. The library retains proposals, source notes, translations, prior and new values and receipts for resuming or undoing work. Completed batch history is retained for at least 30 days. Query and export permissions remain after the write grant expires. Turning access off does not delete history. Use trusted tools and turn access off after use.
 
 ### 2. Network connections and the Store
 

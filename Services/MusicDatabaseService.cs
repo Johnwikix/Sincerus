@@ -87,26 +87,33 @@ namespace WinUIMusicPlayer.Services
         /// <summary>数据库初始化完成（表结构与连接就绪）；失败时以异常完成。</summary>
         public Task WhenInitialized => _initializedTcs.Task;
 
+        private readonly PlayerLibrarySession _librarySession = new();
         private int _initializationStarted;
 
-        public Task Initialize()
+        internal Task Initialize(CancellationToken token)
         {
-            if (Interlocked.Exchange(ref _initializationStarted, 1) == 0) _ = InitializeCoreAsync();
+            if (Interlocked.Exchange(ref _initializationStarted, 1) == 0) _ = InitializeCoreAsync(token);
             return WhenInitialized;
         }
 
-        private async Task InitializeCoreAsync()
+        internal Task CloseLibraryAsync(bool drained) => _librarySession.CloseAsync(drained);
+
+        private async Task InitializeCoreAsync(CancellationToken token)
         {
             try
             {
-                string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                string? preferred = string.IsNullOrEmpty(documents) ? null : Path.Combine(documents, "OriginalSoundPlayer", "DataBase");
-                _dbConnection = await LibraryDatabaseMigration.OpenAsync(preferred, ApplicationData.Current.LocalFolder.Path,
-                    path => _logger.LogInformation("已验证曲库迁移前备份：{BackupPath}", path), InitializeSchemaAsync,
+                var location = LibraryLocation.ForUser(ApplicationData.Current.LocalFolder.Path);
+                _dbConnection = await _librarySession.OpenAsync(location, InitializeSchemaAsync,
+                    path => _logger.LogInformation("已验证曲库迁移前备份：{BackupPath}", path),
                     ex => _logger.LogWarning(ex, "曲库旧备份清理失败，下次打开曲库时重试"),
-                    ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"));
+                    ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"), token);
+                token.ThrowIfCancellationRequested();
                 AppViewModel = App.Services.GetRequiredService<AppViewModel>();
                 _initializedTcs.TrySetResult();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                _initializedTcs.TrySetCanceled(token);
             }
             catch (Exception ex)
             {

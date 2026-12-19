@@ -1,0 +1,4 @@
+interface:
+  display_name: "溯音曲库助手"
+  short_description: "查询溯音曲库，核实并补全缺失标签、翻译歌词、接续或撤销批次"
+  default_prompt: "使用 $sincerus-library 检查我的溯音曲库缺失的作曲和中文译文，先给出建议。"

@@ -3754,4 +3754,50 @@ Server: {1}</value>
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Liedtexte werden mit KI übersetzt</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Liedtexte für {0} Titel mit KI übersetzt.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Bibliothekszugriff per Befehlszeile</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Lokale Tools können auch bei geschlossenem Player abfragen und Texte an Dritte weitergeben. Die höchste Stufe erlaubt 500 Ergänzungen und 500 Rücknahmen in der Bibliothek in 24 Stunden. Dateien werden nur nach zusätzlicher Bestätigung ersetzt.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Export, Ergänzung und Rücknahme (24 Std.)</value></data>
+  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>Aus</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Nur Abfragen</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Abfragen und Liedtextexport</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>Zugriff konnte nicht geändert werden. Prüfen Sie Speicherort und Berechtigungen.</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Bibliotheksstapel prüfen</value></data>
+  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Korrekturen, Gruppierung und das Einlesen von Tags benötigen eine Freigabe je Stapel. Dateien separat bestätigen. Ursprüngliche Stapel-ID zur Prüfung oder zum Widerruf eingeben.</value></data>
+  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>Ursprüngliche Stapel-ID</value></data>
+  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Änderungen prüfen</value></data>
+  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Rücknahme prüfen</value></data>
+  <data name="LibraryApproval.Title" xml:space="preserve"><value>Stapel prüfen</value></data>
+  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Freigeben</value></data>
+  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Widerrufen</value></data>
+  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Zurück</value></data>
+  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Weiter</value></data>
+  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>Ich erlaube das Ersetzen der genannten Audiodateien. Originale bleiben als .bak im selben Ordner und werden beim Rückgängigmachen wiederhergestellt.</value></data>
+  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Freigegeben. Das Werkzeug kann bis zum Ablauf auch bei geschlossenem Player arbeiten.</value></data>
+  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>Widerrufen. Gespeicherte Änderungen bleiben erhalten.</value></data>
+  <data name="LibraryApprovalError" xml:space="preserve"><value>Prüfung fehlgeschlagen. ID, Status, Zugriffsfrist und Bibliothek prüfen.</value></data>
+  <data name="LibraryApplyScope" xml:space="preserve"><value>Stapel {0} bis {1:g} zulassen. Plan {2:N0} Bytes, Originale {3:N0} Bytes. Verlauf für mindestens 30 Tage nach Abschluss.</value></data>
+  <data name="LibraryUndoScope" xml:space="preserve"><value>Gespeicherte Änderungen in {0} ganz oder teilweise bis {1:g} rückgängig machen. Plan {2:N0} Bytes, Originale {3:N0} Bytes.</value></data>
+  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Alle sechs Datei-Tags einlesen</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruppierung {0}, von {1} nach {2} (0 erstellt eine Gruppe). Versionen {3}. Verschobene Listeneinträge {4}/{5}, separate Liedtexte {6}, automatische Verknüpfung aus {7}, Favoriten kombinieren {8}.</value></data>
+  <data name="LibraryReviewFile" xml:space="preserve"><value>Datei ersetzen und Tags ändern</value></data>
+  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Angaben des Werkzeugs</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>Titel</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>Künstler</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>Album</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>Albumkünstler</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>Jahr</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>Titelnummer</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>CD-Nummer</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>Genre</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>Komponist</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>Texter</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>Dirigent</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>Katalognummer</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>Gruppe umbenennen</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>Version verschieben</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>Gruppe teilen</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>Titel zusammenführen</value></data>
+  <data name="LibraryReviewYes" xml:space="preserve"><value>Ja</value></data>
+  <data name="LibraryReviewNo" xml:space="preserve"><value>Nein</value></data>
 </root>

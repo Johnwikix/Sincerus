@@ -7,6 +7,9 @@ internal static class MigrationBackupChecks
 {
     internal static async Task RunAsync(string root, Action<bool, string> check)
     {
+        await CheckAutomationUpgradeAsync(root, check);
+        await CheckBatchUpgradeAsync(root, check);
+        await CheckEditUpgradeAsync(root, check);
         string local = Directory.CreateDirectory(Path.Combine(root, "package")).FullName;
         string docs = Path.Combine(root, "documents");
         string legacy = Path.Combine(local, LibraryDatabaseMigration.LegacyFile);
@@ -208,6 +211,135 @@ internal static class MigrationBackupChecks
         using var restored = new SQLiteConnection(Path.Combine(directory, "restored.db"), SQLiteOpenFlags.ReadOnly);
         check(restored.ExecuteScalar<int>("SELECT Id FROM Track") == 42 && restored.ExecuteScalar<int>("PRAGMA user_version") == 8,
             "retained snapshot restores independently after rotation");
+    }
+
+    private static async Task CheckEditUpgradeAsync(string root, Action<bool, string> check)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "edits-v24")).FullName;
+        var old = await LibraryDatabaseMigration.OpenAsync(null, directory, 24, [],
+            (db, _) => db.CreateTableAsync<Music>(), _ => { });
+        string identity = await old.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary");
+        await old.ExecuteAsync("INSERT INTO AutomationBatch VALUES('old','i',3,'{}')");
+        await old.ExecuteAsync("""
+            INSERT INTO AutomationChange(BatchId,Ordinal,MusicId,FieldKey,BeforeValue,AfterValue,Generation,CreatedUtc)
+            VALUES('old',0,42,'genre','  ','Jazz',1,10)
+            """);
+        await old.ExecuteAsync("INSERT INTO AutomationFieldState VALUES(42,'genre',1,1,'key',0)");
+        await old.ExecuteAsync("""INSERT INTO AutomationReceipt VALUES('i','r','digest','{"batch":{"batchId":"old"}}')""");
+        await old.CloseAsync();
+        var backups = new List<string>();
+        try
+        {
+            await LibraryDatabaseMigration.OpenAsync(null, directory, async (db, _) =>
+            {
+                await db.ExecuteAsync("""
+                    CREATE TRIGGER StopReceiptMigration BEFORE UPDATE ON AutomationReceipt BEGIN
+                        SELECT RAISE(ABORT,'v25 interruption');
+                    END
+                    """);
+            }, backups.Add);
+            throw new Exception("v24 interruption did not propagate");
+        }
+        catch (SQLiteException ex) when (ex.Message.Contains("v25 interruption")) { }
+        using (var backup = new SQLiteConnection(backups.Single(), SQLiteOpenFlags.ReadOnly))
+        {
+            check(backup.ExecuteScalar<int>("PRAGMA user_version") == 24 &&
+                backup.ExecuteScalar<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                backup.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationChange") == 1 &&
+                backup.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name='AutomationGroupOperation'") == 0,
+                "v24 backup independently restores original identity and change history");
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            var db = await LibraryDatabaseMigration.OpenAsync(null, directory, async (db, upgrade) =>
+            {
+                if (!upgrade) return;
+                check(await db.ExecuteScalarAsync<int>("PRAGMA user_version") == 24 &&
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM pragma_table_info('AutomationFieldState') WHERE name='FileValue'") == 0,
+                    "failed receipt migration rolled back schema and version");
+                await db.ExecuteAsync("DROP TRIGGER StopReceiptMigration");
+            }, backups.Add);
+            check(backups.Count == 2 && backups[0] == backups[1] &&
+                await db.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                await db.ExecuteScalarAsync<string>("SELECT FileValue FROM AutomationFieldState WHERE CurrentChangeId=1") == "  " &&
+                await db.ExecuteScalarAsync<string>("SELECT BatchId FROM AutomationReceipt WHERE RequestId='r'") == "old" &&
+                await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationApproval") == 0 &&
+                await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
+                "v25 retry and same-generation reopen preserve v24 ownership and receipts without granting edits");
+            await db.CloseAsync();
+        }
+    }
+
+    private static async Task CheckBatchUpgradeAsync(string root, Action<bool, string> check)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "batch-v23")).FullName;
+        var old = await LibraryDatabaseMigration.OpenAsync(null, directory, 23, [],
+            (db, _) => db.CreateTableAsync<Music>(), _ => { });
+        string identity = await old.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary");
+        await old.ExecuteAsync("UPDATE AutomationLibrary SET Access=2, GrantRevision=9");
+        await old.CloseAsync();
+        var backups = new List<string>();
+        try
+        {
+            await LibraryDatabaseMigration.OpenAsync(null, directory, (_, _) =>
+                throw new OperationCanceledException(), backups.Add);
+            throw new Exception("v23 interruption did not propagate");
+        }
+        catch (OperationCanceledException) { }
+        using (var backup = new SQLiteConnection(backups.Single(), SQLiteOpenFlags.ReadOnly))
+        {
+            check(backup.ExecuteScalar<int>("PRAGMA user_version") == 23 &&
+                backup.ExecuteScalar<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                backup.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name='AutomationBatch'") == 0,
+                "v23 backup restores original identity without partial batch tables");
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            var db = await LibraryDatabaseMigration.OpenAsync(null, directory, (_, _) => Task.CompletedTask, backups.Add);
+            check(backups.Count == 2 && backups[0] == backups[1] &&
+                await db.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary WHERE Access=2 AND GrantRevision=9 AND Policy=''") == identity &&
+                await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationReceipt") == 0,
+                "retry and reopen preserve v23 read authorization without granting writes");
+            await db.CloseAsync();
+        }
+    }
+
+    private static async Task CheckAutomationUpgradeAsync(string root, Action<bool, string> check)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "automation-v22")).FullName;
+        string active = Path.Combine(directory, LibraryDatabaseMigration.ActiveFile);
+        using (var source = new SQLiteConnection(active))
+        {
+            source.Execute("CREATE TABLE Music(Id INTEGER PRIMARY KEY, SongId INTEGER)");
+            source.Execute("INSERT INTO Music VALUES(41,81)");
+            source.Execute("PRAGMA main.user_version=22");
+        }
+        var backups = new List<string>();
+        try
+        {
+            await LibraryDatabaseMigration.OpenAsync(null, directory, (_, _) =>
+                throw new OperationCanceledException(), backups.Add);
+            throw new Exception("v22 interruption did not propagate");
+        }
+        catch (OperationCanceledException) { }
+        using (var restored = new SQLiteConnection(backups.Single(), SQLiteOpenFlags.ReadOnly))
+        {
+            check(restored.ExecuteScalar<int>("PRAGMA user_version") == 22 &&
+                restored.ExecuteScalar<int>("SELECT SongId FROM Music WHERE Id=41") == 81 &&
+                restored.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE name='AutomationLibrary'") == 0,
+                "v22 backup independently restores music identity without automation");
+        }
+        const string identity = "SELECT LibraryId || InstanceId FROM AutomationLibrary WHERE Id=1 AND Access=0 AND GrantRevision=0";
+        var db = await LibraryDatabaseMigration.OpenAsync(null, directory, (_, _) => Task.CompletedTask, backups.Add);
+        string key = await db.ExecuteScalarAsync<string>(identity);
+        check(backups.Count == 2 && backups[0] == backups[1] && key.Length == 64 &&
+            await db.ExecuteScalarAsync<int>("SELECT SongId FROM Music WHERE Id=41") == 81,
+            "retry reuses the v22 backup and preserves identity with automation disabled");
+        await db.CloseAsync();
+        db = await LibraryDatabaseMigration.OpenAsync(null, directory, (_, _) => Task.CompletedTask, backups.Add);
+        check(backups.Count == 2 && await db.ExecuteScalarAsync<string>(identity) == key,
+            "same-generation reopen retains library identity without a backup");
+        await db.CloseAsync();
     }
 
     private static async Task CheckRemovedLyricsBadgeAsync(string root, Action<bool, string> check)

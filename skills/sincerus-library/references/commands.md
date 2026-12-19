@@ -1,0 +1,107 @@
+# Sincerus 接口速查
+
+MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
+
+| MCP | CLI 子命令 | 参数 |
+| --- | --- | --- |
+| library_status | library status | 无 |
+| tracks_list | tracks list | 可选 missing 逗号分隔、limit、cursor |
+| lyrics_missing | lyrics missing | target、可选 limit、cursor |
+| lyrics_export | lyrics export | musicId、target |
+| batch_preview | batch preview | items、target |
+| batch_stage | batch stage | batchId、frame、items、target |
+| batch_seal | batch seal B | frames、planHash、提交设置 |
+| batch_list | batch list | 可选 offset、limit，结果在 batch.batches |
+| batch_show | batch show B | 可选 offset、limit |
+| batch_status | batch status B | 无额外参数 |
+| batch_apply | batch apply B | planHash |
+| batch_resume | batch resume B | version、planHash |
+| batch_pause / batch_cancel | batch pause B / batch cancel B | version |
+| batch_undo_plan | batch undo-plan B | 可选 offset、onlyMusicId、onlyFields、提交设置 |
+| batch_undo | batch undo B | planHash 取预演的 batch.undoHash、相同筛选及提交设置 |
+| request_status | request status R | MCP 传 requestId |
+
+`B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
+
+## 建议格式
+
+MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一个 JSON 对象。以下仅展示结构，使用实际任务和证据替换。每个版本只提交一组字段、每种目标语言一份译轨。
+
+```jsonl
+{"musicId":17,"metadataRevision":7,"taskId":"来自 tracks list 的 track.taskId","fields":{"composer":"甲","year":"2004"},"evidence":"用户提供的该版唱片内页"}
+{"musicId":29,"taskId":"来自 lyrics export 的 task.taskId","lines":[{"id":1,"text":"晨光"},{"id":2,"text":"开门"}]}
+```
+
+标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
+
+## 需要播放器审批的提案
+
+```jsonl
+{"musicId":17,"metadataRevision":8,"taskId":"来自 tracks list","intent":"correct","fields":{"year":"2006"},"evidence":"对应版本内页"}
+{"musicId":19,"metadataRevision":3,"taskId":"来自 tracks list","intent":"regroup","fields":{"artist":"甲 / 乙"},"evidence":"专辑署名"}
+{"musicId":22,"metadataRevision":4,"taskId":"来自 tracks list","intent":"correct","writeFile":true,"fields":{"genre":"Jazz"},"evidence":"已核实且用户明确要求写入文件"}
+```
+
+`intent` 默认 `fill`。`regroup` 至少带一个分组字段，可用 `targetSongId` 指定兼容组，0 表示独立分组。通常省略并先核对 `edit.group`。不直接修改排除规则。未读曲目用 `readTags: true` 申请同时核对并导入完整六项。文件写回仅限受支持的本地 FLAC 或 MP3。预演成功为 `would_edit`。出现 `batch.approval=required` 时请用户在「设置 → 常规 → 审批曲库批次」输入原始批次 ID，逐页核对并批准相应方向。文件替换必须另外勾选。先在播放器完成批准，退出播放器后仍可继续。写入和撤销均应查本次回执。审批没有 CLI 或 MCP 入口。
+
+撤销筛选中 `onlyFields` 是以逗号分隔的字段名，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
+
+## PowerShell 7 示例
+
+下例假定已从查询构造 `$items`，恰好包含一组标签和一份译文，目标及证据已核实，用户授权写入这一帧。每块 1 项，两次提交。先查看预览并逐项确认 `would_fill` 或 `would_translate`，再执行暂存。示例各段独立检查输出，出错时停止。
+
+```powershell
+$cli = 'sincerus-cli.exe'
+$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+& $cli library status
+& $cli tracks list --missing composer,year --limit 20
+& $cli lyrics missing --target zh-CN
+& $cli lyrics export --music-id 29 --target zh-CN
+$lines = $items | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 10 -Compress }
+$lines | & $cli batch preview --target zh-CN --input -
+```
+
+```powershell
+$b = [guid]::NewGuid().ToString('N')
+$stage = $lines | & $cli batch stage --batch-id $b --request-id "$b.f0" --frame 0 --target zh-CN --input - | ConvertFrom-Json
+if ($stage.code -ne 'ok') { throw $stage.code }
+$seal = & $cli batch seal $b --frames 1 --chunk-size 1 --plan-hash $stage.batch.batch.planHash --request-id "$b.seal" | ConvertFrom-Json
+if ($seal.code -ne 'ok') { throw $seal.code }
+& $cli batch show $b
+```
+
+```powershell
+$applied = & $cli batch apply $b --plan-hash $seal.batch.batch.planHash --request-id "$b.apply" | ConvertFrom-Json
+if ($applied.code -ne 'ok') { throw $applied.code }
+$p = $applied.batch.batch
+if ($p.state -eq 'applying') {
+    & $cli batch resume $b --version $p.version --plan-hash $p.planHash --request-id "$b.next1"
+}
+& $cli batch status $b
+```
+
+提交后重新查询标签。`lyrics export` 对已存在的译文仅返回 `translation_present`，逐行文本需核对 `batch show` 的已封存建议和实际写入回执。只有用户授权撤销时才继续下面的步骤。
+
+`batch show` 的 offset 按已返回的提案数推进。`batch undo-plan` 的 offset 按已查看的不同 ordinal 数推进，直到父批次的 next。这里衡量的是已执行提案数，一条提案可能有多个字段。撤销子批次仍按原 ordinal 显示，顺序反转。
+
+```powershell
+$review = & $cli batch undo-plan $b --chunk-size 1 | ConvertFrom-Json
+if ($review.code -ne 'ok') { throw $review.code }
+$review.batch.items
+$more = & $cli batch undo-plan $b --chunk-size 1 --offset 1 | ConvertFrom-Json
+if ($more.code -ne 'ok' -or $more.batch.undoHash -ne $review.batch.undoHash) { throw '请重新预演' }
+$more.batch.items
+```
+
+核对两页均为 `eligible` 后发起撤销。若已部分提交、更多块或发生冲突，按实际进度调整，禁止照搬固定页数或不断重试同一块。
+
+```powershell
+$undo = & $cli batch undo $b --chunk-size 1 --plan-hash $review.batch.undoHash --request-id "$b.undo" | ConvertFrom-Json
+if ($undo.code -ne 'ok') { throw $undo.code }
+$child = $undo.batch.batch
+if ($child.state -eq 'applying') {
+    & $cli batch resume $child.batchId --version $child.version --plan-hash $child.planHash --request-id "$b.undo1"
+}
+& $cli batch show $child.batchId
+& $cli batch status $b
+```

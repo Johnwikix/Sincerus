@@ -1,3 +1,38 @@
+## 2026-12-19 支持逐批审批曲库纠正、歌曲改组和音频文件写回
+
+- `Services/Automation`、`External/Sincerus.Cli`、`skills/sincerus-library` 支持纠正、完整标签补读、改组预演、批次历史、限定范围撤销及同一套 MCP 命令。
+- `LibraryReviewDialog.xaml`、`LibraryAccessViewModel.cs`、`Services/AutomationHost` 和七种语言资源增加正向及撤销审批。文件替换需另行确认，原件以同目录 .bak 保留。
+- `LibraryDatabaseMigration.Edits.cs` 升至 v25，新增审批、文件恢复凭据及分组快照。升级需重新开启限时写权限，协议更新至 2026-12-19.3。
+- `_tools/LibraryMigrationGate/Edits.ps1` 增加真实音频、跨模式提交、崩溃恢复、分组及人工修改保护回归。[命令与边界](Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回)
+
+## 2026-12-19 发布溯音曲库官方 Agent Skill 和可选 MCP 接口
+
+- `skills/sincerus-library`、`WinUIMusicPlayer.csproj` 随安装包提供查询、标签补缺、歌词翻译、续做和撤销的操作指引。
+- `External/Sincerus.Cli` 增加 `sincerus-cli.exe mcp`，通过标准输入输出提供工具。默认仅查询和元数据预览，导出与写入需显式配置并受播放器授权限制。
+- `_tools/LibraryMigrationGate` 验证随包 Skill、隔离 Agent 会话、MCP 权限、跨模式提交及撤销。[接入说明](Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp)
+
+## 2026-12-19 支持在线与离线接续的曲库批量补全及撤销
+
+- `LibraryDatabaseMigration.Batches.cs` 升至 v24，升级前备份。保存批次进度、归属、译文、变更日志和幂等回执。
+- `External/Sincerus.Cli`、`Services/Automation` 新增分帧暂存、封存、分块执行、暂停、取消、续做及逆序撤销。支持原子提交和显式跳过冲突。
+- `Services/AutomationHost`、`MusicDatabaseService.*`、`EditorSessions.cs` 保护人工修改、扫描和文件队列，未采纳的补全仅保存在曲库中。
+- `LyricsRefreshService.cs`、`Services/Llm` 按版本和语言展示独立译文，协调迟到的自动翻译与批量提交。
+- `GeneralSettingsControl.xaml`、`LibraryAccessViewModel.cs`、`Strings` 增加独立的 24 小时写授权，每次最多补全及撤销各 500 项。已有授权不会自动升级。隐私政策与应用内协议更新至 2026-12-19.2，需要重新确认。
+- `_tools/LibraryMigrationGate/Msix.ps1` 增加跨模式批量写入、故障回滚、人工接管与部分撤销回归。[命令及验证记录](Agent曲库自动化接口设计.md#13-阶段-c-批量补全与撤销)
+
+## 2026-12-19 开放可选的曲库只读查询与歌词翻译任务导出
+
+- `Package.appxmanifest`、`WinUIMusicPlayer.csproj`、`External/Sincerus.Cli` 随 x64 安装包发布 `sincerus-cli.exe` 执行别名，自动选择播放器管道或独立只读访问。
+- `LibraryDatabaseMigration*.cs` 升至 v23，升级前备份。新增曲库身份和授权记录，所有库默认关闭命令行访问。
+- `GeneralSettingsControl.xaml`、`LibraryAccessViewModel.cs`、`Strings/*/Resources.resw` 增加仅查询、允许原词导出及关闭选项。同步更新 `policy.md`、应用内隐私政策和协议版本，存量用户需重新确认。
+- `Services/Automation*`、`Services/Llm` 共用分页查询、歌词来源判定、翻译任务导出和建议预览，支持设置变更及退出时停用管道。当前没有歌曲写入或撤销命令。
+- `_tools/LibraryMigrationGate/Msix.ps1` 增加独立包身份下的文档目录、LocalState 回退、授权失效及在线离线结果对照。命令和复现步骤见 [阶段 B](Agent曲库自动化接口设计.md#12-阶段-b-实现与验证)。
+
+## 2026-12-19 播放器与 NativeAOT 曲库探测程序交接
+
+- `LibraryAccess/*.cs`、`LibraryDatabaseMigration.Player.cs`、`StartupCoordinator.cs`、`ShutdownCoordinator.cs` 在打开曲库前取得独占访问权，退出时等在途任务和连接关闭后再交还。
+- `External/Sincerus.Cli`、`_tools/LibraryMigrationGate` 增加独立只读诊断和跨进程交接回归，覆盖干净 WAL 曲库、迁移中断和异常退出。当前不发布曲库编辑命令，数据库版本保持 22。
+
 ## 2026-12-19 修复歌词翻译、暂停显示和设置弹窗布局问题
 
 - `LibraryTrackActions.cs` 将排队的手动翻译绑定到提交时的服务配置，请求配置变更后停止旧任务并提示用户。

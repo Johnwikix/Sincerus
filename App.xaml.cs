@@ -132,6 +132,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<LyricsPresentationService>();
                  services.AddSingleton<SettingsSnapshotFactory>();
                  services.AddSingleton<StartupCoordinator>();
+                 services.AddSingleton<LibraryAccessViewModel>();
                  services.AddSingleton<ShutdownCoordinator>();
                  services.AddSingleton(audio);
                  services.AddSingleton<PlaybackStatePersistence>();
@@ -299,6 +300,13 @@ namespace WinUIMusicPlayer
         /// <param name="args">Details about the launch request and process.</param>
         protected async override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
+#if LIBRARY_MSIX_TEST
+            if (_reviewFixture)
+            {
+                await RunReviewFixtureAsync();
+                return;
+            }
+#endif
             IHost host;
             try
             {

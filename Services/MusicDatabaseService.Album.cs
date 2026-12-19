@@ -12,6 +12,14 @@ namespace WinUIMusicPlayer.Services;
 
 public partial class MusicDatabaseService
 {
+    private static void ProtectAlbumEdit(SQLite.SQLiteConnection db, int musicId, AlbumTagEdit edit)
+    {
+        if (edit.Album != null) ProtectField(db, musicId, "album");
+        if (edit.Year != null) ProtectField(db, musicId, "year");
+        if (edit.AlbumArtist != null) ProtectField(db, musicId, "albumArtist");
+        if (edit.Genre != null) ProtectField(db, musicId, "genre");
+    }
+
     /// <summary>把变更字段写入专辑全部曲目的文件并同步数据库；单个文件被占用或失败不中断其余曲目，返回失败路径。</summary>
     public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
     {
@@ -45,13 +53,21 @@ public partial class MusicDatabaseService
                         continue;
                     }
                 }
-                var (tags, updated) = await Task.Run(() => WriteAlbumTagsCore(path, edit, token), token);
+                var (tags, updated, length, ticks, writtenLength) = await Task.Run(() => WriteAlbumTagsCore(path, edit, token), token);
                 long committedRevision = 0;
                 await _dbConnection.RunInTransactionAsync(db =>
                 {
+                    ProtectAlbumEdit(db, music.Id, edit);
                     committedRevision = db.ExecuteScalar<long>("UPDATE Music SET Album=COALESCE(?,Album),Year=COALESCE(?,Year),UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? RETURNING MetadataRevision",
                         edit.Album, edit.Year, updated, music.Id);
-                    // 文件全量六项可选标签已在上面读出，此处连同修改一并入库并置已读标记。
+                    // 其他标签的曲库补全只叠加到入库值，不参与上面的文件写入。
+                    if (ConfirmOwnedFile(db, music.Id, path, length, ticks, writtenLength))
+                    {
+                        var readback = new Music { Id = music.Id, Path = path };
+                        tags.ApplyTo(readback);
+                        PreserveOwnedTags(db, readback, true);
+                        tags = AdditionalMusicMetadata.From(readback);
+                    }
                     MusicMetadataStorage.Save(db, music.Id, tags);
                 });
                 // 提交成功后发布事实到内存对象；失败曲目保持原值，用户可重试。
@@ -81,12 +97,15 @@ public partial class MusicDatabaseService
     }
 
     /// <summary>使用同一个独占句柄读取和重写文件标签。</summary>
-    private static (AdditionalMusicMetadata Tags, DateTime Updated) WriteAlbumTagsCore(string path, AlbumTagEdit edit, CancellationToken token)
+    private static (AdditionalMusicMetadata Tags, DateTime Updated, long Length, long Ticks, long WrittenLength)
+        WriteAlbumTagsCore(string path, AlbumTagEdit edit, CancellationToken token)
     {
         // 登记期间媒体扫描跳过该路径，避免与容器级标签重写的独占句柄互相竞争。
         using var gate = AudioFileWriteGate.BeginWrite(path);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 256 * 1024);
         token.ThrowIfCancellationRequested();
+        long length = stream.Length;
+        long ticks = File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks;
         Settings.FileBufferSize = 1024 * 256;
         Track track = new(stream, Path.GetExtension(path));
         if (edit.Album is { } album) track.Album = album;
@@ -102,7 +121,7 @@ public partial class MusicDatabaseService
             track.EmbeddedPictures.Add(PictureInfo.fromBinaryData(cover));
         }
         if (!track.Save()) throw new IOException("Metadata save failed: " + path);
-        return (tags, DateTime.Now);
+        return (tags, DateTime.Now, length, ticks, stream.Length);
     }
 
     /// <summary>仅把变更字段写入数据库并同步内存对象；可选标签只更新已读取的曲目，未读旧条目保持懒读文件真相。</summary>
@@ -121,6 +140,7 @@ public partial class MusicDatabaseService
             {
                 var music = tracks[i];
                 var before = music.IsCueTrack ? db.Get<Music>(music.Id) : null;
+                ProtectAlbumEdit(db, music.Id, edit);
                 revisions[i] = MusicMetadataStorage.UpdateAlbumFields(db, music.Id, edit.Album, edit.Year, edit.AlbumArtist, edit.Genre);
                 if (before is not null && revisions[i] != 0) CueMetadataOverrides.Capture(db, before, db.Get<Music>(music.Id));
                 if (covers[i] is { } path)

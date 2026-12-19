@@ -113,6 +113,7 @@
   <ItemGroup>
     <Compile Remove="External\**" />
     <Compile Remove="_tools\**" />
+    <Compile Include="_tools\LibraryMigrationGate\LibraryMsixHost.cs;_tools\LibraryMigrationGate\LibraryReviewFixture.cs" Condition="'$(LibraryMsixTest)' == 'true'" />
     <Page Remove="_tools\**" />
     <ApplicationDefinition Remove="_tools\**" />
     <EmbeddedResource Remove="External\**" />
@@ -443,6 +444,19 @@
       </Code>
     </Task>
   </UsingTask>
+  <PropertyGroup>
+    <DefineConstants Condition="'$(LibraryMsixTest)' == 'true'">$(DefineConstants);LIBRARY_MSIX_TEST</DefineConstants>
+    <CliArtifacts>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'native-cli', '$(Configuration)', '$(LibraryMsixTest)'))</CliArtifacts>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="skills\sincerus-library\SKILL.md;skills\sincerus-library\agents\openai.yaml;skills\sincerus-library\references\commands.md"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(CliArtifacts)\out\Sincerus.Cli.exe" Link="Sincerus.Cli.exe"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PublishLibraryCli" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\External\Sincerus.Cli\Sincerus.Cli.csproj&quot; -c Release -r win-x64 -p:LibraryMsixTest=$(LibraryMsixTest) -p:UseSharedCompilation=false -p:RestoreIgnoreFailedSources=true --artifacts-path &quot;$(CliArtifacts)\build&quot; -o &quot;$(CliArtifacts)\out&quot; -clp:ErrorsOnly" />
+  </Target>
   <Target Name="PublishAudioAnalysisWorker" BeforeTargets="PrepareForBuild" Condition="'$(Platform)' == 'x64'">
     <HashSourceInputs Files="@(AnalysisWorkerSources->'%(FullPath)')">
       <Output TaskParameter="Hash" PropertyName="WorkerInputsHash" />

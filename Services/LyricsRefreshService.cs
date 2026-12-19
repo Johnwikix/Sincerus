@@ -38,7 +38,7 @@ public interface ILlmTranslationService
 }
 
 internal sealed record LocalLyricsSource(string BasePath, string SourceOrder, string? OriginalFile,
-    byte[] ContentHash, DateTime? EmbeddedFileWriteTimeUtc = null)
+    byte[] ContentHash, DateTime? EmbeddedFileWriteTimeUtc = null, string? ByteHash = null)
 {
     internal static byte[] Hash(string content) => SHA256.HashData(MemoryMarshal.AsBytes(content.AsSpan()));
 }
@@ -63,11 +63,13 @@ internal sealed record LyricsResolutionResult(
     LocalLyricsSource? LocalSource);
 
 /// <summary>Source resolution and display projection. The caller owns cancellation and UI publication.</summary>
-public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsParser parser,
+public sealed partial class LyricsRefreshService(MusicDatabaseService database, LyricsParser parser,
     LyricsOnlineSearch online, WebDavLibraryService webDav, ILlmTranslationService? llm,
     LyricsRomanizer romanizer, ILogger<LyricsRefreshService> logger)
 {
     private const double LineEndOffsetMs = 300;
+    partial void FindLibraryTranslation(MusicDatabaseService store, LyricsParser lyricsParser, ILlmTranslationService? service, Music music, ResolvedLyricsSource source, LyricsDocument display,
+        CancellationToken token, ref Task<(string Text, string Target)?>? lookup);
     private const string AutomaticOnline = LyricsSnapshot.AutomaticOnlineKind;
     private const string FeiNiu = LyricsSnapshot.FeiNiuKind;
     private const string RemoteSidecar = "RemoteSidecar";
@@ -314,6 +316,18 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
         // 只分离播放副本。来源文档仍用于编辑、持久化和按原始行查找手动覆盖缓存。
         var displayDocument = document is null ? LyricsDocument.Empty : PrepareForDisplay(document, selectedSource, token);
         bool hasAuthoritativeTranslation = !string.IsNullOrWhiteSpace(displayDocument.TranslationLrc);
+        if (!hasAuthoritativeTranslation && document != null && !music.IsRemote && music.Id > 0)
+        {
+            Task<(string Text, string Target)?>? lookup = null;
+            FindLibraryTranslation(database, parser, llm, music, resolved, displayDocument, token, ref lookup);
+            if (lookup != null && await lookup.ConfigureAwait(false) is { } accepted)
+            {
+                // 只覆盖展示副本，原始文档继续供编辑、导出和显式手动覆盖使用。
+                cachedAutoTranslation = accepted.Text;
+                cachedTargetLanguage = accepted.Target;
+                hasAuthoritativeTranslation = true;
+            }
+        }
         if (llm is not null && document is not null && parser.HasLyrics(document, token))
         {
             if (llm.HandlesBackgroundScheduling)
@@ -419,7 +433,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
             if (!File.Exists(file)) continue;
             try
             {
-                string content = await LyricsFilePolicy.ReadAsync(file, token).ConfigureAwait(false);
+                var (content, hash) = await LyricsFilePolicy.ReadSourceAsync(file, token).ConfigureAwait(false);
                 var document = TryImport(content, null, token);
                 if (document is null) continue;
                 foreach (string name in LyricsFilePolicy.TranslationNames(stem, ext, order))
@@ -452,7 +466,7 @@ public sealed class LyricsRefreshService(MusicDatabaseService database, LyricsPa
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
                     { logger.LogWarning(ex, "Could not read pronunciation: {Path}", pronunciationFile); }
                 }
-                return (document, new(musicPath, sourceOrder, file, LocalLyricsSource.Hash(content)));
+                return (document, new(musicPath, sourceOrder, file, LocalLyricsSource.Hash(content), ByteHash: hash));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
             { logger.LogWarning(ex, "Could not read lyrics: {Path}", file); }

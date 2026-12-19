@@ -168,6 +168,8 @@ public sealed class AlbumDetailsViewModel : ObservableObject
         LoadFailed = false;
         try
         {
+            await _sessions.WaitForBatchAsync();
+            _closed.Token.ThrowIfCancellationRequested();
             var tags = await _database.ReadAdditionalMetadataAsync(Album, _closed.Token);
             _closed.Token.ThrowIfCancellationRequested();
             if (tags is { } loaded)

@@ -1,0 +1,211 @@
+using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using SQLite;
+using WinUIMusicPlayer.Services.Llm;
+
+namespace WinUIMusicPlayer.Services.Automation;
+
+// 配置与停止由设置 VM 串行调用。每次只服务一个有界请求，停止时等待实际数据库操作结束。
+internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
+    MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null)
+{
+    private CancellationTokenSource? _stop;
+    private Task? _server;
+    internal long WriteUntil { get; private set; }
+
+    internal async Task<int> ConfigureAsync(int? requested, ReadPolicy policy)
+    {
+        WriteUntil = 0;
+        string path = AutomationIdentity.RegistrationPath(location.Local);
+        try
+        {
+            await StopAsync().ConfigureAwait(false);
+            Registration previous = null!;
+            await database.RunInTransactionAsync(db => previous = LibraryReader.RegistrationFrom(db.Handle)).ConfigureAwait(false);
+            if ((requested is null or 0) && previous.Access == 0) return 0;
+
+            string active = database.DatabasePath;
+            var registered = AutomationIdentity.Load(location.Local);
+            bool match = previous == registered;
+            // 新版本保留已核对实例的查询和导出，旧的写权限须重新开启。
+            bool upgradingReadGrant = registered is { Schema: 23 or 24 } &&
+                registered == (previous with { Schema = registered.Schema });
+            Registration? next = null;
+            if (requested != 0)
+            {
+                policy = policy with
+                {
+                    Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
+                        ? "local" : "documents"
+                };
+                string key = AutomationIdentity.Key(active);
+                string family = AutomationIdentity.Family;
+                bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
+                int access = requested == 3 ? 2 : requested ?? (same && (match || upgradingReadGrant) ? previous.Access : 0);
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                policy = policy with
+                {
+                    WriteUntil = requested == 3 ? now + 86400 :
+                        requested is null && match && same && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : 0
+                };
+                if (access != 0)
+                {
+                    if (!string.Equals(active, location.FindActive(true), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("ambiguous_library");
+                    next = previous with
+                    {
+                        Access = access, Policy = policy, PackageFamily = family, PhysicalKey = key,
+                        InstanceId = same || previous.PhysicalKey.Length == 0 ? previous.InstanceId : Guid.NewGuid().ToString("N"),
+                        GrantRevision = previous.GrantRevision + (same && match && access == previous.Access && policy.WriteUntil == previous.Policy.WriteUntil ? 0 : 1),
+                        PolicyRevision = previous.PolicyRevision + (policy == previous.Policy ? 0 : 1)
+                    };
+                }
+            }
+            if (next is null)
+            {
+                await DisableAsync(path).ConfigureAwait(false);
+                return 0;
+            }
+
+            if (next != previous || !match)
+            {
+                // 两处都必须相等。中途崩溃后旧文件或新文件单独存在都不能授予访问。
+                var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    await File.WriteAllBytesAsync(temp, JsonSerializer.SerializeToUtf8Bytes(next, AutomationJson.Default.Registration)).ConfigureAwait(false);
+                    await database.ExecuteAsync("""
+                        UPDATE AutomationLibrary SET InstanceId=?,Access=?,GrantRevision=?,PolicyRevision=?,
+                            PackageFamily=?,PhysicalKey=?,Policy=? WHERE Id=1
+                        """, next.InstanceId, next.Access, next.GrantRevision, next.PolicyRevision, next.PackageFamily,
+                        next.PhysicalKey, JsonSerializer.Serialize(policy, AutomationJson.Default.ReadPolicy)).ConfigureAwait(false);
+                    File.Move(temp, path, true);
+                }
+                finally { File.Delete(temp); }
+            }
+            var pipe = OpenPipe();
+            _stop = new();
+            _server = ServeAsync(pipe, next, _stop.Token);
+            WriteUntil = next.Policy.WriteUntil;
+            return WriteUntil > 0 ? 3 : next.Access;
+        }
+        catch
+        {
+            await DisableAsync(path).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task DisableAsync(string path)
+    {
+        try
+        {
+            await database.ExecuteAsync("UPDATE AutomationLibrary SET Access=0,GrantRevision=GrantRevision+1 WHERE Id=1 AND Access<>0")
+                .ConfigureAwait(false);
+        }
+        finally { File.Delete(path); }
+    }
+
+    internal async Task StopAsync()
+    {
+        if (_stop == null) return;
+        _stop.Cancel();
+        try { await _server!.ConfigureAwait(false); }
+        finally
+        {
+            _stop.Dispose();
+            _stop = null;
+            _server = null;
+        }
+    }
+
+    private async Task<Reply> RunBatchAsync(Query query, Registration grant, CancellationToken token)
+    {
+        var engine = new BatchEngine(query, grant, location.Local);
+        bool commit = query.Batch!.Action is "apply" or "resume" or "undo";
+        Reply result;
+        // 编辑会话覆盖发布。数据库和写入门闩在 UI 调度前释放。
+        using var reservation = commit ? editors.ReserveBatch() : null;
+        using (var maintenance = commit ? await LibraryOperationGate.EnterAsync(token, reportBusy: false).ConfigureAwait(false) : null)
+        using (var metadata = commit ? await service.EnterAutomationMetadataAsync(token).ConfigureAwait(false) : null)
+        using (var lyrics = commit ? await TranslationCommitGate.EnterAsync(token).ConfigureAwait(false) : null)
+        {
+            result = await engine.ExecuteAsync((_, action) =>
+            {
+                if (grant != AutomationIdentity.Load(location.Local) ||
+                    grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+                return database.RunInTransactionAsync(db => action(db.Handle));
+            }, token).ConfigureAwait(false);
+            if (engine.ChangedLyrics.Count != 0) TranslationCommitGate.Advance(engine.ChangedLyrics);
+        }
+        if (engine.ChangedTracks.Count == 0 || publish == null) return result;
+        // 已提交的数据即使客户端断开也必须完成发布尝试。
+        string state;
+        try
+        {
+            await publish(engine).ConfigureAwait(false);
+            state = "applied";
+        }
+        catch (Exception) { state = "next_start"; }
+        return result with { Batch = result.Batch! with { Publication = state } };
+    }
+
+    private static NamedPipeServerStream OpenPipe() => new(AutomationPipe.Name, PipeDirection.InOut, 1,
+        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
+
+    private async Task ServeAsync(NamedPipeServerStream pipe, Registration grant, CancellationToken stop)
+    {
+        using (pipe)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                bool connected = false;
+                try
+                {
+                    await pipe.WaitForConnectionAsync(stop).ConfigureAwait(false);
+                    connected = true;
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(25));
+                    var token = timeout.Token;
+                    AutomationPipe.VerifyPeer(pipe, true);
+                    await AutomationPipe.SendAsync(pipe, AutomationPipe.Greeting, token).ConfigureAwait(false);
+                    Reply result;
+                    try
+                    {
+                        var input = await AutomationPipe.ReceiveAsync(pipe, token).ConfigureAwait(false);
+                        using var checkedJson = JsonDocument.Parse(input, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
+                        var query = checkedJson.Deserialize(AutomationJson.Default.Query) ?? throw new InvalidDataException("invalid_arguments");
+                        query.Validate();
+                        if (grant != AutomationIdentity.Load(location.Local) ||
+                            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+                        if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
+                        else
+                        {
+                            var reader = new LibraryReader(query, grant);
+                            await database.RunInTransactionAsync(db => reader.Capture(db.Handle)).ConfigureAwait(false);
+                            result = await reader.EvaluateAsync(location.Local, token).ConfigureAwait(false);
+                            await database.RunInTransactionAsync(db => reader.CheckAccess(db.Handle)).ConfigureAwait(false);
+                        }
+                        if (grant != AutomationIdentity.Load(location.Local)) throw new UnauthorizedAccessException();
+                    }
+                    catch (Exception error) { result = Wire.Failure(error); }
+                    await AutomationPipe.SendAsync(pipe, AutomationPipe.Serialize(result), token).ConfigureAwait(false);
+                    // Disconnect 会丢弃尚未被客户端读走的字节。等待客户端读完后关闭，仍受本次超时约束。
+                    await pipe.ReadAsync(new byte[1], token).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException)
+                {
+                    // 连接断开、超时或身份不匹配只结束当前请求。
+                }
+                finally
+                {
+                    if (connected) pipe.Disconnect();
+                }
+            }
+        }
+    }
+}
