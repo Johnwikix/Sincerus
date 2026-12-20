@@ -1704,7 +1704,7 @@
     <value>Shortcuts</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Cover &amp; Background</value>
+    <value>Visuals</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Lyrics</value>

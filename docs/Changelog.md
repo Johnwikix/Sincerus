@@ -1,3 +1,9 @@
+## 2026-12-20 紧凑化页面标题顶部间距、统一文件夹页标题字号并缩短设置分栏标签
+
+- `View/HomePage.xaml`、`AddFolderPage.xaml`、`MusicBrowsePage/MusicBrowsePage.xaml`、`FolderBrowsePage.xaml`、`PlayListPage.xaml`、`StatsPage.xaml`、`ListeningReportPage.xaml`、`SettingsPage.xaml` 与 `SettingsPage.xaml.cs` 将各主页面标题顶部外边距统一收紧至 `4`（同步收紧底部间距，含设置页窄窗堆叠布局），使页面标题更贴近顶部标题栏。
+- `View/FolderBrowsePage.xaml` 将左侧页面标题 `ViewModel.PageTitle` 的字号由 `22` 调整为 `28`，与其他主页面保持一致。
+- `Strings/*/Resources.resw`（7 种语言）将设置页 `SelectorBar` 的 `SettingsSectionCoverBackground.Text` 缩短以降低分栏总宽度（`zh-CN`: `视觉`、`en`: `Visuals`、`ja`: `視覚効果`、`de`: `Visuell`、`es`: `Visual`、`ru`: `Визуал`、`tr`: `Görsel`），避免与“常规”页内的“外观”/“界面”分组重名。
+
 ## 2026-12-20 三档权限、检索、引导面板、CLI 补全提示与数据库压缩
 
 - `Services/Automation/LibraryCompact.cs`、`Protocol.cs`、`LibraryAutomationHost.cs`、`External/Sincerus.Cli/Commands.cs`、`McpTools.cs` 与 `Program.cs` 新增安全可控的 `library compact` / `library_compact` 命令：默认 `--dry-run` 只读报告库大小（含 `-wal`）、空闲页、过期 CLI 批次与孤立派生行（保护 `MergedIntoSongId`、`PlayListMusic` 以及被 `Song.LyricsSourceMusicId` / `RemoteTrack.MusicId` 引用的旧歌词行）；写选项在 MCP 仅对 `--access write` 开放且禁止与 `dryRun` 混用；离线写路径校验 `LibraryVersions`，`VACUUM` 后再执行 `wal_checkpoint(TRUNCATE)` 并正确映射 SQLite 忙碌/满盘/只读错误码。

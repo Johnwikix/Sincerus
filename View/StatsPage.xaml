@@ -36,7 +36,7 @@
                 <!--  页面标题  -->
                 <BreadcrumbBar
                     x:Name="StatsTitleBar"
-                    Margin="16,10,16,10"
+                    Margin="16,4,16,6"
                     VerticalAlignment="Center"
                     ItemsSource="{x:Bind BreadcrumbItems}">
                     <BreadcrumbBar.Resources>

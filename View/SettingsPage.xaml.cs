@@ -67,7 +67,7 @@ namespace WinUIMusicPlayer.View
             _isStackedHeader = stacked;
             if (stacked)
             {
-                SettingsTitleText.Margin = new Thickness(16, 12, 16, 4);
+                SettingsTitleText.Margin = new Thickness(16, 4, 16, 2);
                 Grid.SetRow(SettingsNavScroll, 1);
                 Grid.SetColumn(SettingsNavScroll, 0);
                 Grid.SetColumnSpan(SettingsNavScroll, 2);
@@ -75,7 +75,7 @@ namespace WinUIMusicPlayer.View
             }
             else
             {
-                SettingsTitleText.Margin = new Thickness(16, 16, 16, 16);
+                SettingsTitleText.Margin = new Thickness(16, 4, 16, 4);
                 Grid.SetRow(SettingsNavScroll, 0);
                 Grid.SetColumn(SettingsNavScroll, 1);
                 Grid.SetColumnSpan(SettingsNavScroll, 1);

@@ -21,7 +21,7 @@
                     <TextBlock
                         x:Name="SettingsTitleText"
                         x:Uid="Settings"
-                        Margin="16,16,16,16"
+                        Margin="16,4,16,4"
                         VerticalAlignment="Center"
                         FontSize="28"
                         TextWrapping="Wrap" />

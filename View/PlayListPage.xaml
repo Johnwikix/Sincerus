@@ -83,7 +83,7 @@
             RowDefinitions="Auto,*">
             <controls:MusicLibraryHeaderPanel
                 Grid.Row="0"
-                Margin="16,10,16,10">
+                Margin="16,4,16,6">
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock
                         x:Uid="PlaylistTitle"

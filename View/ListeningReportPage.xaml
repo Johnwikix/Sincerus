@@ -28,7 +28,7 @@
     <Grid RowDefinitions="Auto,*">
         <BreadcrumbBar
             x:Name="ReportTitle"
-            Margin="16,10,16,10"
+            Margin="16,4,16,6"
             VerticalAlignment="Center"
             ItemClicked="Breadcrumb_ItemClicked"
             ItemsSource="{x:Bind BreadcrumbItems}">

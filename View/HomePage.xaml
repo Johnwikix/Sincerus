@@ -27,7 +27,7 @@
         IsEnabled="{x:Bind tools:BindUtils.BoolToBoolReConverter(ViewModel.IsInDetailMode), Mode=OneWay}">
         <ContentControl.OpacityTransition><ScalarTransition Duration="0:0:0.15" /></ContentControl.OpacityTransition>
     <Grid RowDefinitions="Auto,*">
-        <Grid x:Name="HomeHeader" Margin="24,12,24,12" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <Grid x:Name="HomeHeader" Margin="24,4,24,8" ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock x:Uid="HomeTitle" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" x:Name="RefreshButton" x:Uid="HomeRefresh" Command="{x:Bind ViewModel.RefreshCommand}"
                 VerticalAlignment="Center" Style="{StaticResource MenuButtonStyle}"

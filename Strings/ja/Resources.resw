@@ -1701,7 +1701,7 @@
     <value>ショートカット</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>カバーと背景</value>
+    <value>視覚効果</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>歌詞</value>

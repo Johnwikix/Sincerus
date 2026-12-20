@@ -1701,7 +1701,7 @@
     <value>Atajos de teclado</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Portada y fondo</value>
+    <value>Visual</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Letras</value>

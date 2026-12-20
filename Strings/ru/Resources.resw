@@ -1701,7 +1701,7 @@
     <value>Горячие клавиши</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Обложка и фон</value>
+    <value>Визуал</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Тексты песен</value>

@@ -16,7 +16,7 @@
         Drop="Grid_Drop"
         Unloaded="DropTarget_Unloaded">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="16,16,16,24" Spacing="24">
+            <StackPanel Margin="16,4,16,24" Spacing="24">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="6">
                         <TextBlock x:Uid="MusicSources" FontSize="28" TextWrapping="Wrap" />

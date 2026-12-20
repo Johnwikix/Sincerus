@@ -1703,7 +1703,7 @@
     <value>快捷键</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>封面与背景</value>
+    <value>视觉</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>歌词</value>

@@ -1701,7 +1701,7 @@
     <value>Tastenkombinationen</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Cover &amp; Hintergrund</value>
+    <value>Visuell</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Songtexte</value>

@@ -13,7 +13,7 @@
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Stretch"
             IsTabStop="False">
-            <Grid Margin="16,12,0,0" RowDefinitions="Auto,*">
+            <Grid Margin="16,4,0,0" RowDefinitions="Auto,*">
                 <InfoBar
                     Margin="0,0,16,0"
                     Title="{x:Bind ViewModel.AppViewModel.InfoBarTitle, Mode=OneWay}"
@@ -45,7 +45,7 @@
                         </Grid.Resources>
                         <TextBlock
                             Margin="8,0,0,0"
-                            FontSize="22"
+                            FontSize="28"
                             FontWeight="SemiBold"
                             Text="{x:Bind ViewModel.PageTitle}" />
                         <ComboBox
