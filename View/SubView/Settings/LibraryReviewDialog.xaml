@@ -6,7 +6,7 @@
     DefaultButton="Close"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanApprove, Mode=OneWay}"
     IsSecondaryButtonEnabled="{x:Bind ViewModel.CanRevoke}">
-    <Grid MinWidth="460" RowSpacing="12">
+    <Grid MinWidth="360" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

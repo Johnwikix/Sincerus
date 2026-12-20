@@ -251,6 +251,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 case "stage":
                     if (_header.State != "staging" || _header.Frames != _command.Frame ||
                         _header.Target != LyricTasks.Canonical(query.Target)) throw new InvalidDataException("frame_conflict");
+                    if (!grant.Policy.AllowFileWrites && query.Items!.Any(p => p.WriteFile == true))
+                        throw new InvalidDataException("file_write_disabled");
                     foreach (var proposal in query.Items!)
                         _work.Add(new(_header.Count + _work.Count, proposal));
                     break;

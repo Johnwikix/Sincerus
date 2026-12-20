@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 # 由 Edits.ps1 在一次性测试包中调用。所有数据都在该包的隔离目录。
 $badFile = "$root\invalid.jsonl"
 [IO.File]::WriteAllBytes($badFile, [byte[]](@([Text.Encoding]::UTF8.GetBytes('{"musicId":1,"fields":{"genre":"')) +
@@ -25,12 +25,26 @@ Test-RefusedEdit 'disk' (New-EditItem 24 @{composer='Incorrect'} 'fill') 'presen
 $staleId = New-EditItem 24 @{conductor='Conductor'} 'fill'
 $staleId.taskId = 'a' * 64
 Test-RefusedEdit 'staleId' $staleId 'source_changed'
+Set-PlayerState 'check-album-unread' '3'
 Set-PlayerState 'stale-album' '3'
 Assert-Fixture ((Get-FileHash "$media\edit24.flac").Hash -eq $flacHash -and (Get-FileHash $mp3).Hash -eq $mp3Hash) 'Preflight mutated a file'
-Write-Host 'PASS disk tags, stale task, stale album snapshot and unsupported MP3 field are guarded before writes'
+Write-Host 'PASS disk tags, stale task, unread album protection, stale album snapshot and unsupported MP3 field are guarded before writes'
+
+# v26 重绑定（含迁出再迁回同组）后，二次 correct + undo 不得通过 RestoresChangeId 复活旧批次的撤销权限。
+$rebindB1 = New-EditBatch 'rebind-b1' @((New-EditItem 24 @{year='2010'}))
+$null = Invoke-Query 'online' $rebindB1
+Set-PlayerState 'rebind-track|24|122' '3'
+Set-PlayerState 'rebind-track|24|124' '3'
+$rebindB2 = New-EditBatch 'rebind-b2' @((New-EditItem 24 @{year='2012'}))
+$null = Invoke-Query 'online' $rebindB2
+$null = Invoke-Query 'online' (Get-EditUndo 'rebind-b2')
+$blockedRebind = (Invoke-Query 'online' @('batch','undo-plan','rebind-b1')).batch
+Assert-Fixture ($blockedRebind.items[0].state -eq 'ownership_changed') "Secondary correct+undo resurrected a rebound batch (got $($blockedRebind.items[0].state))"
+$restoreYear24 = New-EditBatch 'rebind-reset' @((New-EditItem 24 @{year='2001'}))
+$null = Invoke-Query 'online' $restoreYear24
+Write-Host 'PASS v26 Automation_Rebind cannot be bypassed via secondary correct + undo'
 
 $caseWrite = New-EditBatch 'case' @((New-EditItem 24 @{year='2011';composer='Library only'}))
-Set-PlayerState 'approve|case|apply' '3'
 $null = Invoke-Query 'online' $caseWrite
 Set-PlayerState 'case-write' '3'
 $tags = (& $ffprobe -v error -show_entries 'format_tags' -of json "$media\EDIT24.flac" | ConvertFrom-Json).format.tags
@@ -64,7 +78,6 @@ Write-Host 'PASS cache override source matching, file translation survives first
 
 $blank = New-EditItem 21 @{title='Restored';artist='Performer';album='Restored album'} 'regroup'
 $displayArgs = New-EditBatch 'placeholders' @($blank)
-Set-PlayerState 'approve|placeholders|apply' '3'
 $displayResult = (Invoke-Query 'online' $displayArgs).batch
 Assert-Fixture ($displayResult.publication -eq 'applied' -and
     (Get-Content "$local\published.log" | Where-Object { $_ -like '21|Restored|*' })) 'Playback delta missing'
@@ -73,7 +86,7 @@ $reverseScan = (Invoke-Query 'online' (Get-EditUndo 'placeholders')).batch
 Assert-Fixture ($reverseScan.batch.changed -eq 3) ('Rescan blocked regroup undo ' + ($reverseScan | ConvertTo-Json -Depth 8 -Compress))
 Write-Host 'PASS scan with missing tags, live playback delta, lazy shared lyrics and group reversal'
 
-$excluded = New-EditBatch 'excluded' @((New-EditItem 22 @{genre='Soul'}),(New-EditItem 23 @{genre='Soul'})) -Skip
+$excluded = New-EditBatch 'excluded' @((New-EditItem 22 @{genre='Soul'}),(New-EditItem 23 @{genre='Soul'})) -Skip -RequireApproval
 Set-PlayerState 'approve|excluded|apply' '3'
 Set-PlayerState 'missing' '3'
 Set-PlayerState 'revoke|excluded|apply' '3'
@@ -85,7 +98,6 @@ Assert-Fixture ($subset.batch.changed -eq 1 -and $subset.items[0].state -eq 'tar
     (Get-EditTrack 22).fields.genre -eq 'Blues') 'A restored target inherited excluded approval'
 $null = Invoke-Query 'online' (Get-EditUndo 'excluded' @('--only-music-id','23'))
 $pair = New-EditBatch 'pair' @((New-EditItem 22 @{year='2007'}),(New-EditItem 23 @{year='2007'}))
-Set-PlayerState 'approve|pair|apply' '3'
 $null = Invoke-Query 'online' $pair
 Set-PlayerState 'delete-target' '3'
 $subset = (Invoke-Query 'online' (Get-EditUndo 'pair' @('--only-music-id','23'))).batch
@@ -100,7 +112,6 @@ function Wait-FixtureFile([string]$file) {
     }
 }
 $guardedApply = New-EditBatch 'cleanup' @((New-EditItem 25 @{genre='Funk'} -ToFile))
-Set-PlayerState 'approve|cleanup|apply' '3'
 $sealedCleanup = (Invoke-Query 'online' @('batch','status','cleanup')).batch.batch
 foreach ($reason in 'cancel','eof') {
     Set-PlayerState 'hold-gate' '3'
@@ -174,7 +185,6 @@ Write-Host 'PASS source rename blocked during apply and undo, post-commit cleanu
 
 # 已提交撤销的临时文件后来被修改，长度和修改时间仍相同。只可重试核验，不能按文件名删除。
 $checkRemnant = New-EditBatch 'remnant' @((New-EditItem 25 @{genre='Soul'} -ToFile))
-Set-PlayerState 'approve|remnant|apply' '3'
 $null = Invoke-Query 'online' $checkRemnant
 $undoRemnant = Get-EditUndo 'remnant'
 Set-PlayerState 'lock-undo' '3'

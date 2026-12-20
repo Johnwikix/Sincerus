@@ -1,4 +1,4 @@
-# 仅由 Msix.ps1 点入。复用隔离包、随机执行别名及播放器控制，不能回退到正式用户的别名。
+﻿# 仅由 Msix.ps1 点入。复用隔离包、随机执行别名及播放器控制，不能回退到正式用户的别名。
 if ($cli -notmatch '^sincerus-query-[0-9a-f]{12}\.exe$' -or $cli -ne "sincerus-query-$id.exe") {
     throw 'Requires an isolated MSIX test session'
 }
@@ -68,16 +68,24 @@ foreach ($profile in 'read','export') {
             $catalog.name -notcontains 'batch_show') 'Restricted session exposes writes or batch history'
         $null = Invoke-McpRequest 'tools/call' @{name='batch_stage';arguments=@{}} -32602
         $candidate = (Invoke-McpTool 'tracks_list' @{missing='catalogNumber'; limit=1}).data.items[0].track
-        Assert-Fixture ($candidate.PSObject.Properties.Name -notcontains 'taskId') 'Read-only metadata carried an unusable task ID'
+        if ($profile -eq 'read') {
+            Assert-Fixture ($candidate.PSObject.Properties.Name -notcontains 'taskId') 'Read-only metadata carried an unusable task ID'
+        }
         $basic = @{musicId=$candidate.musicId;metadataRevision=$candidate.metadataRevision;fields=@{catalogNumber='CAT-2'};evidence='Disc'}
         $previewed = (Invoke-McpTool 'batch_preview' @{items=@($basic)}).data.items[0]
         Assert-Fixture ($previewed.state -eq 'would_fill') 'Read-only metadata preview required write credentials'
+        $compactInfo = Invoke-McpTool 'library_compact' @{dryRun=$true}
+        Assert-Fixture ($compactInfo.compact.dryRun) 'MCP compact dry-run failed'
+        $null = Invoke-McpRequest 'tools/call' @{name='library_compact';arguments=@{vacuum=$true}} -32602
+        $searchHit = (Invoke-McpTool 'tracks_list' @{search='歌曲 2'}).data.items
+        Assert-Fixture ($searchHit.Count -eq 1 -and $searchHit[0].track.musicId -eq 2) 'MCP tracks_list search failed'
+        $null = Invoke-McpRequest 'tools/call' @{name='tracks_list';arguments=@{search='   '}} -32602
         if ($profile -eq 'read') {
-            Assert-Fixture ($catalog.Count -eq 4 -and $catalog.name -notcontains 'lyrics_export') 'Unexpected default tools'
+            Assert-Fixture ($catalog.Count -eq 5 -and $catalog.name -notcontains 'lyrics_export') 'Unexpected default tools'
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_export';arguments=@{musicId=3}} -32602
             $null = Invoke-McpRequest 'tools/call' @{name='batch_preview';arguments=@{items=@(@{musicId=3;taskId=('A'*64);lines=@()})}} -32602
         } else {
-            Assert-Fixture ($catalog.Count -eq 5) 'Unexpected export tools'
+            Assert-Fixture ($catalog.Count -eq 6) 'Unexpected export tools'
             $exported = Invoke-McpTool 'lyrics_export' @{musicId=3}
             Assert-Fixture ($exported.data.items[0].state -eq 'missing') 'Export-only session failed'
         }
@@ -88,8 +96,10 @@ Set-PlayerState '3' '3'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $catalog = Initialize-McpSession
-    Assert-Fixture ($catalog.Count -eq 17 -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
-        -not ($catalog | Where-Object name -EQ 'batch_undo').annotations.readOnlyHint) 'MCP tool annotations'
+    Assert-Fixture ($catalog.Count -eq 18 -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
+        -not ($catalog | Where-Object name -EQ 'batch_undo').annotations.readOnlyHint -and
+        -not ($catalog | Where-Object name -EQ 'library_compact').annotations.readOnlyHint) 'MCP tool annotations'
+    $null = Invoke-McpRequest 'tools/call' @{name='library_compact';arguments=@{dryRun=$true;vacuum=$true}} -32602
     $null = Invoke-McpRequest 'tools/call' @{name='batch_stage';arguments=@{batchId='noId';frame=0;requestId='noId.stage';items=@($basic)}} -32602
     $basic.intent = 'correct'
     $null = Invoke-McpRequest 'tools/call' @{name='batch_preview';arguments=@{items=@($basic)}} -32602
@@ -158,7 +168,7 @@ try {
     $original = (Invoke-McpTool 'lyrics_export' @{musicId=3}).data.items[0]
     Assert-Fixture ($last.route -eq 'online' -and $parent.restored -eq 2 -and $check.fields.composer -eq '' -and
         $original.state -eq 'missing' -and $original.task.originalHash -eq $task.originalHash) 'MCP undo mismatch'
-    Set-PlayerState '2' '2'
+    Set-PlayerState '1' '1'
     $null = Invoke-McpTool 'batch_apply' $applyMcp 'access_denied'
     Write-Host 'PASS MCP discovery and access caps, invalid frames, queued cancellation, CLI readback, online -> offline apply, offline -> online undo, revocation'
 } finally { Stop-McpSession }

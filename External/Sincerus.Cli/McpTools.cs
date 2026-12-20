@@ -124,7 +124,7 @@ internal sealed class McpTools(int access)
         "limit" => Integer(1, 100),
         "target" => new() { ["type"] = "string", ["description"] = "Target language, default zh-CN. Keep identical across export, preview and stage.", ["maxLength"] = 64 },
         "missing" => new() { ["type"] = "string", ["description"] = "Comma-separated fields, any missing. " + string.Join(",", LibraryReader.Fields) },
-        "search" => new() { ["type"] = "string", ["description"] = "Case-insensitive substring match against title, artist, album or file path.", ["maxLength"] = 128 },
+        "search" => new() { ["type"] = "string", ["description"] = "Non-blank substring match (ASCII case-insensitive) against title, artist, album or file path.", ["minLength"] = 1, ["maxLength"] = 128 },
         "cursor" => Text(256),
         "dryRun" or "archiveExpired" or "pruneOrphans" or "vacuum" => new() { ["type"] = "boolean" },
         "items" => Proposals(preview),
@@ -233,6 +233,7 @@ internal sealed class McpTools(int access)
         }
         var query = new Query(command, Num("limit", 20), Str("cursor"), Str("missing"), Num("musicId"),
             Str("target") ?? "zh-CN", items, Batch: batch, Search: Str("search"), Compact: compact);
+        query.Validate();
         return (query, Str("mode") ?? "auto");
     }
 

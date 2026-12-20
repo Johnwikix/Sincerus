@@ -1,6 +1,16 @@
+## 2026-12-20 修复曲库自动化、压缩维护、设置交互与门禁审查问题
+
+- `Services/Automation/BatchChanges.cs` 修复 v26 `Automation_Rebind` 保留 `CurrentChangeId` 后经二次 `correct + undo` 通过 `RestoresChangeId` 复活禁撤旧批次的问题（`Protected=true` 的原始归属不再写入 `RestoresChangeId`）。
+- `Services/Automation/LibraryCompact.cs`、`BatchSql.cs`、`Services/AutomationHost/LibraryAutomationHost.cs` 与 `External/Sincerus.Cli/Commands.cs` 为在线/离线 `library compact` 接入 `CancellationToken` 与 `sqlite3_progress_handler` 取消支持、将 `wal_checkpoint(TRUNCATE)` 移出事务外、统一只读/损坏库映射为 `recovery_required`、在已提交归档/孤儿清理后保留后续 `VACUUM`/checkpoint 告警（`CompactReport.Vacuumed`/`Warning`）、修复离线 `sqlite3_open_v2` 失败句柄泄漏、在线写入断连/超时返回 `outcome_unknown` 并消除 `ArchiveExpired` 循环内重复 `sqlite_master` 查询与 O(N²) 扫描。
+- `Services/Automation/BatchEngine.cs`、`Protocol.cs`、`LyricTasks.cs`、`External/Sincerus.Cli/Commands.cs`、`McpTools.cs` 与 `skills/sincerus-library/SKILL.md` 将 `stage` 阶段 `AllowFileWrites` 拦截前置至文件读取前、将 `file_write_disabled` 归入退出码 `3`、统一拒绝纯空白 `search` 参数并注明 ASCII 大小写折叠、修正 `LyricTasks` 过期时间比较；`LibraryAutomationHost.ConfigureAsync` 将存量有效写授权升级至持续有效并清理死代码。
+- `Services/MusicDatabaseService.Album.cs` 与 `Services/Llm/AutoLyricsTranslationCoordinator.cs` 修复专辑仅存库保存对未补读可选标签曲目误设 `Protected=1` 阻断后续 `readTags` 补读，以及自动译文 `jobKey` 缺少 `MusicId` 导致同词多版本切歌 `CommitVersion` 校验错位的问题。
+- `ViewModel/LibraryAccessViewModel.cs`、`LibraryReviewViewModel.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml` / `.xaml.cs`、`LibraryReviewDialog.xaml` 与 7 语种 `Resources.resw` 修复审批卡片无刷新入口/报错自隐藏/并发切档旧快照覆盖、授权失败态下拉框误显且不可重试、开启 CLI 执行别名后切回应用不刷新、窄窗/长译文按钮行裁切与审阅弹窗最小宽度超主窗、持续有效授权文案语病（新增 `LibraryApplyScopePersistent` / `LibraryUndoScopePersistent`）及复制提示错位，并将待审批批次刷新纳入 `StopAsync` 排空。
+- `_tools/LibraryMigrationGate/Run.ps1`、`Msix.ps1`、`Mcp.ps1`、`Edits.ps1`、`Consistency.ps1`、`Scale.ps1`、`LibraryMsixHost.cs`、`LibraryConsistencyFixture.cs` 与 `LibraryReviewFixture.cs` 同步适配三档权限、新剪裁符号清单、审阅弹窗 `Border` 结构，并补充 `--search`、`library compact`、二档 `file_write_disabled`、v26 重绑定防复活与未读专辑保护回归。
+
 ## 2026-12-20 消除主页面 SelectorBarItem 顶部额外留白
 
 - `View/MusicBrowsePage/MusicBrowsePage.xaml` 与 `View/SettingsPage.xaml` 为所有 `SelectorBarItem` 显式设置 `Padding="12,4,12,4"`（覆盖 WinUI 默认 `12,10,12,7`），消除分栏顶部额外留白，避免音乐库 `SelectorBar` 撑高页头并将标题向下挤压。
+- `View/PlayListPage.xaml` 将关闭态 `InfoBar` 的顶边距由 `8` 调整为 `0`（`Margin="16,0,16,0"`），消除歌单页顶部隐形留白。
 
 ## 2026-12-20 紧凑化页面标题顶部间距、统一文件夹页标题字号并缩短设置分栏标签
 

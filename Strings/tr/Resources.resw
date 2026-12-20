@@ -3805,7 +3805,8 @@ Sunucu: {1}</value>
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Uygula</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Geri al</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Onaylandı</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>süresiz</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>{0} işlemine kalıcı olarak izin verin. Plan {1:N0} bayt, özgün dosyalar {2:N0} bayt. Geçmiş işlem bitince en az 30 gün saklanır.</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>{0} işlemindeki kayıtlı değişikliklerin tümünün veya bir kısmının kalıcı olarak geri alınmasına izin verin. Plan {1:N0} bayt, özgün dosyalar {2:N0} bayt.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI ortamı</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Yürütme diğer adları</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill klasörünü aç</value></data>

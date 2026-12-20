@@ -3804,7 +3804,8 @@ SHA-256：{5}
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>修改</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>撤销</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>已批准</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>持续有效</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>允许工具执行批次 {0}（持续有效）。计划 {1:N0} 字节，原件 {2:N0} 字节。结束后历史至少保留 30 天。</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>允许工具撤销批次 {0} 的全部或部分已提交项（持续有效）。计划 {1:N0} 字节，原件 {2:N0} 字节。</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>命令行环境</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>打开执行别名设置</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>打开 Skill 目录</value></data>

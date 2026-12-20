@@ -512,7 +512,7 @@ public sealed class AutoLyricsTranslationCoordinator : ILyricsTranslationLifecyc
         if (!_llm.CanAutoTranslate(prepared.OriginalHash, profile.TargetLanguage, profile.DailyAutoLimit, out _))
             return;
 
-        string jobKey = $"{prepared.OriginalHash}|{settingsGeneration}|{ctx.CommitVersion}";
+        string jobKey = $"{ctx.Music.Id}|{prepared.OriginalHash}|{settingsGeneration}|{ctx.CommitVersion}";
 
         bool demoteCurrent = false;
         InFlightJob? existingToPromote = null;

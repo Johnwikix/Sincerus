@@ -294,5 +294,19 @@ public partial class MusicDatabaseService
             catch (InvalidOperationException ex) when (ex.Message == "MusicMetadataConflict") { }
         }
     }
+
+    internal async Task CheckAlbumUnreadProtectionAsync(SQLiteAsyncConnection db)
+    {
+        _initializedTcs.TrySetResult();
+        var unread = await db.GetAsync<Music>(15);
+        if (unread.AdditionalMetadataRead) throw new Exception("Expected track 15 to remain unread");
+        await SaveAlbumTagsAsync(new[] { unread }, new AlbumTagEdit(AlbumArtist: "Album Artist", Genre: "Ambient"), default);
+        int protectedAdditional = await db.ExecuteScalarAsync<int>("""
+            SELECT count(*) FROM AutomationFieldState
+            WHERE MusicId=15 AND FieldKey IN ('albumArtist','genre') AND Protected=1
+            """);
+        if (protectedAdditional != 0)
+            throw new Exception("SaveAlbumTagsAsync locked optional fields on an unread track");
+    }
 }
 #endif

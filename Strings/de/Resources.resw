@@ -3805,7 +3805,8 @@ Server: {1}</value>
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Anwenden</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Rückgängig</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Freigegeben</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>ohne Ablauf</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Stapel {0} dauerhaft zulassen. Plan {1:N0} Bytes, Originale {2:N0} Bytes. Verlauf für mindestens 30 Tage nach Abschluss.</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Gespeicherte Änderungen in {0} ganz oder teilweise dauerhaft rückgängig machen. Plan {1:N0} Bytes, Originale {2:N0} Bytes.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI-Umgebung</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Ausführungsaliase öffnen</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill-Ordner öffnen</value></data>

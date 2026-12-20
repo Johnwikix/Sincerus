@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using SQLitePCL;
 using static WinUIMusicPlayer.Services.Automation.BatchSql;
 
@@ -25,7 +26,9 @@ internal sealed record CompactReport(
     int ArchivedBatches,
     int OrphanRows,
     int PrunedRows,
-    Dictionary<string, int> OrphanBreakdown);
+    Dictionary<string, int> OrphanBreakdown,
+    bool? Vacuumed = null,
+    string? Warning = null);
 
 internal static class LibraryCompact
 {
@@ -98,8 +101,10 @@ internal static class LibraryCompact
             """;
     }
 
-    internal static (int ExpiredBatches, int OrphanRows, Dictionary<string, int> Breakdown) ScanCandidates(sqlite3 db, long now)
+    internal static (int ExpiredBatches, int OrphanRows, Dictionary<string, int> Breakdown) ScanCandidates(
+        sqlite3 db, long now, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         int expired = 0;
         if (HasTable(db, "AutomationBatch"))
             expired = (int)ScalarLong(db, $"SELECT COUNT(*) FROM AutomationBatch b WHERE {ExpiredBatchWhere(db)}", now - 86400, now);
@@ -108,6 +113,7 @@ internal static class LibraryCompact
         int totalOrphans = 0;
         foreach (var (table, where) in BuildSafeOrphanRules(db))
         {
+            token.ThrowIfCancellationRequested();
             int count = (int)ScalarLong(db, $"SELECT COUNT(*) FROM \"{table}\" WHERE {where}");
             if (count > 0)
             {
@@ -118,13 +124,14 @@ internal static class LibraryCompact
         return (expired, totalOrphans, breakdown);
     }
 
-    internal static CompactReport Inspect(sqlite3 db, string dbPath, Registration grant)
+    internal static CompactReport Inspect(sqlite3 db, string dbPath, Registration grant, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         new LibraryReader(new Query("status"), grant).CheckAccess(db);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         long size = FileSize(dbPath);
         var (pageSize, pageCount, freelist) = ReadPageStats(db);
-        var (expired, orphans, breakdown) = ScanCandidates(db, now);
+        var (expired, orphans, breakdown) = ScanCandidates(db, now, token);
         return new(
             DryRun: true,
             SizeBeforeBytes: size,
@@ -141,50 +148,88 @@ internal static class LibraryCompact
             OrphanBreakdown: breakdown);
     }
 
-    internal static int ArchiveExpired(sqlite3 db, long now)
+    internal static int ArchiveExpired(sqlite3 db, long now, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (!HasTable(db, "AutomationBatch")) return 0;
-        string where = ExpiredBatchWhere(db);
-        int archived = 0;
-        while (archived < MaxArchivePerCall)
+        bool hasApproval = HasTable(db, "AutomationApproval");
+        bool hasItem = HasTable(db, "AutomationItem");
+        bool hasGroup = HasTable(db, "AutomationGroupOperation");
+        bool hasFile = HasTable(db, "AutomationFileOperation");
+        bool hasChange = HasTable(db, "AutomationChange");
+        bool hasReceipt = HasTable(db, "AutomationReceipt");
+
+        var ids = new List<string>();
+        using (var stmt = new BatchSql(db,
+            $"SELECT BatchId FROM AutomationBatch b WHERE {ExpiredBatchWhere(db)} ORDER BY UpdatedUtc LIMIT ?",
+            now - 86400, now, MaxArchivePerCall))
         {
-            string? id = Scalar(db, $"SELECT BatchId FROM AutomationBatch b WHERE {where} ORDER BY UpdatedUtc LIMIT 1",
-                now - 86400, now);
-            if (string.IsNullOrEmpty(id)) break;
-            if (HasTable(db, "AutomationApproval")) Execute(db, "DELETE FROM AutomationApproval WHERE BatchId=?", id);
-            if (HasTable(db, "AutomationItem")) Execute(db, "DELETE FROM AutomationItem WHERE BatchId=?", id);
-            if (HasTable(db, "AutomationGroupOperation")) Execute(db, "DELETE FROM AutomationGroupOperation WHERE BatchId=?", id);
-            if (HasTable(db, "AutomationFileOperation")) Execute(db, "DELETE FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=1", id);
-            if (HasTable(db, "AutomationChange"))
+            while (stmt.Next())
+            {
+                if (stmt.Text(0) is { Length: > 0 } id) ids.Add(id);
+            }
+        }
+
+        int archived = 0;
+        foreach (string id in ids)
+        {
+            token.ThrowIfCancellationRequested();
+            if (hasApproval) Execute(db, "DELETE FROM AutomationApproval WHERE BatchId=?", id);
+            if (hasItem) Execute(db, "DELETE FROM AutomationItem WHERE BatchId=?", id);
+            if (hasGroup) Execute(db, "DELETE FROM AutomationGroupOperation WHERE BatchId=?", id);
+            if (hasFile) Execute(db, "DELETE FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=1", id);
+            if (hasChange)
                 Execute(db, """
                     UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','additionalBaseline')
                         THEN AfterValue END WHERE BatchId=?
                     """, id);
-            if (HasTable(db, "AutomationReceipt")) Execute(db, "UPDATE AutomationReceipt SET Result='{}' WHERE BatchId=?", id);
+            if (hasReceipt) Execute(db, "UPDATE AutomationReceipt SET Result='{}' WHERE BatchId=?", id);
             Execute(db, "UPDATE AutomationBatch SET Archived=1 WHERE BatchId=?", id);
             archived++;
         }
         return archived;
     }
 
-    internal static int PruneOrphans(sqlite3 db)
+    internal static int PruneOrphans(sqlite3 db, CancellationToken token = default)
     {
         int pruned = 0;
         foreach (var (table, where) in BuildSafeOrphanRules(db))
+        {
+            token.ThrowIfCancellationRequested();
             pruned += Execute(db, $"DELETE FROM \"{table}\" WHERE {where}");
+        }
         return pruned;
     }
 
-    internal static void Vacuum(sqlite3 db)
+    internal static bool Vacuum(sqlite3 db, CancellationToken token = default)
     {
-        Check(raw.sqlite3_exec(db, "VACUUM"));
+        token.ThrowIfCancellationRequested();
+        Check(raw.sqlite3_exec(db, "VACUUM"), token);
         string? mode = Scalar(db, "PRAGMA journal_mode");
         if (string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
         {
-            using var stmt = new BatchSql(db, "PRAGMA wal_checkpoint(TRUNCATE)");
+            using var stmt = new BatchSql(db, "PRAGMA main.wal_checkpoint(TRUNCATE)");
             if (stmt.Next() && stmt.Number(0) != 0)
-                throw new InvalidDataException("owner_busy");
+                return false;
         }
+        return true;
+    }
+
+    internal static void WithProgressHandler(sqlite3 db, CancellationToken token, Action action)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!token.CanBeCanceled)
+        {
+            action();
+            return;
+        }
+        raw.sqlite3_progress_handler(db, 4096, static state => ((CancellationToken)state).IsCancellationRequested ? 1 : 0, token);
+        try { action(); }
+        catch (InvalidDataException) when (token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(token);
+        }
+        finally { raw.sqlite3_progress_handler(db, 0, null, null); }
     }
 
     internal static void VerifySupportedSchema(sqlite3 db)

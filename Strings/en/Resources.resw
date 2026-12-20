@@ -3805,7 +3805,8 @@ Server: {1}</value>
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Apply</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Undo</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Approved</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>no expiry</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Allow batch {0} (persistent grant). Plan {1:N0} bytes, originals {2:N0} bytes. History is kept for at least 30 days after completion.</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Allow all or part of the committed changes in {0} to be undone (persistent grant). Plan {1:N0} bytes, originals {2:N0} bytes.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI environment</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>App execution aliases</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Open Skill folder</value></data>

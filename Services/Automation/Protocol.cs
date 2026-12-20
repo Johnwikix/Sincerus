@@ -34,7 +34,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             || (Command == "export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
             || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing"))
-            || (Search is not null && (Command != "tracks" || Search.Length > 128 || Search.Any(char.IsControl)))
+            || (Search is not null && (Command != "tracks" || string.IsNullOrWhiteSpace(Search) || Search.Length > 128 || Search.Any(char.IsControl)))
             || (Compact is not null && Command != "compact"))
             throw new InvalidDataException("invalid_arguments");
         if (Missing is not null)

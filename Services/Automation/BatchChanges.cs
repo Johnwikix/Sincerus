@@ -302,7 +302,7 @@ internal sealed partial class BatchEngine
         {
             if (change == read) continue;
             var origin = plan.Edit?.Origins.GetValueOrDefault(change.Field);
-            long id = Record(db, change, reverse ? origin?.Owner : null);
+            long id = Record(db, change, reverse && origin is { Owner: not null, Protected: false } ? origin.Owner : null);
             string? diskValue = origin?.Owner != null ? origin.FileValue :
                 plan.Edit?.OriginalTags?.GetValueOrDefault(change.Field) ?? plan.Before![change.Field];
             int? fallback = change.Field == "title" ? origin?.FileFallback ?? plan.Edit?.TitleFallback : null;

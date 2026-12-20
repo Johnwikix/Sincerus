@@ -40,49 +40,34 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             string active = database.DatabasePath;
             var registered = AutomationIdentity.Load(location.Local);
             bool match = previous == registered;
-            // 新版本保留已核对实例的查询和导出，旧的写权限须重新开启。
-            bool upgradingReadGrant = registered is { Schema: 23 or 24 or 25 } &&
-                registered == (previous with { Schema = registered.Schema });
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            Registration? next = null;
-            if (requested != 0)
+            location.ValidateAutomationPaths();
+            LibraryLocation.IsLocalFile(active + ".owner", location.Local);
+            LibraryLocation.IsLocalFile(path, location.Local);
+            string key = AutomationIdentity.Key(active);
+            string family = AutomationIdentity.Family;
+            bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
+            int tier = requested ?? ResolveExistingTier(previous, same, match, now);
+            int access = tier >= 2 ? 2 : 1;
+            bool allowFiles = tier == 3;
+            long writeUntil = tier >= 2 ? PersistentWriteUntil : 0;
+            policy = policy with
             {
-                location.ValidateAutomationPaths();
-                LibraryLocation.IsLocalFile(active + ".owner", location.Local);
-                LibraryLocation.IsLocalFile(path, location.Local);
-                string key = AutomationIdentity.Key(active);
-                string family = AutomationIdentity.Family;
-                bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
-                int tier = requested ?? ResolveExistingTier(previous, same, match, now);
-                int access = tier >= 2 ? 2 : 1;
-                bool allowFiles = tier == 3;
-                long writeUntil = tier >= 2 ? (requested == null && match && same && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : PersistentWriteUntil) : 0;
-                policy = policy with
-                {
-                    Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
-                        ? "local" : "documents",
-                    WriteUntil = writeUntil,
-                    RequireFileApproval = false,
-                    AllowFileWrites = allowFiles
-                };
-                if (access != 0)
-                {
-                    if (!string.Equals(active, location.FindActive(true), StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("ambiguous_library");
-                    next = previous with
-                    {
-                        Access = access, Policy = policy, PackageFamily = family, PhysicalKey = key,
-                        InstanceId = same || previous.PhysicalKey.Length == 0 ? previous.InstanceId : Guid.NewGuid().ToString("N"),
-                        GrantRevision = previous.GrantRevision + (same && match && access == previous.Access && policy.WriteUntil == previous.Policy.WriteUntil && policy.AllowFileWrites == previous.Policy.AllowFileWrites ? 0 : 1),
-                        PolicyRevision = previous.PolicyRevision + (policy == previous.Policy ? 0 : 1)
-                    };
-                }
-            }
-            if (next is null)
+                Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
+                    ? "local" : "documents",
+                WriteUntil = writeUntil,
+                RequireFileApproval = false,
+                AllowFileWrites = allowFiles
+            };
+            if (!string.Equals(active, location.FindActive(true), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("ambiguous_library");
+            var next = previous with
             {
-                await DisableAsync(path).ConfigureAwait(false);
-                return 0;
-            }
+                Access = access, Policy = policy, PackageFamily = family, PhysicalKey = key,
+                InstanceId = same || previous.PhysicalKey.Length == 0 ? previous.InstanceId : Guid.NewGuid().ToString("N"),
+                GrantRevision = previous.GrantRevision + (same && match && access == previous.Access && policy.WriteUntil == previous.Policy.WriteUntil && policy.AllowFileWrites == previous.Policy.AllowFileWrites ? 0 : 1),
+                PolicyRevision = previous.PolicyRevision + (policy == previous.Policy ? 0 : 1)
+            };
 
             if (next != previous || !match)
             {
@@ -148,14 +133,31 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         }
     }
 
+    private static InvalidDataException MapSqliteException(SQLiteException ex) => new(ex.Result switch
+    {
+        SQLite3.Result.Busy or SQLite3.Result.Locked => "owner_busy",
+        SQLite3.Result.Full => "storage_full",
+        SQLite3.Result.ReadOnly or SQLite3.Result.Corrupt or SQLite3.Result.NonDBFile => "recovery_required",
+        _ => "storage_error"
+    }, ex);
+
     private async Task<Reply> RunCompactAsync(Query query, Registration grant, CancellationToken token)
     {
         var options = query.Compact ?? new CompactOptions();
         if (!options.Mutates)
         {
             CompactReport? preview = null;
-            await database.RunInTransactionAsync(db =>
-                preview = LibraryCompact.Inspect(db.Handle, database.DatabasePath, grant)).ConfigureAwait(false);
+            try
+            {
+                await database.RunInTransactionAsync(db =>
+                    LibraryCompact.WithProgressHandler(db.Handle, token, () =>
+                        preview = LibraryCompact.Inspect(db.Handle, database.DatabasePath, grant, token))).ConfigureAwait(false);
+            }
+            catch (SQLiteException ex) when (ex.Result == SQLite3.Result.Interrupt && token.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(token);
+            }
+            catch (SQLiteException ex) { throw MapSqliteException(ex); }
             return new("ok", Compact: preview);
         }
 
@@ -168,52 +170,80 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         long sizeBefore = LibraryCompact.FileSize(database.DatabasePath);
         long pageSize = 0, pageCount = 0, freelistBefore = 0;
         int expired = 0, archived = 0, orphans = 0, pruned = 0;
+        bool? vacuumed = options.Vacuum ? false : null;
+        string? warning = null;
         Dictionary<string, int> breakdown = new(StringComparer.Ordinal);
         try
         {
             await database.RunInTransactionAsync(db =>
             {
-                var handle = db.Handle;
-                new LibraryReader(new Query("status"), grant).CheckAccess(handle);
-                LibraryCompact.RequireWriteGrant(grant);
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                (pageSize, pageCount, freelistBefore) = LibraryCompact.ReadPageStats(handle);
-                (expired, orphans, breakdown) = LibraryCompact.ScanCandidates(handle, now);
-                if (options.ArchiveExpired) archived = LibraryCompact.ArchiveExpired(handle, now);
-                if (options.PruneOrphans) pruned = LibraryCompact.PruneOrphans(handle);
-            }).ConfigureAwait(false);
-
-            if (options.Vacuum)
-            {
-                await database.ExecuteAsync("VACUUM").ConfigureAwait(false);
-                string? mode = await database.ExecuteScalarAsync<string>("PRAGMA journal_mode").ConfigureAwait(false);
-                if (string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
+                if (grant != AutomationIdentity.Load(location.Local) ||
+                    grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+                LibraryCompact.WithProgressHandler(db.Handle, token, () =>
                 {
-                    await database.RunInTransactionAsync(db =>
+                    var handle = db.Handle;
+                    new LibraryReader(new Query("status"), grant).CheckAccess(handle);
+                    LibraryCompact.RequireWriteGrant(grant);
+                    long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    (pageSize, pageCount, freelistBefore) = LibraryCompact.ReadPageStats(handle);
+                    (expired, orphans, breakdown) = LibraryCompact.ScanCandidates(handle, now, token);
+                    if (options.ArchiveExpired) archived = LibraryCompact.ArchiveExpired(handle, now, token);
+                    if (options.PruneOrphans) pruned = LibraryCompact.PruneOrphans(handle, token);
+                });
+            }).ConfigureAwait(false);
+        }
+        catch (SQLiteException ex) when (ex.Result == SQLite3.Result.Interrupt && token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(token);
+        }
+        catch (SQLiteException ex) { throw MapSqliteException(ex); }
+
+        if (options.Vacuum)
+        {
+            token.ThrowIfCancellationRequested();
+            if (grant != AutomationIdentity.Load(location.Local) ||
+                grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+            try
+            {
+                bool checkpointed = false;
+                await Task.Run(() =>
+                {
+                    var connection = database.GetConnection();
+                    using (connection.Lock())
                     {
-                        using var stmt = new BatchSql(db.Handle, "PRAGMA wal_checkpoint(TRUNCATE)");
-                        if (stmt.Next() && stmt.Number(0) != 0)
-                            throw new InvalidDataException("owner_busy");
-                    }).ConfigureAwait(false);
+                        LibraryCompact.WithProgressHandler(connection.Handle, token, () =>
+                            checkpointed = LibraryCompact.Vacuum(connection.Handle, token));
+                    }
+                }, token).ConfigureAwait(false);
+                vacuumed = true;
+                if (!checkpointed)
+                {
+                    if (archived == 0 && pruned == 0) throw new InvalidDataException("owner_busy");
+                    warning = "checkpoint_busy";
                 }
             }
-        }
-        catch (SQLiteException ex)
-        {
-            throw new InvalidDataException(ex.Result switch
+            catch (OperationCanceledException) { throw; }
+            catch (SQLiteException ex) when (ex.Result == SQLite3.Result.Interrupt && token.IsCancellationRequested)
             {
-                SQLite3.Result.Busy or SQLite3.Result.Locked => "owner_busy",
-                SQLite3.Result.Full => "storage_full",
-                SQLite3.Result.ReadOnly or SQLite3.Result.Corrupt or SQLite3.Result.NonDBFile => "recovery_required",
-                _ => "storage_error"
-            }, ex);
+                throw new OperationCanceledException(token);
+            }
+            catch (Exception ex) when (ex is SQLiteException or InvalidDataException)
+            {
+                var mapped = ex is SQLiteException sqlEx ? MapSqliteException(sqlEx) : (InvalidDataException)ex;
+                if (archived == 0 && pruned == 0) throw mapped;
+                warning = "vacuum_" + mapped.Message;
+            }
         }
 
         long freelistAfter = 0;
-        await database.RunInTransactionAsync(db =>
+        try
         {
-            (pageSize, pageCount, freelistAfter) = LibraryCompact.ReadPageStats(db.Handle);
-        }).ConfigureAwait(false);
+            await database.RunInTransactionAsync(db =>
+            {
+                (pageSize, pageCount, freelistAfter) = LibraryCompact.ReadPageStats(db.Handle);
+            }).ConfigureAwait(false);
+        }
+        catch (SQLiteException ex) { throw MapSqliteException(ex); }
         long sizeAfter = LibraryCompact.FileSize(database.DatabasePath);
         return new("ok", Compact: new(
             DryRun: false,
@@ -228,7 +258,9 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             ArchivedBatches: archived,
             OrphanRows: orphans,
             PrunedRows: pruned,
-            OrphanBreakdown: breakdown));
+            OrphanBreakdown: breakdown,
+            Vacuumed: vacuumed,
+            Warning: warning));
     }
 
     private async Task<Reply> RunBatchAsync(Query query, Registration grant, CancellationToken token)

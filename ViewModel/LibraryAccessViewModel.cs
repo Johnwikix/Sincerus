@@ -60,7 +60,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     }
     public int AccessIndex
     {
-        get => _access is >= 1 and <= 3 ? _access - 1 : 0;
+        get => _access is >= 1 and <= 3 ? _access - 1 : -1;
         set
         {
             if (!CanChange || value is < 0 or > 2) return;
@@ -199,7 +199,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         {
             // 不等待用户关闭弹窗。只排空实际发出的读写，即便审批失败也必须停止管道。
             var stopping = _host?.StopAsync() ?? Task.CompletedTask;
-            await Task.WhenAll(stopping, _reviewOperation);
+            await Task.WhenAll(stopping, _reviewOperation, _refreshOperation);
         }
     }
 }

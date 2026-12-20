@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using SQLitePCL;
 
 namespace WinUIMusicPlayer.Services.Automation;
@@ -35,14 +36,17 @@ internal sealed class BatchSql : IDisposable
         }
     }
 
-    internal static void Check(int code)
+    internal static void Check(int code, CancellationToken token = default)
     {
         if (code == raw.SQLITE_OK) return;
+        if ((code & 255) == raw.SQLITE_INTERRUPT && token.IsCancellationRequested)
+            throw new OperationCanceledException(token);
         throw new InvalidDataException((code & 255) switch
         {
             raw.SQLITE_BUSY or raw.SQLITE_LOCKED => "owner_busy",
             raw.SQLITE_FULL => "storage_full",
             raw.SQLITE_CONSTRAINT => "constraint_failed",
+            raw.SQLITE_READONLY or raw.SQLITE_CORRUPT or raw.SQLITE_NOTADB => "recovery_required",
             _ => "storage_error"
         });
     }

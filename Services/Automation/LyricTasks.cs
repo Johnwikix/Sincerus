@@ -114,7 +114,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration)
             + FormattableString.Invariant($"{track.MusicId}|{track.SongId}|{snapshot.TranslationGeneration}|")
             + Wire.Digest(snapshot.Path) + locator;
-        if (grant.Policy.WriteUntil > 0)
+        if (grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
         {
             using var audio = AutomationIdentity.HoldAudio(snapshot.Path, out string stamp);
             baseline += stamp;

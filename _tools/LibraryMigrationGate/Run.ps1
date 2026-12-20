@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Source', 'RepeatScan', 'Publish')]
@@ -116,18 +116,24 @@ function Run-PublishedMigration {
             # 真实对话框由隔离 MSIX 加载。这里另核对正式剪裁产物的绑定、授权与文件恢复入口。
             $reader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
             $required = @{
-                LibraryAccessViewModel = @('get_Access','set_Access','get_CanChange','get_HasError','get_Error','Start','GrantExpired','StopAsync',
-                    'get_ShowReview','get_CanReview','get_ReviewId','set_ReviewId','ReviewAsync')
-                GeneralSettingsControl = @('get_LibraryAccess','ReviewApply_Click','ReviewUndo_Click')
+                LibraryAccessViewModel = @('get_Access','get_AccessIndex','set_AccessIndex','get_CanChange','get_HasError','get_Error','Start','GrantExpired','StopAsync',
+                    'get_ShowReview','get_CanReview','get_CanOpenReview','get_SelectedBatch','set_SelectedBatch','RefreshReviewableBatchesAsync',
+                    'ReviewSelectedAsync','ReviewAsync','InitializeOnboarding','RefreshOnboardingStatus','CopyInstallSkillPrompt','CopyMcpConfig','CopyPrompt')
+                GeneralSettingsControl = @('get_LibraryAccess','ReviewSelected_Click','ReviewRefresh_Click','OpenAliases_Click',
+                    'OpenSkillFolder_Click','CopyInstallPrompt_Click','CopyMcp_Click','CopyPrompt_Click')
+                ReviewableBatchItem = @('get_DisplayText')
                 LibraryReviewDialog = @('get_ViewModel','InitializeComponent')
                 LibraryReviewViewModel = @('get_Details','get_CanApprove','get_ConfirmFiles','set_ConfirmFiles','get_Previous','get_Next')
-                LibraryApprovalService = @('ReadAsync','DecideAsync')
+                LibraryApprovalService = @('ListReviewableAsync','ReadAsync','DecideAsync')
+                LibraryCompact = @('Inspect','ArchiveExpired','PruneOrphans','Vacuum')
                 AutomationFiles = @('Prepare','Swap','Recover','RetryCleanup')
                 PendingMetadataWrite = @('get_PreserveFileFields','set_PreserveFileFields')
                 MusicDatabaseService = @('RestoreFileTags','CommitDetailsAsync','WritePendingMetadataAsync')
                 MusicMetadataEditorViewModel = @('AcceptSaved','ApplyReloaded')
+                MusicDetailsEditorViewModel = @('get_CliEnrichmentNotice','get_HasCliEnrichmentNotice','get_CliTranslationNotice','get_HasCliTranslationNotice')
+                LyricsRefreshService = @('ReadCliEnrichmentSummaryAsync')
                 AlbumDetailsViewModel = @('MembersCurrent')
-                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync')
+                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync')
             }
             foreach ($handle in $reader.TypeDefinitions) {
                 $type = $reader.GetTypeDefinition($handle)

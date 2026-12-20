@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 # Only dot-source from the isolated, random test package in Msix.ps1.
 $ffmpeg = (Get-Command ffmpeg.exe -ErrorAction Stop).Source
 $ffprobe = (Get-Command ffprobe.exe -ErrorAction Stop).Source
@@ -50,7 +50,7 @@ function New-EditItem([int]$number, [hashtable]$values, [string]$intent = 'corre
     if ($destination -ge 0) { $item.targetSongId = $destination }
     return $item
 }
-function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switch]$Skip) {
+function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switch]$Skip, [switch]$RequireApproval) {
     $file = Join-Path $root "$batchId.jsonl"
     $items | ForEach-Object { $_ | ConvertTo-Json -Depth 10 -Compress } | Set-Content -LiteralPath $file -Encoding utf8
     $preview = (Invoke-Query 'online' @('batch','preview','--input',$file)).data.items
@@ -68,10 +68,12 @@ function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switc
     $options = @('batch','seal',$batchId,'--plan-hash',$stage.planHash,'--request-id',"$batchId.seal")
     if ($Skip) { $options += @('--on-conflict','skip-conflicts') }
     $plan = (Invoke-Query $route $options).batch.batch
+    Assert-Fixture (-not $plan.requiresApproval) "$batchId unexpectedly required approval under three-tier policy"
     $applyArgs = @('batch','apply',$batchId,'--plan-hash',$plan.planHash,'--request-id',"$batchId.apply")
-    if ($plan.requiresApproval) {
-        $null = Invoke-Query $route $applyArgs 'approval_required'
-        $null = Invoke-Query $route @('request','status',"$batchId.apply") 'request_not_found'
+    if ($RequireApproval) {
+        Set-PlayerState "mark-approval|$batchId" '3'
+        $null = Invoke-Query 'online' $applyArgs 'approval_required'
+        $null = Invoke-Query 'online' @('request','status',"$batchId.apply") 'request_not_found'
     }
     return $applyArgs
 }
@@ -95,6 +97,21 @@ function Test-AudioTags([string]$path, [string]$genre, [string]$title = 'Old') {
     $after = & $ffmpeg -v error -i $path -map '0:a' -c:a copy -f hash -hash SHA256 -
     Assert-Fixture ($before -and $before -eq $after) 'Encoded audio changed'
 }
+
+# 二档允许数据库读写，必须提前拦截 writeFile: true 并返回 file_write_disabled（退出码 3）。
+Set-PlayerState '2' '2'
+$tier2File = New-EditItem 16 @{genre='Pop'} -ToFile
+$tier2File | ConvertTo-Json -Depth 10 -Compress | Set-Content "$root\tier2-file.jsonl" -Encoding utf8
+$tier2Preview = (Invoke-Query 'online' @('batch','preview','--input',"$root\tier2-file.jsonl")).data.items[0]
+Assert-Fixture ($tier2Preview.state -eq 'file_write_disabled') 'Tier 2 preview allowed writeFile'
+$stageProc = Start-FixtureProcess $cli @('batch','stage','--batch-id','deny-tier2','--input',"$root\tier2-file.jsonl",'--mode','online','--json')
+try {
+    $stageOut = $stageProc.StandardOutput.ReadToEndAsync()
+    Assert-Fixture ($stageProc.WaitForExit(15000) -and $stageProc.ExitCode -eq 3 -and
+        ($stageOut.Result | ConvertFrom-Json).code -eq 'file_write_disabled') 'Tier 2 stage did not reject writeFile with exit code 3'
+} finally { $stageProc.Dispose() }
+Set-PlayerState '3' '3'
+Write-Host 'PASS tier 2 blocks writeFile in preview and stage with file_write_disabled (exit 3)'
 
 if ((Get-Item -LiteralPath "$local\edit20.flac").Attributes -band [IO.FileAttributes]::Encrypted) {
     $encrypted = New-EditItem 20 @{genre='Pop'} -ToFile
@@ -121,6 +138,9 @@ $null = Invoke-Query 'online' @('batch','stage','--batch-id','deny','--input',"$
 $applyArgs = New-EditBatch 'correct' @($correction) -Offline
 $proc.Dispose()
 . $openPlayer
+Set-PlayerState 'mark-approval|correct' '3'
+$null = Invoke-Query 'online' $applyArgs 'approval_required'
+$null = Invoke-Query 'online' @('request','status','correct.apply') 'request_not_found'
 Set-PlayerState 'approve|correct|apply' '3'
 Set-PlayerState 'revoke|correct|apply' '3'
 $null = Invoke-Query 'online' $applyArgs 'approval_required'
@@ -129,7 +149,6 @@ $edited = (Invoke-Query 'online' $applyArgs).batch
 Assert-Fixture ($edited.batch.changed -eq 2 -and (Get-FileHash $flac).Hash -eq $flacHash) 'Library-only correction wrote audio'
 Set-PlayerState 'check-scan' '3'
 $redo = New-EditBatch 'second' @((New-EditItem 11 @{year='2018'}))
-Set-PlayerState 'approve|second|apply' '3'
 $null = Invoke-Query 'online' $redo
 $blockedPlan = (Invoke-Query 'online' @('batch','undo-plan','correct')).batch
 Assert-Fixture ($blockedPlan.items.state -contains 'ownership_changed') 'Earlier correction could overwrite later correction'
@@ -149,7 +168,6 @@ $read | ConvertTo-Json -Compress -Depth 10 | Set-Content "$root\read.jsonl"
 $null = Invoke-Query 'online' @('batch','stage','--batch-id','read1','--input',"$root\read.jsonl") 'present_in_file'
 $read = New-EditItem 15 @{conductor='Conductor'} 'fill' -ReadTags
 $readArgs = New-EditBatch 'optional' @($read)
-Set-PlayerState 'approve|optional|apply' '3'
 $receipt = (Invoke-Query 'online' $readArgs).batch
 $edited = Get-EditTrack 15
 Assert-Fixture ($receipt.batch.changed -eq 2 -and $edited.additionalMetadataRead -and $edited.fields.conductor -eq 'Conductor' -and
@@ -157,7 +175,6 @@ Assert-Fixture ($receipt.batch.changed -eq 2 -and $edited.additionalMetadataRead
 $null = Invoke-Query 'online' (Get-EditUndo 'optional')
 Assert-Fixture (-not (Get-EditTrack 15).additionalMetadataRead) 'Unread baseline was not restored'
 $again = New-EditBatch 'optional2' @((New-EditItem 15 @{conductor='Conductor'} 'fill' -ReadTags))
-Set-PlayerState 'approve|optional2|apply' '3'
 $null = Invoke-Query 'online' $again
 Set-PlayerState 'baseline-aba' '3'
 $keepBaseline = (Invoke-Query 'online' (Get-EditUndo 'optional2' @('--on-conflict','skip-conflicts'))).batch
@@ -181,7 +198,6 @@ Write-Host 'PASS overlapping source and target proposals rejected in both orders
 $groupArgs = New-EditBatch 'merge' @((New-EditItem 11 @{title='Group'} 'regroup'))
 $plan = (Invoke-Query 'online' @('batch','show','merge')).batch.items[0].edit.group
 Assert-Fixture ($plan.action -eq 'merge' -and $plan.targetSongId -eq 112 -and $plan.movingEntries -eq 2 -and $plan.preserveLyrics) 'Wrong merge preview'
-Set-PlayerState 'approve|merge|apply' '3'
 . $closePlayer
 $merged = (Invoke-Query 'offline' $groupArgs).batch
 Assert-Fixture ($merged.items[0].groupOperationId -gt 0 -and (Get-EditTrack 11 'offline').songId -eq 112) 'Merge not committed'
@@ -192,7 +208,6 @@ $back = (Invoke-Query 'online' (Get-EditUndo 'merge')).batch
 Assert-Fixture ($back.items[0].groupOperationId -eq $merged.items[0].groupOperationId -and $back.batch.changed -eq 1) 'Wrong reverse operation'
 Set-PlayerState 'check-restored' '3'
 $splitArgs = New-EditBatch 'split' @((New-EditItem 13 @{title='New';artist='Artist / Other'} 'regroup' -destination 0))
-Set-PlayerState 'approve|split|apply' '3'
 Set-PlayerState 'queue-unrelated' '3'
 $split = (Invoke-Query 'online' $splitArgs).batch
 Set-PlayerState 'check-queue' '3'
@@ -208,7 +223,6 @@ $null = Invoke-Query 'offline' $unsplit
 Assert-Fixture ((Get-EditTrack 13 'offline').songId -eq 113) 'Bad split recovery'
 . $openPlayer
 $moveArgs = New-EditBatch 'move' @((New-EditItem 13 @{title='Group'} 'regroup' -destination 112))
-Set-PlayerState 'approve|move|apply' '3'
 $null = Invoke-Query 'online' $moveArgs
 Assert-Fixture ((Get-EditTrack 13).songId -eq 112) 'Targeted move failed'
 Set-PlayerState 'change-playlist' '3'
@@ -218,7 +232,7 @@ Assert-Fixture ($blocked.items[0].state -eq 'group_changed' -and $blocked.batch.
 Write-Host 'PASS targeted offline merge, lyrics override, playlist duplicates, favorite and unrelated queue, split and protected later playlist edit'
 
 $fileItem = New-EditItem 11 @{title='Single';genre='Jazz'} 'regroup' -ToFile
-$fileArgs = New-EditBatch 'audio' @($fileItem)
+$fileArgs = New-EditBatch 'audio' @($fileItem) -RequireApproval
 Set-PlayerState 'deny-files|audio|apply' '3'
 $null = Invoke-Query 'online' $fileArgs 'approval_required'
 Assert-Fixture ((Get-FileHash $flac).Hash -eq $flacHash) 'Changed before approval'
@@ -288,7 +302,7 @@ Assert-Fixture ($restored.items[0].fileState -eq 'restored' -and (Get-FileHash $
 Assert-Fixture (@(Get-ChildItem -LiteralPath $media -Filter '.sincerus-*' -File).Count -eq 0) 'Orphan files after undo'
 Write-Host 'PASS file consent, FLAC and regroup atomicity, receipt faults, exit during preparation, apply and undo exits before commit, startup recovery and exact original'
 
-$mediaBatch = New-EditBatch 'multi' @((New-EditItem 16 @{genre='Pop'} -ToFile),(New-EditItem 17 @{genre='Folk'} -ToFile))
+$mediaBatch = New-EditBatch 'multi' @((New-EditItem 16 @{genre='Pop'} -ToFile),(New-EditItem 17 @{genre='Folk'} -ToFile)) -RequireApproval
 . $closePlayer
 foreach ($reviewRun in 1..3) {
     $uiTest = Start-FixtureProcess $player @('--review-test')
@@ -338,17 +352,14 @@ try {
     $null = Initialize-McpSession
     $item = New-EditItem 16 @{genre='Classical';year='2002'}
     $mcpPlan = (Invoke-McpTool 'batch_preview' @{items=@($item)}).data.items[0]
-    Assert-Fixture ($mcpPlan.state -eq 'would_edit' -and $mcpPlan.edit.requiresApproval) 'Missing MCP correction plan'
+    Assert-Fixture ($mcpPlan.state -eq 'would_edit' -and -not $mcpPlan.edit.requiresApproval) 'Missing MCP correction plan'
     $staged = (Invoke-McpTool 'batch_stage' @{batchId='manual';frame=0;requestId='manual.stage';items=@($item)}).batch.batch
     $sealed = (Invoke-McpTool 'batch_seal' @{batchId='manual';frames=1;requestId='manual.seal';planHash=$staged.planHash}).batch.batch
     $apply = @{batchId='manual';planHash=$sealed.planHash;requestId='manual.apply'}
-    $null = Invoke-McpTool 'batch_apply' $apply 'approval_required'
     $null = Invoke-McpRequest 'tools/call' @{name='batch_approve';arguments=@{batchId='manual'}} -32602
-    Set-PlayerState 'approve|manual|apply' '3'
     $null = Invoke-McpTool 'batch_apply' $apply
     Set-PlayerState 'manual-genre' '3'
     $review = (Invoke-McpTool 'batch_undo_plan' @{batchId='manual';onConflict='skip-conflicts';onlyMusicId=16}).batch
-    Set-PlayerState 'approve|manual|undo' '3'
     $result = (Invoke-McpTool 'batch_undo' @{batchId='manual';onConflict='skip-conflicts';onlyMusicId=16;
         planHash=$review.undoHash;requestId='manual.undo'}).batch
     $check = Get-EditTrack 16
@@ -357,7 +368,6 @@ try {
         $check.fields.year -eq '2001' -and $batches.batchId -contains 'manual') 'MCP manual edit overwritten'
 } finally { Stop-McpSession }
 $oldBatch = New-EditBatch 'history' @((New-EditItem 18 @{year='2018'}))
-Set-PlayerState 'approve|history|apply' '3'
 $null = Invoke-Query 'online' $oldBatch
 Set-PlayerState 'archive' '3'
 . $closePlayer
@@ -366,8 +376,7 @@ $null = Invoke-Query 'online' $oldBatch 'history_expired'
 $null = Invoke-Query 'online' @('batch','status','history') 'history_expired'
 Assert-Fixture ((Get-EditTrack 18).fields.year -eq '2018') 'Active correction removed by archive'
 $staleGrant = New-EditBatch 'old-grant' @((New-EditItem 19 @{year='2019'} -ToFile))
-Set-PlayerState 'approve|old-grant|apply' '3'
-Set-PlayerState '2' '2'
+Set-PlayerState '1' '1'
 Set-PlayerState '3' '3'
 $null = Invoke-Query 'online' $staleGrant 'grant_changed'
 Assert-Fixture ((Get-FileHash "$media\edit19.flac").Hash -eq $flacHash) 'Expired approval applied'

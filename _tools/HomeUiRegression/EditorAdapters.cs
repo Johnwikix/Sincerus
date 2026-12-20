@@ -45,6 +45,12 @@ namespace WinUIMusicPlayer.Services
         public static FixtureLyricsCache? Load(string path) => null;
         public static bool SaveEdited(string path, LyricsDocument document, long revision) => true;
     }
+    public static class LyricsRefreshService
+    {
+        internal static Task<(int FieldCount, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
+            SQLiteAsyncConnection db, int musicId, CancellationToken token)
+            => Task.FromResult((0, Array.Empty<string>()));
+    }
     public partial class MusicDatabaseService
     {
         public Task EditorSaveGate { get; set; } = Task.CompletedTask;

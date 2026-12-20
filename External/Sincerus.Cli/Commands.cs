@@ -48,7 +48,7 @@ internal static class Commands
         {
             "ok" => 0,
             "invalid_arguments" or "invalid_cursor" => 2,
-            "access_denied" or "package_required" => 3,
+            "access_denied" or "package_required" or "file_write_disabled" => 3,
             "owner_busy" or "not_ready" or "timeout" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" => 8,
@@ -100,7 +100,7 @@ internal static class Commands
             var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
             return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
         }
-        catch (Exception ex) when (query.Batch?.Writes == true && ex is IOException or OperationCanceledException or JsonException)
+        catch (Exception ex) when ((query.Batch?.Writes == true || query.Compact?.Mutates == true) && ex is IOException or OperationCanceledException or JsonException)
         {
             return new("outcome_unknown");
         }
@@ -132,7 +132,7 @@ internal static class Commands
         }
 
         if (query.Command == "compact")
-            return CompactOffline(location, grant, Validate, query.Compact ?? new CompactOptions());
+            return await Task.Run(() => CompactOffline(location, grant, Validate, query.Compact ?? new CompactOptions(), token), token);
 
         if (query.Batch != null)
         {
@@ -151,8 +151,10 @@ internal static class Commands
         return result;
     }
 
-    private static Reply CompactOffline(LibraryLocation location, Registration grant, Action<string> validate, CompactOptions options)
+    private static Reply CompactOffline(LibraryLocation location, Registration grant, Action<string> validate,
+        CompactOptions options, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         using var lease = LibraryOwnership.TryAcquireOffline(location, validate) ?? throw new InvalidDataException("owner_busy");
         string path = lease.ActivePath;
         if (!options.Mutates)
@@ -160,7 +162,8 @@ internal static class Commands
             CompactReport? report = null;
             LibraryProbe.WithDatabase(path, (db, _) =>
             {
-                report = LibraryCompact.Inspect(db, path, grant);
+                LibraryCompact.WithProgressHandler(db, token, () =>
+                    report = LibraryCompact.Inspect(db, path, grant, token));
                 return true;
             }, write: false, expected: grant);
             return new("ok", Compact: report);
@@ -178,31 +181,55 @@ internal static class Commands
 
         long pageSize = 0, pageCount = 0, freelistBefore = 0, freelistAfter = 0;
         int expired = 0, archived = 0, orphans = 0, pruned = 0;
+        bool? vacuumed = options.Vacuum ? false : null;
+        string? warning = null;
         Dictionary<string, int> breakdown = new(StringComparer.Ordinal);
-        BatchSql.Check(raw.sqlite3_open_v2(path, out var db, raw.SQLITE_OPEN_PRIVATECACHE | raw.SQLITE_OPEN_READWRITE, null));
+        int openResult = raw.sqlite3_open_v2(path, out var db, raw.SQLITE_OPEN_PRIVATECACHE | raw.SQLITE_OPEN_READWRITE, null);
         using (db)
         {
-            BatchSql.Check(raw.sqlite3_exec(db, "PRAGMA synchronous=FULL"));
-            BatchSql.Check(raw.sqlite3_exec(db, "BEGIN IMMEDIATE"));
-            try
+            BatchSql.Check(openResult, token);
+            LibraryCompact.WithProgressHandler(db, token, () =>
             {
-                LibraryCompact.VerifySupportedSchema(db);
-                new LibraryReader(new Query("status"), grant).CheckAccess(db);
-                LibraryCompact.RequireWriteGrant(grant);
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                (pageSize, pageCount, freelistBefore) = LibraryCompact.ReadPageStats(db);
-                (expired, orphans, breakdown) = LibraryCompact.ScanCandidates(db, now);
-                if (options.ArchiveExpired) archived = LibraryCompact.ArchiveExpired(db, now);
-                if (options.PruneOrphans) pruned = LibraryCompact.PruneOrphans(db);
-                BatchSql.Check(raw.sqlite3_exec(db, "COMMIT"));
-            }
-            catch
-            {
-                raw.sqlite3_exec(db, "ROLLBACK");
-                throw;
-            }
-            if (options.Vacuum) LibraryCompact.Vacuum(db);
-            (pageSize, pageCount, freelistAfter) = LibraryCompact.ReadPageStats(db);
+                BatchSql.Check(raw.sqlite3_exec(db, "PRAGMA synchronous=FULL"), token);
+                BatchSql.Check(raw.sqlite3_exec(db, "BEGIN IMMEDIATE"), token);
+                try
+                {
+                    LibraryCompact.VerifySupportedSchema(db);
+                    new LibraryReader(new Query("status"), grant).CheckAccess(db);
+                    LibraryCompact.RequireWriteGrant(grant);
+                    long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    (pageSize, pageCount, freelistBefore) = LibraryCompact.ReadPageStats(db);
+                    (expired, orphans, breakdown) = LibraryCompact.ScanCandidates(db, now, token);
+                    if (options.ArchiveExpired) archived = LibraryCompact.ArchiveExpired(db, now, token);
+                    if (options.PruneOrphans) pruned = LibraryCompact.PruneOrphans(db, token);
+                    BatchSql.Check(raw.sqlite3_exec(db, "COMMIT"), token);
+                }
+                catch
+                {
+                    raw.sqlite3_exec(db, "ROLLBACK");
+                    throw;
+                }
+                if (options.Vacuum)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        bool checkpointed = LibraryCompact.Vacuum(db, token);
+                        vacuumed = true;
+                        if (!checkpointed)
+                        {
+                            if (archived == 0 && pruned == 0) throw new InvalidDataException("owner_busy");
+                            warning = "checkpoint_busy";
+                        }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (InvalidDataException ex) when (archived > 0 || pruned > 0)
+                    {
+                        warning = "vacuum_" + ex.Message;
+                    }
+                }
+                (pageSize, pageCount, freelistAfter) = LibraryCompact.ReadPageStats(db);
+            });
         }
         long sizeAfter = LibraryCompact.FileSize(path);
         return new("ok", Compact: new(
@@ -218,7 +245,9 @@ internal static class Commands
             ArchivedBatches: archived,
             OrphanRows: orphans,
             PrunedRows: pruned,
-            OrphanBreakdown: breakdown));
+            OrphanBreakdown: breakdown,
+            Vacuumed: vacuumed,
+            Warning: warning));
     }
 
     private static async Task<(Query, string)> ParseAsync(string[] args)

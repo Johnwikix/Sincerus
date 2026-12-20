@@ -37,12 +37,15 @@ public partial class MusicDatabaseService
         }
     }
 
-    private static void ProtectAlbumEdit(SQLite.SQLiteConnection db, int musicId, AlbumTagEdit edit)
+    private static void ProtectAlbumEdit(SQLite.SQLiteConnection db, int musicId, AlbumTagEdit edit, bool includeAdditional)
     {
         if (edit.Album != null) ProtectField(db, musicId, "album");
         if (edit.Year != null) ProtectField(db, musicId, "year");
-        if (edit.AlbumArtist != null) ProtectField(db, musicId, "albumArtist");
-        if (edit.Genre != null) ProtectField(db, musicId, "genre");
+        if (includeAdditional)
+        {
+            if (edit.AlbumArtist != null) ProtectField(db, musicId, "albumArtist");
+            if (edit.Genre != null) ProtectField(db, musicId, "genre");
+        }
     }
 
     /// <summary>把变更字段写入专辑全部曲目的文件并同步数据库；单个文件被占用或失败不中断其余曲目，返回失败路径。</summary>
@@ -92,7 +95,7 @@ public partial class MusicDatabaseService
                 await _dbConnection.RunInTransactionAsync(db =>
                 {
                     requested.Verify(db);
-                    ProtectAlbumEdit(db, requested.Id, edit);
+                    ProtectAlbumEdit(db, requested.Id, edit, includeAdditional: true);
                     committedRevision = db.ExecuteScalar<long>("UPDATE Music SET Album=COALESCE(?,Album),Year=COALESCE(?,Year),UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? RETURNING MetadataRevision",
                         edit.Album, edit.Year, updated, music.Id);
                     // 其他标签的曲库补全只叠加到入库值，不参与上面的文件写入。
@@ -186,7 +189,9 @@ public partial class MusicDatabaseService
                 targets[i].Verify(db);
                 var music = tracks[i];
                 var before = music.IsCueTrack ? db.Get<Music>(music.Id) : null;
-                ProtectAlbumEdit(db, music.Id, edit);
+                bool hasAdditional = (edit.AlbumArtist != null || edit.Genre != null) &&
+                    db.ExecuteScalar<int>("SELECT COALESCE(AdditionalMetadataRead,0) FROM Music WHERE Id=?", music.Id) != 0;
+                ProtectAlbumEdit(db, music.Id, edit, hasAdditional);
                 revisions[i] = MusicMetadataStorage.UpdateAlbumFields(db, music.Id, edit.Album, edit.Year, edit.AlbumArtist, edit.Genre);
                 if (before is not null && revisions[i] != 0) CueMetadataOverrides.Capture(db, before, db.Get<Music>(music.Id));
                 if (covers[i] is { } path)

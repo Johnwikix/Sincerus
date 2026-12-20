@@ -49,11 +49,41 @@ namespace WinUIMusicPlayer.View.SubView.Settings
             };
         }
 
+        private Window? _observedWindow;
+
+        private void OnLoaded(object sender, RoutedEventArgs args)
+        {
+            LibraryAccess.RefreshOnboardingStatus();
+            if (LibraryAccess.Access >= 2) _ = LibraryAccess.RefreshReviewableBatchesAsync();
+            if (_observedWindow is null && App.MainWindow is { } window)
+            {
+                _observedWindow = window;
+                _observedWindow.Activated += OnWindowActivated;
+            }
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs args)
+        {
+            if (_observedWindow is not null)
+            {
+                _observedWindow.Activated -= OnWindowActivated;
+                _observedWindow = null;
+            }
+        }
+
+        private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
+        {
+            if (args.WindowActivationState != WindowActivationState.Deactivated)
+                LibraryAccess.RefreshOnboardingStatus();
+        }
+
         public GeneralSettingsControl()
         {
             LibraryAccess = App.Services.GetRequiredService<LibraryAccessViewModel>();
             LibraryAccess.InitializeOnboarding();
             InitializeComponent();
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
             ViewModel = App.Services.GetRequiredService<SettingsViewModel>();
             PlaybackTransitions = App.Services.GetRequiredService<PlaybackTransitionsViewModel>();

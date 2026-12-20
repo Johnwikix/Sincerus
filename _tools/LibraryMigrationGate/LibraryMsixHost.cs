@@ -59,6 +59,20 @@ internal static partial class LibraryMsixHost
                     if (request == "stop") break;
                     if (await scale.HandleAsync(request)) continue;
                     if (await HandleConsistencyCheckAsync(request, db, service)) continue;
+                    if (request.Split('|') is ["mark-approval", var markBatchId])
+                    {
+                        await db.ExecuteAsync("""
+                            UPDATE AutomationBatch SET Header=json_set(Header,'$.requiresApproval',json('true'))
+                            WHERE BatchId=?
+                            """, markBatchId);
+                        continue;
+                    }
+                    if (request.Split('|') is ["rebind-track", var rebindMusicText, var rebindSongText])
+                    {
+                        await db.ExecuteAsync("UPDATE Music SET SongId=?,MetadataRevision=MetadataRevision+1 WHERE Id=?",
+                            int.Parse(rebindSongText), int.Parse(rebindMusicText));
+                        continue;
+                    }
                     if (request.Split('|') is [var action, var id, var direction])
                     {
                         var review = await LibraryApprovalService.ReadAsync(db, id, direction == "undo");
@@ -101,6 +115,39 @@ internal static partial class LibraryMsixHost
                                 UPDATE AutomationBatch SET UpdatedUtc=1,Header=json_set(Header,'$.retainUntil',1)
                                 WHERE BatchId='history'
                                 """);
+                            continue;
+                        case "seed-compact":
+                            await db.RunInTransactionAsync(c =>
+                            {
+                                c.Execute("""
+                                    INSERT OR REPLACE INTO AutomationBatch(BatchId,InstanceId,StateVersion,Header,UpdatedUtc,Archived)
+                                    VALUES('expired-compact',(SELECT InstanceId FROM AutomationLibrary WHERE Id=1),1,
+                                        json('{"batchId":"expired-compact","state":"completed","retainUntil":1}'),1,0)
+                                    """);
+                                c.Execute("""
+                                    INSERT OR REPLACE INTO AutomaticLyrics(MusicId,SourceKind,TrackPath,SourceRevision,Revision,Lyrics,LyricsFormat)
+                                    VALUES(999901,'Auto','',1,1,'[00:01.00]Orphan',1)
+                                    """);
+                                c.Execute("""
+                                    INSERT OR REPLACE INTO MusicLyrics(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc)
+                                    VALUES(999902,'[00:01.00]Protected','','','')
+                                    """);
+                                c.Execute("UPDATE Song SET LyricsSourceMusicId=999902 WHERE Id=101");
+                            });
+                            continue;
+                        case "check-compact":
+                            await db.RunInTransactionAsync(c =>
+                            {
+                                if (c.ExecuteScalar<int>("SELECT Archived FROM AutomationBatch WHERE BatchId='expired-compact'") != 1 ||
+                                    c.ExecuteScalar<int>("SELECT count(*) FROM AutomaticLyrics WHERE MusicId=999901") != 0 ||
+                                    c.ExecuteScalar<int>("SELECT count(*) FROM MusicLyrics WHERE MusicId=999902") != 1)
+                                    throw new Exception("Compact archive, orphan prune or protected lyrics guard failed");
+                                c.Execute("UPDATE Song SET LyricsSourceMusicId=1 WHERE Id=101");
+                                c.Execute("DELETE FROM MusicLyrics WHERE MusicId=999902");
+                            });
+                            continue;
+                        case "check-album-unread":
+                            await service.CheckAlbumUnreadProtectionAsync(db);
                             continue;
                         case "open-editor": editor = editors.Attach(() => Task.CompletedTask); continue;
                         case "close-editor": editor?.Dispose(); continue;

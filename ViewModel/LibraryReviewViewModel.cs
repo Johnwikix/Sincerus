@@ -15,10 +15,13 @@ public sealed partial class LibraryAccessViewModel
 {
     private bool _reviewing;
     private bool _refreshingBatches;
+    private bool _refreshBatchesAgain;
+    private int _refreshVersion;
     private Task _reviewOperation = Task.CompletedTask;
+    private Task _refreshOperation = Task.CompletedTask;
     private ReviewableBatchItem? _selectedBatch;
 
-    public bool ShowReview => Access >= 2 && HasReviewableBatches;
+    public bool ShowReview => Access >= 2 && (HasReviewableBatches || HasReviewMessage);
     public bool CanReview => CanChange && Access >= 2 && !_reviewing;
     public bool CanOpenReview => CanReview && SelectedBatch != null;
     public bool HasReviewableBatches => ReviewableBatches.Count > 0;
@@ -47,7 +50,11 @@ public sealed partial class LibraryAccessViewModel
         get;
         private set
         {
-            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasReviewMessage));
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(HasReviewMessage));
+                OnPropertyChanged(nameof(ShowReview));
+            }
         }
     } = "";
 
@@ -62,26 +69,50 @@ public sealed partial class LibraryAccessViewModel
         OnPropertyChanged(nameof(CanOpenReview));
     }
 
-    internal async Task RefreshReviewableBatchesAsync()
+    internal Task RefreshReviewableBatchesAsync()
     {
-        if (_stopping || Access < 2 || _refreshingBatches) return;
+        if (_stopping || Access < 2) return Task.CompletedTask;
+        _refreshVersion++;
+        if (_refreshingBatches)
+        {
+            _refreshBatchesAgain = true;
+            return _refreshOperation;
+        }
+        _refreshOperation = RefreshReviewableBatchesCoreAsync();
+        return _refreshOperation;
+    }
+
+    private async Task RefreshReviewableBatchesCoreAsync()
+    {
         _refreshingBatches = true;
         try
         {
-            var items = await LibraryApprovalService.ListReviewableAsync(database.GetDbConnection());
-            if (_stopping || Access < 2) return;
-            var prevId = _selectedBatch?.BatchId;
-            var prevUndo = _selectedBatch?.Undo;
-            ReviewableBatches.Clear();
-            ReviewableBatchItem? restore = null;
-            foreach (var item in items)
+            do
             {
-                ReviewableBatches.Add(item);
-                if (restore == null && item.BatchId == prevId && item.Undo == prevUndo)
-                    restore = item;
-            }
-            SelectedBatch = restore ?? (ReviewableBatches.Count > 0 ? ReviewableBatches[0] : null);
-            UpdateBatchStatusText();
+                _refreshBatchesAgain = false;
+                if (_stopping || Access < 2) break;
+                int accessAtStart = Access;
+                int version = _refreshVersion;
+                var items = await LibraryApprovalService.ListReviewableAsync(database.GetDbConnection());
+                if (_stopping || Access < 2) break;
+                if (Access != accessAtStart || version != _refreshVersion)
+                {
+                    _refreshBatchesAgain = true;
+                    continue;
+                }
+                var prevId = _selectedBatch?.BatchId;
+                var prevUndo = _selectedBatch?.Undo;
+                ReviewableBatches.Clear();
+                ReviewableBatchItem? restore = null;
+                foreach (var item in items)
+                {
+                    ReviewableBatches.Add(item);
+                    if (restore == null && item.BatchId == prevId && item.Undo == prevUndo)
+                        restore = item;
+                }
+                SelectedBatch = restore ?? (ReviewableBatches.Count > 0 ? ReviewableBatches[0] : null);
+                UpdateBatchStatusText();
+            } while (_refreshBatchesAgain && !_stopping && Access >= 2);
         }
         catch (Exception ex)
         {
@@ -90,6 +121,8 @@ public sealed partial class LibraryAccessViewModel
         finally
         {
             _refreshingBatches = false;
+            _refreshBatchesAgain = false;
+            _refreshOperation = Task.CompletedTask;
         }
     }
 
@@ -152,12 +185,23 @@ public sealed class LibraryReviewViewModel : ObservableObject
         _review = review;
         Next = new RelayCommand(() => Move(1), () => _page + 1 < _review.Items.Count);
         Previous = new RelayCommand(() => Move(-1), () => _page != 0);
-        string direction = review.Undo ? ToolUtils.GetString("LibraryUndoScope") : ToolUtils.GetString("LibraryApplyScope");
-        object expires = review.Grant.Policy.WriteUntil >= 4000000000
-            ? ToolUtils.GetString("LibraryAccessPersistent")
-            : DateTimeOffset.FromUnixTimeSeconds(review.Grant.Policy.WriteUntil).ToLocalTime();
-        Summary = string.Format(CultureInfo.CurrentCulture, direction, review.Batch.BatchId, expires,
-            review.Batch.Bytes, review.BackupBytes);
+        if (review.Grant.Policy.WriteUntil >= 4000000000)
+        {
+            string direction = review.Undo
+                ? ToolUtils.GetString("LibraryUndoScopePersistent")
+                : ToolUtils.GetString("LibraryApplyScopePersistent");
+            Summary = string.Format(CultureInfo.CurrentCulture, direction, review.Batch.BatchId,
+                review.Batch.Bytes, review.BackupBytes);
+        }
+        else
+        {
+            string direction = review.Undo
+                ? ToolUtils.GetString("LibraryUndoScope")
+                : ToolUtils.GetString("LibraryApplyScope");
+            var expires = DateTimeOffset.FromUnixTimeSeconds(review.Grant.Policy.WriteUntil).ToLocalTime();
+            Summary = string.Format(CultureInfo.CurrentCulture, direction, review.Batch.BatchId, expires,
+                review.Batch.Bytes, review.BackupBytes);
+        }
         PlanHash = review.Batch.PlanHash;
     }
 

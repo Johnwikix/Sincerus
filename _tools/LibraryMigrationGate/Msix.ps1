@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Publish,
@@ -159,10 +159,21 @@ try {
     $marker = "$local\state.txt"
     $db = "$testDocuments\OriginalSoundPlayer\DataBase\MusicDatabase.song-v1.db"
     $proc = Start-FixtureProcess $player @()
-    Wait-PlayerState '0'
+    Wait-PlayerState '1'
     Assert-Fixture (Test-Path -LiteralPath $db) 'Wrong packaged library location'
     $status = @('library','status')
     $export = @('lyrics','export','--music-id','1','--target','zh-CN')
+    Assert-Fixture ((Invoke-Query 'online' $status).data.access -eq 1) 'Expected default tier 1 read-only access'
+    $null = Invoke-Query 'online' $export 'access_denied'
+    $dryCompact = (Invoke-Query 'online' @('library','compact','--dry-run')).compact
+    Assert-Fixture ($dryCompact.dryRun -and $dryCompact.pageSize -gt 0) 'Read-only compact dry-run failed'
+    $null = Invoke-Query 'online' @('library','compact','--vacuum') 'access_denied'
+    $null = Invoke-Query 'online' @('library','compact','--dry-run','--vacuum') 'invalid_arguments'
+    $found = (Invoke-Query 'online' @('tracks','list','--search','歌曲 3')).data.items
+    Assert-Fixture ($found.Count -eq 1 -and $found[0].track.musicId -eq 3) 'Track search failed'
+    Assert-Fixture ((Invoke-Query 'online' @('tracks','list','--search','%')).data.items.Count -eq 0) 'Search wildcard was not escaped'
+    $null = Invoke-Query 'online' @('tracks','list','--search','   ') 'invalid_arguments'
+    Set-PlayerState '0' '0'
     $null = Invoke-Query 'auto' $status 'access_denied'
     $probe = Start-FixtureProcess $cli @('library','probe')
     try {
@@ -303,7 +314,8 @@ try {
     $null = Invoke-Query 'offline' $status 'access_denied'
     Remove-Item -LiteralPath $marker
     $proc = Start-FixtureProcess $player @()
-    Wait-PlayerState '0'
+    Wait-PlayerState '1'
+    $null = Invoke-Query 'online' $export 'access_denied'
     Set-PlayerState '2' '2'
     $fallback = (Invoke-Query 'online' $export).data
     Assert-Fixture ($fallback.location -eq 'local') 'Expected LocalState'
@@ -318,10 +330,11 @@ try {
     $proc = Start-FixtureProcess $player @()
     Wait-PlayerState '2'
     # 同一活动库分两个输入帧、两个提交块和两个逆序补偿块。
+    Set-PlayerState '1' '1'
     $null = Invoke-Query 'online' @('batch','status','B1') 'access_denied'
     Set-PlayerState '3' '3'
     $writeGrant = (Invoke-Query 'online' $status).data
-    Assert-Fixture ($writeGrant.access -eq 3 -and $writeGrant.writeUntil -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) 'Missing bounded grant'
+    Assert-Fixture ($writeGrant.access -eq 3 -and $writeGrant.allowFileWrites -and $writeGrant.writeUntil -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) 'Missing persistent write grant'
     $track = (Invoke-Query 'online' @('tracks','list','--limit','1')).data.items[0].track
     $meta = @{musicId=1;metadataRevision=$track.metadataRevision;taskId=$track.taskId;evidence='fixture';
         fields=@{composer='甲';lyricist='丙';genre='Jazz';conductor='指挥'}}
@@ -474,7 +487,7 @@ try {
     $partial = (Invoke-Query 'online' @('batch','apply','prefix','--plan-hash',$sealed.planHash)).batch.batch
     Set-PlayerState 'write-ack' '3'
     $pending = @('batch','resume','prefix','--plan-hash',$sealed.planHash,'--version',"$($partial.version)")
-    Set-PlayerState '2' '2'
+    Set-PlayerState '1' '1'
     $null = Invoke-Query 'online' $pending 'access_denied'
     Set-PlayerState '3' '3'
     $null = Invoke-Query 'online' $pending 'grant_changed'
@@ -497,6 +510,22 @@ try {
         $blocked.items[0].state -eq 'target_changed') 'Stale file identity allowed'
     $null = Invoke-Query 'online' @('batch','stage','--batch-id','stale','--input',$winner) 'source_changed'
     Write-Host 'PASS player write acknowledgement, revocation, renewal, undo committed prefix only, stale media guard'
+    Set-PlayerState 'seed-compact' '3'
+    $compactPreview = (Invoke-Query 'online' @('library','compact','--dry-run')).compact
+    Assert-Fixture ($compactPreview.dryRun -and $compactPreview.expiredBatches -ge 1 -and $compactPreview.orphanRows -eq 1 -and
+        $compactPreview.orphanBreakdown.AutomaticLyrics -eq 1) 'Compact preview missed candidates or misclassified protected lyrics'
+    $compactDone = (Invoke-Query 'online' @('library','compact','--archive-expired','--prune-orphans','--vacuum')).compact
+    Assert-Fixture (-not $compactDone.dryRun -and $compactDone.archivedBatches -ge 1 -and $compactDone.prunedRows -eq 1 -and $compactDone.vacuumed) 'Online compact failed'
+    Set-PlayerState 'check-compact' '3'
+    Set-PlayerState 'stop' 'closed'
+    $proc.Dispose()
+    $proc = $null
+    $offlineCompact = (Invoke-Query 'offline' @('library','compact','--vacuum')).compact
+    Assert-Fixture (-not $offlineCompact.dryRun -and $offlineCompact.vacuumed) 'Offline compact vacuum failed'
+    Remove-Item -LiteralPath $marker
+    $proc = Start-FixtureProcess $player @()
+    Wait-PlayerState '3'
+    Write-Host 'PASS online and offline library compact (dry-run, archive-expired, safe orphan prune, protected lyrics, vacuum)'
     . "$PSScriptRoot\Mcp.ps1"
     $null = Invoke-Query 'online' @('request','status','apply1') 'access_denied'
     . "$PSScriptRoot\Edits.ps1"

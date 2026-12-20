@@ -76,7 +76,7 @@ public partial class App
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(10));
             LogReview("opening dialog");
             var dialog = new LibraryReviewDialog(viewModel) { XamlRoot = root.XamlRoot };
-            var initialText = (TextBlock)((ScrollViewer)((Grid)dialog.Content).Children[1]).Content;
+            var initialText = (TextBlock)((ScrollViewer)((Border)((Grid)dialog.Content).Children[1]).Child).Content;
             if (dialog.IsPrimaryButtonEnabled || dialog.IsSecondaryButtonEnabled ||
                 !initialText.Text.Contains("edit16.mp3") || !initialText.Text.Contains("Pop"))
                 throw new InvalidDataException("Review guards or details are not bound before ShowAsync");
@@ -88,11 +88,12 @@ public partial class App
             LogReview("opened");
             var content = (Grid)dialog.Content;
             var box = (CheckBox)content.Children[3];
-            var text = (TextBlock)((ScrollViewer)content.Children[1]).Content;
+            var text = (TextBlock)((ScrollViewer)((Border)content.Children[1]).Child).Content;
             var next = (Button)((StackPanel)content.Children[2]).Children[2];
             if (dialog.IsPrimaryButtonEnabled || string.IsNullOrWhiteSpace(dialog.PrimaryButtonText) ||
                 string.IsNullOrWhiteSpace(dialog.CloseButtonText) || box.Visibility != Visibility.Visible ||
-                !viewModel.Summary.Contains("multi") || !text.Text.Contains("edit16.mp3") ||
+                !viewModel.Summary.Contains("multi") || viewModel.Summary.Contains("LibraryApplyScope") ||
+                viewModel.Summary.Contains("until no expiry") || !text.Text.Contains("edit16.mp3") ||
                 !text.Text.Contains("Pop") || text.Text.Contains("LibraryReviewFile") || !next.IsEnabled)
                 throw new InvalidDataException($"Missing localized content, unsafe default or wrong first page. " +
                     $"Enabled {dialog.IsPrimaryButtonEnabled}, buttons {dialog.PrimaryButtonText}/{dialog.CloseButtonText}, " +

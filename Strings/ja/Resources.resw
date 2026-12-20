@@ -3805,7 +3805,8 @@ SHA-256: {5}
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>適用</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>取り消し</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>承認済み</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>無期限</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>バッチ {0} の実行を許可します（無期限）。計画 {1:N0} バイト、原本 {2:N0} バイト。履歴は完了後 30 日以上保持されます。</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>バッチ {0} の適用済み項目の全部または一部の復元を許可します（無期限）。計画 {1:N0} バイト、原本 {2:N0} バイト。</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI 環境</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>アプリ実行エイリアス</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill フォルダを開く</value></data>

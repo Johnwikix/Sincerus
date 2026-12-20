@@ -526,6 +526,11 @@
                                 Text="{x:Bind LibraryAccess.Error, Mode=OneWay}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasError), Mode=OneWay}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind LibraryAccess.AgentMessage, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasAgentMessage), Mode=OneWay}" />
                         </StackPanel>
                     </controls:SettingsExpander.Description>
                     <ComboBox
@@ -542,16 +547,12 @@
                                 <TextBlock x:Uid="LibraryCliEnvHeader" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="{x:Bind LibraryAccess.CliAliasStatusText, Mode=OneWay}" TextWrapping="Wrap" />
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind LibraryAccess.AgentMessage, Mode=OneWay}"
-                                        TextWrapping="Wrap"
-                                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasAgentMessage), Mode=OneWay}" />
-                                </StackPanel>
+                                <TextBlock Text="{x:Bind LibraryAccess.CliAliasStatusText, Mode=OneWay}" TextWrapping="Wrap" />
                             </controls:SettingsCard.Description>
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <controls:WrapPanel
+                                VerticalAlignment="Center"
+                                HorizontalSpacing="8"
+                                VerticalSpacing="8">
                                 <Button
                                     x:Uid="LibraryOpenAliases"
                                     Click="OpenAliases_Click"
@@ -559,7 +560,7 @@
                                 <Button
                                     x:Uid="LibraryOpenSkillFolder"
                                     Click="OpenSkillFolder_Click" />
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </controls:SettingsCard>
 
                         <controls:SettingsCard>
@@ -573,14 +574,17 @@
                                     Text="{x:Bind LibraryAccess.McpCommandText, Mode=OneWay}"
                                     TextWrapping="Wrap" />
                             </controls:SettingsCard.Description>
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <controls:WrapPanel
+                                VerticalAlignment="Center"
+                                HorizontalSpacing="8"
+                                VerticalSpacing="8">
                                 <Button
                                     x:Uid="LibraryCopyInstallPrompt"
                                     Click="CopyInstallPrompt_Click" />
                                 <Button
                                     x:Uid="LibraryCopyMcp"
                                     Click="CopyMcp_Click" />
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </controls:SettingsCard>
 
                         <controls:SettingsCard>
@@ -590,7 +594,10 @@
                             <controls:SettingsCard.Description>
                                 <TextBlock x:Uid="LibraryPromptHint" TextWrapping="Wrap" />
                             </controls:SettingsCard.Description>
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <controls:WrapPanel
+                                VerticalAlignment="Center"
+                                HorizontalSpacing="8"
+                                VerticalSpacing="8">
                                 <Button
                                     x:Uid="LibraryPromptAuditBtn"
                                     Click="CopyPrompt_Click"
@@ -603,7 +610,7 @@
                                     x:Uid="LibraryPromptFillBtn"
                                     Click="CopyPrompt_Click"
                                     Tag="LibraryPromptFill" />
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </controls:SettingsCard>
 
                         <controls:SettingsCard
@@ -621,7 +628,10 @@
                                         Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasReviewMessage), Mode=OneWay}" />
                                 </StackPanel>
                             </controls:SettingsCard.Description>
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <controls:WrapPanel
+                                VerticalAlignment="Center"
+                                HorizontalSpacing="8"
+                                VerticalSpacing="8">
                                 <ComboBox
                                     Width="220"
                                     IsEnabled="{x:Bind LibraryAccess.HasReviewableBatches, Mode=OneWay}"
@@ -644,7 +654,7 @@
                                     x:Uid="LibraryReviewOpen"
                                     Click="ReviewSelected_Click"
                                     IsEnabled="{x:Bind LibraryAccess.CanOpenReview, Mode=OneWay}" />
-                            </StackPanel>
+                            </controls:WrapPanel>
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>
                 </controls:SettingsExpander>

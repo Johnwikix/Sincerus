@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 # 只由 Msix.ps1 -Scale 调用。所有媒体、回执、测试工具及日志均属于这次随机注册的包。
 if ($cli -ne "sincerus-query-$id.exe" -or $name -notmatch '^Sincerus\.LibraryTest\.[0-9a-f]{12}$' -or
     $testDocuments -ne (Join-Path $documents $name) -or $db -ne "$testDocuments\OriginalSoundPlayer\DataBase\MusicDatabase.song-v1.db") {
@@ -87,12 +87,10 @@ try {
     }
     $frozen = (Measure-ScaleRequest 'seal' @('batch','seal','scale','--frames','20','--plan-hash',$stage.planHash)).batch.batch
     Write-Host "scale frame payload bytes $stageBytes saved bytes $($frozen.bytes)"
-    Set-PlayerState 'approve|scale|apply' '3'
     $run = (Measure-ScaleRequest 'apply' @('batch','apply','scale','--plan-hash',$frozen.planHash)).batch.batch
     foreach ($mode in 'apply','undo') {
         if ($mode -eq 'undo') {
             $plan = (Measure-ScaleRequest 'undo-plan' @('batch','undo-plan','scale')).batch
-            Set-PlayerState 'approve|scale|undo' '3'
             $run = (Measure-ScaleRequest 'undo' @('batch','undo','scale','--plan-hash',$plan.undoHash)).batch.batch
         }
         # 只比较首块已提交、末块尚未请求的区间。预热、暂存和结果查询期间的切歌或扫描不能算入。

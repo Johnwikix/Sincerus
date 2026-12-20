@@ -3805,7 +3805,8 @@ SHA-256: {5}
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Применить</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Отмена</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Одобрено</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>бессрочно</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Разрешить пакет {0} (бессрочный доступ). План {1:N0} байт, оригиналы {2:N0} байт. История хранится минимум 30 дней после завершения.</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Разрешить полную или частичную отмену правок {0} (бессрочный доступ). План {1:N0} байт, оригиналы {2:N0} байт.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>Среда CLI</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Псевдонимы приложений</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Открыть папку Skill</value></data>

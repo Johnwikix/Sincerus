@@ -3805,7 +3805,8 @@ Servidor: {1}</value>
   <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Aplicar</value></data>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Deshacer</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Aprobado</value></data>
-  <data name="LibraryAccessPersistent" xml:space="preserve"><value>sin caducidad</value></data>
+  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Permitir el lote {0} (permiso permanente). Plan de {1:N0} bytes, originales de {2:N0} bytes. Historial por al menos 30 días tras finalizar.</value></data>
+  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Permitir deshacer todo o parte de lo guardado en {0} (permiso permanente). Plan de {1:N0} bytes, originales de {2:N0} bytes.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>Entorno CLI</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Alias de ejecución</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Abrir carpeta del Skill</value></data>
