@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
-    string Location = "", long WriteUntil = 0);
+    string Location = "", long WriteUntil = 0, bool RequireFileApproval = true);
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);
@@ -21,7 +21,8 @@ internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dict
     [JsonIgnore] internal bool Advanced => Intent is "correct" or "regroup" || WriteFile == true || ReadTags == true;
 }
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
-    int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null)
+    int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
+    string? Search = null)
 {
     internal void Validate()
     {
@@ -32,7 +33,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command == "export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
-            || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing")))
+            || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing"))
+            || (Search is not null && (Command != "tracks" || Search.Length > 128 || Search.Any(char.IsControl))))
             throw new InvalidDataException("invalid_arguments");
         if (Missing is not null)
             foreach (string name in Missing.Split(','))

@@ -15,9 +15,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
 {
     private CancellationTokenSource? _stop;
     private Task? _server;
+    private const long PersistentWriteUntil = 4102444800; // 2100-01-01T00:00:00Z
     internal long WriteUntil { get; private set; }
+    internal bool RequireFileApproval { get; private set; } = true;
 
-    internal async Task<int> ConfigureAsync(int? requested, ReadPolicy policy)
+    internal async Task<int> ConfigureAsync(int? requested, ReadPolicy policy, bool? requireFileApproval = null)
     {
         WriteUntil = 0;
         string path = AutomationIdentity.RegistrationPath(location.Local);
@@ -26,7 +28,12 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             await StopAsync().ConfigureAwait(false);
             Registration previous = null!;
             await database.RunInTransactionAsync(db => previous = LibraryReader.RegistrationFrom(db.Handle)).ConfigureAwait(false);
-            if ((requested is null or 0) && previous.Access == 0) return 0;
+            RequireFileApproval = requireFileApproval ?? previous.Policy.RequireFileApproval;
+            if (requested == 0)
+            {
+                await DisableAsync(path).ConfigureAwait(false);
+                return 0;
+            }
 
             string active = database.DatabasePath;
             var registered = AutomationIdentity.Load(location.Local);
@@ -40,7 +47,8 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                 policy = policy with
                 {
                     Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
-                        ? "local" : "documents"
+                        ? "local" : "documents",
+                    RequireFileApproval = RequireFileApproval
                 };
                 location.ValidateAutomationPaths();
                 LibraryLocation.IsLocalFile(active + ".owner", location.Local);
@@ -48,11 +56,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                 string key = AutomationIdentity.Key(active);
                 string family = AutomationIdentity.Family;
                 bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
-                int access = requested == 3 ? 2 : requested ?? (same && (match || upgradingReadGrant) ? previous.Access : 0);
+                int access = requested == 3 ? 2 : requested ?? (same && (match || upgradingReadGrant) && previous.Access > 0 ? previous.Access : 1);
                 long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 policy = policy with
                 {
-                    WriteUntil = requested == 3 ? now + 86400 :
+                    WriteUntil = requested == 3 ? PersistentWriteUntil :
                         requested is null && match && same && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : 0
                 };
                 if (access != 0)

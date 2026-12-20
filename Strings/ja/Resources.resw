@@ -3755,13 +3755,12 @@ SHA-256: {5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>終了後もローカルツールが照会できます。出力した歌詞は第三者に送信される可能性があります。最高権限では24時間以内にライブラリの補完と取り消しが各500件まで可能です。ファイルの置換は別途確認が必要です。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>出力・補完・取り消し（24時間）</value></data>
-  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>オフ</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>ローカルの sincerus-cli や MCP からのアクセスを許可します。プレーヤー終了後も利用できます。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>読み書き（取り消し可）</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>照会のみ</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>照会と歌詞のエクスポート</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>ライブラリの一括処理を確認</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>承認待ちのファイル一括処理</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>修正、グループ変更、タグの読み込みは一括処理ごとに承認が必要です。ファイルの置換は別途確認します。確認または承認の取り消しには元の ID を入力してください。</value></data>
   <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>元の一括処理 ID</value></data>
   <data name="LibraryReviewApply.Content" xml:space="preserve"><value>変更を確認</value></data>
@@ -3802,4 +3801,16 @@ SHA-256: {5}
   <data name="LibraryReviewNo" xml:space="preserve"><value>いいえ</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>「{0}」を取り消し、グループ {1} から元のグループ {2} に戻します。対象バージョン {3}。プレイリストの {4}/{5} 件、お気に入り、自動統合の設定を復元します。作成したグループの削除 {6}。作成したバージョン別歌詞の削除 {7}。</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>曲が移動されたか利用できません。今回の承認対象から除外します。</value></data>
+  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>音声ファイル書き込みをバッチごとに確認</value></data>
+  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>音声ファイル書き込みをバッチごとに確認</value></data>
+  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>元のファイルは常に .bak として保存されます。オフにすると直接書き込みます。</value></data>
+  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>確認</value></data>
+  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>バッチを選択</value></data>
+  <data name="LibraryReviewRefresh" xml:space="preserve"><value>一覧を更新</value></data>
+  <data name="LibraryReviewEmpty" xml:space="preserve"><value>承認待ちのファイル一括処理はありません</value></data>
+  <data name="LibraryReviewCount" xml:space="preserve"><value>確認可能なファイル一括処理が {0} 件あります</value></data>
+  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>適用</value></data>
+  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>取り消し</value></data>
+  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>承認済み</value></data>
+  <data name="LibraryAccessPersistent" xml:space="preserve"><value>無期限</value></data>
 </root>

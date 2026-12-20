@@ -3755,13 +3755,12 @@ Sunucu: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} parça için şarkı sözleri yapay zekâ ile çevrildi.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırından kitaplık erişimi</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Yerel araçlar oynatıcı kapalıyken sorgulayabilir ve şarkı sözlerini üçüncü taraflara gönderebilir. En yüksek izin, 24 saatte kitaplıkta 500 değişiklik ve 500 geri alma sağlar. Dosya değişimi ayrıca onaylanmalıdır.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dışa aktar, tamamla ve geri al (24 saat)</value></data>
-  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>Kapalı</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Oynatıcı kapalıyken bile yerel sincerus-cli veya MCP erişimine izin ver.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Tam okuma ve yazma</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Yalnızca sorgulama</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Sorgulama ve sözleri aktarma</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Erişim değiştirilemedi. Kitaplık konumunu ve dosya izinlerini kontrol edin.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Kitaplık işlemlerini incele</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Bekleyen dosya toplu işlemleri</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Düzeltmeler, gruplama ve etiket okuma her toplu işlem için onay gerektirir. Dosya değişimi ayrıca onaylanır. İncelemek veya izni geri almak için ilk işlem kimliğini girin.</value></data>
   <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>İlk toplu işlem kimliği</value></data>
   <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Değişiklikleri incele</value></data>
@@ -3802,4 +3801,16 @@ Sunucu: {1}</value>
   <data name="LibraryReviewNo" xml:space="preserve"><value>Hayır</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>“{0}” işlemini geri al, grup {1} → özgün grup {2}. Sürümler {3}. {4}/{5} çalma listesi kaydını, favorileri ve otomatik eşleştirme ayarlarını geri yükle. Oluşturulan grubu kaldır {6}. Sürüme eklenen şarkı sözlerini kaldır {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Parça taşınmış veya kullanılamıyor. Bu onayın dışında bırakıldı.</value></data>
+  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Ses dosyası yazmalarını toplu işlem bazında onayla</value></data>
+  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Ses dosyası yazmalarını toplu işlem bazında onayla</value></data>
+  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Orijinaller .bak olarak saklanır. Doğrudan yazmak için kapatın.</value></data>
+  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>İncele</value></data>
+  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Toplu işlem seç</value></data>
+  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Listeyi yenile</value></data>
+  <data name="LibraryReviewEmpty" xml:space="preserve"><value>Bekleyen dosya toplu işlemi yok</value></data>
+  <data name="LibraryReviewCount" xml:space="preserve"><value>{0} incelenebilir dosya toplu işlemi</value></data>
+  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Uygula</value></data>
+  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Geri al</value></data>
+  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Onaylandı</value></data>
+  <data name="LibraryAccessPersistent" xml:space="preserve"><value>süresiz</value></data>
 </root>

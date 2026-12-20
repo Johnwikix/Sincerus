@@ -24,8 +24,8 @@ internal sealed record MetadataPlan(string Title, string Artist, string Album, s
     Dictionary<string, FieldOrigin> Origins, TagBaseline? Baseline, MediaBaseline? File, GroupPlan? Group,
     Dictionary<string, string>? OriginalTags)
 {
-    internal EditPreview Preview(Dictionary<string, string?> before, Proposal proposal, GroupEdits.Operation? reverse = null) =>
-        new(before, proposal.Advanced, Baseline != null, File != null, File?.Length, File?.Tags, Group?.Impact,
+    internal EditPreview Preview(Dictionary<string, string?> before, Proposal proposal, bool requireFileApproval, GroupEdits.Operation? reverse = null) =>
+        new(before, requireFileApproval && proposal.WriteFile == true, Baseline != null, File != null, File?.Length, File?.Tags, Group?.Impact,
             reverse == null ? null : new(reverse.Destination, Group!.Impact.SourceSongId, reverse.CreatedSong, reverse.CreatedOverride));
 }
 
@@ -59,7 +59,7 @@ internal static class MetadataEdits
         }
     }
 
-    internal static ReadItem Preview(TrackSnapshot track, Proposal proposal, CancellationToken token)
+    internal static ReadItem Preview(TrackSnapshot track, Proposal proposal, bool requireFileApproval, CancellationToken token)
     {
         // 没有写权限的查询仍可获取不带基线的字段提示。带基线的预演与暂存逐项执行同一检查。
         if (!proposal.Advanced && proposal.TaskId == null)
@@ -70,7 +70,7 @@ internal static class MetadataEdits
             var plan = Prepare(track, proposal, stream, key, token);
             var current = track.Track with { TaskId = proposal.TaskId };
             return proposal.Advanced
-                ? new(current, "would_edit", Proposed: proposal.Fields, Edit: plan.Edit!.Preview(plan.Before!, proposal))
+                ? new(current, "would_edit", Proposed: proposal.Fields, Edit: plan.Edit!.Preview(plan.Before!, proposal, requireFileApproval))
                 : new(current, "would_fill", Proposed: proposal.Fields);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or UnauthorizedAccessException)

@@ -9,6 +9,19 @@ using static WinUIMusicPlayer.Services.Automation.BatchSql;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
+public sealed record ReviewableBatchItem(string BatchId, bool Undo, int Count, bool Approved, bool IncludesFiles)
+{
+    public string DisplayText
+    {
+        get
+        {
+            string dir = Utils.ToolUtils.GetString(Undo ? "LibraryReviewUndoTag" : "LibraryReviewApplyTag");
+            string status = Approved ? " · " + Utils.ToolUtils.GetString("LibraryReviewApprovedTag") : "";
+            return $"{BatchId} ({Count} · {dir}{status})";
+        }
+    }
+}
+
 internal sealed record ReviewItem(int Ordinal, PlanItem Plan, string? Path, string Digest, HashSet<string>? Remaining,
     GroupRestore? RestoreGroup);
 internal sealed record LibraryReview(BatchHeader Batch, Registration Grant, bool Undo, bool Approved,
@@ -17,6 +30,47 @@ internal sealed record LibraryReview(BatchHeader Batch, Registration Grant, bool
 // 此入口仅编入播放器。CLI 和 MCP 只能读取审批结果，不接受批准参数或由客户端生成的凭据。
 internal static class LibraryApprovalService
 {
+    internal static async Task<List<ReviewableBatchItem>> ListReviewableAsync(SQLiteAsyncConnection database)
+    {
+        List<ReviewableBatchItem> result = [];
+        await database.RunInTransactionAsync(db => result = ListReviewable(db.Handle, database.DatabasePath)).ConfigureAwait(false);
+        return result;
+    }
+
+    private static List<ReviewableBatchItem> ListReviewable(sqlite3 db, string active)
+    {
+        Registration grant = LibraryReader.RegistrationFrom(db);
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (grant.Access != 2 || grant.Policy.WriteUntil <= now || grant != AutomationIdentity.Load(AutomationIdentity.Local) ||
+            grant.PhysicalKey != AutomationIdentity.Key(active) || grant.PackageFamily != AutomationIdentity.Family)
+            return [];
+
+        List<ReviewableBatchItem> items = [];
+        using var rows = new BatchSql(db, """
+            SELECT Header FROM AutomationBatch WHERE InstanceId=? AND Archived=0 ORDER BY UpdatedUtc DESC, BatchId LIMIT 100
+            """, grant.InstanceId);
+        while (rows.Next())
+        {
+            var batch = JsonSerializer.Deserialize(rows.Text(0)!, AutomationJson.Default.BatchHeader);
+            if (batch is not { RequiresApproval: true, Parent: null, Count: > 0 and <= 500 }) continue;
+            bool canApply = batch.Child == null && batch.State is "sealed" or "paused" or "applying" &&
+                batch.Grant == grant.GrantRevision && batch.Policy == grant.PolicyRevision && batch.Expires > now;
+            if (canApply)
+            {
+                bool approved = BatchApproval.State(db, batch, grant, false) == "approved";
+                items.Add(new(batch.BatchId, false, batch.Count - batch.Next, approved, batch.IncludesFiles));
+            }
+            bool canUndo = batch.State is "paused" or "cancelled" or "completed" or "completed_with_conflicts" &&
+                batch.Changed > batch.Restored;
+            if (canUndo)
+            {
+                bool approved = BatchApproval.State(db, batch, grant, true) == "approved";
+                items.Add(new(batch.BatchId, true, batch.Changed - batch.Restored, approved, batch.IncludesFiles));
+            }
+        }
+        return items;
+    }
+
     internal static async Task<LibraryReview> ReadAsync(SQLiteAsyncConnection database, string id, bool undo)
     {
         if (string.IsNullOrWhiteSpace(id) || id.Length > 80) throw new InvalidDataException("invalid_arguments");

@@ -1,3 +1,11 @@
+## 2026-12-20 放宽曲库 CLI 权限限制、新增检索并改进设置与审阅 UI
+
+- `Services/Automation/Protocol.cs`、`LibraryReader.cs`、`External/Sincerus.Cli/Commands.cs` 与 `McpTools.cs` 为 `tracks list` / `tracks_list` 新增 `--search` / `search` 参数（按标题、艺术家、专辑或路径不区分大小写匹配，`ESCAPE '\'` 字面转义）。
+- `LibraryAutomationHost.cs`、`BatchEngine.cs`、`BatchChanges.cs` 与 `MetadataEdits.cs` 移除最高写权限 24 小时到期限制（切换关闭/重新开启后持续有效），将单次授权配额由 500 项 / 32 MiB 提升至 50,000 项 / 256 MiB；仅数据库修改的 `correct`/`regroup`/`readTags` 直接执行并保留撤销历史，逐批审批改为仅针对 `writeFile: true` 且可通过 `ReadPolicy.RequireFileApproval` 开关控制；同步修复 `BatchEngine.ReadWork` 对非审批高级提案仍报 `plan_changed` 的校验。
+- `LibraryApprovalService.cs`、`LibraryAccessViewModel.cs`、`LibraryReviewViewModel.cs`、`GeneralSettingsControl.xaml`、`LibraryReviewDialog.xaml` 与全部 7 种语言 `Resources.resw` 重构命令行访问设置卡与审阅对话框：移除手输原始批次 ID 与逐页强制点击，改为 `ComboBox` 下拉列表 + 刷新 + 审阅按钮的单行布局，新增「写入音频文件时逐批确认」开关，统一 `Width="220"` 控件宽度并改善弹窗排版。
+- `LibraryAutomationHost.cs`、`LibraryAccessViewModel.cs`、`GeneralSettingsControl.xaml`、`Strings/*/Resources.resw`、`README.md` 与 `README.en.md` 移除「关闭」选项并默认启用「仅查询」只读访问（既有导出或完全读写授权保持不变）。
+- `README.md`、`README.en.md` 与 `skills/sincerus-library/references/commands.md` 补充实测后的 CLI/MCP 用法、`--search` 示例及最新权限说明。兼容说明：已存在的旧 24 小时授权保持有效，在设置中重新切换为「完全读写（含撤销）」即转为持续有效。
+
 ## 2026-12-20 修正曲库批次的文件保护、分组和撤销边界
 
 - `LibraryDatabaseMigration.Batches.cs` 升至 v26，按歌词来源保护译文，人工改组后保留文件基线，增加合并关系索引，保留待写任务的字段范围。升级后须重新开启限时写入。

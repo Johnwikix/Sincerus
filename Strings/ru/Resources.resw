@@ -3755,13 +3755,12 @@ SHA-256: {5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Текст переведён с ИИ для треков: {0}.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ к медиатеке из командной строки</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Локальные программы могут выполнять запросы и после закрытия плеера, а также отправлять тексты третьим лицам. Максимальный доступ разрешает до 500 изменений и 500 отмен в медиатеке за 24 часа. Замена файлов требует отдельного подтверждения.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Экспорт, дополнение и отмена (24 ч)</value></data>
-  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>Выкл.</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Разрешить локальный доступ через sincerus-cli или MCP, даже при закрытом плеере.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Полный доступ (чтение и запись)</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Только запросы</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Запросы и экспорт текстов</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Проверка пакетов медиатеки</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Пакеты файлов на проверку</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Исправления, группировка и чтение тегов требуют одобрения каждого пакета. Замена файлов подтверждается отдельно. Для проверки или отзыва введите исходный ID.</value></data>
   <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>ID исходного пакета</value></data>
   <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Проверить правки</value></data>
@@ -3802,4 +3801,16 @@ SHA-256: {5}
   <data name="LibraryReviewNo" xml:space="preserve"><value>Нет</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Отменить «{0}», группа {1} → исходная группа {2}. Версии {3}. Восстановить {4}/{5} записей плейлистов, избранное и настройки автосопоставления. Удалить созданную группу {6}. Удалить созданный текст версии {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Трек недоступен или перемещён. Это разрешение на него не распространяется.</value></data>
+  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Подтверждать запись файлов по пакетам</value></data>
+  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Подтверждать запись файлов по пакетам</value></data>
+  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Оригиналы сохраняются как .bak. Выключите, чтобы записывать изменения напрямую.</value></data>
+  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Проверить</value></data>
+  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Выберите пакет</value></data>
+  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Обновить список пакетов</value></data>
+  <data name="LibraryReviewEmpty" xml:space="preserve"><value>Нет пакетов файлов на проверку</value></data>
+  <data name="LibraryReviewCount" xml:space="preserve"><value>Пакетов файлов для проверки: {0}</value></data>
+  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Применить</value></data>
+  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Отмена</value></data>
+  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Одобрено</value></data>
+  <data name="LibraryAccessPersistent" xml:space="preserve"><value>бессрочно</value></data>
 </root>

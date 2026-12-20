@@ -63,7 +63,7 @@ internal sealed partial class BatchEngine
                 entries.Add(new(item.Ordinal, proposal.MusicId, state, field,
                     field == "translation" ? null : change?.Before,
                     field == "translation" ? null : change?.After, Edit: entries.Count == start && edit != null ?
-                        edit.Preview(item.Plan!.Before!, proposal, reverse ? item.Group : null) : null, GroupOperationId: item.Group?.Id));
+                        edit.Preview(item.Plan!.Before!, proposal, grant.Policy.RequireFileApproval, reverse ? item.Group : null) : null, GroupOperationId: item.Group?.Id));
             }
             if (edit?.Baseline != null && Selected(item, null))
             {

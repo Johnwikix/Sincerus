@@ -162,12 +162,26 @@ While restricted, your existing settings are never modified or erased — comple
 
 - 🗃️ **Data & Core Capabilities**
   - SQLite-powered music library and playlists
-  - The [official Agent Skill](skills/sincerus-library/SKILL.md) and [optional MCP server](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) support queries, missing tags, lyric translations and batch undo. Library access is off by default.
+  - The [official Agent Skill](skills/sincerus-library/SKILL.md) and [optional MCP server](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) support queries, missing tags, lyric translations and batch undo. Read-only access is enabled by default.
   - Single-instance enforcement — a second launch activates the running window; minimum window size guard
 
 ### Organize the library with an agent
 
-Enable command-line access in **Settings → General**. The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md) and an optional local MCP server. Query tracks, fill gaps and translate lyrics even when the player is closed. Review corrections, grouping changes, full tag imports and their reversals per batch in the player. Replacing audio files requires additional confirmation and keeps original files in the same folder for recovery. See the [workflow and examples](docs/Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回).
+Adjust access level in **Settings → General → Library command-line access** (read-only **Queries only** is enabled by default). The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md), and an optional local MCP server (`sincerus-cli.exe mcp --access read|export|write`, exposing 4 / 5 / 17 tools). Commands automatically route online when the player is running or offline when closed.
+
+- **Search & filtering**: `tracks list` supports `--search <keyword>` (case-insensitive substring match on title, artist, album, or file path) and `--missing <fields>`, alongside `lyrics missing` and `lyrics export`. Regular local tracks (FLAC, WAV, M4A, OGG, WavPack, DSF, etc.) can be queried and updated in the library; CUE tracks are excluded from CLI operations.
+- **Permissions & safety**: **Full read & write** stays active until turned off (no 24-hour expiry), with raised per-grant quotas (50,000 entries / 256 MiB). Database-only fills, corrections, regrouping, tag imports, and lyric translations run directly with full undo history. Audio file write-back (local FLAC and MP3 only) always keeps `.bak` originals beside each file; per-batch confirmation is on by default and can be turned off in Settings (**Confirm audio file writes per batch**).
+- **Review pending batches**: File-write batches awaiting confirmation appear directly in a dropdown in Settings—no need to paste raw batch IDs—and **Review** opens a streamlined dialog without forcing page-by-page clicking before approving.
+
+```powershell
+# Check status and search tracks
+sincerus-cli.exe library status
+sincerus-cli.exe tracks list --search "audiotest1" --limit 50
+sincerus-cli.exe tracks list --missing composer,year --limit 20
+sincerus-cli.exe lyrics missing --target zh-CN
+```
+
+See the [command reference](skills/sincerus-library/references/commands.md) and [architecture & API design](docs/Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回).
 
 ## 🎵 Audio Output Modes
 

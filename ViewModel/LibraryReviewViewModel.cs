@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
@@ -13,10 +14,32 @@ namespace WinUIMusicPlayer.ViewModel;
 public sealed partial class LibraryAccessViewModel
 {
     private bool _reviewing;
+    private bool _refreshingBatches;
     private Task _reviewOperation = Task.CompletedTask;
+    private ReviewableBatchItem? _selectedBatch;
 
     public bool ShowReview => Access == 3;
     public bool CanReview => CanChange && ShowReview && !_reviewing;
+    public bool CanOpenReview => CanReview && SelectedBatch != null;
+    public bool HasReviewableBatches => ReviewableBatches.Count > 0;
+    public ObservableCollection<ReviewableBatchItem> ReviewableBatches { get; } = [];
+    public ReviewableBatchItem? SelectedBatch
+    {
+        get => _selectedBatch;
+        set
+        {
+            if (SetProperty(ref _selectedBatch, value))
+            {
+                if (value != null) ReviewId = value.BatchId;
+                OnPropertyChanged(nameof(CanOpenReview));
+            }
+        }
+    }
+    public string ReviewStatusText
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    } = "";
     public string ReviewId { get; set; } = "";
     public bool HasReviewMessage => ReviewMessage.Length > 0;
     public string ReviewMessage
@@ -28,11 +51,59 @@ public sealed partial class LibraryAccessViewModel
         }
     } = "";
 
+    private void UpdateBatchStatusText()
+    {
+        ReviewStatusText = ReviewableBatches.Count == 0
+            ? ToolUtils.GetString("LibraryReviewEmpty")
+            : string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LibraryReviewCount"), ReviewableBatches.Count);
+        OnPropertyChanged(nameof(HasReviewableBatches));
+        OnPropertyChanged(nameof(CanOpenReview));
+    }
+
+    internal async Task RefreshReviewableBatchesAsync()
+    {
+        if (_stopping || !ShowReview || _refreshingBatches) return;
+        _refreshingBatches = true;
+        try
+        {
+            var items = await LibraryApprovalService.ListReviewableAsync(database.GetDbConnection());
+            if (_stopping || !ShowReview) return;
+            var prevId = _selectedBatch?.BatchId;
+            var prevUndo = _selectedBatch?.Undo;
+            ReviewableBatches.Clear();
+            ReviewableBatchItem? restore = null;
+            foreach (var item in items)
+            {
+                ReviewableBatches.Add(item);
+                if (restore == null && item.BatchId == prevId && item.Undo == prevUndo)
+                    restore = item;
+            }
+            SelectedBatch = restore ?? (ReviewableBatches.Count > 0 ? ReviewableBatches[0] : null);
+            UpdateBatchStatusText();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "刷新待审批曲库批次失败");
+        }
+        finally
+        {
+            _refreshingBatches = false;
+        }
+    }
+
+    internal async Task ReviewSelectedAsync(Func<LibraryReviewViewModel, Task<bool?>> prompt)
+    {
+        if (SelectedBatch is not { } selected) return;
+        ReviewId = selected.BatchId;
+        await ReviewAsync(selected.Undo, prompt);
+    }
+
     internal async Task ReviewAsync(bool undo, Func<LibraryReviewViewModel, Task<bool?>> prompt)
     {
         if (!CanReview) return;
         _reviewing = true;
         OnPropertyChanged(nameof(CanReview));
+        OnPropertyChanged(nameof(CanOpenReview));
         ReviewMessage = "";
         try
         {
@@ -61,6 +132,8 @@ public sealed partial class LibraryAccessViewModel
             _reviewOperation = Task.CompletedTask;
             _reviewing = false;
             OnPropertyChanged(nameof(CanReview));
+            OnPropertyChanged(nameof(CanOpenReview));
+            if (!_stopping && ShowReview) _ = RefreshReviewableBatchesAsync();
         }
     }
 }
@@ -78,12 +151,16 @@ public sealed class LibraryReviewViewModel : ObservableObject
         Next = new RelayCommand(() => Move(1), () => _page + 1 < _review.Items.Count);
         Previous = new RelayCommand(() => Move(-1), () => _page != 0);
         string direction = review.Undo ? ToolUtils.GetString("LibraryUndoScope") : ToolUtils.GetString("LibraryApplyScope");
-        var expires = DateTimeOffset.FromUnixTimeSeconds(review.Grant.Policy.WriteUntil).ToLocalTime();
+        object expires = review.Grant.Policy.WriteUntil >= 4000000000
+            ? ToolUtils.GetString("LibraryAccessPersistent")
+            : DateTimeOffset.FromUnixTimeSeconds(review.Grant.Policy.WriteUntil).ToLocalTime();
         Summary = string.Format(CultureInfo.CurrentCulture, direction, review.Batch.BatchId, expires,
-            review.Batch.Bytes, review.BackupBytes) + Environment.NewLine + review.Batch.PlanHash;
+            review.Batch.Bytes, review.BackupBytes);
+        PlanHash = review.Batch.PlanHash;
     }
 
     public string Summary { get; }
+    public string PlanHash { get; }
     public bool HasFiles => _review.BackupBytes > 0;
     public bool CanRevoke => _review.Approved;
     public bool ConfirmFiles
@@ -94,7 +171,7 @@ public sealed class LibraryReviewViewModel : ObservableObject
             if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanApprove));
         }
     }
-    public bool CanApprove => _page == _review.Items.Count - 1 && (!HasFiles || ConfirmFiles) &&
+    public bool CanApprove => (!HasFiles || ConfirmFiles) &&
         _review.Items.Exists(item => item.Path != null);
     public string Position => $"{_page + 1} / {_review.Items.Count}";
     public string Details => Describe(_review.Items[_page]);

@@ -5,7 +5,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
 | library_status | library status | 无 |
-| tracks_list | tracks list | 可选 missing 逗号分隔、limit、cursor |
+| tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、limit、cursor |
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target |
 | batch_preview | batch preview | items、target |

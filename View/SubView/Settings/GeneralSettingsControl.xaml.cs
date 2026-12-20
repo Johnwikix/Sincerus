@@ -14,11 +14,11 @@ namespace WinUIMusicPlayer.View.SubView.Settings
         public LibraryAccessViewModel LibraryAccess { get; }
         public PlaybackTransitionsViewModel PlaybackTransitions { get; }
 
-        private async void ReviewApply_Click(object sender, RoutedEventArgs args) =>
-            await LibraryAccess.ReviewAsync(false, ShowReviewAsync);
+        private async void ReviewSelected_Click(object sender, RoutedEventArgs args) =>
+            await LibraryAccess.ReviewSelectedAsync(ShowReviewAsync);
 
-        private async void ReviewUndo_Click(object sender, RoutedEventArgs args) =>
-            await LibraryAccess.ReviewAsync(true, ShowReviewAsync);
+        private async void ReviewRefresh_Click(object sender, RoutedEventArgs args) =>
+            await LibraryAccess.RefreshReviewableBatchesAsync();
 
         private async Task<bool?> ShowReviewAsync(LibraryReviewViewModel viewModel)
         {

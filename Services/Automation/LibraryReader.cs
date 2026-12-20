@@ -111,6 +111,12 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             """ : "";
         string shared = query.Items is null ? "0" :
             "EXISTS(SELECT 1 FROM Music x WHERE x.Path=m.Path COLLATE NOCASE AND x.Id<>m.Id AND COALESCE(x.SourceId,0)=0)";
+        string? searchPattern = query.Command == "tracks" && !string.IsNullOrWhiteSpace(query.Search)
+            ? "%" + query.Search.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%"
+            : null;
+        string searchClause = searchPattern != null
+            ? " AND (m.Title LIKE ? ESCAPE '\\' OR m.Author LIKE ? ESCAPE '\\' OR m.Album LIKE ? ESCAPE '\\' OR m.Path LIKE ? ESCAPE '\\')"
+            : "";
         int limit = query.Items?.Length ?? (lyrics ? Math.Min(32, query.Limit) : query.Limit);
         using var row = Prepare(db, $"""
             SELECT m.Id,m.SongId,m.MetadataRevision,m.Title,m.Author,m.Album,m.AdditionalMetadataRead,
@@ -119,14 +125,20 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 {columns},m.TitleFromFileName,{shared}
             FROM Music m JOIN Song s ON s.Id=m.SongId
             {joins}
-            WHERE {filter} AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0
+            WHERE {filter}{searchClause} AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0
                 AND COALESCE(m.IsDetached,0)=0 AND COALESCE(m.IsMissing,0)=0 AND COALESCE(m.IsCueContainer,0)=0
             ORDER BY m.Id LIMIT {limit + 1}
             """);
         if (query.Items is null)
         {
             raw.sqlite3_bind_int(row, 1, after);
-            if (query.Command != "export") raw.sqlite3_bind_int(row, 2, upper);
+            int bind = 2;
+            if (query.Command != "export") raw.sqlite3_bind_int(row, bind++, upper);
+            if (searchPattern != null)
+            {
+                for (int k = 0; k < 4; k++)
+                    raw.sqlite3_bind_text(row, bind++, searchPattern);
+            }
         }
         int size = 0;
         while (Next(row))
@@ -207,7 +219,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     continue;
                 }
                 var item = snapshot.Pending ? new ReadItem(snapshot.Track, "pending_file_write") :
-                    proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, token) :
+                    proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, grant.Policy.RequireFileApproval, token) :
                     await resolver.ResolveAsync(snapshot, false, proposal, token).ConfigureAwait(false);
                 // 同一版本可同时预演译文与标签。共享快照中的内部摘要没有绑定文件，不能当作任务返回。
                 if (item.Track is { TaskId: not null } track &&

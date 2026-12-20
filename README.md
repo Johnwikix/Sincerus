@@ -162,12 +162,26 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 - 🗃️ **数据与基础能力**
   - SQLite 存储音乐库与播放列表数据
-  - [官方 Agent Skill 与可选 MCP 接口](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) 支持查询、补全缺失标签、翻译歌词和批量撤销。默认关闭曲库访问。
+  - [官方 Agent Skill 与可选 MCP 接口](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) 支持查询、补全缺失标签、翻译歌词和批量撤销。默认启用仅查询（只读）。
   - 单实例运行，二次启动会激活已有窗口；窗口最小尺寸保护
 
 ### 用 Agent 整理本地曲库
 
-在「设置 → 常规 → 曲库命令行访问」中按需开启。安装包提供 `sincerus-cli.exe`、[官方 Skill](skills/sincerus-library/SKILL.md) 和可选的本地 MCP 服务。播放器退出后仍能查询、补全缺失标签和翻译歌词。纠正、歌曲改组、补读完整标签及相应撤销都要在播放器按批次审阅。替换本地音频文件还需单独确认，同目录保留原件用于恢复。详见[安装、权限与示例](docs/Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回)。
+在「设置 → 常规 → 曲库命令行访问」中按需调整权限（默认启用「仅查询」只读访问，无需手动开启）。安装包随附 `sincerus-cli.exe`、[官方 Skill](skills/sincerus-library/SKILL.md) 和可选的本地 MCP 服务（`sincerus-cli.exe mcp --access read|export|write`，分别提供 4 / 5 / 17 个工具），播放器运行或退出后均可使用（自动在在线/离线模式间切换）。
+
+- **检索与过滤**：`tracks list` 支持 `--search <关键词>`（按标题、艺术家、专辑或文件路径不区分大小写匹配）和 `--missing <字段>` 筛选，支持 `lyrics missing` / `lyrics export` 导出缺失译文；普通本地曲目（FLAC、WAV、M4A、OGG、WavPack、DSF 等）均可查询和修改曲库信息。CUE 分轨暂不参与 CLI 操作。
+- **权限与安全**：最高权限「完全读写（含撤销）」持续有效（不再设 24 小时到期），单次授权配额提升至 50,000 项 / 256 MiB。仅修改曲库的补缺、纠正、改组、补读标签和译文可直接执行并保留完整撤销记录；写入磁盘音频文件（仅支持本地 FLAC 和 MP3）始终保留同目录 `.bak` 原件，默认逐批确认，也可在设置中关闭「写入音频文件时逐批确认」直接执行。
+- **待审批次与审阅**：需要确认的文件批次会直接显示在设置页下拉列表中，无需手动输入批次 ID，点击「审阅」即可核对详情并批准或撤回（不再强制逐页翻阅全部曲目）。
+
+```powershell
+# 查看状态与检索曲目
+sincerus-cli.exe library status
+sincerus-cli.exe tracks list --search "audiotest1" --limit 50
+sincerus-cli.exe tracks list --missing composer,year --limit 20
+sincerus-cli.exe lyrics missing --target zh-CN
+```
+
+详见[命令速查](skills/sincerus-library/references/commands.md)与[架构与接口设计](docs/Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回)。
 
 ## 🎵 音频输出模式
 

@@ -6,24 +6,68 @@
     DefaultButton="Close"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanApprove, Mode=OneWay}"
     IsSecondaryButtonEnabled="{x:Bind ViewModel.CanRevoke}">
-    <Grid RowSpacing="10">
+    <Grid MinWidth="460" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Text="{x:Bind ViewModel.Summary}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
-        <ScrollViewer x:Name="ReviewScroll" Grid.Row="1" MaxHeight="320" VerticalScrollBarVisibility="Auto">
-            <TextBlock Text="{x:Bind ViewModel.Details, Mode=OneWay}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
-        </ScrollViewer>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
-            <Button x:Uid="LibraryReviewPrevious" Command="{x:Bind ViewModel.Previous}" Click="Page_Click" />
-            <TextBlock Text="{x:Bind ViewModel.Position, Mode=OneWay}" VerticalAlignment="Center" />
-            <Button x:Uid="LibraryReviewNext" Command="{x:Bind ViewModel.Next}" Click="Page_Click" />
+        <StackPanel Spacing="4">
+            <TextBlock
+                IsTextSelectionEnabled="True"
+                Text="{x:Bind ViewModel.Summary}"
+                TextWrapping="Wrap" />
+            <TextBlock
+                FontFamily="Consolas"
+                FontSize="11"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                IsTextSelectionEnabled="True"
+                Text="{x:Bind ViewModel.PlanHash}"
+                TextTrimming="CharacterEllipsis"
+                ToolTipService.ToolTip="{x:Bind ViewModel.PlanHash}" />
         </StackPanel>
-        <CheckBox Grid.Row="3" Visibility="{x:Bind ViewModel.HasFiles}"
-                  IsChecked="{x:Bind ViewModel.ConfirmFiles, Mode=TwoWay}">
+        <Border
+            Grid.Row="1"
+            Padding="12"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <ScrollViewer
+                x:Name="ReviewScroll"
+                MaxHeight="320"
+                VerticalScrollBarVisibility="Auto">
+                <TextBlock
+                    IsTextSelectionEnabled="True"
+                    Text="{x:Bind ViewModel.Details, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+        <StackPanel
+            Grid.Row="2"
+            HorizontalAlignment="Center"
+            Orientation="Horizontal"
+            Spacing="12">
+            <Button
+                x:Uid="LibraryReviewPrevious"
+                Click="Page_Click"
+                Command="{x:Bind ViewModel.Previous}" />
+            <TextBlock
+                MinWidth="48"
+                VerticalAlignment="Center"
+                HorizontalTextAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.Position, Mode=OneWay}" />
+            <Button
+                x:Uid="LibraryReviewNext"
+                Click="Page_Click"
+                Command="{x:Bind ViewModel.Next}" />
+        </StackPanel>
+        <CheckBox
+            Grid.Row="3"
+            IsChecked="{x:Bind ViewModel.ConfirmFiles, Mode=TwoWay}"
+            Visibility="{x:Bind ViewModel.HasFiles}">
             <TextBlock x:Uid="LibraryReviewFiles" TextWrapping="Wrap" />
         </CheckBox>
     </Grid>

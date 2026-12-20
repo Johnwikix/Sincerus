@@ -315,7 +315,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 if (bytes > Wire.MaxBytes / 2 && entries.Count != 0) break;
                 var plan = JsonSerializer.Deserialize(json, AutomationJson.Default.PlanItem)!;
                 entries.Add(new((int)row.Number(0), plan.Proposal.MusicId, row.Text(2) ?? "pending", Proposal: plan.Proposal,
-                    Edit: plan.Edit?.Preview(plan.Before!, plan.Proposal)));
+                    Edit: plan.Edit?.Preview(plan.Before!, plan.Proposal, grant.Policy.RequireFileApproval)));
             }
         }
         return new(RequestId, _header, entries,
@@ -336,7 +336,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             bytes += Encoding.UTF8.GetByteCount(json);
             if (bytes > Wire.MaxBytes / 2 && _work.Count > 0) break;
             var plan = JsonSerializer.Deserialize(json, AutomationJson.Default.PlanItem)!;
-            if (plan.Proposal.Advanced && !_header.RequiresApproval) throw new InvalidDataException("plan_changed");
+            if (plan.Proposal.WriteFile == true && grant.Policy.RequireFileApproval && !_header.RequiresApproval) throw new InvalidDataException("plan_changed");
             _work.Add(new((int)row.Number(0), plan.Proposal) { Plan = plan, Serialized = json });
         }
         if (_work.Count == 0) throw new InvalidDataException("invalid_cursor");
@@ -495,7 +495,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         Charge(db, _work.Count, bytes, 0, 0);
         _header = _header with { Frames = _header.Frames + 1, Count = _header.Count + _work.Count,
             PlanHash = hash, ContentHash = content, Bytes = _header.Bytes + bytes,
-            RequiresApproval = _header.RequiresApproval || _work.Any(w => w.Proposal.Advanced),
+            RequiresApproval = _header.RequiresApproval || (grant.Policy.RequireFileApproval && _work.Any(w => w.Proposal.WriteFile == true)),
             IncludesFiles = _header.IncludesFiles || _work.Any(w => w.Proposal.WriteFile == true),
             IncludesGrouping = _header.IncludesGrouping || _work.Any(w => w.Proposal.Intent == "regroup") };
     }
@@ -533,7 +533,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         Execute(db, "INSERT OR IGNORE INTO AutomationUsage VALUES(?,0,0,0,0)", grant.GrantRevision);
         if (Execute(db, """
             UPDATE AutomationUsage SET Entries=Entries+?,Bytes=Bytes+?,Changes=Changes+?,Reversals=Reversals+?
-            WHERE GrantRevision=? AND Entries+?<=500 AND Bytes+?<=33554432 AND Changes+?<=500 AND Reversals+?<=500
+            WHERE GrantRevision=? AND Entries+?<=50000 AND Bytes+?<=268435456 AND Changes+?<=50000 AND Reversals+?<=50000
             """, entries, bytes, changes, reversals, grant.GrantRevision, entries, bytes, changes, reversals) != 1)
             throw new InvalidDataException("quota_exceeded");
     }

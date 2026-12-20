@@ -24,6 +24,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     private CancellationToken _lifetime;
     private bool _stopping;
     private int _access;
+    private bool _requireFileApproval = true;
     private int _queued;
     private ReadPolicy? _configuredPolicy;
     private int _refreshQueued;
@@ -33,7 +34,22 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         get;
         private set
         {
-            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(CanReview));
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(CanReview));
+                OnPropertyChanged(nameof(CanOpenReview));
+            }
+        }
+    }
+    public bool RequireFileApproval
+    {
+        get => _requireFileApproval;
+        set
+        {
+            if (!CanChange || value == _requireFileApproval) return;
+            _requireFileApproval = value;
+            OnPropertyChanged();
+            Queue(null, value);
         }
     }
     public bool HasError => Error.Length != 0;
@@ -52,6 +68,16 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         {
             if (!CanChange || value is < 0 or > 3 || value == _access) return;
             Queue(value);
+        }
+    }
+    public int AccessIndex
+    {
+        get => _access is >= 1 and <= 3 ? _access - 1 : 0;
+        set
+        {
+            if (!CanChange || value is < 0 or > 2) return;
+            int next = value + 1;
+            if (next != _access) Queue(next);
         }
     }
 
@@ -75,7 +101,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     {
         var lyrics = state.Preferences.Lyrics;
         return new(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder, lyrics.AutoSeparateLyricTranslation,
-            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文");
+            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文",
+            RequireFileApproval: _requireFileApproval);
     }
 
     private void TargetChanged(object? sender, EventArgs e)
@@ -90,36 +117,40 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         }) != true) Interlocked.Exchange(ref _refreshQueued, 0);
     }
 
-    private void Queue(int? requested)
+    private void Queue(int? requested, bool? requireFileApproval = null)
     {
         CanChange = false;
         _queued++;
-        _pending = UpdateAsync(_pending, requested);
+        _pending = UpdateAsync(_pending, requested, requireFileApproval);
     }
 
-    private async Task UpdateAsync(Task previous, int? requested)
+    private async Task UpdateAsync(Task previous, int? requested, bool? requireFileApproval)
     {
         await previous;
         try
         {
             var policy = CurrentPolicy();
-            if (requested == null && policy == _configuredPolicy &&
+            if (requested == null && requireFileApproval == null && policy == _configuredPolicy &&
                 (_access != 3 || _host!.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return;
             _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime);
-            _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
-            _configuredPolicy = policy;
+            _access = await Task.Run(() => _host.ConfigureAsync(requested, policy, requireFileApproval));
+            _requireFileApproval = _host.RequireFileApproval;
+            _configuredPolicy = policy with { RequireFileApproval = _requireFileApproval };
             _expiration?.Stop();
             if (_access == 3 && !_stopping)
             {
-                if (_expiration == null)
-                {
-                    _expiration = _dispatcher!.CreateTimer();
-                    _expiration.IsRepeating = false;
-                    _expiration.Tick += GrantExpired;
-                }
                 long remaining = _host.WriteUntil - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                _expiration.Interval = TimeSpan.FromSeconds(Math.Max(1, remaining));
-                _expiration.Start();
+                if (remaining > 0 && remaining <= 7 * 86400)
+                {
+                    if (_expiration == null)
+                    {
+                        _expiration = _dispatcher!.CreateTimer();
+                        _expiration.IsRepeating = false;
+                        _expiration.Tick += GrantExpired;
+                    }
+                    _expiration.Interval = TimeSpan.FromSeconds(Math.Max(1, remaining));
+                    _expiration.Start();
+                }
             }
             Error = "";
         }
@@ -134,9 +165,19 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         {
             _queued--;
             OnPropertyChanged(nameof(Access));
+            OnPropertyChanged(nameof(AccessIndex));
+            OnPropertyChanged(nameof(RequireFileApproval));
             OnPropertyChanged(nameof(ShowReview));
             OnPropertyChanged(nameof(CanReview));
+            OnPropertyChanged(nameof(CanOpenReview));
             CanChange = !_stopping && _queued == 0;
+            if (_access == 3 && !_stopping) _ = RefreshReviewableBatchesAsync();
+            else
+            {
+                ReviewableBatches.Clear();
+                SelectedBatch = null;
+                UpdateBatchStatusText();
+            }
         }
     }
 

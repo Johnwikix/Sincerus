@@ -187,6 +187,7 @@ internal static class Commands
                 case "--limit" when command is "tracks" or "missing" || batch?.Action is "show" or "list": query = query with { Limit = Number(value) }; break;
                 case "--cursor": query = query with { Cursor = value }; break;
                 case "--missing": query = query with { Missing = value }; break;
+                case "--search" when command == "tracks": query = query with { Search = value }; break;
                 case "--music-id" when command == "export": query = query with { MusicId = Number(value) }; break;
                 case "--target" when command is "missing" or "export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
                 case "--input" when command == "preview" || batch?.Action == "stage": input = value; break;

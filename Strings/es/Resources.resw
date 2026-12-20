@@ -3755,13 +3755,12 @@ Servidor: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Se tradujeron las letras de {0} pista(s) con IA.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Traducción con IA finalizada: {0} correcta(s), {1} fallida(s). Primer error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Acceso a la biblioteca por línea de comandos</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Las herramientas locales pueden consultar con el reproductor cerrado y compartir letras con terceros. El nivel superior permite hasta 500 cambios y 500 reversiones en la biblioteca durante 24 horas. Sustituir archivos requiere otra confirmación.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Exportar, completar y deshacer (24 h)</value></data>
-  <data name="LibraryAccessOff.Content" xml:space="preserve"><value>Desactivado</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Permite el acceso local mediante sincerus-cli o MCP, incluso con el reproductor cerrado.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Lectura y escritura completa</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Solo consultas</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Consultas y exportación de letras</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>No se pudo actualizar el acceso. Comprueba la ubicación y los permisos de los archivos.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Revisar lotes de la biblioteca</value></data>
+  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Lotes de archivos pendientes</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Las correcciones, los cambios de grupo y la lectura de etiquetas requieren aprobación por lote. Confirma aparte la sustitución de archivos. Introduce el ID original para revisar o revocar.</value></data>
   <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>ID del lote original</value></data>
   <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Revisar cambios</value></data>
@@ -3802,4 +3801,16 @@ Servidor: {1}</value>
   <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Deshacer «{0}» del grupo {1} al grupo original {2}. Versiones {3}. Restaurar {4}/{5} entradas de listas, favoritos y ajustes de vinculación automática. Eliminar el grupo creado {6}. Quitar la letra de versión creada {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Pista no disponible o movida. Se excluye de esta autorización.</value></data>
+  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Confirmar escritura de archivos por lote</value></data>
+  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Confirmar escritura de archivos por lote</value></data>
+  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Los originales se guardan como .bak. Desactívalo para aplicar cambios directamente.</value></data>
+  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Revisar</value></data>
+  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Seleccionar lote</value></data>
+  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Actualizar lista de lotes</value></data>
+  <data name="LibraryReviewEmpty" xml:space="preserve"><value>No hay lotes de archivos pendientes</value></data>
+  <data name="LibraryReviewCount" xml:space="preserve"><value>{0} lote(s) de archivos para revisar</value></data>
+  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Aplicar</value></data>
+  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Deshacer</value></data>
+  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Aprobado</value></data>
+  <data name="LibraryAccessPersistent" xml:space="preserve"><value>sin caducidad</value></data>
 </root>
