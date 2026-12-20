@@ -3761,10 +3761,6 @@ Server: {1}</value>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Datenbank lesen &amp; schreiben</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Zugriff konnte nicht geändert werden. Prüfen Sie Speicherort und Berechtigungen.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Ausstehende Dateistapel</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Korrekturen, Gruppierung und das Einlesen von Tags benötigen eine Freigabe je Stapel. Dateien separat bestätigen. Ursprüngliche Stapel-ID zur Prüfung oder zum Widerruf eingeben.</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>Ursprüngliche Stapel-ID</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Änderungen prüfen</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Rücknahme prüfen</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>Stapel prüfen</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Freigeben</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Widerrufen</value></data>

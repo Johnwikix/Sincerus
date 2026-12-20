@@ -53,6 +53,7 @@ internal static class LibraryApprovalService
         {
             var batch = JsonSerializer.Deserialize(rows.Text(0)!, AutomationJson.Default.BatchHeader);
             if (batch is not { RequiresApproval: true, Parent: null, Count: > 0 and <= 500 }) continue;
+            if (batch.IncludesFiles && !grant.Policy.AllowFileWrites) continue;
             bool canApply = batch.Child == null && batch.State is "sealed" or "paused" or "applying" &&
                 batch.Grant == grant.GrantRevision && batch.Policy == grant.PolicyRevision && batch.Expires > now;
             if (canApply)
@@ -90,6 +91,7 @@ internal static class LibraryApprovalService
         var batch = header == null ? null : JsonSerializer.Deserialize(header, AutomationJson.Default.BatchHeader);
         // 分块撤销期间仍允许撤回或重新批准原批次的撤销。每次 resume 会再次检查原批次授权。
         if (batch is not { RequiresApproval: true, Parent: null, Count: > 0 and <= 500 } ||
+            (batch.IncludesFiles && !grant.Policy.AllowFileWrites) ||
             (undo ? batch.State is not ("paused" or "cancelled" or "completed" or "completed_with_conflicts") ||
                     batch.Changed <= batch.Restored :
                 batch.Child != null || batch.State is not ("sealed" or "paused" or "applying") || batch.Grant != grant.GrantRevision ||

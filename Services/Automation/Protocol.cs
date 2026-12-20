@@ -22,19 +22,20 @@ internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dict
 }
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
-    string? Search = null)
+    string? Search = null, CompactOptions? Compact = null)
 {
     internal void Validate()
     {
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Protocol != 1 || (Command == "batch") != (Batch != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "preview" or "batch")
+            Command is not ("status" or "tracks" or "missing" or "export" or "preview" or "batch" or "compact")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command == "export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
             || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing"))
-            || (Search is not null && (Command != "tracks" || Search.Length > 128 || Search.Any(char.IsControl))))
+            || (Search is not null && (Command != "tracks" || Search.Length > 128 || Search.Any(char.IsControl)))
+            || (Compact is not null && Command != "compact"))
             throw new InvalidDataException("invalid_arguments");
         if (Missing is not null)
             foreach (string name in Missing.Split(','))
@@ -65,8 +66,10 @@ internal sealed record TranslationTask(string TaskId, string OriginalHash, strin
 internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask? Task = null,
     Dictionary<string, string>? Proposed = null, int? MusicId = null, EditPreview? Edit = null);
 internal sealed record Page(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
-    int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null);
-internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null);
+    int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
+    bool? AllowFileWrites = null);
+internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
+    CompactReport? Compact = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -85,6 +88,8 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(TranslationSource))]
 [JsonSerializable(typeof(TranslationTask))]
 [JsonSerializable(typeof(TrackInfo))]
+[JsonSerializable(typeof(CompactOptions))]
+[JsonSerializable(typeof(CompactReport))]
 internal partial class AutomationJson : JsonSerializerContext;
 
 internal static class Wire

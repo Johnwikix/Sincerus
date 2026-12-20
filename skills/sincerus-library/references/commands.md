@@ -1,10 +1,13 @@
 # Sincerus 接口速查
 
-MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
+MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
+
+播放器「设置 → 常规 → 曲库命令行访问」采用持续有效的三档权限：**数据库只读**（默认）、**数据库读写操作**（含译文导出及全部仅数据库修改/撤销/`library compact` 写入，拦截 `writeFile: true`）、**允许写入文件**（额外允许本地 FLAC / MP3 音频标签写回并保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
 | library_status | library status | 无 |
+| library_compact | library compact | 可选 dryRun（默认只读检查）、archiveExpired、pruneOrphans、vacuum（写入需二档及以上） |
 | tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、limit、cursor |
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target |
@@ -34,7 +37,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
 
-## 需要播放器审批的提案
+## 纠正、分组与文件写回
 
 ```jsonl
 {"musicId":17,"metadataRevision":8,"taskId":"来自 tracks list","intent":"correct","fields":{"year":"2006"},"evidence":"对应版本内页"}
@@ -42,11 +45,15 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 {"musicId":22,"metadataRevision":4,"taskId":"来自 tracks list","intent":"correct","writeFile":true,"fields":{"genre":"Jazz"},"evidence":"已核实且用户明确要求写入文件"}
 ```
 
-只读权限可不带 `taskId` 预演普通补缺，结果只判断库内值。实际暂存和高级预演都需要重新获取可写权限下的任务号，并核对真实文件。每项使用自己的来源，标签从 `tracks_list` 取 `track.taskId`，译文从 `lyrics_export` 取 `task.taskId`。
+只读权限可不带 `taskId` 预演普通补缺，结果只判断库内值。实际暂存和高级预演都需要二档及以上权限下获取的任务号，并核对真实文件。每项使用自己的来源，标签从 `tracks_list` 取 `track.taskId`，译文从 `lyrics_export` 取 `task.taskId`。
 
-`intent` 默认 `fill`。`regroup` 至少带一个分组字段，可用 `targetSongId` 指定兼容组，0 表示独立分组。通常省略并先核对 `edit.group`。不直接修改排除规则。未读曲目用 `readTags: true` 申请同时核对并导入完整六项。文件写回仅限受支持的本地 FLAC 或 MP3。预演成功为 `would_edit`。出现 `batch.approval=required` 时请用户在「设置 → 常规 → 审批曲库批次」输入原始批次 ID，逐页核对并批准相应方向。文件替换必须另外勾选。先在播放器完成批准，退出播放器后仍可继续。写入和撤销均应查本次回执。审批没有 CLI 或 MCP 入口。
+`intent` 默认 `fill`。`regroup` 至少带一个分组字段，可用 `targetSongId` 指定兼容组，0 表示独立分组。通常省略并先核对 `edit.group`。不直接修改排除规则。未读曲目用 `readTags: true` 申请同时核对并导入完整六项。
 
-审批页会排除已移动或失效的版本。撤销分组时核对 `edit.restoreGroup.fromSongId`、`toSongId`、`removeCreatedSong` 和 `removeCreatedOverride`。只执行用户已审阅的范围。`batch.recovery=recovery_required` 表示业务提交已成功，文件清理待完成。可用 `request_status` 核对回执，等待播放器重开恢复，勿重新写入。`batch.recovery=cleanup_pending` 表示撤销已完成且曲库可用，播放器下次启动将重试核验 `.undo` 临时文件。检查原回执或子批次状态，不要再次撤销或手工删除文件。
+- 二档「数据库读写操作」下，仅改数据库的 `correct`、`regroup`、`readTags` 直接执行并保留撤销记录；`writeFile: true` 返回 `file_write_disabled`。
+- 三档「允许写入文件」下，支持本地 FLAC 或 MP3（512 MiB 内、常规非共享非链接文件），始终在同目录保留 `.bak` 原件用于撤销恢复。预演成功为 `would_edit`。
+- 若历史遗留批次返回 `batch.approval=required` 或 `approval_required`，请用户在「设置 → 常规 → 曲库命令行访问 → 待审批的文件批次」下拉列表中审阅。
+
+`batch.recovery=recovery_required` 表示业务提交已成功，文件清理待完成。可用 `request_status` 核对回执，等待播放器重开恢复，勿重新写入。`batch.recovery=cleanup_pending` 表示撤销已完成且曲库可用，播放器下次启动将重试核验 `.undo` 临时文件。检查原回执或子批次状态，不要再次撤销或手工删除文件。
 
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
@@ -58,7 +65,8 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 $cli = 'sincerus-cli.exe'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $cli library status
-& $cli tracks list --missing composer,year --limit 20
+& $cli library compact --dry-run
+& $cli tracks list --search "专辑或目录关键词" --missing composer,year --limit 20
 & $cli lyrics missing --target zh-CN
 & $cli lyrics export --music-id 29 --target zh-CN
 $lines = $items | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 10 -Compress }
@@ -84,7 +92,7 @@ if ($p.state -eq 'applying') {
 & $cli batch status $b
 ```
 
-提交后重新查询标签。`lyrics export` 对已存在的译文仅返回 `translation_present`，逐行文本需核对 `batch show` 的已封存建议和实际写入回执。只有用户授权撤销时才继续下面的步骤。
+提交后重新查询标签。`lyrics export` 对已存在的译文仅返回 `translation_present`，逐行文本需核对 `batch show` 的已封存建议和实际写入回执。CLI 译文独立写入 `AutomationTranslation` 表，播放时自动合成显示，并在歌曲信息/歌词页给出提示。只有用户授权撤销时才继续下面的步骤。
 
 `batch show` 的 offset 按已返回的提案数推进。`batch undo-plan` 的 offset 按已查看的不同 ordinal 数推进，直到父批次的 next。这里衡量的是已执行提案数，一条提案可能有多个字段。撤销子批次仍按原 ordinal 显示，顺序反转。
 

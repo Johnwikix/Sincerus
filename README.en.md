@@ -167,7 +167,7 @@ While restricted, your existing settings are never modified or erased — comple
 
 ### Organize the library with an agent
 
-Choose one of three access tiers in **Settings → General → Library command-line access** (**Database read-only** by default): **Database read-only**, **Database read & write**, or **Allow file writes**. The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md), and an optional local MCP server (`sincerus-cli.exe mcp --access read|export|write`, exposing 4 / 5 / 17 tools). Commands automatically route online when the player is running or offline when closed. Expand the setting to copy the Skill install prompt, MCP config, and sample prompts.
+Choose one of three access tiers in **Settings → General → Library command-line access** (**Database read-only** by default): **Database read-only**, **Database read & write**, or **Allow file writes**. The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md), and an optional local MCP server (`sincerus-cli.exe mcp --access read|export|write`, exposing 5 / 6 / 18 tools). Commands automatically route online when the player is running or offline when closed. Expand the setting to copy the Skill install prompt, MCP config, and sample prompts.
 
 - **Search & filtering**: `tracks list` supports `--search <keyword>` (case-insensitive substring match on title, artist, album, or file path) and `--missing <fields>`, alongside `lyrics missing` and `lyrics export`. Regular local tracks (FLAC, WAV, M4A, OGG, WavPack, DSF, etc.) can be queried and updated in the library; CUE tracks are excluded from CLI operations.
 - **Permissions & safety**: Access stays active until changed (no 24-hour expiry), with per-grant quotas of 50,000 entries / 256 MiB. **Database read & write** covers lyric export plus all DB-only fills, corrections, regrouping, tag imports, lyric translations, and undo (executed directly with full undo history; translations are stored separately in `AutomationTranslation`, synthesized during playback, and noted in Song Info). Switching to **Allow file writes** enables local FLAC / MP3 audio tag write-back, always keeping `.bak` originals beside each file for recovery.
@@ -175,6 +175,7 @@ Choose one of three access tiers in **Settings → General → Library command-l
 ```powershell
 # Check status and search tracks
 sincerus-cli.exe library status
+sincerus-cli.exe library compact --dry-run
 sincerus-cli.exe tracks list --search "audiotest1" --limit 50
 sincerus-cli.exe tracks list --missing composer,year --limit 20
 sincerus-cli.exe lyrics missing --target zh-CN

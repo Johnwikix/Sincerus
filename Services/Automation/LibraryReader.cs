@@ -165,7 +165,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             if (size > Wire.MaxBytes * 2) throw new InvalidDataException("too_large");
             string path = Text(row, 16);
             // 批次的两次事务都要核对内部快照，包括纯译文。查询输出只提供可用的标签任务摘要。
-            if (query.Batch != null || query.Command == "tracks" && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
+            if (query.Batch != null || query.Command == "tracks" && grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
                 query.Items?.Any(p => p.MusicId == track.MusicId && p.Fields != null && p.TaskId != null) == true)
                 track = track with { TaskId = Wire.Digest(JsonSerializer.Serialize(track, AutomationJson.Default.TrackInfo)
                     + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration) + Wire.Digest(path)) };
@@ -205,7 +205,8 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         var result = new List<ReadItem>();
         bool writable = grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var page = new Page(grant.LibraryId, grant.InstanceId, grant.GrantRevision, grant.PolicyRevision, writable ? 3 : grant.Access,
-            grant.Policy.Location, grant.Schema, grant.SongSchema, result, _next, writable ? grant.Policy.WriteUntil : null);
+            grant.Policy.Location, grant.Schema, grant.SongSchema, result, _next, writable ? grant.Policy.WriteUntil : null,
+            writable ? grant.Policy.AllowFileWrites : null);
         var resolver = new LyricTasks(local, grant, query.Target);
         if (query.Items != null)
         {
@@ -238,7 +239,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 if (query.Command == "tracks")
                 {
                     if (missing != null && !missing.Any(name => string.IsNullOrWhiteSpace(track.Fields![name]))) continue;
-                    if (grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                    if (grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                     {
                         try
                         {

@@ -3761,10 +3761,6 @@ SHA-256: {5}
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Пакеты файлов на проверку</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Исправления, группировка и чтение тегов требуют одобрения каждого пакета. Замена файлов подтверждается отдельно. Для проверки или отзыва введите исходный ID.</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>ID исходного пакета</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Проверить правки</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Проверить отмену</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>Проверка пакета</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Одобрить</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Отозвать</value></data>

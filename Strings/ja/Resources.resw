@@ -3761,10 +3761,6 @@ SHA-256: {5}
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>承認待ちのファイル一括処理</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>修正、グループ変更、タグの読み込みは一括処理ごとに承認が必要です。ファイルの置換は別途確認します。確認または承認の取り消しには元の ID を入力してください。</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>元の一括処理 ID</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>変更を確認</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>復元を確認</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>一括処理を確認</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>承認</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>承認を取り消す</value></data>

@@ -3761,10 +3761,6 @@ Servidor: {1}</value>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Lectura y escritura en base de datos</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>No se pudo actualizar el acceso. Comprueba la ubicación y los permisos de los archivos.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Lotes de archivos pendientes</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Las correcciones, los cambios de grupo y la lectura de etiquetas requieren aprobación por lote. Confirma aparte la sustitución de archivos. Introduce el ID original para revisar o revocar.</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>ID del lote original</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Revisar cambios</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Revisar reversión</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>Revisar lote</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Aprobar</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Revocar</value></data>

@@ -635,6 +635,7 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <Button
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LibraryReviewRefresh')}"
                                     Click="ReviewRefresh_Click"
                                     ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('LibraryReviewRefresh')}">
                                     <FontIcon FontSize="14" Glyph="&#xE72C;" />

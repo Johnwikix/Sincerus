@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Text.Json;
@@ -43,7 +44,6 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             bool upgradingReadGrant = registered is { Schema: 23 or 24 or 25 } &&
                 registered == (previous with { Schema = registered.Schema });
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            int tier = requested ?? ResolveExistingTier(previous, same: true, match || upgradingReadGrant, now);
             Registration? next = null;
             if (requested != 0)
             {
@@ -53,10 +53,10 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                 string key = AutomationIdentity.Key(active);
                 string family = AutomationIdentity.Family;
                 bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
-                tier = requested ?? ResolveExistingTier(previous, same, match || upgradingReadGrant, now);
+                int tier = requested ?? ResolveExistingTier(previous, same, match, now);
                 int access = tier >= 2 ? 2 : 1;
                 bool allowFiles = tier == 3;
-                long writeUntil = tier >= 2 ? (requested == null && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : PersistentWriteUntil) : 0;
+                long writeUntil = tier >= 2 ? (requested == null && match && same && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : PersistentWriteUntil) : 0;
                 policy = policy with
                 {
                     Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
@@ -115,10 +115,9 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         }
     }
 
-    private static int ResolveExistingTier(Registration previous, bool same, bool valid, long now)
+    private static int ResolveExistingTier(Registration previous, bool same, bool match, long now)
     {
-        if (!same || !valid || previous.Access <= 0) return 1;
-        if (previous.Access == 2 && previous.Policy.WriteUntil > now)
+        if (same && match && previous.Access == 2 && previous.Policy.WriteUntil > now)
             return previous.Policy.AllowFileWrites ? 3 : 2;
         return 1;
     }
@@ -147,6 +146,89 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             _stop = null;
             _server = null;
         }
+    }
+
+    private async Task<Reply> RunCompactAsync(Query query, Registration grant, CancellationToken token)
+    {
+        var options = query.Compact ?? new CompactOptions();
+        if (!options.Mutates)
+        {
+            CompactReport? preview = null;
+            await database.RunInTransactionAsync(db =>
+                preview = LibraryCompact.Inspect(db.Handle, database.DatabasePath, grant)).ConfigureAwait(false);
+            return new("ok", Compact: preview);
+        }
+
+        LibraryCompact.RequireWriteGrant(grant);
+        using var reservation = editors.ReserveBatch();
+        using var maintenance = await LibraryOperationGate.EnterAsync(token, reportBusy: false).ConfigureAwait(false);
+        using var metadata = await service.EnterAutomationMetadataAsync(token).ConfigureAwait(false);
+        using var lyrics = await TranslationCommitGate.EnterAsync(token).ConfigureAwait(false);
+
+        long sizeBefore = LibraryCompact.FileSize(database.DatabasePath);
+        long pageSize = 0, pageCount = 0, freelistBefore = 0;
+        int expired = 0, archived = 0, orphans = 0, pruned = 0;
+        Dictionary<string, int> breakdown = new(StringComparer.Ordinal);
+        try
+        {
+            await database.RunInTransactionAsync(db =>
+            {
+                var handle = db.Handle;
+                new LibraryReader(new Query("status"), grant).CheckAccess(handle);
+                LibraryCompact.RequireWriteGrant(grant);
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                (pageSize, pageCount, freelistBefore) = LibraryCompact.ReadPageStats(handle);
+                (expired, orphans, breakdown) = LibraryCompact.ScanCandidates(handle, now);
+                if (options.ArchiveExpired) archived = LibraryCompact.ArchiveExpired(handle, now);
+                if (options.PruneOrphans) pruned = LibraryCompact.PruneOrphans(handle);
+            }).ConfigureAwait(false);
+
+            if (options.Vacuum)
+            {
+                await database.ExecuteAsync("VACUUM").ConfigureAwait(false);
+                string? mode = await database.ExecuteScalarAsync<string>("PRAGMA journal_mode").ConfigureAwait(false);
+                if (string.Equals(mode, "wal", StringComparison.OrdinalIgnoreCase))
+                {
+                    await database.RunInTransactionAsync(db =>
+                    {
+                        using var stmt = new BatchSql(db.Handle, "PRAGMA wal_checkpoint(TRUNCATE)");
+                        if (stmt.Next() && stmt.Number(0) != 0)
+                            throw new InvalidDataException("owner_busy");
+                    }).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (SQLiteException ex)
+        {
+            throw new InvalidDataException(ex.Result switch
+            {
+                SQLite3.Result.Busy or SQLite3.Result.Locked => "owner_busy",
+                SQLite3.Result.Full => "storage_full",
+                SQLite3.Result.ReadOnly or SQLite3.Result.Corrupt or SQLite3.Result.NonDBFile => "recovery_required",
+                _ => "storage_error"
+            }, ex);
+        }
+
+        long freelistAfter = 0;
+        await database.RunInTransactionAsync(db =>
+        {
+            (pageSize, pageCount, freelistAfter) = LibraryCompact.ReadPageStats(db.Handle);
+        }).ConfigureAwait(false);
+        long sizeAfter = LibraryCompact.FileSize(database.DatabasePath);
+        return new("ok", Compact: new(
+            DryRun: false,
+            SizeBeforeBytes: sizeBefore,
+            SizeAfterBytes: sizeAfter,
+            ReclaimedBytes: Math.Max(0, sizeBefore - sizeAfter),
+            PageSize: pageSize,
+            PageCount: pageCount,
+            FreelistBefore: freelistBefore,
+            FreelistAfter: freelistAfter,
+            ExpiredBatches: expired,
+            ArchivedBatches: archived,
+            OrphanRows: orphans,
+            PrunedRows: pruned,
+            OrphanBreakdown: breakdown));
     }
 
     private async Task<Reply> RunBatchAsync(Query query, Registration grant, CancellationToken token)
@@ -227,7 +309,8 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         query.Validate();
                         if (grant != AutomationIdentity.Load(location.Local) ||
                             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
-                        if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
+                        if (query.Command == "compact") result = await RunCompactAsync(query, grant, token).ConfigureAwait(false);
+                        else if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
                         else
                         {
                             var reader = new LibraryReader(query, grant);

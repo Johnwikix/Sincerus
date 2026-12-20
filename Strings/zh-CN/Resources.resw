@@ -3760,10 +3760,6 @@ SHA-256：{5}
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>数据库读写操作</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>无法更新曲库访问权限，请检查曲库位置和文件权限。</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>待审批的文件批次</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>纠正、改组和补读标签需要逐批批准。文件替换需额外确认。输入原始批次 ID 可审阅或撤回授权。</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>原始批次 ID</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>审阅修改</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>审阅撤销</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>核对曲库批次</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>批准</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>撤回授权</value></data>

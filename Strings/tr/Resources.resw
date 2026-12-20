@@ -3761,10 +3761,6 @@ Sunucu: {1}</value>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Veritabanı okuma ve yazma</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Erişim değiştirilemedi. Kitaplık konumunu ve dosya izinlerini kontrol edin.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Bekleyen dosya toplu işlemleri</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Düzeltmeler, gruplama ve etiket okuma her toplu işlem için onay gerektirir. Dosya değişimi ayrıca onaylanır. İncelemek veya izni geri almak için ilk işlem kimliğini girin.</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>İlk toplu işlem kimliği</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Değişiklikleri incele</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Geri almayı incele</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>Toplu işlemi incele</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Onayla</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>İzni geri al</value></data>

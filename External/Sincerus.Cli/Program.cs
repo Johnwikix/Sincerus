@@ -59,6 +59,7 @@ internal static class Program
 
             Usage:
               sincerus-cli.exe library status [--mode auto|online|offline]
+              sincerus-cli.exe library compact [--dry-run] [--archive-expired] [--prune-orphans] [--vacuum] [--mode auto|online|offline]
               sincerus-cli.exe library probe
               sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics missing [--target <lang>] [--limit <1-100>] [--cursor <token>]

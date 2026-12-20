@@ -3761,10 +3761,6 @@ Server: {1}</value>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Could not update access. Check the library location and file permissions.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Pending file batches</value></data>
-  <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Corrections, regrouping and tag imports require per-batch approval. File replacement needs extra confirmation. Enter the original batch ID to review or revoke.</value></data>
-  <data name="LibraryReviewId.PlaceholderText" xml:space="preserve"><value>Original batch ID</value></data>
-  <data name="LibraryReviewApply.Content" xml:space="preserve"><value>Review edits</value></data>
-  <data name="LibraryReviewUndo.Content" xml:space="preserve"><value>Review undo</value></data>
   <data name="LibraryApproval.Title" xml:space="preserve"><value>Review library batch</value></data>
   <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Approve</value></data>
   <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Revoke</value></data>

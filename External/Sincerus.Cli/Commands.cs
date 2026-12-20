@@ -131,6 +131,9 @@ internal static class Commands
             }, write, grant);
         }
 
+        if (query.Command == "compact")
+            return CompactOffline(location, grant, Validate, query.Compact ?? new CompactOptions());
+
         if (query.Batch != null)
         {
             var engine = new BatchEngine(query, grant, location.Local);
@@ -148,6 +151,76 @@ internal static class Commands
         return result;
     }
 
+    private static Reply CompactOffline(LibraryLocation location, Registration grant, Action<string> validate, CompactOptions options)
+    {
+        using var lease = LibraryOwnership.TryAcquireOffline(location, validate) ?? throw new InvalidDataException("owner_busy");
+        string path = lease.ActivePath;
+        if (!options.Mutates)
+        {
+            CompactReport? report = null;
+            LibraryProbe.WithDatabase(path, (db, _) =>
+            {
+                report = LibraryCompact.Inspect(db, path, grant);
+                return true;
+            }, write: false, expected: grant);
+            return new("ok", Compact: report);
+        }
+
+        LibraryCompact.RequireWriteGrant(grant);
+        using var guard = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        LibraryLocation.IsLocalFile(path, AutomationIdentity.Local);
+        var current = AutomationIdentity.Load(AutomationIdentity.Local) ?? throw new UnauthorizedAccessException();
+        if (current != grant || current.PackageFamily != AutomationIdentity.Family ||
+            current.PhysicalKey != AutomationIdentity.Key(guard, path)) throw new UnauthorizedAccessException();
+        if (LibraryLocation.HasJournal(path)) throw new InvalidDataException("recovery_required");
+        long sizeBefore = RandomAccess.GetLength(guard);
+        if (sizeBefore == 0) throw new InvalidDataException("empty_library");
+
+        long pageSize = 0, pageCount = 0, freelistBefore = 0, freelistAfter = 0;
+        int expired = 0, archived = 0, orphans = 0, pruned = 0;
+        Dictionary<string, int> breakdown = new(StringComparer.Ordinal);
+        BatchSql.Check(raw.sqlite3_open_v2(path, out var db, raw.SQLITE_OPEN_PRIVATECACHE | raw.SQLITE_OPEN_READWRITE, null));
+        using (db)
+        {
+            BatchSql.Check(raw.sqlite3_exec(db, "PRAGMA synchronous=FULL"));
+            BatchSql.Check(raw.sqlite3_exec(db, "BEGIN IMMEDIATE"));
+            try
+            {
+                LibraryCompact.VerifySupportedSchema(db);
+                new LibraryReader(new Query("status"), grant).CheckAccess(db);
+                LibraryCompact.RequireWriteGrant(grant);
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                (pageSize, pageCount, freelistBefore) = LibraryCompact.ReadPageStats(db);
+                (expired, orphans, breakdown) = LibraryCompact.ScanCandidates(db, now);
+                if (options.ArchiveExpired) archived = LibraryCompact.ArchiveExpired(db, now);
+                if (options.PruneOrphans) pruned = LibraryCompact.PruneOrphans(db);
+                BatchSql.Check(raw.sqlite3_exec(db, "COMMIT"));
+            }
+            catch
+            {
+                raw.sqlite3_exec(db, "ROLLBACK");
+                throw;
+            }
+            if (options.Vacuum) LibraryCompact.Vacuum(db);
+            (pageSize, pageCount, freelistAfter) = LibraryCompact.ReadPageStats(db);
+        }
+        long sizeAfter = LibraryCompact.FileSize(path);
+        return new("ok", Compact: new(
+            DryRun: false,
+            SizeBeforeBytes: sizeBefore,
+            SizeAfterBytes: sizeAfter,
+            ReclaimedBytes: Math.Max(0, sizeBefore - sizeAfter),
+            PageSize: pageSize,
+            PageCount: pageCount,
+            FreelistBefore: freelistBefore,
+            FreelistAfter: freelistAfter,
+            ExpiredBatches: expired,
+            ArchivedBatches: archived,
+            OrphanRows: orphans,
+            PrunedRows: pruned,
+            OrphanBreakdown: breakdown));
+    }
+
     private static async Task<(Query, string)> ParseAsync(string[] args)
     {
         static InvalidDataException Invalid() => new("invalid_arguments");
@@ -155,6 +228,7 @@ internal static class Commands
         string command = args switch
         {
             ["library", "status", ..] => "status",
+            ["library", "compact", ..] => "compact",
             ["tracks", "list", ..] => "tracks",
             ["lyrics", "missing", ..] => "missing",
             ["lyrics", "export", ..] => "export",
@@ -173,12 +247,23 @@ internal static class Commands
         var query = new Query(command);
         string mode = "auto";
         string? input = null;
+        bool compactDryRun = false, compactArchive = false, compactPrune = false, compactVacuum = false;
         var seen = new HashSet<string>();
         for (int i = start; i < args.Length; i++)
         {
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
             if (option == "--json") continue;
+            if (command == "compact")
+            {
+                switch (option)
+                {
+                    case "--dry-run": compactDryRun = true; continue;
+                    case "--archive-expired": compactArchive = true; continue;
+                    case "--prune-orphans": compactPrune = true; continue;
+                    case "--vacuum": compactVacuum = true; continue;
+                }
+            }
             if (++i >= args.Length) throw Invalid();
             string value = args[i];
             switch (option)
@@ -241,7 +326,15 @@ internal static class Commands
             }
             query = query with { Items = items.ToArray() };
         }
-        query = query with { Batch = batch };
+        if (command == "compact" && compactDryRun && (compactArchive || compactPrune || compactVacuum))
+            throw Invalid();
+        query = query with
+        {
+            Batch = batch,
+            Compact = command == "compact"
+                ? new CompactOptions(compactArchive, compactPrune, compactVacuum)
+                : null
+        };
         return (query, mode);
     }
 }
