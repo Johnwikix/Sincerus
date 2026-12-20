@@ -17,7 +17,7 @@
     mc:Ignorable="d">
     <Grid RowDefinitions="Auto,*">
         <InfoBar
-            Margin="16,8,16,0"
+            Margin="16,0,16,0"
             IsOpen="{x:Bind ViewModel.IsPlaylistNoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.PlaylistNoticeMessage, Mode=OneWay}"
             Severity="{x:Bind ViewModel.PlaylistNoticeSeverity, Mode=OneWay}"

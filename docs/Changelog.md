@@ -1,3 +1,7 @@
+## 2026-12-20 消除主页面 SelectorBarItem 顶部额外留白
+
+- `View/MusicBrowsePage/MusicBrowsePage.xaml` 与 `View/SettingsPage.xaml` 为所有 `SelectorBarItem` 显式设置 `Padding="12,4,12,4"`（覆盖 WinUI 默认 `12,10,12,7`），消除分栏顶部额外留白，避免音乐库 `SelectorBar` 撑高页头并将标题向下挤压。
+
 ## 2026-12-20 紧凑化页面标题顶部间距、统一文件夹页标题字号并缩短设置分栏标签
 
 - `View/HomePage.xaml`、`AddFolderPage.xaml`、`MusicBrowsePage/MusicBrowsePage.xaml`、`FolderBrowsePage.xaml`、`PlayListPage.xaml`、`StatsPage.xaml`、`ListeningReportPage.xaml`、`SettingsPage.xaml` 与 `SettingsPage.xaml.cs` 将各主页面标题顶部外边距统一收紧至 `4`（同步收紧底部间距，含设置页窄窗堆叠布局），使页面标题更贴近顶部标题栏。

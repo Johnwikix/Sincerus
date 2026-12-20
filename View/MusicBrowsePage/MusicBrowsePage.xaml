@@ -41,21 +41,25 @@
                             <SelectorBarItem
                                 x:Name="Song"
                                 x:Uid="SongTab"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="song" />
                             <SelectorBarItem
                                 x:Name="Album"
                                 x:Uid="AlbumTab"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="album" />
                             <SelectorBarItem
                                 x:Name="Artist"
                                 x:Uid="ArtistTab"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="artist" />
                             <SelectorBarItem
                                 x:Name="Favourite"
                                 x:Uid="FavouriteTab"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="favourite" />
                         </SelectorBar>
