@@ -336,6 +336,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             bytes += Encoding.UTF8.GetByteCount(json);
             if (bytes > Wire.MaxBytes / 2 && _work.Count > 0) break;
             var plan = JsonSerializer.Deserialize(json, AutomationJson.Default.PlanItem)!;
+            if (plan.Proposal.WriteFile == true && !grant.Policy.AllowFileWrites) throw new InvalidDataException("file_write_disabled");
             if (plan.Proposal.WriteFile == true && grant.Policy.RequireFileApproval && !_header.RequiresApproval) throw new InvalidDataException("plan_changed");
             _work.Add(new((int)row.Number(0), plan.Proposal) { Plan = plan, Serialized = json });
         }
@@ -492,6 +493,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             hash = Wire.Digest(hash + json);
             content = Wire.Digest(content + json);
         }
+        if (!grant.Policy.AllowFileWrites && _work.Any(w => w.Proposal.WriteFile == true))
+            throw new InvalidDataException("file_write_disabled");
         Charge(db, _work.Count, bytes, 0, 0);
         _header = _header with { Frames = _header.Frames + 1, Count = _header.Count + _work.Count,
             PlanHash = hash, ContentHash = content, Bytes = _header.Bytes + bytes,

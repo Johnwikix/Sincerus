@@ -20,6 +20,24 @@ namespace WinUIMusicPlayer.View.SubView.Settings
         private async void ReviewRefresh_Click(object sender, RoutedEventArgs args) =>
             await LibraryAccess.RefreshReviewableBatchesAsync();
 
+        private async void OpenAliases_Click(object sender, RoutedEventArgs args) =>
+            await LibraryAccess.OpenExecutionAliasesSettingsAsync();
+
+        private async void OpenSkillFolder_Click(object sender, RoutedEventArgs args) =>
+            await LibraryAccess.OpenBundledSkillFolderAsync();
+
+        private void CopyInstallPrompt_Click(object sender, RoutedEventArgs args) =>
+            LibraryAccess.CopyInstallSkillPrompt();
+
+        private void CopyMcp_Click(object sender, RoutedEventArgs args) =>
+            LibraryAccess.CopyMcpConfig();
+
+        private void CopyPrompt_Click(object sender, RoutedEventArgs args)
+        {
+            if (sender is FrameworkElement { Tag: string key })
+                LibraryAccess.CopyPrompt(key);
+        }
+
         private async Task<bool?> ShowReviewAsync(LibraryReviewViewModel viewModel)
         {
             var dialog = new LibraryReviewDialog(viewModel) { XamlRoot = XamlRoot };
@@ -34,6 +52,7 @@ namespace WinUIMusicPlayer.View.SubView.Settings
         public GeneralSettingsControl()
         {
             LibraryAccess = App.Services.GetRequiredService<LibraryAccessViewModel>();
+            LibraryAccess.InitializeOnboarding();
             InitializeComponent();
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
             ViewModel = App.Services.GetRequiredService<SettingsViewModel>();

@@ -17,9 +17,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
     private Task? _server;
     private const long PersistentWriteUntil = 4102444800; // 2100-01-01T00:00:00Z
     internal long WriteUntil { get; private set; }
-    internal bool RequireFileApproval { get; private set; } = true;
+    internal bool RequireFileApproval { get; private set; }
+    internal bool AllowFileWrites { get; private set; }
 
-    internal async Task<int> ConfigureAsync(int? requested, ReadPolicy policy, bool? requireFileApproval = null)
+    // 权限三档：1 = 数据库只读，2 = 数据库读写操作，3 = 允许写入文件。
+    internal async Task<int> ConfigureAsync(int? requested, ReadPolicy policy)
     {
         WriteUntil = 0;
         string path = AutomationIdentity.RegistrationPath(location.Local);
@@ -28,7 +30,6 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             await StopAsync().ConfigureAwait(false);
             Registration previous = null!;
             await database.RunInTransactionAsync(db => previous = LibraryReader.RegistrationFrom(db.Handle)).ConfigureAwait(false);
-            RequireFileApproval = requireFileApproval ?? previous.Policy.RequireFileApproval;
             if (requested == 0)
             {
                 await DisableAsync(path).ConfigureAwait(false);
@@ -41,27 +42,28 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             // 新版本保留已核对实例的查询和导出，旧的写权限须重新开启。
             bool upgradingReadGrant = registered is { Schema: 23 or 24 or 25 } &&
                 registered == (previous with { Schema = registered.Schema });
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int tier = requested ?? ResolveExistingTier(previous, same: true, match || upgradingReadGrant, now);
             Registration? next = null;
             if (requested != 0)
             {
-                policy = policy with
-                {
-                    Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
-                        ? "local" : "documents",
-                    RequireFileApproval = RequireFileApproval
-                };
                 location.ValidateAutomationPaths();
                 LibraryLocation.IsLocalFile(active + ".owner", location.Local);
                 LibraryLocation.IsLocalFile(path, location.Local);
                 string key = AutomationIdentity.Key(active);
                 string family = AutomationIdentity.Family;
                 bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
-                int access = requested == 3 ? 2 : requested ?? (same && (match || upgradingReadGrant) && previous.Access > 0 ? previous.Access : 1);
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                tier = requested ?? ResolveExistingTier(previous, same, match || upgradingReadGrant, now);
+                int access = tier >= 2 ? 2 : 1;
+                bool allowFiles = tier == 3;
+                long writeUntil = tier >= 2 ? (requested == null && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : PersistentWriteUntil) : 0;
                 policy = policy with
                 {
-                    WriteUntil = requested == 3 ? PersistentWriteUntil :
-                        requested is null && match && same && previous.Policy.WriteUntil > now ? previous.Policy.WriteUntil : 0
+                    Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
+                        ? "local" : "documents",
+                    WriteUntil = writeUntil,
+                    RequireFileApproval = false,
+                    AllowFileWrites = allowFiles
                 };
                 if (access != 0)
                 {
@@ -71,7 +73,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                     {
                         Access = access, Policy = policy, PackageFamily = family, PhysicalKey = key,
                         InstanceId = same || previous.PhysicalKey.Length == 0 ? previous.InstanceId : Guid.NewGuid().ToString("N"),
-                        GrantRevision = previous.GrantRevision + (same && match && access == previous.Access && policy.WriteUntil == previous.Policy.WriteUntil ? 0 : 1),
+                        GrantRevision = previous.GrantRevision + (same && match && access == previous.Access && policy.WriteUntil == previous.Policy.WriteUntil && policy.AllowFileWrites == previous.Policy.AllowFileWrites ? 0 : 1),
                         PolicyRevision = previous.PolicyRevision + (policy == previous.Policy ? 0 : 1)
                     };
                 }
@@ -102,13 +104,23 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             _server = ServeAsync(pipe, next, _stop.Token);
             WriteUntil = next.Policy.WriteUntil;
-            return WriteUntil > 0 ? 3 : next.Access;
+            RequireFileApproval = next.Policy.RequireFileApproval;
+            AllowFileWrites = next.Policy.AllowFileWrites;
+            return WriteUntil > 0 ? (AllowFileWrites ? 3 : 2) : 1;
         }
         catch
         {
             await DisableAsync(path).ConfigureAwait(false);
             throw;
         }
+    }
+
+    private static int ResolveExistingTier(Registration previous, bool same, bool valid, long now)
+    {
+        if (!same || !valid || previous.Access <= 0) return 1;
+        if (previous.Access == 2 && previous.Policy.WriteUntil > now)
+            return previous.Policy.AllowFileWrites ? 3 : 2;
+        return 1;
     }
 
     private async Task DisableAsync(string path)

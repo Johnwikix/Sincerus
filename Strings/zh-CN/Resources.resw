@@ -3754,10 +3754,10 @@ SHA-256：{5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>曲库命令行访问</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>允许本机 sincerus-cli 或 MCP 访问曲库，播放器退出后仍可使用。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>完全读写（含撤销）</value></data>
-  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>仅查询</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>查询并导出原词</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认数据库只读。修改音频文件时始终保留 .bak 原件用于恢复。展开可复制 Skill 安装提示词、MCP 配置和示例提示词。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>允许写入文件</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>数据库只读</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>数据库读写操作</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>无法更新曲库访问权限，请检查曲库位置和文件权限。</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>待审批的文件批次</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>纠正、改组和补读标签需要逐批批准。文件替换需额外确认。输入原始批次 ID 可审阅或撤回授权。</value></data>
@@ -3800,9 +3800,6 @@ SHA-256：{5}
   <data name="LibraryReviewNo" xml:space="preserve"><value>否</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>撤销“{0}”，组 {1} → 原组 {2}。涉及版本 {3}，还原歌单项 {4}/{5}，恢复原收藏和自动合并设置。删除本次创建的组 {6}，移除本次创建的版本歌词 {7}。</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>歌曲已移动或不可用，本次审批不包含这首歌。</value></data>
-  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>写入音频文件时逐批确认</value></data>
-  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>写入音频文件时逐批确认</value></data>
-  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>修改磁盘音频时始终保留 .bak 原件用于恢复。关闭后无需逐批审批。</value></data>
   <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>审阅</value></data>
   <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>选择批次</value></data>
   <data name="LibraryReviewRefresh" xml:space="preserve"><value>刷新批次列表</value></data>
@@ -3812,4 +3809,29 @@ SHA-256：{5}
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>撤销</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>已批准</value></data>
   <data name="LibraryAccessPersistent" xml:space="preserve"><value>持续有效</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>命令行环境</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>打开执行别名设置</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>打开 Skill 目录</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>连接 Agent（Skill 与 MCP）</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>复制 MCP 配置</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>示例提示词</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>复制后直接发给已安装 Skill 或连接 MCP 的 Agent。</value></data>
+  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>只读体检</value></data>
+  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>缺失译文</value></data>
+  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>预览补全</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe 执行别名已就绪</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>未检测到 sincerus-cli.exe 执行别名，请在系统设置中开启。</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>当前安装布局未包含随包 Skill 文件</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>已复制 MCP 配置 JSON</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>已复制示例提示词</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>请使用 sincerus-cli 统计我的曲库中缺年份、作曲或流派的歌曲数量，并列出前 10 首。</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>请使用 sincerus-cli 列出缺少简体中文歌词译文的歌曲（先看前 20 首）。</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>请使用 sincerus-cli 搜索并找出某张专辑缺失的标签，先用 batch preview 给出补全建议，等我确认后再写入。</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>复制安装提示词</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>请从 "{0}" 安装 sincerus-library Skill 到你当前使用的 skills 目录，并阅读其中的 SKILL.md。完成后运行 sincerus-cli.exe library status 验证连通性（如需 MCP，使用 sincerus-cli.exe mcp --access {1}）。</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>已复制 Skill 安装提示词</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>已通过 CLI 补全：标签（{0} 项）、译文（{1}）· 译文在播放时自动合成显示</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>已通过 CLI 补全标签（{0} 项）</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>已通过 CLI 补全译文（{0}）· 播放时自动合成显示</value></data>
+  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>已通过 CLI 补全译文（{0}）。该译文独立保存并在播放时自动合成显示，不覆盖原歌词表。</value></data>
 </root>

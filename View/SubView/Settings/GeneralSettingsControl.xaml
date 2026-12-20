@@ -514,11 +514,11 @@
                         Text="{x:Bind ViewModel.AppViewModel.ArtistSplitSymbols, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                 </controls:SettingsCard>
 
-                <controls:SettingsCard>
-                    <controls:SettingsCard.Header>
+                <controls:SettingsExpander>
+                    <controls:SettingsExpander.Header>
                         <TextBlock x:Uid="LibraryAccessHeader" TextWrapping="Wrap" />
-                    </controls:SettingsCard.Header>
-                    <controls:SettingsCard.Description>
+                    </controls:SettingsExpander.Header>
+                    <controls:SettingsExpander.Description>
                         <StackPanel Spacing="4">
                             <TextBlock x:Uid="LibraryAccessHint" TextWrapping="Wrap" />
                             <TextBlock
@@ -527,7 +527,7 @@
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasError), Mode=OneWay}" />
                         </StackPanel>
-                    </controls:SettingsCard.Description>
+                    </controls:SettingsExpander.Description>
                     <ComboBox
                         Width="220"
                         IsEnabled="{x:Bind LibraryAccess.CanChange, Mode=OneWay}"
@@ -536,63 +536,117 @@
                         <ComboBoxItem x:Uid="LibraryAccessExport" />
                         <ComboBoxItem x:Uid="LibraryAccessWrite" />
                     </ComboBox>
-                </controls:SettingsCard>
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard>
+                            <controls:SettingsCard.Header>
+                                <TextBlock x:Uid="LibraryCliEnvHeader" TextWrapping="Wrap" />
+                            </controls:SettingsCard.Header>
+                            <controls:SettingsCard.Description>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{x:Bind LibraryAccess.CliAliasStatusText, Mode=OneWay}" TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind LibraryAccess.AgentMessage, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasAgentMessage), Mode=OneWay}" />
+                                </StackPanel>
+                            </controls:SettingsCard.Description>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button
+                                    x:Uid="LibraryOpenAliases"
+                                    Click="OpenAliases_Click"
+                                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.CliAliasMissing), Mode=OneWay}" />
+                                <Button
+                                    x:Uid="LibraryOpenSkillFolder"
+                                    Click="OpenSkillFolder_Click" />
+                            </StackPanel>
+                        </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    IsEnabled="{x:Bind LibraryAccess.CanChange, Mode=OneWay}"
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.ShowReview), Mode=OneWay}">
-                    <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="LibraryFileApprovalHeader" TextWrapping="Wrap" />
-                    </controls:SettingsCard.Header>
-                    <controls:SettingsCard.Description>
-                        <TextBlock x:Uid="LibraryFileApprovalHint" TextWrapping="Wrap" />
-                    </controls:SettingsCard.Description>
-                    <ToggleSwitch
-                        MinWidth="0"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LibraryFileApprovalHeaderText')}"
-                        IsOn="{x:Bind LibraryAccess.RequireFileApproval, Mode=TwoWay}" />
-                </controls:SettingsCard>
+                        <controls:SettingsCard>
+                            <controls:SettingsCard.Header>
+                                <TextBlock x:Uid="LibraryMcpHeader" TextWrapping="Wrap" />
+                            </controls:SettingsCard.Header>
+                            <controls:SettingsCard.Description>
+                                <TextBlock
+                                    FontFamily="Consolas"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind LibraryAccess.McpCommandText, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </controls:SettingsCard.Description>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button
+                                    x:Uid="LibraryCopyInstallPrompt"
+                                    Click="CopyInstallPrompt_Click" />
+                                <Button
+                                    x:Uid="LibraryCopyMcp"
+                                    Click="CopyMcp_Click" />
+                            </StackPanel>
+                        </controls:SettingsCard>
 
-                <controls:SettingsCard
-                    IsEnabled="{x:Bind LibraryAccess.CanReview, Mode=OneWay}"
-                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.ShowReview), Mode=OneWay}">
-                    <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="LibraryReviewHeader" TextWrapping="Wrap" />
-                    </controls:SettingsCard.Header>
-                    <controls:SettingsCard.Description>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{x:Bind LibraryAccess.ReviewStatusText, Mode=OneWay}" TextWrapping="Wrap" />
-                            <TextBlock
-                                Text="{x:Bind LibraryAccess.ReviewMessage, Mode=OneWay}"
-                                TextWrapping="Wrap"
-                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasReviewMessage), Mode=OneWay}" />
-                        </StackPanel>
-                    </controls:SettingsCard.Description>
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <ComboBox
-                            Width="220"
-                            IsEnabled="{x:Bind LibraryAccess.HasReviewableBatches, Mode=OneWay}"
-                            ItemsSource="{x:Bind LibraryAccess.ReviewableBatches}"
-                            PlaceholderText="{x:Bind tool:ToolUtils.GetString('LibraryReviewPlaceholder')}"
-                            SelectedItem="{x:Bind LibraryAccess.SelectedBatch, Mode=TwoWay}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="automation:ReviewableBatchItem">
-                                    <TextBlock Text="{x:Bind DisplayText}" TextTrimming="CharacterEllipsis" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <Button
-                            Click="ReviewRefresh_Click"
-                            ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('LibraryReviewRefresh')}">
-                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                        </Button>
-                        <Button
-                            x:Uid="LibraryReviewOpen"
-                            Click="ReviewSelected_Click"
-                            IsEnabled="{x:Bind LibraryAccess.CanOpenReview, Mode=OneWay}" />
-                    </StackPanel>
-                </controls:SettingsCard>
+                        <controls:SettingsCard>
+                            <controls:SettingsCard.Header>
+                                <TextBlock x:Uid="LibraryPromptHeader" TextWrapping="Wrap" />
+                            </controls:SettingsCard.Header>
+                            <controls:SettingsCard.Description>
+                                <TextBlock x:Uid="LibraryPromptHint" TextWrapping="Wrap" />
+                            </controls:SettingsCard.Description>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button
+                                    x:Uid="LibraryPromptAuditBtn"
+                                    Click="CopyPrompt_Click"
+                                    Tag="LibraryPromptAudit" />
+                                <Button
+                                    x:Uid="LibraryPromptLyricsBtn"
+                                    Click="CopyPrompt_Click"
+                                    Tag="LibraryPromptLyrics" />
+                                <Button
+                                    x:Uid="LibraryPromptFillBtn"
+                                    Click="CopyPrompt_Click"
+                                    Tag="LibraryPromptFill" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard
+                            IsEnabled="{x:Bind LibraryAccess.CanReview, Mode=OneWay}"
+                            Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.ShowReview), Mode=OneWay}">
+                            <controls:SettingsCard.Header>
+                                <TextBlock x:Uid="LibraryReviewHeader" TextWrapping="Wrap" />
+                            </controls:SettingsCard.Header>
+                            <controls:SettingsCard.Description>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{x:Bind LibraryAccess.ReviewStatusText, Mode=OneWay}" TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Text="{x:Bind LibraryAccess.ReviewMessage, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasReviewMessage), Mode=OneWay}" />
+                                </StackPanel>
+                            </controls:SettingsCard.Description>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <ComboBox
+                                    Width="220"
+                                    IsEnabled="{x:Bind LibraryAccess.HasReviewableBatches, Mode=OneWay}"
+                                    ItemsSource="{x:Bind LibraryAccess.ReviewableBatches}"
+                                    PlaceholderText="{x:Bind tool:ToolUtils.GetString('LibraryReviewPlaceholder')}"
+                                    SelectedItem="{x:Bind LibraryAccess.SelectedBatch, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="automation:ReviewableBatchItem">
+                                            <TextBlock Text="{x:Bind DisplayText}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <Button
+                                    Click="ReviewRefresh_Click"
+                                    ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('LibraryReviewRefresh')}">
+                                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                                </Button>
+                                <Button
+                                    x:Uid="LibraryReviewOpen"
+                                    Click="ReviewSelected_Click"
+                                    IsEnabled="{x:Bind LibraryAccess.CanOpenReview, Mode=OneWay}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>

@@ -3755,10 +3755,10 @@ Sunucu: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} parça için şarkı sözleri yapay zekâ ile çevrildi.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırından kitaplık erişimi</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Oynatıcı kapalıyken bile yerel sincerus-cli veya MCP erişimine izin ver.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Tam okuma ve yazma</value></data>
-  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Yalnızca sorgulama</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Sorgulama ve sözleri aktarma</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan olarak veritabanı salt okunur. Dosya yazmalarında .bak yedekleri her zaman korunur. Skill istemi, MCP ve örnekler için genişletin.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dosya yazmaya izin ver</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Veritabanı salt okunur</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Veritabanı okuma ve yazma</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Erişim değiştirilemedi. Kitaplık konumunu ve dosya izinlerini kontrol edin.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Bekleyen dosya toplu işlemleri</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Düzeltmeler, gruplama ve etiket okuma her toplu işlem için onay gerektirir. Dosya değişimi ayrıca onaylanır. İncelemek veya izni geri almak için ilk işlem kimliğini girin.</value></data>
@@ -3801,9 +3801,6 @@ Sunucu: {1}</value>
   <data name="LibraryReviewNo" xml:space="preserve"><value>Hayır</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>“{0}” işlemini geri al, grup {1} → özgün grup {2}. Sürümler {3}. {4}/{5} çalma listesi kaydını, favorileri ve otomatik eşleştirme ayarlarını geri yükle. Oluşturulan grubu kaldır {6}. Sürüme eklenen şarkı sözlerini kaldır {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Parça taşınmış veya kullanılamıyor. Bu onayın dışında bırakıldı.</value></data>
-  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Ses dosyası yazmalarını toplu işlem bazında onayla</value></data>
-  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Ses dosyası yazmalarını toplu işlem bazında onayla</value></data>
-  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Orijinaller .bak olarak saklanır. Doğrudan yazmak için kapatın.</value></data>
   <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>İncele</value></data>
   <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Toplu işlem seç</value></data>
   <data name="LibraryReviewRefresh" xml:space="preserve"><value>Listeyi yenile</value></data>
@@ -3813,4 +3810,29 @@ Sunucu: {1}</value>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Geri al</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Onaylandı</value></data>
   <data name="LibraryAccessPersistent" xml:space="preserve"><value>süresiz</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI ortamı</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Yürütme diğer adları</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill klasörünü aç</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Ajan bağla (Skill ve MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP kopyala</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Örnek istemler</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Kopyalayıp Skill veya MCP yapılandırılmış bir ajana doğrudan gönderin.</value></data>
+  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Denetim</value></data>
+  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Eksik çeviri</value></data>
+  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Önizleme</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe diğer adı hazır</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe bulunamadı. Windows Ayarları’ndan etkinleştirin.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Paketlenmiş Skill dosyaları bulunamadı</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP yapılandırma JSON kopyalandı</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Örnek istem kopyalandı</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli kullanarak yılı, bestecisi veya türü eksik parçaları say ve ilk 10 tanesini listele.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli kullanarak Basitleştirilmiş Çince söz çevirisi eksik ilk 20 parçayı listele.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli ile bir albümdeki eksik etiketleri bul, önce batch preview çalıştır ve yazmadan önce onayımı bekle.</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Kurulum istemini kopyala</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Lütfen "{0}" konumundaki sincerus-library becerisini skills dizinine kur ve SKILL.md dosyasını oku. Ardından sincerus-cli.exe library status çalıştırarak bağlantıyı doğrula (MCP için sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill kurulum istemi kopyalandı</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, çeviri ({1}) · oynatma sırasında birleştirilir</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI ile tamamlandı: çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
+  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>CLI ile çevrildi ({0}). Ayrı saklanır ve özgün şarkı sözlerinin üzerine yazılmadan oynatma sırasında gösterilir.</value></data>
 </root>

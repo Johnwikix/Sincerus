@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
-    string Location = "", long WriteUntil = 0, bool RequireFileApproval = true);
+    string Location = "", long WriteUntil = 0, bool RequireFileApproval = true, bool AllowFileWrites = false);
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);

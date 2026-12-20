@@ -56,4 +56,35 @@ public sealed partial class LyricsRefreshService
         var prepared = LyricsTranslationPipeline.Prepare(parser, display, music.Duration.TotalMilliseconds, language, false, token);
         return prepared?.OriginalHash == basis.OriginalHash ? (lrc, target) : null;
     }
+
+    internal static async Task<(int FieldCount, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
+        SQLiteAsyncConnection db, int musicId, CancellationToken token)
+    {
+        if (musicId <= 0) return (0, []);
+        token.ThrowIfCancellationRequested();
+        int fieldCount = 0;
+        var languages = new System.Collections.Generic.List<string>();
+        await db.RunInTransactionAsync(connection =>
+        {
+            var handle = connection.Handle;
+            if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationFieldState'") != null)
+            {
+                string? countText = BatchSql.Scalar(handle,
+                    "SELECT COUNT(*) FROM AutomationFieldState WHERE MusicId=? AND CurrentChangeId IS NOT NULL",
+                    musicId);
+                if (int.TryParse(countText, out int parsed)) fieldCount = parsed;
+            }
+            if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationTranslation'") != null)
+            {
+                using var rows = new BatchSql(handle,
+                    "SELECT LanguageKey FROM AutomationTranslation WHERE MusicId=? AND CurrentChangeId IS NOT NULL ORDER BY LanguageKey",
+                    musicId);
+                while (rows.Next())
+                {
+                    if (rows.Text(0) is { Length: > 0 } lang) languages.Add(lang);
+                }
+            }
+        }).ConfigureAwait(false);
+        return (fieldCount, languages.ToArray());
+    }
 }

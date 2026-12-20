@@ -3755,10 +3755,10 @@ Server: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Translated lyrics for {0} track(s) with AI.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Library command-line access</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Allow local sincerus-cli or MCP access to this library, even while the player is closed.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Full read &amp; write</value></data>
-  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Queries only</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Queries and lyric export</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Database read-only by default. Audio file writes always keep .bak backups. Expand to copy the Skill install prompt, MCP config, and sample prompts.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Allow file writes</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Database read-only</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Could not update access. Check the library location and file permissions.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Pending file batches</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Corrections, regrouping and tag imports require per-batch approval. File replacement needs extra confirmation. Enter the original batch ID to review or revoke.</value></data>
@@ -3801,9 +3801,6 @@ Server: {1}</value>
   <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Undo “{0}” from group {1} to original group {2}. Versions {3}. Restore {4}/{5} playlist entries, favorites and automatic matching settings. Remove the created group {6}. Remove the created version lyrics {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Track unavailable or moved. Excluded from this approval.</value></data>
-  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Confirm audio file writes per batch</value></data>
-  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Confirm audio file writes per batch</value></data>
-  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Original files are always kept as .bak backups. Turn off to apply file writes directly.</value></data>
   <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Review</value></data>
   <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Select a batch</value></data>
   <data name="LibraryReviewRefresh" xml:space="preserve"><value>Refresh batch list</value></data>
@@ -3813,4 +3810,29 @@ Server: {1}</value>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Undo</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Approved</value></data>
   <data name="LibraryAccessPersistent" xml:space="preserve"><value>no expiry</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI environment</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>App execution aliases</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Open Skill folder</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Connect Agent (Skill &amp; MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>Copy MCP config</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Sample prompts</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Copy and paste directly into an Agent with the Skill or MCP configured.</value></data>
+  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Audit</value></data>
+  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Missing lyrics</value></data>
+  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Preview fills</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe execution alias is ready</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe alias was not found. Enable it in Windows Settings.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Bundled Skill files are missing in this installation</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>Copied MCP config JSON</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Copied sample prompt</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Use sincerus-cli to count tracks missing year, composer, or genre in my library and list the first 10.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Use sincerus-cli to list the first 20 tracks missing Simplified Chinese lyric translations.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Use sincerus-cli to search for missing tags in an album, run batch preview first, and wait for my approval before writing.</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Copy install prompt</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Please install the sincerus-library skill from "{0}" into your skills directory and read its SKILL.md. Then run sincerus-cli.exe library status to verify connectivity (for MCP, use sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Copied Skill install prompt</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>Enriched via CLI: {0} tag(s), translation ({1}) · synthesized during playback</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Enriched via CLI: {0} tag(s)</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Enriched via CLI: translation ({0}) · synthesized during playback</value></data>
+  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Translated via CLI ({0}). Stored separately and synthesized during playback without overwriting original lyrics.</value></data>
 </root>

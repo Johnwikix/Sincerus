@@ -18,8 +18,8 @@ public sealed partial class LibraryAccessViewModel
     private Task _reviewOperation = Task.CompletedTask;
     private ReviewableBatchItem? _selectedBatch;
 
-    public bool ShowReview => Access == 3;
-    public bool CanReview => CanChange && ShowReview && !_reviewing;
+    public bool ShowReview => Access >= 2 && HasReviewableBatches;
+    public bool CanReview => CanChange && Access >= 2 && !_reviewing;
     public bool CanOpenReview => CanReview && SelectedBatch != null;
     public bool HasReviewableBatches => ReviewableBatches.Count > 0;
     public ObservableCollection<ReviewableBatchItem> ReviewableBatches { get; } = [];
@@ -57,17 +57,19 @@ public sealed partial class LibraryAccessViewModel
             ? ToolUtils.GetString("LibraryReviewEmpty")
             : string.Format(CultureInfo.CurrentCulture, ToolUtils.GetString("LibraryReviewCount"), ReviewableBatches.Count);
         OnPropertyChanged(nameof(HasReviewableBatches));
+        OnPropertyChanged(nameof(ShowReview));
+        OnPropertyChanged(nameof(CanReview));
         OnPropertyChanged(nameof(CanOpenReview));
     }
 
     internal async Task RefreshReviewableBatchesAsync()
     {
-        if (_stopping || !ShowReview || _refreshingBatches) return;
+        if (_stopping || Access < 2 || _refreshingBatches) return;
         _refreshingBatches = true;
         try
         {
             var items = await LibraryApprovalService.ListReviewableAsync(database.GetDbConnection());
-            if (_stopping || !ShowReview) return;
+            if (_stopping || Access < 2) return;
             var prevId = _selectedBatch?.BatchId;
             var prevUndo = _selectedBatch?.Undo;
             ReviewableBatches.Clear();
@@ -113,10 +115,10 @@ public sealed partial class LibraryAccessViewModel
             _reviewOperation = read;
             LibraryReview review = await read;
             _reviewOperation = Task.CompletedTask;
-            if (_stopping || !ShowReview) return;
+            if (_stopping || Access < 2) return;
             var model = new LibraryReviewViewModel(review);
             var decision = await prompt(model);
-            if (_stopping || !CanChange || !ShowReview || decision == null) return;
+            if (_stopping || !CanChange || Access < 2 || decision == null) return;
             if (decision.Value ? !model.CanApprove : !model.CanRevoke) return;
             _reviewOperation = LibraryApprovalService.DecideAsync(connection, review, decision.Value, model.ConfirmFiles);
             await _reviewOperation;
@@ -133,7 +135,7 @@ public sealed partial class LibraryAccessViewModel
             _reviewing = false;
             OnPropertyChanged(nameof(CanReview));
             OnPropertyChanged(nameof(CanOpenReview));
-            if (!_stopping && ShowReview) _ = RefreshReviewableBatchesAsync();
+            if (!_stopping && Access >= 2) _ = RefreshReviewableBatchesAsync();
         }
     }
 }

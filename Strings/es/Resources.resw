@@ -3755,10 +3755,10 @@ Servidor: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Se tradujeron las letras de {0} pista(s) con IA.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Traducción con IA finalizada: {0} correcta(s), {1} fallida(s). Primer error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Acceso a la biblioteca por línea de comandos</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Permite el acceso local mediante sincerus-cli o MCP, incluso con el reproductor cerrado.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Lectura y escritura completa</value></data>
-  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Solo consultas</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Consultas y exportación de letras</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Solo lectura por defecto. Los cambios en archivos conservan copias .bak. Despliega para copiar el prompt del Skill, MCP y ejemplos.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Permitir escritura en archivos</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Base de datos solo lectura</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Lectura y escritura en base de datos</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>No se pudo actualizar el acceso. Comprueba la ubicación y los permisos de los archivos.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Lotes de archivos pendientes</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Las correcciones, los cambios de grupo y la lectura de etiquetas requieren aprobación por lote. Confirma aparte la sustitución de archivos. Introduce el ID original para revisar o revocar.</value></data>
@@ -3801,9 +3801,6 @@ Servidor: {1}</value>
   <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Deshacer «{0}» del grupo {1} al grupo original {2}. Versiones {3}. Restaurar {4}/{5} entradas de listas, favoritos y ajustes de vinculación automática. Eliminar el grupo creado {6}. Quitar la letra de versión creada {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Pista no disponible o movida. Se excluye de esta autorización.</value></data>
-  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Confirmar escritura de archivos por lote</value></data>
-  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Confirmar escritura de archivos por lote</value></data>
-  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Los originales se guardan como .bak. Desactívalo para aplicar cambios directamente.</value></data>
   <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Revisar</value></data>
   <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Seleccionar lote</value></data>
   <data name="LibraryReviewRefresh" xml:space="preserve"><value>Actualizar lista de lotes</value></data>
@@ -3813,4 +3810,29 @@ Servidor: {1}</value>
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Deshacer</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Aprobado</value></data>
   <data name="LibraryAccessPersistent" xml:space="preserve"><value>sin caducidad</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>Entorno CLI</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Alias de ejecución</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Abrir carpeta del Skill</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Conectar agente (Skill y MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>Copiar configuración MCP</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Indicaciones de ejemplo</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Copia y pega directamente en un agente con el Skill o MCP configurado.</value></data>
+  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Auditoría</value></data>
+  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Letras faltantes</value></data>
+  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Vista previa</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>El alias sincerus-cli.exe está listo</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>No se encontró sincerus-cli.exe. Actívalo en Configuración de Windows.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Faltan los archivos del Skill incluidos</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>Configuración MCP copiada</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Indicación de ejemplo copiada</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Usa sincerus-cli para contar pistas sin año, compositor o género y listar las primeras 10.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Usa sincerus-cli para listar las primeras 20 pistas sin traducción de letra al chino simplificado.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Usa sincerus-cli para buscar etiquetas faltantes en un álbum, ejecuta batch preview y espera mi confirmación.</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Copiar prompt de instalación</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Instala el skill sincerus-library desde "{0}" en tu carpeta de skills y lee su SKILL.md. Luego ejecuta sincerus-cli.exe library status para verificar la conexión (para MCP usa sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Prompt de instalación copiado</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s), traducción ({1}) · se combina al reproducir</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s)</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Completado mediante CLI: traducción ({0}) · se combina al reproducir</value></data>
+  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Traducido mediante CLI ({0}). Se guarda aparte y se muestra al reproducir sin sobrescribir la letra original.</value></data>
 </root>

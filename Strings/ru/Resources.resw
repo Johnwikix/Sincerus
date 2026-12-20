@@ -3755,10 +3755,10 @@ SHA-256: {5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Текст переведён с ИИ для треков: {0}.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ к медиатеке из командной строки</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Разрешить локальный доступ через sincerus-cli или MCP, даже при закрытом плеере.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Полный доступ (чтение и запись)</value></data>
-  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Только запросы</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Запросы и экспорт текстов</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию только чтение БД. При записи файлов всегда сохраняются копии .bak. Разверните для промпта Skill, MCP и примеров.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Разрешить запись файлов</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>БД: только чтение</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Пакеты файлов на проверку</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>Исправления, группировка и чтение тегов требуют одобрения каждого пакета. Замена файлов подтверждается отдельно. Для проверки или отзыва введите исходный ID.</value></data>
@@ -3801,9 +3801,6 @@ SHA-256: {5}
   <data name="LibraryReviewNo" xml:space="preserve"><value>Нет</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Отменить «{0}», группа {1} → исходная группа {2}. Версии {3}. Восстановить {4}/{5} записей плейлистов, избранное и настройки автосопоставления. Удалить созданную группу {6}. Удалить созданный текст версии {7}.</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>Трек недоступен или перемещён. Это разрешение на него не распространяется.</value></data>
-  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>Подтверждать запись файлов по пакетам</value></data>
-  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>Подтверждать запись файлов по пакетам</value></data>
-  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>Оригиналы сохраняются как .bak. Выключите, чтобы записывать изменения напрямую.</value></data>
   <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Проверить</value></data>
   <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Выберите пакет</value></data>
   <data name="LibraryReviewRefresh" xml:space="preserve"><value>Обновить список пакетов</value></data>
@@ -3813,4 +3810,29 @@ SHA-256: {5}
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Отмена</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Одобрено</value></data>
   <data name="LibraryAccessPersistent" xml:space="preserve"><value>бессрочно</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>Среда CLI</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Псевдонимы приложений</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Открыть папку Skill</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Подключение агента (Skill и MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>Копировать MCP</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Примеры запросов</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Скопируйте и отправьте агенту с настроенным Skill или MCP.</value></data>
+  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Проверка</value></data>
+  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Нет перевода</value></data>
+  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Предпросмотр</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>Псевдоним sincerus-cli.exe готов к работе</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe не найден. Включите псевдоним в параметрах Windows.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Встроенные файлы Skill не найдены</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>Конфигурация MCP скопирована</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Пример запроса скопирован</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Используй sincerus-cli, чтобы посчитать треки без года, композитора или жанра и показать первые 10.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Используй sincerus-cli, чтобы показать первые 20 треков без перевода текста на упрощённый китайский.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Используй sincerus-cli, найди недостающие теги альбома, сначала выполни batch preview и дождись подтверждения.</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Копировать промпт установки</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Установи skill sincerus-library из "{0}" в свой каталог skills и прочитай SKILL.md. Затем выполни sincerus-cli.exe library status для проверки (для MCP используй sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Промпт установки Skill скопирован</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, перевод ({1}) · подставляется при воспроизведении</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Дополнено через CLI: тегов {0}</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Дополнено через CLI: перевод ({0}) · подставляется при воспроизведении</value></data>
+  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Переведено через CLI ({0}). Хранится отдельно и отображается при воспроизведении без перезаписи исходного текста.</value></data>
 </root>

@@ -59,8 +59,10 @@ internal static class MetadataEdits
         }
     }
 
-    internal static ReadItem Preview(TrackSnapshot track, Proposal proposal, bool requireFileApproval, CancellationToken token)
+    internal static ReadItem Preview(TrackSnapshot track, Proposal proposal, bool requireFileApproval, bool allowFileWrites, CancellationToken token)
     {
+        if (proposal.WriteFile == true && !allowFileWrites)
+            return new(track.Track with { TaskId = null }, "file_write_disabled");
         // 没有写权限的查询仍可获取不带基线的字段提示。带基线的预演与暂存逐项执行同一检查。
         if (!proposal.Advanced && proposal.TaskId == null)
             return track.Error != null ? new(track.Track, track.Error) : LibraryReader.PreviewFields(track.Track, proposal);

@@ -3755,10 +3755,10 @@ SHA-256: {5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>ローカルの sincerus-cli や MCP からのアクセスを許可します。プレーヤー終了後も利用できます。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>読み書き（取り消し可）</value></data>
-  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>照会のみ</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>照会と歌詞のエクスポート</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定でデータベース読み取り専用。音声ファイル変更時は常に .bak 原ファイルを保存します。展開して導入プロンプトや MCP 設定をコピーできます。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>ファイル書き込みを許可</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>データベース読み取り専用</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
   <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>承認待ちのファイル一括処理</value></data>
   <data name="LibraryReviewHint.Text" xml:space="preserve"><value>修正、グループ変更、タグの読み込みは一括処理ごとに承認が必要です。ファイルの置換は別途確認します。確認または承認の取り消しには元の ID を入力してください。</value></data>
@@ -3801,9 +3801,6 @@ SHA-256: {5}
   <data name="LibraryReviewNo" xml:space="preserve"><value>いいえ</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>「{0}」を取り消し、グループ {1} から元のグループ {2} に戻します。対象バージョン {3}。プレイリストの {4}/{5} 件、お気に入り、自動統合の設定を復元します。作成したグループの削除 {6}。作成したバージョン別歌詞の削除 {7}。</value></data>
   <data name="LibraryReviewExcluded" xml:space="preserve"><value>曲が移動されたか利用できません。今回の承認対象から除外します。</value></data>
-  <data name="LibraryFileApprovalHeader.Text" xml:space="preserve"><value>音声ファイル書き込みをバッチごとに確認</value></data>
-  <data name="LibraryFileApprovalHeaderText" xml:space="preserve"><value>音声ファイル書き込みをバッチごとに確認</value></data>
-  <data name="LibraryFileApprovalHint.Text" xml:space="preserve"><value>元のファイルは常に .bak として保存されます。オフにすると直接書き込みます。</value></data>
   <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>確認</value></data>
   <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>バッチを選択</value></data>
   <data name="LibraryReviewRefresh" xml:space="preserve"><value>一覧を更新</value></data>
@@ -3813,4 +3810,29 @@ SHA-256: {5}
   <data name="LibraryReviewUndoTag" xml:space="preserve"><value>取り消し</value></data>
   <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>承認済み</value></data>
   <data name="LibraryAccessPersistent" xml:space="preserve"><value>無期限</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI 環境</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>アプリ実行エイリアス</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill フォルダを開く</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Agent 接続（Skill と MCP）</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP 設定をコピー</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>プロンプト例</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>コピーして Skill または MCP を設定した Agent にそのまま送信できます。</value></data>
+  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>読み取り確認</value></data>
+  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>未翻訳歌詞</value></data>
+  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>補完プレビュー</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe エイリアスは利用可能です</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe エイリアスが見つかりません。Windows の設定で有効にしてください。</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>同梱 Skill ファイルが見つかりません</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP 設定 JSON をコピーしました</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>プロンプト例をコピーしました</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli を使って年・作曲者・ジャンルが欠けている曲数を数え、最初の 10 曲を表示してください。</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli を使って簡体字中国語の訳詞がない曲を最初の 20 曲一覧表示してください。</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli でアルバムの欠落タグを探し、まず batch preview で提案して確認を待ってから書き込んでください。</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>導入プロンプトをコピー</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>"{0}" から sincerus-library Skill を使用中の skills ディレクトリにインストールし、SKILL.md を読んでください。完了後に sincerus-cli.exe library status で接続を確認してください（MCP は sincerus-cli.exe mcp --access {1}）。</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill 導入プロンプトをコピーしました</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、訳詞（{1}）· 再生時に自動合成表示</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI で補完済み：訳詞（{0}）· 再生時に自動合成表示</value></data>
+  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>CLI で訳詞を補完済み（{0}）。元の歌詞テーブルは上書きせず、再生時に自動で合成表示されます。</value></data>
 </root>

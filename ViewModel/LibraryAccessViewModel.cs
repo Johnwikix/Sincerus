@@ -24,7 +24,6 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     private CancellationToken _lifetime;
     private bool _stopping;
     private int _access;
-    private bool _requireFileApproval = true;
     private int _queued;
     private ReadPolicy? _configuredPolicy;
     private int _refreshQueued;
@@ -39,17 +38,6 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
                 OnPropertyChanged(nameof(CanReview));
                 OnPropertyChanged(nameof(CanOpenReview));
             }
-        }
-    }
-    public bool RequireFileApproval
-    {
-        get => _requireFileApproval;
-        set
-        {
-            if (!CanChange || value == _requireFileApproval) return;
-            _requireFileApproval = value;
-            OnPropertyChanged();
-            Queue(null, value);
         }
     }
     public bool HasError => Error.Length != 0;
@@ -101,8 +89,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     {
         var lyrics = state.Preferences.Lyrics;
         return new(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder, lyrics.AutoSeparateLyricTranslation,
-            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文",
-            RequireFileApproval: _requireFileApproval);
+            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文");
     }
 
     private void TargetChanged(object? sender, EventArgs e)
@@ -117,27 +104,26 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         }) != true) Interlocked.Exchange(ref _refreshQueued, 0);
     }
 
-    private void Queue(int? requested, bool? requireFileApproval = null)
+    private void Queue(int? requested)
     {
         CanChange = false;
         _queued++;
-        _pending = UpdateAsync(_pending, requested, requireFileApproval);
+        _pending = UpdateAsync(_pending, requested);
     }
 
-    private async Task UpdateAsync(Task previous, int? requested, bool? requireFileApproval)
+    private async Task UpdateAsync(Task previous, int? requested)
     {
         await previous;
         try
         {
             var policy = CurrentPolicy();
-            if (requested == null && requireFileApproval == null && policy == _configuredPolicy &&
-                (_access != 3 || _host!.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return;
+            if (requested == null && policy == _configuredPolicy &&
+                (_access < 2 || _host!.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return;
             _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime);
-            _access = await Task.Run(() => _host.ConfigureAsync(requested, policy, requireFileApproval));
-            _requireFileApproval = _host.RequireFileApproval;
-            _configuredPolicy = policy with { RequireFileApproval = _requireFileApproval };
+            _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
+            _configuredPolicy = policy;
             _expiration?.Stop();
-            if (_access == 3 && !_stopping)
+            if (_access >= 2 && !_stopping)
             {
                 long remaining = _host.WriteUntil - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 if (remaining > 0 && remaining <= 7 * 86400)
@@ -166,12 +152,12 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             _queued--;
             OnPropertyChanged(nameof(Access));
             OnPropertyChanged(nameof(AccessIndex));
-            OnPropertyChanged(nameof(RequireFileApproval));
             OnPropertyChanged(nameof(ShowReview));
             OnPropertyChanged(nameof(CanReview));
             OnPropertyChanged(nameof(CanOpenReview));
+            NotifyMcpChanged();
             CanChange = !_stopping && _queued == 0;
-            if (_access == 3 && !_stopping) _ = RefreshReviewableBatchesAsync();
+            if (_access >= 2 && !_stopping) _ = RefreshReviewableBatchesAsync();
             else
             {
                 ReviewableBatches.Clear();
@@ -183,7 +169,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
 
     private void GrantExpired(DispatcherQueueTimer sender, object args)
     {
-        if (!_stopping && _access == 3) Queue(null);
+        if (!_stopping && _access >= 2) Queue(null);
     }
 
     private async Task PublishAsync(BatchEngine engine)

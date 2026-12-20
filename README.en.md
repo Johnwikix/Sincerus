@@ -162,16 +162,15 @@ While restricted, your existing settings are never modified or erased — comple
 
 - 🗃️ **Data & Core Capabilities**
   - SQLite-powered music library and playlists
-  - The [official Agent Skill](skills/sincerus-library/SKILL.md) and [optional MCP server](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) support queries, missing tags, lyric translations and batch undo. Read-only access is enabled by default.
+  - The [official Agent Skill](skills/sincerus-library/SKILL.md) and [optional MCP server](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) support queries, missing tags, lyric translations and batch undo. Database read-only access is enabled by default.
   - Single-instance enforcement — a second launch activates the running window; minimum window size guard
 
 ### Organize the library with an agent
 
-Adjust access level in **Settings → General → Library command-line access** (read-only **Queries only** is enabled by default). The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md), and an optional local MCP server (`sincerus-cli.exe mcp --access read|export|write`, exposing 4 / 5 / 17 tools). Commands automatically route online when the player is running or offline when closed.
+Choose one of three access tiers in **Settings → General → Library command-line access** (**Database read-only** by default): **Database read-only**, **Database read & write**, or **Allow file writes**. The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md), and an optional local MCP server (`sincerus-cli.exe mcp --access read|export|write`, exposing 4 / 5 / 17 tools). Commands automatically route online when the player is running or offline when closed. Expand the setting to copy the Skill install prompt, MCP config, and sample prompts.
 
 - **Search & filtering**: `tracks list` supports `--search <keyword>` (case-insensitive substring match on title, artist, album, or file path) and `--missing <fields>`, alongside `lyrics missing` and `lyrics export`. Regular local tracks (FLAC, WAV, M4A, OGG, WavPack, DSF, etc.) can be queried and updated in the library; CUE tracks are excluded from CLI operations.
-- **Permissions & safety**: **Full read & write** stays active until turned off (no 24-hour expiry), with raised per-grant quotas (50,000 entries / 256 MiB). Database-only fills, corrections, regrouping, tag imports, and lyric translations run directly with full undo history. Audio file write-back (local FLAC and MP3 only) always keeps `.bak` originals beside each file; per-batch confirmation is on by default and can be turned off in Settings (**Confirm audio file writes per batch**).
-- **Review pending batches**: File-write batches awaiting confirmation appear directly in a dropdown in Settings—no need to paste raw batch IDs—and **Review** opens a streamlined dialog without forcing page-by-page clicking before approving.
+- **Permissions & safety**: Access stays active until changed (no 24-hour expiry), with per-grant quotas of 50,000 entries / 256 MiB. **Database read & write** covers lyric export plus all DB-only fills, corrections, regrouping, tag imports, lyric translations, and undo (executed directly with full undo history; translations are stored separately in `AutomationTranslation`, synthesized during playback, and noted in Song Info). Switching to **Allow file writes** enables local FLAC / MP3 audio tag write-back, always keeping `.bak` originals beside each file for recovery.
 
 ```powershell
 # Check status and search tracks

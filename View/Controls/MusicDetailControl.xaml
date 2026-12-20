@@ -131,6 +131,12 @@
                     <PivotItem.Header><TextBlock x:Uid="HomeSongTags" FontSize="14" FontWeight="SemiBold" /></PivotItem.Header>
                     <ScrollViewer x:Name="DetailScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto" IsTabStop="False">
                         <StackPanel Spacing="24" Padding="0,12,0,24">
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="{x:Bind ViewModel.Editor.HasCliEnrichmentNotice, Mode=OneWay}"
+                                Message="{x:Bind ViewModel.Editor.CliEnrichmentNotice, Mode=OneWay}"
+                                Severity="Informational"
+                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.Editor.HasCliEnrichmentNotice), Mode=OneWay}" />
                             <StackPanel Spacing="4">
                     <TextBlock x:Uid="TitleTextBlock" Style="{StaticResource PropertyCaption}" />
                     <TextBox x:Name="TitleInput"
@@ -232,6 +238,12 @@
                                 Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.Status), Mode=OneWay}" />
                             <TextBlock Text="{x:Bind ViewModel.Editor.Lyrics.Error, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.Error), Mode=OneWay}" />
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="{x:Bind ViewModel.Editor.HasCliTranslationNotice, Mode=OneWay}"
+                                Message="{x:Bind ViewModel.Editor.CliTranslationNotice, Mode=OneWay}"
+                                Severity="Informational"
+                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.Editor.HasCliTranslationNotice), Mode=OneWay}" />
                         </StackPanel>
                         <Grid x:Name="LyricsViewport" Grid.Row="1" MinWidth="0" MinHeight="0" SizeChanged="PivotViewport_SizeChanged">
                         <Pivot x:Name="LyricsTabs" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
