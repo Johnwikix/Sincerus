@@ -43,7 +43,12 @@ internal sealed record BatchHeader(string BatchId, string InstanceId, long Grant
 
 internal sealed record TranslationSource(string Language, string Source, string OwnerKind, int OwnerId, long Revision,
     string OriginalHash, string SourceHash, string SourceOrder, string LocatorHash,
-    string Storage = "database", bool Override = false);
+    string Storage = "database", bool Override = false)
+{
+    // 撤销恢复旧原词时，Generation 保持递增。调用者还须核对来源、归属和原词内容哈希。
+    internal bool MatchesRevision(long current) =>
+        Revision == current || Source == "automation" && Revision > 0 && Revision < current;
+}
 
 internal sealed record AutomationLyricsSource(string Storage, string ExistingSource, string? ExistingHash, string SourceOrder,
     string PathHash, bool Override = false, bool Instrumental = false);

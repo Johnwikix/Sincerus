@@ -1,3 +1,11 @@
+## 2026-12-21 修复 CLI / MCP 歌词撤销、音频导出和在线设置同步
+
+- `Services/Automation/Batch*.cs`、`LibraryReader.cs`、`LyricTasks.cs` 与 `Services/Lyrics/LyricsParser.cs` 校验译文时间，阻止原词改写误删其他译轨，修复连续纠正后无法逐层撤销的问题并兼容旧批次。
+- `Services/Automation/AutomationAudioCache.cs` 与 `AutomationAudioTranscoder.cs` 合并同进程同曲转码，减少缓存命中时的目录遍历，处理坏帧、空输出、取消与编码器资源释放。
+- `External/Sincerus.Cli` 与 `skills/sincerus-library` 为音频导出补齐目标语言参数，修正设置参数校验，并说明离线路由、文件备份和撤销限制。
+- `Services/AutomationHost/SettingsAutomationService.cs` 与 `ViewModel/Controls/DspSettingsViewModel.cs` 按需初始化设置表，跳过未变化的设置写入，避免 DSP 面板用旧值覆盖在线修改。
+- `WinUIMusicPlayer.csproj` 与 `_tools/LibraryMigrationGate` 补齐独立发布目录的托盘图标，校验图标并扩充 CLI / MCP 集成回归。
+
 ## 2026-12-21 新增 CLI / MCP 在线程序设置读写（含音频与 DSP 安全子集）
 
 - `Services/Automation/SettingsProtocol.cs` 与 `Protocol.cs` 新增 `settings` 协议消息（`list`/`get`/`set`/`reset`）与源生成 JSON 类型（无反射、兼容剪裁与 NativeAOT）。

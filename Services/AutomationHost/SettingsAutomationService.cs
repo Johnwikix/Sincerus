@@ -206,8 +206,9 @@ public sealed class SettingsAutomationService
     private readonly MusicDatabaseService _database;
     private readonly IpcService _ipc;
     private readonly LicenseService _license;
-    private readonly SettingSpec[] _specs;
-    private readonly Dictionary<string, SettingSpec> _byKey;
+    // 白名单包含全部取值委托和 JSON 默认值，仅在首个设置请求进入 UI 线程后构造。
+    private SettingSpec[] Specs => field ??= BuildRegistry();
+    private Dictionary<string, SettingSpec> ByKey => field ??= Specs.ToDictionary(spec => spec.Key, StringComparer.Ordinal);
 
     private static readonly string[] DefaultEntries = ["Home", "AddFolder", "MusicBrowse", "Folders", "PlayLists", "Stats"];
     private static readonly string[] DefaultPlayLists = ["song", "album", "artist", "favourite"];
@@ -246,13 +247,11 @@ public sealed class SettingsAutomationService
     private enum ApplyFlags
     {
         None = 0,
-        NeedsFlush = 1 << 0,
-        LanguageChanged = 1 << 1,
-        DspSettingsChanged = 1 << 2,
-        SceneEqualizerChanged = 1 << 3,
-        SpectrumChanged = 1 << 4,
-        OutputSettingsChanged = 1 << 5,
-        DesktopLyricsStyleChanged = 1 << 6
+        DspSettingsChanged = 1 << 0,
+        SceneEqualizerChanged = 1 << 1,
+        SpectrumChanged = 1 << 2,
+        OutputSettingsChanged = 1 << 3,
+        DesktopLyricsStyleChanged = 1 << 4
     }
 
     private sealed class ApplyBatch
@@ -260,8 +259,6 @@ public sealed class SettingsAutomationService
         internal DspSettings Dsp;
         internal DspSettings OriginalDsp;
         internal PlaybackSpectrumOptions Spectrum;
-        internal double HdrWhite;
-        internal double HdrPeak;
         internal ApplyFlags Flags;
     }
 
@@ -305,10 +302,6 @@ public sealed class SettingsAutomationService
         _database = database;
         _ipc = ipc;
         _license = license;
-        _specs = BuildRegistry();
-        _byKey = new Dictionary<string, SettingSpec>(_specs.Length, StringComparer.Ordinal);
-        foreach (var spec in _specs)
-            _byKey.Add(spec.Key, spec);
     }
 
     internal async Task<Reply> ExecuteAsync(SettingsCommand command, CancellationToken token)
@@ -337,7 +330,7 @@ public sealed class SettingsAutomationService
                 var list = new List<SettingItem>(command.Keys!.Length);
                 foreach (string key in command.Keys)
                 {
-                    if (!_byKey.TryGetValue(key, out var spec))
+                    if (!ByKey.TryGetValue(key, out var spec))
                         throw new InvalidDataException("unknown_setting");
                     list.Add(CreateItem(spec));
                 }
@@ -374,7 +367,7 @@ public sealed class SettingsAutomationService
     private List<SettingItem> ListItems(string? category)
     {
         var items = new List<SettingItem>();
-        foreach (var spec in _specs)
+        foreach (var spec in Specs)
         {
             if (category != null && !string.Equals(spec.Category, category, StringComparison.Ordinal))
                 continue;
@@ -408,7 +401,7 @@ public sealed class SettingsAutomationService
         {
             foreach (var (key, rawValue) in command.Values!)
             {
-                if (!_byKey.TryGetValue(key, out var spec))
+                if (!ByKey.TryGetValue(key, out var spec))
                     throw new InvalidDataException("unknown_setting");
                 if (spec.License != LicenseFeature.None && _license.IsFeatureRestricted(spec.License))
                     throw new InvalidDataException("license_required");
@@ -420,7 +413,7 @@ public sealed class SettingsAutomationService
         {
             foreach (string key in command.Keys)
             {
-                if (!_byKey.TryGetValue(key, out var spec))
+                if (!ByKey.TryGetValue(key, out var spec))
                     throw new InvalidDataException("unknown_setting");
                 if (spec.License != LicenseFeature.None && _license.IsFeatureRestricted(spec.License))
                     throw new InvalidDataException("license_required");
@@ -430,7 +423,7 @@ public sealed class SettingsAutomationService
         }
         else
         {
-            foreach (var spec in _specs)
+            foreach (var spec in Specs)
             {
                 if (!string.Equals(spec.Category, command.Category, StringComparison.Ordinal))
                     continue;
@@ -445,7 +438,6 @@ public sealed class SettingsAutomationService
         {
             double simWhite = _state.Preferences.PlaybackHdrReferenceWhiteNits;
             double simPeak = _state.Preferences.PlaybackHdrPeakNits;
-            var hdrIndices = new List<int>();
             var preview = new List<SettingChange>(plan.Count);
             for (int i = 0; i < plan.Count; i++)
             {
@@ -454,13 +446,11 @@ public sealed class SettingsAutomationService
                 {
                     simWhite = Math.Clamp((double)parsed, 80, 1000);
                     simPeak = Math.Max(simWhite, simPeak);
-                    hdrIndices.Add(i);
                 }
                 else if (spec.IsHdrPeak)
                 {
                     simPeak = Math.Clamp((double)parsed, 80, 4000);
                     simWhite = Math.Min(simWhite, simPeak);
-                    hdrIndices.Add(i);
                 }
                 preview.Add(new(
                     spec.Key,
@@ -469,9 +459,10 @@ public sealed class SettingsAutomationService
                     !SettingsJson.ElementsEqual(before, plannedAfter),
                     spec.RestartRequired ? true : null));
             }
-            foreach (int idx in hdrIndices)
+            for (int idx = 0; idx < plan.Count; idx++)
             {
                 var (spec, _, before, _) = plan[idx];
+                if (!spec.IsHdrWhite && !spec.IsHdrPeak) continue;
                 JsonElement effective = SettingsJson.ToElement(spec.IsHdrWhite ? simWhite : simPeak);
                 preview[idx] = new(
                     spec.Key,
@@ -488,16 +479,14 @@ public sealed class SettingsAutomationService
         {
             OriginalDsp = originalDsp,
             Dsp = originalDsp,
-            Spectrum = _state.Preferences.Appearance.PlaybackSpectrum.Options,
-            HdrWhite = _state.Preferences.PlaybackHdrReferenceWhiteNits,
-            HdrPeak = _state.Preferences.PlaybackHdrPeakNits
+            Spectrum = _state.Preferences.Appearance.PlaybackSpectrum.Options
         };
 
-        foreach (var (spec, parsed, _, _) in plan)
+        foreach (var (spec, parsed, before, plannedAfter) in plan)
         {
-            spec.Apply(batch, parsed);
-            if (!spec.SkipFlush)
-                batch.Flags |= ApplyFlags.NeedsFlush;
+            // 相同的输出设置不应重启设备。HDR 两个值互相约束，按请求顺序应用。
+            if (spec.IsHdrWhite || spec.IsHdrPeak || !SettingsJson.ElementsEqual(before, plannedAfter))
+                spec.Apply(batch, parsed);
         }
 
         if ((batch.Flags & ApplyFlags.SpectrumChanged) != 0)
@@ -771,11 +760,7 @@ public sealed class SettingsAutomationService
                 (_, v) => prefs.EnableGlobalHotKey = v),
             EnumSpec("general.language", "general", Languages, "system",
                 () => Languages[Math.Clamp(_settingsViewModel.ApplicationLanguageIndex, 0, Languages.Length - 1)],
-                (batch, idx, _) =>
-                {
-                    _settingsViewModel.ApplicationLanguageIndex = idx;
-                    batch.Flags |= ApplyFlags.LanguageChanged;
-                },
+                (_, idx, _) => _settingsViewModel.ApplicationLanguageIndex = idx,
                 restartRequired: true,
                 skipFlush: true),
 

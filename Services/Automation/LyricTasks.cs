@@ -49,9 +49,8 @@ internal sealed class LyricTasks(string local, Registration grant, string target
     internal static string SidecarTranslatedLrcPath(string audioPath) =>
         Path.Combine(Path.GetDirectoryName(audioPath)!, Path.GetFileNameWithoutExtension(audioPath) + "_Translated.lrc");
 
-    private sealed record OriginalInspection(string Source, string? FilePath, string? FileHash, string? FileStamp,
-        LyricsDocument? Document, bool Cleared, bool HigherPriorityNonLrc, bool SourceUnknown,
-        string Extension, string Locator);
+    private sealed record OriginalInspection(string Source, string? FilePath, string? FileHash,
+        bool Cleared, bool SourceUnknown, string Locator);
 
     private async Task<OriginalInspection> InspectOriginalAsync(TrackSnapshot snapshot, CancellationToken token)
     {
@@ -59,16 +58,12 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         string source = "none";
         string? filePath = null;
         string? fileHash = null;
-        string? fileStamp = null;
         bool cleared = false;
-        bool higherPriorityNonLrc = false;
         bool sourceUnknown = false;
-        string extension = "";
         string locator = "";
         string stem = Path.ChangeExtension(snapshot.Path, null)!;
         string order = LyricsSourcePriority.NormalizeOrder(_policy.Sources);
         string[] formats = LyricsFilePolicy.Extensions(_policy.Formats);
-        int lrcIndex = Array.IndexOf(formats, "lrc");
 
         for (int i = 0; i < LyricsSourcePriority.Count && document is null && !cleared; i++)
         {
@@ -82,7 +77,6 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                         string ext = formats[f];
                         string path = stem + "." + ext;
                         if (!LocalFile(path)) continue;
-                        if (lrcIndex < 0 || f < lrcIndex) higherPriorityNonLrc = true;
                         var bytes = await ReadAsync(path, LyricsParser.MaxContentLength, token).ConfigureAwait(false);
                         string content = LyricsFilePolicy.ReadText(bytes);
                         locator = Convert.ToHexString(SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(content.AsSpan())));
@@ -96,8 +90,6 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                         source = "file";
                         filePath = path;
                         fileHash = Convert.ToHexString(SHA256.HashData(bytes));
-                        fileStamp = ReadFileStamp(path);
-                        extension = ext;
                         break;
                     }
                     break;
@@ -114,7 +106,6 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                         source = "database";
                         locator = Wire.Digest(snapshot.Kind + "\n" + snapshot.SourceKey);
                         fileHash = Wire.Digest(document.Original.Content);
-                        extension = LyricsFilePolicy.Extension(document.Original.Format);
                         break;
                     }
                     if (snapshot.Kind == "User" && snapshot.Document is not null && string.IsNullOrWhiteSpace(snapshot.Document.Original.Content))
@@ -128,7 +119,6 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                         source = "automation";
                         locator = Wire.Digest("automation\n" + snapshot.Track.MusicId);
                         fileHash = Wire.Digest(document!.Original.Content);
-                        extension = LyricsFilePolicy.Extension(document.Original.Format);
                     }
                     break;
                 case LyricsSource.Online:
@@ -140,7 +130,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             source = "instrumental";
             locator = Wire.Digest("instrumental\n" + snapshot.Track.MusicId);
         }
-        return new(source, filePath, fileHash, fileStamp, document, cleared, higherPriorityNonLrc, sourceUnknown, extension, locator);
+        return new(source, filePath, fileHash, cleared, sourceUnknown, locator);
     }
 
     private bool HasHigherPriorityNonLrcOriginal(string stem)
@@ -186,6 +176,9 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         try
         {
             var (audioTask, _, audioStamp) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
+            // FFmpeg 按路径重新打开文件，转码期间禁止源被替换，避免将新内容缓存到旧基线。
+            using var held = AutomationIdentity.HoldAudio(snapshot.Path, local, out string currentStamp);
+            if (audioStamp != currentStamp) return new(snapshot.Track, "source_changed");
             PreparedAudio prepared;
             try
             {
@@ -209,6 +202,8 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             {
                 "none" => "missing",
                 "instrumental" => "instrumental",
+                "cleared" => "cleared",
+                "source_unknown" => "source_unknown",
                 _ => "original_present"
             };
             return new(snapshot.Track, state, Audio: audioTask);
@@ -234,7 +229,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         string translatedStamp = LocalFile(translatedPath) ? ReadFileStamp(translatedPath) : "";
         string format = Path.GetExtension(snapshot.Path).TrimStart('.').ToLowerInvariant();
         long durationMs = Math.Max(0, (long)TimeSpan.FromTicks(snapshot.Duration).TotalMilliseconds);
-        string existingSource = info.Cleared ? "cleared" : info.Source;
+        string existingSource = info.Cleared ? "cleared" : info.SourceUnknown ? "source_unknown" : info.Source;
         string baseline = FormattableString.Invariant($"audio|{snapshot.Track.MusicId}|{snapshot.Track.SongId}|")
             + audioStamp + "|" + Wire.Digest(snapshot.Path) + "|" + existingSource + "|" + (info.FileHash ?? "") + "|"
             + info.Locator + "|" + lrcStamp + "|" + translatedStamp + "|"
@@ -258,6 +253,8 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             var (audioTask, info, _) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
             if (proposal.TaskId != audioTask.TaskId)
                 return new(track, "source_changed");
+            if (info.SourceUnknown) return new(track, "source_unknown");
+            if (snapshot.HasDependentTranslation) return new(track, "translation_dependency");
             bool writeFile = proposal.WriteFile == true;
             bool overwrite = proposal.Intent == "correct";
             bool instrumental = proposal.Instrumental == true;
@@ -327,6 +324,8 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 try
                 {
                     normalizedTranslation = _parser.NormalizeTranslation(rawTranslation, token);
+                    if (!_parser.CanAlignTranslation(parsedDoc, normalizedTranslation, token))
+                        return new(track, "translation_misaligned");
                 }
                 catch (Exception ex) when (ex is FormatException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Xml.XmlException)
                 {
@@ -348,6 +347,13 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 translationSource = new(language, tSource, "version", track.MusicId, tRevision,
                     originalHash, writeFile ? lrcBytesHash : Wire.Digest(normalizedLyrics), order, locatorHash,
                     Storage: writeFile ? "file" : "database", Override: overwrite);
+            }
+
+            if (writeFile && translatedExists && normalizedTranslation == null)
+            {
+                var bytes = await ReadAsync(translatedPath, LyricsParser.MaxContentLength, token).ConfigureAwait(false);
+                if (!_parser.CanAlignTranslation(parsedDoc, LyricsFilePolicy.ReadText(bytes), token))
+                    return new(track, "translation_misaligned");
             }
 
             LyricsFileBaseline[]? files = null;
@@ -512,7 +518,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             var existingBasis = JsonSerializer.Deserialize(snapshot.TranslationSource, AutomationJson.Default.TranslationSource);
             existingState = existingBasis != null && existingBasis.Language == language &&
                 existingBasis.Source == source && existingBasis.OwnerKind == owner && existingBasis.OwnerId == id &&
-                existingBasis.Revision == revision && existingBasis.OriginalHash == prepared.OriginalHash &&
+                existingBasis.MatchesRevision(revision) && existingBasis.OriginalHash == prepared.OriginalHash &&
                 existingBasis.SourceHash == hash && existingBasis.SourceOrder == order && existingBasis.LocatorHash == locator
                 ? "translation_present" : "translation_source_changed";
         }

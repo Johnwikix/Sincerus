@@ -45,7 +45,8 @@ internal sealed partial class BatchEngine
                 new[] { "translation" };
             var edit = item.Plan?.Edit;
             bool dependent = edit?.Group != null || edit?.File != null ||
-                item.Plan?.Lyrics?.Files != null || item.Plan?.Translation?.File != null;
+                item.Plan?.Lyrics?.Files != null || item.Plan?.Translation?.File != null ||
+                item.Plan?.Lyrics is { NormalizedTranslation: not null, PreviousTranslationChangeId: not null };
             if ((dependent || edit?.Baseline != null) && Selected(item, null) && !fields.All(f => Selected(item, f)))
                 throw new InvalidDataException("partial_dependency");
             if (reverse && proposal.IsLyricsProposal && item.Plan?.Lyrics?.NormalizedTranslation != null &&
@@ -91,8 +92,16 @@ internal sealed partial class BatchEngine
                 else if (state != "already_undone" && state != "not_applied") conflicts++;
                 entries.Add(new(item.Ordinal, proposal.MusicId, state, "additionalBaseline"));
             }
-            // 文件替换和分组只接受完整的一首歌。跳过冲突也不能提交其中一部分字段。
-            if ((dependent || !reverse && edit?.Baseline != null) && conflicts != errors)
+            // 译轨先单独撤销后，用户可能又补了新译文。恢复原词时不能让触发器清掉它。
+            if (reverse && track?.TranslationChangeId != null && item.Plan?.Lyrics?.NormalizedTranslation != null &&
+                changes.Count == offset + 1 && changes[offset].Field == "lyrics" && conflicts == errors)
+            {
+                entries[start] = entries[start] with { State = "translation_dependency" };
+                conflicts++;
+            }
+            // 文件、分组和配套歌词必须整项处理，跳过冲突也不能提交其中一部分字段。
+            if ((dependent || item.Plan?.Lyrics?.NormalizedTranslation != null || !reverse && edit?.Baseline != null) &&
+                conflicts != errors)
             {
                 changes.RemoveRange(offset, changes.Count - offset);
                 for (int index = start; index < entries.Count; index++)
@@ -229,13 +238,8 @@ internal sealed partial class BatchEngine
             bool restored = generation != expectedGeneration &&
                 Scalar(db, "SELECT 1 FROM AutomationChange WHERE RestoresChangeId=? AND Generation=? AND MusicId=? AND FieldKey=?",
                     reverse, generation, id, field) != null;
-            string expectedOwner = originalLyric
-                ? JsonSerializer.Serialize(item.Plan!.Lyrics!.Source, AutomationJson.Default.AutomationLyricsSource)
-                : lyric
-                    ? BatchJson.Serialize(item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.TranslationSource! : item.Plan!.Source!)
-                    : item.CurrentFileKey!;
             if (current != reverse || generation != expectedGeneration && !restored || value != before ||
-                owner.Text(3) != expectedOwner)
+                !MatchesOwner(item, field, owner.Text(3)))
             {
                 state = "ownership_changed";
                 return null;
@@ -273,6 +277,22 @@ internal sealed partial class BatchEngine
         }
         state = "eligible";
         return new(item, track, field, before, after, generation + 1, reverse);
+    }
+
+    // 升级前保存的 JSON 不包含 Storage、Override 或 Instrumental。按默认值还原后比较归属。
+    private static bool MatchesOwner(Work item, string field, string? payload)
+    {
+        if (payload == null) return false;
+        try
+        {
+            return field switch
+            {
+                "lyrics" => JsonSerializer.Deserialize(payload, AutomationJson.Default.AutomationLyricsSource) == item.Plan!.Lyrics!.Source,
+                "translation" => JsonSerializer.Deserialize(payload, AutomationJson.Default.TranslationSource) == item.Plan!.Source,
+                _ => payload == item.CurrentFileKey
+            };
+        }
+        catch (JsonException) { return false; }
     }
 
     internal bool GroupsChanged { get; private set; }

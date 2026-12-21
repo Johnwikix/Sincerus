@@ -80,14 +80,18 @@ foreach ($profile in 'read','export') {
         $searchHit = (Invoke-McpTool 'tracks_list' @{search='歌曲 2'}).data.items
         Assert-Fixture ($searchHit.Count -eq 1 -and $searchHit[0].track.musicId -eq 2) 'MCP tracks_list search failed'
         $null = Invoke-McpRequest 'tools/call' @{name='tracks_list';arguments=@{search='   '}} -32602
+        Assert-Fixture ($catalog.name -contains 'settings_list' -and $catalog.name -contains 'settings_get' -and
+            $catalog.name -notcontains 'settings_set' -and $catalog.name -notcontains 'settings_reset') 'Unexpected settings access'
+        $null = Invoke-McpRequest 'tools/call' @{name='settings_reset';arguments=@{category='audio'}} -32602
+        $null = Invoke-McpTool 'settings_list' @{mode='offline'} 'online_required'
         if ($profile -eq 'read') {
-            Assert-Fixture ($catalog.Count -eq 6 -and $catalog.name -notcontains 'lyrics_export' -and $catalog.name -notcontains 'lyrics_audio_export') 'Unexpected default tools'
+            Assert-Fixture ($catalog.Count -eq 8 -and $catalog.name -notcontains 'lyrics_export' -and $catalog.name -notcontains 'lyrics_audio_export') 'Unexpected default tools'
             Assert-Fixture ($catalog.name -contains 'lyrics_original_missing') 'Read session missing lyrics_original_missing'
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_export';arguments=@{musicId=3}} -32602
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_audio_export';arguments=@{musicId=3}} -32602
             $null = Invoke-McpRequest 'tools/call' @{name='batch_preview';arguments=@{items=@(@{musicId=3;taskId=('A'*64);lines=@()})}} -32602
         } else {
-            Assert-Fixture ($catalog.Count -eq 8 -and $catalog.name -contains 'lyrics_audio_export') 'Unexpected export tools'
+            Assert-Fixture ($catalog.Count -eq 10 -and $catalog.name -contains 'lyrics_audio_export') 'Unexpected export tools'
             $exported = Invoke-McpTool 'lyrics_export' @{musicId=3}
             Assert-Fixture ($exported.data.items[0].state -eq 'missing') 'Export-only session failed'
         }
@@ -98,7 +102,9 @@ Set-PlayerState '3' '3'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $catalog = Initialize-McpSession
-    Assert-Fixture ($catalog.Count -eq 20 -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
+    Assert-Fixture ($catalog.Count -eq 24 -and ($catalog | Where-Object name -EQ 'settings_get').annotations.readOnlyHint -and
+        -not ($catalog | Where-Object name -EQ 'settings_set').annotations.readOnlyHint -and
+        -not ($catalog | Where-Object name -EQ 'settings_reset').annotations.readOnlyHint -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
         ($catalog | Where-Object name -EQ 'lyrics_original_missing').annotations.readOnlyHint -and
         ($catalog | Where-Object name -EQ 'lyrics_audio_export').annotations.readOnlyHint -and
         -not ($catalog | Where-Object name -EQ 'batch_undo').annotations.readOnlyHint -and
@@ -117,6 +123,45 @@ try {
     $null = Invoke-McpRequest 'tools/call' @{name='run';arguments=@{}} -32602
     $state = Invoke-McpTool 'library_status'
     Assert-Fixture ($state.route -eq 'online' -and $state.data.access -eq 3) 'Expected online player with write grant'
+    $audioItem = (Invoke-McpTool 'lyrics_audio_export' @{musicId=5;target='en';prepare='none'}).data.items[0]
+    Assert-Fixture ($audioItem.state -eq 'missing' -and $audioItem.audio.taskId.Length -eq 64) 'Audio export failed'
+    $audioTask = (Invoke-Query 'online' @('lyrics','audio-export','--music-id','5','--target','en')).data.items[0].audio
+    Assert-Fixture ($audioTask.taskId -eq $audioItem.audio.taskId -and $audioTask.transcoded -and
+        $audioTask.preparedFormat -eq 'mp3' -and (Test-Path -LiteralPath $audioTask.preparedAudioPath)) 'Prepared audio mismatch'
+    $proposal = @{musicId=5;taskId=$audioTask.taskId;lyrics='[00:01.00]Fixture';translation='[00:08.00]Test';evidence='Fixture'}
+    $preview = (Invoke-McpTool 'batch_preview' @{items=@($proposal);target='en'}).data.items[0]
+    Assert-Fixture ($preview.state -eq 'translation_misaligned') 'Unplayable translation accepted'
+    $proposal.translation = '[00:01.00]Test'
+    $original = @{musicId=5;taskId=$audioTask.taskId;instrumental=$true;evidence='Fixture'}
+    $preview = (Invoke-McpTool 'batch_preview' @{items=@($original);target='en'}).data.items[0]
+    Assert-Fixture ($preview.state -eq 'would_mark_instrumental') 'Instrumental preview failed'
+    foreach ($lyricsBatchId in 'lyrics-first','lyrics-correction') {
+        if ($lyricsBatchId -eq 'lyrics-correction') {
+            $proposal.taskId = (Invoke-McpTool 'lyrics_audio_export' @{musicId=5;target='en';prepare='none'}).data.items[0].audio.taskId
+            $proposal.intent = 'correct'
+            $proposal.lyrics = '[00:01.00]Revised'
+            $proposal.translation = '[00:01.00]Revision'
+            $original.taskId = $proposal.taskId
+            $original.intent = 'correct'
+            $blocked = (Invoke-McpTool 'batch_preview' @{items=@($original);target='en'}).data.items[0]
+            Assert-Fixture ($blocked.state -eq 'translation_dependency') 'Would discard existing translation'
+        }
+        $frame = (Invoke-McpTool 'batch_stage' @{items=@($proposal);target='en';batchId=$lyricsBatchId;frame=0;requestId="$lyricsBatchId.stage"}).batch.batch
+        $plan = (Invoke-McpTool 'batch_seal' @{batchId=$lyricsBatchId;frames=1;requestId="$lyricsBatchId.seal";planHash=$frame.planHash}).batch.batch
+        $done = (Invoke-McpTool 'batch_apply' @{batchId=$lyricsBatchId;requestId="$lyricsBatchId.apply";planHash=$plan.planHash}).batch.batch
+        Assert-Fixture ($done.changed -eq 2 -and $done.state -eq 'completed') 'Original and translation commit failed'
+    }
+    $null = Invoke-McpTool 'batch_undo_plan' @{batchId='lyrics-correction';onlyFields='translation'} 'partial_dependency'
+    foreach ($lyricsBatchId in 'lyrics-correction','lyrics-first') {
+        $undo = (Invoke-McpTool 'batch_undo_plan' @{batchId=$lyricsBatchId}).batch
+        $done = (Invoke-McpTool 'batch_undo' @{batchId=$lyricsBatchId;requestId="$lyricsBatchId.undo";planHash=$undo.undoHash}).batch.batch
+        Assert-Fixture ($done.changed -eq 2 -and $done.state -eq 'completed') 'Original and translation undo failed'
+        if ($lyricsBatchId -eq 'lyrics-correction') {
+            $restored = (Invoke-McpTool 'lyrics_export' @{musicId=5;target='en'}).data.items[0]
+            Assert-Fixture ($restored.state -eq 'translation_present') 'Restored translation lost ownership'
+        }
+    }
+    Write-Host 'PASS CLI/MCP audio, alignment, instrumental preview, target language, correction and nested undo'
     $page = Invoke-McpTool 'tracks_list' @{missing='composer';limit=2}
     $page = Invoke-McpTool 'tracks_list' @{missing='composer';limit=2;cursor=$page.data.cursor}
     $track = ($page.data.items.track | Where-Object musicId -EQ 3)

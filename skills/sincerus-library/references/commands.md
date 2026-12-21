@@ -12,7 +12,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
 | lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径，自动过滤已标记 `instrumental` 的曲目） |
-| lyrics_audio_export | lyrics audio-export | musicId、可选 prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded；已标纯音乐时返回 state=`instrumental`） |
+| lyrics_audio_export | lyrics audio-export | musicId、可选 target（默认 zh-CN，须与预览及暂存相同）、prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded；已标纯音乐时返回 state=`instrumental`） |
 | batch_preview | batch preview | items、target |
 | batch_stage | batch stage | batchId、frame、items、target |
 | batch_seal | batch seal B | frames、planHash、提交设置 |
@@ -30,7 +30,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | settings_set | settings set | 仅在线，二档及以上（默认允许）。CLI `<key> <value>` 或 `--input <file\|->`（JSON 对象），可选 `--dry-run`；MCP 传 values 对象、可选 dryRun |
 | settings_reset | settings reset | 仅在线，二档及以上（默认允许）。CLI `<key>`、`--keys k1,k2` 或 `--category <cat>`（三选一），可选 `--dry-run`；MCP 传 keys 或 category（二选一）、可选 dryRun |
 
-`B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
+`B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个批次写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 
 ## 建议格式
 
@@ -43,7 +43,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 {"musicId":32,"taskId":"来自 lyrics audio-export 的 audio.taskId","instrumental":true,"evidence":"本地音频实听确认为纯音乐"}
 ```
 
-标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要，`lyrics` 需为合法 LRC/增强 LRC，可选同步 `translation`、`intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。确认无人声的纯音乐可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`writeFile: true`，预演返回 `would_mark_instrumental`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
+标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要，`lyrics` 需为合法 LRC/增强 LRC，可选同步 `translation`、`intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。译文时间戳应与原词对齐（容差 100 毫秒），错位返回 `translation_misaligned`。只改原词也须保持已有译文侧车可对齐。`translation_dependency` 表示本次原词改动会清除其他译文，请先核对并按授权处理依赖批次。确认无人声的纯音乐可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`writeFile: true`，预演返回 `would_mark_instrumental`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
 
 ## 纠正、分组与文件写回
 
@@ -65,7 +65,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，原词用 `lyrics`，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
-设置命令常见返回码：`online_required`（退出码 `4`，播放器未运行或传入了 `--mode offline`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应 DSP 项受许可限制）。`settings set`/`reset` 会在 UI 线程上全量校验后原子应用并立即刷盘（`general.language` 返回 `restartRequired: true`）。
+设置命令常见返回码：`online_required`（退出码 `4`，自动路由找不到播放器或传入了 `--mode offline`；显式 `--mode online` 找不到播放器时返回 `not_ready`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应 DSP 项受许可限制）。`settings set`/`reset` 会先全量校验，在 UI 线程依次应用后立即刷盘。设置命令不使用批次回执，写入响应丢失或保存失败时请先用 `settings get` 复核（`general.language` 返回 `restartRequired: true`）。
 
 ## PowerShell 7 示例
 

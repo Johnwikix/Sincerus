@@ -318,7 +318,9 @@ public partial class DspSettingsViewModel : ObservableObject
 
     private void RefreshExternalDspSettings()
     {
-        if (!_loaded || _dirty) return;
+        // 编辑时已同步写入 AppSettings.Dsp，_dirty 仅表示等待发送和刷盘。
+        // 在防抖窗口内也要重载，否则下一次滑块编辑会把 CLI 修改覆盖回旧值。
+        if (!_loaded) return;
         LoadValues();
         RefreshSceneEqualizer();
         ApplyState(_lastState);

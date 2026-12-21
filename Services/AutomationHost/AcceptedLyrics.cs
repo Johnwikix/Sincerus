@@ -85,7 +85,7 @@ public sealed partial class LyricsRefreshService
         else if (source.AutomationLyricsGeneration > 0)
         {
             if (basis.Source != "automation" || basis.OwnerKind != "version" || basis.OwnerId != music.Id ||
-                basis.Revision <= 0 || basis.Revision > source.AutomationLyricsGeneration ||
+                basis.Revision <= 0 || !basis.MatchesRevision(source.AutomationLyricsGeneration) ||
                 source.Document is not { } autoDoc ||
                 Wire.Digest(autoDoc.Original.Content) != basis.SourceHash ||
                 Wire.Digest("automation\n" + music.Id) != basis.LocatorHash) return null;

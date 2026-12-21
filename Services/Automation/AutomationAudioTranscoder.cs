@@ -37,7 +37,9 @@ internal static unsafe class AutomationAudioTranscoder
         {
             if (_initialized) return;
             ffmpeg.RootPath = AppContext.BaseDirectory;
+#if SINCERUS_CLI
             ffmpeg.av_log_set_level(ffmpeg.AV_LOG_QUIET);
+#endif
             Volatile.Write(ref _initialized, true);
         }
     }
@@ -151,7 +153,8 @@ internal static unsafe class AutomationAudioTranscoder
                         ct.ThrowIfCancellationRequested();
                         PrepareFrame(resampled, outFmt, targetRate, &encoderCtx->ch_layout);
                         int flushRet = ffmpeg.swr_convert_frame(current, resampled, null);
-                        if (flushRet < 0 || resampled->nb_samples == 0) break;
+                        if (flushRet < 0) throw new InvalidDataException("transcode_failed");
+                        if (resampled->nb_samples == 0) break;
                         feeder.Push(resampled);
                         if (ffmpeg.swr_get_out_samples(current, 0) <= 0) break;
                     }
@@ -214,11 +217,12 @@ internal static unsafe class AutomationAudioTranscoder
 
             chunker = new FrameChunker(encCtx, ofmtCtx, outStream, outRate, outPkt);
 
-            static void DrainDecodedFrames(AVCodecContext* decoderCtx, AVCodecContext* encoderCtx, AVFrame* decoded,
+            static bool DrainDecodedFrames(AVCodecContext* decoderCtx, AVCodecContext* encoderCtx, AVFrame* decoded,
                 AVFrame* resampled, AVSampleFormat outFmt, int targetRate, ref SwrContext* resampler, FrameChunker feeder,
                 ref AVSampleFormat inFmt, ref int inRate, ref int inNbCh, ref int inOrder, ref ulong inMask, CancellationToken ct)
             {
-                while (ffmpeg.avcodec_receive_frame(decoderCtx, decoded) >= 0)
+                int received;
+                while ((received = ffmpeg.avcodec_receive_frame(decoderCtx, decoded)) >= 0)
                 {
                     ct.ThrowIfCancellationRequested();
                     NormalizeChannelLayout(&decoded->ch_layout);
@@ -232,32 +236,46 @@ internal static unsafe class AutomationAudioTranscoder
                     if (resampled->nb_samples > 0)
                         feeder.Push(resampled);
                 }
+                if (received == ffmpeg.AVERROR_INVALIDDATA) return false;
+                if (received != AverrorEagain && received != ffmpeg.AVERROR_EOF)
+                    throw new InvalidDataException("transcode_failed");
+                return true;
             }
 
-            while (ffmpeg.av_read_frame(inFmt, pkt) >= 0)
+            // DTS-WAV 首尾和有局部 CRC 损坏的 FLAC 可能丢弃少量包。允许解码器重新同步，
+            // 连续坏包、无有效采样、读取或写入失败均不得提交缓存。
+            int invalidPackets = 0;
+            int read;
+            while ((read = ffmpeg.av_read_frame(inFmt, pkt)) >= 0)
             {
                 token.ThrowIfCancellationRequested();
                 if (pkt->stream_index == streamIndex)
                 {
                     int sendRet = ffmpeg.avcodec_send_packet(decCtx, pkt);
-                    if (sendRet >= 0)
-                        DrainDecodedFrames(decCtx, encCtx, decFrame, swrFrame, encFmt, outRate, ref swr, chunker,
-                            ref swrInFmt, ref swrInRate, ref swrInNbCh, ref swrInOrder, ref swrInMask, token);
+                    if (sendRet < 0 && sendRet != ffmpeg.AVERROR_INVALIDDATA)
+                        throw new InvalidDataException("transcode_failed");
+                    bool decoded = sendRet >= 0 && DrainDecodedFrames(decCtx, encCtx, decFrame, swrFrame, encFmt,
+                        outRate, ref swr, chunker, ref swrInFmt, ref swrInRate, ref swrInNbCh, ref swrInOrder, ref swrInMask, token);
+                    invalidPackets = decoded ? 0 : invalidPackets + 1;
+                    if (invalidPackets > 16) throw new InvalidDataException("transcode_failed");
                 }
                 ffmpeg.av_packet_unref(pkt);
             }
 
             token.ThrowIfCancellationRequested();
-            ffmpeg.avcodec_send_packet(decCtx, null);
-            DrainDecodedFrames(decCtx, encCtx, decFrame, swrFrame, encFmt, outRate, ref swr, chunker,
-                ref swrInFmt, ref swrInRate, ref swrInNbCh, ref swrInOrder, ref swrInMask, token);
+            if (read != ffmpeg.AVERROR_EOF || ffmpeg.avcodec_send_packet(decCtx, null) < 0)
+                throw new InvalidDataException("transcode_failed");
+            if (!DrainDecodedFrames(decCtx, encCtx, decFrame, swrFrame, encFmt, outRate, ref swr, chunker,
+                ref swrInFmt, ref swrInRate, ref swrInNbCh, ref swrInOrder, ref swrInMask, token))
+                throw new InvalidDataException("transcode_failed");
 
             while (true)
             {
                 token.ThrowIfCancellationRequested();
                 PrepareFrame(swrFrame, encFmt, outRate, &encCtx->ch_layout);
                 int flushRet = ffmpeg.swr_convert_frame(swr, swrFrame, null);
-                if (flushRet < 0 || swrFrame->nb_samples == 0) break;
+                if (flushRet < 0) throw new InvalidDataException("transcode_failed");
+                if (swrFrame->nb_samples == 0) break;
                 chunker.Push(swrFrame);
                 if (ffmpeg.swr_get_out_samples(swr, 0) <= 0) break;
             }
@@ -268,7 +286,7 @@ internal static unsafe class AutomationAudioTranscoder
                 throw new InvalidDataException("transcode_failed");
             DrainPackets(encCtx, ofmtCtx, outStream, outPkt, outRate);
 
-            if (ffmpeg.av_write_trailer(ofmtCtx) < 0)
+            if (!chunker.HasSamples || ffmpeg.av_write_trailer(ofmtCtx) < 0 || ofmtCtx->pb != null && ofmtCtx->pb->error < 0)
                 throw new InvalidDataException("transcode_failed");
         }
         finally
@@ -350,6 +368,7 @@ internal static unsafe class AutomationAudioTranscoder
         private readonly int _capacity;
         private int _filled;
         private long _nextPts;
+        internal bool HasSamples => _nextPts > 0;
 
         internal FrameChunker(AVCodecContext* encCtx, AVFormatContext* ofmtCtx, AVStream* outStream, int outRate, AVPacket* outPkt)
         {
@@ -368,7 +387,12 @@ internal static unsafe class AutomationAudioTranscoder
                 _frame = ffmpeg.av_frame_alloc();
                 if (_frame == null)
                     throw new InvalidDataException("transcode_failed");
-                ReallocFrame();
+                try { InitializeFrame(); }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
             }
         }
 
@@ -415,7 +439,9 @@ internal static unsafe class AutomationAudioTranscoder
                     _frame->pts = _nextPts;
                     _nextPts += _capacity;
                     Write(_frame);
-                    ReallocFrame();
+                    if (ffmpeg.av_frame_make_writable(_frame) < 0)
+                        throw new InvalidDataException("transcode_failed");
+                    _filled = 0;
                 }
             }
         }
@@ -431,7 +457,7 @@ internal static unsafe class AutomationAudioTranscoder
             }
         }
 
-        private void ReallocFrame()
+        private void InitializeFrame()
         {
             ffmpeg.av_frame_unref(_frame);
             _frame->format = (int)_encCtx->sample_fmt;

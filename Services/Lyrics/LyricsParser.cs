@@ -209,6 +209,14 @@ public sealed partial class LyricsParser
     public string ExportLrc(LyricsDocument document, CancellationToken token = default) =>
         GenerateLrc(ParseSource(document.Original.Content, Detect(document.Original.Content), token).Select(line => (line.Start, line.Text)));
 
+    // CLI 生成的译轨允许省略部分原词，但每个提交的时间戳都必须能按播放规则匹配。
+    internal bool CanAlignTranslation(LyricsDocument original, string lrc, CancellationToken token)
+    {
+        var lines = InTimeOrder(ParseSource(original.Original.Content, original.Original.Format, token));
+        var translated = ParseSource(lrc, LyricsFormat.Lrc, token);
+        return translated.Count > 0 && AlignTranslations(lines, translated).Count(text => text != null) == translated.Count;
+    }
+
     private static string?[] AlignTranslations(List<SourceLine> original, List<SourceLine> translation)
     {
         var result = new string?[original.Count];

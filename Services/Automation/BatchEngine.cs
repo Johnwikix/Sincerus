@@ -37,8 +37,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         internal string? Serialized;
         internal string? Conflict;
         internal string? Translation;
-        internal LyricsPlan? LyricsPlan;
-        internal TranslationPlan? TranslationPlan;
         internal FileStream? Audio;
         internal string? CurrentFileKey;
         internal FileIntent? Original;
@@ -433,12 +431,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                             return;
                         }
                     }
-                    item.LyricsPlan = built;
                     item.Plan ??= new(proposal, track.SongId, key, built.TranslationSource, null, Lyrics: built);
-                }
-                else
-                {
-                    item.LyricsPlan = item.Plan!.Lyrics!;
                 }
                 if (item.Plan!.Lyrics?.Files is { Length: > 0 } baselines && _command.Action != "stage")
                 {
@@ -474,13 +467,12 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                     bool matches = reverse
                         ? source.Language == expectedSource.Language && source.Source == expectedSource.Source &&
                           source.OwnerKind == expectedSource.OwnerKind && source.OwnerId == expectedSource.OwnerId &&
-                          source.Revision == expectedSource.Revision && source.OriginalHash == expectedSource.OriginalHash &&
+                          expectedSource.MatchesRevision(source.Revision) && source.OriginalHash == expectedSource.OriginalHash &&
                           source.SourceHash == expectedSource.SourceHash && source.SourceOrder == expectedSource.SourceOrder &&
                           source.LocatorHash == expectedSource.LocatorHash
                         : source == expectedSource;
                     if (!matches) { item.Conflict = "source_changed"; return; }
                 }
-                item.TranslationPlan = tPlan;
                 item.Plan ??= new(proposal, track.SongId, key, source, null, Translation: tPlan);
                 if (item.Plan.Translation?.File is { } tFile && _command.Action != "stage")
                 {
@@ -642,6 +634,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         if (current.SharedSource) return "shared_source";
         if (_header.Parent == null && item.Proposal.Fields != null)
             return MetadataEdits.Conflict(item.Plan!, current);
+        if (item.Proposal.IsLyricsProposal && Selected(item, "lyrics") && current.HasDependentTranslation)
+            return "translation_dependency";
         if (item.Proposal.Lines != null && (previous.Document != current.Document || previous.Kind != current.Kind ||
             previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||
             previous.TranslationGeneration != current.TranslationGeneration || previous.Duration != current.Duration ||

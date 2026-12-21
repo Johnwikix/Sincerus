@@ -18,7 +18,7 @@ internal sealed record TrackSnapshot(TrackInfo Track, string Path, long Duration
     int? TitleFallback, bool SharedSource,
     LyricsDocument? AutomationDocument = null, string? AutomationLyricsSource = null,
     long? AutomationLyricsChangeId = null, long AutomationLyricsGeneration = 0,
-    string? TranslationLrc = null, long? TranslationChangeId = null)
+    string? TranslationLrc = null, long? TranslationChangeId = null, bool HasDependentTranslation = false)
 {
     internal Dictionary<string, FieldOrigin> Origins { get; } = [];
     internal GroupPlan? Group { get; set; }
@@ -212,12 +212,22 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     automationLyricsGeneration = autoLyrics.Number(4);
                 }
             }
+            // 改写原词会触发 SQLite 清除依赖它的各语言译文。只允许替换同一提案中有恢复快照的译轨。
+            bool dependent = false;
+            if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.IsLyricsProposal) is { } original)
+            {
+                dependent = BatchSql.Scalar(db, """
+                    SELECT 1 FROM AutomationTranslation WHERE MusicId=? AND CurrentChangeId IS NOT NULL
+                        AND LanguageKey IS NOT ? AND json_valid(Source) AND json_extract(Source,'$.source')='automation'
+                    LIMIT 1
+                    """, track.MusicId, original.Translation == null ? null : LyricTasks.Canonical(query.Target)) != null;
+            }
             int extra = lyrics ? 26 : 19;
             var snapshot = new TrackSnapshot(track, path, Long(row, 17), Int(row, 18) != 0, lyrics && Int(row, 19) > 0,
                 document, lyrics ? Text(row, 23) : "", lyrics ? Text(row, 24) : "", lyrics ? Long(row, 25) : 0, rawFields, source, generation,
                 raw.sqlite3_column_type(row, extra) == raw.SQLITE_NULL ? null : Int(row, extra), Int(row, extra + 1) != 0,
                 automationDocument, automationLyricsSource, automationLyricsChangeId, automationLyricsGeneration,
-                translationLrc, translationChangeId);
+                translationLrc, translationChangeId, dependent);
             if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.Fields != null) is { } proposal)
                 MetadataEdits.Capture(db, snapshot, proposal, planGroups);
             _tracks.Add(snapshot);

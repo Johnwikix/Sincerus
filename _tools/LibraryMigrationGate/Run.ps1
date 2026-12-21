@@ -99,6 +99,12 @@ function Run-PublishedMigration {
             (Get-FileHash -LiteralPath (Join-Path $publish $relative)).Hash) { throw "Stale skill file $relative" }
     }
     Write-Host 'PASS packaged Sincerus library skill'
+    foreach ($icon in 'icon.ico','last.ico','next.ico','play.ico','stop.ico') {
+        $relative = "Assets/$icon"
+        if ((Get-FileHash -LiteralPath (Join-Path $repo $relative)).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $publish $relative)).Hash) { throw "Missing or stale shell icon $icon" }
+    }
+    Write-Host 'PASS packaged tray and taskbar icons'
     $outside = & $packagedCli library status --mode offline --json
     if ($LASTEXITCODE -ne 3 -or ($outside | ConvertFrom-Json).code -ne 'package_required') {
         throw 'The normal CLI must reject an unpackaged process before opening a library.'

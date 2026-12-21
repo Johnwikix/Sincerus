@@ -32,97 +32,63 @@ internal static partial class AutomationAudioCache
         Action<string, string, CancellationToken>? transcode = null,
         DateTime? nowUtcOverride = null, long maxBytes = MaxCacheBytes, TimeSpan? maxAge = null)
     {
-        if (!TryBeginPrepare(audioStamp, format, sizeBytes, local, policy, prepareMode, nowUtcOverride, maxBytes, maxAge,
-                out var fastResult, out string dir, out string key, out string target, out DateTime nowUtc, out TimeSpan effectiveMaxAge))
-            return fastResult;
-
-        await TranscodeGate.WaitAsync(token).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(() => TranscodeAndCommit(inputPath, dir, key, target, nowUtc, effectiveMaxAge, maxBytes, token, transcode),
-                token).ConfigureAwait(false);
-        }
-        finally
-        {
-            TranscodeGate.Release();
-        }
-    }
-
-    internal static PreparedAudio Prepare(string inputPath, string audioStamp, string format, long sizeBytes,
-        string local, ReadPolicy policy, string? prepareMode, CancellationToken token,
-        Action<string, string, CancellationToken>? transcode = null,
-        DateTime? nowUtcOverride = null, long maxBytes = MaxCacheBytes, TimeSpan? maxAge = null)
-    {
-        if (!TryBeginPrepare(audioStamp, format, sizeBytes, local, policy, prepareMode, nowUtcOverride, maxBytes, maxAge,
-                out var fastResult, out string dir, out string key, out string target, out DateTime nowUtc, out TimeSpan effectiveMaxAge))
-            return fastResult;
-
-        TranscodeGate.Wait(token);
-        try
-        {
-            return TranscodeAndCommit(inputPath, dir, key, target, nowUtc, effectiveMaxAge, maxBytes, token, transcode);
-        }
-        finally
-        {
-            TranscodeGate.Release();
-        }
-    }
-
-    private static bool TryBeginPrepare(string audioStamp, string format, long sizeBytes,
-        string local, ReadPolicy policy, string? prepareMode, DateTime? nowUtcOverride, long maxBytes, TimeSpan? maxAge,
-        out PreparedAudio fastResult, out string dir, out string key, out string target, out DateTime nowUtc, out TimeSpan effectiveMaxAge)
-    {
-        fastResult = default;
-        dir = "";
-        key = "";
-        target = "";
-        nowUtc = default;
-        effectiveMaxAge = default;
-
+        token.ThrowIfCancellationRequested();
         string mode = prepareMode ?? "auto";
         if (!ShouldTranscode(format, sizeBytes, mode))
         {
-            fastResult = new(null, null, null, mode == "none" ? null : false);
-            return false;
+            return new(null, null, null, mode == "none" ? null : false);
         }
 
         string cacheRoot = ResolveCacheRoot(local, policy);
         if (string.IsNullOrWhiteSpace(cacheRoot))
             throw new InvalidDataException("unsupported_location");
 
-        dir = GetDirectory(cacheRoot);
+        string dir = GetDirectory(cacheRoot);
         EnsureOwnedDirectory(cacheRoot, dir);
 
-        nowUtc = nowUtcOverride ?? DateTime.UtcNow;
-        effectiveMaxAge = maxAge ?? MaxAge;
-        key = Wire.Digest($"{audioStamp}|{ProfileId}");
-        target = Path.Combine(dir, key + Mp3Suffix);
+        DateTime nowUtc = nowUtcOverride ?? DateTime.UtcNow;
+        TimeSpan effectiveMaxAge = maxAge ?? MaxAge;
+        string key = Wire.Digest($"{audioStamp}|{ProfileId}");
+        string target = Path.Combine(dir, key + Mp3Suffix);
 
-        if (TryReuseExisting(target, nowUtc, effectiveMaxAge, out long cachedLength))
+        // 同曲请求先排队再占用转码名额。固定数量的锁避免长期保留每首歌的键。
+        var keyGate = KeyGates[(uint)key.GetHashCode(StringComparison.Ordinal) % KeyGates.Length];
+        await keyGate.WaitAsync(token).ConfigureAwait(false);
+        try
         {
-            Prune(dir, nowUtc, target, maxBytes, effectiveMaxAge);
-            fastResult = new(target, "mp3", cachedLength, true);
-            return false;
+            if (TryReuseExisting(target, nowUtc, effectiveMaxAge, out long length))
+                return new(target, "mp3", length, true);
+
+            await TranscodeGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                return await Task.Run(() => TranscodeAndCommit(inputPath, dir, key, target, nowUtc,
+                    effectiveMaxAge, maxBytes, token, transcode), token).ConfigureAwait(false);
+            }
+            finally { TranscodeGate.Release(); }
         }
-        return true;
+        finally { keyGate.Release(); }
+    }
+
+    private static readonly SemaphoreSlim[] KeyGates = CreateKeyGates();
+
+    private static SemaphoreSlim[] CreateKeyGates()
+    {
+        var gates = new SemaphoreSlim[64];
+        for (int i = 0; i < gates.Length; i++) gates[i] = new(1, 1);
+        return gates;
     }
 
     private static PreparedAudio TranscodeAndCommit(string inputPath, string dir, string key, string target,
         DateTime nowUtc, TimeSpan effectiveMaxAge, long maxBytes, CancellationToken token,
         Action<string, string, CancellationToken>? transcode)
     {
-        // 进入并发门闩后二次检查，避免同曲并发冷转码重复编码。
-        if (TryReuseExisting(target, nowUtc, effectiveMaxAge, out long cachedLength))
-        {
-            Prune(dir, nowUtc, target, maxBytes, effectiveMaxAge);
-            return new(target, "mp3", cachedLength, true);
-        }
-
         string part = Path.Combine(dir, $"{key}{Mp3Suffix}.{Guid.NewGuid():N}{PartSuffix}");
         try
         {
             var run = transcode ?? AutomationAudioTranscoder.TranscodeToSpeechMp3;
             run(inputPath, part, token);
+            token.ThrowIfCancellationRequested();
 
             var partInfo = new FileInfo(part);
             if (!partInfo.Exists || partInfo.Length <= 0 || (partInfo.Attributes & FileAttributes.ReparsePoint) != 0)

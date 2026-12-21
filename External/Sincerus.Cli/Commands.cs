@@ -318,7 +318,7 @@ internal static class Commands
                 case "--search" when command == "tracks": query = query with { Search = value }; break;
                 case "--music-id" when command is "export" or "audio_export": query = query with { MusicId = Number(value) }; break;
                 case "--prepare" when command == "audio_export" && value is "auto" or "always" or "none": query = query with { Prepare = value }; break;
-                case "--target" when command is "missing" or "export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
+                case "--target" when command is "missing" or "export" or "audio_export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
                 case "--input" when command == "preview" || batch?.Action == "stage": input = value; break;
                 case "--batch-id" when batch?.Action == "stage": batch = batch with { Id = value }; break;
                 case "--request-id" when batch?.Writes == true: batch = batch with { RequestId = value }; break;
@@ -403,6 +403,7 @@ internal static class Commands
             string key = args[start++];
             if (start >= args.Length) throw Invalid();
             string raw = args[start++];
+            if (raw.StartsWith("--", StringComparison.Ordinal)) throw Invalid();
             values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 [key] = ParseCliSettingValue(raw)
@@ -456,8 +457,8 @@ internal static class Commands
                 buffer.Write(bytes, 0, count);
             }
             int offset = buffer.GetBuffer().AsSpan(0, (int)buffer.Length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
-            var jsonBytes = buffer.GetBuffer().AsSpan(offset, (int)buffer.Length - offset);
-            using var doc = JsonDocument.Parse(jsonBytes.ToArray(), new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
+            var jsonBytes = buffer.GetBuffer().AsMemory(offset, (int)buffer.Length - offset);
+            using var doc = JsonDocument.Parse(jsonBytes, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
             if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Invalid();
             values = doc.RootElement.Deserialize(AutomationJson.Default.DictionaryStringJsonElement) ?? throw Invalid();
         }
