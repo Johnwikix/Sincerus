@@ -21,7 +21,11 @@ internal sealed partial class BatchEngine
         if (_header.OnlyFields == null) return true;
         string[] keys = _header.OnlyFields.Split(',');
         if (field != null) return Array.IndexOf(keys, field) >= 0;
-        return item.Proposal.Fields?.Keys.Any(k => Array.IndexOf(keys, k) >= 0) ?? Array.IndexOf(keys, "translation") >= 0;
+        if (item.Proposal.Fields != null) return item.Proposal.Fields.Keys.Any(k => Array.IndexOf(keys, k) >= 0);
+        if (item.Proposal.Lyrics != null)
+            return Array.IndexOf(keys, "lyrics") >= 0 ||
+                item.Plan?.Lyrics?.NormalizedTranslation != null && Array.IndexOf(keys, "translation") >= 0;
+        return Array.IndexOf(keys, "translation") >= 0;
     }
 
     private List<BatchEntry> ExecuteBlock(sqlite3 db, CancellationToken token)
@@ -36,21 +40,34 @@ internal sealed partial class BatchEngine
             var proposal = item.Proposal;
             var track = current.GetValueOrDefault(proposal.MusicId);
             string? error = Selected(item, null) ? Conflict(item, track) : null;
-            IEnumerable<string> fields = proposal.Fields is null ? new[] { "translation" } : proposal.Fields.Keys;
+            IEnumerable<string> fields = proposal.Fields != null ? proposal.Fields.Keys :
+                proposal.Lyrics != null ? (item.Plan?.Lyrics?.NormalizedTranslation != null ? new[] { "lyrics", "translation" } : new[] { "lyrics" }) :
+                new[] { "translation" };
             var edit = item.Plan?.Edit;
-            bool dependent = edit?.Group != null || edit?.File != null;
+            bool dependent = edit?.Group != null || edit?.File != null ||
+                item.Plan?.Lyrics?.Files != null || item.Plan?.Translation?.File != null;
             if ((dependent || edit?.Baseline != null) && Selected(item, null) && !fields.All(f => Selected(item, f)))
                 throw new InvalidDataException("partial_dependency");
+            if (reverse && proposal.Lyrics != null && item.Plan?.Lyrics?.NormalizedTranslation != null &&
+                Selected(item, "lyrics") && !Selected(item, "translation"))
+            {
+                bool translationUnreversed = Scalar(db, """
+                    SELECT 1 FROM AutomationChange c WHERE c.BatchId=? AND c.Ordinal=? AND c.FieldKey='translation'
+                        AND NOT EXISTS(SELECT 1 FROM AutomationChange r WHERE r.ReversesChangeId=c.ChangeId)
+                    """, _header.Parent, item.Ordinal) != null;
+                if (translationUnreversed) throw new InvalidDataException("partial_dependency");
+            }
             int start = entries.Count, offset = changes.Count, errors = conflicts;
             if (error == null && edit?.Group != null && Selected(item, null))
             {
                 try { item.Group = GroupEdits.Check(db, _header.Parent, item.Ordinal, proposal.MusicId, edit.Group); }
                 catch (InvalidDataException ex) { error = ex.Message; }
             }
-            if (error == null && reverse && edit?.File != null && item.Original == null) error = "file_changed";
+            if (error == null && reverse && (edit?.File != null || item.Plan?.Lyrics?.Files != null || item.Plan?.Translation?.File != null) && item.Original == null)
+                error = "file_changed";
             foreach (string field in fields)
             {
-                if (field != "translation" && Array.IndexOf(LibraryReader.Fields, field) < 0)
+                if (field is not ("translation" or "lyrics") && Array.IndexOf(LibraryReader.Fields, field) < 0)
                     throw new InvalidDataException("invalid_proposal");
                 if (!Selected(item, field))
                 {
@@ -60,10 +77,12 @@ internal sealed partial class BatchEngine
                 var change = InspectField(db, item, track, field, error, out string state);
                 if (change != null) changes.Add(change);
                 else if (state != "already_undone" && state != "not_applied") conflicts++;
+                LyricsPreview? lyricsPreview = entries.Count == start ? BuildLyricsPreview(item, reverse) : null;
                 entries.Add(new(item.Ordinal, proposal.MusicId, state, field,
-                    field == "translation" ? null : change?.Before,
-                    field == "translation" ? null : change?.After, Edit: entries.Count == start && edit != null ?
-                        edit.Preview(item.Plan!.Before!, proposal, grant.Policy.RequireFileApproval, reverse ? item.Group : null) : null, GroupOperationId: item.Group?.Id));
+                    field is "translation" or "lyrics" ? null : change?.Before,
+                    field is "translation" or "lyrics" ? null : change?.After, Edit: entries.Count == start && edit != null ?
+                        edit.Preview(item.Plan!.Before!, proposal, grant.Policy.RequireFileApproval, reverse ? item.Group : null) : null,
+                    GroupOperationId: item.Group?.Id, LyricsEdit: lyricsPreview));
             }
             if (edit?.Baseline != null && Selected(item, null))
             {
@@ -92,14 +111,22 @@ internal sealed partial class BatchEngine
         {
             var first = group.First();
             int id = first.Track.Track.MusicId;
-            if (first.Field == "translation")
+            var work = first.Item;
+            if (work.Proposal.Fields == null)
             {
-                SaveTranslation(db, first);
+                if (work.Files != null)
+                {
+                    ReleaseSourceHandlesFor(first.Track.Path);
+                    work.Files.Swap(db, work.Audio!, token);
+                }
+                var lyricsChange = group.FirstOrDefault(c => c.Field == "lyrics");
+                var translationChange = group.FirstOrDefault(c => c.Field == "translation");
+                if (lyricsChange != null) SaveLyrics(db, lyricsChange);
+                if (translationChange != null) SaveTranslation(db, translationChange);
                 ChangedLyrics.Add(id);
             }
             else
             {
-                var work = first.Item;
                 work.Files?.Swap(db, work.Audio!, token);
                 SaveFields(db, group.ToList());
                 if (work.Group != null)
@@ -142,9 +169,31 @@ internal sealed partial class BatchEngine
         return entries;
     }
 
+    private static LyricsPreview? BuildLyricsPreview(Work item, bool reverse)
+    {
+        if (item.Plan?.Lyrics is { } lp)
+        {
+            bool hasFiles = lp.Files is { Length: > 0 };
+            long? backup = hasFiles ? lp.Files!.Sum(f => f.BackupBytes) : null;
+            return new(lp.Source.Storage, hasFiles ? LyricTasks.SidecarLrcPath(item.Snapshot?.Path ?? "") : null,
+                lp.Source.Override && (lp.Source.ExistingSource != "none" || hasFiles && lp.Files!.Any(f => f.Existed)),
+                backup, lp.NormalizedTranslation != null,
+                hasFiles && lp.NormalizedTranslation != null ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null);
+        }
+        if (item.Plan?.Translation is { } tp && item.Plan.Source is { } ts)
+        {
+            bool hasFile = tp.File != null;
+            return new(ts.Storage, hasFile ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null,
+                ts.Override && (tp.PreviousChangeId != null || tp.File?.Existed == true),
+                tp.File?.BackupBytes, true, hasFile ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null);
+        }
+        return null;
+    }
+
     private Change? InspectField(sqlite3 db, Work item, TrackSnapshot? track, string field, string? error, out string state)
     {
         bool lyric = field == "translation";
+        bool originalLyric = field == "lyrics";
         int id = item.Proposal.MusicId;
         long? reverse = null;
         long expectedGeneration = 0;
@@ -167,35 +216,59 @@ internal sealed partial class BatchEngine
         using var owner = lyric
             ? new BatchSql(db, "SELECT CurrentChangeId,Generation,TranslationLrc,Source FROM AutomationTranslation WHERE MusicId=? AND LanguageKey=?",
                 id, _header.Target)
-            : new BatchSql(db, "SELECT CurrentChangeId,Generation,Protected,FileKey FROM AutomationFieldState WHERE MusicId=? AND FieldKey=?", id, field);
+            : originalLyric
+                ? new BatchSql(db, "SELECT CurrentChangeId,Generation,Lyrics,Source FROM AutomationLyrics WHERE MusicId=?", id)
+                : new BatchSql(db, "SELECT CurrentChangeId,Generation,Protected,FileKey FROM AutomationFieldState WHERE MusicId=? AND FieldKey=?", id, field);
         bool found = owner.Next();
         long generation = found ? owner.Number(1) : 0;
         long current = found ? owner.Number(0) : 0;
-        string? value = lyric ? (found ? owner.Text(2) : null) : track.RawFields[field];
+        string? value = lyric || originalLyric ? (found ? owner.Text(2) : null) : track.RawFields[field];
         if (reverse.HasValue)
         {
-            bool restored = !lyric && generation != expectedGeneration &&
+            bool restored = generation != expectedGeneration &&
                 Scalar(db, "SELECT 1 FROM AutomationChange WHERE RestoresChangeId=? AND Generation=? AND MusicId=? AND FieldKey=?",
                     reverse, generation, id, field) != null;
+            string expectedOwner = originalLyric
+                ? JsonSerializer.Serialize(item.Plan!.Lyrics!.Source, AutomationJson.Default.AutomationLyricsSource)
+                : lyric
+                    ? BatchJson.Serialize(item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.TranslationSource! : item.Plan!.Source!)
+                    : item.CurrentFileKey!;
             if (current != reverse || generation != expectedGeneration && !restored || value != before ||
-                owner.Text(3) != (lyric ? BatchJson.Serialize(item.Plan!.Source!) : item.CurrentFileKey))
+                owner.Text(3) != expectedOwner)
             {
                 state = "ownership_changed";
                 return null;
             }
         }
+        else if (originalLyric)
+        {
+            var lp = item.Plan!.Lyrics!;
+            if (current != 0 && !lp.Source.Override) { state = "ownership_changed"; return null; }
+            before = lp.PreviousLyrics;
+            if (value != before) { state = "target_changed"; return null; }
+            after = lp.Source.Storage == "file" ? null : lp.NormalizedLyrics;
+        }
+        else if (lyric)
+        {
+            var ts = item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.TranslationSource! : item.Plan!.Source!;
+            if (current != 0 && !ts.Override) { state = "ownership_changed"; return null; }
+            before = item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.PreviousTranslation : item.Plan!.Translation?.PreviousTranslation;
+            if (value != before) { state = "target_changed"; return null; }
+            string rawText = item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.NormalizedTranslation! : item.Translation!;
+            after = ts.Storage == "file" && ts.Source == "file" ? null : rawText;
+        }
         else
         {
-            if ((current != 0 || !lyric && found && owner.Number(2) != 0) &&
-                (lyric || item.Proposal.Intent is null or "fill" || item.Plan?.Edit == null))
+            if ((current != 0 || found && owner.Number(2) != 0) &&
+                (item.Proposal.Intent is null or "fill" || item.Plan?.Edit == null))
             {
                 state = "ownership_changed";
                 return null;
             }
-            before = lyric ? null : item.Plan!.Before![field];
+            before = item.Plan!.Before![field];
             if (value != before) { state = "target_changed"; return null; }
-            after = lyric ? item.Translation! : item.Proposal.Fields![field];
-            if (!lyric && item.Plan!.Edit?.Baseline?.Tags.TryGetValue(field, out var disk) == true) before = disk;
+            after = item.Proposal.Fields![field];
+            if (item.Plan!.Edit?.Baseline?.Tags.TryGetValue(field, out var disk) == true) before = disk;
         }
         state = "eligible";
         return new(item, track, field, before, after, generation + 1, reverse);
@@ -339,14 +412,46 @@ internal sealed partial class BatchEngine
         }
     }
 
+    private void SaveLyrics(sqlite3 db, Change change)
+    {
+        var lp = change.Item.Plan!.Lyrics!;
+        bool reverse = change.Reverse != null;
+        long? restores = reverse && lp.PreviousChangeId != null ? lp.PreviousChangeId : null;
+        long id = Record(db, change, restores);
+        string source = reverse && lp.PreviousSource != null
+            ? lp.PreviousSource
+            : JsonSerializer.Serialize(lp.Source, AutomationJson.Default.AutomationLyricsSource);
+        string? text = reverse ? lp.PreviousLyrics : change.After;
+        int format = text == null ? 0 : (int)new Lyrics.LyricsParser().Detect(text);
+        long? changeId = reverse ? lp.PreviousChangeId : id;
+        RequireOne(db, """
+            INSERT INTO AutomationLyrics(MusicId,Source,Lyrics,LyricsFormat,CurrentChangeId,Generation) VALUES(?,?,?,?,?,?)
+            ON CONFLICT(MusicId) DO UPDATE SET Source=excluded.Source,Lyrics=excluded.Lyrics,
+                LyricsFormat=excluded.LyricsFormat,CurrentChangeId=excluded.CurrentChangeId,Generation=excluded.Generation
+            """, change.Track.Track.MusicId, source, text, format, changeId, change.Generation);
+    }
+
     private void SaveTranslation(sqlite3 db, Change change)
     {
-        long id = Record(db, change);
+        bool reverse = change.Reverse != null;
+        bool fromLyrics = change.Item.Proposal.Lyrics != null;
+        var ts = fromLyrics ? change.Item.Plan!.Lyrics!.TranslationSource! : change.Item.Plan!.Source!;
+        string? prevSource = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslationSource : change.Item.Plan!.Translation?.PreviousSource;
+        long? prevChangeId = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslationChangeId : change.Item.Plan!.Translation?.PreviousChangeId;
+        string? prevText = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslation : change.Item.Plan!.Translation?.PreviousTranslation;
+        // Re-read current generation because SaveLyrics triggers may have bumped AutomationTranslation.Generation.
+        string? currentGenText = Scalar(db, "SELECT Generation FROM AutomationTranslation WHERE MusicId=? AND LanguageKey=?",
+            change.Track.Track.MusicId, _header.Target);
+        long nextGen = (currentGenText == null ? 0 : long.Parse(currentGenText, System.Globalization.CultureInfo.InvariantCulture)) + 1;
+        long? restores = reverse && prevChangeId != null ? prevChangeId : null;
+        long id = Record(db, change with { Generation = nextGen }, restores);
+        string source = reverse && prevSource != null ? prevSource : BatchJson.Serialize(ts);
+        string? text = reverse ? prevText : change.After;
+        long? changeId = reverse ? prevChangeId : id;
         RequireOne(db, """
             INSERT INTO AutomationTranslation(MusicId,LanguageKey,Source,TranslationLrc,CurrentChangeId,Generation) VALUES(?,?,?,?,?,?)
             ON CONFLICT(MusicId,LanguageKey) DO UPDATE SET Source=excluded.Source,TranslationLrc=excluded.TranslationLrc,
                 CurrentChangeId=excluded.CurrentChangeId,Generation=excluded.Generation
-            """, change.Track.Track.MusicId, _header.Target, BatchJson.Serialize(change.Item.Plan!.Source!), change.After,
-            change.Reverse == null ? id : null, change.Generation);
+            """, change.Track.Track.MusicId, _header.Target, source, text, changeId, nextGen);
     }
 }

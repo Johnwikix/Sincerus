@@ -46,9 +46,11 @@ internal static class AutomationIdentity
         Key(file.SafeFileHandle, path, deletePending) +
         FormattableString.Invariant($"|{file.Length}|{File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks}");
 
-    internal static FileStream HoldAudio(string path, out string stamp)
+    internal static FileStream HoldAudio(string path, out string stamp) => HoldAudio(path, Local, out stamp);
+
+    internal static FileStream HoldAudio(string path, string local, out string stamp)
     {
-        if (path.AsSpan(Math.Min(2, path.Length)).IndexOf(':') >= 0 || !LyricTasks.IsLocalFile(path, Local))
+        if (path.AsSpan(Math.Min(2, path.Length)).IndexOf(':') >= 0 || !LyricTasks.IsLocalFile(path, local))
             throw new InvalidDataException("unsupported_location");
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         try

@@ -81,11 +81,13 @@ foreach ($profile in 'read','export') {
         Assert-Fixture ($searchHit.Count -eq 1 -and $searchHit[0].track.musicId -eq 2) 'MCP tracks_list search failed'
         $null = Invoke-McpRequest 'tools/call' @{name='tracks_list';arguments=@{search='   '}} -32602
         if ($profile -eq 'read') {
-            Assert-Fixture ($catalog.Count -eq 5 -and $catalog.name -notcontains 'lyrics_export') 'Unexpected default tools'
+            Assert-Fixture ($catalog.Count -eq 6 -and $catalog.name -notcontains 'lyrics_export' -and $catalog.name -notcontains 'lyrics_audio_export') 'Unexpected default tools'
+            Assert-Fixture ($catalog.name -contains 'lyrics_original_missing') 'Read session missing lyrics_original_missing'
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_export';arguments=@{musicId=3}} -32602
+            $null = Invoke-McpRequest 'tools/call' @{name='lyrics_audio_export';arguments=@{musicId=3}} -32602
             $null = Invoke-McpRequest 'tools/call' @{name='batch_preview';arguments=@{items=@(@{musicId=3;taskId=('A'*64);lines=@()})}} -32602
         } else {
-            Assert-Fixture ($catalog.Count -eq 6) 'Unexpected export tools'
+            Assert-Fixture ($catalog.Count -eq 8 -and $catalog.name -contains 'lyrics_audio_export') 'Unexpected export tools'
             $exported = Invoke-McpTool 'lyrics_export' @{musicId=3}
             Assert-Fixture ($exported.data.items[0].state -eq 'missing') 'Export-only session failed'
         }
@@ -96,7 +98,9 @@ Set-PlayerState '3' '3'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $catalog = Initialize-McpSession
-    Assert-Fixture ($catalog.Count -eq 18 -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
+    Assert-Fixture ($catalog.Count -eq 20 -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
+        ($catalog | Where-Object name -EQ 'lyrics_original_missing').annotations.readOnlyHint -and
+        ($catalog | Where-Object name -EQ 'lyrics_audio_export').annotations.readOnlyHint -and
         -not ($catalog | Where-Object name -EQ 'batch_undo').annotations.readOnlyHint -and
         -not ($catalog | Where-Object name -EQ 'library_compact').annotations.readOnlyHint) 'MCP tool annotations'
     $null = Invoke-McpRequest 'tools/call' @{name='library_compact';arguments=@{dryRun=$true;vacuum=$true}} -32602

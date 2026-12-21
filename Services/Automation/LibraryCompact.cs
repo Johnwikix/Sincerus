@@ -180,7 +180,7 @@ internal static class LibraryCompact
             if (hasFile) Execute(db, "DELETE FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=1", id);
             if (hasChange)
                 Execute(db, """
-                    UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','additionalBaseline')
+                    UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','lyrics','additionalBaseline')
                         THEN AfterValue END WHERE BatchId=?
                     """, id);
             if (hasReceipt) Execute(db, "UPDATE AutomationReceipt SET Result='{}' WHERE BatchId=?", id);

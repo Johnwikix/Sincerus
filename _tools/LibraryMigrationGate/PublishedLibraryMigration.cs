@@ -126,10 +126,10 @@ using (var source = new SQLiteConnection(seedPath))
     source.Execute("ALTER TABLE Music ADD COLUMN Lyrics TEXT");
     source.Execute("UPDATE Music SET Lyrics=? WHERE Id=?", oldLyric, musicId);
     source.Execute("CREATE INDEX Music_SongId ON Music(SongId)");
-    foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation_*'").ToArray())
+    foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation*'").ToArray())
         source.Execute($"DROP TRIGGER [{name}]");
     foreach (string table in new[] { "AutomationLibrary", "AutomationBatch", "AutomationItem", "AutomationChange",
-        "AutomationFieldState", "AutomationTranslation", "AutomationReceipt", "AutomationUsage",
+        "AutomationFieldState", "AutomationTranslation", "AutomationLyrics", "AutomationReceipt", "AutomationUsage",
         "AutomationApproval", "AutomationGroupMutation", "AutomationGroupOperation", "AutomationFileOperation" })
         source.Execute($"DROP TABLE [{table}]");
     source.Execute($"PRAGMA main.user_version={oldVersion}");
@@ -185,7 +185,7 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
     Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*'") == 0,
-        "backup predates v23-v26 automation objects");
+        "backup predates v23-v27 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -217,6 +217,11 @@ try
     Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
         db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_SongLyrics_INSERT' AND sql LIKE '%json_extract%'") == 1,
         "v26 merged-song lookup and source-aware translation guards available");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationLyrics") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_AutomationLyrics_Active'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_SongLyrics_INSERT'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_Translation_UPDATE'") == 1,
+        "v27 AutomationLyrics table, index and guards available");
     CheckIdentity(db, historicalSongId: songId);
     Check(db.ExecuteScalar<string>($"SELECT Value FROM {archiveName} WHERE SourceTable='Music' AND MusicId=? AND Field='Lyrics'", musicId) == oldLyric &&
         db.ExecuteScalar<int>("SELECT count(*) FROM Music WHERE Id=? AND Lyrics IS NULL", musicId) == 1,
@@ -255,6 +260,11 @@ try
     Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
         db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_SongLyrics_INSERT' AND sql LIKE '%json_extract%'") == 1,
         "v26 merged-song lookup and source-aware translation guards available");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationLyrics") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_AutomationLyrics_Active'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_SongLyrics_INSERT'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_Translation_UPDATE'") == 1,
+        "v27 AutomationLyrics table, index and guards available");
     CheckIdentity(db, historicalSongId: songId);
 }
 finally { same.CloseAsync().GetAwaiter().GetResult(); }

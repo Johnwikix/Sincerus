@@ -182,11 +182,26 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         if (!Music.IsLocal || Music.Id <= 0) return;
         try
         {
-            var (fieldCount, languages) = await LyricsRefreshService
+            var (fieldCount, hasOriginalLyrics, languages) = await LyricsRefreshService
                 .ReadCliEnrichmentSummaryAsync(_database.GetDbConnection(), Music.Id, _closed.Token);
             if (_stopped) return;
             string langText = languages.Length > 0 ? string.Join(", ", languages) : "";
-            if (fieldCount > 0 && languages.Length > 0)
+            if (fieldCount > 0 && hasOriginalLyrics && languages.Length > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliAll"), fieldCount, langText);
+            }
+            else if (fieldCount > 0 && hasOriginalLyrics)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliOriginalAndFields"), fieldCount);
+            }
+            else if (hasOriginalLyrics && languages.Length > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliOriginalAndTranslation"), langText);
+            }
+            else if (fieldCount > 0 && languages.Length > 0)
             {
                 CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                     ToolUtils.GetString("MusicDetailCliBoth"), fieldCount, langText);
@@ -195,6 +210,10 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
             {
                 CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                     ToolUtils.GetString("MusicDetailCliFieldsOnly"), fieldCount);
+            }
+            else if (hasOriginalLyrics)
+            {
+                CliEnrichmentNotice = ToolUtils.GetString("MusicDetailCliOriginalOnly");
             }
             else if (languages.Length > 0)
             {
@@ -205,6 +224,10 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
             {
                 CliTranslationNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                     ToolUtils.GetString("MusicDetailCliLyricsHint"), langText);
+            }
+            else if (hasOriginalLyrics)
+            {
+                CliTranslationNotice = ToolUtils.GetString("MusicDetailCliOriginalHint");
             }
         }
         catch (OperationCanceledException) when (_stopped) { }

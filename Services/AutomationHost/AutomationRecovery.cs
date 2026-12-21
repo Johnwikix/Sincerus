@@ -71,7 +71,7 @@ internal sealed partial class PlayerLibrarySession
         db.Execute("DELETE FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=1", id);
         // 反向引用、代次以及扫描/保存仍可能使用的字段值必须保留。活动译文有独立存储。
         db.Execute("""
-            UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','additionalBaseline')
+            UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','lyrics','additionalBaseline')
                 THEN AfterValue END WHERE BatchId=?
             """, id);
         db.Execute("UPDATE AutomationReceipt SET Result='{}' WHERE BatchId=?", id);

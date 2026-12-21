@@ -261,6 +261,8 @@ internal static class Commands
             ["tracks", "list", ..] => "tracks",
             ["lyrics", "missing", ..] => "missing",
             ["lyrics", "export", ..] => "export",
+            ["lyrics", "original-missing", ..] => "original_missing",
+            ["lyrics", "audio-export", ..] => "audio_export",
             ["batch", "preview", ..] => "preview",
             ["batch", _, ..] or ["request", "status", ..] => "batch",
             _ => throw Invalid()
@@ -298,11 +300,11 @@ internal static class Commands
             switch (option)
             {
                 case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
-                case "--limit" when command is "tracks" or "missing" || batch?.Action is "show" or "list": query = query with { Limit = Number(value) }; break;
+                case "--limit" when command is "tracks" or "missing" or "original_missing" || batch?.Action is "show" or "list": query = query with { Limit = Number(value) }; break;
                 case "--cursor": query = query with { Cursor = value }; break;
                 case "--missing": query = query with { Missing = value }; break;
                 case "--search" when command == "tracks": query = query with { Search = value }; break;
-                case "--music-id" when command == "export": query = query with { MusicId = Number(value) }; break;
+                case "--music-id" when command is "export" or "audio_export": query = query with { MusicId = Number(value) }; break;
                 case "--target" when command is "missing" or "export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
                 case "--input" when command == "preview" || batch?.Action == "stage": input = value; break;
                 case "--batch-id" when batch?.Action == "stage": batch = batch with { Id = value }; break;

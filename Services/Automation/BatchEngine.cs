@@ -37,6 +37,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         internal string? Serialized;
         internal string? Conflict;
         internal string? Translation;
+        internal LyricsPlan? LyricsPlan;
+        internal TranslationPlan? TranslationPlan;
         internal FileStream? Audio;
         internal string? CurrentFileKey;
         internal FileIntent? Original;
@@ -278,7 +280,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         foreach (var item in _work)
         {
             item.Snapshot = snapshots.GetValueOrDefault(item.Proposal.MusicId);
-            if (_header.Parent != null && item.Plan?.Edit?.File != null)
+            if (_header.Parent != null && (item.Plan?.Edit?.File != null || item.Plan?.Lyrics?.Files != null || item.Plan?.Translation?.File != null))
                 item.Original = AutomationFiles.Original(db, grant.InstanceId, _header.Parent, item.Ordinal, item.Proposal.MusicId);
         }
         return null;
@@ -360,7 +362,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         if (snapshot.Pending) { item.Conflict = "pending_file_write"; return; }
         var track = snapshot.Track;
         string key;
-        try { item.Audio = AutomationIdentity.HoldAudio(snapshot.Path, out key); }
+        try { item.Audio = AutomationIdentity.HoldAudio(snapshot.Path, local, out key); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
             item.Conflict = "target_changed";
@@ -408,18 +410,89 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 return;
             }
         }
+        else if (proposal.Lyrics != null)
+        {
+            try
+            {
+                if (!reverse)
+                {
+                    LyricsPlan? built = null;
+                    var resolver = new LyricTasks(local, grant, _header.Target, sources: _sources, absent: _absent,
+                        captureLyrics: plan => built = plan);
+                    var preview = await resolver.ResolveLyricsProposalAsync(snapshot, proposal, token).ConfigureAwait(false);
+                    if (built == null) { item.Conflict = preview.State; return; }
+                    if (item.Plan != null)
+                    {
+                        var existing = item.Plan.Lyrics!;
+                        if (built.PathHash != existing.PathHash || built.Source != existing.Source ||
+                            built.NormalizedLyrics != existing.NormalizedLyrics || built.Format != existing.Format ||
+                            built.NormalizedTranslation != existing.NormalizedTranslation ||
+                            built.TranslationSource != existing.TranslationSource)
+                        {
+                            item.Conflict = "source_changed";
+                            return;
+                        }
+                    }
+                    item.LyricsPlan = built;
+                    item.Plan ??= new(proposal, track.SongId, key, built.TranslationSource, null, Lyrics: built);
+                }
+                else
+                {
+                    item.LyricsPlan = item.Plan!.Lyrics!;
+                }
+                if (item.Plan!.Lyrics?.Files is { Length: > 0 } baselines && _command.Action != "stage")
+                {
+                    var contents = item.Plan.Lyrics.NormalizedTranslation != null
+                        ? new[] { item.Plan.Lyrics.NormalizedLyrics, item.Plan.Lyrics.NormalizedTranslation }
+                        : new[] { item.Plan.Lyrics.NormalizedLyrics };
+                    item.Files = AutomationFiles.PrepareLyrics(snapshot.Path, baselines, contents, reverse, item.Original,
+                        _command.Action == "undo-plan", token, local);
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                item.Conflict = Wire.Failure(ex).Code;
+                return;
+            }
+        }
         else
         {
-            TranslationSource? source = null;
-            var resolver = new LyricTasks(local, grant, _header.Target, (basis, text) =>
+            try
             {
-                source = basis;
-                item.Translation = text;
-            }, reverse, _sources, _absent);
-            var preview = await resolver.ResolveAsync(snapshot, false, reverse ? null : proposal, token).ConfigureAwait(false);
-            if (source == null) { item.Conflict = preview.State; return; }
-            if (item.Plan != null && source != item.Plan.Source) { item.Conflict = "source_changed"; return; }
-            item.Plan ??= new(proposal, track.SongId, key, source, null);
+                TranslationSource? source = null;
+                TranslationPlan? tPlan = null;
+                var resolver = new LyricTasks(local, grant, _header.Target, (basis, text) =>
+                {
+                    source = basis;
+                    item.Translation = text;
+                }, reverse, _sources, _absent, captureTranslationPlan: p => tPlan = p);
+                var preview = await resolver.ResolveAsync(snapshot, false, reverse ? null : proposal, token).ConfigureAwait(false);
+                if (source == null) { item.Conflict = preview.State; return; }
+                if (item.Plan != null)
+                {
+                    var expectedSource = item.Plan.Source!;
+                    bool matches = reverse
+                        ? source.Language == expectedSource.Language && source.Source == expectedSource.Source &&
+                          source.OwnerKind == expectedSource.OwnerKind && source.OwnerId == expectedSource.OwnerId &&
+                          source.Revision == expectedSource.Revision && source.OriginalHash == expectedSource.OriginalHash &&
+                          source.SourceHash == expectedSource.SourceHash && source.SourceOrder == expectedSource.SourceOrder &&
+                          source.LocatorHash == expectedSource.LocatorHash
+                        : source == expectedSource;
+                    if (!matches) { item.Conflict = "source_changed"; return; }
+                }
+                item.TranslationPlan = tPlan;
+                item.Plan ??= new(proposal, track.SongId, key, source, null, Translation: tPlan);
+                if (item.Plan.Translation?.File is { } tFile && _command.Action != "stage")
+                {
+                    item.Files = AutomationFiles.PrepareLyrics(snapshot.Path, [tFile],
+                        [reverse ? "" : item.Translation!], reverse, item.Original, _command.Action == "undo-plan", token, local);
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                item.Conflict = Wire.Failure(ex).Code;
+                return;
+            }
         }
         item.Serialized ??= BatchJson.Serialize(item.Plan);
     }
@@ -433,7 +506,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 Stage(db);
                 break;
             case "seal":
-                if (_header.IncludesGrouping || _header.IncludesFiles) CheckDependencies(db);
+                CheckDependencies(db);
                 _header = _header with
                 {
                     State = "sealed", Mode = _command.Mode, OnConflict = _command.OnConflict,
@@ -489,7 +562,11 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             int size = Encoding.UTF8.GetByteCount(json);
             if (size > Wire.MaxBytes / 2) throw new InvalidDataException("too_large");
             bytes += size;
-            string target = FormattableString.Invariant($"{item.Proposal.MusicId}|{plan.Source?.Language ?? "fields"}");
+            string target = item.Proposal.Fields != null
+                ? FormattableString.Invariant($"{item.Proposal.MusicId}|fields")
+                : item.Proposal.Lyrics != null
+                    ? FormattableString.Invariant($"{item.Proposal.MusicId}|lyrics")
+                    : FormattableString.Invariant($"{item.Proposal.MusicId}|{plan.Source!.Language}");
             if (Execute(db, "INSERT OR IGNORE INTO AutomationItem(BatchId,Ordinal,Target,Payload) VALUES(?,?,?,?)",
                 _header.BatchId, item.Ordinal, target, json) != 1) throw new InvalidDataException("duplicate_target");
             hash = Wire.Digest(hash + json);
@@ -510,14 +587,23 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
     {
         var targeted = new HashSet<int>();
         var reserved = new HashSet<int>();
+        var lyricsTargeted = new HashSet<int>();
+        var translationTargeted = new HashSet<int>();
         using var row = new BatchSql(db, """
             SELECT json_extract(Payload,'$.proposal.musicId'),json_extract(Payload,'$.edit.group.impact.musicIds'),
-                json_extract(Payload,'$.proposal.writeFile') FROM AutomationItem WHERE BatchId=? ORDER BY Ordinal
+                json_extract(Payload,'$.proposal.writeFile'),
+                json_extract(Payload,'$.proposal.lyrics') IS NOT NULL,
+                json_extract(Payload,'$.proposal.lines') IS NOT NULL
+            FROM AutomationItem WHERE BatchId=? ORDER BY Ordinal
             """, _header.BatchId);
         while (row.Next())
         {
             int id = (int)row.Number(0);
+            bool isLyrics = row.Number(3) != 0;
+            bool isLines = row.Number(4) != 0;
             if (reserved.Contains(id)) throw new InvalidDataException("overlapping_dependencies");
+            if (isLyrics && translationTargeted.Contains(id) || isLines && lyricsTargeted.Contains(id))
+                throw new InvalidDataException("overlapping_dependencies");
             if (row.Text(1) is { } members)
             {
                 foreach (string member in members.Split(','))
@@ -530,6 +616,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             else if (row.Number(2) != 0 && (!reserved.Add(id) || targeted.Contains(id)))
                 throw new InvalidDataException("overlapping_dependencies");
             targeted.Add(id);
+            if (isLyrics) lyricsTargeted.Add(id);
+            if (isLines) translationTargeted.Add(id);
         }
     }
 
@@ -556,8 +644,30 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             return MetadataEdits.Conflict(item.Plan!, current);
         if (item.Proposal.Lines != null && (previous.Document != current.Document || previous.Kind != current.Kind ||
             previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||
-            previous.TranslationGeneration != current.TranslationGeneration || previous.Duration != current.Duration))
+            previous.TranslationGeneration != current.TranslationGeneration || previous.Duration != current.Duration ||
+            previous.AutomationLyricsGeneration != current.AutomationLyricsGeneration))
+            return "source_changed";
+        if (item.Proposal.Lyrics != null && (previous.Document != current.Document || previous.Kind != current.Kind ||
+            previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||
+            previous.AutomationLyricsGeneration != current.AutomationLyricsGeneration ||
+            previous.TranslationGeneration != current.TranslationGeneration))
             return "source_changed";
         return null;
+    }
+
+    private void ReleaseSourceHandlesFor(string audioPath)
+    {
+        string lrc = LyricTasks.SidecarLrcPath(audioPath);
+        string tlrc = LyricTasks.SidecarTranslatedLrcPath(audioPath);
+        for (int i = _sources.Count - 1; i >= 0; i--)
+        {
+            var stream = _sources[i];
+            if (string.Equals(stream.Name, lrc, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(stream.Name, tlrc, StringComparison.OrdinalIgnoreCase))
+            {
+                stream.Dispose();
+                _sources.RemoveAt(i);
+            }
+        }
     }
 }

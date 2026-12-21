@@ -11,6 +11,7 @@ internal static class MigrationBackupChecks
         await CheckBatchUpgradeAsync(root, check);
         await CheckEditUpgradeAsync(root, check);
         await CheckGuardUpgradeAsync(root, check);
+        await CheckLyricsUpgradeAsync(root, check);
         string local = Directory.CreateDirectory(Path.Combine(root, "package")).FullName;
         string docs = Path.Combine(root, "documents");
         string legacy = Path.Combine(local, LibraryDatabaseMigration.LegacyFile);
@@ -278,6 +279,79 @@ internal static class MigrationBackupChecks
         }
         check(backups.Count == 2 && backups[0] == backups[1] && Directory.GetFiles(Path.Combine(directory, "Backups")).Length == 1,
             "guard upgrade verifies and reuses the interrupted backup, same-generation restart takes none");
+    }
+
+    private static async Task CheckLyricsUpgradeAsync(string root, Action<bool, string> check)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "lyrics-v26")).FullName;
+        var old = await LibraryDatabaseMigration.OpenAsync(null, directory, 26, [], async (db, _) =>
+        {
+            await db.CreateTableAsync<Music>();
+            await db.CreateTableAsync<SongRecord>();
+            await db.CreateTableAsync<SongLyricsRecord>();
+            await db.CreateTableAsync<VersionLyricsOverrideRecord>();
+        }, _ => { });
+        string identity = await old.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary");
+        await old.ExecuteAsync("INSERT INTO Music(Id,SongId,SourceId,Path) VALUES(1,4,0,'fixture.flac')");
+        await old.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(1,'zh-CN','{\"source\":\"database\"}','old',8,2)");
+        await old.CloseAsync();
+
+        var backups = new List<string>();
+        try
+        {
+            await LibraryDatabaseMigration.OpenAsync(null, directory, (db, _) =>
+                throw new OperationCanceledException("v27 interruption"), backups.Add);
+            throw new Exception("v26 interruption did not propagate");
+        }
+        catch (OperationCanceledException ex) when (ex.Message == "v27 interruption") { }
+
+        using (var snapshot = new SQLiteConnection(backups.Single(), SQLiteOpenFlags.ReadOnly))
+            check(snapshot.ExecuteScalar<int>("PRAGMA user_version") == 26 &&
+                snapshot.ExecuteScalar<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                snapshot.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name='AutomationLyrics'") == 0,
+                "v26 backup reopens independently before v27 AutomationLyrics table");
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var db = await LibraryDatabaseMigration.OpenAsync(null, directory, async (connection, upgrade) =>
+            {
+                check(upgrade == (pass == 0) && await connection.ExecuteScalarAsync<int>("PRAGMA user_version") ==
+                    (pass == 0 ? 26 : LibraryDatabaseMigration.CurrentVersion), "interrupted v27 upgrade retries once");
+            }, backups.Add);
+            try
+            {
+                check(await db.ExecuteScalarAsync<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary") == identity &&
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='AutomationLyrics'") == 1 &&
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_AutomationLyrics_Active'") == 1,
+                    "v27 AutomationLyrics schema exists with preserved identity");
+                if (pass == 0)
+                {
+                    // DB-backed original lyrics invalidate when SongLyrics is inserted; file-backed stay intact.
+                    await db.ExecuteAsync("INSERT INTO AutomationLyrics VALUES(1,'{\"storage\":\"database\"}','[00:01.00]db',1,10,1)");
+                    await db.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(1,'en','{\"source\":\"automation\"}','[00:01.00]tr',11,1)");
+                    await db.ExecuteAsync("UPDATE AutomationLyrics SET Lyrics='[00:01.00]db2',CurrentChangeId=12,Generation=2 WHERE MusicId=1");
+                    check(await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationTranslation WHERE LanguageKey='en' AND CurrentChangeId IS NULL AND Generation=2") == 1 &&
+                        await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationTranslation WHERE LanguageKey='zh-CN' AND CurrentChangeId=8 AND Generation=2") == 1,
+                        "updating AutomationLyrics invalidates only automation-backed translations");
+
+                    await db.ExecuteAsync("INSERT INTO SongLyrics(SongId,Lyrics,Revision) VALUES(4,'[00:01.00]user',1)");
+                    check(await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationLyrics WHERE MusicId=1 AND CurrentChangeId IS NULL AND Lyrics IS NULL AND Generation=3") == 1,
+                        "saving SongLyrics invalidates database-backed AutomationLyrics");
+
+                    await db.ExecuteAsync("UPDATE AutomationLyrics SET Source='{\"storage\":\"file\"}',Lyrics=NULL,CurrentChangeId=13,Generation=4 WHERE MusicId=1");
+                    await db.ExecuteAsync("UPDATE SongLyrics SET Lyrics='[00:01.00]user2',Revision=2 WHERE SongId=4");
+                    check(await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationLyrics WHERE MusicId=1 AND CurrentChangeId=13 AND Generation=4") == 1,
+                        "saving SongLyrics preserves file-backed AutomationLyrics ownership");
+
+                    await db.ExecuteAsync("DELETE FROM Music WHERE Id=1");
+                    check(await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationLyrics WHERE MusicId=1") == 0,
+                        "deleting Music removes AutomationLyrics row");
+                }
+            }
+            finally { await db.CloseAsync(); }
+        }
+        check(backups.Count == 2 && backups[0] == backups[1] && Directory.GetFiles(Path.Combine(directory, "Backups")).Length == 1,
+            "v27 upgrade verifies and reuses interrupted backup, same-generation restart takes none");
     }
 
     private static async Task CheckEditUpgradeAsync(string root, Action<bool, string> check)

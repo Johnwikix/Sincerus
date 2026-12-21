@@ -3755,7 +3755,7 @@ Server: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Liedtexte für {0} Titel mit KI übersetzt.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Bibliothekszugriff per Befehlszeile</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standardmäßig nur Lesezugriff. Dateischreibvorgänge behalten stets .bak-Sicherungen. Erweitern für Skill-Prompt, MCP und Beispiele.</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standardmäßig nur Lesezugriff. Stufe 2 erlaubt Audiopfade sowie das Speichern von Texten/Übersetzungen in der DB; Stufe 3 erlaubt zusätzlich Tag- und .lrc-Dateischreibvorgänge (mit .bak-Sicherung beim Überschreiben). Erweitern für Skill-Prompt, MCP und Beispiele.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dateischreiben erlauben</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Datenbank schreibgeschützt</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Datenbank lesen &amp; schreiben</value></data>
@@ -3832,4 +3832,9 @@ Server: {1}</value>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s)</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Per CLI ergänzt: Übersetzung ({0}) · wird bei der Wiedergabe eingeblendet</value></data>
   <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Per CLI übersetzt ({0}). Separat gespeichert und bei der Wiedergabe eingeblendet, ohne die Originaltexte zu überschreiben.</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Per CLI ergänzt: Originaltext · als Wiedergabe-Fallback</value></data>
+  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Originaltext per CLI erstellt. Separat gespeichert oder als .lrc exportiert, ohne manuelle Texte zu überschreiben.</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Originaltext</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Per CLI ergänzt: Originaltext, Übersetzung ({0}) · wird bei der Wiedergabe eingeblendet</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Originaltext, Übersetzung ({1}) · wird bei der Wiedergabe eingeblendet</value></data>
 </root>

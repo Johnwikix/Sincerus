@@ -29,7 +29,7 @@ internal sealed record BatchCommand(string Action, string Id, string? PlanHash =
             throw new InvalidDataException("invalid_arguments");
         if (OnlyFields != null)
             foreach (string key in OnlyFields.Split(','))
-                if (key != "translation" && Array.IndexOf(LibraryReader.Fields, key) < 0)
+                if (key is not ("translation" or "lyrics") && Array.IndexOf(LibraryReader.Fields, key) < 0)
                     throw new InvalidDataException("invalid_arguments");
     }
 }
@@ -42,14 +42,29 @@ internal sealed record BatchHeader(string BatchId, string InstanceId, long Grant
     int? OnlyMusicId = null, string? OnlyFields = null, long? RetainUntil = null, string? ContentHash = null);
 
 internal sealed record TranslationSource(string Language, string Source, string OwnerKind, int OwnerId, long Revision,
-    string OriginalHash, string SourceHash, string SourceOrder, string LocatorHash);
+    string OriginalHash, string SourceHash, string SourceOrder, string LocatorHash,
+    string Storage = "database", bool Override = false);
+
+internal sealed record AutomationLyricsSource(string Storage, string ExistingSource, string? ExistingHash, string SourceOrder,
+    string PathHash, bool Override = false);
+
+internal sealed record LyricsFileBaseline(string Kind, bool Existed, string? BeforeKey, string? BeforeHash, long BackupBytes);
+
+internal sealed record LyricsPlan(string PathHash, AutomationLyricsSource Source, string NormalizedLyrics, int Format,
+    string? NormalizedTranslation, TranslationSource? TranslationSource, LyricsFileBaseline[]? Files,
+    string? PreviousLyrics = null, string? PreviousSource = null, long? PreviousChangeId = null,
+    string? PreviousTranslation = null, string? PreviousTranslationSource = null, long? PreviousTranslationChangeId = null);
+
+internal sealed record TranslationPlan(string PathHash, LyricsFileBaseline? File,
+    string? PreviousTranslation = null, string? PreviousSource = null, long? PreviousChangeId = null);
 
 internal sealed record PlanItem(Proposal Proposal, int SongId, string FileKey, TranslationSource? Source,
-    Dictionary<string, string?>? Before, MetadataPlan? Edit = null);
+    Dictionary<string, string?>? Before, MetadataPlan? Edit = null,
+    LyricsPlan? Lyrics = null, TranslationPlan? Translation = null);
 
 internal sealed record BatchEntry(int Ordinal, int MusicId, string State, string? Field = null, string? Before = null,
     string? After = null, string? Evidence = null, Proposal? Proposal = null, EditPreview? Edit = null,
-    long? GroupOperationId = null, string? FileState = null);
+    long? GroupOperationId = null, string? FileState = null, LyricsPreview? LyricsEdit = null);
 
 internal sealed record BatchResult(string RequestId, BatchHeader? Batch, List<BatchEntry> Items, string? UndoHash = null,
     string? Publication = null, string? Approval = null, List<BatchHeader>? Batches = null, string? Recovery = null);

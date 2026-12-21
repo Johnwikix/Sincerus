@@ -3755,7 +3755,7 @@ SHA-256: {5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定でデータベース読み取り専用。音声ファイル変更時は常に .bak 原ファイルを保存します。展開して導入プロンプトや MCP 設定をコピーできます。</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定でデータベース読み取り専用。レベル 2 は音声パス取得と原詞/訳詞の DB 保存に対応し、レベル 3 はタグと同ディレクトリの .lrc 書き込み（上書き時は .bak 保持）を許可します。展開して導入プロンプトや MCP 設定をコピーできます。</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>ファイル書き込みを許可</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>データベース読み取り専用</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
@@ -3832,4 +3832,9 @@ SHA-256: {5}
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI で補完済み：訳詞（{0}）· 再生時に自動合成表示</value></data>
   <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>CLI で訳詞を補完済み（{0}）。元の歌詞テーブルは上書きせず、再生時に自動で合成表示されます。</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>CLI で補完済み：原詞 · 再生時のフォールバック歌詞</value></data>
+  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>CLI で生成された原詞です。手動編集の歌詞を上書きせず、別保存または .lrc に出力されます。</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、原詞</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>CLI で補完済み：原詞、訳詞（{0}）· 再生時に自動合成表示</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、原詞、訳詞（{1}）· 再生時に自動合成表示</value></data>
 </root>

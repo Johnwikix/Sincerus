@@ -16,7 +16,8 @@ internal sealed record Registration(string LibraryId, string InstanceId, long Gr
 internal sealed record Line(int Id, string Text);
 internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dictionary<string, string>? Fields = null,
     string? TaskId = null, Line[]? Lines = null, string? Evidence = null, string? Intent = null,
-    bool? WriteFile = null, bool? ReadTags = null, int? TargetSongId = null)
+    bool? WriteFile = null, bool? ReadTags = null, int? TargetSongId = null,
+    string? Lyrics = null, string? Translation = null)
 {
     [JsonIgnore] internal bool Advanced => Intent is "correct" or "regroup" || WriteFile == true || ReadTags == true;
 }
@@ -28,12 +29,12 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     {
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Protocol != 1 || (Command == "batch") != (Batch != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "preview" or "batch" or "compact")
+            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
-            || (Command == "export" ? MusicId <= 0 : MusicId != 0)
+            || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
-            || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing"))
+            || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing" or "original_missing"))
             || (Search is not null && (Command != "tracks" || string.IsNullOrWhiteSpace(Search) || Search.Length > 128 || Search.Any(char.IsControl)))
             || (Compact is not null && Command != "compact"))
             throw new InvalidDataException("invalid_arguments");
@@ -42,14 +43,24 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
                 if (!Array.Exists(LibraryReader.Fields, n => n == name)) throw new InvalidDataException("invalid_arguments");
         if (Items is not null)
             foreach (var item in Items)
-                if (item is null || item.MusicId <= 0 || (item.Lines is null) == (item.Fields is null)
+            {
+                if (item is null || item.MusicId <= 0) throw new InvalidDataException("invalid_arguments");
+                int kinds = (item.Fields is not null ? 1 : 0) + (item.Lines is not null ? 1 : 0) + (item.Lyrics is not null ? 1 : 0);
+                if (kinds != 1
                     || item.Lines?.Length > 1000 || item.Fields?.Count > LibraryReader.Fields.Length
+                    || item.Translation is not null && item.Lyrics is null
                     || item.Intent is not (null or "fill" or "correct" or "regroup")
                     || item.TargetSongId is < 0 || item.TargetSongId != null && item.Intent != "regroup"
-                    || item.Lines != null && (item.MetadataRevision != null || item.Evidence != null || item.Intent != null ||
-                        item.ReadTags != null || item.WriteFile != null || item.TargetSongId != null)
+                    || item.Lines != null && (item.MetadataRevision != null || item.Evidence != null ||
+                        item.ReadTags != null || item.TargetSongId != null ||
+                        item.Intent is not (null or "fill" or "correct") || item.TaskId?.Length != 64)
+                    || item.Lyrics != null && (item.MetadataRevision != null || item.ReadTags != null ||
+                        item.TargetSongId != null || item.Intent is not (null or "fill" or "correct") ||
+                        item.TaskId?.Length != 64 || !ValidEvidence(item.Evidence) ||
+                        !ValidLyricText(item.Lyrics) || item.Translation != null && !ValidLyricText(item.Translation))
                     || item.Advanced && item.TaskId?.Length != 64)
                     throw new InvalidDataException("invalid_arguments");
+            }
         // 改组预演绑定唯一的成员快照，不能把同一版本的另一份标签提案误配给它。
         if (Items is { Length: > 1 })
             foreach (var item in Items)
@@ -57,14 +68,34 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
                     other.MusicId == item.MusicId && other.Fields != null))
                     throw new InvalidDataException("duplicate_target");
     }
+
+    internal static bool ValidEvidence(string? evidence) =>
+        !string.IsNullOrWhiteSpace(evidence) && evidence.Length <= 512 && !evidence.Any(char.IsControl) &&
+        !(evidence.Contains("://", StringComparison.Ordinal) && evidence.AsSpan().IndexOfAny('@', '?', '#') >= 0);
+
+    internal static bool ValidLyricText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > WinUIMusicPlayer.Services.Lyrics.LyricsParser.MaxContentLength)
+            return false;
+        if (Encoding.UTF8.GetByteCount(text) > WinUIMusicPlayer.Services.Lyrics.LyricsParser.MaxContentLength)
+            return false;
+        foreach (char c in text)
+            if (char.IsControl(c) && c is not ('\r' or '\n' or '\t')) return false;
+        return true;
+    }
 }
 
 internal sealed record TrackInfo(int MusicId, int SongId, long MetadataRevision, string Title, string Artist, string Album,
     bool AdditionalMetadataRead, Dictionary<string, string>? Fields, string? TaskId = null);
 internal sealed record TranslationTask(string TaskId, string OriginalHash, string SourceHash, string Target,
     string Source, string OwnerKind, int OwnerId, long Revision, Line[] Lines, int ParserVersion = 1, string? SourceOrder = null);
+internal sealed record AudioTask(string TaskId, string AudioPath, string Format, long DurationMs, long SizeBytes,
+    string ExistingSource, string? ExistingFile, string SourceOrder);
+internal sealed record LyricsPreview(string Storage, string? TargetFile, bool OverwritesExisting, long? BackupBytes,
+    bool IncludesTranslation, string? TranslationFile);
 internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask? Task = null,
-    Dictionary<string, string>? Proposed = null, int? MusicId = null, EditPreview? Edit = null);
+    Dictionary<string, string>? Proposed = null, int? MusicId = null, EditPreview? Edit = null,
+    AudioTask? Audio = null, LyricsPreview? LyricsEdit = null);
 internal sealed record Page(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
     bool? AllowFileWrites = null);
@@ -83,10 +114,19 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(PlanItem))]
 [JsonSerializable(typeof(GroupSnapshot))]
 [JsonSerializable(typeof(FileIntent))]
+[JsonSerializable(typeof(FileEntry))]
+[JsonSerializable(typeof(FileEntry[]))]
 [JsonSerializable(typeof(FieldOrigin))]
 [JsonSerializable(typeof(TagBaseline))]
 [JsonSerializable(typeof(TranslationSource))]
 [JsonSerializable(typeof(TranslationTask))]
+[JsonSerializable(typeof(AudioTask))]
+[JsonSerializable(typeof(LyricsPreview))]
+[JsonSerializable(typeof(AutomationLyricsSource))]
+[JsonSerializable(typeof(LyricsFileBaseline))]
+[JsonSerializable(typeof(LyricsFileBaseline[]))]
+[JsonSerializable(typeof(LyricsPlan))]
+[JsonSerializable(typeof(TranslationPlan))]
 [JsonSerializable(typeof(TrackInfo))]
 [JsonSerializable(typeof(CompactOptions))]
 [JsonSerializable(typeof(CompactReport))]
@@ -95,7 +135,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 26;
+    internal const int SupportedMain = 27;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 

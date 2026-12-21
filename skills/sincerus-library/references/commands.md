@@ -2,7 +2,7 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-播放器「设置 → 常规 → 曲库命令行访问」采用持续有效的三档权限：**数据库只读**（默认）、**数据库读写操作**（含译文导出及全部仅数据库修改/撤销/`library compact` 写入，拦截 `writeFile: true`）、**允许写入文件**（额外允许本地 FLAC / MP3 音频标签写回并保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
+播放器「设置 → 常规 → 曲库命令行访问」采用持续有效的三档权限：**数据库只读**（默认）、**数据库读写操作**（含原词导出、`lyrics audio-export` 音频路径导出及全部仅数据库修改/撤销/`library compact` 写入，拦截 `writeFile: true`）、**允许写入文件**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
@@ -10,7 +10,9 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | library_compact | library compact | 可选 dryRun（默认只读检查）、archiveExpired、pruneOrphans、vacuum（写入需二档及以上） |
 | tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、limit、cursor |
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
-| lyrics_export | lyrics export | musicId、target |
+| lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
+| lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径） |
+| lyrics_audio_export | lyrics audio-export | musicId（二档及以上，返回音频绝对路径、格式、时长、大小与 taskId） |
 | batch_preview | batch preview | items、target |
 | batch_stage | batch stage | batchId、frame、items、target |
 | batch_seal | batch seal B | frames、planHash、提交设置 |
@@ -33,9 +35,10 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 ```jsonl
 {"musicId":17,"metadataRevision":7,"taskId":"来自 tracks list 的 track.taskId","fields":{"composer":"甲","year":"2004"},"evidence":"用户提供的该版唱片内页"}
 {"musicId":29,"taskId":"来自 lyrics export 的 task.taskId","lines":[{"id":1,"text":"晨光"},{"id":2,"text":"开门"}]}
+{"musicId":31,"taskId":"来自 lyrics audio-export 的 audio.taskId","lyrics":"[00:01.00]Morning light\n[00:05.00]Open the door","translation":"[00:01.00]晨光\n[00:05.00]开门","evidence":"本地音频识别生成","writeFile":false}
 ```
 
-标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
+标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要，`lyrics` 需为合法 LRC/增强 LRC，可选同步 `translation`、`intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
 
 ## 纠正、分组与文件写回
 
@@ -55,7 +58,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 `batch.recovery=recovery_required` 表示业务提交已成功，文件清理待完成。可用 `request_status` 核对回执，等待播放器重开恢复，勿重新写入。`batch.recovery=cleanup_pending` 表示撤销已完成且曲库可用，播放器下次启动将重试核验 `.undo` 临时文件。检查原回执或子批次状态，不要再次撤销或手工删除文件。
 
-撤销筛选中 `onlyFields` 是以逗号分隔的字段名，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
+撤销筛选中 `onlyFields` 是以逗号分隔的字段名，原词用 `lyrics`，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
 ## PowerShell 7 示例
 

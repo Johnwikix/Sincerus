@@ -1,3 +1,10 @@
+## 2026-12-21 支持 CLI / MCP 音频识词生成原词与译文（存库或导出 .lrc）
+
+- `Services/LibraryDatabaseMigration.cs`、`LibraryDatabaseMigration.Batches.cs`、`LibraryDatabaseMigration.Edits.cs` 与 `Services/Automation/Protocol.cs` 升至 v27（`Wire.SupportedMain = 27`），新增 `AutomationLyrics` 表、索引与 `SongLyrics`/`VersionLyricsOverride`/`Music`/`AutomationTranslation` 联动失效触发器；归档（`AutomationRecovery.cs`、`LibraryCompact.cs`）排除 `'lyrics'` 字段 `AfterValue`。
+- `Services/Automation/Protocol.cs`、`BatchProtocol.cs`、`External/Sincerus.Cli/Commands.cs`、`Program.cs`、`McpTools.cs` 新增 `lyrics original-missing` / `lyrics_original_missing`（一档只读，不暴露路径）与 `lyrics audio-export` / `lyrics_audio_export`（二档及以上返回经校验的本机音频绝对路径、格式、时长、大小与基线 `taskId`）；扩展 `Proposal` 支持 `lyrics` + 可选 `translation`，并为原词和译文提案开放 `intent: "fill" | "correct"` 与三档 `writeFile: true`。
+- `Services/Automation/LibraryReader.cs`、`LyricTasks.cs`、`AutomationFiles.cs`、`BatchEngine.cs`、`BatchChanges.cs`、`GroupPlan.cs` 与 `Services/AutomationHost/LibraryApprovalService.cs` 实现原词/译文存库与同目录 `<stem>.lrc` / `<stem>_Translated.lrc` 安全写盘（覆盖保留 `.bak`、新建撤销校验哈希删除、支持崩溃恢复与高优先级非 `.lrc` 侧车拦截），支持分层覆盖与 `onlyFields: lyrics`。
+- `Services/LyricsRefreshService.cs`、`Services/AutomationHost/AcceptedLyrics.cs`、`ViewModel/Controls/MusicDetailsEditorViewModel.cs` 与 7 语种 `Strings/*/Resources.resw` 接入 `AutomationLyrics` 回退加载、DB 译文覆盖展示与 CLI 原词补全提示，更新 `LibraryAccessHint.Text` 与 `skills/sincerus-library`、`docs/Agent曲库自动化接口设计.md`。
+
 ## 2026-12-20 修复曲库自动化、压缩维护、设置交互与门禁审查问题
 
 - `Services/Automation/BatchChanges.cs` 修复 v26 `Automation_Rebind` 保留 `CurrentChangeId` 后经二次 `correct + undo` 通过 `RestoresChangeId` 复活禁撤旧批次的问题（`Protected=true` 的原始归属不再写入 `RestoresChangeId`）。

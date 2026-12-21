@@ -14,7 +14,7 @@ namespace WinUIMusicPlayer.Services;
 internal static partial class LibraryDatabaseMigration
 {
     // 已使用过 v16 的曲库仍受支持，早期版本留下的徽标列由 SQLite 原样保留。
-    internal const int CurrentVersion = 26;
+    internal const int CurrentVersion = 27;
     internal const string ActiveFile = LibraryLocation.ActiveFile;
     internal const string LegacyFile = LibraryLocation.LegacyFile;
     private const string CheckpointTable = "LibraryMigrationCheckpoint";
@@ -82,6 +82,8 @@ internal static partial class LibraryDatabaseMigration
                         CreateAutomationEdits(db);
                     if (targetVersion >= 26 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(26)))
                         UpgradeAutomationGuards(db);
+                    if (targetVersion >= 27 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(27)))
+                        CreateAutomationLyrics(db);
                     CheckIntegrity(db);
                     db.Execute($"PRAGMA main.user_version={prepared.Version.TargetVersion}");
                     if (HasTable(db, CheckpointTable)) db.Execute("DELETE FROM LibraryMigrationCheckpoint");

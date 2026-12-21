@@ -52,7 +52,8 @@ internal sealed record ResolvedLyricsSource(
     string? AutomaticKind,
     int AutomaticSourceRevision,
     long AutomaticRevision,
-    LocalLyricsSource? LocalSource);
+    LocalLyricsSource? LocalSource,
+    long AutomationLyricsGeneration = 0);
 
 internal sealed record LyricsResolutionResult(
     List<LyricLine> Lines,
@@ -72,7 +73,9 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
 {
     private const double LineEndOffsetMs = 300;
     partial void FindLibraryTranslation(MusicDatabaseService store, LyricsParser lyricsParser, ILlmTranslationService? service, Music music, ResolvedLyricsSource source, LyricsDocument display,
-        CancellationToken token, ref Task<(string Text, string Target)?>? lookup);
+        CancellationToken token, ref Task<(string Text, string Target, bool Override)?>? lookup);
+    partial void FindLibraryOriginalLyrics(MusicDatabaseService store, LyricsParser lyricsParser, Music music,
+        CancellationToken token, ref Task<(LyricsDocument Document, long Generation)?>? lookup);
     private const string AutomaticOnline = LyricsSnapshot.AutomaticOnlineKind;
     private const string FeiNiu = LyricsSnapshot.FeiNiuKind;
     private const string RemoteSidecar = "RemoteSidecar";
@@ -122,6 +125,7 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
         string? automaticKind = null;
         int automaticSourceRevision = 0;
         long automaticRevision = 0;
+        long automationLyricsGeneration = 0;
         bool saveRemoteSidecar = false;
         for (int priority = 0; priority < LyricsSourcePriority.Count && document is null; priority++)
         {
@@ -170,6 +174,16 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
                     break;
                 case LyricsSource.Database:
                     document = GetDatabaseDocument();
+                    if (document is null && !music.IsRemote && music.Id > 0 && !(storedKind == "User" && !HasStoredLyrics()))
+                    {
+                        Task<(LyricsDocument Document, long Generation)?>? lookup = null;
+                        FindLibraryOriginalLyrics(database, parser, music, token, ref lookup);
+                        if (lookup != null && await lookup.ConfigureAwait(false) is { } autoOriginal)
+                        {
+                            document = autoOriginal.Document;
+                            automationLyricsGeneration = autoOriginal.Generation;
+                        }
+                    }
                     break;
                 case LyricsSource.Online:
                     document = await ResolveOnlineAsync().ConfigureAwait(false);
@@ -186,7 +200,7 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
             if (!saved) document = stored.Document;
         }
 
-        return new(document, selectedSource, stored, cached, automaticKind, automaticSourceRevision, automaticRevision, localSource);
+        return new(document, selectedSource, stored, cached, automaticKind, automaticSourceRevision, automaticRevision, localSource, automationLyricsGeneration);
 
         bool HasStoredLyrics() => hasStoredLyrics ??= storedDocument is not null && parser.HasLyrics(storedDocument, token);
 
@@ -320,11 +334,12 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
         // 只分离播放副本。来源文档仍用于编辑、持久化和按原始行查找手动覆盖缓存。
         var displayDocument = document is null ? LyricsDocument.Empty : PrepareForDisplay(document, selectedSource, token);
         bool hasAuthoritativeTranslation = !string.IsNullOrWhiteSpace(displayDocument.TranslationLrc);
-        if (!hasAuthoritativeTranslation && document != null && !music.IsRemote && music.Id > 0)
+        if (document != null && !music.IsRemote && music.Id > 0)
         {
-            Task<(string Text, string Target)?>? lookup = null;
+            Task<(string Text, string Target, bool Override)?>? lookup = null;
             FindLibraryTranslation(database, parser, llm, music, resolved, displayDocument, token, ref lookup);
-            if (lookup != null && await lookup.ConfigureAwait(false) is { } accepted)
+            if (lookup != null && await lookup.ConfigureAwait(false) is { } accepted &&
+                (!hasAuthoritativeTranslation || accepted.Override))
             {
                 // 只覆盖展示副本，原始文档继续供编辑、导出和显式手动覆盖使用。
                 cachedAutoTranslation = accepted.Text;

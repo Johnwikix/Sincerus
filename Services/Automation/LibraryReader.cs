@@ -15,7 +15,10 @@ namespace WinUIMusicPlayer.Services.Automation;
 internal sealed record TrackSnapshot(TrackInfo Track, string Path, long Duration, bool Pending, bool Version,
     LyricsDocument? Document, string Kind, string SourceKey, long Revision,
     Dictionary<string, string?> RawFields, string? TranslationSource, long TranslationGeneration,
-    int? TitleFallback, bool SharedSource)
+    int? TitleFallback, bool SharedSource,
+    LyricsDocument? AutomationDocument = null, string? AutomationLyricsSource = null,
+    long? AutomationLyricsChangeId = null, long AutomationLyricsGeneration = 0,
+    string? TranslationLrc = null, long? TranslationChangeId = null)
 {
     internal Dictionary<string, FieldOrigin> Origins { get; } = [];
     internal GroupPlan? Group { get; set; }
@@ -57,7 +60,8 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         if (query.Items?.Any(p => p.Advanced || p.Fields != null && p.TaskId != null) == true &&
             (grant.Access != 2 || grant.Policy.WriteUntil <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
             throw new UnauthorizedAccessException();
-        if (grant.Access < 2 && (query.Command == "export" || query.Items?.Any(p => p.Lines != null) == true))
+        if (grant.Access < 2 && (query.Command is "export" or "audio_export" ||
+            query.Items?.Any(p => p.Lines != null || p.Lyrics != null) == true))
             throw new UnauthorizedAccessException();
     }
 
@@ -68,7 +72,8 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
     {
         CheckAccess(db);
         if (query.Command == "status") return;
-        bool lyrics = query.Command is "missing" or "export" || query.Items?.Any(p => p.Lines != null) == true;
+        bool lyrics = query.Command is "missing" or "export" or "original_missing" or "audio_export" ||
+            query.Items?.Any(p => p.Lines != null || p.Lyrics != null) == true;
         int after = 0;
         int upper;
         string filter;
@@ -77,7 +82,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             upper = int.MaxValue;
             filter = "m.Id IN (" + string.Join(",", query.Items.Select(p => p.MusicId.ToString(CultureInfo.InvariantCulture))) + ")";
         }
-        else if (query.Command == "export")
+        else if (query.Command is "export" or "audio_export")
         {
             upper = query.MusicId;
             filter = "m.Id=?";
@@ -133,7 +138,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         {
             raw.sqlite3_bind_int(row, 1, after);
             int bind = 2;
-            if (query.Command != "export") raw.sqlite3_bind_int(row, bind++, upper);
+            if (query.Command is not ("export" or "audio_export")) raw.sqlite3_bind_int(row, bind++, upper);
             if (searchPattern != null)
             {
                 for (int k = 0; k < 4; k++)
@@ -170,23 +175,49 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 track = track with { TaskId = Wire.Digest(JsonSerializer.Serialize(track, AutomationJson.Default.TrackInfo)
                     + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration) + Wire.Digest(path)) };
             string? source = null;
+            string? translationLrc = null;
+            long? translationChangeId = null;
             long generation = 0;
+            LyricsDocument? automationDocument = null;
+            string? automationLyricsSource = null;
+            long? automationLyricsChangeId = null;
+            long automationLyricsGeneration = 0;
             if (lyrics)
             {
                 using var translation = new BatchSql(db, """
-                    SELECT CASE WHEN CurrentChangeId IS NOT NULL THEN Source END, Generation
+                    SELECT CASE WHEN CurrentChangeId IS NOT NULL THEN Source END, Generation,
+                        CASE WHEN CurrentChangeId IS NOT NULL THEN TranslationLrc END, CurrentChangeId
                     FROM AutomationTranslation WHERE MusicId=? AND LanguageKey=?
                     """, track.MusicId, LyricTasks.Canonical(query.Target));
                 if (translation.Next())
                 {
                     source = translation.Text(0);
                     generation = translation.Number(1);
+                    translationLrc = translation.Text(2);
+                    translationChangeId = translation.Text(3) == null ? null : translation.Number(3);
+                }
+                using var autoLyrics = new BatchSql(db, """
+                    SELECT CASE WHEN CurrentChangeId IS NOT NULL THEN Source END,
+                        CASE WHEN CurrentChangeId IS NOT NULL THEN Lyrics END,
+                        LyricsFormat, CurrentChangeId, Generation
+                    FROM AutomationLyrics WHERE MusicId=?
+                    """, track.MusicId);
+                if (autoLyrics.Next())
+                {
+                    automationLyricsSource = autoLyrics.Text(0);
+                    string? autoText = autoLyrics.Text(1);
+                    if (autoText != null)
+                        automationDocument = new(new(autoText, (LyricsFormat)autoLyrics.Number(2)), null);
+                    automationLyricsChangeId = autoLyrics.Text(3) == null ? null : autoLyrics.Number(3);
+                    automationLyricsGeneration = autoLyrics.Number(4);
                 }
             }
             int extra = lyrics ? 26 : 19;
             var snapshot = new TrackSnapshot(track, path, Long(row, 17), Int(row, 18) != 0, lyrics && Int(row, 19) > 0,
                 document, lyrics ? Text(row, 23) : "", lyrics ? Text(row, 24) : "", lyrics ? Long(row, 25) : 0, rawFields, source, generation,
-                raw.sqlite3_column_type(row, extra) == raw.SQLITE_NULL ? null : Int(row, extra), Int(row, extra + 1) != 0);
+                raw.sqlite3_column_type(row, extra) == raw.SQLITE_NULL ? null : Int(row, extra), Int(row, extra + 1) != 0,
+                automationDocument, automationLyricsSource, automationLyricsChangeId, automationLyricsGeneration,
+                translationLrc, translationChangeId);
             if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.Fields != null) is { } proposal)
                 MetadataEdits.Capture(db, snapshot, proposal, planGroups);
             _tracks.Add(snapshot);
@@ -221,6 +252,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 }
                 var item = snapshot.Pending ? new ReadItem(snapshot.Track, "pending_file_write") :
                     proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, grant.Policy.RequireFileApproval, grant.Policy.AllowFileWrites, token) :
+                    proposal.Lyrics != null ? await resolver.ResolveLyricsProposalAsync(snapshot, proposal, token).ConfigureAwait(false) :
                     await resolver.ResolveAsync(snapshot, false, proposal, token).ConfigureAwait(false);
                 // 同一版本可同时预演译文与标签。共享快照中的内部摘要没有绑定文件，不能当作任务返回。
                 if (item.Track is { TaskId: not null } track &&
@@ -256,6 +288,18 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     result.Add(new(track, snapshot.Pending ? "pending_file_write" :
                         !track.AdditionalMetadataRead ? "needs_tag_read" : "ok"));
                 }
+                else if (query.Command == "original_missing")
+                {
+                    var item = snapshot.Pending ? new(track, "pending_file_write") :
+                        await resolver.ResolveOriginalMissingAsync(snapshot, token).ConfigureAwait(false);
+                    if (item.State == "missing") result.Add(item);
+                }
+                else if (query.Command == "audio_export")
+                {
+                    var item = snapshot.Pending ? new(track, "pending_file_write") :
+                        await resolver.ResolveAudioExportAsync(snapshot, token).ConfigureAwait(false);
+                    result.Add(item);
+                }
                 else
                 {
                     var item = snapshot.Pending ? new(track, "pending_file_write") :
@@ -263,7 +307,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     if (query.Command == "export" || item.State == "missing") result.Add(item);
                 }
             }
-            if (query.Command == "export" && result.Count == 0) result.Add(new(null, "unsupported_track", MusicId: query.MusicId));
+            if (query.Command is "export" or "audio_export" && result.Count == 0) result.Add(new(null, "unsupported_track", MusicId: query.MusicId));
         }
         return new("ok", page);
     }

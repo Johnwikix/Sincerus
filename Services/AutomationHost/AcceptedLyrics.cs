@@ -14,13 +14,49 @@ public sealed partial class LyricsRefreshService
 {
     partial void FindLibraryTranslation(MusicDatabaseService store, LyricsParser lyricsParser, ILlmTranslationService? service,
         Music music, ResolvedLyricsSource source, LyricsDocument display, CancellationToken token,
-        ref Task<(string Text, string Target)?>? lookup)
+        ref Task<(string Text, string Target, bool Override)?>? lookup)
     {
         var target = (service as LlmTranslationService)?.CurrentTargetLanguage ?? "简体中文";
         lookup = ReadTranslationAsync(store.GetDbConnection(), lyricsParser, music, source, display, target, AppSettings.LyricsSourceOrder, token);
     }
 
-    internal static async Task<(string Text, string Target)?> ReadTranslationAsync(SQLiteAsyncConnection db,
+    partial void FindLibraryOriginalLyrics(MusicDatabaseService store, LyricsParser lyricsParser, Music music,
+        CancellationToken token, ref Task<(LyricsDocument Document, long Generation)?>? lookup)
+    {
+        lookup = ReadOriginalLyricsAsync(store.GetDbConnection(), lyricsParser, music, token);
+    }
+
+    internal static async Task<(LyricsDocument Document, long Generation)?> ReadOriginalLyricsAsync(
+        SQLiteAsyncConnection db, LyricsParser parser, Music music, CancellationToken token)
+    {
+        if (music.IsRemote || music.Id <= 0 || string.IsNullOrWhiteSpace(music.Path)) return null;
+        string? payload = null, text = null;
+        int format = 0;
+        long generation = 0;
+        await db.RunInTransactionAsync(connection =>
+        {
+            var handle = connection.Handle;
+            if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationLyrics'") == null)
+                return;
+            using var row = new BatchSql(handle, """
+                SELECT Source,Lyrics,LyricsFormat,Generation FROM AutomationLyrics
+                WHERE MusicId=? AND CurrentChangeId IS NOT NULL AND Lyrics IS NOT NULL
+                """, music.Id);
+            if (!row.Next()) return;
+            payload = row.Text(0);
+            text = row.Text(1);
+            format = (int)row.Number(2);
+            generation = row.Number(3);
+        }).ConfigureAwait(false);
+        if (payload == null || string.IsNullOrWhiteSpace(text)) return null;
+        token.ThrowIfCancellationRequested();
+        var basis = JsonSerializer.Deserialize(payload, AutomationJson.Default.AutomationLyricsSource);
+        if (basis == null || basis.Storage == "file" || basis.PathHash != Wire.Digest(music.Path)) return null;
+        var doc = new LyricsDocument(new LyricsText(text, (LyricsFormat)format), null);
+        return parser.HasLyrics(doc, token) ? (doc, generation) : null;
+    }
+
+    internal static async Task<(string Text, string Target, bool Override)?> ReadTranslationAsync(SQLiteAsyncConnection db,
         LyricsParser parser, Music music, ResolvedLyricsSource source, LyricsDocument display, string target, string sourceOrder, CancellationToken token)
     {
         if (source.SelectedSource is not (LyricsSource.File or LyricsSource.Database)) return null;
@@ -46,6 +82,14 @@ public sealed partial class LyricsRefreshService
             if (basis.Source != "file" || basis.OwnerId != music.Id || source.LocalSource is not { } local ||
                 local.ByteHash != basis.SourceHash || Convert.ToHexString(local.ContentHash) != basis.LocatorHash) return null;
         }
+        else if (source.AutomationLyricsGeneration > 0)
+        {
+            if (basis.Source != "automation" || basis.OwnerKind != "version" || basis.OwnerId != music.Id ||
+                basis.Revision <= 0 || basis.Revision > source.AutomationLyricsGeneration ||
+                source.Document is not { } autoDoc ||
+                Wire.Digest(autoDoc.Original.Content) != basis.SourceHash ||
+                Wire.Digest("automation\n" + music.Id) != basis.LocatorHash) return null;
+        }
         else
         {
             if (basis.Source != "database" || source.Stored is not { } stored ||
@@ -54,15 +98,16 @@ public sealed partial class LyricsRefreshService
                 Wire.Digest(stored.SourceKind + "\n" + stored.SourceKey) != basis.LocatorHash) return null;
         }
         var prepared = LyricsTranslationPipeline.Prepare(parser, display, music.Duration.TotalMilliseconds, language, false, token);
-        return prepared?.OriginalHash == basis.OriginalHash ? (lrc, target) : null;
+        return prepared?.OriginalHash == basis.OriginalHash ? (lrc, target, basis.Override) : null;
     }
 
-    internal static async Task<(int FieldCount, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
+    internal static async Task<(int FieldCount, bool HasOriginalLyrics, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
         SQLiteAsyncConnection db, int musicId, CancellationToken token)
     {
-        if (musicId <= 0) return (0, []);
+        if (musicId <= 0) return (0, false, []);
         token.ThrowIfCancellationRequested();
         int fieldCount = 0;
+        bool hasOriginalLyrics = false;
         var languages = new System.Collections.Generic.List<string>();
         await db.RunInTransactionAsync(connection =>
         {
@@ -73,6 +118,12 @@ public sealed partial class LyricsRefreshService
                     "SELECT COUNT(*) FROM AutomationFieldState WHERE MusicId=? AND CurrentChangeId IS NOT NULL",
                     musicId);
                 if (int.TryParse(countText, out int parsed)) fieldCount = parsed;
+            }
+            if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationLyrics'") != null)
+            {
+                hasOriginalLyrics = BatchSql.Scalar(handle,
+                    "SELECT 1 FROM AutomationLyrics WHERE MusicId=? AND CurrentChangeId IS NOT NULL",
+                    musicId) != null;
             }
             if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationTranslation'") != null)
             {
@@ -85,6 +136,6 @@ public sealed partial class LyricsRefreshService
                 }
             }
         }).ConfigureAwait(false);
-        return (fieldCount, languages.ToArray());
+        return (fieldCount, hasOriginalLyrics, languages.ToArray());
     }
 }

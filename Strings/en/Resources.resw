@@ -3755,7 +3755,7 @@ Server: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Translated lyrics for {0} track(s) with AI.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Library command-line access</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Database read-only by default. Audio file writes always keep .bak backups. Expand to copy the Skill install prompt, MCP config, and sample prompts.</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Database read-only by default. Tier 2 exposes audio paths for transcription and stores lyrics/translations in the database; Tier 3 also allows audio tag and .lrc file writes (with .bak backups on overwrite). Expand to copy the Skill install prompt, MCP config, and sample prompts.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Allow file writes</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Database read-only</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>
@@ -3832,4 +3832,9 @@ Server: {1}</value>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Enriched via CLI: {0} tag(s)</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Enriched via CLI: translation ({0}) · synthesized during playback</value></data>
   <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Translated via CLI ({0}). Stored separately and synthesized during playback without overwriting original lyrics.</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Enriched via CLI: original lyrics · used as playback fallback</value></data>
+  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Original lyrics generated via CLI. Stored separately or exported as .lrc without overwriting manual lyrics.</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Enriched via CLI: {0} tag(s), original lyrics</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Enriched via CLI: original lyrics, translation ({0}) · synthesized during playback</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>Enriched via CLI: {0} tag(s), original lyrics, translation ({1}) · synthesized during playback</value></data>
 </root>

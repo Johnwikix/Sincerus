@@ -852,3 +852,18 @@ v26 测试库包含 30,010 条记录。320 个文件参与在线流派纠正和�
 从启动到测试宿主就绪用时 404 毫秒，峰值工作集 165.5 MiB。关闭后主库增加 516,096 字节，包含批次历史和重扫更新。记录到 177 次重扫、40 次增量发布回调和 640 条曲目变化。静音播放器完成 35 次切歌，播放进度检查通过。仅统计每个阶段首块提交后至末块请求前的区间，纠正期间有 3 次切歌和 28 次重扫，撤销期间有 2 次切歌和 25 次重扫。
 
 以上为单机单次测量。独立音频进程播放另一对样本，宿主核对增量数据和播放对象投影。完整桌面窗口的重绘耗时、实际可闻的音频连续性、物理断电和商店签名安装仍需在对应环境验证。
+
+## 16. v27 音频识词原词生成与歌词侧车文件写回
+
+为支持具备音频理解能力的未来 Agent 直接读取本地音频并生成带时间轴的原词（及可选译文），曲库结构升至 **v27**（`Wire.SupportedMain = 27`），复用现有三档权限：
+
+| 权限档位 | 查询 / 导出 | 原词与译文写入 |
+| --- | --- | --- |
+| 1. 数据库只读 | `lyrics original-missing`（不暴露路径） | 禁止 |
+| 2. 数据库读写 | 额外开放 `lyrics audio-export`（返回经校验的本机音频绝对路径、格式、时长、大小与 `taskId`） | 仅写入数据库 `AutomationLyrics` 与 `AutomationTranslation`，拦截 `writeFile: true`（`file_write_disabled`） |
+| 3. 允许写入文件 | 同二档 | 额外支持对原词与译文提案传 `writeFile: true`，写入同目录 `<stem>.lrc` 与 `<stem>_Translated.lrc` |
+
+- **隔离与优先级**：新增 `AutomationLyrics(MusicId, Source, Lyrics, LyricsFormat, CurrentChangeId, Generation)`。无正式库内原词（且用户未主动清空）时，播放加载 `LyricsRefreshService` 回退读取 `storage != "file"` 的活动记录；用户保存/修改 `SongLyrics` 或 `VersionLyricsOverride` 时触发器自动使库内 `AutomationLyrics` 失效；`AutomationLyrics` 变化时自动使引用 `"source":"automation"` 的活动 `AutomationTranslation` 失效。
+- **覆盖与高优先级保护**：默认 `intent: "fill"`（仅补缺，已有原词返 `original_present`、已有译文返 `translation_present`）。显式 `intent: "correct"` 允许覆盖已有原词或译文，数据库保留前值支持分层撤销；`writeFile: true` 遇更高优先级非 `.lrc` 侧车（如 `.krc` / `.qrc` / `.ttml`）返回 `higher_priority_sidecar`。
+- **事务写盘与恢复**：`AutomationFiles` 扩展多文件 `TargetKind="lyrics"`，以 `.sincerus-<ticket>.lrc.{tmp,bak,undo}` 与 `.sincerus-<ticket>.tlrc.{tmp,bak,undo}` 隔离临时件。已存在文件通过 `File.Replace` 保留 `.bak`，撤销时校验当前文件未遭外部编辑后还原；新建文件撤销时校验哈希未变后移至 `.undo` 并清理，未提交中断由播放器启动恢复按逆序回滚。
+- **归档保护**：`AutomationChange.AfterValue` 归档排除列表新增 `'lyrics'`（`FieldKey NOT IN ('translation','lyrics','additionalBaseline')`）。

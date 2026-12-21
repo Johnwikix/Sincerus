@@ -93,6 +93,8 @@ internal static partial class GroupEdits
         bool move = target != source, empty = move && peers.Count == 0;
         if (move && Scalar(db, "SELECT 1 FROM AutomationTranslation WHERE MusicId=? AND CurrentChangeId IS NOT NULL", id) != null)
             throw new InvalidDataException("translation_in_use");
+        if (move && Scalar(db, "SELECT 1 FROM AutomationLyrics WHERE MusicId=? AND CurrentChangeId IS NOT NULL", id) != null)
+            throw new InvalidDataException("lyrics_in_use");
         bool copy = move && target != 0 && Scalar(db, "SELECT 1 FROM VersionLyricsOverride WHERE MusicId=?", id) == null;
         if (Scalar(db, """
             SELECT 1 FROM Song s WHERE s.Id IN (?,?) AND NOT EXISTS(SELECT 1 FROM SongLyrics WHERE SongId=s.Id)
@@ -170,6 +172,8 @@ internal static partial class GroupEdits
             Include($"SELECT json_array(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc) FROM MusicLyrics WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
         }
         Include($"SELECT json_array(MusicId,LanguageKey,Generation,CurrentChangeId) FROM AutomationTranslation WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId,LanguageKey");
+        if (!legacy)
+            Include($"SELECT json_array(MusicId,Generation,CurrentChangeId) FROM AutomationLyrics WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId");
         digest = hash;
         return snapshot;
     }

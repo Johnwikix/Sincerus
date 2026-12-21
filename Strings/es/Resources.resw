@@ -3755,7 +3755,7 @@ Servidor: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Se tradujeron las letras de {0} pista(s) con IA.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Traducción con IA finalizada: {0} correcta(s), {1} fallida(s). Primer error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Acceso a la biblioteca por línea de comandos</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Solo lectura por defecto. Los cambios en archivos conservan copias .bak. Despliega para copiar el prompt del Skill, MCP y ejemplos.</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Solo lectura por defecto. El nivel 2 expone rutas de audio y guarda letras/traducciones en la BD; el nivel 3 permite escribir etiquetas y archivos .lrc (con copia .bak al sobrescribir). Despliega para copiar el prompt del Skill, MCP y ejemplos.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Permitir escritura en archivos</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Base de datos solo lectura</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Lectura y escritura en base de datos</value></data>
@@ -3832,4 +3832,9 @@ Servidor: {1}</value>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s)</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Completado mediante CLI: traducción ({0}) · se combina al reproducir</value></data>
   <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Traducido mediante CLI ({0}). Se guarda aparte y se muestra al reproducir sin sobrescribir la letra original.</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Completado mediante CLI: letra original · respaldo al reproducir</value></data>
+  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Letra original generada mediante CLI. Se guarda aparte o se exporta como .lrc sin sobrescribir letras manuales.</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s), letra original</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Completado mediante CLI: letra original, traducción ({0}) · se combina al reproducir</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s), letra original, traducción ({1}) · se combina al reproducir</value></data>
 </root>

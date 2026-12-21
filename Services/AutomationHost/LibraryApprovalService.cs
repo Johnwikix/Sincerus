@@ -124,7 +124,9 @@ internal static class LibraryApprovalService
             if (undo ? remaining == null : ordinal < batch.Next) continue;
             var plan = JsonSerializer.Deserialize(payload, AutomationJson.Default.PlanItem) ?? throw new InvalidDataException("plan_changed");
             string? path = rows.Text(2);
-            if (string.IsNullOrWhiteSpace(path) || plan.Edit is { } edit && edit.PathHash != Wire.Digest(path)) path = null;
+            if (string.IsNullOrWhiteSpace(path) || plan.Edit is { } edit && edit.PathHash != Wire.Digest(path) ||
+                plan.Lyrics is { } lp && lp.PathHash != Wire.Digest(path) ||
+                plan.Translation is { } tp && tp.PathHash != Wire.Digest(path)) path = null;
             GroupRestore? restore = null;
             if (undo && plan.Edit?.Group is { } group)
             {
@@ -134,7 +136,13 @@ internal static class LibraryApprovalService
             // 不批准当前无法审阅的目标，之后即使恢复了原路径也必须重新审批。
             string digest = Wire.Digest(payload);
             if (path == null) digest = BatchApproval.Excluded + digest;
-            else bytes = checked(bytes + (plan.Edit?.File?.Length ?? 0));
+            else
+            {
+                bytes = checked(bytes + (plan.Edit?.File?.Length ?? 0));
+                if (plan.Lyrics?.Files is { } lyricsFiles)
+                    foreach (var f in lyricsFiles) bytes = checked(bytes + f.BackupBytes);
+                if (plan.Translation?.File is { } tFile) bytes = checked(bytes + tFile.BackupBytes);
+            }
             items.Add(new(ordinal, plan, path, digest, undo ? new(remaining!.Split(','), StringComparer.Ordinal) : null, restore));
         }
         if (chain != batch.ContentHash || count != batch.Count || items.Count == 0) throw new InvalidDataException("plan_changed");

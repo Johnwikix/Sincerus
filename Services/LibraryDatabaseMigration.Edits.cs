@@ -94,13 +94,16 @@ internal static partial class LibraryDatabaseMigration
                 EXISTS(SELECT 1 FROM AutomationGroupMutation WHERE MusicId=OLD.Id)) THEN CurrentChangeId END
               """
             : "NULL";
+        string lyricsGuard = HasTable(db, "AutomationLyrics")
+            ? "\n                UPDATE AutomationLyrics SET Generation=Generation+1,CurrentChangeId=NULL,Lyrics=NULL WHERE MusicId=OLD.Id;"
+            : "";
         db.Execute($"""
             CREATE TRIGGER Automation_Rebind AFTER UPDATE OF Path,SongId,SourceId ON Music
             WHEN NEW.Path IS NOT OLD.Path OR NEW.SourceId IS NOT OLD.SourceId OR
                 (NEW.SongId IS NOT OLD.SongId AND NOT EXISTS(SELECT 1 FROM AutomationGroupMutation WHERE MusicId=OLD.Id))
             BEGIN
                 UPDATE AutomationFieldState SET Generation=Generation+1,CurrentChangeId={owner},Protected=1 WHERE MusicId=OLD.Id;
-                UPDATE AutomationTranslation SET Generation=Generation+1,CurrentChangeId=NULL,TranslationLrc=NULL WHERE MusicId=OLD.Id;
+                UPDATE AutomationTranslation SET Generation=Generation+1,CurrentChangeId=NULL,TranslationLrc=NULL WHERE MusicId=OLD.Id;{lyricsGuard}
                 DELETE FROM AutomationGroupMutation WHERE MusicId=OLD.Id AND NEW.Path IS NOT OLD.Path;
             END
             """);

@@ -3755,7 +3755,7 @@ Sunucu: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} parça için şarkı sözleri yapay zekâ ile çevrildi.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırından kitaplık erişimi</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan olarak veritabanı salt okunur. Dosya yazmalarında .bak yedekleri her zaman korunur. Skill istemi, MCP ve örnekler için genişletin.</value></data>
+<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan olarak veritabanı salt okunur. Seviye 2 ses yollarını açar ve söz/çevirileri DB'ye kaydeder; Seviye 3 etiket ve .lrc dosyası yazmaya izin verir (üzerine yazarken .bak yedeği korunur). Skill istemi, MCP ve örnekler için genişletin.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dosya yazmaya izin ver</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Veritabanı salt okunur</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Veritabanı okuma ve yazma</value></data>
@@ -3832,4 +3832,9 @@ Sunucu: {1}</value>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI ile tamamlandı: çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
   <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>CLI ile çevrildi ({0}). Ayrı saklanır ve özgün şarkı sözlerinin üzerine yazılmadan oynatma sırasında gösterilir.</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>CLI ile tamamlandı: özgün sözler · oynatmada yedek kaynak</value></data>
+  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Özgün sözler CLI ile oluşturuldu. Elle düzenlenen sözlerin üzerine yazılmadan ayrı saklanır veya .lrc olarak dışa aktarılır.</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, özgün sözler</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>CLI ile tamamlandı: özgün sözler, çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, özgün sözler, çeviri ({1}) · oynatma sırasında birleştirilir</value></data>
 </root>
