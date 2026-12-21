@@ -15,7 +15,7 @@ using WinUIMusicPlayer.Utils;
 namespace WinUIMusicPlayer.ViewModel;
 
 public sealed partial class LibraryAccessViewModel(MusicDatabaseService database, AppState state, LlmTranslationService llm,
-    EditorSessions editors, LyricsLoader loader, ILogger<LibraryAccessViewModel> logger) : ObservableObject
+    EditorSessions editors, LyricsLoader loader, SettingsAutomationService settingsAutomation, ILogger<LibraryAccessViewModel> logger) : ObservableObject
 {
     private LibraryAutomationHost? _host;
     private DispatcherQueue? _dispatcher;
@@ -127,7 +127,10 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             var policy = CurrentPolicy();
             if (requested == null && policy == _configuredPolicy &&
                 (_access < 2 || _host!.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return;
-            _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime);
+            if (requested == null && !_stopping && _host != null)
+                await _host.WaitForSettingsMutationsAsync(_lifetime);
+            _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime,
+                (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token));
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
             _configuredPolicy = policy;
             _expiration?.Stop();

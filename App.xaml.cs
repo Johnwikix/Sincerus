@@ -132,6 +132,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<LyricsPresentationService>();
                  services.AddSingleton<SettingsSnapshotFactory>();
                  services.AddSingleton<StartupCoordinator>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.SettingsAutomationService>();
                  services.AddSingleton<LibraryAccessViewModel>();
                  services.AddSingleton<ShutdownCoordinator>();
                  services.AddSingleton(audio);

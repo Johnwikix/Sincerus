@@ -1,3 +1,21 @@
+## 2026-12-21 新增 CLI / MCP 在线程序设置读写（含音频与 DSP 安全子集）
+
+- `Services/Automation/SettingsProtocol.cs` 与 `Protocol.cs` 新增 `settings` 协议消息（`list`/`get`/`set`/`reset`）与源生成 JSON 类型（无反射、兼容剪裁与 NativeAOT）。
+- `Services/AutomationHost/SettingsAutomationService.cs`、`Model/AppSettings.AudioResponse.cs`、`ViewModel/Controls/DspSettingsViewModel.cs` 与 `App.xaml.cs` 注册并实现 `general`、`appearance`（含 `appearance.spectrum.*`）、`lyrics`、`desktopLyrics`、`audio`（安全子集）与 `dsp`（安全子集）静态白名单，在 UI 线程全量校验后原子应用、同步 IPC/桌面歌词/打开中的 DSP 视图并立即刷盘；排除命令行权限、凭据、任意文件路径与原始音频端点，动态检查许可限制（`license_required`）。
+- `Services/AutomationHost/LibraryAutomationHost.cs`、`ViewModel/LibraryAccessViewModel.cs` 与 `_tools/LibraryMigrationGate/Run.ps1` 接入 `RunSettingsAsync`（写入沿用二档及以上 `RequireWriteGrant`，默认允许、无新增 UI 开关，经 `_writeGate` 串行）并在策略变更重启管道前等待在途设置写入回包完成；新增剪裁符号断言 `RunSettingsAsync`。
+- `External/Sincerus.Cli/Commands.cs`、`McpTools.cs`、`Program.cs` 与 `skills/sincerus-library` 文档新增 `settings list|get|set|reset` 及 `settings_list|settings_get|settings_set|settings_reset`（全部仅在线模式，离线返回 `online_required` 退出码 `4`，未知键返回 `unknown_setting` 退出码 `2`，许可受限返回 `license_required` 退出码 `3`），支持 `--dry-run` 预览 `before`/`after`。
+
+## 2026-12-21 曲库自动化管道升级为有界多实例并发并限制并发转码
+
+- `Services/AutomationHost/LibraryAutomationHost.cs` 将命名管道从单连接串行改为 16 实例并发监听（首实例保留 `PipeOptions.FirstPipeInstance` 排他校验），只读查询与 `audio_export` 转码可并发执行，变更操作（`compact` 写入与 `batch` 写入）经 `_writeGate` 串行执行避免并发触发 `editor_busy`；停止时等待全部 worker 退出并释放全部管道句柄。
+- `Services/Automation/AutomationAudioCache.cs` 与 `LyricTasks.cs` 新增异步 `PrepareAsync` 与 `TranscodeGate`（上限 `Math.Clamp(ProcessorCount / 2, 2, 4)`），命中缓存与透传路径跳过门闩，冷转码排队不占用线程池并在入闩后二次检查复用同曲并发转码结果。
+
+## 2026-12-21 修复 CLI 转码/缓存审查问题并支持纯音乐标记
+
+- `Services/Automation/AutomationAudioTranscoder.cs` 抽出 `NormalizeChannelLayout` 并在解码帧比对前归一化 `AV_CHANNEL_ORDER_UNSPEC`；`RebuildSwr` 切换重采样器前冲刷旧残留样本；编码端 `avcodec_receive_packet` 循环结束校验返回码（非 `EAGAIN`/`EOF` 抛 `transcode_failed`）；`FrameChunker` 仅在 `_capacity > 0` 时分配帧且 `Flush` 移除多余 `ReallocFrame()`。
+- `Services/Automation/AutomationAudioCache.Store.cs`（拆分自 `AutomationAudioCache.cs`）、`Helper/DiskCacheMaintenance.cs`、`ViewModel/Pages/WebDavSourcesViewModel.cs`、`Services/Automation/LyricTasks.cs`、`Services/AutomationHost/LibraryAutomationHost.cs` 与 `_tools/SmtcCoverRegression`/`PlaybackNavigationRegression` 回归工程：拆分零依赖存储层修复回归工程编译；`PruneIfExists`/`Prune` 返回是否实际删文件并并入 `DiskCacheMaintenance` 的 `trimmed` 通知；`ClearCacheAsync` 同步清空 `CliAudio`；缓存覆盖被占锁（含 `UnauthorizedAccessException`）时优先复用并避免误报 `access_denied`；FFmpeg 加载异常（`EntryPointNotFoundException`/`BadImageFormatException`/`NotSupportedException`/对应 `TypeInitializationException`）统一映射 `transcode_failed`；管道单请求超时改用 2s 回复预算回传 `timeout` JSON。
+- `Services/Automation/Protocol.cs`、`BatchProtocol.cs`、`LyricTasks.cs`、`LibraryReader.cs`、`BatchEngine.cs`、`BatchChanges.cs`、`Services/AutomationHost/AcceptedLyrics.cs`、`External/Sincerus.Cli/McpTools.cs` 与 `skills/sincerus-library` 文档：在保持 v27 表结构零迁移的前提下，复用 `AutomationLyrics`（`Lyrics = NULL` + `Source.instrumental = true`）支持受控 `instrumental: true` 纯音乐提案（预演返回 `would_mark_instrumental`，禁止同时传 `lyrics`/`translation`/`writeFile`），`lyrics_original_missing` 自动过滤、`lyrics_audio_export` 返回 `state="instrumental"`、播放回退与详情摘要忽略纯音乐标记；显式 `intent: "correct"` 可覆盖为真实原词且支持完整撤销链（`onlyFields: "lyrics"`）与 `SongLyrics`/`VersionLyricsOverride` 自动失效。
+
 ## 2026-12-21 CLI / MCP 音频识词接入自带 FFmpeg 自动轻量转码与缓存清理
 
 - `Services/Automation/AutomationAudioTranscoder.cs`、`External/Sincerus.Cli/Sincerus.Cli.csproj` 新增按需懒加载同目录 FFmpeg 9.0.1 DLL 的轻量转码器（`mp3` 单声道 24 kHz 64 kbps、剥离封面与元数据、禁用 FFmpeg 日志避免污染 JSON/MCP 输出、支持中途输入格式变化与取消）。

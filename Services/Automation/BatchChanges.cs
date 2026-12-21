@@ -22,7 +22,7 @@ internal sealed partial class BatchEngine
         string[] keys = _header.OnlyFields.Split(',');
         if (field != null) return Array.IndexOf(keys, field) >= 0;
         if (item.Proposal.Fields != null) return item.Proposal.Fields.Keys.Any(k => Array.IndexOf(keys, k) >= 0);
-        if (item.Proposal.Lyrics != null)
+        if (item.Proposal.IsLyricsProposal)
             return Array.IndexOf(keys, "lyrics") >= 0 ||
                 item.Plan?.Lyrics?.NormalizedTranslation != null && Array.IndexOf(keys, "translation") >= 0;
         return Array.IndexOf(keys, "translation") >= 0;
@@ -41,14 +41,14 @@ internal sealed partial class BatchEngine
             var track = current.GetValueOrDefault(proposal.MusicId);
             string? error = Selected(item, null) ? Conflict(item, track) : null;
             IEnumerable<string> fields = proposal.Fields != null ? proposal.Fields.Keys :
-                proposal.Lyrics != null ? (item.Plan?.Lyrics?.NormalizedTranslation != null ? new[] { "lyrics", "translation" } : new[] { "lyrics" }) :
+                proposal.IsLyricsProposal ? (item.Plan?.Lyrics?.NormalizedTranslation != null ? new[] { "lyrics", "translation" } : new[] { "lyrics" }) :
                 new[] { "translation" };
             var edit = item.Plan?.Edit;
             bool dependent = edit?.Group != null || edit?.File != null ||
                 item.Plan?.Lyrics?.Files != null || item.Plan?.Translation?.File != null;
             if ((dependent || edit?.Baseline != null) && Selected(item, null) && !fields.All(f => Selected(item, f)))
                 throw new InvalidDataException("partial_dependency");
-            if (reverse && proposal.Lyrics != null && item.Plan?.Lyrics?.NormalizedTranslation != null &&
+            if (reverse && proposal.IsLyricsProposal && item.Plan?.Lyrics?.NormalizedTranslation != null &&
                 Selected(item, "lyrics") && !Selected(item, "translation"))
             {
                 bool translationUnreversed = Scalar(db, """
@@ -178,7 +178,8 @@ internal sealed partial class BatchEngine
             return new(lp.Source.Storage, hasFiles ? LyricTasks.SidecarLrcPath(item.Snapshot?.Path ?? "") : null,
                 lp.Source.Override && (lp.Source.ExistingSource != "none" || hasFiles && lp.Files!.Any(f => f.Existed)),
                 backup, lp.NormalizedTranslation != null,
-                hasFiles && lp.NormalizedTranslation != null ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null);
+                hasFiles && lp.NormalizedTranslation != null ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null,
+                Instrumental: lp.Source.Instrumental ? true : null);
         }
         if (item.Plan?.Translation is { } tp && item.Plan.Source is { } ts)
         {

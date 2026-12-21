@@ -150,7 +150,7 @@ internal sealed class DiskCacheMaintenance(RemoteAudioCache audio, Action<Except
         bool trimmed = previous != _covers.Bytes;
         if (Current())
         {
-            try { AutomationAudioCache.PruneIfExists(root); }
+            try { trimmed |= AutomationAudioCache.PruneIfExists(root); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             { log(ex); }
         }

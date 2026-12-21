@@ -46,11 +46,11 @@ internal sealed record TranslationSource(string Language, string Source, string 
     string Storage = "database", bool Override = false);
 
 internal sealed record AutomationLyricsSource(string Storage, string ExistingSource, string? ExistingHash, string SourceOrder,
-    string PathHash, bool Override = false);
+    string PathHash, bool Override = false, bool Instrumental = false);
 
 internal sealed record LyricsFileBaseline(string Kind, bool Existed, string? BeforeKey, string? BeforeHash, long BackupBytes);
 
-internal sealed record LyricsPlan(string PathHash, AutomationLyricsSource Source, string NormalizedLyrics, int Format,
+internal sealed record LyricsPlan(string PathHash, AutomationLyricsSource Source, string? NormalizedLyrics, int Format,
     string? NormalizedTranslation, TranslationSource? TranslationSource, LyricsFileBaseline[]? Files,
     string? PreviousLyrics = null, string? PreviousSource = null, long? PreviousChangeId = null,
     string? PreviousTranslation = null, string? PreviousTranslationSource = null, long? PreviousTranslationChangeId = null);

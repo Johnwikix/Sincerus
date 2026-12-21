@@ -79,6 +79,10 @@ internal static class Program
               sincerus-cli.exe batch undo-plan <batchId> [--offset <n>] [--only-music-id <id>] [--only-fields <fields>] [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts]
               sincerus-cli.exe batch undo <batchId> --plan-hash <undoHash> [--only-music-id <id>] [--only-fields <fields>] [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts] [--request-id <req>]
               sincerus-cli.exe request status <requestId>
+              sincerus-cli.exe settings list [--category <general|appearance|lyrics|desktopLyrics|audio|dsp>]
+              sincerus-cli.exe settings get <key> | --keys <k1,k2,...>
+              sincerus-cli.exe settings set <key> <value> | --input <file|-> [--dry-run]
+              sincerus-cli.exe settings reset <key> | --keys <k1,k2,...> | --category <cat> [--dry-run]
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).

@@ -264,6 +264,7 @@ public partial class DspSettingsViewModel : ObservableObject
         _lastRevision = 0;
         AppSettings.SceneEqualizerChanged += OnSceneEqualizerChanged;
         AppSettings.PlaybackRateChanged += OnPlaybackRateChanged;
+        AppSettings.ExternalDspSettingsChanged += OnExternalDspSettingsChanged;
         _ipc.DspStateChanged += OnDspStateChanged;
         _license.StateChanged += OnLicenseStateChanged;
         LoadValues();
@@ -307,6 +308,22 @@ public partial class DspSettingsViewModel : ObservableObject
         _syncing = syncing;
     }
 
+    private void OnExternalDspSettingsChanged(object? sender, EventArgs args)
+    {
+        if (_queue.HasThreadAccess)
+            RefreshExternalDspSettings();
+        else
+            _queue.TryEnqueue(RefreshExternalDspSettings);
+    }
+
+    private void RefreshExternalDspSettings()
+    {
+        if (!_loaded || _dirty) return;
+        LoadValues();
+        RefreshSceneEqualizer();
+        ApplyState(_lastState);
+    }
+
     private void OnDspStateChanged() => _queue.TryEnqueue(ApplyLatestState);
 
     private void OnLicenseStateChanged() => _queue.TryEnqueue(() =>
@@ -343,6 +360,7 @@ public partial class DspSettingsViewModel : ObservableObject
         _trackCorrectionDevices = false;
         AppSettings.SceneEqualizerChanged -= OnSceneEqualizerChanged;
         AppSettings.PlaybackRateChanged -= OnPlaybackRateChanged;
+        AppSettings.ExternalDspSettingsChanged -= OnExternalDspSettingsChanged;
         _ipc.DspStateChanged -= OnDspStateChanged;
         _ipc.CorrectionSyncChanged -= OnCorrectionSyncChanged;
         _license.StateChanged -= OnLicenseStateChanged;

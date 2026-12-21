@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Automation;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 
@@ -261,7 +262,16 @@ public partial class WebDavSourcesViewModel : ObservableObject
     [RelayCommand]
     private async Task ClearCacheAsync()
     {
-        try { await Task.Run(_cache.Clear); await RefreshCacheSizeAsync(); }
+        try
+        {
+            string root = _app.MusicCoverCache;
+            await Task.Run(() =>
+            {
+                _cache.Clear();
+                AutomationAudioCache.Clear(root);
+            });
+            await RefreshCacheSizeAsync();
+        }
         catch { Status = ToolUtils.GetString("WebDavCacheUnavailable"); }
     }
     public async Task StopAsync()

@@ -10,10 +10,16 @@ using WinUIMusicPlayer.Services.Llm;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
-// 配置与停止由设置 VM 串行调用。每次只服务一个有界请求，停止时等待实际数据库操作结束。
+// 配置与停止由设置 VM 串行调用。有界多实例并发管道：只读与转码并发，变更操作经写入门闩串行，停止时排空全部活动连接与数据库操作。
 internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
-    MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null, CancellationToken lifetime = default)
+    MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null, CancellationToken lifetime = default,
+    Func<Query, Registration, CancellationToken, Task<Reply>>? runSettings = null)
 {
+    private const int MaxPipeInstances = 16;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly object _settingsDrainLock = new();
+    private int _activeSettingsMutations;
+    private TaskCompletionSource? _settingsMutationsDrained;
     private CancellationTokenSource? _stop;
     private Task? _server;
     private const long PersistentWriteUntil = 4102444800; // 2100-01-01T00:00:00Z
@@ -85,9 +91,9 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                 }
                 finally { File.Delete(temp); }
             }
-            var pipe = OpenPipe();
+            var pipes = OpenPipes();
             _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-            _server = ServeAsync(pipe, next, _stop.Token);
+            _server = ServeAsync(pipes, next, _stop.Token);
             WriteUntil = next.Policy.WriteUntil;
             RequireFileApproval = next.Policy.RequireFileApproval;
             AllowFileWrites = next.Policy.AllowFileWrites;
@@ -131,6 +137,50 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             _stop = null;
             _server = null;
         }
+    }
+
+    private void BeginSettingsMutation()
+    {
+        lock (_settingsDrainLock)
+        {
+            if (_activeSettingsMutations++ == 0)
+                _settingsMutationsDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    private void EndSettingsMutation()
+    {
+        TaskCompletionSource? completed = null;
+        lock (_settingsDrainLock)
+        {
+            if (_activeSettingsMutations > 0 && --_activeSettingsMutations == 0)
+            {
+                completed = _settingsMutationsDrained;
+                _settingsMutationsDrained = null;
+            }
+        }
+        completed?.TrySetResult();
+    }
+
+    internal async Task WaitForSettingsMutationsAsync(CancellationToken token)
+    {
+        Task? pending;
+        lock (_settingsDrainLock)
+            pending = _settingsMutationsDrained?.Task;
+        if (pending == null) return;
+        try { await pending.WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(false); }
+        catch (TimeoutException) { }
+    }
+
+    private async Task<Reply> RunSettingsAsync(Query query, Registration grant, CancellationToken token)
+    {
+        if (runSettings == null) throw new InvalidDataException("not_ready");
+        if (query.Settings!.Writes) LibraryCompact.RequireWriteGrant(grant);
+        await database.RunInTransactionAsync(db =>
+            new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
+        if (grant != AutomationIdentity.Load(location.Local) ||
+            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        return await runSettings(query, grant, token).ConfigureAwait(false);
     }
 
     private static InvalidDataException MapSqliteException(SQLiteException ex) => new(ex.Result switch
@@ -301,10 +351,28 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         return result with { Batch = result.Batch! with { Publication = state } };
     }
 
-    private static NamedPipeServerStream OpenPipe() => new(AutomationPipe.Name, PipeDirection.InOut, 1,
-        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
+    private static NamedPipeServerStream[] OpenPipes()
+    {
+        var pipes = new NamedPipeServerStream[MaxPipeInstances];
+        try
+        {
+            for (int i = 0; i < MaxPipeInstances; i++)
+                pipes[i] = OpenPipe(first: i == 0);
+            return pipes;
+        }
+        catch
+        {
+            foreach (var pipe in pipes) pipe?.Dispose();
+            throw;
+        }
+    }
 
-    // 每个管道只接受一个请求。客户端取消等待、退出或再发额外数据都应立即中止未提交的操作。
+    private static NamedPipeServerStream OpenPipe(bool first) => new(
+        AutomationPipe.Name, PipeDirection.InOut, MaxPipeInstances,
+        PipeTransmissionMode.Byte,
+        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None));
+
+    // 每个管道实例每次只接受一个请求。客户端取消等待、退出或再发额外数据都应立即中止未提交的操作。
     private static async Task MonitorClientAsync(NamedPipeServerStream pipe, CancellationTokenSource request)
     {
         try { await pipe.ReadAsync(new byte[1], request.Token).ConfigureAwait(false); }
@@ -314,7 +382,15 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         finally { request.Cancel(); }
     }
 
-    private async Task ServeAsync(NamedPipeServerStream pipe, Registration grant, CancellationToken stop)
+    private Task ServeAsync(NamedPipeServerStream[] pipes, Registration grant, CancellationToken stop)
+    {
+        var workers = new Task[pipes.Length];
+        for (int i = 0; i < pipes.Length; i++)
+            workers[i] = ServeWorkerAsync(pipes[i], grant, stop);
+        return Task.WhenAll(workers);
+    }
+
+    private async Task ServeWorkerAsync(NamedPipeServerStream pipe, Registration grant, CancellationToken stop)
     {
         using (pipe)
         {
@@ -332,6 +408,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                     await AutomationPipe.SendAsync(pipe, AutomationPipe.Greeting, token).ConfigureAwait(false);
                     Reply result;
                     Task? client = null;
+                    bool settingsMutation = false;
                     try
                     {
                         var input = await AutomationPipe.ReceiveAsync(pipe, token).ConfigureAwait(false);
@@ -343,7 +420,26 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                             timeout.CancelAfter(TimeSpan.FromSeconds(60));
                         if (grant != AutomationIdentity.Load(location.Local) ||
                             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
-                        if (query.Command == "compact") result = await RunCompactAsync(query, grant, token).ConfigureAwait(false);
+                        bool mutates = (query.Command == "compact" && query.Compact?.Mutates == true)
+                            || query.Batch?.Writes == true
+                            || (query.Command == "settings" && query.Settings?.Mutates == true);
+                        settingsMutation = query.Command == "settings" && query.Settings?.Mutates == true;
+                        if (settingsMutation) BeginSettingsMutation();
+                        if (mutates)
+                        {
+                            await _writeGate.WaitAsync(token).ConfigureAwait(false);
+                            try
+                            {
+                                result = query.Command == "compact"
+                                    ? await RunCompactAsync(query, grant, token).ConfigureAwait(false)
+                                    : query.Command == "settings"
+                                        ? await RunSettingsAsync(query, grant, token).ConfigureAwait(false)
+                                        : await RunBatchAsync(query, grant, token).ConfigureAwait(false);
+                            }
+                            finally { _writeGate.Release(); }
+                        }
+                        else if (query.Command == "compact") result = await RunCompactAsync(query, grant, token).ConfigureAwait(false);
+                        else if (query.Command == "settings") result = await RunSettingsAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
                         else
                         {
@@ -356,19 +452,46 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                     }
                     catch (Exception error) { result = Wire.Failure(error); }
                     // Disconnect 会丢弃尚未被客户端读走的字节，等待读完后客户端关闭。
-                    client ??= MonitorClientAsync(pipe, timeout);
-                    try { await AutomationPipe.SendAsync(pipe, AutomationPipe.Serialize(result), token).ConfigureAwait(false); }
-                    catch
+                    // 若本次请求仅因自身超时取消（宿主未停止），使用短回复预算回传 timeout JSON，避免直接断连报 storage_error。
+                    CancellationTokenSource? replyTimeout = null;
+                    try
                     {
-                        timeout.Cancel();
-                        throw;
+                        var replyToken = token;
+                        if (timeout.IsCancellationRequested && !stop.IsCancellationRequested)
+                        {
+                            if (client != null) await client.ConfigureAwait(false);
+                            replyTimeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                            replyTimeout.CancelAfter(TimeSpan.FromSeconds(2));
+                            replyToken = replyTimeout.Token;
+                            client = MonitorClientAsync(pipe, replyTimeout);
+                        }
+                        else
+                        {
+                            client ??= MonitorClientAsync(pipe, timeout);
+                        }
+                        try { await AutomationPipe.SendAsync(pipe, AutomationPipe.Serialize(result), replyToken).ConfigureAwait(false); }
+                        catch
+                        {
+                            (replyTimeout ?? timeout).Cancel();
+                            throw;
+                        }
+                        finally { await client.ConfigureAwait(false); }
                     }
-                    finally { await client.ConfigureAwait(false); }
+                    finally
+                    {
+                        replyTimeout?.Dispose();
+                        if (settingsMutation) EndSettingsMutation();
+                    }
                 }
                 catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException ||
                     error is InvalidOperationException && !pipe.IsConnected)
                 {
                     // 连接断开、超时或身份不匹配只结束当前请求。
+                    if (!connected && !stop.IsCancellationRequested && error is IOException)
+                    {
+                        try { await Task.Delay(50, stop).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { break; }
+                    }
                 }
                 finally
                 {

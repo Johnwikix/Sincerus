@@ -18,6 +18,7 @@
     <Compile Include="../../Services/PlaybackCommands.cs" />
     <Compile Include="../../Services/AutoAdvanceGate.cs" />
     <Compile Include="../../ViewModel/Pages/WebDavSourcesViewModel.cs" />
+    <Compile Include="../../Services/Automation/AutomationAudioCache.Store.cs" />
     <Compile Include="../../Helper/CacheSizeCalculator.cs" />
   </ItemGroup>
 </Project>

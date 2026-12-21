@@ -61,7 +61,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             (grant.Access != 2 || grant.Policy.WriteUntil <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
             throw new UnauthorizedAccessException();
         if (grant.Access < 2 && (query.Command is "export" or "audio_export" ||
-            query.Items?.Any(p => p.Lines != null || p.Lyrics != null) == true))
+            query.Items?.Any(p => p.Lines != null || p.IsLyricsProposal) == true))
             throw new UnauthorizedAccessException();
     }
 
@@ -73,7 +73,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         CheckAccess(db);
         if (query.Command == "status") return;
         bool lyrics = query.Command is "missing" or "export" or "original_missing" or "audio_export" ||
-            query.Items?.Any(p => p.Lines != null || p.Lyrics != null) == true;
+            query.Items?.Any(p => p.Lines != null || p.IsLyricsProposal) == true;
         int after = 0;
         int upper;
         string filter;
@@ -252,7 +252,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 }
                 var item = snapshot.Pending ? new ReadItem(snapshot.Track, "pending_file_write") :
                     proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, grant.Policy.RequireFileApproval, grant.Policy.AllowFileWrites, token) :
-                    proposal.Lyrics != null ? await resolver.ResolveLyricsProposalAsync(snapshot, proposal, token).ConfigureAwait(false) :
+                    proposal.IsLyricsProposal ? await resolver.ResolveLyricsProposalAsync(snapshot, proposal, token).ConfigureAwait(false) :
                     await resolver.ResolveAsync(snapshot, false, proposal, token).ConfigureAwait(false);
                 // 同一版本可同时预演译文与标签。共享快照中的内部摘要没有绑定文件，不能当作任务返回。
                 if (item.Track is { TaskId: not null } track &&

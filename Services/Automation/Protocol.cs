@@ -18,19 +18,21 @@ internal sealed record Line(int Id, string Text);
 internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dictionary<string, string>? Fields = null,
     string? TaskId = null, Line[]? Lines = null, string? Evidence = null, string? Intent = null,
     bool? WriteFile = null, bool? ReadTags = null, int? TargetSongId = null,
-    string? Lyrics = null, string? Translation = null)
+    string? Lyrics = null, string? Translation = null, bool? Instrumental = null)
 {
     [JsonIgnore] internal bool Advanced => Intent is "correct" or "regroup" || WriteFile == true || ReadTags == true;
+    [JsonIgnore] internal bool IsLyricsProposal => Lyrics != null || Instrumental == true;
 }
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
-    string? Search = null, CompactOptions? Compact = null, string? Prepare = null)
+    string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null)
 {
     internal void Validate()
     {
         if (Command == "batch" && Batch != null) Batch.Validate(this);
-        if (Protocol != 1 || (Command == "batch") != (Batch != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact")
+        if (Command == "settings" && Settings != null) Settings.Validate();
+        if (Protocol != 1 || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
+            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -47,8 +49,10 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             foreach (var item in Items)
             {
                 if (item is null || item.MusicId <= 0) throw new InvalidDataException("invalid_arguments");
-                int kinds = (item.Fields is not null ? 1 : 0) + (item.Lines is not null ? 1 : 0) + (item.Lyrics is not null ? 1 : 0);
+                int kinds = (item.Fields is not null ? 1 : 0) + (item.Lines is not null ? 1 : 0) +
+                    (item.Lyrics is not null ? 1 : 0) + (item.Instrumental == true ? 1 : 0);
                 if (kinds != 1
+                    || item.Instrumental == false
                     || item.Lines?.Length > 1000 || item.Fields?.Count > LibraryReader.Fields.Length
                     || item.Translation is not null && item.Lyrics is null
                     || item.Intent is not (null or "fill" or "correct" or "regroup")
@@ -60,6 +64,10 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
                         item.TargetSongId != null || item.Intent is not (null or "fill" or "correct") ||
                         item.TaskId?.Length != 64 || !ValidEvidence(item.Evidence) ||
                         !ValidLyricText(item.Lyrics) || item.Translation != null && !ValidLyricText(item.Translation))
+                    || item.Instrumental == true && (item.MetadataRevision != null || item.ReadTags != null ||
+                        item.TargetSongId != null || item.Translation != null || item.WriteFile == true ||
+                        item.Intent is not (null or "fill" or "correct") ||
+                        item.TaskId?.Length != 64 || !ValidEvidence(item.Evidence))
                     || item.Advanced && item.TaskId?.Length != 64)
                     throw new InvalidDataException("invalid_arguments");
             }
@@ -95,7 +103,7 @@ internal sealed record AudioTask(string TaskId, string AudioPath, string Format,
     string ExistingSource, string? ExistingFile, string SourceOrder,
     string? PreparedAudioPath = null, string? PreparedFormat = null, long? PreparedSizeBytes = null, bool? Transcoded = null);
 internal sealed record LyricsPreview(string Storage, string? TargetFile, bool OverwritesExisting, long? BackupBytes,
-    bool IncludesTranslation, string? TranslationFile);
+    bool IncludesTranslation, string? TranslationFile, bool? Instrumental = null);
 internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask? Task = null,
     Dictionary<string, string>? Proposed = null, int? MusicId = null, EditPreview? Edit = null,
     AudioTask? Audio = null, LyricsPreview? LyricsEdit = null);
@@ -103,7 +111,7 @@ internal sealed record Page(string LibraryId, string InstanceId, long GrantRevis
     int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
     bool? AllowFileWrites = null);
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
-    CompactReport? Compact = null);
+    CompactReport? Compact = null, SettingsResult? Settings = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -133,6 +141,19 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(TrackInfo))]
 [JsonSerializable(typeof(CompactOptions))]
 [JsonSerializable(typeof(CompactReport))]
+[JsonSerializable(typeof(SettingsCommand))]
+[JsonSerializable(typeof(SettingsResult))]
+[JsonSerializable(typeof(SettingItem))]
+[JsonSerializable(typeof(SettingChange))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+[JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(int[]))]
+[JsonSerializable(typeof(double[]))]
+[JsonSerializable(typeof(string[]))]
 internal partial class AutomationJson : JsonSerializerContext;
 
 internal static class Wire

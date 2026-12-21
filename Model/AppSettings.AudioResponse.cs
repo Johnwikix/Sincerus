@@ -9,6 +9,10 @@ public static partial class AppSettings
     public static event EventHandler? AudioResponseChanged;
     public static event EventHandler? PlaybackTransitionsChanged;
     internal static event EventHandler? PlaybackRateChanged;
+    internal static event EventHandler? ExternalDspSettingsChanged;
+
+    internal static void NotifyExternalDspSettingsChanged() =>
+        ExternalDspSettingsChanged?.Invoke(null, EventArgs.Empty);
 
     public static DspSettings Dsp
     {

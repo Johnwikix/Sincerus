@@ -11,8 +11,8 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、limit、cursor |
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
-| lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径） |
-| lyrics_audio_export | lyrics audio-export | musicId、可选 prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded） |
+| lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径，自动过滤已标记 `instrumental` 的曲目） |
+| lyrics_audio_export | lyrics audio-export | musicId、可选 prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded；已标纯音乐时返回 state=`instrumental`） |
 | batch_preview | batch preview | items、target |
 | batch_stage | batch stage | batchId、frame、items、target |
 | batch_seal | batch seal B | frames、planHash、提交设置 |
@@ -25,6 +25,10 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | batch_undo_plan | batch undo-plan B | 可选 offset、onlyMusicId、onlyFields、提交设置 |
 | batch_undo | batch undo B | planHash 取预演的 batch.undoHash、相同筛选及提交设置 |
 | request_status | request status R | MCP 传 requestId |
+| settings_list | settings list | 仅在线，一档及以上。可选 category（`general`\|`appearance`\|`lyrics`\|`desktopLyrics`\|`audio`\|`dsp`） |
+| settings_get | settings get | 仅在线，一档及以上。CLI `<key>` 或 `--keys k1,k2`；MCP 传 keys 数组 |
+| settings_set | settings set | 仅在线，二档及以上（默认允许）。CLI `<key> <value>` 或 `--input <file\|->`（JSON 对象），可选 `--dry-run`；MCP 传 values 对象、可选 dryRun |
+| settings_reset | settings reset | 仅在线，二档及以上（默认允许）。CLI `<key>`、`--keys k1,k2` 或 `--category <cat>`（三选一），可选 `--dry-run`；MCP 传 keys 或 category（二选一）、可选 dryRun |
 
 `B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 
@@ -36,9 +40,10 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 {"musicId":17,"metadataRevision":7,"taskId":"来自 tracks list 的 track.taskId","fields":{"composer":"甲","year":"2004"},"evidence":"用户提供的该版唱片内页"}
 {"musicId":29,"taskId":"来自 lyrics export 的 task.taskId","lines":[{"id":1,"text":"晨光"},{"id":2,"text":"开门"}]}
 {"musicId":31,"taskId":"来自 lyrics audio-export 的 audio.taskId","lyrics":"[00:01.00]Morning light\n[00:05.00]Open the door","translation":"[00:01.00]晨光\n[00:05.00]开门","evidence":"本地音频识别生成","writeFile":false}
+{"musicId":32,"taskId":"来自 lyrics audio-export 的 audio.taskId","instrumental":true,"evidence":"本地音频实听确认为纯音乐"}
 ```
 
-标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要，`lyrics` 需为合法 LRC/增强 LRC，可选同步 `translation`、`intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
+标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要，`lyrics` 需为合法 LRC/增强 LRC，可选同步 `translation`、`intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。确认无人声的纯音乐可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`writeFile: true`，预演返回 `would_mark_instrumental`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
 
 ## 纠正、分组与文件写回
 
@@ -60,6 +65,8 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，原词用 `lyrics`，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
+设置命令常见返回码：`online_required`（退出码 `4`，播放器未运行或传入了 `--mode offline`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应 DSP 项受许可限制）。`settings set`/`reset` 会在 UI 线程上全量校验后原子应用并立即刷盘（`general.language` 返回 `restartRequired: true`）。
+
 ## PowerShell 7 示例
 
 下例假定已从查询构造 `$items`，恰好包含一组标签和一份译文，目标及证据已核实，用户授权写入这一帧。每块 1 项，两次提交。先查看预览并逐项确认 `would_fill` 或 `would_translate`，再执行暂存。示例各段独立检查输出，出错时停止。
@@ -69,6 +76,10 @@ $cli = 'sincerus-cli.exe'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $cli library status
 & $cli library compact --dry-run
+& $cli settings list --category dsp
+& $cli settings get appearance.theme
+& $cli settings set dsp.targetLufs -14 --dry-run
+& $cli settings reset --category dsp --dry-run
 & $cli tracks list --search "专辑或目录关键词" --missing composer,year --limit 20
 & $cli lyrics missing --target zh-CN
 & $cli lyrics export --music-id 29 --target zh-CN

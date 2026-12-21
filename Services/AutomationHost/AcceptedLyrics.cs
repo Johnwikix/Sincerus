@@ -122,7 +122,7 @@ public sealed partial class LyricsRefreshService
             if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationLyrics'") != null)
             {
                 hasOriginalLyrics = BatchSql.Scalar(handle,
-                    "SELECT 1 FROM AutomationLyrics WHERE MusicId=? AND CurrentChangeId IS NOT NULL",
+                    "SELECT 1 FROM AutomationLyrics WHERE MusicId=? AND CurrentChangeId IS NOT NULL AND Lyrics IS NOT NULL",
                     musicId) != null;
             }
             if (BatchSql.Scalar(handle, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='AutomationTranslation'") != null)

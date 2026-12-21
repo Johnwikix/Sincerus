@@ -410,7 +410,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 return;
             }
         }
-        else if (proposal.Lyrics != null)
+        else if (proposal.IsLyricsProposal)
         {
             try
             {
@@ -443,8 +443,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 if (item.Plan!.Lyrics?.Files is { Length: > 0 } baselines && _command.Action != "stage")
                 {
                     var contents = item.Plan.Lyrics.NormalizedTranslation != null
-                        ? new[] { item.Plan.Lyrics.NormalizedLyrics, item.Plan.Lyrics.NormalizedTranslation }
-                        : new[] { item.Plan.Lyrics.NormalizedLyrics };
+                        ? new[] { item.Plan.Lyrics.NormalizedLyrics!, item.Plan.Lyrics.NormalizedTranslation }
+                        : new[] { item.Plan.Lyrics.NormalizedLyrics! };
                     item.Files = AutomationFiles.PrepareLyrics(snapshot.Path, baselines, contents, reverse, item.Original,
                         _command.Action == "undo-plan", token, local);
                 }
@@ -564,7 +564,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             bytes += size;
             string target = item.Proposal.Fields != null
                 ? FormattableString.Invariant($"{item.Proposal.MusicId}|fields")
-                : item.Proposal.Lyrics != null
+                : item.Proposal.IsLyricsProposal
                     ? FormattableString.Invariant($"{item.Proposal.MusicId}|lyrics")
                     : FormattableString.Invariant($"{item.Proposal.MusicId}|{plan.Source!.Language}");
             if (Execute(db, "INSERT OR IGNORE INTO AutomationItem(BatchId,Ordinal,Target,Payload) VALUES(?,?,?,?)",
@@ -592,7 +592,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         using var row = new BatchSql(db, """
             SELECT json_extract(Payload,'$.proposal.musicId'),json_extract(Payload,'$.edit.group.impact.musicIds'),
                 json_extract(Payload,'$.proposal.writeFile'),
-                json_extract(Payload,'$.proposal.lyrics') IS NOT NULL,
+                (json_extract(Payload,'$.proposal.lyrics') IS NOT NULL OR json_extract(Payload,'$.proposal.instrumental') = 1),
                 json_extract(Payload,'$.proposal.lines') IS NOT NULL
             FROM AutomationItem WHERE BatchId=? ORDER BY Ordinal
             """, _header.BatchId);
@@ -647,7 +647,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             previous.TranslationGeneration != current.TranslationGeneration || previous.Duration != current.Duration ||
             previous.AutomationLyricsGeneration != current.AutomationLyricsGeneration))
             return "source_changed";
-        if (item.Proposal.Lyrics != null && (previous.Document != current.Document || previous.Kind != current.Kind ||
+        if (item.Proposal.IsLyricsProposal && (previous.Document != current.Document || previous.Kind != current.Kind ||
             previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||
             previous.AutomationLyricsGeneration != current.AutomationLyricsGeneration ||
             previous.TranslationGeneration != current.TranslationGeneration))

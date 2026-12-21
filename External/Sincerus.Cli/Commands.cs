@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
@@ -47,9 +48,9 @@ internal static class Commands
         return result.Code switch
         {
             "ok" => 0,
-            "invalid_arguments" or "invalid_cursor" => 2,
-            "access_denied" or "package_required" or "file_write_disabled" => 3,
-            "owner_busy" or "not_ready" or "timeout" => 4,
+            "invalid_arguments" or "invalid_cursor" or "unknown_setting" => 2,
+            "access_denied" or "package_required" or "file_write_disabled" or "license_required" => 3,
+            "owner_busy" or "not_ready" or "timeout" or "online_required" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" => 8,
             "approval_required" or "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" => 5,
@@ -77,6 +78,13 @@ internal static class Commands
             // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
+            if (query.Command == "settings")
+            {
+                if (mode == "offline") return new("online_required");
+                var settingsReply = await RequestAsync(query, payload, timeout.Token);
+                return settingsReply != null ? settingsReply with { Route = "online" } :
+                    mode == "online" ? new("not_ready") : new("online_required");
+            }
             var online = mode == "offline" ? null : await RequestAsync(query, payload, timeout.Token);
             return online != null ? online with { Route = "online" } :
                 mode == "online" ? new("not_ready") :
@@ -100,7 +108,8 @@ internal static class Commands
             var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
             return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
         }
-        catch (Exception ex) when ((query.Batch?.Writes == true || query.Compact?.Mutates == true) && ex is IOException or OperationCanceledException or JsonException)
+        catch (Exception ex) when ((query.Batch?.Writes == true || query.Compact?.Mutates == true || query.Settings?.Mutates == true)
+            && ex is IOException or OperationCanceledException or JsonException)
         {
             return new("outcome_unknown");
         }
@@ -265,8 +274,11 @@ internal static class Commands
             ["lyrics", "audio-export", ..] => "audio_export",
             ["batch", "preview", ..] => "preview",
             ["batch", _, ..] or ["request", "status", ..] => "batch",
+            ["settings", "list" or "get" or "set" or "reset", ..] => "settings",
             _ => throw Invalid()
         };
+        if (command == "settings")
+            return await ParseSettingsAsync(args);
         int start = 2;
         BatchCommand? batch = null;
         if (command == "batch")
@@ -368,5 +380,108 @@ internal static class Commands
                 : null
         };
         return (query, mode);
+    }
+
+    private static async Task<(Query, string)> ParseSettingsAsync(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        string action = args[1];
+        int start = 2;
+        string? category = null;
+        string[]? keys = null;
+        Dictionary<string, JsonElement>? values = null;
+        string? input = null;
+        bool dryRun = false;
+        string mode = "auto";
+
+        if (action is "get" or "reset" && args.Length > 2 && !args[2].StartsWith("--", StringComparison.Ordinal))
+        {
+            keys = [args[start++]];
+        }
+        else if (action == "set" && args.Length > 2 && !args[2].StartsWith("--", StringComparison.Ordinal))
+        {
+            string key = args[start++];
+            if (start >= args.Length) throw Invalid();
+            string raw = args[start++];
+            values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                [key] = ParseCliSettingValue(raw)
+            };
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = start; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (option == "--dry-run" && action is "set" or "reset")
+            {
+                dryRun = true;
+                continue;
+            }
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto":
+                    mode = value;
+                    break;
+                case "--category" when action is "list" or "reset":
+                    if (keys != null) throw Invalid();
+                    category = value;
+                    break;
+                case "--keys" when action is "get" or "reset":
+                    if (keys != null || category != null) throw Invalid();
+                    keys = value.Split(',');
+                    break;
+                case "--input" when action == "set":
+                    if (values != null) throw Invalid();
+                    input = value;
+                    break;
+                default:
+                    throw Invalid();
+            }
+        }
+
+        if (input != null)
+        {
+            using var stream = input == "-" ? Console.OpenStandardInput() : File.OpenRead(input);
+            using var buffer = new MemoryStream();
+            var bytes = new byte[8192];
+            int count;
+            while ((count = await stream.ReadAsync(bytes)) != 0)
+            {
+                if (buffer.Length + count > Wire.MaxBytes) throw Invalid();
+                buffer.Write(bytes, 0, count);
+            }
+            int offset = buffer.GetBuffer().AsSpan(0, (int)buffer.Length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+            var jsonBytes = buffer.GetBuffer().AsSpan(offset, (int)buffer.Length - offset);
+            using var doc = JsonDocument.Parse(jsonBytes.ToArray(), new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Invalid();
+            values = doc.RootElement.Deserialize(AutomationJson.Default.DictionaryStringJsonElement) ?? throw Invalid();
+        }
+
+        var settings = new SettingsCommand(
+            action,
+            Category: category,
+            Keys: keys,
+            Values: values,
+            DryRun: dryRun ? true : null);
+        var query = new Query("settings", Settings: settings);
+        query.Validate();
+        return (query, mode);
+    }
+
+    internal static JsonElement ParseCliSettingValue(string raw)
+    {
+        if (string.Equals(raw, "true", StringComparison.Ordinal)) return SettingsJson.ToElement(true);
+        if (string.Equals(raw, "false", StringComparison.Ordinal)) return SettingsJson.ToElement(false);
+        if (int.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int intValue))
+            return SettingsJson.ToElement(intValue);
+        if (double.TryParse(raw, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double doubleValue)
+            && double.IsFinite(doubleValue))
+            return SettingsJson.ToElement(doubleValue);
+        return SettingsJson.ToElement(raw);
     }
 }

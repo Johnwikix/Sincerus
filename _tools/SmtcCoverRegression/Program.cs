@@ -419,6 +419,21 @@ static async Task CheckDiskCacheAsync(string fixtures)
         Check(!audio.HasCompleteFile("song", song) && notifications == 1 && File.Exists(features),
             "Last lease did not retry shared eviction or notify audio availability exactly once.");
 
+        string cliAudioDir = Directory.CreateDirectory(Path.Combine(root, "CliAudio")).FullName;
+        string expiredCliMp3 = Path.Combine(cliAudioDir, new string('B', 64) + ".mp3");
+        string unrelatedCliFile = Path.Combine(cliAudioDir, "keep.txt");
+        WriteSizedFile(expiredCliMp3, 32);
+        WriteSizedFile(unrelatedCliFile, 16);
+        File.SetLastWriteTimeUtc(expiredCliMp3, DateTime.UtcNow.AddHours(-25));
+        int cliTrimmed = 0;
+        Action onTrimmed = () => Interlocked.Increment(ref cliTrimmed);
+        maintenance.Trimmed += onTrimmed;
+        audio.Configure(true, root, 1024);
+        await maintenance.WhenIdle;
+        maintenance.Trimmed -= onTrimmed;
+        Check(!File.Exists(expiredCliMp3) && File.Exists(unrelatedCliFile) && cliTrimmed >= 1,
+            "Expired CliAudio prune did not delete only owned files or raise Trimmed.");
+
         // A reservation competes with covers before commit. The partial and its reservation
         // must not be charged twice, and policy edits alone must not trigger analysis sweeps.
         audio.Configure(true, root, 239);

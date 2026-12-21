@@ -28,7 +28,19 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         try
         {
             var source = JsonSerializer.Deserialize(snapshot.AutomationLyricsSource, AutomationJson.Default.AutomationLyricsSource);
-            return source != null && source.Storage != "file" && source.PathHash == Wire.Digest(snapshot.Path);
+            return source != null && !source.Instrumental && source.Storage != "file" && source.PathHash == Wire.Digest(snapshot.Path);
+        }
+        catch (JsonException) { return false; }
+    }
+
+    internal static bool IsDatabaseBackedInstrumental(TrackSnapshot snapshot)
+    {
+        if (snapshot.AutomationDocument != null || snapshot.AutomationLyricsChangeId == null ||
+            string.IsNullOrWhiteSpace(snapshot.AutomationLyricsSource)) return false;
+        try
+        {
+            var source = JsonSerializer.Deserialize(snapshot.AutomationLyricsSource, AutomationJson.Default.AutomationLyricsSource);
+            return source is { Instrumental: true, Storage: not "file" } && source.PathHash == Wire.Digest(snapshot.Path);
         }
         catch (JsonException) { return false; }
     }
@@ -123,6 +135,11 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                     break;
             }
         }
+        if (document is null && !cleared && !sourceUnknown && IsDatabaseBackedInstrumental(snapshot))
+        {
+            source = "instrumental";
+            locator = Wire.Digest("instrumental\n" + snapshot.Track.MusicId);
+        }
         return new(source, filePath, fileHash, fileStamp, document, cleared, higherPriorityNonLrc, sourceUnknown, extension, locator);
     }
 
@@ -152,6 +169,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             if (!LocalFile(snapshot.Path)) return new(snapshot.Track, "source_unknown");
             var info = await InspectOriginalAsync(snapshot, token).ConfigureAwait(false);
             if (info.Cleared) return new(snapshot.Track, "cleared");
+            if (info.Source == "instrumental") return new(snapshot.Track, "instrumental");
             if (info.Source != "none") return new(snapshot.Track, "original_present");
             if (info.SourceUnknown) return new(snapshot.Track, "source_unknown");
             return new(snapshot.Track, "missing");
@@ -168,9 +186,18 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         try
         {
             var (audioTask, _, audioStamp) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
-            var prepared = await Task.Run(() => AutomationAudioCache.Prepare(
-                snapshot.Path, audioStamp, audioTask.Format, audioTask.SizeBytes,
-                local, _policy, prepareMode, token), token).ConfigureAwait(false);
+            PreparedAudio prepared;
+            try
+            {
+                prepared = await AutomationAudioCache.PrepareAsync(
+                    snapshot.Path, audioStamp, audioTask.Format, audioTask.SizeBytes,
+                    local, _policy, prepareMode, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or NotSupportedException ||
+                ex is TypeInitializationException tie && tie.InnerException is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or NotSupportedException)
+            {
+                return new(snapshot.Track, "transcode_failed");
+            }
             audioTask = audioTask with
             {
                 PreparedAudioPath = prepared.AudioPath,
@@ -178,11 +205,13 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 PreparedSizeBytes = prepared.SizeBytes,
                 Transcoded = prepared.Transcoded
             };
-            return new(snapshot.Track, audioTask.ExistingSource == "none" ? "missing" : "original_present", Audio: audioTask);
-        }
-        catch (DllNotFoundException)
-        {
-            return new(snapshot.Track, "transcode_failed");
+            string state = audioTask.ExistingSource switch
+            {
+                "none" => "missing",
+                "instrumental" => "instrumental",
+                _ => "original_present"
+            };
+            return new(snapshot.Track, state, Audio: audioTask);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
             FormatException or InvalidDataException or ArgumentException or System.Xml.XmlException or NotSupportedException)
@@ -231,6 +260,29 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 return new(track, "source_changed");
             bool writeFile = proposal.WriteFile == true;
             bool overwrite = proposal.Intent == "correct";
+            bool instrumental = proposal.Instrumental == true;
+            string order = LyricsSourcePriority.NormalizeOrder(_policy.Sources);
+            string pathHash = Wire.Digest(snapshot.Path);
+            if (instrumental)
+            {
+                if (writeFile || proposal.Translation != null)
+                    return new(track, "invalid_proposal");
+                if (!overwrite)
+                {
+                    if (info.Cleared) return new(track, "cleared");
+                    if (info.Source == "instrumental") return new(track, "instrumental");
+                    if (info.Source != "none") return new(track, "original_present");
+                }
+                var instSource = new AutomationLyricsSource("database", info.Source, info.FileHash, order, pathHash,
+                    Override: overwrite, Instrumental: true);
+                bool overwritesExistingInst = overwrite && info.Source != "none";
+                var instPreview = new LyricsPreview("database", null, overwritesExistingInst, null, false, null, Instrumental: true);
+                var instPlan = new LyricsPlan(pathHash, instSource, null, 0, null, null, null,
+                    snapshot.AutomationDocument?.Original.Content, snapshot.AutomationLyricsSource, snapshot.AutomationLyricsChangeId,
+                    snapshot.TranslationLrc, snapshot.TranslationSource, snapshot.TranslationChangeId);
+                captureLyrics?.Invoke(instPlan);
+                return new(track, "would_mark_instrumental", LyricsEdit: instPreview);
+            }
             string stem = Path.ChangeExtension(snapshot.Path, null)!;
             string lrcPath = SidecarLrcPath(snapshot.Path);
             string translatedPath = SidecarTranslatedLrcPath(snapshot.Path);
@@ -240,6 +292,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             if (!overwrite)
             {
                 if (info.Cleared) return new(track, "cleared");
+                if (info.Source == "instrumental") return new(track, "instrumental");
                 if (info.Source != "none") return new(track, "original_present");
                 if (writeFile && lrcExists) return new(track, "original_present");
                 if (proposal.Translation != null && hasExistingTranslation) return new(track, "translation_present");
@@ -266,8 +319,6 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             string? normalizedTranslation = null;
             TranslationSource? translationSource = null;
             string language = Canonical(target);
-            string order = LyricsSourcePriority.NormalizeOrder(_policy.Sources);
-            string pathHash = Wire.Digest(snapshot.Path);
             if (proposal.Translation != null)
             {
                 string rawTranslation = proposal.Translation.ReplaceLineEndings("\n").TrimStart('\uFEFF');
