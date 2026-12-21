@@ -12,7 +12,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
 | lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径） |
-| lyrics_audio_export | lyrics audio-export | musicId（二档及以上，返回音频绝对路径、格式、时长、大小与 taskId） |
+| lyrics_audio_export | lyrics audio-export | musicId、可选 prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded） |
 | batch_preview | batch preview | items、target |
 | batch_stage | batch stage | batchId、frame、items、target |
 | batch_seal | batch seal B | frames、planHash、提交设置 |

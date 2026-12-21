@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using WinUIMusicPlayer.Services.Automation;
 using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Helper;
 
-internal enum DiskCacheKind { Display, Cover, Audio, Loudness }
+internal enum DiskCacheKind { Display, Cover, Audio, Loudness, CliAudio }
 internal readonly record struct DiskCacheFile(string Path, long Length, DateTime Written, DiskCacheKind Kind);
 
 /// <summary>One budget for the active cache location. File producers never enumerate or trim the cache.</summary>
@@ -147,6 +148,12 @@ internal sealed class DiskCacheMaintenance(RemoteAudioCache audio, Action<Except
         long previous = _covers.Bytes;
         _covers.RetireSuperseded(root, generation, token, Current);
         bool trimmed = previous != _covers.Bytes;
+        if (Current())
+        {
+            try { AutomationAudioCache.PruneIfExists(root); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            { log(ex); }
+        }
         if (policy.LimitBytes is long limit && Current())
         {
             // The large cover inventory is incremental. Recheck other producers on a change
@@ -195,6 +202,14 @@ internal sealed class DiskCacheMaintenance(RemoteAudioCache audio, Action<Except
                         if (!audio.TryEvict(policy, file, entry.Length, entry.Written)) continue;
                         audioChanged = true;
                     }
+                    else if (entry.Kind == DiskCacheKind.CliAudio)
+                    {
+                        file.Refresh();
+                        if (!file.Exists || file.Length != entry.Length || file.LastWriteTimeUtc != entry.Written ||
+                            (file.Attributes & FileAttributes.ReparsePoint) != 0 || !current())
+                            continue;
+                        file.Delete();
+                    }
                     else if (!PlaybackCoverCache.TryEvict(file, entry.Length, entry.Written, generation, current)) continue;
                     _otherBytes -= entry.Length;
                 }
@@ -222,6 +237,9 @@ internal sealed class DiskCacheMaintenance(RemoteAudioCache audio, Action<Except
                 total += file.Length;
             Add(Path.Combine(analysis, "Loudness"), DiskCacheKind.Loudness, static name => HasDigest(name, ".bin"));
         }
+        string cliAudio = AutomationAudioCache.GetDirectory(root);
+        if (CoverDiskMaintenance.IsOwnedDirectory(new DirectoryInfo(cliAudio)))
+            Add(cliAudio, DiskCacheKind.CliAudio, AutomationAudioCache.IsOwnedMp3Name);
         // Count the whole reservation once, rather than also counting the growing .part file.
         return total + audio.ReservedBytes;
 

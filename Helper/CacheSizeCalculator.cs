@@ -13,7 +13,8 @@ internal static class CacheSizeCalculator
         return GetLegacyCoverBytes(root) +
             SumFiles(Path.Combine(root, "Cache"), "*", true) +
             SumFiles(Path.Combine(root, "WebDav"), "*", true) +
-            SumFiles(Path.Combine(root, "Analysis"), "*", true);
+            SumFiles(Path.Combine(root, "Analysis"), "*", true) +
+            SumFiles(Path.Combine(root, "CliAudio"), "*", true);
     }
 
     internal static long GetLegacyCoverBytes(string root) => SumFiles(root, "*.bin", false);

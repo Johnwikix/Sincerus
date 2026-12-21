@@ -163,12 +163,26 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         }
     }
 
-    internal async Task<ReadItem> ResolveAudioExportAsync(TrackSnapshot snapshot, CancellationToken token)
+    internal async Task<ReadItem> ResolveAudioExportAsync(TrackSnapshot snapshot, string prepareMode, CancellationToken token)
     {
         try
         {
-            var (audioTask, _) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
+            var (audioTask, _, audioStamp) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
+            var prepared = await Task.Run(() => AutomationAudioCache.Prepare(
+                snapshot.Path, audioStamp, audioTask.Format, audioTask.SizeBytes,
+                local, _policy, prepareMode, token), token).ConfigureAwait(false);
+            audioTask = audioTask with
+            {
+                PreparedAudioPath = prepared.AudioPath,
+                PreparedFormat = prepared.Format,
+                PreparedSizeBytes = prepared.SizeBytes,
+                Transcoded = prepared.Transcoded
+            };
             return new(snapshot.Track, audioTask.ExistingSource == "none" ? "missing" : "original_present", Audio: audioTask);
+        }
+        catch (DllNotFoundException)
+        {
+            return new(snapshot.Track, "transcode_failed");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
             FormatException or InvalidDataException or ArgumentException or System.Xml.XmlException or NotSupportedException)
@@ -177,7 +191,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         }
     }
 
-    private async Task<(AudioTask Task, OriginalInspection Info)> BuildAudioTaskAsync(TrackSnapshot snapshot, CancellationToken token)
+    private async Task<(AudioTask Task, OriginalInspection Info, string AudioStamp)> BuildAudioTaskAsync(TrackSnapshot snapshot, CancellationToken token)
     {
         long sizeBytes;
         string audioStamp;
@@ -198,7 +212,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             + FormattableString.Invariant($"{snapshot.AutomationLyricsGeneration}|{snapshot.TranslationGeneration}|")
             + order + "|" + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration);
         return (new AudioTask(Wire.Digest(baseline), snapshot.Path, format, durationMs, sizeBytes,
-            existingSource, info.FilePath, order), info);
+            existingSource, info.FilePath, order), info, audioStamp);
     }
 
     internal async Task<ReadItem> ResolveLyricsProposalAsync(TrackSnapshot snapshot, Proposal proposal, CancellationToken token)
@@ -212,7 +226,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 return new(track, "invalid_proposal");
             if (snapshot.SharedSource)
                 return new(track, "shared_source");
-            var (audioTask, info) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
+            var (audioTask, info, _) = await BuildAudioTaskAsync(snapshot, token).ConfigureAwait(false);
             if (proposal.TaskId != audioTask.TaskId)
                 return new(track, "source_changed");
             bool writeFile = proposal.WriteFile == true;

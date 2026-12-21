@@ -74,6 +74,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         _lifetime = lifetime;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         state.Preferences.Lyrics.PropertyChanged += LyricsChanged;
+        state.Preferences.General.PropertyChanged += GeneralChanged;
         llm.SettingsChanged += TargetChanged;
         Queue(null);
     }
@@ -85,11 +86,18 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             TargetChanged(sender, e);
     }
 
+    private void GeneralChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GeneralPreferencesState.MusicCoverCache))
+            TargetChanged(sender, e);
+    }
+
     private ReadPolicy CurrentPolicy()
     {
         var lyrics = state.Preferences.Lyrics;
         return new(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder, lyrics.AutoSeparateLyricTranslation,
-            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文");
+            AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文",
+            CacheRoot: state.Preferences.MusicCoverCache ?? "");
     }
 
     private void TargetChanged(object? sender, EventArgs e)
@@ -193,6 +201,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             _expiration.Tick -= GrantExpired;
         }
         state.Preferences.Lyrics.PropertyChanged -= LyricsChanged;
+        state.Preferences.General.PropertyChanged -= GeneralChanged;
         llm.SettingsChanged -= TargetChanged;
         try { await _pending; }
         finally

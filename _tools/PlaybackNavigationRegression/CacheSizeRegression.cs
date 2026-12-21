@@ -38,6 +38,10 @@ internal static class CacheSizeRegression
             Write("unrelated.mp3", 512);
             Write("Music/album.flac", 1024);
             Check(CacheSizeCalculator.GetSize(root) == 1023, "应合计全部封面和 WebDAV 缓存，排除用户音乐");
+            Write("CliAudio/0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF.mp3", 2048);
+            Check(CacheSizeCalculator.GetSize(root) == 3071, "应计入 CliAudio 转码缓存");
+            File.Delete(Path.Combine(root, "CliAudio/0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF.mp3"));
+            Check(CacheSizeCalculator.GetSize(root) == 1023, "移除 CliAudio 文件后总量应回退");
             AppSettings.MusicCoverCache = root;
             await model.RefreshCacheSizeAsync();
             Check(published && model.CacheSize == "1023 B", "ViewModel 应发布全部缓存大小");

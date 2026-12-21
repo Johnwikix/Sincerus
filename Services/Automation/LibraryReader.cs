@@ -297,7 +297,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 else if (query.Command == "audio_export")
                 {
                     var item = snapshot.Pending ? new(track, "pending_file_write") :
-                        await resolver.ResolveAudioExportAsync(snapshot, token).ConfigureAwait(false);
+                        await resolver.ResolveAudioExportAsync(snapshot, query.Prepare ?? "auto", token).ConfigureAwait(false);
                     result.Add(item);
                 }
                 else

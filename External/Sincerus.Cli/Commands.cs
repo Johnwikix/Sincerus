@@ -72,7 +72,7 @@ internal static class Commands
             if (mode is not ("auto" or "online" or "offline")) throw new InvalidDataException("invalid_arguments");
             if (!InPackage()) return new("package_required");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            timeout.CancelAfter(TimeSpan.FromSeconds(query.Command == "audio_export" ? 65 : 30));
             timeout.Token.ThrowIfCancellationRequested();
             // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
@@ -305,6 +305,7 @@ internal static class Commands
                 case "--missing": query = query with { Missing = value }; break;
                 case "--search" when command == "tracks": query = query with { Search = value }; break;
                 case "--music-id" when command is "export" or "audio_export": query = query with { MusicId = Number(value) }; break;
+                case "--prepare" when command == "audio_export" && value is "auto" or "always" or "none": query = query with { Prepare = value }; break;
                 case "--target" when command is "missing" or "export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
                 case "--input" when command == "preview" || batch?.Action == "stage": input = value; break;
                 case "--batch-id" when batch?.Action == "stage": batch = batch with { Id = value }; break;

@@ -1,3 +1,9 @@
+## 2026-12-21 CLI / MCP 音频识词接入自带 FFmpeg 自动轻量转码与缓存清理
+
+- `Services/Automation/AutomationAudioTranscoder.cs`、`External/Sincerus.Cli/Sincerus.Cli.csproj` 新增按需懒加载同目录 FFmpeg 9.0.1 DLL 的轻量转码器（`mp3` 单声道 24 kHz 64 kbps、剥离封面与元数据、禁用 FFmpeg 日志避免污染 JSON/MCP 输出、支持中途输入格式变化与取消）。
+- `Services/Automation/AutomationAudioCache.cs`、`Protocol.cs`、`LyricTasks.cs`、`LibraryReader.cs`、`ViewModel/LibraryAccessViewModel.cs`、`Services/AutomationHost/LibraryAutomationHost.cs`、`External/Sincerus.Cli/Commands.cs`、`McpTools.cs`、`Program.cs` 为 `lyrics audio-export` / `lyrics_audio_export` 新增 `--prepare auto|always|none`（默认 `auto`：非 MP3 或 >12 MiB MP3 自动转码，小 MP3 透传），在保持 `audioPath`/`taskId` 语义不变的前提下返回 `preparedAudioPath`/`preparedFormat`/`preparedSizeBytes`/`transcoded`；在线/离线超时分别放宽至 60s/65s。
+- 缓存写入设置中通用缓存目录（`ReadPolicy.CacheRoot` 同步自 `MusicCoverCache`）的 `CliAudio` 子目录，单次准备与主程序后台维护均自动执行 24 小时 TTL 与 256 MiB LRU 清理（严格校验哈希命名与重解析点）；`Helper/CacheSizeCalculator.cs`、`Helper/DiskCacheMaintenance.cs` 与 `_tools/PlaybackNavigationRegression/CacheSizeRegression.cs` 接入缓存统计与配额管理，同步更新 `skills/sincerus-library/SKILL.md` 与 `references/commands.md`。
+
 ## 2026-12-21 支持 CLI / MCP 音频识词生成原词与译文（存库或导出 .lrc）
 
 - `Services/LibraryDatabaseMigration.cs`、`LibraryDatabaseMigration.Batches.cs`、`LibraryDatabaseMigration.Edits.cs` 与 `Services/Automation/Protocol.cs` 升至 v27（`Wire.SupportedMain = 27`），新增 `AutomationLyrics` 表、索引与 `SongLyrics`/`VersionLyricsOverride`/`Music`/`AutomationTranslation` 联动失效触发器；归档（`AutomationRecovery.cs`、`LibraryCompact.cs`）排除 `'lyrics'` 字段 `AfterValue`。

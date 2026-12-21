@@ -339,6 +339,8 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         using var checkedJson = JsonDocument.Parse(input, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
                         var query = checkedJson.Deserialize(AutomationJson.Default.Query) ?? throw new InvalidDataException("invalid_arguments");
                         query.Validate();
+                        if (query.Command == "audio_export")
+                            timeout.CancelAfter(TimeSpan.FromSeconds(60));
                         if (grant != AutomationIdentity.Load(location.Local) ||
                             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
                         if (query.Command == "compact") result = await RunCompactAsync(query, grant, token).ConfigureAwait(false);

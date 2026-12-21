@@ -10,7 +10,8 @@ using System.Text.Json.Serialization;
 namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
-    string Location = "", long WriteUntil = 0, bool RequireFileApproval = true, bool AllowFileWrites = false);
+    string Location = "", long WriteUntil = 0, bool RequireFileApproval = true, bool AllowFileWrites = false,
+    string CacheRoot = "");
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);
@@ -23,7 +24,7 @@ internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dict
 }
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
-    string? Search = null, CompactOptions? Compact = null)
+    string? Search = null, CompactOptions? Compact = null, string? Prepare = null)
 {
     internal void Validate()
     {
@@ -36,7 +37,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
             || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing" or "original_missing"))
             || (Search is not null && (Command != "tracks" || string.IsNullOrWhiteSpace(Search) || Search.Length > 128 || Search.Any(char.IsControl)))
-            || (Compact is not null && Command != "compact"))
+            || (Compact is not null && Command != "compact")
+            || (Prepare is not null && (Command != "audio_export" || Prepare is not ("auto" or "always" or "none"))))
             throw new InvalidDataException("invalid_arguments");
         if (Missing is not null)
             foreach (string name in Missing.Split(','))
@@ -90,7 +92,8 @@ internal sealed record TrackInfo(int MusicId, int SongId, long MetadataRevision,
 internal sealed record TranslationTask(string TaskId, string OriginalHash, string SourceHash, string Target,
     string Source, string OwnerKind, int OwnerId, long Revision, Line[] Lines, int ParserVersion = 1, string? SourceOrder = null);
 internal sealed record AudioTask(string TaskId, string AudioPath, string Format, long DurationMs, long SizeBytes,
-    string ExistingSource, string? ExistingFile, string SourceOrder);
+    string ExistingSource, string? ExistingFile, string SourceOrder,
+    string? PreparedAudioPath = null, string? PreparedFormat = null, long? PreparedSizeBytes = null, bool? Transcoded = null);
 internal sealed record LyricsPreview(string Storage, string? TargetFile, bool OverwritesExisting, long? BackupBytes,
     bool IncludesTranslation, string? TranslationFile);
 internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask? Task = null,

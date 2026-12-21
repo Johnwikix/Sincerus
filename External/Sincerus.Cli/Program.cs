@@ -65,7 +65,7 @@ internal static class Program
               sincerus-cli.exe lyrics missing [--target <lang>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics export --music-id <id> [--target <lang>]
               sincerus-cli.exe lyrics original-missing [--limit <1-100>] [--cursor <token>]
-              sincerus-cli.exe lyrics audio-export --music-id <id>
+              sincerus-cli.exe lyrics audio-export --music-id <id> [--prepare auto|always|none]
               sincerus-cli.exe batch preview [--target <lang>] --input <file|->
               sincerus-cli.exe batch stage --batch-id <id> --request-id <req> --frame <n> [--target <lang>] --input <file|->
               sincerus-cli.exe batch seal <batchId> --frames <n> --plan-hash <hash> [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts] [--request-id <req>]

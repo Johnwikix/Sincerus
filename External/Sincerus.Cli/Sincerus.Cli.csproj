@@ -8,12 +8,14 @@
     <DefineConstants Condition="'$(LibraryMsixTest)' == 'true'">$(DefineConstants);LIBRARY_MSIX_TEST</DefineConstants>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <PropertyGroup Condition="'$(LibraryProbeHarness)' == 'true'">
     <DefineConstants>$(DefineConstants);LIBRARY_PROBE_HARNESS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
     <PackageReference Include="z440.atl.core" Version="7.20.1" />
     <Compile Include="../../Services/SongVersionPolicy.cs" />
     <Compile Include="../../Utils/MusicFileTypes.cs" />
