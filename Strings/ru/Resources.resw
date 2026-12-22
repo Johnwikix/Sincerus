@@ -3785,17 +3785,29 @@ SHA-256: {5}
   <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>Копировать MCP</value></data>
   <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Примеры запросов</value></data>
   <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Скопируйте и отправьте агенту с настроенным Skill или MCP.</value></data>
-  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Проверка</value></data>
-  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Нет перевода</value></data>
-  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Предпросмотр</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>Копировать</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>Выбрать пример запроса</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>Проверка (чтение)</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>Дополнить теги</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>Перевести тексты</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>Тексты по аудио и инструментал</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Правки, группы и файлы</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Пакеты и откат</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>Проверка и сжатие БД</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Настройки плеера (онлайн)</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>Псевдоним sincerus-cli.exe готов к работе</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe не найден. Включите псевдоним в параметрах Windows.</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Встроенные файлы Skill не найдены</value></data>
   <data name="LibraryCopiedMcp" xml:space="preserve"><value>Конфигурация MCP скопирована</value></data>
   <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Пример запроса скопирован</value></data>
-  <data name="LibraryPromptAudit" xml:space="preserve"><value>Используй sincerus-cli, чтобы посчитать треки без года, композитора или жанра и показать первые 10.</value></data>
-  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Используй sincerus-cli, чтобы показать первые 20 треков без перевода текста на упрощённый китайский.</value></data>
-  <data name="LibraryPromptFill" xml:space="preserve"><value>Используй sincerus-cli, найди недостающие теги альбома, сначала выполни batch preview и дождись подтверждения.</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Используй sincerus-cli или MCP: проверь library status и уровень доступа, затем посчитай треки без тегов (год, композитор, жанр и др.), без исходного текста (lyrics original-missing) и без перевода на мой целевой язык (lyrics missing). Выведи первые 10 в каждой группе. Только чтение, без изменений.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Используй sincerus-cli или MCP и lyrics missing, чтобы найти первые 20 треков без перевода на мой целевой язык. Экспортируй тексты через lyrics export и подготовь построчный перевод, пропуская инструменталы и несовпадающие тексты. Сначала выполни batch preview и дождись подтверждения перед записью в БД.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Используй sincerus-cli или MCP: найди «&lt;альбом или запрос&gt;» и недостающие теги (через tracks list --missing). Проверь источники и издание, выполни batch preview с доказательствами, отдельно пометь readTags при неполных базовых тегах и дождись подтверждения перед записью.</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>Используй sincerus-cli или MCP и lyrics original-missing для треков без оригинала, при необходимости получи аудио и настройки произношения через lyrics audio-export. Сформируй синхронизированный оригинал и перевод; добавляй pronunciation только для включённых языков. Инструментал помечай только после прослушивания и подтверждения после batch preview.</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>Используй sincerus-cli или MCP: найди «&lt;трек или альбом&gt;» и подготовь исправление (intent: "correct") или смену группы (intent: "regroup"). После batch preview опиши влияние на группы, плейлисты, избранное и тексты. Для записи тегов аудио или .lrc (writeFile: true) убедись в уровне 3 и напомни про резервные копии .bak. Дождись подтверждения перед применением.</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>Используй sincerus-cli или MCP и batch list для проверки недавних пакетов (или batch status / batch show для конкретного ID). Для незавершённых опиши прогресс и продолжение; для отката сначала выполни batch undo-plan (при необходимости onlyMusicId / onlyFields) и дождись подтверждения перед batch resume или batch undo.</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>Используй sincerus-cli или MCP: сначала запусти library compact в режиме только чтения (dryRun) для проверки устаревших пакетов, осиротевших строк и размера БД. Опиши последствия и дождись подтверждения перед archiveExpired, pruneOrphans или vacuum.</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Убедись, что Sincerus запущен, и через sincerus-cli или MCP settings list / settings get посмотри настройки (appearance, lyrics, desktopLyrics, audio, dsp). Для изменения «&lt;параметр или задача&gt;» или сброса категории сначала выполни dryRun (before/after), укажи restartRequired или ограничения лицензии и дождись подтверждения.</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Копировать промпт установки</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Установи skill sincerus-library из "{0}" в свой каталог skills и прочитай SKILL.md. Затем выполни sincerus-cli.exe library status для проверки (для MCP используй sincerus-cli.exe mcp --access {1}).</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Промпт установки Skill скопирован</value></data>

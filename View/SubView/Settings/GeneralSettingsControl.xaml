@@ -11,6 +11,7 @@
     xmlns:settings="using:WinUIMusicPlayer.View.SubView.Settings"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
     xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:vm="using:WinUIMusicPlayer.ViewModel"
     mc:Ignorable="d">
 
     <ScrollViewer Style="{StaticResource SettingsScrollViewerStyle}">
@@ -591,24 +592,37 @@
                                 <TextBlock x:Uid="LibraryPromptHeader" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
-                                <TextBlock x:Uid="LibraryPromptHint" TextWrapping="Wrap" />
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Uid="LibraryPromptHint" TextWrapping="Wrap" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind LibraryAccess.SelectedPromptText, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
                             </controls:SettingsCard.Description>
                             <controls:WrapPanel
                                 VerticalAlignment="Center"
                                 HorizontalSpacing="8"
                                 VerticalSpacing="8">
+                                <ComboBox
+                                    Width="220"
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LibraryPromptSelectName')}"
+                                    ItemsSource="{x:Bind LibraryAccess.PromptPresets, Mode=OneWay}"
+                                    SelectedIndex="{x:Bind LibraryAccess.SelectedPromptIndex, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LibraryPromptPreset">
+                                            <TextBlock
+                                                Text="{x:Bind Title}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind Title}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <Button
-                                    x:Uid="LibraryPromptAuditBtn"
-                                    Click="CopyPrompt_Click"
-                                    Tag="LibraryPromptAudit" />
-                                <Button
-                                    x:Uid="LibraryPromptLyricsBtn"
-                                    Click="CopyPrompt_Click"
-                                    Tag="LibraryPromptLyrics" />
-                                <Button
-                                    x:Uid="LibraryPromptFillBtn"
-                                    Click="CopyPrompt_Click"
-                                    Tag="LibraryPromptFill" />
+                                    x:Uid="LibraryCopyPromptBtn"
+                                    Click="CopyPrompt_Click" />
                             </controls:WrapPanel>
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>

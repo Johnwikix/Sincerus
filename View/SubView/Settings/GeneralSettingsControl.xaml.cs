@@ -26,11 +26,8 @@ namespace WinUIMusicPlayer.View.SubView.Settings
         private void CopyMcp_Click(object sender, RoutedEventArgs args) =>
             LibraryAccess.CopyMcpConfig();
 
-        private void CopyPrompt_Click(object sender, RoutedEventArgs args)
-        {
-            if (sender is FrameworkElement { Tag: string key })
-                LibraryAccess.CopyPrompt(key);
-        }
+        private void CopyPrompt_Click(object sender, RoutedEventArgs args) =>
+            LibraryAccess.CopySelectedPrompt();
 
         private Window? _observedWindow;
 

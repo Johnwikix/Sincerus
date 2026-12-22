@@ -3785,17 +3785,29 @@ Server: {1}</value>
   <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP-Konfiguration kopieren</value></data>
   <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Beispiel-Prompts</value></data>
   <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Kopieren und direkt an einen Agenten mit Skill oder MCP senden.</value></data>
-  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Prüfen</value></data>
-  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Fehlende Texte</value></data>
-  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Vorschau</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>Kopieren</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>Beispiel-Prompt auswählen</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>Prüfung (nur lesen)</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>Fehlende Tags ergänzen</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>Fehlende Übersetzungen</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>Audio-Texte &amp; Instrumental</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Korrektur, Gruppen &amp; Dateien</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Stapel fortsetzen &amp; Widerruf</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>Datenbank prüfen &amp; bereinigen</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Einstellungen (online)</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe Alias ist bereit</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe Alias nicht gefunden. In den Windows-Einstellungen aktivieren.</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Mitgelieferte Skill-Dateien fehlen</value></data>
   <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP-Konfiguration kopiert</value></data>
   <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Beispiel-Prompt kopiert</value></data>
-  <data name="LibraryPromptAudit" xml:space="preserve"><value>Zähle mit sincerus-cli Titel ohne Jahr, Komponist oder Genre und zeige die ersten 10.</value></data>
-  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Zeige mit sincerus-cli die ersten 20 Titel ohne chinesische Liedtext-Übersetzung.</value></data>
-  <data name="LibraryPromptFill" xml:space="preserve"><value>Suche mit sincerus-cli fehlende Tags eines Albums, führe zuerst batch preview aus und warte auf meine Freigabe.</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Prüfe mit sincerus-cli oder MCP zuerst library status und Zugriffsstufe. Zähle dann Titel ohne Tags (Jahr, Komponist, Genre usw.), ohne Originaltext (lyrics original-missing) und ohne Übersetzung in meiner Zielsprache (lyrics missing) und zeige jeweils die ersten 10. Nur lesen, nichts ändern.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Suche mit sincerus-cli oder MCP per lyrics missing die ersten 20 Titel ohne Übersetzung in meiner Zielsprache, exportiere den Originaltext per lyrics export und erstelle zeilenweise Übersetzungen. Überspringe Instrumental-Platzhalter oder unpassende Texte. Führe zuerst batch preview aus und warte vor dem Speichern in der DB auf meine Freigabe.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Suche mit sincerus-cli oder MCP nach „&lt;Album oder Stichwort&gt;“ und ermittle fehlende Tags (mit tracks list --missing). Prüfe Quellen und Ausgaben, führe batch preview mit Nachweisen aus und markiere readTags getrennt bei unvollständigen Basis-Tags. Warte vor dem Schreiben auf meine Freigabe.</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>Finde mit sincerus-cli oder MCP per lyrics original-missing Titel ohne Originaltext und hole bei Bedarf Audio sowie Aussprache-Einstellungen per lyrics audio-export. Erstelle zeitlich abgestimmte Originaltexte samt Übersetzung; füge pronunciation nur hinzu, wenn für die Sprache aktiviert. Prüfe vermutete Instrumentals durch Anhören und warte nach batch preview auf meine Freigabe.</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>Suche mit sincerus-cli oder MCP „&lt;Titel oder Album&gt;“ und bereite Korrekturen (intent: "correct") oder Neugruppierungen (intent: "regroup") vor. Erkläre nach batch preview die Auswirkungen auf Gruppen, Playlists, Favoriten und Texte. Für Datei- oder .lrc-Schreibvorgänge (writeFile: true) prüfe Stufe 3 und weise auf .bak-Sicherungen hin. Warte vor dem Anwenden auf meine Freigabe.</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>Prüfe mit sincerus-cli oder MCP per batch list aktuelle Stapel (oder per batch status / batch show). Erkläre bei offenen Stapeln Fortschritt und Fortsetzung; zum Rückgängigmachen führe zuerst batch undo-plan aus (optional onlyMusicId / onlyFields) und warte vor batch resume oder batch undo auf meine Freigabe.</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>Führe mit sincerus-cli oder MCP zuerst library compact im Nur-Lesen-Modus (dryRun) aus, um abgelaufene Stapel, verwaiste Zeilen und Datenbankgröße zu prüfen. Warte nach der Auswirkungsübersicht auf meine Freigabe vor archiveExpired, pruneOrphans oder vacuum.</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Stelle sicher, dass Sincerus läuft, und lies per sincerus-cli oder MCP settings list / settings get Einstellungen (appearance, lyrics, desktopLyrics, audio, dsp). Für Änderungen an „&lt;Einstellung oder Ziel&gt;“ oder einen Reset führe zuerst dryRun für before/after aus, weise auf restartRequired oder Lizenzgrenzen hin und warte auf meine Freigabe.</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Installationsprompt kopieren</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Bitte installiere den sincerus-library Skill aus "{0}" in deinen skills-Ordner und lies die SKILL.md. Prüfe danach mit sincerus-cli.exe library status die Verbindung (für MCP: sincerus-cli.exe mcp --access {1}).</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Installationsprompt kopiert</value></data>

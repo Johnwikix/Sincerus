@@ -3784,17 +3784,29 @@ SHA-256：{5}
   <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>复制 MCP 配置</value></data>
   <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>示例提示词</value></data>
   <data name="LibraryPromptHint.Text" xml:space="preserve"><value>复制后直接发给已安装 Skill 或连接 MCP 的 Agent。</value></data>
-  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>只读体检</value></data>
-  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>缺失译文</value></data>
-  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>预览补全</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>复制</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>选择示例提示词</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>曲库体检（只读）</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>补全缺失标签</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>翻译缺失歌词</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>音频识词与纯音乐</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>纠正、分组与写文件</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>批次续做与撤销</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>数据库检查与压缩</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>播放器设置（在线）</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe 执行别名已就绪</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>未检测到 sincerus-cli.exe 执行别名，请在系统设置中开启。</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>当前安装布局未包含随包 Skill 文件</value></data>
   <data name="LibraryCopiedMcp" xml:space="preserve"><value>已复制 MCP 配置 JSON</value></data>
   <data name="LibraryCopiedPrompt" xml:space="preserve"><value>已复制示例提示词</value></data>
-  <data name="LibraryPromptAudit" xml:space="preserve"><value>请使用 sincerus-cli 统计我的曲库中缺年份、作曲或流派的歌曲数量，并列出前 10 首。</value></data>
-  <data name="LibraryPromptLyrics" xml:space="preserve"><value>请使用 sincerus-cli 列出缺少简体中文歌词译文的歌曲（先看前 20 首）。</value></data>
-  <data name="LibraryPromptFill" xml:space="preserve"><value>请使用 sincerus-cli 搜索并找出某张专辑缺失的标签，先用 batch preview 给出补全建议，等我确认后再写入。</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 先检查 library status 和当前权限，再统计曲库中缺少标签（年份、作曲、流派等）、缺少原词（lyrics original-missing）及缺少简体中文译文（lyrics missing）的歌曲数量，并各列出前 10 首。仅做只读检查，不要修改任何数据。</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 lyrics missing 查找缺少简体中文译文的歌曲（先看前 20 首），通过 lyrics export 逐首导出原词并生成自然一致的逐行译文；跳过纯音乐占位或错配歌词。先用 batch preview 预览并等我确认后再写入曲库（如需同时写入同目录 _Translated.lrc，我会提前切到三档并告知）。</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 搜索“&lt;专辑或关键词&gt;”并找出缺失的标签字段（可配合 tracks list --missing）。核实来源与版次后先用 batch preview 给出补全建议及证据；若信息不足需要补读标签，请单独标注 readTags。等我确认后再暂存并写入（仅改曲库）。</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 lyrics original-missing 查找无原词曲目，按需用 lyrics audio-export 获取转码音频与发音开关。对人声曲目生成时间戳对齐的原词，并同步附带简体中文译文；仅在开启对应语种发音时附带 pronunciation。疑似纯音乐先分层初筛并实听确认，未经授权不要标记 instrumental。先用 batch preview 预览，确认后再写入。</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 查找“&lt;歌曲或专辑&gt;”，按需执行标签纠正（intent: "correct"）或调整歌曲分组（intent: "regroup"），并在 batch preview 后说明原组、目标组、歌单、收藏与歌词影响。如需写回本地音频标签或 .lrc 歌词文件（writeFile: true），请先确认已切至三档并提示会保留同目录 .bak 备份。等我确认后再执行。</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 batch list 查看近期批次状态（也可指定批次 ID 查看 batch status / batch show）。如有未完成批次，说明当前进度和恢复方案；如需撤销，先用 batch undo-plan 预览可恢复项、冲突与人工修改（可按 onlyMusicId / onlyFields 缩小范围），等我确认后再执行 batch resume 或 batch undo。</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 先运行 library compact（默认只读 dryRun）检查可归档的过期批次、孤儿记录和数据库空间占用，说明影响后等我确认，再按需执行 archiveExpired、pruneOrphans 或 vacuum。</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>请确认 Sincerus 正在运行，使用 sincerus-cli 或 MCP 的 settings list / settings get 查看播放器设置（如 appearance、lyrics、desktopLyrics、audio、dsp）。如需修改“&lt;设置项或需求&gt;”或重置某个分类，先用 dryRun 预览 before/after 变更，并提醒 restartRequired 或受许可限制的项目，等我确认后再写入。</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>复制安装提示词</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>请从 "{0}" 安装 sincerus-library Skill 到你当前使用的 skills 目录，并阅读其中的 SKILL.md。完成后运行 sincerus-cli.exe library status 验证连通性（如需 MCP，使用 sincerus-cli.exe mcp --access {1}）。</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>已复制 Skill 安装提示词</value></data>

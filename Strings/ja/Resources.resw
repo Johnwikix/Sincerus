@@ -3785,17 +3785,29 @@ SHA-256: {5}
   <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP 設定をコピー</value></data>
   <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>プロンプト例</value></data>
   <data name="LibraryPromptHint.Text" xml:space="preserve"><value>コピーして Skill または MCP を設定した Agent にそのまま送信できます。</value></data>
-  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>読み取り確認</value></data>
-  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>未翻訳歌詞</value></data>
-  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>補完プレビュー</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>コピー</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>プロンプト例を選択</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>ライブラリ診断（読取専用）</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>欠落タグの補完</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>未翻訳歌詞の翻訳</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>音声文字起こし・インスト</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>修正・グループ・書込</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>バッチ再開と取消</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>DB 点検と最適化</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>プレイヤー設定（オンライン）</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe エイリアスは利用可能です</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe エイリアスが見つかりません。Windows の設定で有効にしてください。</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>同梱 Skill ファイルが見つかりません</value></data>
   <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP 設定 JSON をコピーしました</value></data>
   <data name="LibraryCopiedPrompt" xml:space="preserve"><value>プロンプト例をコピーしました</value></data>
-  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli を使って年・作曲者・ジャンルが欠けている曲数を数え、最初の 10 曲を表示してください。</value></data>
-  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli を使って簡体字中国語の訳詞がない曲を最初の 20 曲一覧表示してください。</value></data>
-  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli でアルバムの欠落タグを探し、まず batch preview で提案して確認を待ってから書き込んでください。</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli または MCP で library status と権限を確認し、タグ欠落（年・作曲者・ジャンル等）、原詞なし（lyrics original-missing）、対象言語の訳詞なし（lyrics missing）の曲数を集計し、各先頭 10 曲を表示してください。読み取り専用で変更しないでください。</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli または MCP の lyrics missing で対象言語の訳詞がない曲を先頭 20 曲取得し、lyrics export で原詞を書き出して自然な行単位の訳詞を作成してください。インスト表記や不一致歌詞は除外し、先に batch preview を出して確認後に DB へ書き込んでください（_Translated.lrc 書込時は段階 3 に切り替えます）。</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli または MCP で「&lt;アルバム名またはキーワード&gt;」を検索し、欠落タグを見つけてください（tracks list --missing 併用可）。出典と版を確認した上で根拠付きの batch preview を提示し、基本情報不足は readTags を分けて示して確認後に DB へ書き込んでください。</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>sincerus-cli または MCP の lyrics original-missing で原詞のない曲を探し、必要に応じ lyrics audio-export で変換済み音声と発音設定を取得してください。ボーカル曲はタイムスタンプ整合の原詞と対象言語訳詞を作成し、該当言語の発音設定が有効な場合のみ pronunciation を付けてください。インスト候補は試聴確認の上、batch preview の確認後に書き込んでください。</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>sincerus-cli または MCP で「&lt;曲またはアルバム&gt;」を探し、タグ修正（intent: "correct"）またはグループ変更（intent: "regroup"）を準備してください。batch preview 後に元/先グループやプレイリスト・お気に入り・歌詞への影響を説明してください。音声タグや .lrc 書込（writeFile: true）は段階 3 と .bak バックアップを確認した上で承認後に実行してください。</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>sincerus-cli または MCP の batch list で最近のバッチを確認してください（必要に応じ batch status / batch show）。未完了バッチは進捗と再開手順を示し、取消時は batch undo-plan で復元対象・競合・手動編集を確認（onlyMusicId / onlyFields で絞込可）して承認後に batch resume または batch undo を実行してください。</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>sincerus-cli または MCP でまず読み取り専用の library compact（dryRun）を実行し、期限切れバッチ・孤立レコード・DB 容量を点検してください。影響説明の承認後に必要に応じ archiveExpired・pruneOrphans・vacuum を実行してください。</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Sincerus が起動中であることを確認し、sincerus-cli または MCP の settings list / settings get で設定（appearance / lyrics / desktopLyrics / audio / dsp）を確認してください。「&lt;設定項目や要望&gt;」の変更やカテゴリ初期化は先に dryRun で before/after を提示し、restartRequired やライセンス制限項目を伝えて承認後に適用してください。</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>導入プロンプトをコピー</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>"{0}" から sincerus-library Skill を使用中の skills ディレクトリにインストールし、SKILL.md を読んでください。完了後に sincerus-cli.exe library status で接続を確認してください（MCP は sincerus-cli.exe mcp --access {1}）。</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill 導入プロンプトをコピーしました</value></data>

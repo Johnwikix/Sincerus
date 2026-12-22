@@ -3785,17 +3785,29 @@ Sunucu: {1}</value>
   <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP kopyala</value></data>
   <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Örnek istemler</value></data>
   <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Kopyalayıp Skill veya MCP yapılandırılmış bir ajana doğrudan gönderin.</value></data>
-  <data name="LibraryPromptAuditBtn.Content" xml:space="preserve"><value>Denetim</value></data>
-  <data name="LibraryPromptLyricsBtn.Content" xml:space="preserve"><value>Eksik çeviri</value></data>
-  <data name="LibraryPromptFillBtn.Content" xml:space="preserve"><value>Önizleme</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>Kopyala</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>Örnek istem seç</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>Kitaplık denetimi (salt okunur)</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>Eksik etiketleri doldur</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>Eksik sözleri çevir</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>Sesten söz ve enstrümantal</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Düzeltme, grup ve dosya</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Toplu iş devam ve geri al</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>VT kontrol ve sıkıştırma</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Oynatıcı ayarları (çevrimiçi)</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe diğer adı hazır</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe bulunamadı. Windows Ayarları’ndan etkinleştirin.</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Paketlenmiş Skill dosyaları bulunamadı</value></data>
   <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP yapılandırma JSON kopyalandı</value></data>
   <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Örnek istem kopyalandı</value></data>
-  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli kullanarak yılı, bestecisi veya türü eksik parçaları say ve ilk 10 tanesini listele.</value></data>
-  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli kullanarak Basitleştirilmiş Çince söz çevirisi eksik ilk 20 parçayı listele.</value></data>
-  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli ile bir albümdeki eksik etiketleri bul, önce batch preview çalıştır ve yazmadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli veya MCP ile önce library status ve erişim düzeyini kontrol et. Ardından etiketi eksik (yıl, besteci, tür vb.), özgün sözü eksik (lyrics original-missing) ve hedef dilimde çevirisi eksik (lyrics missing) parçaları sayıp her birinden ilk 10 tanesini listele. Yalnızca okuma yap, değişiklik yapma.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli veya MCP ile lyrics missing kullanarak hedef dilimde çevirisi eksik ilk 20 parçayı bul. lyrics export ile özgün sözleri alıp satır satır doğal çeviriler hazırla; enstrümantal yer tutucuları ve uyumsuz sözleri atla. Önce batch preview çalıştırıp VT’ye yazmadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli veya MCP ile "&lt;albüm veya anahtar kelime&gt;" ara ve eksik etiketleri bul (tracks list --missing ile). Kaynakları ve baskıyı doğrulayıp kanıtlarla batch preview çalıştır; temel etiketler eksikse readTags’i ayrı belirt ve yazmadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>sincerus-cli veya MCP ile lyrics original-missing kullanarak sözsüz parçaları bul ve gerektiğinde lyrics audio-export ile hazırlanmış ses ve telaffuz ayarlarını al. Vokalli parçalar için zaman damgalı özgün söz ve çeviri üret; pronunciation’ı yalnızca ilgili dil açıksa ekle. Şüpheli enstrümantalleri dinleyerek doğrula ve batch preview sonrası onayımı bekle.</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>sincerus-cli veya MCP ile "&lt;parça veya albüm&gt;" bulup düzeltme (intent: "correct") veya gruplama (intent: "regroup") hazırla. batch preview sonrası grup, çalma listesi, favori ve söz etkilerini açıkla. Ses etiketi veya .lrc yazmak (writeFile: true) için 3. düzeyi ve .bak yedeklerini doğrula. Uygulamadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>sincerus-cli veya MCP ile batch list kullanarak son toplu işleri gör (veya batch status / batch show). Tamamlanmamış işlerde ilerleme ve devam adımlarını açıkla; geri almak için önce batch undo-plan (gerekirse onlyMusicId / onlyFields) çalıştırıp batch resume veya batch undo öncesinde onayımı bekle.</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>sincerus-cli veya MCP ile önce salt okunur dryRun modunda library compact çalıştırıp süresi dolmuş işleri, yetim satırları ve VT boyutunu kontrol et. Etkiyi açıkladıktan sonra archiveExpired, pruneOrphans veya vacuum öncesinde onayımı bekle.</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Sincerus’un çalıştığını doğrula ve sincerus-cli veya MCP settings list / settings get ile ayarları (appearance, lyrics, desktopLyrics, audio, dsp) incele. "&lt;ayar veya hedef&gt;" değişikliği veya kategori sıfırlaması için önce dryRun ile before/after göster, restartRequired veya lisans sınırlarını bildir ve onayımı bekle.</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Kurulum istemini kopyala</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Lütfen "{0}" konumundaki sincerus-library becerisini skills dizinine kur ve SKILL.md dosyasını oku. Ardından sincerus-cli.exe library status çalıştırarak bağlantıyı doğrula (MCP için sincerus-cli.exe mcp --access {1}).</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill kurulum istemi kopyalandı</value></data>

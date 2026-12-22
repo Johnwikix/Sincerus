@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
@@ -8,6 +9,12 @@ using Windows.System;
 using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.ViewModel;
+
+public sealed record LibraryPromptPreset(string Key, string LabelKey)
+{
+    public string Title => ToolUtils.GetString(LabelKey);
+    public string Prompt => ToolUtils.GetString(Key);
+}
 
 public sealed partial class LibraryAccessViewModel
 {
@@ -118,6 +125,38 @@ public sealed partial class LibraryAccessViewModel
 
     public void CopyMcpConfig() =>
         CopyToClipboard(McpConfigJson, ToolUtils.GetString("LibraryCopiedMcp"));
+
+    private static readonly LibraryPromptPreset[] s_promptPresets =
+    [
+        new("LibraryPromptAudit", "LibraryPromptTitleAudit"),
+        new("LibraryPromptFill", "LibraryPromptTitleFill"),
+        new("LibraryPromptLyrics", "LibraryPromptTitleLyrics"),
+        new("LibraryPromptAudioLyrics", "LibraryPromptTitleAudioLyrics"),
+        new("LibraryPromptCorrectGroup", "LibraryPromptTitleCorrectGroup"),
+        new("LibraryPromptBatchUndo", "LibraryPromptTitleBatchUndo"),
+        new("LibraryPromptCompact", "LibraryPromptTitleCompact"),
+        new("LibraryPromptSettings", "LibraryPromptTitleSettings"),
+    ];
+
+    public IReadOnlyList<LibraryPromptPreset> PromptPresets => s_promptPresets;
+
+    private int _selectedPromptIndex;
+
+    public int SelectedPromptIndex
+    {
+        get => _selectedPromptIndex;
+        set
+        {
+            if (value < 0 || value >= s_promptPresets.Length) return;
+            if (SetProperty(ref _selectedPromptIndex, value))
+                OnPropertyChanged(nameof(SelectedPromptText));
+        }
+    }
+
+    public string SelectedPromptText => s_promptPresets[_selectedPromptIndex].Prompt;
+
+    public void CopySelectedPrompt() =>
+        CopyPrompt(s_promptPresets[_selectedPromptIndex].Key);
 
     public void CopyPrompt(string resourceKey) =>
         CopyToClipboard(ToolUtils.GetString(resourceKey), ToolUtils.GetString("LibraryCopiedPrompt"));
