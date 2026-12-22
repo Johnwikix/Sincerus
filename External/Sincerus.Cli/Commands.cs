@@ -95,24 +95,56 @@ internal static class Commands
 
     private static async Task<Reply?> RequestAsync(Query query, byte[] payload, CancellationToken token)
     {
-        using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        try { await pipe.ConnectAsync(250, token); }
-        catch (TimeoutException) { return null; }
-        AutomationPipe.VerifyPeer(pipe, false);
-        var greeting = await AutomationPipe.ReceiveAsync(pipe, token);
-        if (!greeting.AsSpan().SequenceEqual(AutomationPipe.Greeting)) throw new InvalidDataException("protocol_mismatch");
-        try
+        bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true || query.Settings?.Mutates == true;
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            await AutomationPipe.SendAsync(pipe, payload, token);
-            var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
-            return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
+            using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            try { await pipe.ConnectAsync(250, token); }
+            catch (TimeoutException) { return null; }
+            catch (IOException)
+            {
+                if (attempt == 0 && !token.IsCancellationRequested)
+                {
+                    await Task.Delay(80, token);
+                    continue;
+                }
+                return null;
+            }
+            AutomationPipe.VerifyPeer(pipe, false);
+            byte[] greeting;
+            try { greeting = await AutomationPipe.ReceiveAsync(pipe, token); }
+            catch (IOException)
+            {
+                if (attempt == 0 && !token.IsCancellationRequested)
+                {
+                    await Task.Delay(80, token);
+                    continue;
+                }
+                return null;
+            }
+            if (!greeting.AsSpan().SequenceEqual(AutomationPipe.Greeting)) throw new InvalidDataException("protocol_mismatch");
+            try
+            {
+                await AutomationPipe.SendAsync(pipe, payload, token);
+                var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
+                return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
+            }
+            catch (Exception ex) when (mutates && ex is IOException or OperationCanceledException or JsonException)
+            {
+                return new("outcome_unknown");
+            }
+            catch (IOException)
+            {
+                if (attempt == 0 && !token.IsCancellationRequested)
+                {
+                    await Task.Delay(80, token);
+                    continue;
+                }
+                return new("not_ready");
+            }
         }
-        catch (Exception ex) when ((query.Batch?.Writes == true || query.Compact?.Mutates == true || query.Settings?.Mutates == true)
-            && ex is IOException or OperationCanceledException or JsonException)
-        {
-            return new("outcome_unknown");
-        }
+        return null;
     }
 
     private static async Task<Reply> OfflineAsync(Query query, CancellationToken token)

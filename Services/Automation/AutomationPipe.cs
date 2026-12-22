@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
@@ -52,10 +53,18 @@ internal static class AutomationPipe
     internal static async Task SendAsync(Stream pipe, byte[] bytes, CancellationToken token)
     {
         if (bytes.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
-        var header = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
-        await pipe.WriteAsync(header, token).ConfigureAwait(false);
-        await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
+        int total = 4 + bytes.Length;
+        byte[] frame = ArrayPool<byte>.Shared.Rent(total);
+        try
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(0, 4), bytes.Length);
+            Buffer.BlockCopy(bytes, 0, frame, 4, bytes.Length);
+            await pipe.WriteAsync(frame.AsMemory(0, total), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(frame);
+        }
     }
 
     internal static byte[] Serialize(Reply reply)

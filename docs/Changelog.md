@@ -1,3 +1,10 @@
+## 2026-12-22 统一歌词与多语言译文存储架构（v28）并修复管道瞬态断连误报
+
+- `Services/LibraryDatabaseMigration.UnifiedLyrics.cs`、`LibraryDatabaseMigration.cs`、`MusicDatabaseService.cs`、`Services/Lyrics/LyricsDocumentPolicy.cs` 与 `Model/MusicLyricsRecord.cs` 升至 v28：废弃 `AutomationLyrics` / `AutomationTranslation` 覆盖表及 14 个会清空歌词的旧触发器，改为 `VersionLyricsOverride`（版本原词与 `Instrumental`）、`LyricsTranslation`（主键 `(MusicId, LanguageKey, OriginalBindingKey)`，支持库内与侧车文件双来源）、`LyricsMutationState`（代际与所有权）三表正交结构并新增 `LyricsMigrationConflict` 留档迁移冲突；仅安装元数据级 `UPDATE`/`DELETE` 守卫（零 `INSERT` 触发器），在升级初始化前解除旧触发器并推迟自动分组，彻底根治惰性写入空 `LegacyUnknown` 行抹掉原词/译文的问题。
+- `Services/Lyrics/LyricsRepository.cs`、`Services/LyricsRefreshService.cs`、`ViewModel/Controls/LyricsEditorViewModel.cs`、`Services/MusicDatabaseService.Metadata.cs`、`Services/SongVersionStore*.cs` 与 `Services/AutomationHost/LibraryEnrichmentReader.cs`（移除 `AcceptedLyrics.cs`）统一 6 级译文解析与侧车哈希校验，实现字段级编辑保存（`SaveDetailsFieldsAsync`、`Suppressed=1` 显式清除、仅译文保存不递增原文修订号）、同组版本草稿隔离，并确保仅保存标签排队写入时保留已有显式歌词写回请求。
+- `Services/Automation/*.cs`、`Services/AutomationHost/LibraryAutomationHost.cs`、`External/Sincerus.Cli/Commands.cs` 与 `skills/sincerus-library/*` 同步升级至 `Wire.SupportedMain = 28` 与 `PlanVersion = 2`（升级前未执行计划与旧歌词/分组撤销安全返回 `schema_upgraded`，保留已迁移内容），`access.json` 升级重签时保留有限授权，`LibraryCompact` 补充新表孤儿清理与归档退役；同时将 `AutomationPipe.SendAsync` 合并为单次池化写帧，并为 `Commands.RequestAsync` 握手前与只读查询的命名管道瞬态 `IOException`/`EndOfStreamException` 增加一次短退避重试与 `not_ready` 归类，避免误报 `storage_error`（退出码 `8`）。
+- `_tools/SongVersionRegression`、`_tools/LyricsUnificationRegression`、`_tools/LyricsUiRegression`、`_tools/HomeUiRegression` 与 `_tools/LibraryMigrationGate` 补充 v27→v28 升级与 `musicId=63` 场景回归，更新裁剪入口断言（`SaveDetailsFieldsAsync` / `CommitDetailsCoreAsync`）、`v25-split` 旧摘要 `schema_upgraded` 校验与 `PublishedLibraryMigration.cs` 模拟源库触发器清理，并同步更新随包与已安装的 `skills/sincerus-library`。
+
 ## 2026-12-22 歌曲详情歌词编辑页直接展示 CLI / 缓存译文及来源说明
 
 - `Services/Lyrics/LyricsRepository.cs` 在 `GetForEditingAsync` 回退至 `AutomaticLyrics` 时保留 `Revision`/`OwnerId` 并返回准确的 `SourceKind`。
