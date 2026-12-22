@@ -1,7 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
 <Page
     x:Class="WinUIMusicPlayer.View.PlayListPage"
-    xmlns:tools="using:WinUIMusicPlayer.Utils"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:behaviors="using:WinUIMusicPlayer.Behaviors"
@@ -14,353 +13,355 @@
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:tools="using:WinUIMusicPlayer.Utils"
     mc:Ignorable="d">
     <Grid RowDefinitions="Auto,*">
         <InfoBar
+            Title="{x:Bind ViewModel.PlaylistNoticeTitle, Mode=OneWay}"
             Margin="16,0,16,0"
             IsOpen="{x:Bind ViewModel.IsPlaylistNoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.PlaylistNoticeMessage, Mode=OneWay}"
-            Severity="{x:Bind ViewModel.PlaylistNoticeSeverity, Mode=OneWay}"
-            Title="{x:Bind ViewModel.PlaylistNoticeTitle, Mode=OneWay}" />
-        <ContentControl x:Name="MusicDetailsSource" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False">
-<Grid>
-        <Grid
-            x:Name="EmptyGrid"
-            Visibility="{x:Bind tool:BindUtils.BoolToVisibilityReConverter(ViewModel.HasPlayLists), Mode=OneWay}">
-            <StackPanel
-                MaxWidth="520"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center">
-                <Border
-                    Width="96"
-                    Height="96"
-                    HorizontalAlignment="Center"
-                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                    CornerRadius="28">
-                    <FontIcon
-                        FontSize="44"
-                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                        Glyph="&#xE93C;" />
-                </Border>
-                <TextBlock
-                    x:Uid="PlayListPageEmptyTitle"
-                    Margin="0,24,0,0"
-                    HorizontalAlignment="Center"
-                    FontSize="28"
-                    FontWeight="SemiBold"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
-                <TextBlock
-                    x:Uid="PlayListPageEmptySubtitle"
-                    Margin="0,8,0,0"
-                    HorizontalAlignment="Center"
-                    FontSize="14"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
-                <Button
-                    x:Name="EmptyAddPlayListButton"
-                    Margin="0,32,0,0"
-                    HorizontalAlignment="Center"
-                    Click="AddPlayList_Click"
-                    IsEnabled="{x:Bind ViewModel.CanAddPlayList, Mode=OneWay}"
-                    Style="{StaticResource FluentAccentButtonStyle}">
-                    <StackPanel Orientation="Horizontal">
-                        <FontIcon Glyph="&#xE710;" />
+            Severity="{x:Bind ViewModel.PlaylistNoticeSeverity, Mode=OneWay}" />
+        <ContentControl
+            x:Name="MusicDetailsSource"
+            Grid.Row="1"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsTabStop="False">
+            <Grid>
+                <Grid x:Name="EmptyGrid" Visibility="{x:Bind tool:BindUtils.BoolToVisibilityReConverter(ViewModel.HasPlayLists), Mode=OneWay}">
+                    <StackPanel
+                        MaxWidth="520"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                        <Border
+                            Width="96"
+                            Height="96"
+                            HorizontalAlignment="Center"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="28">
+                            <FontIcon
+                                FontSize="44"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="&#xE93C;" />
+                        </Border>
                         <TextBlock
-                            x:Uid="AddPlayList"
-                            Margin="8,0,0,0"
-                            VerticalAlignment="Center" />
+                            x:Uid="PlayListPageEmptyTitle"
+                            Margin="0,24,0,0"
+                            HorizontalAlignment="Center"
+                            FontSize="28"
+                            FontWeight="SemiBold"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Uid="PlayListPageEmptySubtitle"
+                            Margin="0,8,0,0"
+                            HorizontalAlignment="Center"
+                            FontSize="14"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                        <Button
+                            x:Name="EmptyAddPlayListButton"
+                            Margin="0,32,0,0"
+                            HorizontalAlignment="Center"
+                            Click="AddPlayList_Click"
+                            IsEnabled="{x:Bind ViewModel.CanAddPlayList, Mode=OneWay}"
+                            Style="{StaticResource FluentAccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <FontIcon Glyph="&#xE710;" />
+                                <TextBlock
+                                    x:Uid="AddPlayList"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                </Button>
-            </StackPanel>
-        </Grid>
-        <Grid
-            x:Name="PlayListGrid"
-            Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.HasPlayLists), Mode=OneWay}"
+                </Grid>
+                <Grid
+                    x:Name="PlayListGrid"
                     IsHitTestVisible="{x:Bind tools:BindUtils.BoolToBoolReConverter(ViewModel.IsInDetailMode), Mode=OneWay}"
                     Opacity="{x:Bind tools:BindUtils.BoolToOpacityReConverter(ViewModel.IsInDetailMode), Mode=OneWay}"
-            RowDefinitions="Auto,*">
-            <controls:MusicLibraryHeaderPanel
-                Grid.Row="0"
-                Margin="16,4,16,6">
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock
-                        x:Uid="PlaylistTitle"
-                        VerticalAlignment="Center"
-                        FontSize="28"
-                        TextWrapping="Wrap" />
-                    <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind ViewModel.AppViewModel.AllPlayList.Count, Mode=OneWay}" />
-                        <TextBlock
-                            x:Uid="PlayListPageCountSuffix"
-                            Margin="4,0,0,0"
-                            FontSize="12"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </StackPanel>
-                <toolkit:WrapPanel
-                    VerticalAlignment="Center"
-                    HorizontalSpacing="8"
-                    VerticalSpacing="8">
-                    <Button
-                        x:Name="EditModeButton"
-                        Height="36"
-                        MinHeight="36"
-                        Click="EditModeButton_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <FontIcon Glyph="&#xE70F;" />
+                    RowDefinitions="Auto,*"
+                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.HasPlayLists), Mode=OneWay}">
+                    <controls:MusicLibraryHeaderPanel Grid.Row="0" Margin="16,4,16,6">
+                        <StackPanel VerticalAlignment="Center">
                             <TextBlock
-                                Margin="8,0,0,0"
-                                Text="{x:Bind ViewModel.EditModeText, Mode=OneWay}" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        x:Name="SelectAllPlayListsButton"
-                        Height="36"
-                        MinHeight="36"
-                        Click="SelectAllPlayListsButton_Click"
-                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.IsEditMode), Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal">
-                            <FontIcon Glyph="&#xE8B3;" />
-                            <TextBlock
-                                x:Uid="PlayListSelectAll"
-                                Margin="8,0,0,0" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        x:Name="DeleteSelectedPlayListsButton"
-                        Height="36"
-                        MinHeight="36"
-                        Click="DeleteSelectedPlayListsButton_Click"
-                        IsEnabled="{x:Bind ViewModel.CanDeleteSelectedPlayLists, Mode=OneWay}"
-                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.IsEditMode), Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal">
-                            <FontIcon Glyph="&#xE74D;" />
-                            <TextBlock
-                                x:Uid="PlayListBatchDelete"
-                                Margin="8,0,0,0" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        x:Name="AddPlayListButton"
-                        Height="36"
-                        MinHeight="36"
-                        Style="{StaticResource FluentAccentButtonStyle}"
-                        IsEnabled="{x:Bind ViewModel.CanAddPlayList, Mode=OneWay}"
-                        Click="AddPlayList_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <FontIcon
-                                Margin="0,2,0,0"
+                                x:Uid="PlaylistTitle"
                                 VerticalAlignment="Center"
-                                Glyph="&#xe948;" />
-                            <TextBlock x:Uid="AddPlayList" VerticalAlignment="Center" />
+                                FontSize="28"
+                                TextWrapping="Wrap" />
+                            <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{x:Bind ViewModel.AppViewModel.AllPlayList.Count, Mode=OneWay}" />
+                                <TextBlock
+                                    x:Uid="PlayListPageCountSuffix"
+                                    Margin="4,0,0,0"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
                         </StackPanel>
-                    </Button>
-                </toolkit:WrapPanel>
-            </controls:MusicLibraryHeaderPanel>
-            <Grid Grid.Row="1" Margin="10,0,10,0">
-                <GridView
-                    x:Name="PlayListGridView"
-                    AllowDrop="True"
-                    behaviors:CoverGridItemHover.IsEnabled="True"
-                    CanDragItems="{x:Bind ViewModel.CanReorderPlayLists, Mode=OneWay}"
-                    CanReorderItems="{x:Bind ViewModel.CanReorderPlayLists, Mode=OneWay}"
-                    DragItemsCompleted="PlayListGridView_DragItemsCompleted"
-                    DragItemsStarting="PlayListGridView_DragItemsStarting"
-                    Margin="6,6,0,0"
-                    IsItemClickEnabled="{x:Bind tool:BindUtils.BoolToBoolReConverter(ViewModel.IsEditMode), Mode=OneWay}"
-                    ItemClick="PlayListGridView_ItemClick"
-                    ItemsSource="{x:Bind ViewModel.AppViewModel.AllPlayList, Mode=OneWay}"
-                    RightTapped="PlayListGridView_RightTapped"
-                    SelectionMode="None">
-                    <GridView.Resources>
-                        <ResourceDictionary Source="/Style/CoverGridItemHover.xaml" />
-                    </GridView.Resources>
-                    <GridView.ItemContainerStyle>
-                        <StaticResource ResourceKey="CoverGridItemStyle" />
-                    </GridView.ItemContainerStyle>
-                    <GridView.ItemTemplate>
-                        <DataTemplate x:DataType="model:PlayList">
-                            <Grid
-                                Width="170"
-                                Height="200"
-                                AutomationProperties.Name="{x:Bind tools:PlaylistPresentation.AccessibleName(Name, CreationOrigin), Mode=OneWay}"
-                                Background="Transparent"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                RowDefinitions="Auto,Auto,*">
-                                <Border
-                                    x:Name="CoverGridHoverBackground"
-                                    Grid.RowSpan="3"
-                                    Style="{StaticResource CoverGridItemHoverBackgroundStyle}" />
-                                <Border
-                                    x:Name="CoverBorder"
-                                    Grid.Row="0"
-                                    Width="158"
-                                    Height="158"
-                                    Margin="0,6,0,2"
-                                    Padding="0"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Top"
-                                    CornerRadius="10">
-                                    <Grid Width="158" Height="158">
-                                        <Image
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                            Canvas.ZIndex="1"
-                                            Stretch="UniformToFill">
-                                            <interactivity:Interaction.Behaviors>
-                                                <behaviors:AlbumCoverBehavior Music="{x:Bind CoverMusic, Mode=OneWay}" />
-                                            </interactivity:Interaction.Behaviors>
-                                        </Image>
-                                        <Grid
+                        <toolkit:WrapPanel
+                            VerticalAlignment="Center"
+                            HorizontalSpacing="8"
+                            VerticalSpacing="8">
+                            <Button
+                                x:Name="EditModeButton"
+                                Height="36"
+                                MinHeight="36"
+                                Click="EditModeButton_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <FontIcon Glyph="&#xE70F;" />
+                                    <TextBlock Margin="8,0,0,0" Text="{x:Bind ViewModel.EditModeText, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                x:Name="SelectAllPlayListsButton"
+                                Height="36"
+                                MinHeight="36"
+                                Click="SelectAllPlayListsButton_Click"
+                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.IsEditMode), Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal">
+                                    <FontIcon Glyph="&#xE8B3;" />
+                                    <TextBlock x:Uid="PlayListSelectAll" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                x:Name="DeleteSelectedPlayListsButton"
+                                Height="36"
+                                MinHeight="36"
+                                Click="DeleteSelectedPlayListsButton_Click"
+                                IsEnabled="{x:Bind ViewModel.CanDeleteSelectedPlayLists, Mode=OneWay}"
+                                Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.IsEditMode), Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal">
+                                    <FontIcon Glyph="&#xE74D;" />
+                                    <TextBlock x:Uid="PlayListBatchDelete" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                x:Name="AddPlayListButton"
+                                Height="36"
+                                MinHeight="36"
+                                Click="AddPlayList_Click"
+                                IsEnabled="{x:Bind ViewModel.CanAddPlayList, Mode=OneWay}"
+                                Style="{StaticResource FluentAccentButtonStyle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <FontIcon
+                                        Margin="0,2,0,0"
+                                        VerticalAlignment="Center"
+                                        Glyph="&#xe948;" />
+                                    <TextBlock x:Uid="AddPlayList" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </toolkit:WrapPanel>
+                    </controls:MusicLibraryHeaderPanel>
+                    <Grid Grid.Row="1" Margin="10,0,10,0">
+                        <GridView
+                            x:Name="PlayListGridView"
+                            Margin="6,6,0,0"
+                            behaviors:CoverGridItemHover.IsEnabled="True"
+                            AllowDrop="True"
+                            CanDragItems="{x:Bind ViewModel.CanReorderPlayLists, Mode=OneWay}"
+                            CanReorderItems="{x:Bind ViewModel.CanReorderPlayLists, Mode=OneWay}"
+                            DragItemsCompleted="PlayListGridView_DragItemsCompleted"
+                            DragItemsStarting="PlayListGridView_DragItemsStarting"
+                            IsItemClickEnabled="{x:Bind tool:BindUtils.BoolToBoolReConverter(ViewModel.IsEditMode), Mode=OneWay}"
+                            ItemClick="PlayListGridView_ItemClick"
+                            ItemsSource="{x:Bind ViewModel.AppViewModel.AllPlayList, Mode=OneWay}"
+                            RightTapped="PlayListGridView_RightTapped"
+                            SelectionMode="None">
+                            <GridView.Resources>
+                                <ResourceDictionary Source="/Style/CoverGridItemHover.xaml" />
+                            </GridView.Resources>
+                            <GridView.ItemContainerStyle>
+                                <StaticResource ResourceKey="CoverGridItemStyle" />
+                            </GridView.ItemContainerStyle>
+                            <GridView.ItemTemplate>
+                                <DataTemplate x:DataType="model:PlayList">
+                                    <Grid
+                                        Width="170"
+                                        Height="200"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{x:Bind tools:PlaylistPresentation.AccessibleName(Name, CreationOrigin), Mode=OneWay}"
+                                        Background="Transparent"
+                                        RowDefinitions="Auto,Auto,*">
+                                        <Border
+                                            x:Name="CoverGridHoverBackground"
+                                            Grid.RowSpan="3"
+                                            Style="{StaticResource CoverGridItemHoverBackgroundStyle}" />
+                                        <Border
+                                            x:Name="CoverBorder"
+                                            Grid.Row="0"
                                             Width="158"
                                             Height="158"
-                                            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-                                            Canvas.ZIndex="0">
+                                            Margin="0,6,0,2"
+                                            Padding="0"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="10">
+                                            <Grid Width="158" Height="158">
+                                                <Image
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    Canvas.ZIndex="1"
+                                                    Stretch="UniformToFill">
+                                                    <interactivity:Interaction.Behaviors>
+                                                        <behaviors:AlbumCoverBehavior Music="{x:Bind CoverMusic, Mode=OneWay}" />
+                                                    </interactivity:Interaction.Behaviors>
+                                                </Image>
+                                                <Grid
+                                                    Width="158"
+                                                    Height="158"
+                                                    Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                                                    Canvas.ZIndex="0">
+                                                    <FontIcon
+                                                        Canvas.ZIndex="0"
+                                                        FontSize="50"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Glyph="&#xE93C;" />
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
+                                        <Border
+                                            x:Name="CoverHoverTint"
+                                            Grid.Row="0"
+                                            Width="158"
+                                            Height="158"
+                                            Margin="0,6,0,2"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Top"
+                                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                            CornerRadius="10"
+                                            IsHitTestVisible="False"
+                                            Opacity="0" />
+                                        <Grid
+                                            x:Name="ActionOverlay"
+                                            Grid.Row="0"
+                                            Width="158"
+                                            Height="158"
+                                            Margin="0,6,0,2"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Top"
+                                            Canvas.ZIndex="2"
+                                            IsHitTestVisible="False"
+                                            Opacity="0">
+                                            <Button
+                                                x:Name="PlayBtn"
+                                                Width="36"
+                                                Height="36"
+                                                Margin="4,0,4,4"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Bottom"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutPlayItem')}"
+                                                Click="PlayPlayList_Click"
+                                                IsEnabled="{x:Bind tools:PlaylistPresentation.HasPlayableTrack(CoverMusic), Mode=OneWay}"
+                                                IsTabStop="False"
+                                                Style="{StaticResource CircularButtonStyle}"
+                                                Tag="{x:Bind}">
+                                                <FontIcon FontSize="14" Glyph="&#xE768;" />
+                                            </Button>
+                                            <Button
+                                                x:Name="MoreBtn"
+                                                Width="36"
+                                                Height="36"
+                                                Margin="4,0,4,4"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Bottom"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('WebDavMoreAction')}"
+                                                IsTabStop="False"
+                                                Style="{StaticResource CircularButtonStyle}"
+                                                Tag="{x:Bind}">
+                                                <Button.Flyout>
+                                                    <MenuFlyout Closed="OnPlaylistActionsClosed" Opening="OnPlaylistActionsOpening">
+                                                        <MenuFlyoutItem
+                                                            x:Uid="Edit"
+                                                            Click="EditPlayListNameButton_Click"
+                                                            Tag="{x:Bind}">
+                                                            <MenuFlyoutItem.Icon>
+                                                                <FontIcon Glyph="&#xE70F;" />
+                                                            </MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutItem
+                                                            x:Uid="ExportM3u8List"
+                                                            Click="ExportPlayList_Click"
+                                                            Tag="{x:Bind}">
+                                                            <MenuFlyoutItem.Icon>
+                                                                <FontIcon Glyph="&#xEDE1;" />
+                                                            </MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                        <MenuFlyoutItem
+                                                            x:Uid="PlayListDeleteMenu"
+                                                            Click="RemovePlayListButton_Click"
+                                                            Tag="{x:Bind}">
+                                                            <MenuFlyoutItem.Icon>
+                                                                <FontIcon Glyph="&#xecc9;" />
+                                                            </MenuFlyoutItem.Icon>
+                                                        </MenuFlyoutItem>
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                                <FontIcon FontSize="14" Glyph="&#xE712;" />
+                                            </Button>
+                                        </Grid>
+                                        <Grid
+                                            Grid.Row="1"
+                                            Width="160"
+                                            Margin="0,6,0,6"
+                                            HorizontalAlignment="Center"
+                                            ColumnDefinitions="Auto,*,Auto">
                                             <FontIcon
-                                                Canvas.ZIndex="0"
-                                                FontSize="50"
+                                                Grid.Column="0"
+                                                Margin="0,0,5,0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                FontSize="14"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Glyph="&#xE93C;" />
+                                                Glyph="{x:Bind tools:PlaylistPresentation.OriginGlyph(CreationOrigin), Mode=OneWay}"
+                                                ToolTipService.ToolTip="{x:Bind tools:PlaylistPresentation.OriginText(CreationOrigin), Mode=OneWay}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center"
+                                                FontWeight="SemiBold"
+                                                MaxLines="1"
+                                                Text="{x:Bind Name, Mode=OneWay}"
+                                                TextAlignment="Left"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{x:Bind SongCount, Mode=OneWay}"
+                                                TextAlignment="Right" />
                                         </Grid>
                                     </Grid>
-                                </Border>
-                                <Border
-                                    x:Name="CoverHoverTint"
-                                    Grid.Row="0"
-                                    Width="158"
-                                    Height="158"
-                                    Margin="0,6,0,2"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Top"
-                                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                                    CornerRadius="10"
-                                    IsHitTestVisible="False"
-                                    Opacity="0" />
-                                <Grid
-                                    x:Name="ActionOverlay"
-                                    Grid.Row="0"
-                                    Width="158"
-                                    Height="158"
-                                    Margin="0,6,0,2"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Top"
-                                    Canvas.ZIndex="2"
-                                    IsHitTestVisible="False"
-                                    Opacity="0">
-                                    <Button
-                                        x:Name="PlayBtn"
-                                        Width="36"
-                                        Height="36"
-                                        Margin="4,0,4,4"
-                                        HorizontalAlignment="Left"
-                                        VerticalAlignment="Bottom"
-                                        AutomationProperties.AccessibilityView="Raw"
-                                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutPlayItem')}"
-                                        Click="PlayPlayList_Click"
-                                        IsEnabled="{x:Bind tools:PlaylistPresentation.HasPlayableTrack(CoverMusic), Mode=OneWay}"
-                                        IsTabStop="False"
-                                        Style="{StaticResource CircularButtonStyle}"
-                                        Tag="{x:Bind}">
-                                        <FontIcon FontSize="14" Glyph="&#xE768;" />
-                                    </Button>
-                                    <Button
-                                        x:Name="MoreBtn"
-                                        Width="36"
-                                        Height="36"
-                                        Margin="4,0,4,4"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Bottom"
-                                        AutomationProperties.AccessibilityView="Raw"
-                                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('WebDavMoreAction')}"
-                                        IsTabStop="False"
-                                        Style="{StaticResource CircularButtonStyle}"
-                                        Tag="{x:Bind}">
-                                        <Button.Flyout>
-                                            <MenuFlyout Closed="OnPlaylistActionsClosed" Opening="OnPlaylistActionsOpening">
-                                                <MenuFlyoutItem
-                                                    x:Uid="Edit"
-                                                    Click="EditPlayListNameButton_Click"
-                                                    Tag="{x:Bind}">
-                                                    <MenuFlyoutItem.Icon>
-                                                        <FontIcon Glyph="&#xE70F;" />
-                                                    </MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutItem
-                                                    x:Uid="ExportM3u8List"
-                                                    Click="ExportPlayList_Click"
-                                                    Tag="{x:Bind}">
-                                                    <MenuFlyoutItem.Icon>
-                                                        <FontIcon Glyph="&#xEDE1;" />
-                                                    </MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                                <MenuFlyoutItem
-                                                    x:Uid="PlayListDeleteMenu"
-                                                    Click="RemovePlayListButton_Click"
-                                                    Tag="{x:Bind}">
-                                                    <MenuFlyoutItem.Icon>
-                                                        <FontIcon Glyph="&#xecc9;" />
-                                                    </MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                        <FontIcon FontSize="14" Glyph="&#xE712;" />
-                                    </Button>
-                                </Grid>
-                                <Grid
-                                    Grid.Row="1"
-                                    Width="160"
-                                    Margin="0,6,0,6"
-                                    HorizontalAlignment="Center"
-                                    ColumnDefinitions="Auto,*,Auto">
-                                    <FontIcon
-                                        Grid.Column="0"
-                                        Margin="0,0,5,0"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.AccessibilityView="Raw"
-                                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                        FontSize="14"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Glyph="{x:Bind tools:PlaylistPresentation.OriginGlyph(CreationOrigin), Mode=OneWay}"
-                                        ToolTipService.ToolTip="{x:Bind tools:PlaylistPresentation.OriginText(CreationOrigin), Mode=OneWay}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        Margin="0,0,6,0"
-                                        VerticalAlignment="Center"
-                                        FontWeight="SemiBold"
-                                        MaxLines="1"
-                                        Text="{x:Bind Name, Mode=OneWay}"
-                                        TextAlignment="Left"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <TextBlock
-                                        Grid.Column="2"
-                                        VerticalAlignment="Center"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind SongCount, Mode=OneWay}"
-                                        TextAlignment="Right" />
-                                </Grid>
-                            </Grid>
-                        </DataTemplate>
-                    </GridView.ItemTemplate>
-                </GridView>
-            </Grid>
-        </Grid>
-        <controls:PlaylistDetailControl
-            x:Name="DetailView"
-            Margin="0,20,0,10"
-            x:FieldModifier="public"
-            IsHitTestVisible="{x:Bind ViewModel.IsInDetailMode, Mode=OneWay}"
+                                </DataTemplate>
+                            </GridView.ItemTemplate>
+                        </GridView>
+                    </Grid>
+                </Grid>
+                <controls:PlaylistDetailControl
+                    x:Name="DetailView"
+                    Margin="0,20,0,10"
+                    x:FieldModifier="public"
+                    IsHitTestVisible="{x:Bind ViewModel.IsInDetailMode, Mode=OneWay}"
                     Opacity="{x:Bind tools:BindUtils.BoolToOpacityConverter(ViewModel.IsInDetailMode), Mode=OneWay}"
-            PlaySourceTag="PlayListSongsView" />
-    </Grid>
+                    PlaySourceTag="PlayListSongsView" />
+            </Grid>
         </ContentControl>
-        <ContentControl x:Name="MusicDetailsOverlay" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-            Visibility="Collapsed" IsTabStop="False" TabFocusNavigation="Cycle" />
+        <ContentControl
+            x:Name="MusicDetailsOverlay"
+            Grid.Row="1"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsTabStop="False"
+            TabFocusNavigation="Cycle"
+            Visibility="Collapsed" />
     </Grid>
 </Page>

@@ -22,14 +22,8 @@
                 AreOpenCloseAnimationsEnabled="True"
                 LightDismissOverlayMode="On"
                 ShowMode="TransientWithDismissOnPointerMoveAway">
-                <MenuFlyout.MenuFlyoutPresenterStyle>
-                    <Style BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}" TargetType="MenuFlyoutPresenter">
-                        <Setter Property="MinWidth" Value="600" />
-                    </Style>
-                </MenuFlyout.MenuFlyoutPresenterStyle>
                 <MenuFlyoutItem
-                    MinWidth="200"
-                    MaxWidth="400"
+                    Width="200"
                     Command="{x:Bind ViewModel.ShowPlayingDetailCommand}"
                     Text="{x:Bind tools:BindUtils.MusicToTitleConverter(ViewModel.State.DisplayedPlaybackMusic), Mode=OneWay}">
                     <MenuFlyoutItem.Icon>

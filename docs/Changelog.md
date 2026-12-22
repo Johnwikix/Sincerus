@@ -1,3 +1,7 @@
+## 2026-12-22 托盘菜单固定宽度为 200 并启用超长文字省略号
+
+- `Controls/NotifyIconControl.xaml`、`Style/ComboBoxNMenuFlyoutStyle.xaml`：移除无效的 `MenuFlyoutPresenterStyle` 覆盖（含 `Border.Resources` 局部 `MenuFlyoutItemTextTrimming`——`H.NotifyIcon` 的 `SecondWindow` 模式不会应用该 presenter 资源作用域），保留首项 `MenuFlyoutItem` 上的 `Width="200"`，并在 `MenuFlyoutItem`/`ToggleMenuFlyoutItem`/`RadioMenuFlyoutItem`/`MenuFlyoutSubItem` 模板的 `TextBlock` 上直接设置 `TextTrimming="CharacterEllipsis"`（替代默认值为 `Clip` 的 `MenuFlyoutItemTextTrimming`）。
+
 ## 2026-12-22 扩展设置页曲库命令行预设提示词并改为下拉选择
 
 - `ViewModel/LibraryOnboardingViewModel.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml` / `.xaml.cs` 与 7 语种 `Strings/*/Resources.resw`：将「示例提示词」从 3 个固定按钮改为 `ComboBox` 下拉选择 + 单个「复制」按钮（卡片描述保持简洁，不额外展开提示词全文预览），并简写 `LibraryAccessHint.Text` 三档权限说明；融合并补齐 8 条覆盖全部主要功能的提示词（只读曲库体检、补全缺失标签、翻译缺失歌词、音频识词与纯音乐、纠正/分组与写文件、批次续做与撤销、数据库检查与压缩、在线查询与调整设置），保留 `CopyPrompt` 兼容门禁符号检查并清理 3 个旧按钮资源键。
