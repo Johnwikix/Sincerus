@@ -50,7 +50,7 @@ function New-EditItem([int]$number, [hashtable]$values, [string]$intent = 'corre
     if ($destination -ge 0) { $item.targetSongId = $destination }
     return $item
 }
-function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switch]$Skip, [switch]$RequireApproval) {
+function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switch]$Skip) {
     $file = Join-Path $root "$batchId.jsonl"
     $items | ForEach-Object { $_ | ConvertTo-Json -Depth 10 -Compress } | Set-Content -LiteralPath $file -Encoding utf8
     $preview = (Invoke-Query 'online' @('batch','preview','--input',$file)).data.items
@@ -68,23 +68,11 @@ function New-EditBatch([string]$batchId, [array]$items, [switch]$Offline, [switc
     $options = @('batch','seal',$batchId,'--plan-hash',$stage.planHash,'--request-id',"$batchId.seal")
     if ($Skip) { $options += @('--on-conflict','skip-conflicts') }
     $plan = (Invoke-Query $route $options).batch.batch
-    Assert-Fixture (-not $plan.requiresApproval) "$batchId unexpectedly required approval under three-tier policy"
-    $applyArgs = @('batch','apply',$batchId,'--plan-hash',$plan.planHash,'--request-id',"$batchId.apply")
-    if ($RequireApproval) {
-        Set-PlayerState "mark-approval|$batchId" '3'
-        $null = Invoke-Query 'online' $applyArgs 'approval_required'
-        $null = Invoke-Query 'online' @('request','status',"$batchId.apply") 'request_not_found'
-    }
-    return $applyArgs
+    return @('batch','apply',$batchId,'--plan-hash',$plan.planHash,'--request-id',"$batchId.apply")
 }
 function Get-EditUndo([string]$batchId, [string[]]$options = @(), [string]$suffix = 'undo') {
     $plan = (Invoke-Query 'online' (@('batch','undo-plan',$batchId) + $options)).batch
-    $reverse = @('batch','undo',$batchId,'--plan-hash',$plan.undoHash,'--request-id',"$batchId.$suffix") + $options
-    if ($plan.approval -eq 'required') {
-        $null = Invoke-Query 'online' $reverse 'approval_required'
-        Set-PlayerState "approve|$batchId|undo" '3'
-    }
-    return $reverse
+    return @('batch','undo',$batchId,'--plan-hash',$plan.undoHash,'--request-id',"$batchId.$suffix") + $options
 }
 function Test-AudioTags([string]$path, [string]$genre, [string]$title = 'Old') {
     $probe = & $ffprobe -v error -show_entries 'format_tags:stream=codec_name' -of json $path | ConvertFrom-Json
@@ -138,13 +126,6 @@ $null = Invoke-Query 'online' @('batch','stage','--batch-id','deny','--input',"$
 $applyArgs = New-EditBatch 'correct' @($correction) -Offline
 $proc.Dispose()
 . $openPlayer
-Set-PlayerState 'mark-approval|correct' '3'
-$null = Invoke-Query 'online' $applyArgs 'approval_required'
-$null = Invoke-Query 'online' @('request','status','correct.apply') 'request_not_found'
-Set-PlayerState 'approve|correct|apply' '3'
-Set-PlayerState 'revoke|correct|apply' '3'
-$null = Invoke-Query 'online' $applyArgs 'approval_required'
-Set-PlayerState 'approve|correct|apply' '3'
 $edited = (Invoke-Query 'online' $applyArgs).batch
 Assert-Fixture ($edited.batch.changed -eq 2 -and (Get-FileHash $flac).Hash -eq $flacHash) 'Library-only correction wrote audio'
 Set-PlayerState 'check-scan' '3'
@@ -234,11 +215,7 @@ Assert-Fixture ($blocked.items[0].state -eq 'group_changed' -and $blocked.batch.
 Write-Host 'PASS targeted offline merge, lyrics override, playlist duplicates, favorite and unrelated queue, split and protected later playlist edit'
 
 $fileItem = New-EditItem 11 @{title='Single';genre='Jazz'} 'regroup' -ToFile
-$fileArgs = New-EditBatch 'audio' @($fileItem) -RequireApproval
-Set-PlayerState 'deny-files|audio|apply' '3'
-$null = Invoke-Query 'online' $fileArgs 'approval_required'
-Assert-Fixture ((Get-FileHash $flac).Hash -eq $flacHash) 'Changed before approval'
-Set-PlayerState 'approve|audio|apply' '3'
+$fileArgs = New-EditBatch 'audio' @($fileItem)
 Set-PlayerState 'fault' '3'
 $null = Invoke-Query 'online' $fileArgs 'constraint_failed'
 Assert-Fixture ((Get-FileHash $flac).Hash -eq $flacHash -and (Get-EditTrack 11).title -ceq 'Old') 'File remained after receipt rollback'
@@ -304,21 +281,7 @@ Assert-Fixture ($restored.items[0].fileState -eq 'restored' -and (Get-FileHash $
 Assert-Fixture (@(Get-ChildItem -LiteralPath $media -Filter '.sincerus-*' -File).Count -eq 0) 'Orphan files after undo'
 Write-Host 'PASS file consent, FLAC and regroup atomicity, receipt faults, exit during preparation, apply and undo exits before commit, startup recovery and exact original'
 
-$mediaBatch = New-EditBatch 'multi' @((New-EditItem 16 @{genre='Pop'} -ToFile),(New-EditItem 17 @{genre='Folk'} -ToFile)) -RequireApproval
-. $closePlayer
-foreach ($reviewRun in 1..3) {
-    $uiTest = Start-FixtureProcess $player @('--review-test')
-    try {
-        if (-not $uiTest.WaitForExit(35000)) { $uiTest.Kill(); throw 'WinUI approval test timed out' }
-        $log = Get-Content "$local\review.log" -Raw -ErrorAction SilentlyContinue
-        Assert-Fixture ($uiTest.ExitCode -eq 0) "Review run $reviewRun failed $($uiTest.ExitCode) $log $($uiTest.StandardError.ReadToEnd())"
-    } finally { $uiTest.Dispose() }
-    $afterDialog = (Invoke-Query 'offline' @('batch','status','multi')).batch
-    Assert-Fixture ($afterDialog.approval -eq 'required' -and $afterDialog.batch.next -eq 0) 'Closing the dialog allowed file writes'
-}
-. $openPlayer
-Write-Host 'PASS three WinUI approval launches, pre-show bindings, localized resources, paging, file consent and default cancel'
-Set-PlayerState 'approve|multi|apply' '3'
+$mediaBatch = New-EditBatch 'multi' @((New-EditItem 16 @{genre='Pop'} -ToFile),(New-EditItem 17 @{genre='Folk'} -ToFile))
 $firstMedia = (Invoke-Query 'online' $mediaBatch).batch.batch
 Assert-Fixture ($firstMedia.state -eq 'applying' -and $firstMedia.chunkSize -eq 1) 'File chunk size mismatch'
 Test-AudioTags $mp3 'Pop'
@@ -339,9 +302,6 @@ Assert-Fixture ($firstReverse.items[0].state -eq 'file_changed' -and (Get-FileHa
 Set-PlayerState 'revoke|multi|undo' '3'
 $following = @('batch','resume',$firstReverse.batch.batchId,'--version',"$($firstReverse.batch.version)",
     '--plan-hash',$firstReverse.batch.planHash,'--request-id','multi.finish')
-$null = Invoke-Query 'online' $following 'approval_required'
-Set-PlayerState 'deny-files|multi|undo' '3'
-Set-PlayerState 'approve|multi|undo' '3'
 . $closePlayer
 $lastReverse = (Invoke-Query 'offline' $following).batch.batch
 Assert-Fixture ($lastReverse.changed -eq 1 -and $lastReverse.conflicts -eq 1 -and

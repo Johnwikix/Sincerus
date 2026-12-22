@@ -53,7 +53,7 @@ internal static class Commands
             "owner_busy" or "not_ready" or "timeout" or "online_required" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" => 8,
-            "approval_required" or "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" => 5,
+            "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" => 5,
             _ => 6
         };
     }

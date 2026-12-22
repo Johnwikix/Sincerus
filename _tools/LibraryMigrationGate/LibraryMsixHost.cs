@@ -59,32 +59,10 @@ internal static partial class LibraryMsixHost
                     if (request == "stop") break;
                     if (await scale.HandleAsync(request)) continue;
                     if (await HandleConsistencyCheckAsync(request, db, service)) continue;
-                    if (request.Split('|') is ["mark-approval", var markBatchId])
-                    {
-                        await db.ExecuteAsync("""
-                            UPDATE AutomationBatch SET Header=json_set(Header,'$.requiresApproval',json('true'))
-                            WHERE BatchId=?
-                            """, markBatchId);
-                        continue;
-                    }
                     if (request.Split('|') is ["rebind-track", var rebindMusicText, var rebindSongText])
                     {
                         await db.ExecuteAsync("UPDATE Music SET SongId=?,MetadataRevision=MetadataRevision+1 WHERE Id=?",
                             int.Parse(rebindSongText), int.Parse(rebindMusicText));
-                        continue;
-                    }
-                    if (request.Split('|') is [var action, var id, var direction])
-                    {
-                        var review = await LibraryApprovalService.ReadAsync(db, id, direction == "undo");
-                        if (direction == "undo") CheckUndoReview(review);
-                        if (action == "deny-files")
-                        {
-                            try { await LibraryApprovalService.DecideAsync(db, review, true, false); }
-                            catch (InvalidDataException ex) when (ex.Message == "file_consent_required") { continue; }
-                            throw new Exception("Missing file consent accepted");
-                        }
-                        if (action is not ("approve" or "revoke")) throw new Exception("Unknown test review");
-                        await LibraryApprovalService.DecideAsync(db, review, action == "approve", review.BackupBytes != 0);
                         continue;
                     }
                     switch (request)

@@ -31,14 +31,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     public bool CanChange
     {
         get;
-        private set
-        {
-            if (SetProperty(ref field, value))
-            {
-                OnPropertyChanged(nameof(CanReview));
-                OnPropertyChanged(nameof(CanOpenReview));
-            }
-        }
+        private set => SetProperty(ref field, value);
     }
     public bool HasError => Error.Length != 0;
     public string Error
@@ -173,18 +166,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             _queued--;
             OnPropertyChanged(nameof(Access));
             OnPropertyChanged(nameof(AccessIndex));
-            OnPropertyChanged(nameof(ShowReview));
-            OnPropertyChanged(nameof(CanReview));
-            OnPropertyChanged(nameof(CanOpenReview));
             NotifyMcpChanged();
             CanChange = !_stopping && _queued == 0;
-            if (_access >= 2 && !_stopping) _ = RefreshReviewableBatchesAsync();
-            else
-            {
-                ReviewableBatches.Clear();
-                SelectedBatch = null;
-                UpdateBatchStatusText();
-            }
         }
     }
 
@@ -219,9 +202,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         try { await _pending; }
         finally
         {
-            // 不等待用户关闭弹窗。只排空实际发出的读写，即便审批失败也必须停止管道。
-            var stopping = _host?.StopAsync() ?? Task.CompletedTask;
-            await Task.WhenAll(stopping, _reviewOperation, _refreshOperation);
+            // 不等待用户关闭弹窗。只排空实际发出的读写，停止管道。
+            await (_host?.StopAsync() ?? Task.CompletedTask);
         }
     }
 }

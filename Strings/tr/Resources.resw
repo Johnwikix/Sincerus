@@ -3760,23 +3760,7 @@ Sunucu: {1}</value>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Veritabanı salt okunur</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Veritabanı okuma ve yazma</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Erişim değiştirilemedi. Kitaplık konumunu ve dosya izinlerini kontrol edin.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Bekleyen dosya toplu işlemleri</value></data>
-  <data name="LibraryApproval.Title" xml:space="preserve"><value>Toplu işlemi incele</value></data>
-  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Onayla</value></data>
-  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>İzni geri al</value></data>
-  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>İptal</value></data>
-  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Önceki</value></data>
-  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Sonraki</value></data>
-  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>Listelenen ses dosyalarının değiştirilmesine izin veriyorum. Özgün dosyalar aynı klasörde .bak olarak saklanır. Geri alma bunları mevcut dosyaların yerine koyar.</value></data>
-  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Onaylandı. Araç süre dolana kadar oynatıcı kapalıyken de çalışabilir.</value></data>
-  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>İzin geri alındı. Kaydedilen değişiklikler korunur.</value></data>
-  <data name="LibraryApprovalError" xml:space="preserve"><value>Kimliği, durumu, erişim süresini ve kitaplığı kontrol edin.</value></data>
-  <data name="LibraryApplyScope" xml:space="preserve"><value>{0} işlemine {1:g} tarihine kadar izin verin. Plan {2:N0} bayt, özgün dosyalar {3:N0} bayt. Geçmiş işlem bitince en az 30 gün saklanır.</value></data>
-  <data name="LibraryUndoScope" xml:space="preserve"><value>{0} işlemindeki kayıtlı değişikliklerin tümünün veya bir kısmının {1:g} tarihine kadar geri alınmasına izin verin. Plan {2:N0} bayt, özgün dosyalar {3:N0} bayt.</value></data>
-  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Altı dosya etiketini de oku</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruplama {0}, kaynak {1}, hedef {2} (0 yeni grup). Sürümler {3}. Taşınan liste öğeleri {4}/{5}, ayrı sözler {6}, otomatik eşleştirme kapalı {7}, favorileri birleştir {8}.</value></data>
-  <data name="LibraryReviewFile" xml:space="preserve"><value>Dosyayı değiştir ve etiketleri güncelle</value></data>
-  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Aracın sunduğu kanıt</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Başlık</value></data>
   <data name="LibraryFieldArtist" xml:space="preserve"><value>Sanatçı</value></data>
   <data name="LibraryFieldAlbum" xml:space="preserve"><value>Albüm</value></data>
@@ -3793,20 +3777,7 @@ Sunucu: {1}</value>
   <data name="LibraryGroupMove" xml:space="preserve"><value>Sürümü taşı</value></data>
   <data name="LibraryGroupSplit" xml:space="preserve"><value>Grubu ayır</value></data>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Şarkıları birleştir</value></data>
-  <data name="LibraryReviewYes" xml:space="preserve"><value>Evet</value></data>
-  <data name="LibraryReviewNo" xml:space="preserve"><value>Hayır</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>“{0}” işlemini geri al, grup {1} → özgün grup {2}. Sürümler {3}. {4}/{5} çalma listesi kaydını, favorileri ve otomatik eşleştirme ayarlarını geri yükle. Oluşturulan grubu kaldır {6}. Sürüme eklenen şarkı sözlerini kaldır {7}.</value></data>
-  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Parça taşınmış veya kullanılamıyor. Bu onayın dışında bırakıldı.</value></data>
-  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>İncele</value></data>
-  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Toplu işlem seç</value></data>
-  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Listeyi yenile</value></data>
-  <data name="LibraryReviewEmpty" xml:space="preserve"><value>Bekleyen dosya toplu işlemi yok</value></data>
-  <data name="LibraryReviewCount" xml:space="preserve"><value>{0} incelenebilir dosya toplu işlemi</value></data>
-  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Uygula</value></data>
-  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Geri al</value></data>
-  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Onaylandı</value></data>
-  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>{0} işlemine kalıcı olarak izin verin. Plan {1:N0} bayt, özgün dosyalar {2:N0} bayt. Geçmiş işlem bitince en az 30 gün saklanır.</value></data>
-  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>{0} işlemindeki kayıtlı değişikliklerin tümünün veya bir kısmının kalıcı olarak geri alınmasına izin verin. Plan {1:N0} bayt, özgün dosyalar {2:N0} bayt.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI ortamı</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Yürütme diğer adları</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill klasörünü aç</value></data>

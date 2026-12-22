@@ -12,6 +12,6 @@
     <Compile Include="../../Model/WebDavSource.cs" />
     <Compile Include="../../Services/LibraryDatabaseMigration*.cs;../../Services/LibraryAccess/*.cs;../../Services/SongVersionPolicy.cs;../../Services/SongVersionStore*.cs" />
     <Compile Include="../../Services/CueLibrarySchema.cs;../../Services/CueMetadataOverrides.cs" />
-    <Compile Include="../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsParser*.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs;../../Services/Lyrics/LyricsParser*.cs" />
   </ItemGroup>
 </Project>

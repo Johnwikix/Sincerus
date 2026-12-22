@@ -115,7 +115,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 if (result == null)
                 {
                     result = Begin(db);
-                    if (result == null) CheckApproval(db);
                 }
                 result = ReportCleanup(db, result);
             }).ConfigureAwait(false);
@@ -144,7 +143,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                         token.ThrowIfCancellationRequested();
                         Verify(db);
                         if (_previous != Load(db, _command.Id)) throw new InvalidDataException("state_conflict");
-                        CheckApproval(db);
                         operation.Journal(db, grant.InstanceId, _header.BatchId, pending.Ordinal, pending.Proposal.MusicId);
                     }).ConfigureAwait(false);
                     operation.MarkJournaled();
@@ -159,7 +157,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                     if (_previous != Load(db, _command.Id)) throw new InvalidDataException("state_conflict");
                     if (_header.Expires <= Now && _command.Action != "cancel")
                         throw new InvalidDataException("plan_expired");
-                    CheckApproval(db);
                     result = Commit(db, token);
                     if (!_command.Writes) return;
                     var json = JsonSerializer.Serialize(result, AutomationJson.Default.BatchResult);
@@ -250,7 +247,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             _header = new("undo." + _undoHash, grant.InstanceId, grant.GrantRevision, grant.PolicyRevision, grant.Policy.WriteUntil,
                 _header.Target, _undoHash, "sealed", Count: _header.Next, Mode: _command.Mode, OnConflict: _command.OnConflict,
                 ChunkSize: _header.IncludesFiles || _header.IncludesGrouping ? 1 : _command.ChunkSize,
-                Parent: _command.Id, Bytes: _header.Bytes, RequiresApproval: _header.RequiresApproval,
+                Parent: _command.Id, Bytes: _header.Bytes,
                 IncludesFiles: _header.IncludesFiles, IncludesGrouping: _header.IncludesGrouping,
                 OnlyMusicId: _command.OnlyMusicId, OnlyFields: _command.OnlyFields,
                 PlanVersion: _header.PlanVersion, ContainsLyrics: _header.ContainsLyrics);
@@ -332,11 +329,10 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 if (bytes > Wire.MaxBytes / 2 && entries.Count != 0) break;
                 var plan = JsonSerializer.Deserialize(json, AutomationJson.Default.PlanItem)!;
                 entries.Add(new((int)row.Number(0), plan.Proposal.MusicId, row.Text(2) ?? "pending", Proposal: plan.Proposal,
-                    Edit: plan.Edit?.Preview(plan.Before!, plan.Proposal, grant.Policy.RequireFileApproval)));
+                    Edit: plan.Edit?.Preview(plan.Before!, plan.Proposal)));
             }
         }
-        return new(RequestId, _header, entries,
-            Approval: BatchApproval.State(db, ApprovalParent(db), grant, _header.Parent != null));
+        return new(RequestId, _header, entries);
     }
 
     private void ReadWork(sqlite3 db, int offset)
@@ -354,7 +350,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             if (bytes > Wire.MaxBytes / 2 && _work.Count > 0) break;
             var plan = JsonSerializer.Deserialize(json, AutomationJson.Default.PlanItem)!;
             if (plan.Proposal.WriteFile == true && !grant.Policy.AllowFileWrites) throw new InvalidDataException("file_write_disabled");
-            if (plan.Proposal.WriteFile == true && grant.Policy.RequireFileApproval && !_header.RequiresApproval) throw new InvalidDataException("plan_changed");
             _work.Add(new((int)row.Number(0), plan.Proposal) { Plan = plan, Serialized = json });
         }
         if (_work.Count == 0) throw new InvalidDataException("invalid_cursor");
@@ -537,8 +532,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 break;
             default:
                 entries = ExecuteBlock(db, token);
-                if (_command.Action == "undo-plan") return new(RequestId, _previous!, entries, _undoHash,
-                    Approval: BatchApproval.State(db, _previous!, grant, true));
+                if (_command.Action == "undo-plan") return new(RequestId, _previous!, entries, _undoHash);
                 break;
         }
 
@@ -557,8 +551,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         }
         _header = Retain(_header with { Version = _header.Version + 1 });
         Save(db, _header, _command.Action == "undo" ? null : _previous);
-        return new(RequestId, _header, entries,
-            Approval: BatchApproval.State(db, ApprovalParent(db), grant, _header.Parent != null));
+        return new(RequestId, _header, entries);
     }
 
     private void Stage(sqlite3 db)
@@ -591,7 +584,6 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         Charge(db, _work.Count, bytes, 0, 0);
         _header = _header with { Frames = _header.Frames + 1, Count = _header.Count + _work.Count,
             PlanHash = hash, ContentHash = content, Bytes = _header.Bytes + bytes,
-            RequiresApproval = _header.RequiresApproval || (grant.Policy.RequireFileApproval && _work.Any(w => w.Proposal.WriteFile == true)),
             IncludesFiles = _header.IncludesFiles || _work.Any(w => w.Proposal.WriteFile == true),
             IncludesGrouping = _header.IncludesGrouping || _work.Any(w => w.Proposal.Intent == "regroup"),
             ContainsLyrics = _header.ContainsLyrics || _work.Any(w => w.Proposal.IsLyricsProposal || w.Proposal.Lines != null) };
@@ -722,15 +714,35 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         return true;
     }
 
+    private BatchResult ListHistory(sqlite3 db)
+    {
+        var headers = new List<BatchHeader>();
+        using var rows = new BatchSql(db, """
+            SELECT Header FROM AutomationBatch WHERE InstanceId=? AND Archived=0 ORDER BY UpdatedUtc DESC,BatchId LIMIT ? OFFSET ?
+            """, grant.InstanceId, query.Limit, _command.Offset);
+        while (rows.Next())
+            headers.Add(JsonSerializer.Deserialize(rows.Text(0)!, AutomationJson.Default.BatchHeader)
+                ?? throw new InvalidDataException("storage_error"));
+        return new(RequestId, null, [], Batches: headers);
+    }
+
+    private static bool Finished(string state) => state is "cancelled" or "completed" or "completed_with_conflicts";
+
+    private static BatchHeader Retain(BatchHeader batch) => Finished(batch.State)
+        ? batch with { RetainUntil = batch.IncludesFiles && batch.Restored != batch.Changed && batch.Parent == null ? null : Now + 30 * 86400 }
+        : batch;
+
     private void ReleaseSourceHandlesFor(string audioPath)
     {
         string lrc = LyricTasks.SidecarLrcPath(audioPath);
         string tlrc = LyricTasks.SidecarTranslatedLrcPath(audioPath);
+        string plrc = LyricTasks.SidecarPronunciationLrcPath(audioPath);
         for (int i = _sources.Count - 1; i >= 0; i--)
         {
             var stream = _sources[i];
             if (string.Equals(stream.Name, lrc, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(stream.Name, tlrc, StringComparison.OrdinalIgnoreCase))
+                string.Equals(stream.Name, tlrc, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(stream.Name, plrc, StringComparison.OrdinalIgnoreCase))
             {
                 stream.Dispose();
                 _sources.RemoveAt(i);

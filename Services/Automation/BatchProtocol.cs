@@ -38,7 +38,7 @@ internal sealed record BatchHeader(string BatchId, string InstanceId, long Grant
     string Target, string PlanHash, string State = "staging", long Version = 0, int Frames = 0, int Count = 0,
     int Next = 0, int Changed = 0, int Conflicts = 0, string Mode = "chunked", string OnConflict = "pause",
     int ChunkSize = 16, string? Parent = null, string? Child = null, int Restored = 0, int Bytes = 0,
-    bool RequiresApproval = false, bool IncludesFiles = false, bool IncludesGrouping = false,
+    bool? RequiresApproval = null, bool IncludesFiles = false, bool IncludesGrouping = false,
     int? OnlyMusicId = null, string? OnlyFields = null, long? RetainUntil = null, string? ContentHash = null,
     int PlanVersion = 1, bool ContainsLyrics = false);
 

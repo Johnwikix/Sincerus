@@ -3760,23 +3760,7 @@ SHA-256: {5}
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>データベース読み取り専用</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>承認待ちのファイル一括処理</value></data>
-  <data name="LibraryApproval.Title" xml:space="preserve"><value>一括処理を確認</value></data>
-  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>承認</value></data>
-  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>承認を取り消す</value></data>
-  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>キャンセル</value></data>
-  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>前へ</value></data>
-  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>次へ</value></data>
-  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>表示された音声ファイルの置換に同意します。元のファイルは同じフォルダーに .bak として残り、復元時には現在のファイルを元のファイルで置換します。</value></data>
-  <data name="LibraryApprovalSaved" xml:space="preserve"><value>承認しました。有効期間内はプレーヤー終了後も実行できます。</value></data>
-  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>承認を取り消しました。適用済みの変更は残ります。</value></data>
-  <data name="LibraryApprovalError" xml:space="preserve"><value>ID、処理状態、アクセス期限、ライブラリを確認してください。</value></data>
-  <data name="LibraryApplyScope" xml:space="preserve"><value>{1:g} まで {0} を許可します。計画 {2:N0} バイト、原本 {3:N0} バイト。履歴は完了後 30 日以上保持されます。</value></data>
-  <data name="LibraryUndoScope" xml:space="preserve"><value>{1:g} まで {0} の適用済み項目の全部または一部を復元できます。計画 {2:N0} バイト、原本 {3:N0} バイト。</value></data>
-  <data name="LibraryReviewBaseline" xml:space="preserve"><value>ファイルのタグ 6 項目を読み込みます</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>グループ変更 {0}、元 {1}、移動先 {2}（0 は新規）。バージョン {3}。プレイリストの移動 {4}/{5}、個別歌詞 {6}、自動関連付け除外 {7}、お気に入りの統合 {8}。</value></data>
-  <data name="LibraryReviewFile" xml:space="preserve"><value>ファイルを置換してタグを変更</value></data>
-  <data name="LibraryReviewEvidence" xml:space="preserve"><value>ツールが提示した根拠</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>タイトル</value></data>
   <data name="LibraryFieldArtist" xml:space="preserve"><value>アーティスト</value></data>
   <data name="LibraryFieldAlbum" xml:space="preserve"><value>アルバム</value></data>
@@ -3793,20 +3777,7 @@ SHA-256: {5}
   <data name="LibraryGroupMove" xml:space="preserve"><value>バージョンの移動</value></data>
   <data name="LibraryGroupSplit" xml:space="preserve"><value>グループの分割</value></data>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>楽曲の統合</value></data>
-  <data name="LibraryReviewYes" xml:space="preserve"><value>はい</value></data>
-  <data name="LibraryReviewNo" xml:space="preserve"><value>いいえ</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>「{0}」を取り消し、グループ {1} から元のグループ {2} に戻します。対象バージョン {3}。プレイリストの {4}/{5} 件、お気に入り、自動統合の設定を復元します。作成したグループの削除 {6}。作成したバージョン別歌詞の削除 {7}。</value></data>
-  <data name="LibraryReviewExcluded" xml:space="preserve"><value>曲が移動されたか利用できません。今回の承認対象から除外します。</value></data>
-  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>確認</value></data>
-  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>バッチを選択</value></data>
-  <data name="LibraryReviewRefresh" xml:space="preserve"><value>一覧を更新</value></data>
-  <data name="LibraryReviewEmpty" xml:space="preserve"><value>承認待ちのファイル一括処理はありません</value></data>
-  <data name="LibraryReviewCount" xml:space="preserve"><value>確認可能なファイル一括処理が {0} 件あります</value></data>
-  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>適用</value></data>
-  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>取り消し</value></data>
-  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>承認済み</value></data>
-  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>バッチ {0} の実行を許可します（無期限）。計画 {1:N0} バイト、原本 {2:N0} バイト。履歴は完了後 30 日以上保持されます。</value></data>
-  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>バッチ {0} の適用済み項目の全部または一部の復元を許可します（無期限）。計画 {1:N0} バイト、原本 {2:N0} バイト。</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI 環境</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>アプリ実行エイリアス</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill フォルダを開く</value></data>

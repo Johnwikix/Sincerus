@@ -74,18 +74,6 @@ internal static partial class LibraryMsixHost
         LibraryScaleFixture.ObservePublication(published);
     }
 
-    private static void CheckUndoReview(LibraryReview review)
-    {
-        foreach (var item in review.Items)
-        {
-            if (item.Path == null || item.Plan.Edit?.Group is not { } group) continue;
-            if (item.RestoreGroup is not { FromSongId: > 0 } undo || undo.ToSongId != group.Impact.SourceSongId ||
-                undo.RemoveCreatedSong != (group.Impact.Action == "split") ||
-                undo.RemoveCreatedOverride != group.Impact.PreserveLyrics)
-                throw new Exception("Wrong group restoration in player review");
-        }
-    }
-
     private static async Task<bool> HandleConsistencyCheckAsync(string request, SQLiteAsyncConnection db, MusicDatabaseService service)
     {
         switch (request)

@@ -52,30 +52,6 @@ internal sealed partial class PlayerLibrarySession
         }
     }
 
-    private static bool ArchiveOne(SQLiteConnection db, long now)
-    {
-        var id = db.ExecuteScalar<string>("""
-            SELECT BatchId FROM AutomationBatch b WHERE b.Archived=0 AND json_valid(b.Header)
-                AND json_extract(b.Header,'$.child') IS NULL
-                AND ((json_extract(b.Header,'$.state')='staging' AND UpdatedUtc<=?)
-                OR (json_extract(b.Header,'$.state') IN ('completed','completed_with_conflicts','cancelled')
-                AND COALESCE(json_extract(b.Header,'$.retainUntil'),UpdatedUtc+2592000)<=?))
-                AND NOT EXISTS(SELECT 1 FROM AutomationFileOperation f WHERE f.BatchId=b.BatchId
-                    AND (f.Cleaned<>1 OR (f.Reversed=0 AND json_extract(f.Intent,'$.restoreTicket') IS NULL)))
-            ORDER BY UpdatedUtc LIMIT 1
-            """, now - 86400, now);
-        if (string.IsNullOrEmpty(id)) return false;
-        db.Execute("DELETE FROM AutomationApproval WHERE BatchId=?", id);
-        db.Execute("DELETE FROM AutomationItem WHERE BatchId=?", id);
-        db.Execute("DELETE FROM AutomationGroupOperation WHERE BatchId=?", id);
-        db.Execute("DELETE FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=1", id);
-        // 反向引用、代次以及扫描/保存仍可能使用的字段值必须保留。活动译文有独立存储。
-        db.Execute("""
-            UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','lyrics','additionalBaseline')
-                THEN AfterValue END WHERE BatchId=?
-            """, id);
-        db.Execute("UPDATE AutomationReceipt SET Result='{}' WHERE BatchId=?", id);
-        db.Execute("UPDATE AutomationBatch SET Archived=1 WHERE BatchId=?", id);
-        return true;
-    }
+    private static bool ArchiveOne(SQLiteConnection db, long now) =>
+        LibraryCompact.ArchiveExpired(db.Handle, now, maxCount: 1) > 0;
 }

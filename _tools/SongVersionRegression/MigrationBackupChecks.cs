@@ -13,6 +13,7 @@ internal static class MigrationBackupChecks
         await CheckGuardUpgradeAsync(root, check);
         await CheckLyricsUpgradeAsync(root, check);
         await CheckUnifiedLyricsV28UpgradeAsync(root, check);
+        CheckTranslationRebindHelper(root, check);
         string local = Directory.CreateDirectory(Path.Combine(root, "package")).FullName;
         string docs = Path.Combine(root, "documents");
         string legacy = Path.Combine(local, LibraryDatabaseMigration.LegacyFile);
@@ -785,6 +786,48 @@ internal static class MigrationBackupChecks
             await CueLibrarySchema.InitializeAsync(database);
             await CueMetadataOverrides.EnsureSchemaAsync(database);
         }
+    }
+
+    private static void CheckTranslationRebindHelper(string root, Action<bool, string> check)
+    {
+        string dbPath = Path.Combine(root, "rebind-helper.db");
+        using var conn = new SQLiteConnection(dbPath);
+        conn.Execute("""
+            CREATE TABLE LyricsTranslation (
+                MusicId INTEGER NOT NULL,
+                LanguageKey TEXT NOT NULL,
+                OriginalBindingKey TEXT NOT NULL,
+                OriginalSource TEXT NOT NULL,
+                OriginalOwnerKind TEXT NOT NULL,
+                OriginalOwnerId INTEGER NOT NULL,
+                OriginalRevision INTEGER NOT NULL,
+                OriginalHash TEXT NOT NULL,
+                SourceHash TEXT NOT NULL,
+                LocatorHash TEXT NOT NULL,
+                TranslationLrc TEXT,
+                StorageKind TEXT NOT NULL DEFAULT 'database',
+                TranslationPathHash TEXT,
+                TranslationFileHash TEXT,
+                Provenance TEXT NOT NULL,
+                Override INTEGER NOT NULL DEFAULT 0,
+                Suppressed INTEGER NOT NULL DEFAULT 0,
+                Revision INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (MusicId, LanguageKey, OriginalBindingKey)
+            )
+            """);
+        string oldKey = LyricsDocumentPolicy.ComputeOriginalBindingKey("database", "song", 10, "src", "loc", "orig");
+        conn.Execute("""
+            INSERT INTO LyricsTranslation(
+                MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+            VALUES(1,'简体中文',?,'database','song',10,1,'orig','src','loc','[00:01.000]译文','database',NULL,NULL,'Automation',0,0,1)
+            """, oldKey);
+        LyricsTranslationRebind.RebindOwner(conn.Handle, 1, "song", 10, "version", 1, 2);
+        string expectedKey = LyricsDocumentPolicy.ComputeOriginalBindingKey("database", "version", 1, "src", "loc", "orig");
+        int oldCount = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE OriginalBindingKey=?", oldKey);
+        int newCount = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE OriginalBindingKey=? AND OriginalOwnerKind='version' AND OriginalOwnerId=1 AND OriginalRevision=2 AND Revision=2", expectedKey);
+        check(oldCount == 0 && newCount == 1, "shared LyricsTranslationRebind rebinds owner and binding key cleanly");
     }
 
     private static async Task ExpectFailureAsync(string directory, Action<bool, string> check, string message, bool future = false)

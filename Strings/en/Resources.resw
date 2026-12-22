@@ -3760,23 +3760,7 @@ Server: {1}</value>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Database read-only</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Could not update access. Check the library location and file permissions.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Pending file batches</value></data>
-  <data name="LibraryApproval.Title" xml:space="preserve"><value>Review library batch</value></data>
-  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Approve</value></data>
-  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Revoke</value></data>
-  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
-  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Previous</value></data>
-  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Next</value></data>
-  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>I authorize replacing the listed audio files. Originals stay beside them as .bak files. Undo replaces the current files with these originals.</value></data>
-  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Approved. The tool can run during the grant period, even with the player closed.</value></data>
-  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>Revoked. Committed changes remain.</value></data>
-  <data name="LibraryApprovalError" xml:space="preserve"><value>Cannot review this batch. Check its ID, state, access period and library.</value></data>
-  <data name="LibraryApplyScope" xml:space="preserve"><value>Allow batch {0} until {1:g}. Plan {2:N0} bytes, originals {3:N0} bytes. History is kept for at least 30 days after completion.</value></data>
-  <data name="LibraryUndoScope" xml:space="preserve"><value>Allow all or part of the committed changes in {0} to be undone until {1:g}. Plan {2:N0} bytes, originals {3:N0} bytes.</value></data>
-  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Read all six file tags</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Grouping {0}, original {1}, destination {2} (0 creates a group). Versions {3}. Playlist entries moved {4}/{5}, separate lyrics {6}, exclude auto-link {7}, combine favorites {8}.</value></data>
-  <data name="LibraryReviewFile" xml:space="preserve"><value>Replace file and change these disk tags</value></data>
-  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Evidence from tool</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Title</value></data>
   <data name="LibraryFieldArtist" xml:space="preserve"><value>Artist</value></data>
   <data name="LibraryFieldAlbum" xml:space="preserve"><value>Album</value></data>
@@ -3793,20 +3777,7 @@ Server: {1}</value>
   <data name="LibraryGroupMove" xml:space="preserve"><value>Move version</value></data>
   <data name="LibraryGroupSplit" xml:space="preserve"><value>Split group</value></data>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Merge songs</value></data>
-  <data name="LibraryReviewYes" xml:space="preserve"><value>Yes</value></data>
-  <data name="LibraryReviewNo" xml:space="preserve"><value>No</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Undo “{0}” from group {1} to original group {2}. Versions {3}. Restore {4}/{5} playlist entries, favorites and automatic matching settings. Remove the created group {6}. Remove the created version lyrics {7}.</value></data>
-  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Track unavailable or moved. Excluded from this approval.</value></data>
-  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Review</value></data>
-  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Select a batch</value></data>
-  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Refresh batch list</value></data>
-  <data name="LibraryReviewEmpty" xml:space="preserve"><value>No pending file batches</value></data>
-  <data name="LibraryReviewCount" xml:space="preserve"><value>{0} reviewable file batch(es)</value></data>
-  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Apply</value></data>
-  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Undo</value></data>
-  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Approved</value></data>
-  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Allow batch {0} (persistent grant). Plan {1:N0} bytes, originals {2:N0} bytes. History is kept for at least 30 days after completion.</value></data>
-  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Allow all or part of the committed changes in {0} to be undone (persistent grant). Plan {1:N0} bytes, originals {2:N0} bytes.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI environment</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>App execution aliases</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Open Skill folder</value></data>

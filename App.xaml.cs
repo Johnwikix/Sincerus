@@ -301,13 +301,6 @@ namespace WinUIMusicPlayer
         /// <param name="args">Details about the launch request and process.</param>
         protected async override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-#if LIBRARY_MSIX_TEST
-            if (_reviewFixture)
-            {
-                await RunReviewFixtureAsync();
-                return;
-            }
-#endif
             IHost host;
             try
             {

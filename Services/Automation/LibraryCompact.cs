@@ -148,7 +148,7 @@ internal static class LibraryCompact
             OrphanBreakdown: breakdown);
     }
 
-    internal static int ArchiveExpired(sqlite3 db, long now, CancellationToken token = default)
+    internal static int ArchiveExpired(sqlite3 db, long now, CancellationToken token = default, int maxCount = MaxArchivePerCall)
     {
         token.ThrowIfCancellationRequested();
         if (!HasTable(db, "AutomationBatch")) return 0;
@@ -163,7 +163,7 @@ internal static class LibraryCompact
         var ids = new List<string>();
         using (var stmt = new BatchSql(db,
             $"SELECT BatchId FROM AutomationBatch b WHERE {ExpiredBatchWhere(db)} ORDER BY UpdatedUtc LIMIT ?",
-            now - 86400, now, MaxArchivePerCall))
+            now - 86400, now, Math.Max(1, maxCount)))
         {
             while (stmt.Next())
             {

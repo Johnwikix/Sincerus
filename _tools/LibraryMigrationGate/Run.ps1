@@ -122,15 +122,10 @@ function Run-PublishedMigration {
             # 真实对话框由隔离 MSIX 加载。这里另核对正式剪裁产物的绑定、授权与文件恢复入口。
             $reader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
             $required = @{
-                LibraryAccessViewModel = @('get_Access','get_AccessIndex','set_AccessIndex','get_CanChange','get_HasError','get_Error','Start','GrantExpired','StopAsync',
-                    'get_ShowReview','get_CanReview','get_CanOpenReview','get_SelectedBatch','set_SelectedBatch','RefreshReviewableBatchesAsync',
-                    'ReviewSelectedAsync','ReviewAsync','InitializeOnboarding','RefreshOnboardingStatus','CopyInstallSkillPrompt','CopyMcpConfig','CopyPrompt')
-                GeneralSettingsControl = @('get_LibraryAccess','ReviewSelected_Click','ReviewRefresh_Click','OpenAliases_Click',
+                LibraryAccessViewModel = @('get_AccessIndex','set_AccessIndex','get_CanChange','get_HasError','get_Error','Start','GrantExpired','StopAsync',
+                    'InitializeOnboarding','RefreshOnboardingStatus','CopyInstallSkillPrompt','CopyMcpConfig','CopyPrompt')
+                GeneralSettingsControl = @('get_LibraryAccess','OpenAliases_Click',
                     'OpenSkillFolder_Click','CopyInstallPrompt_Click','CopyMcp_Click','CopyPrompt_Click')
-                ReviewableBatchItem = @('get_DisplayText')
-                LibraryReviewDialog = @('get_ViewModel','InitializeComponent')
-                LibraryReviewViewModel = @('get_Details','get_CanApprove','get_ConfirmFiles','set_ConfirmFiles','get_Previous','get_Next')
-                LibraryApprovalService = @('ListReviewableAsync','ReadAsync','DecideAsync')
                 LibraryCompact = @('Inspect','ArchiveExpired','PruneOrphans','Vacuum')
                 AutomationFiles = @('Prepare','PrepareLyrics','Swap','Recover','RetryCleanup')
                 PendingMetadataWrite = @('get_PreserveFileFields','set_PreserveFileFields')

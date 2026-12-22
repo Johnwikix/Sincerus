@@ -25,7 +25,7 @@
     <Compile Include="../../Services/LibraryAccess/*.cs" />
     <Compile Include="../../Services/Automation/*.cs" />
     <Compile Include="../../Model/LyricsDocument.cs;../../Model/LyricsSourcePriority.cs" />
-    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs" />
     <Compile Include="../../Services/Llm/LyricsTranslationPipeline.Preparation.cs;../../Services/Llm/LlmTranslationException.cs" />
     <ProjectReference Include="../Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
   </ItemGroup>

@@ -295,7 +295,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     continue;
                 }
                 var item = snapshot.Pending ? new ReadItem(snapshot.Track, "pending_file_write") :
-                    proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, grant.Policy.RequireFileApproval, grant.Policy.AllowFileWrites, token) :
+                    proposal.Fields != null ? MetadataEdits.Preview(snapshot, proposal, grant.Policy.AllowFileWrites, token) :
                     proposal.IsLyricsProposal ? await resolver.ResolveLyricsProposalAsync(snapshot, proposal, token).ConfigureAwait(false) :
                     await resolver.ResolveAsync(snapshot, false, proposal, token).ConfigureAwait(false);
                 // 同一版本可同时预演译文与标签。共享快照中的内部摘要没有绑定文件，不能当作任务返回。

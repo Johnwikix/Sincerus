@@ -447,35 +447,8 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
             row.SourceKind, row.SourceKey, row.Revision, row.Diagnostic);
 
     private static void RebindTranslationsOwner(SQLiteConnection db, int musicId,
-        string fromOwnerKind, int fromOwnerId, string toOwnerKind, int toOwnerId, long newRevision)
-    {
-        if (!HasLyricsTranslationTable(db)) return;
-        var rows = db.Query<LyricsTranslationRecord>(
-            "SELECT * FROM LyricsTranslation WHERE MusicId=? AND OriginalSource='database' AND OriginalOwnerKind=? AND OriginalOwnerId=?",
-            musicId, fromOwnerKind, fromOwnerId);
-        foreach (var row in rows)
-        {
-            string newKey = LyricsDocumentPolicy.ComputeOriginalBindingKey(
-                row.OriginalSource, toOwnerKind, toOwnerId, row.SourceHash, row.LocatorHash, row.OriginalHash);
-            if (newKey == row.OriginalBindingKey) continue;
-            db.Execute("DELETE FROM LyricsTranslation WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=?",
-                row.MusicId, row.LanguageKey, row.OriginalBindingKey);
-            db.Execute("""
-                INSERT INTO LyricsTranslation(
-                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
-                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
-                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
-                    OriginalRevision=excluded.OriginalRevision,TranslationLrc=excluded.TranslationLrc,
-                    StorageKind=excluded.StorageKind,TranslationPathHash=excluded.TranslationPathHash,
-                    TranslationFileHash=excluded.TranslationFileHash,Provenance=excluded.Provenance,
-                    Override=excluded.Override,Suppressed=excluded.Suppressed,Revision=LyricsTranslation.Revision+1
-                """, row.MusicId, row.LanguageKey, newKey, row.OriginalSource, toOwnerKind, toOwnerId,
-                newRevision, row.OriginalHash, row.SourceHash, row.LocatorHash, row.TranslationLrc, row.StorageKind,
-                row.TranslationPathHash, row.TranslationFileHash, row.Provenance, row.Override, row.Suppressed, row.Revision + 1);
-        }
-    }
+        string fromOwnerKind, int fromOwnerId, string toOwnerKind, int toOwnerId, long newRevision) =>
+        LyricsTranslationRebind.RebindOwner(db.Handle, musicId, fromOwnerKind, fromOwnerId, toOwnerKind, toOwnerId, newRevision);
 
     private static SongVersionSnapshot Capture(SQLiteConnection db, int[] ids)
     {

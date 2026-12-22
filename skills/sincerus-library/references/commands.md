@@ -59,7 +59,6 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 - 二档「数据库读写操作」下，仅改数据库的 `correct`、`regroup`、`readTags` 直接执行并保留撤销记录；`writeFile: true` 返回 `file_write_disabled`。
 - 三档「允许写入文件」下，支持本地 FLAC 或 MP3（512 MiB 内、常规非共享非链接文件），始终在同目录保留 `.bak` 原件用于撤销恢复。预演成功为 `would_edit`。
-- 若历史遗留批次返回 `batch.approval=required` 或 `approval_required`，请用户在「设置 → 常规 → 曲库命令行访问 → 待审批的文件批次」下拉列表中审阅。
 
 `batch.recovery=recovery_required` 表示业务提交已成功，文件清理待完成。可用 `request_status` 核对回执，等待播放器重开恢复，勿重新写入。`batch.recovery=cleanup_pending` 表示撤销已完成且曲库可用，播放器下次启动将重试核验 `.undo` 临时文件。检查原回执或子批次状态，不要再次撤销或手工删除文件。
 

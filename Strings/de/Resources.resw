@@ -3760,23 +3760,7 @@ Server: {1}</value>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Datenbank schreibgeschützt</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Datenbank lesen &amp; schreiben</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Zugriff konnte nicht geändert werden. Prüfen Sie Speicherort und Berechtigungen.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Ausstehende Dateistapel</value></data>
-  <data name="LibraryApproval.Title" xml:space="preserve"><value>Stapel prüfen</value></data>
-  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Freigeben</value></data>
-  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Widerrufen</value></data>
-  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>Abbrechen</value></data>
-  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Zurück</value></data>
-  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Weiter</value></data>
-  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>Ich erlaube das Ersetzen der genannten Audiodateien. Originale bleiben als .bak im selben Ordner und werden beim Rückgängigmachen wiederhergestellt.</value></data>
-  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Freigegeben. Das Werkzeug kann bis zum Ablauf auch bei geschlossenem Player arbeiten.</value></data>
-  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>Widerrufen. Gespeicherte Änderungen bleiben erhalten.</value></data>
-  <data name="LibraryApprovalError" xml:space="preserve"><value>Prüfung fehlgeschlagen. ID, Status, Zugriffsfrist und Bibliothek prüfen.</value></data>
-  <data name="LibraryApplyScope" xml:space="preserve"><value>Stapel {0} bis {1:g} zulassen. Plan {2:N0} Bytes, Originale {3:N0} Bytes. Verlauf für mindestens 30 Tage nach Abschluss.</value></data>
-  <data name="LibraryUndoScope" xml:space="preserve"><value>Gespeicherte Änderungen in {0} ganz oder teilweise bis {1:g} rückgängig machen. Plan {2:N0} Bytes, Originale {3:N0} Bytes.</value></data>
-  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Alle sechs Datei-Tags einlesen</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruppierung {0}, von {1} nach {2} (0 erstellt eine Gruppe). Versionen {3}. Verschobene Listeneinträge {4}/{5}, separate Liedtexte {6}, automatische Verknüpfung aus {7}, Favoriten kombinieren {8}.</value></data>
-  <data name="LibraryReviewFile" xml:space="preserve"><value>Datei ersetzen und Tags ändern</value></data>
-  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Angaben des Werkzeugs</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Titel</value></data>
   <data name="LibraryFieldArtist" xml:space="preserve"><value>Künstler</value></data>
   <data name="LibraryFieldAlbum" xml:space="preserve"><value>Album</value></data>
@@ -3793,20 +3777,7 @@ Server: {1}</value>
   <data name="LibraryGroupMove" xml:space="preserve"><value>Version verschieben</value></data>
   <data name="LibraryGroupSplit" xml:space="preserve"><value>Gruppe teilen</value></data>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Titel zusammenführen</value></data>
-  <data name="LibraryReviewYes" xml:space="preserve"><value>Ja</value></data>
-  <data name="LibraryReviewNo" xml:space="preserve"><value>Nein</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>„{0}“ rückgängig machen, Gruppe {1} → ursprüngliche Gruppe {2}. Versionen {3}. {4}/{5} Playlist-Einträge, Favoriten und automatische Zuordnung wiederherstellen. Erstellte Gruppe entfernen {6}. Erstellten Versionstext entfernen {7}.</value></data>
-  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Titel nicht verfügbar oder verschoben. Von dieser Genehmigung ausgeschlossen.</value></data>
-  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Prüfen</value></data>
-  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Stapel wählen</value></data>
-  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Stapelliste aktualisieren</value></data>
-  <data name="LibraryReviewEmpty" xml:space="preserve"><value>Keine ausstehenden Dateistapel</value></data>
-  <data name="LibraryReviewCount" xml:space="preserve"><value>{0} prüfbare Dateistapel</value></data>
-  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Anwenden</value></data>
-  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Rückgängig</value></data>
-  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Freigegeben</value></data>
-  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Stapel {0} dauerhaft zulassen. Plan {1:N0} Bytes, Originale {2:N0} Bytes. Verlauf für mindestens 30 Tage nach Abschluss.</value></data>
-  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Gespeicherte Änderungen in {0} ganz oder teilweise dauerhaft rückgängig machen. Plan {1:N0} Bytes, Originale {2:N0} Bytes.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI-Umgebung</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Ausführungsaliase öffnen</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill-Ordner öffnen</value></data>

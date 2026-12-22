@@ -86,17 +86,6 @@ $reverseScan = (Invoke-Query 'online' (Get-EditUndo 'placeholders')).batch
 Assert-Fixture ($reverseScan.batch.changed -eq 3) ('Rescan blocked regroup undo ' + ($reverseScan | ConvertTo-Json -Depth 8 -Compress))
 Write-Host 'PASS scan with missing tags, live playback delta, lazy shared lyrics and group reversal'
 
-$excluded = New-EditBatch 'excluded' @((New-EditItem 22 @{genre='Soul'}),(New-EditItem 23 @{genre='Soul'})) -Skip -RequireApproval
-Set-PlayerState 'approve|excluded|apply' '3'
-Set-PlayerState 'missing' '3'
-Set-PlayerState 'revoke|excluded|apply' '3'
-$null = Invoke-Query 'online' $excluded 'approval_required'
-Set-PlayerState 'approve|excluded|apply' '3'
-Set-PlayerState 'available' '3'
-$subset = (Invoke-Query 'online' $excluded).batch
-Assert-Fixture ($subset.batch.changed -eq 1 -and $subset.items[0].state -eq 'target_changed' -and
-    (Get-EditTrack 22).fields.genre -eq 'Blues') 'A restored target inherited excluded approval'
-$null = Invoke-Query 'online' (Get-EditUndo 'excluded' @('--only-music-id','23'))
 $pair = New-EditBatch 'pair' @((New-EditItem 22 @{year='2007'}),(New-EditItem 23 @{year='2007'}))
 $null = Invoke-Query 'online' $pair
 Set-PlayerState 'delete-target' '3'

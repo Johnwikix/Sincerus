@@ -1,3 +1,11 @@
+## 2026-12-22 统一归档与译文重绑、修复分组空覆写、移除闲置文件批次审批体系
+
+- `Services/Automation/LibraryCompact.cs` 与 `Services/AutomationHost/AutomationRecovery.cs`：启动自动归档改为直接复用 `LibraryCompact.ArchiveExpired(..., maxCount: 1)`，统一清理 `LyricsMutationState.CurrentChangeId`，消除 30 天归档后改组长期误报 `lyrics_in_use`/`translation_in_use` 的隐患。
+- 新增零依赖（仅 `SQLitePCL`）共享助手 `Services/Lyrics/LyricsTranslationRebind.cs`，由 `Services/SongVersionStore.cs` 与 `Services/Automation/GroupEdits.cs` 共同调用（同步链接至 `Sincerus.Cli.csproj` 及 7 个回归工程）；修正 `GroupPlan.cs`/`GroupEdits.cs`，源曲无有效歌词时不再插入空的 `VersionLyricsOverride` 占位行。
+- `Services/Automation/BatchChanges.cs`：清理 `MatchesOwner` 中 v27 遗留的 `"lyrics"`/`"translation"` JSON 反序列化死分支。
+- 移除已闲置的文件批次审批体系（`BatchApproval.cs`、`LibraryApprovalService.cs`、`LibraryReviewViewModel.cs`、`LibraryReviewDialog.xaml/.cs`、`LibraryReviewFixture.cs`、设置页「待审批的文件批次」卡片、29 条 7 语种本地化键、技能说明及门禁旧审批断言）；保留 `ReadPolicy.RequireFileApproval` / `BatchHeader.RequiresApproval` / `BatchResult.Approval` / `EditPreview.RequiresApproval` 为可空兼容字段（`WhenWritingNull`），零升库、兼容现有 `access.json` 与历史回执。
+- 修复 `ViewModel/Controls/LyricsEditorViewModel.cs` 中 `LoadCoreAsync` 4 处 `.ConfigureAwait(false)` 导致的 WinUI 跨线程异常 `0x8001010E`，并补充 UI 线程亲和性回归测试。
+
 ## 2026-12-22 统一本地侧车读取、补齐歌词/发音来源显示并接入 CLI 发音字段
 
 - 新增共享 `Services/Lyrics/LyricsSidecarReader.cs`，将 `Services/LyricsRefreshService.cs` 与 `ViewModel/Controls/LyricsEditorViewModel.cs` 的本地同目录侧车读取合并为单一入口（支持 `.krc`/`.qrc`/`.lrc`/`.ttml` 及 `_Translated.*`/`_Pronunciation.*` 精确文件名记录）；同步更新 4 个链接相关 `_tools/*.csproj` 测试工程。

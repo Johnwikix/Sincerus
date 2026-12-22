@@ -82,7 +82,7 @@ internal sealed partial class BatchEngine
                 entries.Add(new(item.Ordinal, proposal.MusicId, state, field,
                     field is "translation" or "lyrics" ? null : change?.Before,
                     field is "translation" or "lyrics" ? null : change?.After, Edit: entries.Count == start && edit != null ?
-                        edit.Preview(item.Plan!.Before!, proposal, grant.Policy.RequireFileApproval, reverse ? item.Group : null) : null,
+                        edit.Preview(item.Plan!.Before!, proposal, reverse ? item.Group : null) : null,
                     GroupOperationId: item.Group?.Id, LyricsEdit: lyricsPreview));
             }
             if (edit?.Baseline != null && Selected(item, null))
@@ -363,21 +363,8 @@ internal sealed partial class BatchEngine
                 Generation=excluded.Generation,CurrentChangeId=excluded.CurrentChangeId
             """, resourceKey, musicId, kind, lang, generation, currentChangeId);
 
-    // 升级前保存的 JSON 不包含 Storage、Override 或 Instrumental。按默认值还原后比较归属。
-    private static bool MatchesOwner(Work item, string field, string? payload)
-    {
-        if (payload == null) return false;
-        try
-        {
-            return field switch
-            {
-                "lyrics" => JsonSerializer.Deserialize(payload, AutomationJson.Default.AutomationLyricsSource) == item.Plan!.Lyrics!.Source,
-                "translation" => JsonSerializer.Deserialize(payload, AutomationJson.Default.TranslationSource) == item.Plan!.Source,
-                _ => payload == item.CurrentFileKey
-            };
-        }
-        catch (JsonException) { return false; }
-    }
+    private static bool MatchesOwner(Work item, string field, string? payload) =>
+        payload != null && payload == item.CurrentFileKey;
 
     internal bool GroupsChanged { get; private set; }
 

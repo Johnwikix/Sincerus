@@ -95,7 +95,14 @@ internal static partial class GroupEdits
             throw new InvalidDataException("translation_in_use");
         if (move && Scalar(db, "SELECT 1 FROM LyricsMutationState WHERE MusicId=? AND Kind IN ('db_orig','file_orig') AND CurrentChangeId IS NOT NULL", id) != null)
             throw new InvalidDataException("lyrics_in_use");
-        bool copy = move && target != 0 && Scalar(db, "SELECT 1 FROM VersionLyricsOverride WHERE MusicId=?", id) == null;
+        bool hasSourceLyrics = Scalar(db, """
+            SELECT 1 FROM SongLyrics WHERE SongId=? AND (Lyrics<>'' OR TranslatedLyrics IS NOT NULL OR PronunciationLyrics IS NOT NULL OR SourceKind IN ('User','Instrumental'))
+            UNION ALL
+            SELECT 1 FROM MusicLyricsV2 WHERE MusicId=(SELECT LyricsSourceMusicId FROM Song WHERE Id=?) AND SchemaVersion=2
+              AND (Lyrics<>'' OR TranslatedLyrics IS NOT NULL OR PronunciationLyrics IS NOT NULL OR SourceKind IN ('User','Instrumental'))
+            LIMIT 1
+            """, source, source) != null;
+        bool copy = move && target != 0 && hasSourceLyrics && Scalar(db, "SELECT 1 FROM VersionLyricsOverride WHERE MusicId=?", id) == null;
         if (Scalar(db, """
             SELECT 1 FROM Song s WHERE s.Id IN (?,?) AND NOT EXISTS(SELECT 1 FROM SongLyrics WHERE SongId=s.Id)
               AND NOT EXISTS(SELECT 1 FROM MusicLyricsV2 WHERE MusicId=s.LyricsSourceMusicId AND SchemaVersion=2)

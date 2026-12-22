@@ -8,7 +8,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
-    xmlns:automation="using:WinUIMusicPlayer.Services.Automation"
     xmlns:settings="using:WinUIMusicPlayer.View.SubView.Settings"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
     xmlns:ui="using:CommunityToolkit.WinUI"
@@ -610,50 +609,6 @@
                                     x:Uid="LibraryPromptFillBtn"
                                     Click="CopyPrompt_Click"
                                     Tag="LibraryPromptFill" />
-                            </controls:WrapPanel>
-                        </controls:SettingsCard>
-
-                        <controls:SettingsCard
-                            IsEnabled="{x:Bind LibraryAccess.CanReview, Mode=OneWay}"
-                            Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.ShowReview), Mode=OneWay}">
-                            <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="LibraryReviewHeader" TextWrapping="Wrap" />
-                            </controls:SettingsCard.Header>
-                            <controls:SettingsCard.Description>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="{x:Bind LibraryAccess.ReviewStatusText, Mode=OneWay}" TextWrapping="Wrap" />
-                                    <TextBlock
-                                        Text="{x:Bind LibraryAccess.ReviewMessage, Mode=OneWay}"
-                                        TextWrapping="Wrap"
-                                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasReviewMessage), Mode=OneWay}" />
-                                </StackPanel>
-                            </controls:SettingsCard.Description>
-                            <controls:WrapPanel
-                                VerticalAlignment="Center"
-                                HorizontalSpacing="8"
-                                VerticalSpacing="8">
-                                <ComboBox
-                                    Width="220"
-                                    IsEnabled="{x:Bind LibraryAccess.HasReviewableBatches, Mode=OneWay}"
-                                    ItemsSource="{x:Bind LibraryAccess.ReviewableBatches}"
-                                    PlaceholderText="{x:Bind tool:ToolUtils.GetString('LibraryReviewPlaceholder')}"
-                                    SelectedItem="{x:Bind LibraryAccess.SelectedBatch, Mode=TwoWay}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="automation:ReviewableBatchItem">
-                                            <TextBlock Text="{x:Bind DisplayText}" TextTrimming="CharacterEllipsis" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <Button
-                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LibraryReviewRefresh')}"
-                                    Click="ReviewRefresh_Click"
-                                    ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('LibraryReviewRefresh')}">
-                                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                                </Button>
-                                <Button
-                                    x:Uid="LibraryReviewOpen"
-                                    Click="ReviewSelected_Click"
-                                    IsEnabled="{x:Bind LibraryAccess.CanOpenReview, Mode=OneWay}" />
                             </controls:WrapPanel>
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>

@@ -104,17 +104,18 @@ internal static partial class GroupEdits
         return raw.sqlite3_last_insert_rowid(db);
     }
 
-    private static void CopyLyrics(sqlite3 db, SongState original, int target, bool split)
+    private static bool CopyLyrics(sqlite3 db, SongState original, int target, bool split)
     {
         const string columns = "Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,SourceKind,SourceKey,Diagnostic";
         string destination = split ? "SongLyrics(SongId" : "VersionLyricsOverride(MusicId";
         string insert = $"INSERT INTO {destination},{columns},Revision) ";
         // 与 SongVersionStore.InitializeAsync 对版本歌词的规范化保持一致，跨启动不能改变撤销摘要。
+        const string meaningful = "(Lyrics<>'' OR TranslatedLyrics IS NOT NULL OR PronunciationLyrics IS NOT NULL OR SourceKind IN ('User','Instrumental'))";
         const string source = "Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,COALESCE(SourceKind,'VersionOverride'),COALESCE(SourceKey,''),COALESCE(Diagnostic,'')";
-        if (Execute(db, insert + $"SELECT ?,{source},Revision+1 FROM SongLyrics WHERE SongId=?", target, original.Id) != 0) return;
-        if (Execute(db, insert + $"SELECT ?,{source},Revision+1 FROM MusicLyricsV2 WHERE MusicId=? AND SchemaVersion=2",
-            target, original.LyricsSource) != 0) return;
-        RequireOne(db, insert + "VALUES(?,'',0,NULL,NULL,'VersionOverride','','',1)", target);
+        if (Execute(db, insert + $"SELECT ?,{source},Revision+1 FROM SongLyrics WHERE SongId=? AND {meaningful}", target, original.Id) != 0) return true;
+        if (Execute(db, insert + $"SELECT ?,{source},Revision+1 FROM MusicLyricsV2 WHERE MusicId=? AND SchemaVersion=2 AND {meaningful}",
+            target, original.LyricsSource) != 0) return true;
+        return false;
     }
 
     private static void Reindex(sqlite3 db, int song, bool excluded)
@@ -172,7 +173,7 @@ internal static partial class GroupEdits
         {
             int created = operation.Destination;
             RebindGroupTranslations(db, id, "song", created, "song", before.Songs[0].Id, 1);
-            RequireOne(db, "DELETE FROM SongLyrics WHERE SongId=?", created);
+            Execute(db, "DELETE FROM SongLyrics WHERE SongId=?", created);
             RequireOne(db, "DELETE FROM SongAutoLink WHERE SongId=?", created);
             RequireOne(db, "DELETE FROM Song WHERE Id=? AND NOT EXISTS(SELECT 1 FROM Music WHERE SongId=?)", created, created);
             Execute(db, "DELETE FROM SongAutoLinkDirty WHERE SongId=?", created);
@@ -182,51 +183,6 @@ internal static partial class GroupEdits
     }
 
     private static void RebindGroupTranslations(sqlite3 db, int musicId,
-        string fromOwnerKind, int fromOwnerId, string toOwnerKind, int toOwnerId, long newRevision)
-    {
-        var pending = new List<(string Lang, string OldKey, string NewKey, string OrigSource, string OrigHash,
-            string SrcHash, string LocHash, string? Lrc, string Storage, string? TPathHash, string? TFileHash,
-            string Prov, long Ov, long Sup, long Rev)>();
-        using (var row = new BatchSql(db, """
-            SELECT LanguageKey,OriginalBindingKey,OriginalSource,OriginalHash,SourceHash,LocatorHash,
-                TranslationLrc,StorageKind,TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision
-            FROM LyricsTranslation
-            WHERE MusicId=? AND OriginalSource='database' AND OriginalOwnerKind=? AND OriginalOwnerId=?
-            """, musicId, fromOwnerKind, fromOwnerId))
-        {
-            while (row.Next())
-            {
-                string lang = row.Text(0)!;
-                string oldKey = row.Text(1)!;
-                string origSource = row.Text(2)!;
-                string origHash = row.Text(3)!;
-                string srcHash = row.Text(4)!;
-                string locHash = row.Text(5)!;
-                string newKey = Lyrics.LyricsDocumentPolicy.ComputeOriginalBindingKey(
-                    origSource, toOwnerKind, toOwnerId, srcHash, locHash, origHash);
-                if (newKey == oldKey) continue;
-                pending.Add((lang, oldKey, newKey, origSource, origHash, srcHash, locHash, row.Text(6),
-                    row.Text(7)!, row.Text(8), row.Text(9), row.Text(10)!, row.Number(11), row.Number(12), row.Number(13)));
-            }
-        }
-        foreach (var p in pending)
-        {
-            Execute(db, "DELETE FROM LyricsTranslation WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=?",
-                musicId, p.Lang, p.OldKey);
-            Execute(db, """
-                INSERT INTO LyricsTranslation(
-                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
-                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
-                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
-                    OriginalRevision=excluded.OriginalRevision,TranslationLrc=excluded.TranslationLrc,
-                    StorageKind=excluded.StorageKind,TranslationPathHash=excluded.TranslationPathHash,
-                    TranslationFileHash=excluded.TranslationFileHash,Provenance=excluded.Provenance,
-                    Override=excluded.Override,Suppressed=excluded.Suppressed,Revision=LyricsTranslation.Revision+1
-                """, musicId, p.Lang, p.NewKey, p.OrigSource, toOwnerKind, toOwnerId,
-                newRevision, p.OrigHash, p.SrcHash, p.LocHash, p.Lrc, p.Storage,
-                p.TPathHash, p.TFileHash, p.Prov, p.Ov, p.Sup, p.Rev + 1);
-        }
-    }
+        string fromOwnerKind, int fromOwnerId, string toOwnerKind, int toOwnerId, long newRevision) =>
+        Lyrics.LyricsTranslationRebind.RebindOwner(db, musicId, fromOwnerKind, fromOwnerId, toOwnerKind, toOwnerId, newRevision);
 }

@@ -24,7 +24,6 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
     private Task? _server;
     private const long PersistentWriteUntil = 4102444800; // 2100-01-01T00:00:00Z
     internal long WriteUntil { get; private set; }
-    internal bool RequireFileApproval { get; private set; }
     internal bool AllowFileWrites { get; private set; }
 
     // 权限三档：1 = 数据库只读，2 = 数据库读写操作，3 = 允许写入文件。
@@ -61,13 +60,12 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             bool preserveExistingGrant = requested is null && compatibleUpgrade && same && previous.Access == 2 && previous.Policy.WriteUntil > now;
             bool allowFiles = preserveExistingGrant ? previous.Policy.AllowFileWrites : tier == 3;
             long writeUntil = preserveExistingGrant ? previous.Policy.WriteUntil : (tier >= 2 ? PersistentWriteUntil : 0);
-            bool requireApproval = preserveExistingGrant ? previous.Policy.RequireFileApproval : false;
             policy = policy with
             {
                 Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
                     ? "local" : "documents",
                 WriteUntil = writeUntil,
-                RequireFileApproval = requireApproval,
+                RequireFileApproval = null,
                 AllowFileWrites = allowFiles
             };
             if (!string.Equals(active, location.FindActive(true), StringComparison.OrdinalIgnoreCase))
@@ -100,7 +98,6 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             _server = ServeAsync(pipes, next, _stop.Token);
             WriteUntil = next.Policy.WriteUntil;
-            RequireFileApproval = next.Policy.RequireFileApproval;
             AllowFileWrites = next.Policy.AllowFileWrites;
             return WriteUntil > 0 ? (AllowFileWrites ? 3 : 2) : 1;
         }

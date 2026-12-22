@@ -17,17 +17,6 @@ internal static class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 #if LIBRARY_MSIX_TEST
-        if (Environment.GetCommandLineArgs() is [_, "--review-test"] &&
-            Windows.ApplicationModel.Package.Current.Id.Name.StartsWith("Sincerus.LibraryTest.", StringComparison.Ordinal))
-        {
-            Application.Start(_ =>
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-                App.StartReviewFixture();
-            });
-            return App.ReviewExitCode;
-        }
         return LibraryMsixHost.RunAsync().GetAwaiter().GetResult();
 #else
         try

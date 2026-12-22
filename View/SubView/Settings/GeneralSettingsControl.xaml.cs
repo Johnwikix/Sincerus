@@ -14,12 +14,6 @@ namespace WinUIMusicPlayer.View.SubView.Settings
         public LibraryAccessViewModel LibraryAccess { get; }
         public PlaybackTransitionsViewModel PlaybackTransitions { get; }
 
-        private async void ReviewSelected_Click(object sender, RoutedEventArgs args) =>
-            await LibraryAccess.ReviewSelectedAsync(ShowReviewAsync);
-
-        private async void ReviewRefresh_Click(object sender, RoutedEventArgs args) =>
-            await LibraryAccess.RefreshReviewableBatchesAsync();
-
         private async void OpenAliases_Click(object sender, RoutedEventArgs args) =>
             await LibraryAccess.OpenExecutionAliasesSettingsAsync();
 
@@ -38,23 +32,11 @@ namespace WinUIMusicPlayer.View.SubView.Settings
                 LibraryAccess.CopyPrompt(key);
         }
 
-        private async Task<bool?> ShowReviewAsync(LibraryReviewViewModel viewModel)
-        {
-            var dialog = new LibraryReviewDialog(viewModel) { XamlRoot = XamlRoot };
-            return (await dialog.ShowAsync()) switch
-            {
-                ContentDialogResult.Primary => true,
-                ContentDialogResult.Secondary => false,
-                _ => null
-            };
-        }
-
         private Window? _observedWindow;
 
         private void OnLoaded(object sender, RoutedEventArgs args)
         {
             LibraryAccess.RefreshOnboardingStatus();
-            if (LibraryAccess.Access >= 2) _ = LibraryAccess.RefreshReviewableBatchesAsync();
             if (_observedWindow is null && App.MainWindow is { } window)
             {
                 _observedWindow = window;

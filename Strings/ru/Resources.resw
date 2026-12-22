@@ -3760,23 +3760,7 @@ SHA-256: {5}
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>БД: только чтение</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
-  <data name="LibraryReviewHeader.Text" xml:space="preserve"><value>Пакеты файлов на проверку</value></data>
-  <data name="LibraryApproval.Title" xml:space="preserve"><value>Проверка пакета</value></data>
-  <data name="LibraryApproval.PrimaryButtonText" xml:space="preserve"><value>Одобрить</value></data>
-  <data name="LibraryApproval.SecondaryButtonText" xml:space="preserve"><value>Отозвать</value></data>
-  <data name="LibraryApproval.CloseButtonText" xml:space="preserve"><value>Закрыть</value></data>
-  <data name="LibraryReviewPrevious.Content" xml:space="preserve"><value>Назад</value></data>
-  <data name="LibraryReviewNext.Content" xml:space="preserve"><value>Далее</value></data>
-  <data name="LibraryReviewFiles.Text" xml:space="preserve"><value>Разрешаю замену указанных аудиофайлов. Исходные файлы останутся рядом с расширением .bak. При отмене они заменят текущие файлы.</value></data>
-  <data name="LibraryApprovalSaved" xml:space="preserve"><value>Одобрено. До истечения срока инструмент может работать и при закрытом плеере.</value></data>
-  <data name="LibraryApprovalRevoked" xml:space="preserve"><value>Разрешение отозвано. Внесённые правки сохранены.</value></data>
-  <data name="LibraryApprovalError" xml:space="preserve"><value>Проверьте ID пакета, его состояние, срок доступа и медиатеку.</value></data>
-  <data name="LibraryApplyScope" xml:space="preserve"><value>Разрешить пакет {0} до {1:g}. План {2:N0} байт, оригиналы {3:N0} байт. История хранится минимум 30 дней после завершения.</value></data>
-  <data name="LibraryUndoScope" xml:space="preserve"><value>Разрешить полную или частичную отмену правок {0} до {1:g}. План {2:N0} байт, оригиналы {3:N0} байт.</value></data>
-  <data name="LibraryReviewBaseline" xml:space="preserve"><value>Прочитать все шесть тегов файла</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Группировка {0}, из {1} в {2} (0 создаёт группу). Версии {3}. Перемещено записей плейлистов {4}/{5}, отдельный текст {6}, исключить автосвязь {7}, объединить избранное {8}.</value></data>
-  <data name="LibraryReviewFile" xml:space="preserve"><value>Замена файла и изменение тегов</value></data>
-  <data name="LibraryReviewEvidence" xml:space="preserve"><value>Данные инструмента</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Название</value></data>
   <data name="LibraryFieldArtist" xml:space="preserve"><value>Исполнитель</value></data>
   <data name="LibraryFieldAlbum" xml:space="preserve"><value>Альбом</value></data>
@@ -3793,20 +3777,7 @@ SHA-256: {5}
   <data name="LibraryGroupMove" xml:space="preserve"><value>Переместить версию</value></data>
   <data name="LibraryGroupSplit" xml:space="preserve"><value>Разделить группу</value></data>
   <data name="LibraryGroupMerge" xml:space="preserve"><value>Объединить песни</value></data>
-  <data name="LibraryReviewYes" xml:space="preserve"><value>Да</value></data>
-  <data name="LibraryReviewNo" xml:space="preserve"><value>Нет</value></data>
   <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Отменить «{0}», группа {1} → исходная группа {2}. Версии {3}. Восстановить {4}/{5} записей плейлистов, избранное и настройки автосопоставления. Удалить созданную группу {6}. Удалить созданный текст версии {7}.</value></data>
-  <data name="LibraryReviewExcluded" xml:space="preserve"><value>Трек недоступен или перемещён. Это разрешение на него не распространяется.</value></data>
-  <data name="LibraryReviewOpen.Content" xml:space="preserve"><value>Проверить</value></data>
-  <data name="LibraryReviewPlaceholder" xml:space="preserve"><value>Выберите пакет</value></data>
-  <data name="LibraryReviewRefresh" xml:space="preserve"><value>Обновить список пакетов</value></data>
-  <data name="LibraryReviewEmpty" xml:space="preserve"><value>Нет пакетов файлов на проверку</value></data>
-  <data name="LibraryReviewCount" xml:space="preserve"><value>Пакетов файлов для проверки: {0}</value></data>
-  <data name="LibraryReviewApplyTag" xml:space="preserve"><value>Применить</value></data>
-  <data name="LibraryReviewUndoTag" xml:space="preserve"><value>Отмена</value></data>
-  <data name="LibraryReviewApprovedTag" xml:space="preserve"><value>Одобрено</value></data>
-  <data name="LibraryApplyScopePersistent" xml:space="preserve"><value>Разрешить пакет {0} (бессрочный доступ). План {1:N0} байт, оригиналы {2:N0} байт. История хранится минимум 30 дней после завершения.</value></data>
-  <data name="LibraryUndoScopePersistent" xml:space="preserve"><value>Разрешить полную или частичную отмену правок {0} (бессрочный доступ). План {1:N0} байт, оригиналы {2:N0} байт.</value></data>
   <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>Среда CLI</value></data>
   <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Псевдонимы приложений</value></data>
   <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Открыть папку Skill</value></data>
