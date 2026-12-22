@@ -3831,10 +3831,20 @@ Sunucu: {1}</value>
   <data name="MusicDetailCliBoth" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, çeviri ({1}) · oynatma sırasında birleştirilir</value></data>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI ile tamamlandı: çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
-  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>CLI ile çevrildi ({0}). Ayrı saklanır ve özgün şarkı sözlerinin üzerine yazılmadan oynatma sırasında gösterilir.</value></data>
   <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>CLI ile tamamlandı: özgün sözler · oynatmada yedek kaynak</value></data>
-  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Özgün sözler CLI ile oluşturuldu. Elle düzenlenen sözlerin üzerine yazılmadan ayrı saklanır veya .lrc olarak dışa aktarılır.</value></data>
   <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, özgün sözler</value></data>
   <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>CLI ile tamamlandı: özgün sözler, çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
   <data name="MusicDetailCliAll" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, özgün sözler, çeviri ({1}) · oynatma sırasında birleştirilir</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Çeviri kaynağı: Yok</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Çeviri kaynağı: Kaydedildi (kitaplık sözleri)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Çeviri kaynağı: Gömülü ses sözleri</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Çeviri kaynağı: Çevrimiçi eşleşme önbelleği</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Çeviri kaynağı: CLI tamamlama ({0}) · kaydedildiğinde kitaplık sözlerine yazılır</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Çeviri kaynağı: Yapay zekâ çeviri önbelleği ({0}) · kaydedildiğinde kitaplık sözlerine yazılır</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Çeviri kaynağı: Elle düzenleme (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Çeviri kaynağı: Elle yapay zekâ çevirisi (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Çeviri kaynağı: Çevrimiçi yenileme (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Çeviri kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Çeviri kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Çeviri kaynağı: CLI çevirisi var ({0}), ancak mevcut özgün sözlerle eşleşmiyor</value></data>
 </root>

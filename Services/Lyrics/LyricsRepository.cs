@@ -47,7 +47,7 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
         var online = await GetAutomaticAsync(musicId, LyricsSnapshot.AutomaticOnlineKind).ConfigureAwait(false);
         var onlineDocument = online?.TrackPath == trackPath ? online.ReadDocument() : null;
         if (online is null && snapshot.SourceKind == LyricsSnapshot.AutomaticOnlineKind) onlineDocument = snapshot.Document;
-        if (preferOnline && onlineDocument is not null) return snapshot with { Document = onlineDocument };
+        if (preferOnline && onlineDocument is not null) return snapshot with { Document = onlineDocument, SourceKind = LyricsSnapshot.AutomaticOnlineKind };
 
         LyricsDocument? serverDocument = null;
         if (sourceId > 0 && trackPath.StartsWith("remote://", StringComparison.Ordinal))
@@ -64,7 +64,9 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
         }
         token.ThrowIfCancellationRequested();
         // Keep the real owner and revision so opening or saving metadata cannot replace its lyrics.
-        return snapshot with { Document = serverDocument ?? onlineDocument ?? LyricsDocument.Empty };
+        if (serverDocument is not null) return snapshot with { Document = serverDocument, SourceKind = LyricsSnapshot.FeiNiuKind };
+        if (onlineDocument is not null) return snapshot with { Document = onlineDocument, SourceKind = LyricsSnapshot.AutomaticOnlineKind };
+        return snapshot with { Document = LyricsDocument.Empty };
     }
 
     internal async Task<AutomaticLyricsRecord?> GetAutomaticAsync(int musicId, string sourceKind) =>

@@ -57,17 +57,6 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
     } = "";
     /// <summary>获取是否存在 CLI 补全摘要提示。</summary>
     public bool HasCliEnrichmentNotice => CliEnrichmentNotice.Length > 0;
-    /// <summary>获取已通过 CLI 补全译文的提示。</summary>
-    public string CliTranslationNotice
-    {
-        get;
-        private set
-        {
-            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasCliTranslationNotice));
-        }
-    } = "";
-    /// <summary>获取是否存在 CLI 译文补全提示。</summary>
-    public bool HasCliTranslationNotice => CliTranslationNotice.Length > 0;
     /// <summary>获取是否需要重试初始化读取，不把封面或保存错误误当作重新加载草稿。</summary>
     public bool LoadFailed { get; private set => SetProperty(ref field, value); }
     /// <summary>获取标签是否可编辑；远程曲目沿用只读文件标签策略。</summary>
@@ -178,7 +167,6 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
     private async Task LoadCliEnrichmentNoticeAsync()
     {
         CliEnrichmentNotice = "";
-        CliTranslationNotice = "";
         if (!Music.IsLocal || Music.Id <= 0) return;
         try
         {
@@ -219,15 +207,6 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
             {
                 CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                     ToolUtils.GetString("MusicDetailCliLyricsOnly"), langText);
-            }
-            if (languages.Length > 0)
-            {
-                CliTranslationNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                    ToolUtils.GetString("MusicDetailCliLyricsHint"), langText);
-            }
-            else if (hasOriginalLyrics)
-            {
-                CliTranslationNotice = ToolUtils.GetString("MusicDetailCliOriginalHint");
             }
         }
         catch (OperationCanceledException) when (_stopped) { }

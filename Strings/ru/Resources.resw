@@ -3831,10 +3831,20 @@ SHA-256: {5}
   <data name="MusicDetailCliBoth" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, перевод ({1}) · подставляется при воспроизведении</value></data>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Дополнено через CLI: тегов {0}</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Дополнено через CLI: перевод ({0}) · подставляется при воспроизведении</value></data>
-  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Переведено через CLI ({0}). Хранится отдельно и отображается при воспроизведении без перезаписи исходного текста.</value></data>
   <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Дополнено через CLI: исходный текст · резерв при воспроизведении</value></data>
-  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Исходный текст создан через CLI. Хранится отдельно или экспортируется в .lrc без перезаписи ручного текста.</value></data>
   <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, исходный текст</value></data>
   <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Дополнено через CLI: исходный текст, перевод ({0}) · подставляется при воспроизведении</value></data>
   <data name="MusicDetailCliAll" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, исходный текст, перевод ({1}) · подставляется при воспроизведении</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Источник перевода: нет</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Источник перевода: сохранён (текст медиатеки)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Источник перевода: встроенный текст аудио</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Источник перевода: кэш онлайн-поиска</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Источник перевода: дополнение CLI ({0}) · сохранится в текст медиатеки</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Источник перевода: кэш ИИ-перевода ({0}) · сохранится в текст медиатеки</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Источник перевода: ручная правка (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Источник перевода: ручной ИИ-перевод (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Источник перевода: онлайн-обновление (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Источник перевода: перечитано из аудиофайла (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Источник перевода: восстановлено из старой записи (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Источник перевода: есть перевод CLI ({0}), но он не совпадает с текущим оригиналом</value></data>
 </root>

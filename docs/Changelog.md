@@ -1,3 +1,11 @@
+## 2026-12-22 歌曲详情歌词编辑页直接展示 CLI / 缓存译文及来源说明
+
+- `Services/Lyrics/LyricsRepository.cs` 在 `GetForEditingAsync` 回退至 `AutomaticLyrics` 时保留 `Revision`/`OwnerId` 并返回准确的 `SourceKind`。
+- `Services/AutomationHost/AcceptedLyrics.cs`、`App.xaml.cs`、`Services/MusicDetailsEditorFactory.cs` 新增并注册 `LyricsAutomationReader`（实现 `ILyricsAutomationReader`），按版本读取并校验 `AutomationLyrics`、`AutomationTranslation` 及匹配的本地侧车原词。
+- `ViewModel/Controls/LyricsEditorViewModel.cs` 分离 `PersistedDocument` 与 `BaselineDocument`，在编辑页加载时自动回填 CLI / AI 缓存译文而不污染未修改的保存，隔离同组多版本草稿共享，并暴露 `TranslationSourceKind` 与 `TranslationSourceNotice`。
+- `ViewModel/Controls/MusicDetailsEditorViewModel.cs`、`View/Controls/MusicDetailControl.xaml`、`Strings/*/Resources.resw` 移除歌词页 `InfoBar`（`CliTranslationNotice`）及已废弃文案，改为在「译文」页签文本框上方用 `TextBlock`（`x:Bind`）显示当前译文来源（同步全部 7 种语言资源）。
+- `_tools/HomeUiRegression/EditorAdapters.cs` 与 `_tools/LyricsUiRegression/EditorRecoveryChecks.cs` 修正桩签名并补充 CLI 叠加、元信息保存隔离、来源切换与跨版本共享隔离回归。
+
 ## 2026-12-21 修复 CLI / MCP 歌词撤销、音频导出和在线设置同步
 
 - `Services/Automation/Batch*.cs`、`LibraryReader.cs`、`LyricTasks.cs` 与 `Services/Lyrics/LyricsParser.cs` 校验译文时间，阻止原词改写误删其他译轨，修复连续纠正后无法逐层撤销的问题并兼容旧批次。

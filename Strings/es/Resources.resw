@@ -3831,10 +3831,20 @@ Servidor: {1}</value>
   <data name="MusicDetailCliBoth" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s), traducción ({1}) · se combina al reproducir</value></data>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s)</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Completado mediante CLI: traducción ({0}) · se combina al reproducir</value></data>
-  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Traducido mediante CLI ({0}). Se guarda aparte y se muestra al reproducir sin sobrescribir la letra original.</value></data>
   <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Completado mediante CLI: letra original · respaldo al reproducir</value></data>
-  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Letra original generada mediante CLI. Se guarda aparte o se exporta como .lrc sin sobrescribir letras manuales.</value></data>
   <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s), letra original</value></data>
   <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Completado mediante CLI: letra original, traducción ({0}) · se combina al reproducir</value></data>
   <data name="MusicDetailCliAll" xml:space="preserve"><value>Completado mediante CLI: {0} etiqueta(s), letra original, traducción ({1}) · se combina al reproducir</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Origen de la traducción: Ninguno</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Origen de la traducción: Guardada (letra de biblioteca)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Origen de la traducción: Letra incrustada en el audio</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Origen de la traducción: Caché en línea</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Origen de la traducción: Completado por CLI ({0}) · se guarda en la biblioteca</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Origen de la traducción: Caché de traducción IA ({0}) · se guarda en la biblioteca</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Origen de la traducción: Edición manual (sin guardar)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Origen de la traducción: Traducción IA manual (sin guardar)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Origen de la traducción: Actualización en línea (sin guardar)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Origen de la traducción: Leída de nuevo desde el audio (sin guardar)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Origen de la traducción: Restaurada de registro antiguo (sin guardar)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Origen de la traducción: Existe traducción CLI ({0}), pero no coincide con la letra original actual</value></data>
 </root>

@@ -3831,10 +3831,20 @@ Server: {1}</value>
   <data name="MusicDetailCliBoth" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Übersetzung ({1}) · wird bei der Wiedergabe eingeblendet</value></data>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s)</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Per CLI ergänzt: Übersetzung ({0}) · wird bei der Wiedergabe eingeblendet</value></data>
-  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Per CLI übersetzt ({0}). Separat gespeichert und bei der Wiedergabe eingeblendet, ohne die Originaltexte zu überschreiben.</value></data>
   <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Per CLI ergänzt: Originaltext · als Wiedergabe-Fallback</value></data>
-  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Originaltext per CLI erstellt. Separat gespeichert oder als .lrc exportiert, ohne manuelle Texte zu überschreiben.</value></data>
   <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Originaltext</value></data>
   <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Per CLI ergänzt: Originaltext, Übersetzung ({0}) · wird bei der Wiedergabe eingeblendet</value></data>
   <data name="MusicDetailCliAll" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Originaltext, Übersetzung ({1}) · wird bei der Wiedergabe eingeblendet</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Übersetzungsquelle: Keine</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Übersetzungsquelle: Gespeichert (Mediathekstext)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Übersetzungsquelle: Eingebettete Audiodaten</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Übersetzungsquelle: Online-Treffer-Cache</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Übersetzungsquelle: CLI-Ergänzung ({0}) · wird beim Speichern übernommen</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Übersetzungsquelle: KI-Übersetzungscache ({0}) · wird beim Speichern übernommen</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Übersetzungsquelle: Manuelle Bearbeitung (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Übersetzungsquelle: Manuelle KI-Übersetzung (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Übersetzungsquelle: Online-Aktualisierung (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Übersetzungsquelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Übersetzungsquelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Übersetzungsquelle: CLI-Übersetzung vorhanden ({0}), passt aber nicht zum aktuellen Originaltext</value></data>
 </root>

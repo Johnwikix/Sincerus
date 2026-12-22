@@ -39,7 +39,7 @@ internal sealed class FixtureEditorFactory(MusicDatabaseService database, AppVie
 }
 namespace WinUIMusicPlayer.Services
 {
-    public sealed record FixtureLyricsCache(LyricsDocument Document, long Revision);
+    public sealed record FixtureLyricsCache(LyricsDocument Document, long Revision, string SourceKind = "");
     public static class OneShotLyricsCache
     {
         public static FixtureLyricsCache? Load(string path) => null;
@@ -47,9 +47,9 @@ namespace WinUIMusicPlayer.Services
     }
     public static class LyricsRefreshService
     {
-        internal static Task<(int FieldCount, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
+        internal static Task<(int FieldCount, bool HasOriginalLyrics, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
             SQLiteAsyncConnection db, int musicId, CancellationToken token)
-            => Task.FromResult((0, Array.Empty<string>()));
+            => Task.FromResult((0, false, Array.Empty<string>()));
     }
     public partial class MusicDatabaseService
     {
@@ -172,6 +172,9 @@ namespace WinUIMusicPlayer.Services.Lyrics
         bool IsFeatureReady => true;
         event System.EventHandler? SettingsChanged { add { } remove { } }
         Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token);
+        Task<(string? TranslationLrc, string? TargetLanguage, bool IsManualOverride)> TryGetCachedTranslationEntryAsync(
+            Music music, LyricsDocument document, CancellationToken token = default)
+            => Task.FromResult<(string?, string?, bool)>((null, null, false));
         Task OnTranslationSavedAsync(LyricsDocument document) => Task.CompletedTask;
         string? LastManualError => null;
         string? LastManualErrorResourceKey => null;

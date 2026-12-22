@@ -3831,10 +3831,20 @@ SHA-256: {5}
   <data name="MusicDetailCliBoth" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、訳詞（{1}）· 再生時に自動合成表示</value></data>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI で補完済み：訳詞（{0}）· 再生時に自動合成表示</value></data>
-  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>CLI で訳詞を補完済み（{0}）。元の歌詞テーブルは上書きせず、再生時に自動で合成表示されます。</value></data>
   <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>CLI で補完済み：原詞 · 再生時のフォールバック歌詞</value></data>
-  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>CLI で生成された原詞です。手動編集の歌詞を上書きせず、別保存または .lrc に出力されます。</value></data>
   <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、原詞</value></data>
   <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>CLI で補完済み：原詞、訳詞（{0}）· 再生時に自動合成表示</value></data>
   <data name="MusicDetailCliAll" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、原詞、訳詞（{1}）· 再生時に自動合成表示</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>訳詞ソース：なし</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>訳詞ソース：保存済み（ライブラリの歌詞）</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>訳詞ソース：音声埋め込み歌詞</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>訳詞ソース：オンライン一致キャッシュ</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>訳詞ソース：CLI 補完（{0}）· 保存時にライブラリ歌詞へ書き込み</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>訳詞ソース：AI 翻訳キャッシュ（{0}）· 保存時にライブラリ歌詞へ書き込み</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>訳詞ソース：手動編集（未保存）</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>訳詞ソース：AI 手動翻訳（未保存）</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>訳詞ソース：オンライン再取得（未保存）</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>訳詞ソース：音声ファイルから再読込（未保存）</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>訳詞ソース：旧レコードから復元（未保存）</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>訳詞ソース：CLI 訳詞（{0}）はありますが、現在の原詞と一致しません</value></data>
 </root>

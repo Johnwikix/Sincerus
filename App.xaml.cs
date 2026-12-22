@@ -154,6 +154,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<MusicBrowseViewModel>();
                  services.AddSingleton<DesktopLyricsViewModel>();
                  services.AddSingleton<AddFolderViewModel>();
+                 services.AddSingleton<WinUIMusicPlayer.ViewModel.ILyricsAutomationReader, LyricsAutomationReader>();
                  services.AddSingleton<IMusicDetailsEditorFactory, MusicDetailsEditorFactory>();
                  services.AddSingleton<ISpectrogramService, SpectrogramService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.AudioAnalysis.AudioAnalysisService>();

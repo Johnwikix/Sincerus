@@ -238,12 +238,6 @@
                                 Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.Status), Mode=OneWay}" />
                             <TextBlock Text="{x:Bind ViewModel.Editor.Lyrics.Error, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.Error), Mode=OneWay}" />
-                            <InfoBar
-                                IsClosable="False"
-                                IsOpen="{x:Bind ViewModel.Editor.HasCliTranslationNotice, Mode=OneWay}"
-                                Message="{x:Bind ViewModel.Editor.CliTranslationNotice, Mode=OneWay}"
-                                Severity="Informational"
-                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.Editor.HasCliTranslationNotice), Mode=OneWay}" />
                         </StackPanel>
                         <Grid x:Name="LyricsViewport" Grid.Row="1" MinWidth="0" MinHeight="0" SizeChanged="PivotViewport_SizeChanged">
                         <Pivot x:Name="LyricsTabs" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
@@ -255,9 +249,15 @@
                             </PivotItem>
                             <PivotItem Margin="0">
                                 <PivotItem.Header><TextBlock x:Uid="LyricsTranslationTab" FontSize="13" /></PivotItem.Header>
-                                <TextBox x:Name="TranslationLyricsInput" VerticalAlignment="Stretch" AcceptsReturn="True" IsReadOnly="{x:Bind ViewModel.Editor.IsLoading, Mode=OneWay}"
-                                    ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                                    Text="{x:Bind ViewModel.Editor.Lyrics.TranslationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                    <TextBlock x:Name="TranslationSourceText"
+                                        Text="{x:Bind ViewModel.Editor.Lyrics.TranslationSourceNotice, Mode=OneWay}"
+                                        Style="{StaticResource PropertyCaption}"
+                                        Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.TranslationSourceNotice), Mode=OneWay}" />
+                                    <TextBox x:Name="TranslationLyricsInput" Grid.Row="1" VerticalAlignment="Stretch" AcceptsReturn="True" IsReadOnly="{x:Bind ViewModel.Editor.IsLoading, Mode=OneWay}"
+                                        ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                        Text="{x:Bind ViewModel.Editor.Lyrics.TranslationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
                             </PivotItem>
                             <PivotItem Margin="0">
                                 <PivotItem.Header><TextBlock x:Uid="LyricsPronunciationTab" FontSize="13" /></PivotItem.Header>

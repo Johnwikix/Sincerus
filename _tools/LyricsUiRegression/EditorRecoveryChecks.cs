@@ -170,17 +170,147 @@ internal static class EditorRecoveryChecks
                 "a late llm result must not replace a newer draft");
         });
 
+        await Scenario("cli translation overlay loads clean, preserves metadata-only saves, tracks edits and promotes on save", async () =>
+        {
+            var music = new Music { Id = 30, Path = Path.Combine(root, "cli-overlay.flac"), Title = "Before Title" };
+            await db.InsertAsync(music);
+            var initial = await database.Lyrics.GetAsync(music.Id);
+            var baseDoc = parser.Import("[00:01.000]Hello world");
+            Check(await database.Lyrics.SaveAsync(music.Id, baseDoc, initial.Revision, "User"), "seed base original lyrics");
+            const string cliLrc = "[00:01.000]你好世界\n";
+            var reader = new TestAutomationReader
+            {
+                Result = new EditorAutomationLyrics(null, cliLrc, "简体中文", TranslationOverride: false)
+            };
+            using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks, llm: null, automation: reader);
+            await editor.LoadAsync();
+            Check(LyricsEditDraft.TextEquals(editor.TranslationText, cliLrc) &&
+                !editor.HasChanges &&
+                editor.TranslationSourceKind == LyricsTranslationSourceKind.Cli &&
+                editor.TranslationSourceNotice.Contains("简体中文"),
+                "CLI translation overlay populates TranslationText without dirtying the draft");
+
+            var metaSnapshot = new Music { Id = music.Id, SourceId = music.SourceId, Path = music.Path, Title = "After Title" };
+            Check(await editor.SaveAsync(metadataDraft: metaSnapshot), "metadata-only save succeeds");
+            var afterMeta = await database.Lyrics.GetAsync(music.Id);
+            Check(string.IsNullOrEmpty(afterMeta.Document.TranslationLrc) &&
+                (await db.FindAsync<Music>(music.Id)).Title == "After Title",
+                "metadata-only save must not persist unedited CLI overlay into the primary lyrics table");
+
+            editor.TranslationText = "[00:01.000]你好，世界！\n";
+            Check(editor.HasChanges && editor.TranslationSourceKind == LyricsTranslationSourceKind.ManualEdit,
+                "editing overlaid translation marks draft dirty and switches source to ManualEdit");
+            editor.TranslationText = cliLrc;
+            Check(!editor.HasChanges && editor.TranslationSourceKind == LyricsTranslationSourceKind.Cli,
+                "reverting overlaid translation restores clean state and Cli source");
+
+            editor.TranslationText = "[00:01.000]你好，世界！\n";
+            Check(await editor.SaveAsync(), "saving edited translation commits");
+            var promoted = await database.Lyrics.GetAsync(music.Id);
+            Check(LyricsEditDraft.TextEquals(promoted.Document.TranslationLrc ?? "", "[00:01.000]你好，世界！\n") &&
+                editor.TranslationSourceKind == LyricsTranslationSourceKind.Database &&
+                !editor.HasChanges,
+                "saving edited translation persists it to the database and updates source to Database");
+        });
+
+        await Scenario("llm cached translation overlay loads clean and distinguishes source", async () =>
+        {
+            var music = new Music { Id = 31, Path = Path.Combine(root, "llm-cache.flac"), Title = "Cache Song" };
+            await db.InsertAsync(music);
+            var initial = await database.Lyrics.GetAsync(music.Id);
+            var baseDoc = parser.Import("[00:01.000]Starlight");
+            Check(await database.Lyrics.SaveAsync(music.Id, baseDoc, initial.Revision, "User"), "seed original for cache test");
+            var llm = new TestLlmTranslationService
+            {
+                CachedTranslation = ("[00:01.000]星光\n", "简体中文", false)
+            };
+            using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks, llm);
+            await editor.LoadAsync();
+            Check(LyricsEditDraft.TextEquals(editor.TranslationText, "[00:01.000]星光\n") &&
+                !editor.HasChanges &&
+                editor.TranslationSourceKind == LyricsTranslationSourceKind.LlmCache &&
+                editor.TranslationSourceNotice.Contains("简体中文"),
+                "LLM cache overlay populates TranslationText cleanly with LlmCache source");
+        });
+
+        await Scenario("manual llm, online refresh, and legacy restore report transient sources until edited", async () =>
+        {
+            var music = new Music { Id = 32, Path = Path.Combine(root, "transient-sources.flac") };
+            await db.InsertAsync(music);
+            await db.InsertAsync(new MusicLyrics { MusicId = music.Id, Lyrics = "[00:01.000]Old", TranslatedLyrics = "[00:01.000]旧" });
+            var llm = new TestLlmTranslationService { Result = "[00:01.000]手动AI译文" };
+            using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks, llm);
+            await editor.LoadAsync();
+            editor.OriginalText = "[00:01.000]Line";
+            await editor.TranslateCommand.ExecuteAsync(null);
+            Check(editor.TranslationSourceKind == LyricsTranslationSourceKind.LlmManual, "manual LLM sets LlmManual source");
+            editor.TranslationText = "[00:01.000]手动修改";
+            Check(editor.TranslationSourceKind == LyricsTranslationSourceKind.ManualEdit, "typing after LlmManual switches to ManualEdit");
+
+            online.Handler = (_, _, _) => Task.FromResult<LyricsDocument?>(parser.Import("[00:01.000]Online", "[00:01.000]在线译文"));
+            await editor.RefreshCommand.ExecuteAsync(null);
+            Check(editor.TranslationSourceKind == LyricsTranslationSourceKind.OnlineRefresh, "online refresh sets OnlineRefresh source");
+            editor.TranslationText = "[00:01.000]在线后修改";
+            Check(editor.TranslationSourceKind == LyricsTranslationSourceKind.ManualEdit, "typing after OnlineRefresh switches to ManualEdit");
+
+            await editor.RestoreLegacyCommand.ExecuteAsync("Lrc");
+            Check(editor.TranslationSourceKind == LyricsTranslationSourceKind.Database, "restoring identical legacy text keeps Database source");
+
+            var savedCurrent = await database.Lyrics.GetAsync(music.Id);
+            Check(await database.Lyrics.SaveAsync(music.Id, parser.Import("[00:01.000]Current", "[00:01.000]当前"), savedCurrent.Revision, "User"), "save newer lyrics before legacy restore");
+            using var restoreEditor = new LyricsEditorViewModel(music, database, parser, online, tasks, llm);
+            await restoreEditor.LoadAsync();
+            await restoreEditor.RestoreLegacyCommand.ExecuteAsync("Lrc");
+            Check(restoreEditor.TranslationSourceKind == LyricsTranslationSourceKind.LegacyRestore, "legacy restore sets LegacyRestore source");
+            restoreEditor.TranslationText = "[00:01.000]恢复后修改";
+            Check(restoreEditor.TranslationSourceKind == LyricsTranslationSourceKind.ManualEdit, "typing after LegacyRestore switches to ManualEdit");
+        });
+
+        await Scenario("per-version cli overlay does not leak across shared song group drafts", async () =>
+        {
+            var versionA = new Music { Id = 33, SongId = 100, Path = Path.Combine(root, "group-a.flac") };
+            var versionB = new Music { Id = 34, SongId = 100, Path = Path.Combine(root, "group-b.flac") };
+            await db.InsertAsync(versionA);
+            await db.InsertAsync(versionB);
+            var readerA = new TestAutomationReader
+            {
+                Result = new EditorAutomationLyrics(parser.Import("[00:01.000]Auto original"), "[00:01.000]版本A译文\n", "简体中文", TranslationOverride: false)
+            };
+            using var editorA = new LyricsEditorViewModel(versionA, database, parser, online, tasks, llm: null, automation: readerA);
+            using var editorB = new LyricsEditorViewModel(versionB, database, parser, online, tasks);
+            await editorA.LoadAsync();
+            await editorB.LoadAsync();
+            editorB.ShareDraftWith(editorA);
+            Check(editorA.TranslationText.Contains("版本A译文") &&
+                string.IsNullOrEmpty(editorB.TranslationText) &&
+                editorA.TranslationSourceKind == LyricsTranslationSourceKind.Cli &&
+                editorB.TranslationSourceKind == LyricsTranslationSourceKind.None,
+                "ShareDraftWith must not leak version A CLI overlay into version B");
+        });
+
         if (failures.Count > 0) throw new Exception(string.Join("\n", failures));
+    }
+
+    private sealed class TestAutomationReader : ILyricsAutomationReader
+    {
+        public EditorAutomationLyrics? Result { get; init; }
+        public Task<EditorAutomationLyrics?> ReadForEditorAsync(Music music, LyricsSnapshot storedSnapshot, CancellationToken token = default)
+            => Task.FromResult(Result);
     }
 
     private sealed class TestLlmTranslationService : ILlmTranslationService
     {
         public string? Result { get; init; }
+        public (string? TranslationLrc, string? TargetLanguage, bool IsManualOverride) CachedTranslation { get; init; }
         public TaskCompletionSource<string?>? Pending { get; init; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<string?> TranslateAsync(Music music, LyricsDocument document, CancellationToken token = default)
             => Task.FromResult<string?>(null);
+
+        public Task<(string? TranslationLrc, string? TargetLanguage, bool IsManualOverride)> TryGetCachedTranslationEntryAsync(
+            Music music, LyricsDocument document, CancellationToken token = default)
+            => Task.FromResult(CachedTranslation);
 
         public async Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token = default)
         {

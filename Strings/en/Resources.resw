@@ -3831,10 +3831,20 @@ Server: {1}</value>
   <data name="MusicDetailCliBoth" xml:space="preserve"><value>Enriched via CLI: {0} tag(s), translation ({1}) · synthesized during playback</value></data>
   <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Enriched via CLI: {0} tag(s)</value></data>
   <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Enriched via CLI: translation ({0}) · synthesized during playback</value></data>
-  <data name="MusicDetailCliLyricsHint" xml:space="preserve"><value>Translated via CLI ({0}). Stored separately and synthesized during playback without overwriting original lyrics.</value></data>
   <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Enriched via CLI: original lyrics · used as playback fallback</value></data>
-  <data name="MusicDetailCliOriginalHint" xml:space="preserve"><value>Original lyrics generated via CLI. Stored separately or exported as .lrc without overwriting manual lyrics.</value></data>
   <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Enriched via CLI: {0} tag(s), original lyrics</value></data>
   <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Enriched via CLI: original lyrics, translation ({0}) · synthesized during playback</value></data>
   <data name="MusicDetailCliAll" xml:space="preserve"><value>Enriched via CLI: {0} tag(s), original lyrics, translation ({1}) · synthesized during playback</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Translation source: None</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Translation source: Saved (library lyrics)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Translation source: Embedded audio lyrics</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Translation source: Online match cache</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Translation source: CLI enrichment ({0}) · saves to library lyrics</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Translation source: AI translation cache ({0}) · saves to library lyrics</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Translation source: Manual edit (unsaved)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Translation source: Manual AI translation (unsaved)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Translation source: Online refresh (unsaved)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Translation source: Reloaded from audio file (unsaved)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Translation source: Restored from legacy record (unsaved)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Translation source: CLI translation exists ({0}), but does not match the current original lyrics</value></data>
 </root>

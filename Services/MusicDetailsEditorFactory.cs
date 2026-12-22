@@ -22,7 +22,8 @@ public sealed class MusicDetailsEditorFactory(IServiceProvider services) : IMusi
         var database = services.GetRequiredService<MusicDatabaseService>();
         var lyrics = new LyricsEditorViewModel(music, database, services.GetRequiredService<LyricsParser>(),
             services.GetRequiredService<LyricsOnlineSearch>(), services.GetRequiredService<ApplicationTasks>(),
-            services.GetRequiredService<ILlmTranslationService>());
+            services.GetRequiredService<ILlmTranslationService>(),
+            services.GetService<ILyricsAutomationReader>());
         return new MusicDetailsEditorViewModel(music, database, lyrics, services.GetRequiredService<EditorSessions>(),
             new EditorHost(services), services.GetRequiredService<ILogger<MusicDetailsEditorViewModel>>());
     }

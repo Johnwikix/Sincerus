@@ -13,6 +13,9 @@ namespace WinUIMusicPlayer.Utils
             "LyricsPrioritySecond" => "第 2 优先级",
             "LyricsPriorityThird" => "第 3 优先级",
             "LyricsPriorityFourth" => "第 4 优先级",
+            "LyricsTranslationSourceCli" => "译文来源：CLI 补全（{0}）",
+            "LyricsTranslationSourceLlmCache" => "译文来源：AI 翻译缓存（{0}）",
+            "LyricsTranslationSourceCliFileMismatch" => "译文来源：CLI 译文未匹配（{0}）",
             _ => key
         };
         public static Task<(Model.Music?, string)> GetMusicInfo(Windows.Storage.StorageFile file) => throw new NotSupportedException();
