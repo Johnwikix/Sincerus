@@ -13,7 +13,7 @@ public sealed partial class SongVersionStore
 {
     private readonly SemaphoreSlim _automaticGate = new(1, 1);
 
-    // 补曲序、碟序也会产生远程别名候选。未被用户接管的标签不能触发审批范围外的二次合并。
+    // 补曲序、碟序也会产生远程别名候选。未被自动化接管的标签不能触发范围外的二次合并。
     // 必须先用完整候选集判断署名歧义，否则排除 A/B 会把原本无法确定归属的 A 错分到 A/C。
     private static bool HasOwnedMatchTags(SQLiteConnection db, List<SongRecord> group)
     {
@@ -277,26 +277,44 @@ public sealed partial class SongVersionStore
         }
         var shared = SongLyricsRecord.From(target.Id, chosen.Snapshot());
         long revision = 0;
+        foreach (var doc in before.Lyrics) revision = Math.Max(revision, doc.Revision);
+        shared.Revision = revision + 1;
+        var handledSongs = new HashSet<int>();
         foreach (var doc in before.Lyrics)
         {
             token.ThrowIfCancellationRequested();
-            revision = Math.Max(revision, doc.Revision);
+            handledSongs.Add(doc.SongId);
             bool sameContent = doc.Snapshot().Document == chosen.Snapshot().Document &&
                 LyricsDocumentPolicy.Classify(doc.Snapshot()) == LyricsDocumentPolicy.Classify(chosen.Snapshot());
-            if (sameContent || !Meaningful(doc)) continue;
-            // 每个来源一条 INSERT SELECT；已有覆盖和显式清空都保留，空白缺省继承共享歌词。
+            if (sameContent || !Meaningful(doc))
+            {
+                if (doc.SongId != target.Id)
+                    foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", doc.SongId))
+                        if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                            RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, doc.SongId,
+                                LyricsDocumentPolicy.OwnerSong, target.Id, shared.Revision);
+                continue;
+            }
+            // 仅对尚无独立覆盖或显式清空的成员补建覆盖并重绑，避免误迁已有版本级译文。
+            var unoverridden = db.Query<Music>(
+                "SELECT m.Id FROM Music m WHERE m.SongId=? AND NOT EXISTS(SELECT 1 FROM VersionLyricsOverride v WHERE v.MusicId=m.Id)",
+                doc.SongId);
             db.Execute("INSERT OR IGNORE INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic) " +
                 "SELECT Id,?,?,?,?,?,?,?,? FROM Music WHERE SongId=?", doc.Lyrics, (int)doc.LyricsFormat, doc.TranslatedLyrics,
                 doc.PronunciationLyrics, doc.Revision + 1, doc.SourceKind, doc.SourceKey, doc.Diagnostic, doc.SongId);
-            foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", doc.SongId))
+            foreach (var music in unoverridden)
                 RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, doc.SongId,
                     LyricsDocumentPolicy.OwnerVersion, music.Id, doc.Revision + 1);
         }
-        shared.Revision = revision + 1;
-        if (chosen.SongId != target.Id)
-            foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", chosen.SongId))
-                RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, chosen.SongId,
-                    LyricsDocumentPolicy.OwnerSong, target.Id, shared.Revision);
+        foreach (var song in songs)
+        {
+            token.ThrowIfCancellationRequested();
+            if (song.Id == target.Id || !handledSongs.Add(song.Id)) continue;
+            foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", song.Id))
+                if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                    RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, song.Id,
+                        LyricsDocumentPolicy.OwnerSong, target.Id, shared.Revision);
+        }
         UpsertSongLyrics(db, shared);
         foreach (var song in songs)
         {

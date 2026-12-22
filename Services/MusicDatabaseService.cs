@@ -107,13 +107,16 @@ namespace WinUIMusicPlayer.Services
                 _dbConnection = await _librarySession.OpenAsync(location, InitializeSchemaAsync,
                     path => _logger.LogInformation("已验证曲库迁移前备份：{BackupPath}", path),
                     ex => _logger.LogWarning(ex, "曲库旧备份清理失败，下次打开曲库时重试"),
-                    ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"), token);
-                token.ThrowIfCancellationRequested();
-                if (_deferAutomaticLinks)
-                {
-                    _deferAutomaticLinks = false;
-                    await Versions.ApplyAutomaticLinksAsync(Lyrics);
-                }
+                    ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"),
+                    token,
+                    async (_, ct) =>
+                    {
+                        if (_deferAutomaticLinks)
+                        {
+                            _deferAutomaticLinks = false;
+                            await Versions.ApplyAutomaticLinksAsync(Lyrics, ct).ConfigureAwait(false);
+                        }
+                    });
                 token.ThrowIfCancellationRequested();
                 AppViewModel = App.Services.GetRequiredService<AppViewModel>();
                 _initializedTcs.TrySetResult();

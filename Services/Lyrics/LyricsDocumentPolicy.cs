@@ -98,10 +98,6 @@ public static class LyricsDocumentPolicy
         return trimmed;
     }
 
-    /// <summary>用于大小写不敏感缓存比对的语言键。</summary>
-    public static string CacheLanguageKey(string? targetLanguage) =>
-        (targetLanguage ?? string.Empty).Trim().ToLowerInvariant();
-
     public static string Digest(string content) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 

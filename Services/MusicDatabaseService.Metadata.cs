@@ -41,11 +41,12 @@ public partial class MusicDatabaseService
         string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
         string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
         string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
-        string? languageTranslationLrc = null, bool clearLanguageTranslation = false)
+        string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+        long? expectedTranslationRevision = null)
     {
         await CommitDetailsCoreAsync(music, document, expectedRevision, token, expectedOwnerId, cover, changes,
             languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
-            originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation);
+            originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
         await ApplyAutomaticSongLinksAsync([music]);
         await PublishLibraryChangesAsync();
     }
@@ -56,14 +57,15 @@ public partial class MusicDatabaseService
             lyricsChanged
                 ? new LyricsFieldChanges(OriginalChanged: true, NativeTranslationChanged: true, LanguageTranslationChanged: false, PronunciationChanged: true)
                 : default,
-            null, null, null, null, 0, 0, null, null, null, null, false);
+            null, null, null, null, 0, 0, null, null, null, null, false, null);
 
     private async Task CommitDetailsCoreAsync(Music music, LyricsDocument document, long expectedRevision,
         CancellationToken token, int expectedOwnerId, byte[]? cover, LyricsFieldChanges changes,
         string? languageKey, string? originalBindingKey, string? originalSource,
         string? originalOwnerKind, int originalOwnerId, long originalRevision,
         string? originalHash, string? sourceHash, string? locatorHash,
-        string? languageTranslationLrc, bool clearLanguageTranslation)
+        string? languageTranslationLrc, bool clearLanguageTranslation,
+        long? expectedTranslationRevision)
     {
         int id = music.Id;
         string title = music.Title, author = music.Author, album = music.Album;
@@ -84,7 +86,7 @@ public partial class MusicDatabaseService
                 if (music.IsCueTrack) CueMetadataOverrides.Capture(db, db.Get<Music>(id), music);
                 LyricsRepository.SaveFieldsInTransaction(db, id, document, expectedRevision, "User", changes, expectedOwnerId, "",
                     languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
-                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation);
+                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
                 if (db.Execute("UPDATE Music SET TitleFromFileName=CASE WHEN Title IS ? THEN TitleFromFileName ELSE 0 END,Title=?,Author=?,Album=?,TrackNumber=?,DiskNumber=?,Year=?,UpdateTime=?,MetadataRevision=MetadataRevision+1 WHERE Id=? AND MetadataRevision=?",
                     title, title, author, album, track, disk, year, updated, id, metadataRevision) != 1) throw new InvalidOperationException("MusicMetadataConflict");
                 if (additional is { } tags) MusicMetadataStorage.Save(db, id, tags);
@@ -96,11 +98,21 @@ public partial class MusicDatabaseService
         if (coverPath is not null) { music.CoverOverridePath = coverPath; music.ImageHash = Path.GetFileNameWithoutExtension(coverPath); }
     }
 
-    /// <summary>持久化编辑快照，供后台在文件释放后写入；重复编辑替换旧任务。</summary>
-    public async Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long expectedRevision, CancellationToken token = default, bool lyricsChanged = true, int expectedOwnerId = 0)
+    /// <summary>持久化编辑快照，供后台在文件释放后写入；重复编辑替换旧任务，支持字段级歌词与语言译文原子提交。</summary>
+    public async Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long expectedRevision, CancellationToken token = default,
+        bool lyricsChanged = true, int expectedOwnerId = 0, LyricsFieldChanges? changes = null,
+        string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
+        string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
+        string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
+        string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+        long? expectedTranslationRevision = null)
     {
         if (music.IsRemote) throw new InvalidOperationException(ToolUtils.GetString("WebDavReadOnly"));
         if (!music.CanEditFile) throw new InvalidOperationException(ToolUtils.GetString("CueSharedSource"));
+        LyricsFieldChanges effectiveChanges = changes ?? (lyricsChanged
+            ? new LyricsFieldChanges(OriginalChanged: true, NativeTranslationChanged: true, LanguageTranslationChanged: false, PronunciationChanged: true)
+            : default);
+        bool mutatesOriginal = effectiveChanges.MutatesOriginalDocument;
         var request = new PendingMetadataWrite
         {
             MusicId = music.Id,
@@ -115,8 +127,8 @@ public partial class MusicDatabaseService
         int musicId = music.Id;
         long metadataRevision = music.MetadataRevision;
         var updated = music.UpdateTime;
-        // 仅保存标签时默认保留音频文件内现有歌词，防止 DB 专属 CLI 歌词/纯音乐标记意外覆盖或清空文件标签。
-        if (!lyricsChanged)
+        // 仅保存标签或语言译文时默认保留音频文件内现有歌词，防止 DB 专属 CLI 歌词/纯音乐标记意外覆盖或清空文件标签。
+        if (!mutatesOriginal)
             request.PreserveFileLyrics = true;
         await _metadataGate.WaitAsync(token);
         try
@@ -132,18 +144,20 @@ public partial class MusicDatabaseService
             await _dbConnection.RunInTransactionAsync(db =>
             {
                 token.ThrowIfCancellationRequested();
-                LyricsRepository.SaveInTransaction(db, musicId, document, expectedRevision, "User", lyricsChanged, expectedOwnerId);
+                LyricsRepository.SaveFieldsInTransaction(db, musicId, document, expectedRevision, "User", effectiveChanges, expectedOwnerId, "",
+                    languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
+                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
                 if (db.ExecuteScalar<int>("SELECT EXISTS(SELECT 1 FROM Music WHERE Path=? COLLATE NOCASE AND (IsCueContainer=1 OR (CueTrackNo>0 AND IsMissing=0 AND IsDetached=0)))", request.Path) != 0)
                     throw new InvalidOperationException(ToolUtils.GetString("CueSharedSource"));
-                var previous = request.Cover is null || request.MetadataVersion == 0 || !lyricsChanged
+                var previous = request.Cover is null || request.MetadataVersion == 0 || !mutatesOriginal
                     ? db.FindWithQuery<PendingMetadataWrite>("""
                         SELECT MusicId,FileLength,FileLastWriteTicks,MetadataVersion,AlbumArtist,Genre,Composer,Lyricist,Conductor,CatalogNumber,
                                PreserveFileLyrics,Lyrics,LyricsFormat,TranslationLrc,PronunciationLrc,LyricsSchemaVersion
                         FROM PendingMetadataWrite WHERE Path=?
                         """, request.Path)
                     : null;
-                // 若先前队列里已有显式歌词写回请求尚未完成，随后的仅标签保存不能将其丢弃。
-                if (!lyricsChanged && previous is { PreserveFileLyrics: false } &&
+                // 若先前队列里已有显式歌词写回请求尚未完成，随后的仅标签/译文保存不能将其丢弃。
+                if (!mutatesOriginal && previous is { PreserveFileLyrics: false } &&
                     previous.MusicId == request.MusicId &&
                     previous.FileLength == request.FileLength && previous.FileLastWriteTicks == request.FileLastWriteTicks)
                 {

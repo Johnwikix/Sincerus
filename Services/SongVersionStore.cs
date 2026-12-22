@@ -250,8 +250,10 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
             var notChosen = lyricsSongId == target.Id ? otherLyrics : targetLyrics;
             bool different = chosen.Snapshot().Document != notChosen.Snapshot().Document ||
                 LyricsDocumentPolicy.Classify(chosen.Snapshot()) != LyricsDocumentPolicy.Classify(notChosen.Snapshot());
+            long sharedRevision = Math.Max(targetLyrics.Revision, otherLyrics.Revision) + 1;
             // 无法证明恒定偏移时保留原时间轴；用户可显式切换回共享歌词。
             if (different)
+            {
                 foreach (var music in db.Query<Music>("SELECT * FROM Music WHERE SongId=?", notChosen.SongId))
                     if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
                     {
@@ -262,12 +264,22 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
                         RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, notChosen.SongId,
                             LyricsDocumentPolicy.OwnerVersion, music.Id, notChosen.Revision + 1);
                     }
-            if (chosen.SongId != target.Id)
-                foreach (var music in db.Query<Music>("SELECT * FROM Music WHERE SongId=?", chosen.SongId))
-                    RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, chosen.SongId,
-                        LyricsDocumentPolicy.OwnerSong, target.Id, Math.Max(targetLyrics.Revision, otherLyrics.Revision) + 1);
+                if (chosen.SongId != target.Id)
+                    foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", chosen.SongId))
+                        if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                            RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, chosen.SongId,
+                                LyricsDocumentPolicy.OwnerSong, target.Id, sharedRevision);
+            }
+            else
+            {
+                // 即使原词相同，未覆盖成员的归属仍从 other.Id 迁到 target.Id，必须重绑其独立译文。
+                foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", other.Id))
+                    if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                        RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, other.Id,
+                            LyricsDocumentPolicy.OwnerSong, target.Id, sharedRevision);
+            }
             var shared = SongLyricsRecord.From(target.Id, chosen.Snapshot());
-            shared.Revision = Math.Max(targetLyrics.Revision, otherLyrics.Revision) + 1;
+            shared.Revision = sharedRevision;
             UpsertSongLyrics(db, shared);
             target.IsFavorite |= other.IsFavorite;
             target.FavoriteOrder = Math.Max(target.FavoriteOrder, other.FavoriteOrder);

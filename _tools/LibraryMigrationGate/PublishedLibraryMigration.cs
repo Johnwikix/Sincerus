@@ -71,7 +71,7 @@ if (args.Length == 3)
     Action<Exception> warning = ex => throw ex;
     Action<string> unexpectedBackup = _ => throw new InvalidOperationException("Unexpected backup");
     var opening = (Task<SQLiteAsyncConnection>)sessionType.GetMethod("OpenAsync", internalInstance)!.Invoke(session,
-        new object[] { location, schema, unexpectedBackup, warning, warning, System.Threading.CancellationToken.None })!;
+        new object?[] { location, schema, unexpectedBackup, warning, warning, System.Threading.CancellationToken.None, null })!;
     var connection = opening.GetAwaiter().GetResult();
     CheckVersionAndHealth(connection.GetConnection(), currentVersion);
     Console.WriteLine("PLAYER_READY");
@@ -295,7 +295,46 @@ CreateProbeCase("version", "INSERT OR REPLACE INTO VersionLyricsOverride(MusicId
 CreateProbeCase("newer", $"PRAGMA main.user_version={currentVersion + 1}");
 CreateProbeCase("incomplete", $"PRAGMA main.user_version={oldVersion}",
     $"INSERT INTO LibraryMigrationCheckpoint(TargetVersion,Sha256) VALUES({currentVersion},'incomplete')");
-Console.WriteLine("PASS published migration, injected interruption, verified backup reuse, independent restore and same-generation reopen.");
+
+// H1: Verify Release-trimmed Sincerus.dll deserializes non-empty v27 AutomationLyrics/AutomationTranslation rows.
+string v27Dir = Directory.CreateDirectory(Path.Combine(root, "v27-trimmed")).FullName;
+string v27Path = Path.Combine(v27Dir, activeName);
+string v27Track = Path.Combine(v27Dir, "trimmed-track.flac");
+string v27TrackHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(v27Track)));
+var v27Db = OpenLibrary(v27Dir, local, _ => { });
+v27Db.CloseAsync().GetAwaiter().GetResult();
+using (var seed27 = new SQLiteConnection(v27Path, SQLiteOpenFlags.ReadWrite))
+{
+    seed27.Execute("INSERT INTO Music(Id,Title,Author,Album,Path,SourceId,SongId,MetadataRevision,IsMissing,IsDetached,IsCueContainer) VALUES(301,'Trim','Art','Alb',?,0,401,1,0,0,0)", v27Track);
+    seed27.Execute("INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,LyricsSourceMusicId) VALUES(401,'Trim','Art','Alb',1,301,301)");
+    foreach (string name in seed27.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'LyricsGuard_*'").ToArray())
+        seed27.Execute($"DROP TRIGGER [{name}]");
+    seed27.Execute("DROP TABLE IF EXISTS LyricsTranslation");
+    seed27.Execute("DROP TABLE IF EXISTS LyricsMutationState");
+    seed27.Execute("DROP TABLE IF EXISTS LyricsMigrationConflict");
+    seed27.Execute("CREATE TABLE AutomationLyrics(MusicId INTEGER PRIMARY KEY, Source TEXT NOT NULL, Lyrics TEXT, LyricsFormat INTEGER NOT NULL DEFAULT 0, CurrentChangeId INTEGER, Generation INTEGER NOT NULL DEFAULT 0)");
+    seed27.Execute("CREATE TABLE AutomationTranslation(MusicId INTEGER NOT NULL, LanguageKey TEXT NOT NULL, Source TEXT NOT NULL, TranslationLrc TEXT, CurrentChangeId INTEGER, Generation INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(MusicId, LanguageKey))");
+    seed27.Execute("INSERT INTO AutomationLyrics VALUES(301,?,'[00:01.000]Trimmed v27 original',1,50,1)",
+        $"{{\"storage\":\"database\",\"pathHash\":\"{v27TrackHash}\",\"instrumental\":false}}");
+    seed27.Execute("INSERT INTO AutomationTranslation VALUES(301,'zh-CN',?,'[00:01.000]剪裁译文\n',51,1)",
+        "{\"language\":\"简体中文\",\"source\":\"automation\",\"ownerKind\":\"version\",\"ownerId\":301,\"revision\":1,\"originalHash\":\"OH301\",\"sourceHash\":\"SH301\",\"sourceOrder\":\"file,database,online\",\"locatorHash\":\"LH301\",\"storage\":\"database\",\"override\":false}");
+    seed27.Execute("PRAGMA main.user_version=27");
+}
+string? v27Backup = null;
+var v27Upgraded = OpenLibrary(v27Dir, local, path => v27Backup = path);
+try
+{
+    var db27 = v27Upgraded.GetConnection();
+    Check(v27Backup != null, "v27 trimmed upgrade created verified backup");
+    CheckVersionAndHealth(db27, currentVersion);
+    Check(db27.ExecuteScalar<string>("SELECT SourceKind FROM VersionLyricsOverride WHERE MusicId=301") == "Automation" &&
+        db27.ExecuteScalar<string>("SELECT Lyrics FROM VersionLyricsOverride WHERE MusicId=301") == "[00:01.000]Trimmed v27 original" &&
+        db27.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=301 AND LanguageKey='简体中文' AND TranslationLrc LIKE '%剪裁译文%'") == 1 &&
+        db27.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0,
+        "Release-trimmed DLL preserved non-empty v27 AutomationLyrics and AutomationTranslation rows");
+}
+finally { v27Upgraded.CloseAsync().GetAwaiter().GetResult(); }
+Console.WriteLine("PASS published migration, injected interruption, verified backup reuse, independent restore, same-generation reopen and non-empty v27 trimmed upgrade.");
 return;
 
 // The probe uses the product's trimmed framework, whose conventional async method builder may be absent.

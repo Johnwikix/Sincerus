@@ -29,6 +29,8 @@
 		<type fullname="WinUIMusicPlayer.Model.UsbDeviceMusic" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.MusicLyrics" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.AutomaticLyricsRecord" preserve="all"/>
+		<type fullname="WinUIMusicPlayer.Model.LyricsTranslationRecord" preserve="all"/>
+		<type fullname="WinUIMusicPlayer.Model.LyricsMigrationConflictRecord" preserve="all"/>
 	</assembly>
 	<!-- PlaybackHdrProbe subscribes to these existing events against the published controls assembly. -->
 	<assembly fullname="AnimatedWin2dControls">

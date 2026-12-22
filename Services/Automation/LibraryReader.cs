@@ -183,7 +183,8 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     raw.sqlite3_column_type(row, 22) == raw.SQLITE_NULL ? null : Text(row, 22),
                     raw.sqlite3_column_type(row, 27) == raw.SQLITE_NULL ? null : Text(row, 27))
                 : null;
-            size += (document?.Original.Content.Length ?? 0) + (document?.TranslationLrc?.Length ?? 0);
+            size += (document?.Original.Content.Length ?? 0) + (document?.TranslationLrc?.Length ?? 0) +
+                    (document?.PronunciationLrc?.Length ?? 0);
             if (size > Wire.MaxBytes * 2) throw new InvalidDataException("too_large");
             string path = Text(row, 16);
             // 批次的两次事务都要核对内部快照，包括纯译文。查询输出只提供可用的标签任务摘要。
@@ -203,68 +204,93 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                     raw.sqlite3_column_type(row, 27) == raw.SQLITE_NULL ? null : Text(row, 27),
                     docKind, docSourceKey, docDiagnostic, docRevision)
                 : null;
-            List<TranslationRowSnapshot>? translations = null;
-            Dictionary<string, (long Generation, long? CurrentChangeId)>? states = null;
-            long originalGeneration = 0;
-            long? originalChangeId = null;
-            bool dependent = false;
-            if (lyrics)
-            {
-                translations = [];
-                using (var tRow = new BatchSql(db, """
-                    SELECT MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
-                        OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
-                        TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision
-                    FROM LyricsTranslation WHERE MusicId=? ORDER BY LanguageKey,OriginalBindingKey
-                    """, track.MusicId))
-                {
-                    while (tRow.Next())
-                    {
-                        translations.Add(new(
-                            (int)tRow.Number(0), tRow.Text(1)!, tRow.Text(2)!,
-                            tRow.Text(3)!, tRow.Text(4)!, (int)tRow.Number(5),
-                            tRow.Number(6), tRow.Text(7)!, tRow.Text(8)!, tRow.Text(9)!,
-                            tRow.Text(10), tRow.Text(11)!, tRow.Text(12), tRow.Text(13),
-                            tRow.Text(14)!, (int)tRow.Number(15), (int)tRow.Number(16), tRow.Number(17)));
-                    }
-                }
-                states = new(StringComparer.Ordinal);
-                using (var sRow = new BatchSql(db, """
-                    SELECT ResourceKey,Generation,CurrentChangeId FROM LyricsMutationState WHERE MusicId=?
-                    """, track.MusicId))
-                {
-                    while (sRow.Next())
-                    {
-                        states[sRow.Text(0)!] = (sRow.Number(1), sRow.Text(2) == null ? null : sRow.Number(2));
-                    }
-                }
-                string origKey = LyricsDocumentPolicy.DbOriginalVersionKey(track.MusicId);
-                if (states.TryGetValue(origKey, out var origState))
-                {
-                    originalGeneration = origState.Generation;
-                    originalChangeId = origState.CurrentChangeId;
-                }
-                if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.IsLyricsProposal) is { } original)
-                {
-                    string targetLang = LyricTasks.Canonical(query.Target);
-                    dependent = translations.Any(t =>
-                        t.OriginalSource == LyricsDocumentPolicy.SourceDatabase &&
-                        t.OriginalOwnerKind == LyricsDocumentPolicy.OwnerVersion &&
-                        t.OriginalOwnerId == track.MusicId &&
-                        t.Suppressed == 0 &&
-                        !(original.Translation != null && string.Equals(t.LanguageKey, targetLang, StringComparison.Ordinal)) &&
-                        states.TryGetValue(LyricsDocumentPolicy.DbTranslationKey(track.MusicId, t.LanguageKey, t.OriginalBindingKey), out var st) &&
-                        st.CurrentChangeId != null);
-                }
-            }
+            List<TranslationRowSnapshot>? translations = lyrics ? [] : null;
+            Dictionary<string, (long Generation, long? CurrentChangeId)>? states = lyrics ? new(StringComparer.Ordinal) : null;
             int extra = lyrics ? 29 : 19;
             var snapshot = new TrackSnapshot(track, path, Long(row, 17), Int(row, 18) != 0, isVersion,
                 document, docKind, docSourceKey, docRevision, rawFields,
                 raw.sqlite3_column_type(row, extra) == raw.SQLITE_NULL ? null : Int(row, extra), Int(row, extra + 1) != 0,
-                docDiagnostic, hasUnmaterializedLegacy, overrideRow, translations, originalGeneration, originalChangeId, states, dependent);
+                docDiagnostic, hasUnmaterializedLegacy, overrideRow, translations, 0, null, states, false);
             if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.Fields != null) is { } proposal)
                 MetadataEdits.Capture(db, snapshot, proposal, planGroups);
             _tracks.Add(snapshot);
+        }
+
+        if (lyrics && _tracks.Count > 0)
+        {
+            string idList = string.Join(",", _tracks.Select(t => t.Track.MusicId.ToString(CultureInfo.InvariantCulture)));
+            var byId = _tracks.ToDictionary(t => t.Track.MusicId);
+            if (query.Command != "original_missing")
+            {
+                using var tRow = new BatchSql(db, $"""
+                    SELECT MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                        OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                        TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision
+                    FROM LyricsTranslation WHERE MusicId IN ({idList}) ORDER BY MusicId,LanguageKey,OriginalBindingKey
+                    """);
+                while (tRow.Next())
+                {
+                    int musicId = (int)tRow.Number(0);
+                    string? tLrc = tRow.Text(10);
+                    size += tLrc?.Length ?? 0;
+                    if (query.Items is null && size > Wire.MaxBytes * 2) throw new InvalidDataException("too_large");
+                    byId[musicId].TranslationRows!.Add(new(
+                        musicId, tRow.Text(1)!, tRow.Text(2)!,
+                        tRow.Text(3)!, tRow.Text(4)!, (int)tRow.Number(5),
+                        tRow.Number(6), tRow.Text(7)!, tRow.Text(8)!, tRow.Text(9)!,
+                        tLrc, tRow.Text(11)!, tRow.Text(12), tRow.Text(13),
+                        tRow.Text(14)!, (int)tRow.Number(15), (int)tRow.Number(16), tRow.Number(17)));
+                }
+            }
+            using (var sRow = new BatchSql(db, $"""
+                SELECT MusicId,ResourceKey,Generation,CurrentChangeId FROM LyricsMutationState WHERE MusicId IN ({idList})
+                """))
+            {
+                while (sRow.Next())
+                {
+                    int musicId = (int)sRow.Number(0);
+                    byId[musicId].MutationStates![sRow.Text(1)!] = (sRow.Number(2), sRow.Text(3) == null ? null : sRow.Number(3));
+                }
+            }
+            string targetLang = LyricTasks.Canonical(query.Target);
+            for (int i = 0; i < _tracks.Count; i++)
+            {
+                var snap = _tracks[i];
+                int musicId = snap.Track.MusicId;
+                var stMap = snap.MutationStates!;
+                long origGen = 0;
+                long? origChangeId = null;
+                if (stMap.TryGetValue(LyricsDocumentPolicy.DbOriginalVersionKey(musicId), out var origState))
+                {
+                    origGen = origState.Generation;
+                    origChangeId = origState.CurrentChangeId;
+                }
+                bool dependent = false;
+                if (query.Items?.FirstOrDefault(p => p.MusicId == musicId && p.IsLyricsProposal) is { } original)
+                {
+                    dependent = snap.TranslationRows!.Any(t =>
+                        t.OriginalSource == LyricsDocumentPolicy.SourceDatabase &&
+                        t.OriginalOwnerKind == LyricsDocumentPolicy.OwnerVersion &&
+                        t.OriginalOwnerId == musicId &&
+                        t.Suppressed == 0 &&
+                        !(original.Translation != null && string.Equals(t.LanguageKey, targetLang, StringComparison.Ordinal)) &&
+                        stMap.TryGetValue(LyricsDocumentPolicy.DbTranslationKey(musicId, t.LanguageKey, t.OriginalBindingKey), out var st) &&
+                        st.CurrentChangeId != null);
+                }
+                if (origGen != 0 || origChangeId != null || dependent)
+                {
+                    var updated = snap with
+                    {
+                        OriginalGeneration = origGen,
+                        OriginalChangeId = origChangeId,
+                        HasDependentTranslation = dependent
+                    };
+                    foreach (var pair in snap.Origins) updated.Origins[pair.Key] = pair.Value;
+                    updated.Group = snap.Group;
+                    updated.Error = snap.Error;
+                    _tracks[i] = updated;
+                }
+            }
         }
     }
 
@@ -363,7 +389,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         if (track.AdditionalMetadataRead && proposal.ReadTags == true) return new(track, "baseline_changed");
         if (proposal.Fields!.Keys.Any(MetadataEdits.IsGroup) != (proposal.Intent == "regroup"))
             return new(track, "regroup_required");
-        // 证据会随计划、审批和历史一起保留。要求提交者先去掉链接中的身份、查询与片段。
+        // 证据会随计划和历史一起保留。要求提交者先去掉链接中的身份、查询与片段。
         string? evidence = proposal.Evidence;
         if (string.IsNullOrWhiteSpace(evidence) || evidence.Length > 512 || evidence.Any(char.IsControl) ||
             evidence.Contains("://", StringComparison.Ordinal) && evidence.AsSpan().IndexOfAny('@', '?', '#') >= 0 ||

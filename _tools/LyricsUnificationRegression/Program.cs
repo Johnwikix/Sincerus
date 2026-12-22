@@ -296,6 +296,39 @@ finally
     AppSettings.IsJapanesePronunciationEnabled = savedJapaneseEnabled;
     AppSettings.IsKoreanPronunciationEnabled = savedKoreanEnabled;
 }
+// M10: When only Cantonese is enabled and Mandarin is disabled, explicit pronunciation on Han-only LRC displays,
+// while Han-only LRC without explicit pronunciation does NOT auto-generate Mandarin pinyin.
+bool savedPronunciationEnabled = AppSettings.IsLyricsPronunciationEnabled;
+try
+{
+    AppSettings.LyricsSourceOrder = LyricsSourcePriority.LegacyDatabaseFirstOrder;
+    AppSettings.IsMandarinPronunciationEnabled = false;
+    AppSettings.IsCantonesePronunciationEnabled = true;
+    AppSettings.IsLyricsPronunciationEnabled = true;
+
+    string explicitYuePath = Path.Combine(folder, "explicit-yue-pronunciation.flac");
+    WinUIMusicPlayer.Services.OneShotLyricsCache.Save(
+        explicitYuePath,
+        parser.Import("[00:01.000]歌詞", pronunciation: "[00:01.000]go ci"));
+    var explicitYueDisplay = await resolver.SetLyrics(new() { Path = explicitYuePath, Duration = TimeSpan.FromSeconds(5) }, default);
+    Check(explicitYueDisplay.Count == 1 && explicitYueDisplay[0].PronunciationText == "go ci",
+        "explicit Han-only pronunciation displays via resolver when only Cantonese is enabled");
+
+    string unpronHanPath = Path.Combine(folder, "untagged-han-no-pronunciation.flac");
+    WinUIMusicPlayer.Services.OneShotLyricsCache.Save(
+        unpronHanPath,
+        parser.Import("[00:01.000]歌詞"));
+    var unpronHanDisplay = await resolver.SetLyrics(new() { Path = unpronHanPath, Duration = TimeSpan.FromSeconds(5) }, default);
+    Check(unpronHanDisplay.Count == 1 && string.IsNullOrEmpty(unpronHanDisplay[0].PronunciationText),
+        "Han-only LRC without explicit pronunciation does not auto-generate Mandarin pinyin when only Cantonese is enabled");
+}
+finally
+{
+    AppSettings.LyricsSourceOrder = savedLyricsSourceOrder;
+    AppSettings.IsMandarinPronunciationEnabled = savedMandarinEnabled;
+    AppSettings.IsCantonesePronunciationEnabled = savedCantoneseEnabled;
+    AppSettings.IsLyricsPronunciationEnabled = savedPronunciationEnabled;
+}
 await LineEndingChecks.CheckPlaybackAsync(resolver, repository, db, folder, Check);
 await MixedTranslationIntegrationChecks.RunAsync(parser, resolver, repository, db, folder, Check);
 await EmptyTimestampChecks.RunAsync(parser, resolver, folder, Check);

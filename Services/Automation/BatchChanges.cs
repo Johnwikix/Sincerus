@@ -304,6 +304,32 @@ internal sealed partial class BatchEngine
                 state = "ownership_changed";
                 return null;
             }
+            if (lyric && item.Proposal.Lyrics != null && item.Plan?.Lyrics?.TranslationSource?.Storage == "file")
+            {
+                var lpFile = item.Plan.Lyrics;
+                string bindingKey = lpFile.OriginalBindingKey ?? "";
+                var row = track?.TranslationRows?.FirstOrDefault(r =>
+                    r.LanguageKey == _header.Target && r.OriginalBindingKey == bindingKey);
+                if (row is not { StorageKind: "file", Provenance: "Automation", Suppressed: 0 } ||
+                    (lpFile.TranslationFileHashAfter != null && !string.Equals(row.TranslationFileHash, lpFile.TranslationFileHashAfter, StringComparison.Ordinal)))
+                {
+                    state = "ownership_changed";
+                    return null;
+                }
+            }
+            else if (lyric && item.Proposal.Lyrics == null && item.Plan?.Source?.Storage == "file")
+            {
+                var tpFile = item.Plan.Translation;
+                string bindingKey = tpFile?.OriginalBindingKey ?? "";
+                var row = track?.TranslationRows?.FirstOrDefault(r =>
+                    r.LanguageKey == _header.Target && r.OriginalBindingKey == bindingKey);
+                if (row is not { StorageKind: "file", Provenance: "Automation", Suppressed: 0 } ||
+                    (tpFile?.TranslationFileHashAfter != null && !string.Equals(row.TranslationFileHash, tpFile.TranslationFileHashAfter, StringComparison.Ordinal)))
+                {
+                    state = "ownership_changed";
+                    return null;
+                }
+            }
         }
         else if (originalLyric)
         {

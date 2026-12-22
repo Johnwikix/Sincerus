@@ -13,6 +13,7 @@ internal static class MigrationBackupChecks
         await CheckGuardUpgradeAsync(root, check);
         await CheckLyricsUpgradeAsync(root, check);
         await CheckUnifiedLyricsV28UpgradeAsync(root, check);
+        await CheckSameLyricsMergeRebindsTranslationsAsync(root, check);
         CheckTranslationRebindHelper(root, check);
         string local = Directory.CreateDirectory(Path.Combine(root, "package")).FullName;
         string docs = Path.Combine(root, "documents");
@@ -349,14 +350,31 @@ internal static class MigrationBackupChecks
         const string instPath = "C:\\fixture\\ost.flac";
         string trackPathHash = LyricsDocumentPolicy.Digest(trackPath);
         string instPathHash = LyricsDocumentPolicy.Digest(instPath);
-        await old.ExecuteAsync("INSERT INTO Song(Id,Title,LyricsSourceMusicId) VALUES(163,'Fractal',63),(164,'OST',64)");
-        await old.ExecuteAsync("INSERT INTO Music(Id,SongId,SourceId,Path) VALUES(63,163,0,?),(64,164,0,?)", trackPath, instPath);
+        await old.ExecuteAsync("INSERT INTO Song(Id,Title,LyricsSourceMusicId) VALUES(163,'Fractal',63),(164,'OST',64),(165,'FileBody',65),(166,'BadJson',66),(167,'FileNoBody',67),(168,'FileMissing',68)");
+        string fileBodyPath = Path.Combine(directory, "filebody.flac");
+        string fileNoBodyPath = Path.Combine(directory, "filenobody.flac");
+        string fileMissingPath = Path.Combine(directory, "filemissing.flac");
+        string fileNoBodyTrans = Path.Combine(directory, "filenobody_Translated.lrc");
+        await File.WriteAllTextAsync(fileNoBodyTrans, "[00:01.000]侧车译文\n");
+        string fileNoBodyTransHash = LyricsDocumentPolicy.DigestBytes(await File.ReadAllBytesAsync(fileNoBodyTrans));
+        await old.ExecuteAsync("INSERT INTO Music(Id,SongId,SourceId,Path) VALUES(63,163,0,?),(64,164,0,?),(65,165,0,?),(66,166,0,?),(67,167,0,?),(68,168,0,?)",
+            trackPath, instPath, fileBodyPath, "C:\\fixture\\badjson.flac", fileNoBodyPath, fileMissingPath);
         await old.ExecuteAsync("INSERT INTO AutomationLyrics VALUES(63,?,'[00:01.000]心象的フラクタル',1,10,1)",
             $"{{\"storage\":\"database\",\"pathHash\":\"{trackPathHash}\",\"instrumental\":false}}");
         await old.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(63,'zh-CN',?,'[00:01.000]心象分形\n',11,1)",
             $"{{\"language\":\"简体中文\",\"source\":\"automation\",\"ownerKind\":\"version\",\"ownerId\":63,\"revision\":1,\"originalHash\":\"OH1\",\"sourceHash\":\"SH1\",\"sourceOrder\":\"file,database,online\",\"locatorHash\":\"LH1\",\"storage\":\"database\",\"override\":false}}");
         await old.ExecuteAsync("INSERT INTO AutomationLyrics VALUES(64,?,NULL,0,12,1)",
             $"{{\"storage\":\"database\",\"pathHash\":\"{instPathHash}\",\"instrumental\":true}}");
+        // H3: v27 storage='file' with body -> preserved as database fallback; without body + file present -> verified file hash; missing file -> conflict.
+        await old.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(65,'zh-CN',?,'[00:01.000]保留正文\n',13,1)",
+            $"{{\"language\":\"简体中文\",\"source\":\"database\",\"ownerKind\":\"song\",\"ownerId\":165,\"revision\":1,\"originalHash\":\"OH65\",\"sourceHash\":\"SH65\",\"sourceOrder\":\"file,database,online\",\"locatorHash\":\"LH65\",\"storage\":\"file\",\"override\":false}}");
+        await old.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(67,'zh-CN',?,NULL,14,1)",
+            $"{{\"language\":\"简体中文\",\"source\":\"file\",\"ownerKind\":\"file\",\"ownerId\":67,\"revision\":0,\"originalHash\":\"OH67\",\"sourceHash\":\"SH67\",\"sourceOrder\":\"file,database,online\",\"locatorHash\":\"LH67\",\"storage\":\"file\",\"override\":false}}");
+        await old.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(68,'zh-CN',?,NULL,15,1)",
+            $"{{\"language\":\"简体中文\",\"source\":\"file\",\"ownerKind\":\"file\",\"ownerId\":68,\"revision\":0,\"originalHash\":\"OH68\",\"sourceHash\":\"SH68\",\"sourceOrder\":\"file,database,online\",\"locatorHash\":\"LH68\",\"storage\":\"file\",\"override\":false}}");
+        // M11④: non-numeric ownerId/revision JSON must record conflict instead of crashing migration.
+        await old.ExecuteAsync("INSERT INTO AutomationTranslation VALUES(66,'zh-CN',?,'[00:01.000]脏数据\n',16,1)",
+            "{\"source\":\"database\",\"ownerId\":\"66\",\"revision\":\"bad\",\"storage\":\"database\"}");
         await old.CloseAsync();
 
         var backups = new List<string>();
@@ -381,8 +399,23 @@ internal static class MigrationBackupChecks
                 "v28 migrates and rebinds AutomationTranslation into LyricsTranslation");
             check(await upgraded.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMutationState WHERE CurrentChangeId IS NOT NULL") == 0,
                 "v28 retires permanently non-undoable legacy ownership so grouping is not blocked");
-            check(await upgraded.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0,
-                "v28 clean migration records zero conflicts");
+            check(await upgraded.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=65 AND StorageKind='database' AND TranslationLrc LIKE '%保留正文%'") == 1,
+                "v28 preserves v27 storage=file translation body as playable database fallback");
+            check(await upgraded.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=67 AND StorageKind='file' AND TranslationFileHash=?", fileNoBodyTransHash) == 1,
+                "v28 hashes existing sidecar translation file when v27 body is null");
+            check(await upgraded.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMigrationConflict WHERE MusicId=68 AND Reason='missing_file_translation_hash'") == 1,
+                "v28 logs conflict instead of inserting dead null-hash file binding");
+            check(await upgraded.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMigrationConflict WHERE MusicId=66 AND Reason='invalid_source_json'") == 1,
+                "v28 tolerates non-numeric JSON ownerId/revision and records conflict");
+
+            // H2: updating a file-backed LyricsTranslation row to database/User must invalidate file:<pathHash>.
+            string filePathHash = await upgraded.ExecuteScalarAsync<string>("SELECT TranslationPathHash FROM LyricsTranslation WHERE MusicId=67");
+            await upgraded.ExecuteAsync("INSERT OR REPLACE INTO LyricsMutationState(ResourceKey,MusicId,Kind,LanguageKey,Generation,CurrentChangeId) VALUES(?,67,'file_trans','简体中文',5,99)",
+                LyricsDocumentPolicy.PhysicalFileKey(filePathHash));
+            await upgraded.ExecuteAsync("UPDATE LyricsTranslation SET StorageKind='database',TranslationLrc='[00:01.000]用户修改',TranslationPathHash=NULL,TranslationFileHash=NULL,Provenance='User' WHERE MusicId=67");
+            check(await upgraded.ExecuteScalarAsync<long>("SELECT Generation FROM LyricsMutationState WHERE ResourceKey=?", LyricsDocumentPolicy.PhysicalFileKey(filePathHash)) == 6 &&
+                await upgraded.ExecuteScalarAsync<long?>("SELECT CurrentChangeId FROM LyricsMutationState WHERE ResourceKey=?", LyricsDocumentPolicy.PhysicalFileKey(filePathHash)) is null,
+                "taking over a file-backed translation invalidates its physical file ownership");
 
             await upgraded.ExecuteAsync("PRAGMA recursive_triggers=OFF");
             await upgraded.ExecuteAsync("INSERT INTO LyricsMutationState(ResourceKey,MusicId,Kind,LanguageKey,Generation,CurrentChangeId) VALUES('db_orig:s:163',163,'db_orig',NULL,10,45)");
@@ -788,6 +821,50 @@ internal static class MigrationBackupChecks
         }
     }
 
+    private static async Task CheckSameLyricsMergeRebindsTranslationsAsync(string root, Action<bool, string> check)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "same-lyrics-merge")).FullName;
+        var db = await LibraryDatabaseMigration.OpenAsync(null, directory, async (conn, _) =>
+        {
+            await conn.CreateTableAsync<Music>();
+            await conn.CreateTableAsync<SongRecord>();
+            await conn.CreateTableAsync<SongLyricsRecord>();
+            await conn.CreateTableAsync<VersionLyricsOverrideRecord>();
+            await conn.CreateTableAsync<PlayListMusic>();
+            await conn.CreateTableAsync<SongVersionOperationRecord>();
+            await conn.CreateTableAsync<SongVersionSchemaRecord>();
+            await conn.CreateTableAsync<SongAutoLinkRecord>();
+            await conn.CreateTableAsync<SongAutoLinkDirtyRecord>();
+            await conn.CreateTableAsync<SongAutoLinkPendingRecord>();
+        }, _ => { });
+        try
+        {
+            await db.ExecuteAsync("INSERT INTO Song(Id,Title,Artist,Album,Revision,LyricsSourceMusicId) VALUES(10,'Same','Art','Alb',1,101),(20,'Same','Art','Alb',1,201)");
+            await db.ExecuteAsync("INSERT INTO Music(Id,SongId,Title,Author,Album,Path,SourceId,IsDetached,IsMissing,IsCueContainer) VALUES(101,10,'Same','Art','Alb','C:\\m\\a.flac',0,0,0,0),(201,20,'Same','Art','Alb','C:\\m\\b.flac',0,0,0,0)");
+            await db.ExecuteAsync("INSERT INTO SongLyrics(SongId,Lyrics,LyricsFormat,SourceKind,SourceKey,Revision,Diagnostic) VALUES(10,'[00:01.000]Shared',1,'User','',1,''),(20,'[00:01.000]Shared',1,'User','',1,'')");
+            string oldKey = LyricsDocumentPolicy.ComputeOriginalBindingKey("database", "song", 20, "src", "loc", "orig");
+            await db.ExecuteAsync("""
+                INSERT INTO LyricsTranslation(
+                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                VALUES(201,'简体中文',?,'database','song',20,1,'orig','src','loc','[00:01.000]译文T\n','database',NULL,NULL,'Automation',0,0,1)
+                """, oldKey);
+            var parser = new LyricsParser();
+            var lyrics = new LyricsRepository(db, parser);
+            await lyrics.InitializeAsync();
+            var store = new SongVersionStore(db);
+            await store.InitializeAsync();
+            var preview = await store.PreviewMergeAsync(101, 201, lyrics);
+            await store.MergeAsync(preview, 10, collapseDuplicates: false);
+            string expectedKey = LyricsDocumentPolicy.ComputeOriginalBindingKey("database", "song", 10, "src", "loc", "orig");
+            check(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=201 AND OriginalBindingKey=? AND OriginalOwnerKind='song' AND OriginalOwnerId=10", expectedKey) == 1 &&
+                await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE OriginalBindingKey=?", oldKey) == 0,
+                "manual merge of songs with identical original lyrics rebinds non-target song translations to target SongId");
+        }
+        finally { await db.CloseAsync(); }
+    }
+
     private static void CheckTranslationRebindHelper(string root, Action<bool, string> check)
     {
         string dbPath = Path.Combine(root, "rebind-helper.db");
@@ -828,6 +905,18 @@ internal static class MigrationBackupChecks
         int oldCount = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE OriginalBindingKey=?", oldKey);
         int newCount = conn.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE OriginalBindingKey=? AND OriginalOwnerKind='version' AND OriginalOwnerId=1 AND OriginalRevision=2 AND Revision=2", expectedKey);
         check(oldCount == 0 && newCount == 1, "shared LyricsTranslationRebind rebinds owner and binding key cleanly");
+
+        // H7: INSERT failure must throw and roll back the outer transaction rather than committing an orphan DELETE.
+        conn.Execute("CREATE TRIGGER reject_rebind_insert BEFORE INSERT ON LyricsTranslation BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+        bool threw = false;
+        try
+        {
+            conn.RunInTransaction(() =>
+                LyricsTranslationRebind.RebindOwner(conn.Handle, 1, "version", 1, "song", 99, 3));
+        }
+        catch (InvalidDataException) { threw = true; }
+        check(threw && conn.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE OriginalBindingKey=?", expectedKey) == 1,
+            "LyricsTranslationRebind rolls back delete when insert fails");
     }
 
     private static async Task ExpectFailureAsync(string directory, Action<bool, string> check, string message, bool future = false)

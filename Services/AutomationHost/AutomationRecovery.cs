@@ -47,7 +47,7 @@ internal sealed partial class PlayerLibrarySession
         {
             bool archived = false;
             try { await database.RunInTransactionAsync(db => archived = ArchiveOne(db, now)).ConfigureAwait(false); }
-            catch (SQLiteException) { return; }
+            catch (Exception ex) when (ex is SQLiteException or InvalidDataException) { return; }
             if (!archived) return;
         }
     }

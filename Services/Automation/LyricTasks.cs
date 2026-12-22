@@ -284,7 +284,8 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 bool overwritesExistingInst = overwrite && info.Source != "none";
                 var instPreview = new LyricsPreview("database", null, overwritesExistingInst, null, false, null, Instrumental: true);
                 var instPlan = new LyricsPlan(pathHash, instSource, null, 0, null, null, null,
-                    prevRow.Existed ? prevRow.Lyrics : null, null, origChangeId,
+                    prevRow.Existed && prevRow.SourceKind != LyricsDocumentPolicy.InstrumentalKind ? prevRow.Lyrics : null,
+                    null, origChangeId,
                     null, null, null,
                     PreviousRow: prevRow,
                     ExpectedOriginalGeneration: origGen);
@@ -295,6 +296,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             string stem = Path.ChangeExtension(snapshot.Path, null)!;
             bool lrcExists = LocalFile(lrcPath);
             bool translatedExists = LocalFile(translatedPath);
+            bool pronunciationExists = LocalFile(pronunciationPath);
             string language = Canonical(target);
             var existingFileBinding = snapshot.TranslationRows?.FirstOrDefault(r =>
                 r.StorageKind == LyricsDocumentPolicy.StorageFile &&
@@ -313,6 +315,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 if (info.Source != "none") return new(track, "original_present");
                 if (writeFile && lrcExists) return new(track, "original_present");
                 if (proposal.Translation != null && hasExistingTranslation) return new(track, "translation_present");
+                if (writeFile && proposal.Pronunciation != null && pronunciationExists) return new(track, "pronunciation_present");
             }
             if (writeFile && HasHigherPriorityNonLrcOriginal(stem))
                 return new(track, "higher_priority_sidecar");
@@ -424,6 +427,13 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                     return new(track, "pronunciation_misaligned");
                 if (writeFile && HasHigherPriorityNonLrcPronunciation(stem, "lrc"))
                     return new(track, "higher_priority_sidecar");
+            }
+
+            if (writeFile && pronunciationExists && normalizedPronunciation == null)
+            {
+                var bytes = await ReadAsync(pronunciationPath, LyricsParser.MaxContentLength, token).ConfigureAwait(false);
+                if (!_parser.CanAlignTranslation(parsedDoc, LyricsFilePolicy.ReadText(bytes), token))
+                    return new(track, "pronunciation_misaligned");
             }
 
             LyricsFileBaseline[]? files = null;
@@ -570,8 +580,9 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                             break;
                         case LyricsSemanticState.Unsupported:
                         case LyricsSemanticState.Unavailable:
-                        case LyricsSemanticState.Missing:
                             return new(track, "source_unknown");
+                        case LyricsSemanticState.Missing:
+                            break;
                     }
                     break;
                 case LyricsSource.Online:
@@ -634,23 +645,25 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         if (hasDocTranslation || hasFileTranslation || hasDbAccepted || hasVerifiedFileAccepted)
             existingState = "translation_present";
         else if (existingRow is { Suppressed: 1 })
-            existingState = "missing";
+            existingState = "cleared";
         else if (await HasCacheAsync(prepared.OriginalHash, language, token).ConfigureAwait(false))
             existingState = "translation_present";
 
         if (!export && proposal is null) return new(track, existingState);
 
-        string resKey = writeFile
-            ? transCanonicalKey
-            : LyricsDocumentPolicy.DbTranslationKey(track.MusicId, language, bindingKey);
-        var (transGen, transChangeId) = snapshot.StateFor(resKey);
+        string dbTransKey = LyricsDocumentPolicy.DbTranslationKey(track.MusicId, language, bindingKey);
+        var (dbTransGen, dbTransChangeId) = snapshot.StateFor(dbTransKey);
+        var (fileTransGen, fileTransChangeId) = snapshot.StateFor(transCanonicalKey);
+        long transGen = writeFile ? fileTransGen : dbTransGen;
+        long? transChangeId = writeFile ? fileTransChangeId : dbTransChangeId;
 
         var lines = prepared.UniqueLines.Select(line => new Line(line.Number, line.Text)).ToArray();
         var task = new TranslationTask("", prepared.OriginalHash, hash, language, source, file ? "version" : owner,
             file ? track.MusicId : id, revision, lines, SourceOrder: order);
+        // 基线同时纳入数据库与物理文件两份代次，确保 export 与后续 writeFile=true 二次纠正生成同一 TaskId。
         var baseline = JsonSerializer.Serialize(task, AutomationJson.Default.TranslationTask)
             + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration)
-            + FormattableString.Invariant($"{track.MusicId}|{track.SongId}|{transGen}|")
+            + FormattableString.Invariant($"{track.MusicId}|{track.SongId}|{dbTransGen}|{fileTransGen}|")
             + Wire.Digest(snapshot.Path) + locator
             + (translatedFileStamp.Length > 0 ? "|" + translatedFileStamp : "");
         if (grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.Json;
 using SQLite;
@@ -217,6 +218,9 @@ internal static partial class LibraryDatabaseMigration
                 BEGIN
                     UPDATE LyricsMutationState SET Generation=Generation+1,CurrentChangeId=NULL
                     WHERE ResourceKey='db_trans:' || OLD.MusicId || ':' || OLD.LanguageKey || ':' || OLD.OriginalBindingKey;
+                    UPDATE LyricsMutationState SET Generation=Generation+1,CurrentChangeId=NULL
+                    WHERE OLD.StorageKind='file' AND OLD.TranslationPathHash IS NOT NULL
+                        AND ResourceKey='file:' || OLD.TranslationPathHash;
                 END
                 """);
             db.Execute("DROP TRIGGER IF EXISTS LyricsGuard_Translation_DELETE");
@@ -225,6 +229,9 @@ internal static partial class LibraryDatabaseMigration
                 BEGIN
                     UPDATE LyricsMutationState SET Generation=Generation+1,CurrentChangeId=NULL
                     WHERE ResourceKey='db_trans:' || OLD.MusicId || ':' || OLD.LanguageKey || ':' || OLD.OriginalBindingKey;
+                    UPDATE LyricsMutationState SET Generation=Generation+1,CurrentChangeId=NULL
+                    WHERE OLD.StorageKind='file' AND OLD.TranslationPathHash IS NOT NULL
+                        AND ResourceKey='file:' || OLD.TranslationPathHash;
                 END
                 """);
         }
@@ -261,228 +268,294 @@ internal static partial class LibraryDatabaseMigration
     }
 
     // v28：消除双真值叠加表与全部内容清零触发器，迁移为单一权威原文 + 一等译文 + 纯元数据归属表。
+    private const int MigrationBatchSize = 256;
+
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(LegacyLyricsRow))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(LegacyTranslationRow))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ExistingOverrideRow))]
     private static void UpgradeUnifiedLyricsV28(SQLiteConnection db)
     {
         EnsureUnifiedLyricsSchema(db);
         DropLegacyLyricsTriggers(db);
 
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var promotedOriginals = new Dictionary<int, (long Revision, string Lyrics)>();
+        var promotedOriginals = new Dictionary<int, (long Revision, string SourceHash)>();
         bool hasMusic = HasTable(db, "Music");
         bool hasOverride = HasTable(db, "VersionLyricsOverride");
 
         if (HasTable(db, "AutomationLyrics"))
         {
-            var rows = db.Query<LegacyLyricsRow>(
-                "SELECT MusicId,Source,Lyrics,LyricsFormat,CurrentChangeId,Generation FROM AutomationLyrics ORDER BY MusicId");
-            foreach (var row in rows)
+            int lastMusicId = int.MinValue;
+            while (true)
             {
-                string? path = hasMusic ? db.ExecuteScalar<string?>("SELECT Path FROM Music WHERE Id=?", row.MusicId) : null;
-                if (!TryReadJsonObject(row.Source, out var storage, out var pathHash, out var instrumental))
+                var rows = db.Query<LegacyLyricsRow>(
+                    "SELECT MusicId,Source,Lyrics,LyricsFormat,CurrentChangeId,Generation FROM AutomationLyrics WHERE MusicId>? ORDER BY MusicId LIMIT ?",
+                    lastMusicId, MigrationBatchSize);
+                if (rows.Count == 0) break;
+                foreach (var row in rows)
                 {
-                    RecordConflict(db, "AutomationLyrics", row.MusicId, null, "invalid_source_json", row.Source, row.Lyrics, now);
-                    if (row.Generation > 0)
-                        UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
-                            LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
-                    continue;
-                }
-
-                if (row.CurrentChangeId is null)
-                {
-                    if (row.Generation > 0)
+                    lastMusicId = row.MusicId;
+                    string? path = hasMusic ? db.ExecuteScalar<string?>("SELECT Path FROM Music WHERE Id=?", row.MusicId) : null;
+                    if (!TryReadJsonObject(row.Source, out var storage, out var pathHash, out var instrumental))
                     {
-                        string key = storage == "file" && !string.IsNullOrWhiteSpace(path)
-                            ? LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(LyricsDocumentPolicy.SidecarLrcPath(path)))
-                            : LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId);
-                        string kind = storage == "file" ? LyricsDocumentPolicy.KindFileOriginal : LyricsDocumentPolicy.KindDbOriginal;
-                        UpsertRetiredState(db, key, row.MusicId, kind, null, row.Generation);
+                        RecordConflict(db, "AutomationLyrics", row.MusicId, null, "invalid_source_json", row.Source, row.Lyrics, now);
+                        if (row.Generation > 0)
+                            UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
+                                LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
+                        continue;
                     }
-                    continue;
-                }
 
-                if (storage == "file")
-                {
-                    string key = !string.IsNullOrWhiteSpace(path)
-                        ? LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(LyricsDocumentPolicy.SidecarLrcPath(path)))
-                        : LyricsDocumentPolicy.PhysicalFileKey(pathHash ?? row.MusicId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    UpsertRetiredState(db, key, row.MusicId, LyricsDocumentPolicy.KindFileOriginal, null, row.Generation);
-                    continue;
-                }
+                    if (row.CurrentChangeId is null)
+                    {
+                        if (row.Generation > 0)
+                        {
+                            string key = storage == "file" && !string.IsNullOrWhiteSpace(path)
+                                ? LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(LyricsDocumentPolicy.SidecarLrcPath(path)))
+                                : LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId);
+                            string kind = storage == "file" ? LyricsDocumentPolicy.KindFileOriginal : LyricsDocumentPolicy.KindDbOriginal;
+                            UpsertRetiredState(db, key, row.MusicId, kind, null, row.Generation);
+                        }
+                        continue;
+                    }
 
-                if (string.IsNullOrWhiteSpace(path) || !string.Equals(pathHash, LyricsDocumentPolicy.Digest(path), StringComparison.Ordinal))
-                {
-                    RecordConflict(db, "AutomationLyrics", row.MusicId, null, "path_mismatch", row.Source, row.Lyrics, now);
-                    if (row.Generation > 0)
+                    if (storage == "file")
+                    {
+                        string key = !string.IsNullOrWhiteSpace(path)
+                            ? LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(LyricsDocumentPolicy.SidecarLrcPath(path)))
+                            : LyricsDocumentPolicy.PhysicalFileKey(pathHash ?? row.MusicId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        UpsertRetiredState(db, key, row.MusicId, LyricsDocumentPolicy.KindFileOriginal, null, row.Generation);
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(path) || !string.Equals(pathHash, LyricsDocumentPolicy.Digest(path), StringComparison.Ordinal))
+                    {
+                        RecordConflict(db, "AutomationLyrics", row.MusicId, null, "path_mismatch", row.Source, row.Lyrics, now);
+                        if (row.Generation > 0)
+                            UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
+                                LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
+                        continue;
+                    }
+
+                    if (!hasOverride)
+                    {
+                        RecordConflict(db, "AutomationLyrics", row.MusicId, null, "missing_override_table", row.Source, row.Lyrics, now);
+                        continue;
+                    }
+
+                    var existing = db.FindWithQuery<ExistingOverrideRow>(
+                        "SELECT MusicId,Lyrics,SourceKind,SourceKey,Diagnostic,Revision FROM VersionLyricsOverride WHERE MusicId=?", row.MusicId);
+                    var existingState = existing is null
+                        ? LyricsSemanticState.Missing
+                        : LyricsDocumentPolicy.Classify(existing.Lyrics, existing.SourceKind, existing.SourceKey, existing.Diagnostic);
+
+                    if (existingState != LyricsSemanticState.Missing)
+                    {
+                        RecordConflict(db, "AutomationLyrics", row.MusicId, null, "authoritative_override_exists", row.Source, row.Lyrics, now);
+                        if (row.Generation > 0)
+                            UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
+                                LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
+                        continue;
+                    }
+
+                    long nextRev = (existing?.Revision ?? 0) + 1;
+                    if (instrumental)
+                    {
+                        db.Execute("""
+                            INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                            VALUES(?,'',0,NULL,NULL,?,'Instrumental','','')
+                            ON CONFLICT(MusicId) DO UPDATE SET Lyrics='',LyricsFormat=0,TranslatedLyrics=NULL,PronunciationLyrics=NULL,
+                                Revision=excluded.Revision,SourceKind='Instrumental',SourceKey='',Diagnostic=''
+                            """, row.MusicId, nextRev);
                         UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
                             LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
-                    continue;
-                }
-
-                if (!hasOverride)
-                {
-                    RecordConflict(db, "AutomationLyrics", row.MusicId, null, "missing_override_table", row.Source, row.Lyrics, now);
-                    continue;
-                }
-
-                var existing = db.FindWithQuery<ExistingOverrideRow>(
-                    "SELECT MusicId,Lyrics,SourceKind,SourceKey,Diagnostic,Revision FROM VersionLyricsOverride WHERE MusicId=?", row.MusicId);
-                var existingState = existing is null
-                    ? LyricsSemanticState.Missing
-                    : LyricsDocumentPolicy.Classify(existing.Lyrics, existing.SourceKind, existing.SourceKey, existing.Diagnostic);
-
-                if (existingState != LyricsSemanticState.Missing)
-                {
-                    RecordConflict(db, "AutomationLyrics", row.MusicId, null, "authoritative_override_exists", row.Source, row.Lyrics, now);
-                    if (row.Generation > 0)
+                    }
+                    else if (!string.IsNullOrWhiteSpace(row.Lyrics))
+                    {
+                        db.Execute("""
+                            INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                            VALUES(?,?,?,NULL,NULL,?,'Automation','','')
+                            ON CONFLICT(MusicId) DO UPDATE SET Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
+                                TranslatedLyrics=NULL,PronunciationLyrics=NULL,Revision=excluded.Revision,
+                                SourceKind='Automation',SourceKey='',Diagnostic=''
+                            """, row.MusicId, row.Lyrics, row.LyricsFormat, nextRev);
+                        promotedOriginals[row.MusicId] = (nextRev, LyricsDocumentPolicy.Digest(row.Lyrics));
                         UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
                             LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
-                    continue;
+                    }
+                    else
+                    {
+                        RecordConflict(db, "AutomationLyrics", row.MusicId, null, "empty_active_lyrics", row.Source, row.Lyrics, now);
+                    }
                 }
-
-                long nextRev = (existing?.Revision ?? 0) + 1;
-                if (instrumental)
-                {
-                    db.Execute("""
-                        INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
-                        VALUES(?,'',0,NULL,NULL,?,'Instrumental','','')
-                        ON CONFLICT(MusicId) DO UPDATE SET Lyrics='',LyricsFormat=0,TranslatedLyrics=NULL,PronunciationLyrics=NULL,
-                            Revision=excluded.Revision,SourceKind='Instrumental',SourceKey='',Diagnostic=''
-                        """, row.MusicId, nextRev);
-                    UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
-                        LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
-                }
-                else if (!string.IsNullOrWhiteSpace(row.Lyrics))
-                {
-                    db.Execute("""
-                        INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
-                        VALUES(?,?,?,NULL,NULL,?,'Automation','','')
-                        ON CONFLICT(MusicId) DO UPDATE SET Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
-                            TranslatedLyrics=NULL,PronunciationLyrics=NULL,Revision=excluded.Revision,
-                            SourceKind='Automation',SourceKey='',Diagnostic=''
-                        """, row.MusicId, row.Lyrics, row.LyricsFormat, nextRev);
-                    promotedOriginals[row.MusicId] = (nextRev, row.Lyrics);
-                    UpsertRetiredState(db, LyricsDocumentPolicy.DbOriginalVersionKey(row.MusicId), row.MusicId,
-                        LyricsDocumentPolicy.KindDbOriginal, null, row.Generation);
-                }
-                else
-                {
-                    RecordConflict(db, "AutomationLyrics", row.MusicId, null, "empty_active_lyrics", row.Source, row.Lyrics, now);
-                }
+                if (rows.Count < MigrationBatchSize) break;
             }
         }
 
         if (HasTable(db, "AutomationTranslation"))
         {
-            var rows = db.Query<LegacyTranslationRow>(
-                "SELECT MusicId,LanguageKey,Source,TranslationLrc,CurrentChangeId,Generation FROM AutomationTranslation ORDER BY MusicId,LanguageKey");
-            foreach (var row in rows)
+            bool hasCursor = false;
+            int lastMusicId = int.MinValue;
+            string lastLang = "";
+            while (true)
             {
-                string lang = LyricsDocumentPolicy.CanonicalLanguage(row.LanguageKey);
-                if (row.CurrentChangeId is null)
+                var rows = hasCursor
+                    ? db.Query<LegacyTranslationRow>(
+                        "SELECT MusicId,LanguageKey,Source,TranslationLrc,CurrentChangeId,Generation FROM AutomationTranslation WHERE MusicId>? OR (MusicId=? AND LanguageKey>?) ORDER BY MusicId,LanguageKey LIMIT ?",
+                        lastMusicId, lastMusicId, lastLang, MigrationBatchSize)
+                    : db.Query<LegacyTranslationRow>(
+                        "SELECT MusicId,LanguageKey,Source,TranslationLrc,CurrentChangeId,Generation FROM AutomationTranslation ORDER BY MusicId,LanguageKey LIMIT ?",
+                        MigrationBatchSize);
+                if (rows.Count == 0) break;
+                hasCursor = true;
+                foreach (var row in rows)
                 {
-                    if (row.Generation > 0)
-                        UpsertRetiredState(db, LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, "legacy"),
-                            row.MusicId, LyricsDocumentPolicy.KindDbTranslation, lang, row.Generation);
-                    continue;
-                }
-
-                if (!TryReadTranslationSource(row.Source, out var basis))
-                {
-                    RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "invalid_source_json", row.Source, row.TranslationLrc, now);
-                    if (row.Generation > 0)
-                        UpsertRetiredState(db, LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, "legacy"),
-                            row.MusicId, LyricsDocumentPolicy.KindDbTranslation, lang, row.Generation);
-                    continue;
-                }
-
-                string origSource, origOwnerKind, sourceHash, locatorHash;
-                int origOwnerId;
-                long origRevision;
-                if (basis.Source == "automation")
-                {
-                    if (!promotedOriginals.TryGetValue(row.MusicId, out var promoted))
+                    lastMusicId = row.MusicId;
+                    lastLang = row.LanguageKey;
+                    string lang = LyricsDocumentPolicy.CanonicalLanguage(row.LanguageKey);
+                    if (row.CurrentChangeId is null)
                     {
-                        RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "missing_promoted_original", row.Source, row.TranslationLrc, now);
+                        if (row.Generation > 0)
+                            UpsertRetiredState(db, LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, "legacy"),
+                                row.MusicId, LyricsDocumentPolicy.KindDbTranslation, lang, row.Generation);
                         continue;
                     }
-                    origSource = LyricsDocumentPolicy.SourceDatabase;
-                    origOwnerKind = LyricsDocumentPolicy.OwnerVersion;
-                    origOwnerId = row.MusicId;
-                    origRevision = promoted.Revision;
-                    sourceHash = LyricsDocumentPolicy.Digest(promoted.Lyrics);
-                    locatorHash = LyricsDocumentPolicy.DatabaseLocatorHash(LyricsDocumentPolicy.AutomationKind, "");
-                }
-                else if (basis.Source == "database")
-                {
-                    origSource = LyricsDocumentPolicy.SourceDatabase;
-                    origOwnerKind = basis.OwnerKind;
-                    origOwnerId = basis.OwnerId;
-                    origRevision = basis.Revision;
-                    sourceHash = basis.SourceHash;
-                    locatorHash = basis.LocatorHash;
-                }
-                else if (basis.Source == "file")
-                {
-                    origSource = LyricsDocumentPolicy.SourceFile;
-                    origOwnerKind = LyricsDocumentPolicy.OwnerFile;
-                    origOwnerId = row.MusicId;
-                    origRevision = 0;
-                    sourceHash = basis.SourceHash;
-                    locatorHash = basis.LocatorHash;
-                }
-                else
-                {
-                    RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "unsupported_source", row.Source, row.TranslationLrc, now);
-                    continue;
-                }
 
-                string bindingKey = LyricsDocumentPolicy.ComputeOriginalBindingKey(
-                    origSource, origOwnerKind, origOwnerId, sourceHash, locatorHash, basis.OriginalHash);
-                string? path = hasMusic ? db.ExecuteScalar<string?>("SELECT Path FROM Music WHERE Id=?", row.MusicId) : null;
+                    if (!TryReadTranslationSource(row.Source, out var basis))
+                    {
+                        RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "invalid_source_json", row.Source, row.TranslationLrc, now);
+                        if (row.Generation > 0)
+                            UpsertRetiredState(db, LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, "legacy"),
+                                row.MusicId, LyricsDocumentPolicy.KindDbTranslation, lang, row.Generation);
+                        continue;
+                    }
 
-                if (basis.Storage == "file")
-                {
-                    string? transPathHash = !string.IsNullOrWhiteSpace(path)
-                        ? LyricsDocumentPolicy.CanonicalPathHash(LyricsDocumentPolicy.SidecarTranslatedLrcPath(path))
-                        : null;
-                    db.Execute("""
-                        INSERT INTO LyricsTranslation(
-                            MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
-                            OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
-                            TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
-                        VALUES(?,?,?,?,?,?,?,?,?,?,NULL,'file',?,NULL,'Automation',?,0,1)
-                        ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
-                            OriginalRevision=excluded.OriginalRevision,TranslationLrc=NULL,StorageKind='file',
-                            TranslationPathHash=excluded.TranslationPathHash,TranslationFileHash=NULL,
-                            Provenance='Automation',Override=excluded.Override,Suppressed=0,Revision=Revision+1
-                        """, row.MusicId, lang, bindingKey, origSource, origOwnerKind, origOwnerId,
-                        origRevision, basis.OriginalHash, sourceHash, locatorHash, transPathHash, basis.Override ? 1 : 0);
-                    string stateKey = transPathHash is not null
-                        ? LyricsDocumentPolicy.PhysicalFileKey(transPathHash)
-                        : LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, bindingKey);
-                    UpsertRetiredState(db, stateKey, row.MusicId, LyricsDocumentPolicy.KindFileTranslation, lang, row.Generation);
+                    string origSource, origOwnerKind, sourceHash, locatorHash;
+                    int origOwnerId;
+                    long origRevision;
+                    if (basis.Source == "automation")
+                    {
+                        if (!promotedOriginals.TryGetValue(row.MusicId, out var promoted))
+                        {
+                            RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "missing_promoted_original", row.Source, row.TranslationLrc, now);
+                            continue;
+                        }
+                        origSource = LyricsDocumentPolicy.SourceDatabase;
+                        origOwnerKind = LyricsDocumentPolicy.OwnerVersion;
+                        origOwnerId = row.MusicId;
+                        origRevision = promoted.Revision;
+                        sourceHash = promoted.SourceHash;
+                        locatorHash = LyricsDocumentPolicy.DatabaseLocatorHash(LyricsDocumentPolicy.AutomationKind, "");
+                    }
+                    else if (basis.Source == "database")
+                    {
+                        origSource = LyricsDocumentPolicy.SourceDatabase;
+                        origOwnerKind = basis.OwnerKind;
+                        origOwnerId = basis.OwnerId;
+                        origRevision = basis.Revision;
+                        sourceHash = basis.SourceHash;
+                        locatorHash = basis.LocatorHash;
+                    }
+                    else if (basis.Source == "file")
+                    {
+                        origSource = LyricsDocumentPolicy.SourceFile;
+                        origOwnerKind = LyricsDocumentPolicy.OwnerFile;
+                        origOwnerId = row.MusicId;
+                        origRevision = 0;
+                        sourceHash = basis.SourceHash;
+                        locatorHash = basis.LocatorHash;
+                    }
+                    else
+                    {
+                        RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "unsupported_source", row.Source, row.TranslationLrc, now);
+                        continue;
+                    }
+
+                    string bindingKey = LyricsDocumentPolicy.ComputeOriginalBindingKey(
+                        origSource, origOwnerKind, origOwnerId, sourceHash, locatorHash, basis.OriginalHash);
+                    string? path = hasMusic ? db.ExecuteScalar<string?>("SELECT Path FROM Music WHERE Id=?", row.MusicId) : null;
+
+                    if (basis.Storage == "file")
+                    {
+                        string? transPathHash = !string.IsNullOrWhiteSpace(path)
+                            ? LyricsDocumentPolicy.CanonicalPathHash(LyricsDocumentPolicy.SidecarTranslatedLrcPath(path))
+                            : null;
+                        // v27 的 storage='file' 可能仍保存有效正文；优先保留为数据库回退，避免失去可播放译文。
+                        if (!string.IsNullOrWhiteSpace(row.TranslationLrc))
+                        {
+                            db.Execute("""
+                                INSERT INTO LyricsTranslation(
+                                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                                VALUES(?,?,?,?,?,?,?,?,?,?,?,'database',?,NULL,'Automation',?,0,1)
+                                ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                                    OriginalRevision=excluded.OriginalRevision,TranslationLrc=excluded.TranslationLrc,
+                                    StorageKind='database',TranslationPathHash=excluded.TranslationPathHash,
+                                    TranslationFileHash=NULL,Provenance='Automation',Override=excluded.Override,
+                                    Suppressed=0,Revision=Revision+1
+                                """, row.MusicId, lang, bindingKey, origSource, origOwnerKind, origOwnerId,
+                                origRevision, basis.OriginalHash, sourceHash, locatorHash, row.TranslationLrc, transPathHash, basis.Override ? 1 : 0);
+                            string stateKey = transPathHash is not null
+                                ? LyricsDocumentPolicy.PhysicalFileKey(transPathHash)
+                                : LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, bindingKey);
+                            UpsertRetiredState(db, stateKey, row.MusicId,
+                                transPathHash is not null ? LyricsDocumentPolicy.KindFileTranslation : LyricsDocumentPolicy.KindDbTranslation,
+                                lang, row.Generation);
+                        }
+                        else if (TryHashSidecarTranslationFile(path, out var verifiedPathHash, out var verifiedFileHash))
+                        {
+                            db.Execute("""
+                                INSERT INTO LyricsTranslation(
+                                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                                VALUES(?,?,?,?,?,?,?,?,?,?,NULL,'file',?,?,'Automation',?,0,1)
+                                ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                                    OriginalRevision=excluded.OriginalRevision,TranslationLrc=NULL,StorageKind='file',
+                                    TranslationPathHash=excluded.TranslationPathHash,TranslationFileHash=excluded.TranslationFileHash,
+                                    Provenance='Automation',Override=excluded.Override,Suppressed=0,Revision=Revision+1
+                                """, row.MusicId, lang, bindingKey, origSource, origOwnerKind, origOwnerId,
+                                origRevision, basis.OriginalHash, sourceHash, locatorHash, verifiedPathHash, verifiedFileHash, basis.Override ? 1 : 0);
+                            UpsertRetiredState(db, LyricsDocumentPolicy.PhysicalFileKey(verifiedPathHash!),
+                                row.MusicId, LyricsDocumentPolicy.KindFileTranslation, lang, row.Generation);
+                        }
+                        else
+                        {
+                            RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "missing_file_translation_hash", row.Source, row.TranslationLrc, now);
+                            if (row.Generation > 0)
+                            {
+                                string stateKey = transPathHash is not null
+                                    ? LyricsDocumentPolicy.PhysicalFileKey(transPathHash)
+                                    : LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, bindingKey);
+                                UpsertRetiredState(db, stateKey, row.MusicId,
+                                    transPathHash is not null ? LyricsDocumentPolicy.KindFileTranslation : LyricsDocumentPolicy.KindDbTranslation,
+                                    lang, row.Generation);
+                            }
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(row.TranslationLrc))
+                    {
+                        db.Execute("""
+                            INSERT INTO LyricsTranslation(
+                                MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                                OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                                TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,'database',NULL,NULL,'Automation',?,0,1)
+                            ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                                OriginalRevision=excluded.OriginalRevision,TranslationLrc=excluded.TranslationLrc,
+                                StorageKind='database',TranslationPathHash=NULL,TranslationFileHash=NULL,
+                                Provenance='Automation',Override=excluded.Override,Suppressed=0,Revision=Revision+1
+                            """, row.MusicId, lang, bindingKey, origSource, origOwnerKind, origOwnerId,
+                            origRevision, basis.OriginalHash, sourceHash, locatorHash, row.TranslationLrc, basis.Override ? 1 : 0);
+                        UpsertRetiredState(db, LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, bindingKey),
+                            row.MusicId, LyricsDocumentPolicy.KindDbTranslation, lang, row.Generation);
+                    }
+                    else
+                    {
+                        RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "empty_active_translation", row.Source, row.TranslationLrc, now);
+                    }
                 }
-                else if (!string.IsNullOrWhiteSpace(row.TranslationLrc))
-                {
-                    db.Execute("""
-                        INSERT INTO LyricsTranslation(
-                            MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
-                            OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
-                            TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
-                        VALUES(?,?,?,?,?,?,?,?,?,?,?,'database',NULL,NULL,'Automation',?,0,1)
-                        ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
-                            OriginalRevision=excluded.OriginalRevision,TranslationLrc=excluded.TranslationLrc,
-                            StorageKind='database',TranslationPathHash=NULL,TranslationFileHash=NULL,
-                            Provenance='Automation',Override=excluded.Override,Suppressed=0,Revision=Revision+1
-                        """, row.MusicId, lang, bindingKey, origSource, origOwnerKind, origOwnerId,
-                        origRevision, basis.OriginalHash, sourceHash, locatorHash, row.TranslationLrc, basis.Override ? 1 : 0);
-                    UpsertRetiredState(db, LyricsDocumentPolicy.DbTranslationKey(row.MusicId, lang, bindingKey),
-                        row.MusicId, LyricsDocumentPolicy.KindDbTranslation, lang, row.Generation);
-                }
-                else
-                {
-                    RecordConflict(db, "AutomationTranslation", row.MusicId, lang, "empty_active_translation", row.Source, row.TranslationLrc, now);
-                }
+                if (rows.Count < MigrationBatchSize) break;
             }
         }
 
@@ -491,6 +564,31 @@ internal static partial class LibraryDatabaseMigration
         db.Execute("DROP TABLE IF EXISTS AutomationLyrics");
         db.Execute("DROP TABLE IF EXISTS AutomationTranslation");
         InstallUnifiedLyricsGuards(db);
+    }
+
+    private static bool TryHashSidecarTranslationFile(string? audioPath, out string? pathHash, out string? fileHash)
+    {
+        pathHash = null;
+        fileHash = null;
+        if (string.IsNullOrWhiteSpace(audioPath)) return false;
+        try
+        {
+            string? folder = Path.GetDirectoryName(audioPath);
+            if (string.IsNullOrEmpty(folder)) return false;
+            string translatedPath = LyricsDocumentPolicy.SidecarTranslatedLrcPath(audioPath);
+            var info = new FileInfo(translatedPath);
+            if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                info.Length <= 0 || info.Length > LyricsParser.MaxContentLength)
+                return false;
+            byte[] bytes = File.ReadAllBytes(translatedPath);
+            pathHash = LyricsDocumentPolicy.CanonicalPathHash(translatedPath);
+            fileHash = LyricsDocumentPolicy.DigestBytes(bytes);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static void RecordConflict(SQLiteConnection db, string table, int musicId, string? lang, string reason,
@@ -546,8 +644,16 @@ internal static partial class LibraryDatabaseMigration
             string source = GetString(root, "source") ?? "";
             if (source.Length == 0) return false;
             string ownerKind = GetString(root, "ownerKind") ?? "version";
-            int ownerId = root.TryGetProperty("ownerId", out var oi) && oi.TryGetInt32(out int id) ? id : 0;
-            long revision = root.TryGetProperty("revision", out var rv) && rv.TryGetInt64(out long r) ? r : 0;
+            int ownerId = 0;
+            if (root.TryGetProperty("ownerId", out var oi) && oi.ValueKind != JsonValueKind.Null)
+            {
+                if (oi.ValueKind != JsonValueKind.Number || !oi.TryGetInt32(out ownerId)) return false;
+            }
+            long revision = 0;
+            if (root.TryGetProperty("revision", out var rv) && rv.ValueKind != JsonValueKind.Null)
+            {
+                if (rv.ValueKind != JsonValueKind.Number || !rv.TryGetInt64(out revision)) return false;
+            }
             string origHash = GetString(root, "originalHash") ?? "";
             string srcHash = GetString(root, "sourceHash") ?? "";
             string locHash = GetString(root, "locatorHash") ?? "";

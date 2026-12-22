@@ -59,14 +59,16 @@ internal static partial class GroupEdits
                     """, original.Preferred == id ? id : null, original.Favorite, original.Order, id, id);
                 target = checked((int)raw.sqlite3_last_insert_rowid(db));
                 CopyLyrics(db, original, target, true);
-                RebindGroupTranslations(db, id, "song", source, "song", target, 2);
+                long copiedRev = ReadLyricsRevision(db, "SongLyrics", "SongId", target, 2);
+                RebindGroupTranslations(db, id, "song", source, "song", target, copiedRev);
             }
             else
             {
                 if (op.CreatedOverride)
                 {
                     CopyLyrics(db, original, id, false);
-                    RebindGroupTranslations(db, id, "song", source, "version", id, 2);
+                    long overrideRev = ReadLyricsRevision(db, "VersionLyricsOverride", "MusicId", id, 2);
+                    RebindGroupTranslations(db, id, "song", source, "version", id, overrideRev);
                 }
                 RequireOne(db, """
                     UPDATE Song SET IsFavorite=max(IsFavorite,?),FavoriteOrder=max(FavoriteOrder,?),
@@ -164,15 +166,17 @@ internal static partial class GroupEdits
         }
         foreach (var entry in before.Entries)
             Execute(db, "UPDATE PlayListMusic SET SongId=? WHERE Id=? AND SongId<>?", entry.SongId, entry.Id, entry.SongId);
+        int sourceSongId = before.Members.Single(m => m.Id == id).SongId;
+        long sourceRevision = ReadLyricsRevision(db, "SongLyrics", "SongId", sourceSongId, 1);
         if (operation.CreatedOverride)
         {
-            RebindGroupTranslations(db, id, "version", id, "song", before.Songs[0].Id, 1);
+            RebindGroupTranslations(db, id, "version", id, "song", sourceSongId, sourceRevision);
             RequireOne(db, "DELETE FROM VersionLyricsOverride WHERE MusicId=?", id);
         }
         if (operation.CreatedSong)
         {
             int created = operation.Destination;
-            RebindGroupTranslations(db, id, "song", created, "song", before.Songs[0].Id, 1);
+            RebindGroupTranslations(db, id, "song", created, "song", sourceSongId, sourceRevision);
             Execute(db, "DELETE FROM SongLyrics WHERE SongId=?", created);
             RequireOne(db, "DELETE FROM SongAutoLink WHERE SongId=?", created);
             RequireOne(db, "DELETE FROM Song WHERE Id=? AND NOT EXISTS(SELECT 1 FROM Music WHERE SongId=?)", created, created);
@@ -180,6 +184,12 @@ internal static partial class GroupEdits
         }
         foreach (var song in before.Songs)
             Execute(db, "DELETE FROM SongAutoLinkDirty WHERE SongId=?", song.Id);
+    }
+
+    private static long ReadLyricsRevision(sqlite3 db, string table, string keyColumn, int keyValue, long fallback)
+    {
+        using var row = new BatchSql(db, $"SELECT Revision FROM {table} WHERE {keyColumn}=?", keyValue);
+        return row.Next() ? row.Number(0) : fallback;
     }
 
     private static void RebindGroupTranslations(sqlite3 db, int musicId,

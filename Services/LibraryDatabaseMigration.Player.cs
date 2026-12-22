@@ -13,21 +13,24 @@ internal sealed partial class PlayerLibrarySession
     private Task? _closing;
     private LibraryOwnership? _ownership;
 
+    // 保留可选 afterOpen 参数在末尾，兼容现有 6 参数调用方与发布探针的反射调用。
     internal Task<SQLiteAsyncConnection> OpenAsync(LibraryLocation location,
         Func<SQLiteAsyncConnection, LibraryDatabaseMigration.DatabaseVersion, Task> initializeSchema,
         Action<string> backupReady, Action<Exception> cleanupWarning, Action<Exception> compactionWarning,
-        CancellationToken token)
+        CancellationToken token,
+        Func<SQLiteAsyncConnection, CancellationToken, Task>? afterOpen = null)
     {
         lock (_sync)
         {
             if (_closing is not null) throw new OperationCanceledException("Library is closing.", token);
-            return _opening ??= OpenCoreAsync(location, initializeSchema, backupReady, cleanupWarning, compactionWarning, token);
+            return _opening ??= OpenCoreAsync(location, initializeSchema, backupReady, cleanupWarning, compactionWarning, afterOpen, token);
         }
     }
 
     private async Task<SQLiteAsyncConnection> OpenCoreAsync(LibraryLocation location,
         Func<SQLiteAsyncConnection, LibraryDatabaseMigration.DatabaseVersion, Task> initializeSchema,
         Action<string> backupReady, Action<Exception> cleanupWarning, Action<Exception> compactionWarning,
+        Func<SQLiteAsyncConnection, CancellationToken, Task>? afterOpen,
         CancellationToken token)
     {
         _ownership = await LibraryOwnership.AcquirePlayerAsync(location, token).ConfigureAwait(false);
@@ -40,6 +43,7 @@ internal sealed partial class PlayerLibrarySession
             Task? recovery = null;
             RecoverAutomation(database, ref recovery);
             if (recovery != null) await recovery.ConfigureAwait(false);
+            if (afterOpen != null) await afterOpen(database, token).ConfigureAwait(false);
             return database;
         }
         catch (Exception opening)

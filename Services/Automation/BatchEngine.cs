@@ -244,13 +244,14 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             }
             _undoHash = Wire.Digest(BatchJson.Serialize(_header) + SettingsHash());
             if (action == "undo" && _command.PlanHash != _undoHash) throw new InvalidDataException("plan_changed");
+            // 兼容历史纯元数据撤销子批次升级为 PlanVersion=2，确保多块 undo 可继续 resume/pause/cancel。
             _header = new("undo." + _undoHash, grant.InstanceId, grant.GrantRevision, grant.PolicyRevision, grant.Policy.WriteUntil,
                 _header.Target, _undoHash, "sealed", Count: _header.Next, Mode: _command.Mode, OnConflict: _command.OnConflict,
                 ChunkSize: _header.IncludesFiles || _header.IncludesGrouping ? 1 : _command.ChunkSize,
                 Parent: _command.Id, Bytes: _header.Bytes,
                 IncludesFiles: _header.IncludesFiles, IncludesGrouping: _header.IncludesGrouping,
                 OnlyMusicId: _command.OnlyMusicId, OnlyFields: _command.OnlyFields,
-                PlanVersion: _header.PlanVersion, ContainsLyrics: _header.ContainsLyrics);
+                PlanVersion: 2, ContainsLyrics: _header.ContainsLyrics);
             CheckAtomicLimit();
             ReadWork(db, action == "undo-plan" ? _command.Offset : 0);
         }

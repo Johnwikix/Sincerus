@@ -202,7 +202,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         try { await _pending; }
         finally
         {
-            // 不等待用户关闭弹窗。只排空实际发出的读写，停止管道。
+            // 只排空实际发出的读写，停止管道。
             await (_host?.StopAsync() ?? Task.CompletedTask);
         }
     }

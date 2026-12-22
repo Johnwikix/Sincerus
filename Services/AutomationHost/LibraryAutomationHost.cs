@@ -57,7 +57,8 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
             int tier = requested ?? ResolveExistingTier(previous, same, match, now);
             int access = tier >= 2 ? 2 : 1;
-            bool preserveExistingGrant = requested is null && compatibleUpgrade && same && previous.Access == 2 && previous.Policy.WriteUntil > now;
+            // 非用户主动切换档位时始终保留既有有效 WriteUntil，避免有限授权在重启或改策略后被永久化。
+            bool preserveExistingGrant = requested is null && same && match && previous.Access == 2 && previous.Policy.WriteUntil > now;
             bool allowFiles = preserveExistingGrant ? previous.Policy.AllowFileWrites : tier == 3;
             long writeUntil = preserveExistingGrant ? previous.Policy.WriteUntil : (tier >= 2 ? PersistentWriteUntil : 0);
             policy = policy with

@@ -429,7 +429,7 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
         string? displayedCacheTarget = !string.IsNullOrWhiteSpace(cachedAutoTranslation)
             ? cachedTargetLanguage
             : null;
-        var projected = Project(displayDocument, music.Duration.TotalMilliseconds, token);
+        var projected = Project(displayDocument, music.Duration.TotalMilliseconds, token, hasExplicitPronunciation: generatedPronunciation is null);
         return new(projected, document, generatedPronunciation, selectedSource, hasAuthoritativeTranslation, displayedCacheTarget,
             resolved.LocalSource, state.Version, state.Target);
     }
@@ -569,18 +569,20 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
         => LyricsSidecarReader.TryImport(parser, original, translation, token, AppData.SystemLanguage, logger);
 
     internal List<LyricLine> ProjectForDisplay(LyricsDocument document, double duration, CancellationToken token)
-        => Project(document, duration, token);
+        => Project(document, duration, token, hasExplicitPronunciation: true);
 
-    private List<LyricLine> Project(LyricsDocument document, double duration, CancellationToken token)
+    private List<LyricLine> Project(LyricsDocument document, double duration, CancellationToken token, bool hasExplicitPronunciation = true)
     {
         // 格式以内容为准，旧缓存可能记录过错误的格式。
         bool preserveExplicitTiming = parser.Detect(document.Original.Content) == LyricsFormat.Ttml;
         var parsed = parser.Parse(document, duration, token);
         // Explicit tags take precedence; untagged lines are routed by their script.
-        // Han-only lyrics default to Mandarin because script alone cannot prove Yue.
+        // Han-only lyrics cannot prove Mandarin vs Cantonese: explicit pronunciation tracks
+        // follow the CLI gate (either enabled), while auto-generated tracks require Mandarin.
         LyricsLanguage? documentLanguage = LyricsLanguagePolicy.Detect(document);
         bool allowPronunciation = documentLanguage is { } language
-            && LyricsLanguagePolicy.IsEnabled(language);
+            && (LyricsLanguagePolicy.IsEnabled(language) ||
+                (hasExplicitPronunciation && language == LyricsLanguage.Mandarin && AppSettings.IsCantonesePronunciationEnabled));
         var result = new List<LyricLine>(parsed.Length);
         int nextDistinct = 0;
         for (int index = 0; index < parsed.Length; index++)
@@ -591,7 +593,8 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
             if (documentLanguage is { } songLanguage
                 && LyricsRomanizer.DetectLineLanguage(source.Text, songLanguage) is { } lineLanguage)
             {
-                allowLinePronunciation = LyricsLanguagePolicy.IsEnabled(lineLanguage);
+                allowLinePronunciation = LyricsLanguagePolicy.IsEnabled(lineLanguage) ||
+                    (hasExplicitPronunciation && lineLanguage == LyricsLanguage.Mandarin && AppSettings.IsCantonesePronunciationEnabled);
             }
             if (nextDistinct <= index)
             {

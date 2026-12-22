@@ -626,7 +626,7 @@ if ($child.state -eq 'applying') {
 
 [撤销判定](../Services/Automation/BatchChanges.cs) 同时检查原变更 ID、字段代次、当前值和文件身份。原值区分 NULL、空文本和数值 0。多字段按最新行修订合并更新一次，相关修订持续递增。编辑器显式触碰的字段和其他实际改值入口都会移交归属，改走再改回也不能重新获得撤销权。[扫描和文件写入](../Services/AutomationHost/MetadataOwnership.cs) 分别保留未变文件上的有效补全、剥离文件队列中未采纳的补全值。播放器确认写回其他标签时，仅对物理身份和写前基线相符、写后长度符合的文件更新仍归批次所有的字段基线。未确认的外部文件改动无法据此取得归属。
 
-[译文展示](../Services/AutomationHost/AcceptedLyrics.cs) 按版本、语言、原文与时间轴、来源顺序及所有者核验。只合成展示副本，保留共享原词、发音和用户译轨。显式人工覆盖优先。在线提交后刷新曲库和涉及当前播放版本的歌词，自动翻译提交与批次串行核验。UI 发布失败不回滚已落盘的变更，返回 `publication=next_start`。
+[译文展示](../Services/LyricsRefreshService.cs) 按版本、语言、原文与时间轴、来源顺序及所有者核验 `LyricsTranslation` 记录（v28 统一架构已移除 `AcceptedLyrics.cs`）。只合成展示副本，保留共享原词、发音和用户译轨。显式人工覆盖优先。在线提交后刷新曲库和涉及当前播放版本的歌词，自动翻译提交与批次串行核验。UI 发布失败不回滚已落盘的变更，返回 `publication=next_start`。
 
 ### 13.5 回归证据与边界
 
@@ -717,21 +717,18 @@ Copy-Item -LiteralPath $source -Destination $dest -Recurse
 
 ### 15.1 先看权限
 
-当前曲库版本为 **v26**。CLI、MCP、命名管道和离线入口共用业务规则。旧曲库通过[统一入口](../Services/LibraryDatabaseMigration.cs)依来源版本执行 [v25 审批、分组快照、文件操作记录与字段基线](../Services/LibraryDatabaseMigration.Edits.cs)和 [v26 歌词来源保护、改组代次与合并索引](../Services/LibraryDatabaseMigration.Batches.cs)。升级仍保留已经核对的查询或导出权限。限时写入需要重新选择。审核期间、两次命令之间和 Agent 思考期间均不占用曲库。
+当前曲库版本为 **v28**（以下历史设计表适用于早期 v25/v26 审批架构；当前已移除文件批次审批入口，改为三档持久化权限直通，`access.json` 与历史回执中的 `requireFileApproval`/`requiresApproval`/`approval` 保留为可空兼容字段）。CLI、MCP、命名管道和离线入口共用业务规则。旧曲库通过[统一入口](../Services/LibraryDatabaseMigration.cs)依来源版本执行 [v25 审批、分组快照、文件操作记录与字段基线](../Services/LibraryDatabaseMigration.Edits.cs)、[v26 歌词来源保护、改组代次与合并索引](../Services/LibraryDatabaseMigration.Batches.cs)和 [v28 统一歌词与多语言译文表](../Services/LibraryDatabaseMigration.UnifiedLyrics.cs)。升级保留已经核对的查询、导出或有效写入权限。两次命令之间和 Agent 思考期间均不占用曲库。
 
-| 操作 | 前置条件 | 后果 |
+| 操作 | 前置条件（当前三档权限） | 后果 |
 | --- | --- | --- |
-| 查询与导出 | 第 12 节的权限 | 不改变曲库。歌曲信息中增加 `title`、`artist`、`album` 三个可定位字段 |
-| 普通补缺与撤销 | 24 小时限时写入 | 默认 `fill`。现有值和被用户接管的空值仍受保护 |
-| 纠正、改组、完整补读 | 限时写入，封存后在播放器批准该批次 | 在数据库中修改，重新扫描相同文件时仍保留有效修改。正常编辑其他字段时沿用原文件基线 |
-| 替换音频 | 以上审批，另行勾选文件替换 | 备份同目录原件、写入核准字段。撤销也需要单独确认文件恢复 |
-| 高级操作的逆操作 | 限时写入，在播放器审阅原始批次的撤销方向 | 允许在原批次已提交范围内恢复全部或指定子集。执行仍须匹配新的 `undoHash` |
+| 查询与导出 | 一档「数据库只读」 | 不改变曲库。歌曲信息中增加 `title`、`artist`、`album` 三个可定位字段 |
+| 补缺、纠正、改组、完整补读及撤销 | 二档「数据库读写操作」 | 直接在数据库中修改并保留撤销记录；重新扫描相同文件时仍保留有效修改。正常编辑其他字段时沿用原文件基线 |
+| 替换音频与导出侧车歌词 | 三档「允许写入文件」 | 备份同目录原件并写入核准字段或侧车文件，撤销时支持文件恢复；二档下传 `writeFile: true` 返回 `file_write_disabled` |
+| 高级操作的逆操作 | 二档/三档（含文件恢复需三档） | 允许在原批次已提交范围内恢复全部或指定子集。执行仍须匹配新的 `undoHash` |
 
-[审批入口](../View/SubView/Settings/LibraryReviewDialog.xaml)在「设置 → 常规 → 审批曲库批次」。输入原始批次 ID，选择「审阅修改」或「审阅撤销」。逐页核对本机路径、证据、字段前后值、分组影响、文件变化、空间和截止时间。工具给出的信息仅为待核实的数据。关闭对话框不会批准。可以撤回仍有效的审批，关闭访问也会阻止后续执行。已提交的结果需另行撤销。授权适用于本机符合条件的客户端，不能区分是哪一个 Agent。
+> 注：原 `LibraryReviewDialog.xaml`、`LibraryApprovalService.cs` 及设置页「待审批的文件批次」卡片已于 2026-12-22 移除；仅保留 `AutomationApproval` 历史表与可空协议兼容字段以读取旧库与旧回执。
 
-审批由[播放器服务](../Services/AutomationHost/LibraryApprovalService.cs)保存，绑定曲库实例、授权和策略修订、方向、封存摘要、逐条内容摘要与有效期。审批和提交均复核内容。撤销批准覆盖已提交前缀，原批次继续执行后需重新核对。CLI、MCP 无审批参数。返回 `approval_required` 时没有推进游标，先在播放器批准，再用同一请求继续。也可以先批准再退出播放器，后续由 NativeAOT 程序在离线模式执行。跳过冲突仅能缩小范围。
-
-若部分目标已移除或移出原路径，审阅页逐项标注排除。即使歌曲稍后回到原路径，也不能继承这次批准。可在原范围内撤回批准或仅撤销仍有效的项。拆组的正向计划用 0 代表新建组，撤销审阅和 `batch undo-plan` 的 `edit.restoreGroup` 显示实际的 `fromSongId`、原 `toSongId` 以及是否删除本次创建的组和版本歌词。
+拆组的正向计划用 0 代表新建组，撤销计划和 `batch undo-plan` 的 `edit.restoreGroup` 显示实际的 `fromSongId`、原 `toSongId` 以及是否删除本次创建的组和版本歌词。
 
 离线打开前，CLI 逐级检查本地目录及锁文件，先验证授权和拒绝替换的主库句柄，再进入 SQLite。系统为当前包提供的 LocalState 根可以是系统重解析点。其下的联接、重定向文档路径和不受支持的卷会使自动化拒绝访问。未授权时 `library probe` 也不报告曲库状态。
 

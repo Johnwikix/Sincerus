@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +14,7 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
 {
     private bool _hasSongs;
     private sealed class TableColumnInfo { public string Name { get; set; } = ""; }
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(LyricsTranslationRecord))]
     public async Task InitializeAsync()
     {
         await database.CreateTableAsync<MusicLyricsRecord>();
@@ -251,14 +253,19 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
         token.ThrowIfCancellationRequested();
         if (_hasSongs)
         {
-            bool saved = false;
-            await database.RunInTransactionAsync(db =>
+            try
             {
-                token.ThrowIfCancellationRequested();
-                try { SaveInTransaction(db, musicId, document, expectedRevision, sourceKind, true, expectedOwnerId, sourceKey); saved = true; }
-                catch (InvalidOperationException ex) when (ex.Message == "LyricsEditConflict") { }
-            });
-            return saved;
+                await database.RunInTransactionAsync(db =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    SaveInTransaction(db, musicId, document, expectedRevision, sourceKind, true, expectedOwnerId, sourceKey);
+                });
+                return true;
+            }
+            catch (InvalidOperationException ex) when (ex.Message == "LyricsEditConflict")
+            {
+                return false;
+            }
         }
         return await database.ExecuteAsync(
             "UPDATE MusicLyricsV2 SET Lyrics=?, LyricsFormat=?, TranslatedLyrics=?, PronunciationLyrics=?, SourceKind=?, SourceKey=?, Revision=Revision+1, Diagnostic='' " +
@@ -283,36 +290,31 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
             "SELECT * FROM LyricsTranslation WHERE MusicId=? ORDER BY LanguageKey", musicId);
     }
 
-    public async Task<bool> HasVersionTranslationAsync(int musicId, CancellationToken token = default)
-    {
-        token.ThrowIfCancellationRequested();
-        return await database.ExecuteScalarAsync<int>(
-            "SELECT EXISTS(SELECT 1 FROM LyricsTranslation WHERE MusicId=? AND Suppressed=0)", musicId).ConfigureAwait(false) != 0;
-    }
-
     public async Task<bool> SaveFieldsAsync(int musicId, LyricsDocument document, long expectedRevision,
         string sourceKind, LyricsFieldChanges changes, string sourceKey = "", CancellationToken token = default, int expectedOwnerId = 0,
         string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
         string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
         string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
-        string? languageTranslationLrc = null, bool clearLanguageTranslation = false)
+        string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+        long? expectedTranslationRevision = null)
     {
         token.ThrowIfCancellationRequested();
         if (!changes.AnyChanged) return true;
-        bool saved = false;
-        await database.RunInTransactionAsync(db =>
+        try
         {
-            token.ThrowIfCancellationRequested();
-            try
+            await database.RunInTransactionAsync(db =>
             {
+                token.ThrowIfCancellationRequested();
                 SaveFieldsInTransaction(db, musicId, document, expectedRevision, sourceKind, changes, expectedOwnerId, sourceKey,
                     languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
-                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation);
-                saved = true;
-            }
-            catch (InvalidOperationException ex) when (ex.Message == "LyricsEditConflict") { }
-        }).ConfigureAwait(false);
-        return saved;
+                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
+            }).ConfigureAwait(false);
+            return true;
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "LyricsEditConflict")
+        {
+            return false;
+        }
     }
 
     /// <summary>Runs in the metadata transaction so queueing and editor revision checks commit together.</summary>
@@ -325,13 +327,14 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
             expectedOwnerId, sourceKey);
     }
 
-    /// <summary>按字段粒度提交歌词/译文变更：仅修改特定语言译文时不改写原文记录或修订号。</summary>
+    /// <summary>按字段粒度提交歌词/译文变更：仅修改特定语言译文时不改写原文记录或修订号，并校验并发修订。</summary>
     public static void SaveFieldsInTransaction(SQLiteConnection db, int musicId, LyricsDocument document, long expectedRevision,
         string kind, LyricsFieldChanges changes, int expectedOwnerId = 0, string sourceKey = "",
         string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
         string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
         string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
-        string? languageTranslationLrc = null, bool clearLanguageTranslation = false)
+        string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+        long? expectedTranslationRevision = null)
     {
         if (!changes.AnyChanged) return;
         bool hasSongs = db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='Song'") != 0;
@@ -356,12 +359,34 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
                 }
                 else
                 {
-                    updated = own
-                        ? db.Execute("UPDATE VersionLyricsOverride SET TranslatedLyrics=?,PronunciationLyrics=?,Revision=Revision+1 WHERE MusicId=? AND Revision=?",
-                            document.TranslationLrc, document.PronunciationLrc, musicId, expectedRevision)
-                        : db.Execute("UPDATE SongLyrics SET TranslatedLyrics=?,PronunciationLyrics=?,Revision=Revision+1 " +
-                            "WHERE SongId=? AND Revision=? AND EXISTS(SELECT 1 FROM Music WHERE Id=? AND SongId=?)",
-                            document.TranslationLrc, document.PronunciationLrc, songId, expectedRevision, musicId, songId);
+                    // 仅更新实际变更的辅助列，避免未修改发音或译文时覆写已有持久化内容。
+                    if (changes.NativeTranslationChanged && changes.PronunciationChanged)
+                    {
+                        updated = own
+                            ? db.Execute("UPDATE VersionLyricsOverride SET TranslatedLyrics=?,PronunciationLyrics=?,Revision=Revision+1 WHERE MusicId=? AND Revision=?",
+                                document.TranslationLrc, document.PronunciationLrc, musicId, expectedRevision)
+                            : db.Execute("UPDATE SongLyrics SET TranslatedLyrics=?,PronunciationLyrics=?,Revision=Revision+1 " +
+                                "WHERE SongId=? AND Revision=? AND EXISTS(SELECT 1 FROM Music WHERE Id=? AND SongId=?)",
+                                document.TranslationLrc, document.PronunciationLrc, songId, expectedRevision, musicId, songId);
+                    }
+                    else if (changes.NativeTranslationChanged)
+                    {
+                        updated = own
+                            ? db.Execute("UPDATE VersionLyricsOverride SET TranslatedLyrics=?,Revision=Revision+1 WHERE MusicId=? AND Revision=?",
+                                document.TranslationLrc, musicId, expectedRevision)
+                            : db.Execute("UPDATE SongLyrics SET TranslatedLyrics=?,Revision=Revision+1 " +
+                                "WHERE SongId=? AND Revision=? AND EXISTS(SELECT 1 FROM Music WHERE Id=? AND SongId=?)",
+                                document.TranslationLrc, songId, expectedRevision, musicId, songId);
+                    }
+                    else
+                    {
+                        updated = own
+                            ? db.Execute("UPDATE VersionLyricsOverride SET PronunciationLyrics=?,Revision=Revision+1 WHERE MusicId=? AND Revision=?",
+                                document.PronunciationLrc, musicId, expectedRevision)
+                            : db.Execute("UPDATE SongLyrics SET PronunciationLyrics=?,Revision=Revision+1 " +
+                                "WHERE SongId=? AND Revision=? AND EXISTS(SELECT 1 FROM Music WHERE Id=? AND SongId=?)",
+                                document.PronunciationLrc, songId, expectedRevision, musicId, songId);
+                    }
                 }
                 if (updated != 1) throw new InvalidOperationException("LyricsEditConflict");
             }
@@ -377,29 +402,88 @@ public sealed class LyricsRepository(SQLiteAsyncConnection database, LyricsParse
             !string.IsNullOrWhiteSpace(languageKey) &&
             !string.IsNullOrWhiteSpace(originalBindingKey))
         {
+            if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM Music WHERE Id=?", musicId) != 1)
+                throw new InvalidOperationException("LyricsEditConflict");
+            string effectiveOrigSource = originalSource ?? LyricsDocumentPolicy.SourceDatabase;
+            if (!changes.MutatesOriginalDocument && effectiveOrigSource == LyricsDocumentPolicy.SourceDatabase)
+            {
+                if (hasSongs)
+                {
+                    int songId = db.ExecuteScalar<int>("SELECT SongId FROM Music WHERE Id=?", musicId);
+                    bool own = db.Find<VersionLyricsOverrideRecord>(musicId) is not null;
+                    int owner = own ? -musicId : songId;
+                    if (expectedOwnerId != 0 && expectedOwnerId != owner) throw new InvalidOperationException("LyricsEditConflict");
+                    long? actualRev = own
+                        ? db.ExecuteScalar<long?>("SELECT Revision FROM VersionLyricsOverride WHERE MusicId=?", musicId)
+                        : db.ExecuteScalar<long?>("SELECT Revision FROM SongLyrics WHERE SongId=?", songId);
+                    if (actualRev != expectedRevision) throw new InvalidOperationException("LyricsEditConflict");
+                }
+                else
+                {
+                    long? actualRev = db.ExecuteScalar<long?>("SELECT Revision FROM MusicLyricsV2 WHERE SchemaVersion=2 AND MusicId=?", musicId);
+                    if (actualRev != expectedRevision) throw new InvalidOperationException("LyricsEditConflict");
+                }
+            }
             string canonicalLang = LyricsDocumentPolicy.CanonicalLanguage(languageKey);
             bool suppress = clearLanguageTranslation || string.IsNullOrWhiteSpace(languageTranslationLrc);
             string? text = suppress ? null : languageTranslationLrc;
             int suppressedFlag = suppress ? 1 : 0;
-            db.Execute("""
-                INSERT INTO LyricsTranslation(
-                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
-                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
-                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,'database',NULL,NULL,'User',1,?,1)
-                ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
-                    OriginalRevision=excluded.OriginalRevision,
-                    TranslationLrc=excluded.TranslationLrc,
-                    StorageKind='database',
-                    TranslationPathHash=NULL,
-                    TranslationFileHash=NULL,
-                    Provenance='User',
-                    Override=1,
-                    Suppressed=excluded.Suppressed,
-                    Revision=LyricsTranslation.Revision+1
-                """, musicId, canonicalLang, originalBindingKey, originalSource ?? LyricsDocumentPolicy.SourceDatabase,
-                originalOwnerKind ?? LyricsDocumentPolicy.OwnerSong, originalOwnerId, originalRevision,
-                originalHash ?? "", sourceHash ?? "", locatorHash ?? "", text, suppressedFlag);
+            if (expectedTranslationRevision is { } expectedTransRev)
+            {
+                int affected;
+                if (expectedTransRev == 0)
+                {
+                    affected = db.Execute("""
+                        INSERT OR IGNORE INTO LyricsTranslation(
+                            MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                            OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                            TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,'database',NULL,NULL,'User',1,?,1)
+                        """, musicId, canonicalLang, originalBindingKey, effectiveOrigSource,
+                        originalOwnerKind ?? LyricsDocumentPolicy.OwnerSong, originalOwnerId, originalRevision,
+                        originalHash ?? "", sourceHash ?? "", locatorHash ?? "", text, suppressedFlag);
+                }
+                else
+                {
+                    affected = db.Execute("""
+                        UPDATE LyricsTranslation SET
+                            OriginalRevision=?,
+                            TranslationLrc=?,
+                            StorageKind='database',
+                            TranslationPathHash=NULL,
+                            TranslationFileHash=NULL,
+                            Provenance='User',
+                            Override=1,
+                            Suppressed=?,
+                            Revision=Revision+1
+                        WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=? AND Revision=?
+                        """, originalRevision, text, suppressedFlag,
+                        musicId, canonicalLang, originalBindingKey, expectedTransRev);
+                }
+                if (affected != 1) throw new InvalidOperationException("LyricsEditConflict");
+            }
+            else
+            {
+                db.Execute("""
+                    INSERT INTO LyricsTranslation(
+                        MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                        OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                        TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,'database',NULL,NULL,'User',1,?,1)
+                    ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                        OriginalRevision=excluded.OriginalRevision,
+                        TranslationLrc=excluded.TranslationLrc,
+                        StorageKind='database',
+                        TranslationPathHash=NULL,
+                        TranslationFileHash=NULL,
+                        Provenance='User',
+                        Override=1,
+                        Suppressed=excluded.Suppressed,
+                        Revision=LyricsTranslation.Revision+1
+                    """, musicId, canonicalLang, originalBindingKey, effectiveOrigSource,
+                    originalOwnerKind ?? LyricsDocumentPolicy.OwnerSong, originalOwnerId, originalRevision,
+                    originalHash ?? "", sourceHash ?? "", locatorHash ?? "", text, suppressedFlag);
+            }
         }
     }
 

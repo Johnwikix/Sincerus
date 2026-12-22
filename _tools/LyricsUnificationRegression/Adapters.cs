@@ -70,16 +70,18 @@ namespace WinUIMusicPlayer.Services
             string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
             string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
             string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
-            string? languageTranslationLrc = null, bool clearLanguageTranslation = false)
+            string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+            long? expectedTranslationRevision = null)
             => SaveDetailsCoreAsync(music, document, revision, changes, token, expectedOwnerId,
                 languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
-                originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation);
+                originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
         private async Task SaveDetailsCoreAsync(Music music, LyricsDocument document, long revision, LyricsFieldChanges changes,
             CancellationToken token, int expectedOwnerId,
             string? languageKey, string? originalBindingKey, string? originalSource,
             string? originalOwnerKind, int originalOwnerId, long originalRevision,
             string? originalHash, string? sourceHash, string? locatorHash,
-            string? languageTranslationLrc, bool clearLanguageTranslation)
+            string? languageTranslationLrc, bool clearLanguageTranslation,
+            long? expectedTranslationRevision)
         {
             if (BeforeSave is not null) await BeforeSave();
             await db.RunInTransactionAsync(connection =>
@@ -87,12 +89,25 @@ namespace WinUIMusicPlayer.Services
                 token.ThrowIfCancellationRequested();
                 LyricsRepository.SaveFieldsInTransaction(connection, music.Id, document, revision, "User", changes, expectedOwnerId, "",
                     languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
-                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation);
+                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
                 connection.Execute("UPDATE Music SET Title=? WHERE Id=?", music.Title, music.Id);
             });
         }
-        public Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token,
-            bool lyricsChanged = true, int expectedOwnerId = 0) => SaveDetailsAsync(music, document, revision, token, lyricsChanged, expectedOwnerId);
+        public async Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token,
+            bool lyricsChanged = true, int expectedOwnerId = 0, LyricsFieldChanges? changes = null,
+            string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
+            string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
+            string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
+            string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+            long? expectedTranslationRevision = null)
+        {
+            var effectiveChanges = changes ?? (lyricsChanged
+                ? new LyricsFieldChanges(OriginalChanged: true, NativeTranslationChanged: true, LanguageTranslationChanged: false, PronunciationChanged: true)
+                : default);
+            await SaveDetailsCoreAsync(music, document, revision, effectiveChanges, token, expectedOwnerId,
+                languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
+                originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
+        }
     }
     public class WebDavLibraryService
     {
