@@ -125,6 +125,47 @@ public static class LyricsLanguagePolicy
         };
     }
 
+    public static string FormatEnabledLanguages(bool mandarin, bool cantonese, bool japanese, bool korean)
+    {
+        var list = new List<string>(4);
+        if (cantonese) list.Add("cantonese");
+        if (japanese) list.Add("japanese");
+        if (korean) list.Add("korean");
+        if (mandarin) list.Add("mandarin");
+        return string.Join(',', list);
+    }
+
+    public static string[] ParseEnabledLanguages(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv)) return [];
+        var result = new List<string>(4);
+        foreach (string item in csv.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            string norm = item.ToLowerInvariant();
+            if (norm is "mandarin" or "cantonese" or "japanese" or "korean" && !result.Contains(norm, StringComparer.Ordinal))
+                result.Add(norm);
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>CLI-safe pronunciation gate using explicit player settings instead of AppSettings.</summary>
+    public static bool IsEnabledForDocument(LyricsDocument document, bool pronunciationEnabled, string? enabledLanguagesCsv)
+    {
+        if (!pronunciationEnabled || string.IsNullOrWhiteSpace(enabledLanguagesCsv)) return false;
+        LyricsLanguage? language = Detect(document);
+        if (language is null or LyricsLanguage.Other) return false;
+        string[] enabled = ParseEnabledLanguages(enabledLanguagesCsv);
+        return language.Value switch
+        {
+            LyricsLanguage.Japanese => Array.IndexOf(enabled, "japanese") >= 0,
+            LyricsLanguage.Korean => Array.IndexOf(enabled, "korean") >= 0,
+            LyricsLanguage.Cantonese => Array.IndexOf(enabled, "cantonese") >= 0,
+            // LRC cannot carry xml:lang="yue", so Han-only Cantonese LRC detects as Mandarin.
+            LyricsLanguage.Mandarin => Array.IndexOf(enabled, "mandarin") >= 0 || Array.IndexOf(enabled, "cantonese") >= 0,
+            _ => false,
+        };
+    }
+
 #if !SINCERUS_CLI
     public static bool IsEnabled(LyricsLanguage language)
         => language switch

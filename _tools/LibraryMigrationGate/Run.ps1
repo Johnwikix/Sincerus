@@ -137,6 +137,7 @@ function Run-PublishedMigration {
                 MusicDatabaseService = @('RestoreFileTags','SaveDetailsFieldsAsync','CommitDetailsCoreAsync','WritePendingMetadataAsync')
                 MusicMetadataEditorViewModel = @('AcceptSaved','ApplyReloaded')
                 MusicDetailsEditorViewModel = @('get_CliEnrichmentNotice','get_HasCliEnrichmentNotice')
+                LyricsEditorViewModel = @('get_OriginalSourceNotice','get_TranslationSourceNotice','get_PronunciationSourceNotice')
                 LibraryEnrichmentReader = @('ReadSummaryAsync')
                 LyricsRefreshService = @('ResolveAcceptedTranslationAsync')
                 AlbumDetailsViewModel = @('MembersCurrent')

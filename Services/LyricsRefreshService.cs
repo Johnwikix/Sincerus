@@ -504,56 +504,11 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
     private async Task<(LyricsDocument? Document, LocalLyricsSource? Source)> ReadLocalAsync(
         string musicPath, string order, string sourceOrder, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(musicPath)) return default;
-        string? folder = Path.GetDirectoryName(musicPath);
-        if (folder is null) return default;
-        string stem = Path.GetFileNameWithoutExtension(musicPath);
-        foreach (string ext in LyricsFilePolicy.Extensions(order))
-        {
-            token.ThrowIfCancellationRequested();
-            string file = Path.ChangeExtension(musicPath, ext);
-            if (!File.Exists(file)) continue;
-            try
-            {
-                var (content, hash) = await LyricsFilePolicy.ReadSourceAsync(file, token).ConfigureAwait(false);
-                var document = TryImport(content, null, token);
-                if (document is null) continue;
-                foreach (string name in LyricsFilePolicy.TranslationNames(stem, ext, order))
-                {
-                    string translationFile = Path.Combine(folder, name);
-                    if (!File.Exists(translationFile)) continue;
-                    try
-                    {
-                        string translation = await LyricsFilePolicy.ReadAsync(translationFile, token).ConfigureAwait(false);
-                        string normalized = parser.NormalizeTranslation(translation, token);
-                        if (string.IsNullOrWhiteSpace(normalized)) continue;
-                        document = document with { TranslationLrc = normalized };
-                        break;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
-                    { logger.LogWarning(ex, "Could not read translation: {Path}", translationFile); }
-                }
-                foreach (string name in LyricsFilePolicy.PronunciationNames(stem, ext, order))
-                {
-                    string pronunciationFile = Path.Combine(folder, name);
-                    if (!File.Exists(pronunciationFile)) continue;
-                    try
-                    {
-                        string pronunciation = await LyricsFilePolicy.ReadAsync(pronunciationFile, token).ConfigureAwait(false);
-                        string normalized = parser.NormalizeTranslation(pronunciation, token);
-                        if (string.IsNullOrWhiteSpace(normalized)) continue;
-                        document = document with { PronunciationLrc = normalized };
-                        break;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
-                    { logger.LogWarning(ex, "Could not read pronunciation: {Path}", pronunciationFile); }
-                }
-                return (document, new(musicPath, sourceOrder, file, LocalLyricsSource.Hash(content), ByteHash: hash));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
-            { logger.LogWarning(ex, "Could not read lyrics: {Path}", file); }
-        }
-        return default;
+        var sidecar = await LyricsSidecarReader.ReadAsync(
+            musicPath, parser, token, order, AppData.SystemLanguage, logger).ConfigureAwait(false);
+        if (sidecar is null) return default;
+        return (sidecar.Document, new(musicPath, sourceOrder, sidecar.OriginalFilePath,
+            sidecar.OriginalContentHash, ByteHash: sidecar.OriginalByteHash));
     }
 
     internal async Task<TranslationFileStatus> TrySaveLocalTranslationAsync(Music music, LocalLyricsSource? source,
@@ -611,19 +566,7 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
     }
 
     private LyricsDocument? TryImport(string original, string? translation, CancellationToken token)
-    {
-        try
-        {
-            var document = parser.Import(original, translation, token, AppData.SystemLanguage);
-            return parser.HasLyrics(document, token) ? document : null;
-        }
-        catch (Exception ex) when (ex is FormatException or System.Xml.XmlException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-            logger.LogWarning(ex, "Invalid lyrics input or embedded translation");
-            var raw = new LyricsDocument(new(original, LyricsFormat.Unknown), null);
-            return parser.HasLyrics(raw, token) ? parser.Import(original, token: token, extractEmbeddedTranslation: false) : null;
-        }
-    }
+        => LyricsSidecarReader.TryImport(parser, original, translation, token, AppData.SystemLanguage, logger);
 
     internal List<LyricLine> ProjectForDisplay(LyricsDocument document, double duration, CancellationToken token)
         => Project(document, duration, token);

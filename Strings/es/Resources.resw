@@ -3847,4 +3847,31 @@ Servidor: {1}</value>
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Origen de la traducción: Leída de nuevo desde el audio (sin guardar)</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Origen de la traducción: Restaurada de registro antiguo (sin guardar)</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Origen de la traducción: Existe traducción CLI ({0}), pero no coincide con la letra original actual</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Origen de la letra: Ninguno</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Origen de la letra: Archivo local en la misma carpeta ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Origen de la letra: Guardado (letra de la biblioteca)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Origen de la letra: Letra incrustada en el audio</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Origen de la letra: Caché de coincidencia en línea</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Origen de la letra: Caché del servidor FeiNiu</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Origen de la letra: Enriquecimiento por CLI</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Origen de la letra: Borrado manualmente</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Origen de la letra: Marcado como instrumental</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Origen de la letra: Edición manual (sin guardar)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Origen de la letra: Actualización en línea (sin guardar)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Origen de la letra: Releído del audio (sin guardar)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Origen de la letra: Restaurado desde registro antiguo (sin guardar)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Origen de la traducción: Archivo local en la misma carpeta ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Origen de la traducción: Caché del servidor FeiNiu</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Origen de la pronunciación: Ninguno</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Origen de la pronunciación: Archivo local en la misma carpeta ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Origen de la pronunciación: Guardado (letra de la biblioteca)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Origen de la pronunciación: Letra incrustada en el audio</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Origen de la pronunciación: Caché de coincidencia en línea</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Origen de la pronunciación: Caché del servidor FeiNiu</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Origen de la pronunciación: Enriquecimiento por CLI</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Origen de la pronunciación: Generado localmente (solo vista previa)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Origen de la pronunciación: Edición manual (sin guardar)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Origen de la pronunciación: Actualización en línea (sin guardar)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Origen de la pronunciación: Releído del audio (sin guardar)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Origen de la pronunciación: Restaurado desde registro antiguo (sin guardar)</value></data>
 </root>

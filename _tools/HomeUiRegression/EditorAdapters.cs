@@ -174,6 +174,10 @@ namespace WinUIMusicPlayer.Services.Lyrics
             return Handler(music, force, token);
         }
     }
+    public sealed class LyricsRomanizer
+    {
+        public string? GeneratePronunciationLrc(LyricsDocument document, double durationMs, LyricsParser parser, CancellationToken token = default) => null;
+    }
     public interface ILlmTranslationService
     {
         bool IsFeatureReady => true;

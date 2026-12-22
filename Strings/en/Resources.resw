@@ -3847,4 +3847,31 @@ Server: {1}</value>
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Translation source: Reloaded from audio file (unsaved)</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Translation source: Restored from legacy record (unsaved)</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Translation source: CLI translation exists ({0}), but does not match the current original lyrics</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Lyrics source: None</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Lyrics source: Local folder file ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Lyrics source: Saved (library lyrics)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Lyrics source: Embedded audio lyrics</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Lyrics source: Online match cache</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Lyrics source: FeiNiu server cache</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Lyrics source: CLI enrichment</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Lyrics source: Manually cleared</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Lyrics source: Marked as instrumental</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Lyrics source: Manual edit (unsaved)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Lyrics source: Online refresh (unsaved)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Lyrics source: Re-read from audio (unsaved)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Lyrics source: Restored from legacy record (unsaved)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Translation source: Local folder file ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Translation source: FeiNiu server cache</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Pronunciation source: None</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Pronunciation source: Local folder file ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Pronunciation source: Saved (library lyrics)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Pronunciation source: Embedded audio lyrics</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Pronunciation source: Online match cache</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Pronunciation source: FeiNiu server cache</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Pronunciation source: CLI enrichment</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Pronunciation source: Locally generated (preview only)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Pronunciation source: Manual edit (unsaved)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Pronunciation source: Online refresh (unsaved)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Pronunciation source: Re-read from audio (unsaved)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Pronunciation source: Restored from legacy record (unsaved)</value></data>
 </root>

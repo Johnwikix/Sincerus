@@ -2,7 +2,7 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-播放器「设置 → 常规 → 曲库命令行访问」采用持续有效的三档权限：**数据库只读**（默认）、**数据库读写操作**（含原词导出、`lyrics audio-export` 音频路径导出及全部仅数据库修改/撤销/`library compact` 写入，拦截 `writeFile: true`）、**允许写入文件**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
+播放器「设置 → 常规 → 曲库命令行访问」采用持续有效的三档权限：**数据库只读**（默认）、**数据库读写操作**（含原词导出、`lyrics audio-export` 音频路径导出及全部仅数据库修改/撤销/`library compact` 写入，拦截 `writeFile: true`）、**允许写入文件**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
 | lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径，自动过滤已标记 `instrumental` 的曲目） |
-| lyrics_audio_export | lyrics audio-export | musicId、可选 target（默认 zh-CN，须与预览及暂存相同）、prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded；已标纯音乐时返回 state=`instrumental`） |
+| lyrics_audio_export | lyrics audio-export | musicId、可选 target（默认 zh-CN，须与预览及暂存相同）、prepare（auto\|always\|none，默认 auto；二档及以上，返回音频绝对路径、格式、时长、大小、taskId、发音设置 `pronunciationEnabled`/`pronunciationLanguages`，以及触发转码时的 preparedAudioPath/preparedFormat/preparedSizeBytes/transcoded；已标纯音乐时返回 state=`instrumental`） |
 | batch_preview | batch preview | items、target |
 | batch_stage | batch stage | batchId、frame、items、target |
 | batch_seal | batch seal B | frames、planHash、提交设置 |
@@ -39,11 +39,11 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 ```jsonl
 {"musicId":17,"metadataRevision":7,"taskId":"来自 tracks list 的 track.taskId","fields":{"composer":"甲","year":"2004"},"evidence":"用户提供的该版唱片内页"}
 {"musicId":29,"taskId":"来自 lyrics export 的 task.taskId","lines":[{"id":1,"text":"晨光"},{"id":2,"text":"开门"}]}
-{"musicId":31,"taskId":"来自 lyrics audio-export 的 audio.taskId","lyrics":"[00:01.00]Morning light\n[00:05.00]Open the door","translation":"[00:01.00]晨光\n[00:05.00]开门","evidence":"本地音频识别生成","writeFile":false}
+{"musicId":31,"taskId":"来自 lyrics audio-export 的 audio.taskId","lyrics":"[00:01.00]朝の光\n[00:05.00]扉を開けて","translation":"[00:01.00]晨光\n[00:05.00]开门","pronunciation":"[00:01.00]asa no hikari\n[00:05.00]tobira wo akete","evidence":"本地音频识别生成","writeFile":false}
 {"musicId":32,"taskId":"来自 lyrics audio-export 的 audio.taskId","instrumental":true,"evidence":"本地音频实听确认为纯音乐"}
 ```
 
-标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要（`--prepare always` 可在小于 12 MiB 的 MP3 上也转码为更小的单声道 24 kHz 64 kbps MP3 以便识别），`lyrics` 需为合法 LRC/增强 LRC 且**仅放原语言正文（禁止混写译文）**。若上下文已明确目标语言（如 `zh-CN`）且识别曲目为非目标语言，优先在同一提案中附带独立 `translation` 字段（时间戳须与 `lyrics` 对齐，容差 100 毫秒；错位返回 `translation_misaligned`），避免写入后立刻进入 `lyrics_missing`。预览成功返回 `would_write_lyrics`（`instrumental: true` 返回 `would_mark_instrumental`）；也支持 `intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。只改原词也须保持已有译文侧车可对齐。`translation_dependency` 表示本次原词改动会清除其他译文，请先核对并按授权处理依赖批次。确认无人声且用户授权打标时可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`writeFile: true`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
+标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要（`--prepare always` 可在小于 12 MiB 的 MP3 上也转码为更小的单声道 24 kHz 64 kbps MP3 以便识别），`lyrics` 需为合法 LRC/增强 LRC 且**仅放原语言正文（禁止混写译文或发音）**。若上下文已明确目标语言（如 `zh-CN`）且识别曲目为非目标语言，优先在同一提案中附带独立 `translation` 字段（时间戳须与 `lyrics` 对齐，容差 100 毫秒；错位返回 `translation_misaligned`），避免写入后立刻进入 `lyrics_missing`。`pronunciation` 为可选发音 LRC：**仅当** `audio.pronunciationEnabled` 为 `true` 且歌曲语言在 `audio.pronunciationLanguages` 内时才填写（时间戳须与 `lyrics` 对齐，容差 100 毫秒；否则分别返回 `pronunciation_not_needed` 或 `pronunciation_misaligned`）。预览成功返回 `would_write_lyrics`（含 `lyricsEdit.includesPronunciation` 与三档下的 `lyricsEdit.pronunciationFile`；`instrumental: true` 返回 `would_mark_instrumental`）；也支持 `intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc`、可选 `<stem>_Translated.lrc` 与可选 `<stem>_Pronunciation.lrc`）。只改原词也须保持已有译文侧车可对齐。`translation_dependency` 表示本次原词改动会清除其他译文，请先核对并按授权处理依赖批次。确认无人声且用户授权打标时可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`pronunciation`/`writeFile: true`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
 
 ## 纠正、分组与文件写回
 

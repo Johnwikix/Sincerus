@@ -23,6 +23,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
 
     internal static string SidecarLrcPath(string audioPath) => LyricsDocumentPolicy.SidecarLrcPath(audioPath);
     internal static string SidecarTranslatedLrcPath(string audioPath) => LyricsDocumentPolicy.SidecarTranslatedLrcPath(audioPath);
+    internal static string SidecarPronunciationLrcPath(string audioPath) => LyricsDocumentPolicy.SidecarPronunciationLrcPath(audioPath);
 
     private sealed record OriginalInspection(string Source, string? FilePath, string? FileHash,
         bool Cleared, bool SourceUnknown, bool NeedsLyricsRead, string Locator);
@@ -126,6 +127,16 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         return false;
     }
 
+    private bool HasHigherPriorityNonLrcPronunciation(string stem, string extension)
+    {
+        foreach (string path in LyricsFilePolicy.PronunciationNames(stem, extension, _policy.Formats))
+        {
+            if (path.EndsWith("_Pronunciation.lrc", StringComparison.OrdinalIgnoreCase)) return false;
+            if (LocalFile(path)) return true;
+        }
+        return false;
+    }
+
     internal async Task<ReadItem> ResolveOriginalMissingAsync(TrackSnapshot snapshot, CancellationToken token)
     {
         try
@@ -200,8 +211,10 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         string order = LyricsSourcePriority.NormalizeOrder(_policy.Sources);
         string lrcPath = SidecarLrcPath(snapshot.Path);
         string translatedPath = SidecarTranslatedLrcPath(snapshot.Path);
+        string pronunciationPath = SidecarPronunciationLrcPath(snapshot.Path);
         string lrcStamp = LocalFile(lrcPath) ? ReadFileStamp(lrcPath) : "";
         string translatedStamp = LocalFile(translatedPath) ? ReadFileStamp(translatedPath) : "";
+        string pronunciationStamp = LocalFile(pronunciationPath) ? ReadFileStamp(pronunciationPath) : "";
         string format = Path.GetExtension(snapshot.Path).TrimStart('.').ToLowerInvariant();
         long durationMs = Math.Max(0, (long)TimeSpan.FromTicks(snapshot.Duration).TotalMilliseconds);
         string existingSource = info.Cleared ? "cleared"
@@ -210,11 +223,16 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             : info.Source;
         string baseline = FormattableString.Invariant($"audio|{snapshot.Track.MusicId}|{snapshot.Track.SongId}|")
             + audioStamp + "|" + Wire.Digest(snapshot.Path) + "|" + existingSource + "|" + (info.FileHash ?? "") + "|"
-            + info.Locator + "|" + lrcStamp + "|" + translatedStamp + "|"
+            + info.Locator + "|" + lrcStamp + "|" + translatedStamp + "|" + pronunciationStamp + "|"
             + FormattableString.Invariant($"{snapshot.Revision}|{snapshot.OriginalGeneration}|")
             + order + "|" + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration);
+        string[] pronunciationLanguages = _policy.PronunciationEnabled
+            ? LyricsLanguagePolicy.ParseEnabledLanguages(_policy.PronunciationLanguages)
+            : [];
         return (new AudioTask(Wire.Digest(baseline), snapshot.Path, format, durationMs, sizeBytes,
-            existingSource, info.FilePath, order), info, audioStamp);
+            existingSource, info.FilePath, order,
+            PronunciationEnabled: _policy.PronunciationEnabled,
+            PronunciationLanguages: pronunciationLanguages), info, audioStamp);
     }
 
     internal async Task<ReadItem> ResolveLyricsProposalAsync(TrackSnapshot snapshot, Proposal proposal, CancellationToken token)
@@ -241,8 +259,10 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             string pathHash = Wire.Digest(snapshot.Path);
             string lrcPath = SidecarLrcPath(snapshot.Path);
             string translatedPath = SidecarTranslatedLrcPath(snapshot.Path);
+            string pronunciationPath = SidecarPronunciationLrcPath(snapshot.Path);
             string lrcCanonicalKey = LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(lrcPath));
             string transCanonicalKey = LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(translatedPath));
+            string pronCanonicalKey = LyricsDocumentPolicy.PhysicalFileKey(LyricsDocumentPolicy.CanonicalPathHash(pronunciationPath));
             string transPathHash = LyricsDocumentPolicy.CanonicalPathHash(translatedPath);
             LyricsRowSnapshot prevRow = snapshot.VersionOverrideRow ?? new(false, "", 0, null, null, "", "", "", 0);
             var (origGen, origChangeId) = writeFile
@@ -251,7 +271,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
 
             if (instrumental)
             {
-                if (writeFile || proposal.Translation != null)
+                if (writeFile || proposal.Translation != null || proposal.Pronunciation != null)
                     return new(track, "invalid_proposal");
                 if (!overwrite)
                 {
@@ -382,17 +402,46 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                     return new(track, "translation_misaligned");
             }
 
+            string? normalizedPronunciation = null;
+            if (proposal.Pronunciation != null)
+            {
+                if (!LyricsLanguagePolicy.IsEnabledForDocument(parsedDoc, _policy.PronunciationEnabled, _policy.PronunciationLanguages))
+                    return new(track, "pronunciation_not_needed");
+                string rawPronunciation = proposal.Pronunciation.ReplaceLineEndings("\n").TrimStart('\uFEFF');
+                if (Encoding.UTF8.GetByteCount(rawPronunciation) > LyricsParser.MaxContentLength)
+                    return new(track, "too_large");
+                try
+                {
+                    normalizedPronunciation = _parser.NormalizeTranslation(rawPronunciation, token);
+                    if (!_parser.CanAlignTranslation(parsedDoc, normalizedPronunciation, token))
+                        return new(track, "pronunciation_misaligned");
+                }
+                catch (Exception ex) when (ex is FormatException or OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Xml.XmlException)
+                {
+                    return new(track, "invalid_proposal");
+                }
+                if (!LyricsParser.IsReadableTranslationLrc(normalizedPronunciation, token))
+                    return new(track, "pronunciation_misaligned");
+                if (writeFile && HasHigherPriorityNonLrcPronunciation(stem, "lrc"))
+                    return new(track, "higher_priority_sidecar");
+            }
+
             LyricsFileBaseline[]? files = null;
             string[]? physicalFileKeys = null;
             long? backupBytes = null;
             if (writeFile)
             {
-                var list = new List<LyricsFileBaseline>(2) { await ReadFileBaselineAsync("lrc", lrcPath, token).ConfigureAwait(false) };
-                var keys = new List<string>(2) { lrcCanonicalKey };
+                var list = new List<LyricsFileBaseline>(3) { await ReadFileBaselineAsync("lrc", lrcPath, token).ConfigureAwait(false) };
+                var keys = new List<string>(3) { lrcCanonicalKey };
                 if (normalizedTranslation != null)
                 {
                     list.Add(await ReadFileBaselineAsync("translated_lrc", translatedPath, token).ConfigureAwait(false));
                     keys.Add(transCanonicalKey);
+                }
+                if (normalizedPronunciation != null)
+                {
+                    list.Add(await ReadFileBaselineAsync("pronunciation_lrc", pronunciationPath, token).ConfigureAwait(false));
+                    keys.Add(pronCanonicalKey);
                 }
                 files = list.ToArray();
                 physicalFileKeys = keys.ToArray();
@@ -401,9 +450,13 @@ internal sealed class LyricTasks(string local, Registration grant, string target
 
             string storage = writeFile ? "file" : "database";
             var lyricsSource = new AutomationLyricsSource(storage, info.Source, info.FileHash, order, pathHash, Override: overwrite);
-            bool overwritesExisting = overwrite && (info.Source != "none" || writeFile && lrcExists || normalizedTranslation != null && hasExistingTranslation);
+            bool overwritesExisting = overwrite && (info.Source != "none" || writeFile && lrcExists ||
+                normalizedTranslation != null && hasExistingTranslation ||
+                writeFile && normalizedPronunciation != null && LocalFile(pronunciationPath));
             var preview = new LyricsPreview(storage, writeFile ? lrcPath : null, overwritesExisting, backupBytes,
-                normalizedTranslation != null, writeFile && normalizedTranslation != null ? translatedPath : null);
+                normalizedTranslation != null, writeFile && normalizedTranslation != null ? translatedPath : null,
+                IncludesPronunciation: normalizedPronunciation != null ? true : null,
+                PronunciationFile: writeFile && normalizedPronunciation != null ? pronunciationPath : null);
             var plan = new LyricsPlan(pathHash, lyricsSource, normalizedLyrics, (int)parsedDoc.Original.Format,
                 normalizedTranslation, translationSource, files,
                 prevRow.Existed ? prevRow.Lyrics : null, null, origChangeId,
@@ -417,7 +470,8 @@ internal sealed class LyricTasks(string local, Registration grant, string target
                 ExpectedOriginalGeneration: origGen,
                 ExpectedTranslationGeneration: prevTransGen,
                 TranslationFileHashAfter: transFileHashAfter,
-                TranslationPathHash: writeFile && normalizedTranslation != null ? transPathHash : null);
+                TranslationPathHash: writeFile && normalizedTranslation != null ? transPathHash : null,
+                NormalizedPronunciation: normalizedPronunciation);
             captureLyrics?.Invoke(plan);
             return new(track, "would_write_lyrics", LyricsEdit: preview);
         }

@@ -1,3 +1,10 @@
+## 2026-12-22 统一本地侧车读取、补齐歌词/发音来源显示并接入 CLI 发音字段
+
+- 新增共享 `Services/Lyrics/LyricsSidecarReader.cs`，将 `Services/LyricsRefreshService.cs` 与 `ViewModel/Controls/LyricsEditorViewModel.cs` 的本地同目录侧车读取合并为单一入口（支持 `.krc`/`.qrc`/`.lrc`/`.ttml` 及 `_Translated.*`/`_Pronunciation.*` 精确文件名记录）；同步更新 4 个链接相关 `_tools/*.csproj` 测试工程。
+- `ViewModel/Controls/LyricsEditorViewModel.cs`、`Services/MusicDetailsEditorFactory.cs`、`View/Controls/MusicDetailControl.xaml` 与 7 语种 `Strings/*/Resources.resw` 新增原词（`OriginalSourceNotice`）与发音（`PronunciationSourceNotice`）来源显示，并为译文来源补充 `LocalFile` 与 `FeiNiuCache`；详情编辑器按 `LyricsSourceOrder` 读取本地同目录文件并展示文件名，支持 `LyricsRomanizer` 本地预览发音（仅预览不误落库），对 `LocalFile` 隔离跨版本草稿且元信息保存不覆盖曲库原词。
+- `Services/Lyrics/LyricsDocumentPolicy.cs`、`LyricsLanguagePolicy.cs`、`ViewModel/LibraryAccessViewModel.cs`、`Services/Automation/*.cs` 与 `Services/LibraryDatabaseMigration.UnifiedLyrics.cs` 将 `pronunciation` 接入 CLI / MCP 自动化链路：`ReadPolicy`（字符串字段保证记录值相等）与 `AudioTask` 暴露发音开关及语种清单，仅在对应语种开启时接受对齐的 `pronunciation` LRC（否则返回 `pronunciation_not_needed` / `pronunciation_misaligned`），写库至 `VersionLyricsOverride.PronunciationLyrics` 或三档导出 `<stem>_Pronunciation.lrc` 并支持完整撤销与触发器守卫；同步修复 `BatchChanges.cs` 中 `PhysicalFileKeys[^1]` 对多文件键顺序的假设。
+- `External/Sincerus.Cli/Program.cs`、`McpTools.cs` 与 `skills/sincerus-library/{SKILL.md,references/commands.md}` 更新 `--help`、MCP Schema 与技能文档（同步至本地已安装技能与发布包）。
+
 ## 2026-12-22 统一歌词与多语言译文存储架构（v28）并修复管道瞬态断连误报
 
 - `Services/LibraryDatabaseMigration.UnifiedLyrics.cs`、`LibraryDatabaseMigration.cs`、`MusicDatabaseService.cs`、`Services/Lyrics/LyricsDocumentPolicy.cs` 与 `Model/MusicLyricsRecord.cs` 升至 v28：废弃 `AutomationLyrics` / `AutomationTranslation` 覆盖表及 14 个会清空歌词的旧触发器，改为 `VersionLyricsOverride`（版本原词与 `Instrumental`）、`LyricsTranslation`（主键 `(MusicId, LanguageKey, OriginalBindingKey)`，支持库内与侧车文件双来源）、`LyricsMutationState`（代际与所有权）三表正交结构并新增 `LyricsMigrationConflict` 留档迁移冲突；仅安装元数据级 `UPDATE`/`DELETE` 守卫（零 `INSERT` 触发器），在升级初始化前解除旧触发器并推迟自动分组，彻底根治惰性写入空 `LegacyUnknown` 行抹掉原词/译文的问题。

@@ -23,7 +23,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <Compile Include="../../DesktopLyrics/CanvasLyricsRenderer.cs;../../DesktopLyrics/DesktopLyricsStyle.cs;../../DesktopLyrics/IDesktopLyricsRenderer.cs" />
-    <Compile Include="../../Model/LyricsDocument.cs;../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsExporter.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsRomanizer.cs;../../Services/Lyrics/KoreanRomanizer.cs;../../Services/LyricsRefreshService.cs" />
+    <Compile Include="../../Model/LyricsDocument.cs;../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsSidecarReader.cs;../../Services/Lyrics/LyricsExporter.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsRomanizer.cs;../../Services/Lyrics/KoreanRomanizer.cs;../../Services/LyricsRefreshService.cs" />
     <Compile Include="../../Model/LyricsSourcePriority.cs" />
     <Compile Include="../../Controls/CompositionShadow*.cs;../../Controls/RedirectVisualView.cs;../../Controls/AutoScrollView.cs;../../Helper/Animations/TextBlockSwitchAnimator.cs;../../Helper/Animations/Composition*.cs;../../Helper/Animations/Animation.cs" />
     <Page Include="../../Themes/Generic.xaml" Link="Themes/Generic.xaml" />

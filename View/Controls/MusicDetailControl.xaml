@@ -243,9 +243,16 @@
                         <Pivot x:Name="LyricsTabs" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                             <PivotItem Margin="0">
                                 <PivotItem.Header><TextBlock x:Uid="LyricsOriginalTab" FontSize="13" /></PivotItem.Header>
-                                <TextBox x:Name="OriginalLyricsInput" VerticalAlignment="Stretch" AcceptsReturn="True" IsReadOnly="{x:Bind ViewModel.Editor.IsLoading, Mode=OneWay}"
-                                    ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                                    Text="{x:Bind ViewModel.Editor.Lyrics.OriginalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                    <TextBlock x:Name="OriginalSourceText"
+                                        Text="{x:Bind ViewModel.Editor.Lyrics.OriginalSourceNotice, Mode=OneWay}"
+                                        Style="{StaticResource PropertyCaption}"
+                                        TextWrapping="WrapWholeWords"
+                                        Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.OriginalSourceNotice), Mode=OneWay}" />
+                                    <TextBox x:Name="OriginalLyricsInput" Grid.Row="1" VerticalAlignment="Stretch" AcceptsReturn="True" IsReadOnly="{x:Bind ViewModel.Editor.IsLoading, Mode=OneWay}"
+                                        ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                        Text="{x:Bind ViewModel.Editor.Lyrics.OriginalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
                             </PivotItem>
                             <PivotItem Margin="0">
                                 <PivotItem.Header><TextBlock x:Uid="LyricsTranslationTab" FontSize="13" /></PivotItem.Header>
@@ -261,9 +268,16 @@
                             </PivotItem>
                             <PivotItem Margin="0">
                                 <PivotItem.Header><TextBlock x:Uid="LyricsPronunciationTab" FontSize="13" /></PivotItem.Header>
-                                <TextBox x:Name="PronunciationLyricsInput" VerticalAlignment="Stretch" AcceptsReturn="True" IsReadOnly="{x:Bind ViewModel.Editor.IsLoading, Mode=OneWay}"
-                                    ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                                    Text="{x:Bind ViewModel.Editor.Lyrics.PronunciationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                    <TextBlock x:Name="PronunciationSourceText"
+                                        Text="{x:Bind ViewModel.Editor.Lyrics.PronunciationSourceNotice, Mode=OneWay}"
+                                        Style="{StaticResource PropertyCaption}"
+                                        TextWrapping="WrapWholeWords"
+                                        Visibility="{x:Bind TextVisibility(ViewModel.Editor.Lyrics.PronunciationSourceNotice), Mode=OneWay}" />
+                                    <TextBox x:Name="PronunciationLyricsInput" Grid.Row="1" VerticalAlignment="Stretch" AcceptsReturn="True" IsReadOnly="{x:Bind ViewModel.Editor.IsLoading, Mode=OneWay}"
+                                        ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                        Text="{x:Bind ViewModel.Editor.Lyrics.PronunciationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
                             </PivotItem>
                         </Pivot>
                         </Grid>

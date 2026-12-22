@@ -44,12 +44,14 @@ internal sealed class AutomationFiles
     {
         "lrc" => LyricTasks.SidecarLrcPath(_path),
         "translated_lrc" => LyricTasks.SidecarTranslatedLrcPath(_path),
+        "pronunciation_lrc" => LyricTasks.SidecarPronunciationLrcPath(_path),
         _ => throw new InvalidDataException("invalid_proposal")
     };
     private string EntrySuffix(string kind) => kind switch
     {
         "lrc" => ".lrc",
         "translated_lrc" => ".tlrc",
+        "pronunciation_lrc" => ".plrc",
         _ => throw new InvalidDataException("invalid_proposal")
     };
     private string EntryStaged(string kind) => Sibling(_intent.RestoreTicket ?? _intent.Ticket,

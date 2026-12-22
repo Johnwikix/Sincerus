@@ -82,7 +82,13 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     private void LyricsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(LyricsPreferencesState.LyricsSourceOrder) or
-            nameof(LyricsPreferencesState.LocalLyricsFormatOrder) or nameof(LyricsPreferencesState.AutoSeparateLyricTranslation))
+            nameof(LyricsPreferencesState.LocalLyricsFormatOrder) or
+            nameof(LyricsPreferencesState.AutoSeparateLyricTranslation) or
+            nameof(LyricsPreferencesState.IsLyricsPronunciationEnabled) or
+            nameof(LyricsPreferencesState.IsMandarinPronunciationEnabled) or
+            nameof(LyricsPreferencesState.IsCantonesePronunciationEnabled) or
+            nameof(LyricsPreferencesState.IsJapanesePronunciationEnabled) or
+            nameof(LyricsPreferencesState.IsKoreanPronunciationEnabled))
             TargetChanged(sender, e);
     }
 
@@ -97,7 +103,11 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
         var lyrics = state.Preferences.Lyrics;
         return new(lyrics.LyricsSourceOrder, lyrics.LocalLyricsFormatOrder, lyrics.AutoSeparateLyricTranslation,
             AppData.SystemLanguage, llm.CurrentTargetLanguage ?? "简体中文",
-            CacheRoot: state.Preferences.MusicCoverCache ?? "");
+            CacheRoot: state.Preferences.MusicCoverCache ?? "",
+            PronunciationEnabled: lyrics.IsLyricsPronunciationEnabled,
+            PronunciationLanguages: WinUIMusicPlayer.Services.Lyrics.LyricsLanguagePolicy.FormatEnabledLanguages(
+                lyrics.IsMandarinPronunciationEnabled, lyrics.IsCantonesePronunciationEnabled,
+                lyrics.IsJapanesePronunciationEnabled, lyrics.IsKoreanPronunciationEnabled));
     }
 
     private void TargetChanged(object? sender, EventArgs e)

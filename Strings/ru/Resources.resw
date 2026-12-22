@@ -3847,4 +3847,31 @@ SHA-256: {5}
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Источник перевода: перечитано из аудиофайла (не сохранено)</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Источник перевода: восстановлено из старой записи (не сохранено)</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Источник перевода: есть перевод CLI ({0}), но он не совпадает с текущим оригиналом</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Источник текста: нет</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Источник текста: локальный файл в той же папке ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Источник текста: сохранено (текст медиатеки)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Источник текста: встроенный текст аудио</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Источник текста: кэш онлайн-совпадений</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Источник текста: кэш сервера FeiNiu</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Источник текста: дополнение CLI</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Источник текста: очищено вручную</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Источник текста: отмечено как инструментальное</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Источник текста: ручное редактирование (не сохранено)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Источник текста: онлайн-обновление (не сохранено)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Источник текста: перечитано из аудио (не сохранено)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Источник текста: восстановлено из старой записи (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Источник перевода: локальный файл в той же папке ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Источник перевода: кэш сервера FeiNiu</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Источник произношения: нет</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Источник произношения: локальный файл в той же папке ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Источник произношения: сохранено (текст медиатеки)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Источник произношения: встроенный текст аудио</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Источник произношения: кэш онлайн-совпадений</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Источник произношения: кэш сервера FeiNiu</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Источник произношения: дополнение CLI</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Источник произношения: создано локально (только предпросмотр)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Источник произношения: ручное редактирование (не сохранено)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Источник произношения: онлайн-обновление (не сохранено)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Источник произношения: перечитано из аудио (не сохранено)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Источник произношения: восстановлено из старой записи (не сохранено)</value></data>
 </root>

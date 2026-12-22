@@ -3847,4 +3847,31 @@ SHA-256: {5}
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>訳詞ソース：音声ファイルから再読込（未保存）</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>訳詞ソース：旧レコードから復元（未保存）</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>訳詞ソース：CLI 訳詞（{0}）はありますが、現在の原詞と一致しません</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>歌詞のソース：なし</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>歌詞のソース：同じフォルダのローカルファイル（{0}）</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>歌詞のソース：保存済み（ライブラリの歌詞）</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>歌詞のソース：音声埋め込み歌詞</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>歌詞のソース：オンライン一致キャッシュ</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>歌詞のソース：FeiNiu サーバーキャッシュ</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>歌詞のソース：CLI 補完</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>歌詞のソース：手動で消去済み</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>歌詞のソース：インストゥルメンタルに設定済み</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>歌詞のソース：手動編集（未保存）</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>歌詞のソース：オンライン更新（未保存）</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>歌詞のソース：音声から再読み込み（未保存）</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>歌詞のソース：旧レコードから復元（未保存）</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>訳文のソース：同じフォルダのローカルファイル（{0}）</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>訳文のソース：FeiNiu サーバーキャッシュ</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>発音のソース：なし</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>発音のソース：同じフォルダのローカルファイル（{0}）</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>発音のソース：保存済み（ライブラリの歌詞）</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>発音のソース：音声埋め込み歌詞</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>発音のソース：オンライン一致キャッシュ</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>発音のソース：FeiNiu サーバーキャッシュ</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>発音のソース：CLI 補完</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>発音のソース：ローカル自動生成（プレビューのみ）</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>発音のソース：手動編集（未保存）</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>発音のソース：オンライン更新（未保存）</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>発音のソース：音声から再読み込み（未保存）</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>発音のソース：旧レコードから復元（未保存）</value></data>
 </root>

@@ -3847,4 +3847,31 @@ Sunucu: {1}</value>
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Çeviri kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Çeviri kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Çeviri kaynağı: CLI çevirisi var ({0}), ancak mevcut özgün sözlerle eşleşmiyor</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Söz kaynağı: Yok</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Söz kaynağı: Aynı klasördeki yerel dosya ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Söz kaynağı: Kaydedildi (kitaplık sözleri)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Söz kaynağı: Gömülü ses sözleri</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Söz kaynağı: Çevrimiçi eşleşme önbelleği</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Söz kaynağı: FeiNiu sunucu önbelleği</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Söz kaynağı: CLI tamamlama</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Söz kaynağı: Elle temizlendi</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Söz kaynağı: Enstrümantal olarak işaretlendi</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Söz kaynağı: Elle düzenleme (kaydedilmedi)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Söz kaynağı: Çevrimiçi yenileme (kaydedilmedi)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Söz kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Söz kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Çeviri kaynağı: Aynı klasördeki yerel dosya ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Çeviri kaynağı: FeiNiu sunucu önbelleği</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Telaffuz kaynağı: Yok</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Telaffuz kaynağı: Aynı klasördeki yerel dosya ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Telaffuz kaynağı: Kaydedildi (kitaplık sözleri)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Telaffuz kaynağı: Gömülü ses sözleri</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Telaffuz kaynağı: Çevrimiçi eşleşme önbelleği</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Telaffuz kaynağı: FeiNiu sunucu önbelleği</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Telaffuz kaynağı: CLI tamamlama</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Telaffuz kaynağı: Yerel olarak oluşturuldu (yalnızca önizleme)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Telaffuz kaynağı: Elle düzenleme (kaydedilmedi)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Telaffuz kaynağı: Çevrimiçi yenileme (kaydedilmedi)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Telaffuz kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Telaffuz kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
 </root>

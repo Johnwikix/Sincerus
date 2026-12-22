@@ -200,7 +200,9 @@ internal sealed partial class BatchEngine
                 lp.Source.Override && (lp.Source.ExistingSource != "none" || hasFiles && lp.Files!.Any(f => f.Existed)),
                 backup, lp.NormalizedTranslation != null,
                 hasFiles && lp.NormalizedTranslation != null ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null,
-                Instrumental: lp.Source.Instrumental ? true : null);
+                Instrumental: lp.Source.Instrumental ? true : null,
+                IncludesPronunciation: lp.NormalizedPronunciation != null ? true : null,
+                PronunciationFile: hasFiles && lp.NormalizedPronunciation != null ? LyricTasks.SidecarPronunciationLrcPath(item.Snapshot?.Path ?? "") : null);
         }
         if (item.Plan?.Translation is { } tp && item.Plan.Source is { } ts)
         {
@@ -263,7 +265,7 @@ internal sealed partial class BatchEngine
             bool isFile = ts.Storage == "file";
             string bindingKey = (fromLyrics ? item.Plan!.Lyrics!.OriginalBindingKey : item.Plan!.Translation?.OriginalBindingKey) ?? "";
             string resKey = isFile
-                ? (fromLyrics ? item.Plan!.Lyrics!.PhysicalFileKeys![^1] : item.Plan!.Translation!.PhysicalFileKeys![0])
+                ? (fromLyrics ? Lyrics.LyricsDocumentPolicy.PhysicalFileKey(item.Plan!.Lyrics!.TranslationPathHash!) : item.Plan!.Translation!.PhysicalFileKeys![0])
                 : Lyrics.LyricsDocumentPolicy.DbTranslationKey(id, _header.Target, bindingKey);
             (generation, long? ownerId) = ReadMutationState(db, resKey);
             current = ownerId ?? 0;
@@ -292,6 +294,12 @@ internal sealed partial class BatchEngine
                 Scalar(db, "SELECT 1 FROM AutomationChange WHERE RestoresChangeId=? AND Generation=? AND MusicId=? AND FieldKey=?",
                     reverse, generation, id, field) != null;
             if (current != reverse || (generation != expectedGeneration && !restored) || value != before)
+            {
+                state = "ownership_changed";
+                return null;
+            }
+            if (originalLyric && item.Plan?.Lyrics is { } undoLp && undoLp.Source.Storage != "file" && !undoLp.Source.Instrumental &&
+                track?.VersionOverrideRow?.PronunciationLyrics != undoLp.NormalizedPronunciation)
             {
                 state = "ownership_changed";
                 return null;
@@ -559,12 +567,12 @@ internal sealed partial class BatchEngine
                 int format = (int)new Lyrics.LyricsParser().Detect(text);
                 Execute(db, """
                     INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
-                    VALUES(?,?,?,NULL,NULL,1,'Automation','','')
+                    VALUES(?,?,?,NULL,?,1,'Automation','','')
                     ON CONFLICT(MusicId) DO UPDATE SET
                         Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
-                        TranslatedLyrics=NULL,PronunciationLyrics=NULL,
+                        TranslatedLyrics=NULL,PronunciationLyrics=excluded.PronunciationLyrics,
                         Revision=VersionLyricsOverride.Revision+1,SourceKind='Automation',SourceKey='',Diagnostic=''
-                    """, musicId, text, format);
+                    """, musicId, text, format, lp.NormalizedPronunciation);
             }
         }
 
@@ -586,7 +594,7 @@ internal sealed partial class BatchEngine
         bool isFile = ts.Storage == "file";
         string bindingKey = (fromLyrics ? change.Item.Plan!.Lyrics!.OriginalBindingKey : change.Item.Plan!.Translation?.OriginalBindingKey) ?? "";
         string resKey = isFile
-            ? (fromLyrics ? change.Item.Plan!.Lyrics!.PhysicalFileKeys![^1] : change.Item.Plan!.Translation!.PhysicalFileKeys![0])
+            ? (fromLyrics ? Lyrics.LyricsDocumentPolicy.PhysicalFileKey(change.Item.Plan!.Lyrics!.TranslationPathHash!) : change.Item.Plan!.Translation!.PhysicalFileKeys![0])
             : Lyrics.LyricsDocumentPolicy.DbTranslationKey(musicId, _header.Target, bindingKey);
         string kind = isFile ? Lyrics.LyricsDocumentPolicy.KindFileTranslation : Lyrics.LyricsDocumentPolicy.KindDbTranslation;
         var prevRow = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslationRow : change.Item.Plan!.Translation?.PreviousRow;

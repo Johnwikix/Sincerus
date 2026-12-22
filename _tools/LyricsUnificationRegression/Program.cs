@@ -73,6 +73,16 @@ Check(LyricsLanguagePolicy.DetectExplicit(cantoneseTtml) == LyricsLanguage.Canto
     "Explicit yue is classified as Cantonese");
 Check(LyricsLanguagePolicy.Detect(cantoneseTtml) == LyricsLanguage.Cantonese,
     "Explicit yue overrides the Mandarin script fallback");
+string formattedLangs = LyricsLanguagePolicy.FormatEnabledLanguages(mandarin: false, cantonese: false, japanese: true, korean: true);
+Check(formattedLangs == "japanese,korean",
+    "FormatEnabledLanguages returns canonical comma-separated list");
+Check(LyricsLanguagePolicy.IsEnabledForDocument(untaggedJapanese, true, formattedLangs) &&
+    LyricsLanguagePolicy.IsEnabledForDocument(untaggedKorean, true, formattedLangs) &&
+    !LyricsLanguagePolicy.IsEnabledForDocument(untaggedTtml, true, formattedLangs) &&
+    !LyricsLanguagePolicy.IsEnabledForDocument(untaggedJapanese, false, formattedLangs) &&
+    !LyricsLanguagePolicy.IsEnabledForDocument(parser.Import("[00:01.000]Hello world"), true, "cantonese,japanese,korean,mandarin") &&
+    LyricsLanguagePolicy.IsEnabledForDocument(untaggedTtml, true, "cantonese"),
+    "CLI-safe pronunciation gate allows enabled scripts, allows Han LRC when cantonese enabled, and rejects English or disabled scripts");
 using var romanizer = new LyricsRomanizer();
 Check(romanizer.RomanizeLine("你好世界", LyricsLanguage.Mandarin).Contains("nǐ", StringComparison.Ordinal),
     "local Mandarin romanizer produces tone-marked pinyin");

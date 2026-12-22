@@ -3847,4 +3847,31 @@ Server: {1}</value>
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Übersetzungsquelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Übersetzungsquelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Übersetzungsquelle: CLI-Übersetzung vorhanden ({0}), passt aber nicht zum aktuellen Originaltext</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Liedtextquelle: Keine</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Liedtextquelle: Lokale Ordnerdatei ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Liedtextquelle: Gespeichert (Mediathekstext)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Liedtextquelle: Eingebettete Audiodaten</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Liedtextquelle: Online-Treffer-Cache</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Liedtextquelle: FeiNiu-Server-Cache</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Liedtextquelle: CLI-Ergänzung</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Liedtextquelle: Manuell geleert</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Liedtextquelle: Als Instrumental markiert</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Liedtextquelle: Manuelle Bearbeitung (ungespeichert)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Liedtextquelle: Online-Aktualisierung (ungespeichert)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Liedtextquelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Liedtextquelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Übersetzungsquelle: Lokale Ordnerdatei ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Übersetzungsquelle: FeiNiu-Server-Cache</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Aussprachequelle: Keine</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Aussprachequelle: Lokale Ordnerdatei ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Aussprachequelle: Gespeichert (Mediathekstext)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Aussprachequelle: Eingebettete Audiodaten</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Aussprachequelle: Online-Treffer-Cache</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Aussprachequelle: FeiNiu-Server-Cache</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Aussprachequelle: CLI-Ergänzung</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Aussprachequelle: Lokal erzeugt (nur Vorschau)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Aussprachequelle: Manuelle Bearbeitung (ungespeichert)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Aussprachequelle: Online-Aktualisierung (ungespeichert)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Aussprachequelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Aussprachequelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
 </root>

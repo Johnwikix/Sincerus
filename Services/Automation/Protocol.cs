@@ -11,14 +11,14 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
     string Location = "", long WriteUntil = 0, bool RequireFileApproval = true, bool AllowFileWrites = false,
-    string CacheRoot = "");
+    string CacheRoot = "", bool PronunciationEnabled = false, string PronunciationLanguages = "");
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);
 internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dictionary<string, string>? Fields = null,
     string? TaskId = null, Line[]? Lines = null, string? Evidence = null, string? Intent = null,
     bool? WriteFile = null, bool? ReadTags = null, int? TargetSongId = null,
-    string? Lyrics = null, string? Translation = null, bool? Instrumental = null)
+    string? Lyrics = null, string? Translation = null, bool? Instrumental = null, string? Pronunciation = null)
 {
     [JsonIgnore] internal bool Advanced => Intent is "correct" or "regroup" || WriteFile == true || ReadTags == true;
     [JsonIgnore] internal bool IsLyricsProposal => Lyrics != null || Instrumental == true;
@@ -55,6 +55,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
                     || item.Instrumental == false
                     || item.Lines?.Length > 1000 || item.Fields?.Count > LibraryReader.Fields.Length
                     || item.Translation is not null && item.Lyrics is null
+                    || item.Pronunciation is not null && item.Lyrics is null
                     || item.Intent is not (null or "fill" or "correct" or "regroup")
                     || item.TargetSongId is < 0 || item.TargetSongId != null && item.Intent != "regroup"
                     || item.Lines != null && (item.MetadataRevision != null || item.Evidence != null ||
@@ -63,9 +64,10 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
                     || item.Lyrics != null && (item.MetadataRevision != null || item.ReadTags != null ||
                         item.TargetSongId != null || item.Intent is not (null or "fill" or "correct") ||
                         item.TaskId?.Length != 64 || !ValidEvidence(item.Evidence) ||
-                        !ValidLyricText(item.Lyrics) || item.Translation != null && !ValidLyricText(item.Translation))
+                        !ValidLyricText(item.Lyrics) || item.Translation != null && !ValidLyricText(item.Translation) ||
+                        item.Pronunciation != null && !ValidLyricText(item.Pronunciation))
                     || item.Instrumental == true && (item.MetadataRevision != null || item.ReadTags != null ||
-                        item.TargetSongId != null || item.Translation != null || item.WriteFile == true ||
+                        item.TargetSongId != null || item.Translation != null || item.Pronunciation != null || item.WriteFile == true ||
                         item.Intent is not (null or "fill" or "correct") ||
                         item.TaskId?.Length != 64 || !ValidEvidence(item.Evidence))
                     || item.Advanced && item.TaskId?.Length != 64)
@@ -101,9 +103,11 @@ internal sealed record TranslationTask(string TaskId, string OriginalHash, strin
     string Source, string OwnerKind, int OwnerId, long Revision, Line[] Lines, int ParserVersion = 1, string? SourceOrder = null);
 internal sealed record AudioTask(string TaskId, string AudioPath, string Format, long DurationMs, long SizeBytes,
     string ExistingSource, string? ExistingFile, string SourceOrder,
-    string? PreparedAudioPath = null, string? PreparedFormat = null, long? PreparedSizeBytes = null, bool? Transcoded = null);
+    string? PreparedAudioPath = null, string? PreparedFormat = null, long? PreparedSizeBytes = null, bool? Transcoded = null,
+    bool? PronunciationEnabled = null, string[]? PronunciationLanguages = null);
 internal sealed record LyricsPreview(string Storage, string? TargetFile, bool OverwritesExisting, long? BackupBytes,
-    bool IncludesTranslation, string? TranslationFile, bool? Instrumental = null);
+    bool IncludesTranslation, string? TranslationFile, bool? Instrumental = null,
+    bool? IncludesPronunciation = null, string? PronunciationFile = null);
 internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask? Task = null,
     Dictionary<string, string>? Proposed = null, int? MusicId = null, EditPreview? Edit = null,
     AudioTask? Audio = null, LyricsPreview? LyricsEdit = null);

@@ -3846,4 +3846,31 @@ SHA-256：{5}
   <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>译文来源：从音频重新读取（未保存）</value></data>
   <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>译文来源：从旧版记录恢复（未保存）</value></data>
   <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>译文来源：存在 CLI 译文（{0}），但未匹配到当前原词</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>歌词来源：暂无歌词</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>歌词来源：本地同目录文件（{0}）</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>歌词来源：已保存（曲库主歌词）</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>歌词来源：音频内嵌歌词</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>歌词来源：在线匹配缓存</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>歌词来源：飞牛服务器缓存</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>歌词来源：CLI 补全</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>歌词来源：已手动清空</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>歌词来源：已标记为纯音乐</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>歌词来源：手动编辑（未保存）</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>歌词来源：在线刷新（未保存）</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>歌词来源：从音频重新读取（未保存）</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>歌词来源：从旧版记录恢复（未保存）</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>译文来源：本地同目录文件（{0}）</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>译文来源：飞牛服务器缓存</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>发音来源：暂无发音</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>发音来源：本地同目录文件（{0}）</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>发音来源：已保存（曲库主歌词）</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>发音来源：音频内嵌歌词</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>发音来源：在线匹配缓存</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>发音来源：飞牛服务器缓存</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>发音来源：CLI 补全</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>发音来源：本地自动生成（仅预览）</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>发音来源：手动编辑（未保存）</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>发音来源：在线刷新（未保存）</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>发音来源：从音频重新读取（未保存）</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>发音来源：从旧版记录恢复（未保存）</value></data>
 </root>

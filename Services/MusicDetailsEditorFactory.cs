@@ -20,9 +20,12 @@ public sealed class MusicDetailsEditorFactory(IServiceProvider services) : IMusi
     public MusicDetailsEditorViewModel Create(Music music)
     {
         var database = services.GetRequiredService<MusicDatabaseService>();
-        var lyrics = new LyricsEditorViewModel(music, database, services.GetRequiredService<LyricsParser>(),
+        var parser = services.GetRequiredService<LyricsParser>();
+        var romanizer = services.GetRequiredService<LyricsRomanizer>();
+        var lyrics = new LyricsEditorViewModel(music, database, parser,
             services.GetRequiredService<LyricsOnlineSearch>(), services.GetRequiredService<ApplicationTasks>(),
-            services.GetRequiredService<ILlmTranslationService>());
+            services.GetRequiredService<ILlmTranslationService>(),
+            (document, durationMs, token) => Task.Run(() => romanizer.GeneratePronunciationLrc(document, durationMs, parser, token), token));
         return new MusicDetailsEditorViewModel(music, database, lyrics, services.GetRequiredService<EditorSessions>(),
             new EditorHost(services), services.GetRequiredService<ILogger<MusicDetailsEditorViewModel>>());
     }

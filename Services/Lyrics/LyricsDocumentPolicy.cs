@@ -136,4 +136,6 @@ public static class LyricsDocumentPolicy
     public static string SidecarLrcPath(string audioPath) => Path.ChangeExtension(audioPath, ".lrc");
     public static string SidecarTranslatedLrcPath(string audioPath) =>
         Path.Combine(Path.GetDirectoryName(audioPath)!, Path.GetFileNameWithoutExtension(audioPath) + "_Translated.lrc");
+    public static string SidecarPronunciationLrcPath(string audioPath) =>
+        Path.Combine(Path.GetDirectoryName(audioPath)!, Path.GetFileNameWithoutExtension(audioPath) + "_Pronunciation.lrc");
 }

@@ -86,6 +86,12 @@ internal static class Program
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).
+            Lyrics proposals accept: lyrics (required LRC), translation (optional LRC),
+            pronunciation (optional timestamp-aligned LRC romanization/pinyin/romaji/jyutping).
+            Only provide pronunciation when lyrics audio-export reports pronunciationEnabled=true
+            and the song language is in pronunciationLanguages; rejected otherwise with
+            pronunciation_not_needed or pronunciation_misaligned. With writeFile=true (tier 3),
+            exports <stem>_Pronunciation.lrc alongside <stem>.lrc.
             Install the bundled Agent Skill and copy MCP config in:
               Sincerus -> Settings -> General -> Library command-line access
             """);

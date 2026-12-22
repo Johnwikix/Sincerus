@@ -367,11 +367,178 @@ internal static class EditorRecoveryChecks
             Check(editor.OriginalText.Contains("心象的フラクタル") &&
                 editor.TranslationText.Contains("心象分形") &&
                 editor.TranslationSourceKind == LyricsTranslationSourceKind.Cli &&
+                editor.OriginalSourceKind == LyricsOriginalSourceKind.Cli &&
+                editor.PronunciationSourceKind == LyricsPronunciationSourceKind.None &&
                 !editor.HasChanges,
                 "editor must show both Automation original and CLI zh-CN translation cleanly");
         });
 
+        await Scenario("same-directory sidecar lrc translation and pronunciation sources", async () =>
+        {
+            string savedOrder = AppSettings.LyricsSourceOrder;
+            AppSettings.LyricsSourceOrder = LyricsSourcePriority.DefaultOrder;
+            try
+            {
+                string dir = Path.Combine(root, "sidecar-sources");
+                Directory.CreateDirectory(dir);
+                string audioPath = Path.Combine(dir, "track.flac");
+                await File.WriteAllBytesAsync(audioPath, []);
+                await File.WriteAllTextAsync(Path.Combine(dir, "track.lrc"), "[00:01.000]朝の光\n");
+                await File.WriteAllTextAsync(Path.Combine(dir, "track_Translated.lrc"), "[00:01.000]晨光\n");
+                await File.WriteAllTextAsync(Path.Combine(dir, "track_Pronunciation.lrc"), "[00:01.000]asa no hikari\n");
+
+                var music = new Music { Id = 170, SongId = 1700, Path = audioPath, Title = "Before", Duration = TimeSpan.FromSeconds(10) };
+                await db.InsertAsync(music);
+
+                using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks);
+                await editor.LoadAsync();
+                Check(editor.OriginalSourceKind == LyricsOriginalSourceKind.LocalFile &&
+                    editor.OriginalSourceNotice.Contains("track.lrc") &&
+                    editor.TranslationSourceKind == LyricsTranslationSourceKind.LocalFile &&
+                    editor.TranslationSourceNotice.Contains("track_Translated.lrc") &&
+                    editor.PronunciationSourceKind == LyricsPronunciationSourceKind.LocalFile &&
+                    editor.PronunciationSourceNotice.Contains("track_Pronunciation.lrc") &&
+                    !editor.HasChanges,
+                    "editor must display LocalFile source kind and exact sidecar filenames for all 3 tabs");
+
+                // Metadata-only save must NOT write local sidecar lyrics into DB
+                var metaDraft = new Music { Id = 170, SongId = 1700, Path = audioPath, Title = "After", Duration = TimeSpan.FromSeconds(10) };
+                Check(await editor.SaveAsync(metadataDraft: metaDraft), "metadata-only save with local sidecar must succeed");
+                var dbAfterMeta = await database.Lyrics.GetAsync(170);
+                Check(string.IsNullOrWhiteSpace(dbAfterMeta.Document.Original.Content),
+                    "metadata-only save must not copy local sidecar lyrics into database");
+
+                // Editing only translation saves file-scoped LyricsTranslation without writing DB original
+                editor.TranslationText = "[00:01.000]清晨的光\n";
+                Check(await editor.SaveAsync(), "translation-only edit on local sidecar must save");
+                var dbAfterTrans = await database.Lyrics.GetAsync(170);
+                Check(string.IsNullOrWhiteSpace(dbAfterTrans.Document.Original.Content),
+                    "translation-only save on local sidecar must not overwrite DB original");
+                var transRows = await database.Lyrics.GetTranslationsAsync(170);
+                Check(transRows.Any(r => r.OriginalSource == LyricsDocumentPolicy.SourceFile &&
+                    r.TranslationLrc?.Contains("清晨的光") == true),
+                    "file-scoped translation must be stored in LyricsTranslation with OriginalSource='file'");
+
+                // Cross-version ShareDraftWith isolation: second song member must not inherit sidecar draft
+                var sibling = new Music { Id = 171, SongId = 1700, Path = Path.Combine(dir, "other.flac"), Title = "Other" };
+                await db.InsertAsync(sibling);
+                using var siblingEditor = new LyricsEditorViewModel(sibling, database, parser, online, tasks);
+                await siblingEditor.LoadAsync();
+                siblingEditor.ShareDraftWith(editor);
+                Check(string.IsNullOrEmpty(siblingEditor.OriginalText),
+                    "ShareDraftWith must not leak per-file sidecar lyrics to another version");
+            }
+            finally { AppSettings.LyricsSourceOrder = savedOrder; }
+        });
+
+        await Scenario("local generated pronunciation preview does not persist on original edit", async () =>
+        {
+            bool savedPronEnabled = AppSettings.IsLyricsPronunciationEnabled;
+            bool savedJpEnabled = AppSettings.IsJapanesePronunciationEnabled;
+            AppSettings.IsLyricsPronunciationEnabled = true;
+            AppSettings.IsJapanesePronunciationEnabled = true;
+            try
+            {
+                var music = new Music { Id = 172, SongId = 1720, Path = Path.Combine(root, "localgen.flac"), Title = "Gen", Duration = TimeSpan.FromSeconds(10) };
+                await db.InsertAsync(music);
+                await db.ExecuteAsync("""
+                    INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                    VALUES(172,'[00:01.000]朝の光',1,NULL,NULL,1,'Automation','','')
+                    """);
+                using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks, llm: null,
+                    generatePronunciation: (_, _, _) => Task.FromResult<string?>("[00:01.000]asa no hikari\n"));
+                await editor.LoadAsync();
+                Check(editor.OriginalSourceKind == LyricsOriginalSourceKind.Cli &&
+                    editor.PronunciationSourceKind == LyricsPronunciationSourceKind.LocalGenerated &&
+                    editor.PronunciationText.Contains("asa no hikari") &&
+                    !editor.HasChanges,
+                    "local generated pronunciation should preview without marking draft dirty");
+
+                // Save original-only edit; transient generated pronunciation must NOT persist
+                editor.OriginalText = "[00:01.000]朝の光へ\n";
+                Check(await editor.SaveAsync(), "original-only edit should save");
+                var afterOrig = await database.Lyrics.GetAsync(172);
+                Check(string.IsNullOrWhiteSpace(afterOrig.Document.PronunciationLrc),
+                    "transient LocalGenerated pronunciation must not persist on original-only save");
+
+                // Explicitly edit pronunciation -> flips to ManualEdit and persists
+                editor.PronunciationText = "[00:01.000]asa no hikari e\n";
+                Check(editor.PronunciationSourceKind == LyricsPronunciationSourceKind.ManualEdit,
+                    "editing pronunciation must switch source caption to ManualEdit");
+                Check(await editor.SaveAsync(), "edited pronunciation must save");
+                var afterPron = await database.Lyrics.GetAsync(172);
+                Check(afterPron.Document.PronunciationLrc?.Contains("asa no hikari e") == true &&
+                    editor.PronunciationSourceKind == LyricsPronunciationSourceKind.Database,
+                    "explicitly edited pronunciation must persist and display Database source");
+            }
+            finally
+            {
+                AppSettings.IsLyricsPronunciationEnabled = savedPronEnabled;
+                AppSettings.IsJapanesePronunciationEnabled = savedJpEnabled;
+            }
+        });
+
+        await Scenario("cli pronunciation displays Cli source notice", async () =>
+        {
+            var music = new Music { Id = 173, SongId = 1730, Path = Path.Combine(root, "clipron.flac"), Title = "CliPron", Duration = TimeSpan.FromSeconds(10) };
+            await db.InsertAsync(music);
+            await db.ExecuteAsync("""
+                INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                VALUES(173,'[00:01.000]朝の光',1,NULL,'[00:01.000]asa no hikari',1,'Automation','','')
+                """);
+            using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks);
+            await editor.LoadAsync();
+            Check(editor.OriginalSourceKind == LyricsOriginalSourceKind.Cli &&
+                editor.PronunciationSourceKind == LyricsPronunciationSourceKind.Cli &&
+                editor.PronunciationText.Contains("asa no hikari"),
+                "Automation VersionLyricsOverride pronunciation must display Cli source");
+        });
+
+        await Scenario("load raises PropertyChanged on captured UI SynchronizationContext", async () =>
+        {
+            var prevCtx = SynchronizationContext.Current;
+            var uiCtx = new TrackingSyncContext();
+            SynchronizationContext.SetSynchronizationContext(uiCtx);
+            try
+            {
+                var music = new Music { Id = 174, SongId = 1740, Path = Path.Combine(root, "uithread.flac"), Title = "UiThread", Duration = TimeSpan.FromSeconds(10) };
+                await db.InsertAsync(music);
+                await db.ExecuteAsync("""
+                    INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                    VALUES(174,'[00:01.000]朝の光',1,NULL,NULL,1,'Automation','','')
+                    """);
+                using var editor = new LyricsEditorViewModel(music, database, parser, online, tasks, llm: null,
+                    generatePronunciation: (_, _, _) => Task.FromResult<string?>("[00:01.000]asa no hikari\n"));
+                var offThreadProps = new List<string>();
+                editor.PropertyChanged += (_, e) =>
+                {
+                    if (!ReferenceEquals(SynchronizationContext.Current, uiCtx))
+                        offThreadProps.Add(e.PropertyName ?? "<null>");
+                };
+                await editor.LoadAsync();
+                Check(offThreadProps.Count == 0,
+                    "PropertyChanged fired off UI SynchronizationContext: " + string.Join(", ", offThreadProps));
+                Check(editor.OriginalSourceKind == LyricsOriginalSourceKind.Cli,
+                    "DB Automation track loaded cleanly on UI SynchronizationContext");
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(prevCtx); }
+        });
+
         if (failures.Count > 0) throw new Exception(string.Join("\n", failures));
+    }
+
+    private sealed class TrackingSyncContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var old = Current;
+                SetSynchronizationContext(this);
+                try { d(state); }
+                finally { SetSynchronizationContext(old); }
+            });
+        }
     }
 
     private sealed class TestLlmTranslationService : ILlmTranslationService

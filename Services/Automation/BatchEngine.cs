@@ -440,6 +440,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                         if (built.PathHash != existing.PathHash || built.Source != existing.Source ||
                             built.NormalizedLyrics != existing.NormalizedLyrics || built.Format != existing.Format ||
                             built.NormalizedTranslation != existing.NormalizedTranslation ||
+                            built.NormalizedPronunciation != existing.NormalizedPronunciation ||
                             built.TranslationSource != existing.TranslationSource)
                         {
                             item.Conflict = "source_changed";
@@ -450,9 +451,15 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 }
                 if (item.Plan!.Lyrics?.Files is { Length: > 0 } baselines && _command.Action != "stage")
                 {
-                    var contents = item.Plan.Lyrics.NormalizedTranslation != null
-                        ? new[] { item.Plan.Lyrics.NormalizedLyrics!, item.Plan.Lyrics.NormalizedTranslation }
-                        : new[] { item.Plan.Lyrics.NormalizedLyrics! };
+                    var contents = new string[baselines.Length];
+                    for (int i = 0; i < baselines.Length; i++)
+                        contents[i] = baselines[i].Kind switch
+                        {
+                            "lrc" => item.Plan.Lyrics.NormalizedLyrics!,
+                            "translated_lrc" => item.Plan.Lyrics.NormalizedTranslation!,
+                            "pronunciation_lrc" => item.Plan.Lyrics.NormalizedPronunciation!,
+                            _ => throw new InvalidDataException("invalid_proposal")
+                        };
                     item.Files = AutomationFiles.PrepareLyrics(snapshot.Path, baselines, contents, reverse, item.Original,
                         _command.Action == "undo-plan", token, local);
                 }

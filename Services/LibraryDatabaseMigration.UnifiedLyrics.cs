@@ -166,6 +166,7 @@ internal static partial class LibraryDatabaseMigration
                 CREATE TRIGGER LyricsGuard_SongLyrics_UPDATE AFTER UPDATE ON SongLyrics
                 WHEN OLD.Lyrics IS NOT NEW.Lyrics OR OLD.LyricsFormat IS NOT NEW.LyricsFormat OR
                     OLD.TranslatedLyrics IS NOT NEW.TranslatedLyrics OR
+                    OLD.PronunciationLyrics IS NOT NEW.PronunciationLyrics OR
                     OLD.SourceKind IS NOT NEW.SourceKind OR OLD.SourceKey IS NOT NEW.SourceKey
                 BEGIN
                     UPDATE LyricsMutationState SET Generation=Generation+1,CurrentChangeId=NULL
@@ -188,6 +189,7 @@ internal static partial class LibraryDatabaseMigration
                 CREATE TRIGGER LyricsGuard_VersionOverride_UPDATE AFTER UPDATE ON VersionLyricsOverride
                 WHEN OLD.Lyrics IS NOT NEW.Lyrics OR OLD.LyricsFormat IS NOT NEW.LyricsFormat OR
                     OLD.TranslatedLyrics IS NOT NEW.TranslatedLyrics OR
+                    OLD.PronunciationLyrics IS NOT NEW.PronunciationLyrics OR
                     OLD.SourceKind IS NOT NEW.SourceKind OR OLD.SourceKey IS NOT NEW.SourceKey
                 BEGIN
                     UPDATE LyricsMutationState SET Generation=Generation+1,CurrentChangeId=NULL

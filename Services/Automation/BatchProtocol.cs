@@ -73,7 +73,8 @@ internal sealed record LyricsPlan(string PathHash, AutomationLyricsSource Source
     TranslationRowSnapshot? RetiredFileBinding = null, string? OriginalBindingKey = null,
     string[]? PhysicalFileKeys = null, string[]? DependencyFileKeys = null,
     long ExpectedOriginalGeneration = 0, long ExpectedTranslationGeneration = 0,
-    string? TranslationFileHashAfter = null, string? TranslationPathHash = null);
+    string? TranslationFileHashAfter = null, string? TranslationPathHash = null,
+    string? NormalizedPronunciation = null);
 
 internal sealed record TranslationPlan(string PathHash, LyricsFileBaseline? File,
     string? PreviousTranslation = null, string? PreviousSource = null, long? PreviousChangeId = null,

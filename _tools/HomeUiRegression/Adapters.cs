@@ -48,6 +48,7 @@ namespace WinUIMusicPlayer.Model
         public static string LyricsSourceOrder => "file,database,online,feiniu";
         public static string LocalLyricsFormatOrder => "krc,qrc,lrc,ttml";
         public static bool AutoSeparateLyricTranslation => false;
+        public static bool IsLyricsPronunciationEnabled => false;
         public static bool IsMandarinPronunciationEnabled => true;
         public static bool IsCantonesePronunciationEnabled => true;
         public static bool IsJapanesePronunciationEnabled => true;
