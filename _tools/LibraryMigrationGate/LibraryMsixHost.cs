@@ -318,10 +318,11 @@ public partial class MusicDatabaseService
         var music = await db.GetAsync<Music>(1);
         var stored = await Lyrics.GetAsync(1);
         var source = new ResolvedLyricsSource(stored.Document, LyricsSource.Database, stored, null, null, 0, 0, null);
-        var result = await LyricsRefreshService.ReadTranslationAsync(db, new LyricsParser(), music, source, stored.Document, "zh-CN", LyricsSourcePriority.DefaultOrder, default);
-        if (result == null || !result.Value.Text.Contains("[00:05.000]晨光") || !string.IsNullOrEmpty(stored.Document.TranslationLrc))
+        var refresh = new LyricsRefreshService(this, new LyricsParser(), null!, null!, null, new LyricsRomanizer(), Microsoft.Extensions.Logging.Abstractions.NullLogger<LyricsRefreshService>.Instance);
+        var result = await refresh.ResolveAcceptedTranslationAsync(music, source, stored.Document, "zh-CN", default);
+        if (result == null || result.Value.Text?.Contains("[00:05.000]晨光") != true || !string.IsNullOrEmpty(stored.Document.TranslationLrc))
             throw new Exception("Playback projection mutated the original or lost repeated lines");
-        if (await LyricsRefreshService.ReadTranslationAsync(db, new LyricsParser(), music, source, stored.Document, "en", LyricsSourcePriority.DefaultOrder, default) != null)
+        if (await refresh.ResolveAcceptedTranslationAsync(music, source, stored.Document, "en", default) != null)
             throw new Exception("Translation leaked into another language");
         await db.RunInTransactionAsync(connection =>
         {
@@ -367,7 +368,7 @@ public partial class MusicDatabaseService
             SELECT COUNT(*) FROM Music WHERE Id=1 AND Composer='乙' AND Lyricist IS NULL AND Genre='Jazz'
                 AND Conductor='指挥' AND Year=2009 AND IsFavorite=1 AND MetadataRevision=12
             """) != 1 || (await Lyrics.GetAsync(2)).Document.TranslationLrc != "[00:01.000]手动译文" ||
-            await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationTranslation WHERE CurrentChangeId IS NOT NULL") != 0 ||
+            await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMutationState WHERE CurrentChangeId IS NOT NULL") != 0 ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationChange WHERE ReversesChangeId IS NOT NULL") != 3)
             throw new Exception("Undo damaged ownership, NULL, user lyrics, unrelated fields or revisions");
     }

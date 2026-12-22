@@ -92,9 +92,15 @@ internal sealed partial class BatchEngine
                 else if (state != "already_undone" && state != "not_applied") conflicts++;
                 entries.Add(new(item.Ordinal, proposal.MusicId, state, "additionalBaseline"));
             }
-            // 译轨先单独撤销后，用户可能又补了新译文。恢复原词时不能让触发器清掉它。
-            if (reverse && track?.TranslationChangeId != null && item.Plan?.Lyrics?.NormalizedTranslation != null &&
-                changes.Count == offset + 1 && changes[offset].Field == "lyrics" && conflicts == errors)
+            // 译轨先单独撤销后，用户可能又补了新译文。恢复原词时不能覆盖或失效它。
+            if (reverse && item.Plan?.Lyrics?.NormalizedTranslation != null &&
+                changes.Count == offset + 1 && changes[offset].Field == "lyrics" && conflicts == errors &&
+                track?.TranslationRows?.Any(r =>
+                    r.LanguageKey == _header.Target &&
+                    r.OriginalSource == Lyrics.LyricsDocumentPolicy.SourceDatabase &&
+                    r.OriginalOwnerKind == Lyrics.LyricsDocumentPolicy.OwnerVersion &&
+                    r.OriginalOwnerId == item.Proposal.MusicId &&
+                    r.Suppressed == 0) == true)
             {
                 entries[start] = entries[start] with { State = "translation_dependency" };
                 conflicts++;
@@ -133,6 +139,12 @@ internal sealed partial class BatchEngine
                 if (lyricsChange != null) SaveLyrics(db, lyricsChange);
                 if (translationChange != null) SaveTranslation(db, translationChange);
                 ChangedLyrics.Add(id);
+                if (first.Track.Track.SongId > 0)
+                {
+                    using var peers = new BatchSql(db, "SELECT Id FROM Music WHERE SongId=? AND COALESCE(IsDetached,0)=0",
+                        first.Track.Track.SongId);
+                    while (peers.Next()) ChangedLyrics.Add((int)peers.Number(0));
+                }
             }
             else
             {
@@ -223,23 +235,63 @@ internal sealed partial class BatchEngine
             expectedGeneration = original.Number(3);
         }
         if (error != null || track == null) { state = error ?? "target_changed"; return null; }
-        using var owner = lyric
-            ? new BatchSql(db, "SELECT CurrentChangeId,Generation,TranslationLrc,Source FROM AutomationTranslation WHERE MusicId=? AND LanguageKey=?",
-                id, _header.Target)
-            : originalLyric
-                ? new BatchSql(db, "SELECT CurrentChangeId,Generation,Lyrics,Source FROM AutomationLyrics WHERE MusicId=?", id)
-                : new BatchSql(db, "SELECT CurrentChangeId,Generation,Protected,FileKey FROM AutomationFieldState WHERE MusicId=? AND FieldKey=?", id, field);
-        bool found = owner.Next();
-        long generation = found ? owner.Number(1) : 0;
-        long current = found ? owner.Number(0) : 0;
-        string? value = lyric || originalLyric ? (found ? owner.Text(2) : null) : track.RawFields[field];
+        long generation = 0;
+        long current = 0;
+        string? value;
+        bool found = false;
+        bool protectedField = false;
+        if (originalLyric)
+        {
+            var lp = item.Plan!.Lyrics!;
+            bool isFile = lp.Source.Storage == "file";
+            string resKey = isFile
+                ? lp.PhysicalFileKeys![0]
+                : Lyrics.LyricsDocumentPolicy.DbOriginalVersionKey(id);
+            (generation, long? ownerId) = ReadMutationState(db, resKey);
+            current = ownerId ?? 0;
+            found = generation > 0 || ownerId != null;
+            value = isFile ? null : (track.VersionOverrideRow?.Existed == true
+                ? (lp.Source.Instrumental && track.VersionOverrideRow.SourceKind == Lyrics.LyricsDocumentPolicy.InstrumentalKind
+                    ? null
+                    : track.VersionOverrideRow.Lyrics)
+                : null);
+        }
+        else if (lyric)
+        {
+            bool fromLyrics = item.Proposal.Lyrics != null;
+            var ts = fromLyrics ? item.Plan!.Lyrics!.TranslationSource! : item.Plan!.Source!;
+            bool isFile = ts.Storage == "file";
+            string bindingKey = (fromLyrics ? item.Plan!.Lyrics!.OriginalBindingKey : item.Plan!.Translation?.OriginalBindingKey) ?? "";
+            string resKey = isFile
+                ? (fromLyrics ? item.Plan!.Lyrics!.PhysicalFileKeys![^1] : item.Plan!.Translation!.PhysicalFileKeys![0])
+                : Lyrics.LyricsDocumentPolicy.DbTranslationKey(id, _header.Target, bindingKey);
+            (generation, long? ownerId) = ReadMutationState(db, resKey);
+            current = ownerId ?? 0;
+            found = generation > 0 || ownerId != null;
+            var existingRow = track.TranslationRows?.FirstOrDefault(r =>
+                r.LanguageKey == _header.Target && r.OriginalBindingKey == bindingKey);
+            value = isFile ? null : existingRow?.TranslationLrc;
+        }
+        else
+        {
+            using var owner = new BatchSql(db, "SELECT CurrentChangeId,Generation,Protected,FileKey FROM AutomationFieldState WHERE MusicId=? AND FieldKey=?", id, field);
+            found = owner.Next();
+            generation = found ? owner.Number(1) : 0;
+            current = found ? owner.Number(0) : 0;
+            protectedField = found && owner.Number(2) != 0;
+            value = track.RawFields[field];
+            if (reverse.HasValue && !MatchesOwner(item, field, owner.Text(3)))
+            {
+                state = "ownership_changed";
+                return null;
+            }
+        }
         if (reverse.HasValue)
         {
             bool restored = generation != expectedGeneration &&
                 Scalar(db, "SELECT 1 FROM AutomationChange WHERE RestoresChangeId=? AND Generation=? AND MusicId=? AND FieldKey=?",
                     reverse, generation, id, field) != null;
-            if (current != reverse || generation != expectedGeneration && !restored || value != before ||
-                !MatchesOwner(item, field, owner.Text(3)))
+            if (current != reverse || (generation != expectedGeneration && !restored) || value != before)
             {
                 state = "ownership_changed";
                 return null;
@@ -249,22 +301,23 @@ internal sealed partial class BatchEngine
         {
             var lp = item.Plan!.Lyrics!;
             if (current != 0 && !lp.Source.Override) { state = "ownership_changed"; return null; }
-            before = lp.PreviousLyrics;
+            before = lp.Source.Storage == "file" ? null : lp.PreviousLyrics;
             if (value != before) { state = "target_changed"; return null; }
             after = lp.Source.Storage == "file" ? null : lp.NormalizedLyrics;
         }
         else if (lyric)
         {
-            var ts = item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.TranslationSource! : item.Plan!.Source!;
+            bool fromLyrics = item.Proposal.Lyrics != null;
+            var ts = fromLyrics ? item.Plan!.Lyrics!.TranslationSource! : item.Plan!.Source!;
             if (current != 0 && !ts.Override) { state = "ownership_changed"; return null; }
-            before = item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.PreviousTranslation : item.Plan!.Translation?.PreviousTranslation;
+            before = ts.Storage == "file" ? null : (fromLyrics ? item.Plan!.Lyrics!.PreviousTranslation : item.Plan!.Translation?.PreviousTranslation);
             if (value != before) { state = "target_changed"; return null; }
-            string rawText = item.Proposal.Lyrics != null ? item.Plan!.Lyrics!.NormalizedTranslation! : item.Translation!;
-            after = ts.Storage == "file" && ts.Source == "file" ? null : rawText;
+            string rawText = fromLyrics ? item.Plan!.Lyrics!.NormalizedTranslation! : item.Translation!;
+            after = ts.Storage == "file" ? null : rawText;
         }
         else
         {
-            if ((current != 0 || found && owner.Number(2) != 0) &&
+            if ((current != 0 || protectedField) &&
                 (item.Proposal.Intent is null or "fill" || item.Plan?.Edit == null))
             {
                 state = "ownership_changed";
@@ -278,6 +331,29 @@ internal sealed partial class BatchEngine
         state = "eligible";
         return new(item, track, field, before, after, generation + 1, reverse);
     }
+
+    private static (long Generation, long? CurrentChangeId) ReadMutationState(sqlite3 db, string resourceKey)
+    {
+        using var row = new BatchSql(db, "SELECT Generation,CurrentChangeId FROM LyricsMutationState WHERE ResourceKey=?", resourceKey);
+        if (!row.Next()) return (0, null);
+        return (row.Number(0), row.Text(1) == null ? null : row.Number(1));
+    }
+
+    private static bool IsReversiblePreviousChange(sqlite3 db, long? changeId) =>
+        changeId != null && Scalar(db, """
+            SELECT 1 FROM AutomationChange c JOIN AutomationBatch b ON b.BatchId=c.BatchId
+            WHERE c.ChangeId=? AND b.Archived=0 AND COALESCE(json_extract(b.Header,'$.planVersion'),1)>=2
+            """, changeId) != null;
+
+    private static void UpsertMutationState(sqlite3 db, string resourceKey, int musicId, string kind,
+        string? lang, long generation, long? currentChangeId) =>
+        RequireOne(db, """
+            INSERT INTO LyricsMutationState(ResourceKey,MusicId,Kind,LanguageKey,Generation,CurrentChangeId,Meta)
+            VALUES(?,?,?,?,?,?,NULL)
+            ON CONFLICT(ResourceKey) DO UPDATE SET
+                MusicId=excluded.MusicId,Kind=excluded.Kind,LanguageKey=excluded.LanguageKey,
+                Generation=excluded.Generation,CurrentChangeId=excluded.CurrentChangeId
+            """, resourceKey, musicId, kind, lang, generation, currentChangeId);
 
     // 升级前保存的 JSON 不包含 Storage、Override 或 Instrumental。按默认值还原后比较归属。
     private static bool MatchesOwner(Work item, string field, string? payload)
@@ -437,42 +513,162 @@ internal sealed partial class BatchEngine
     {
         var lp = change.Item.Plan!.Lyrics!;
         bool reverse = change.Reverse != null;
-        long? restores = reverse && lp.PreviousChangeId != null ? lp.PreviousChangeId : null;
-        long id = Record(db, change, restores);
-        string source = reverse && lp.PreviousSource != null
-            ? lp.PreviousSource
-            : JsonSerializer.Serialize(lp.Source, AutomationJson.Default.AutomationLyricsSource);
-        string? text = reverse ? lp.PreviousLyrics : change.After;
-        int format = text == null ? 0 : (int)new Lyrics.LyricsParser().Detect(text);
-        long? changeId = reverse ? lp.PreviousChangeId : id;
-        RequireOne(db, """
-            INSERT INTO AutomationLyrics(MusicId,Source,Lyrics,LyricsFormat,CurrentChangeId,Generation) VALUES(?,?,?,?,?,?)
-            ON CONFLICT(MusicId) DO UPDATE SET Source=excluded.Source,Lyrics=excluded.Lyrics,
-                LyricsFormat=excluded.LyricsFormat,CurrentChangeId=excluded.CurrentChangeId,Generation=excluded.Generation
-            """, change.Track.Track.MusicId, source, text, format, changeId, change.Generation);
+        int musicId = change.Track.Track.MusicId;
+        bool isFile = lp.Source.Storage == "file";
+        string resKey = isFile
+            ? lp.PhysicalFileKeys![0]
+            : Lyrics.LyricsDocumentPolicy.DbOriginalVersionKey(musicId);
+        string kind = isFile ? Lyrics.LyricsDocumentPolicy.KindFileOriginal : Lyrics.LyricsDocumentPolicy.KindDbOriginal;
+        var (genBefore, _) = ReadMutationState(db, resKey);
+
+        if (!isFile)
+        {
+            if (reverse)
+            {
+                if (lp.PreviousRow is { Existed: true } prev)
+                {
+                    Execute(db, """
+                        INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                        VALUES(?,?,?,?,?,?,?,?,?)
+                        ON CONFLICT(MusicId) DO UPDATE SET
+                            Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
+                            TranslatedLyrics=excluded.TranslatedLyrics,PronunciationLyrics=excluded.PronunciationLyrics,
+                            Revision=VersionLyricsOverride.Revision+1,
+                            SourceKind=excluded.SourceKind,SourceKey=excluded.SourceKey,Diagnostic=excluded.Diagnostic
+                        """, musicId, prev.Lyrics, prev.LyricsFormat, prev.TranslatedLyrics, prev.PronunciationLyrics,
+                        prev.Revision + 1, prev.SourceKind, prev.SourceKey, prev.Diagnostic);
+                }
+                else
+                {
+                    Execute(db, "DELETE FROM VersionLyricsOverride WHERE MusicId=?", musicId);
+                }
+            }
+            else if (lp.Source.Instrumental)
+            {
+                Execute(db, """
+                    INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                    VALUES(?,'',0,NULL,NULL,1,'Instrumental','','')
+                    ON CONFLICT(MusicId) DO UPDATE SET
+                        Lyrics='',LyricsFormat=0,TranslatedLyrics=NULL,PronunciationLyrics=NULL,
+                        Revision=VersionLyricsOverride.Revision+1,SourceKind='Instrumental',SourceKey='',Diagnostic=''
+                    """, musicId);
+            }
+            else
+            {
+                string text = change.After!;
+                int format = (int)new Lyrics.LyricsParser().Detect(text);
+                Execute(db, """
+                    INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
+                    VALUES(?,?,?,NULL,NULL,1,'Automation','','')
+                    ON CONFLICT(MusicId) DO UPDATE SET
+                        Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
+                        TranslatedLyrics=NULL,PronunciationLyrics=NULL,
+                        Revision=VersionLyricsOverride.Revision+1,SourceKind='Automation',SourceKey='',Diagnostic=''
+                    """, musicId, text, format);
+            }
+        }
+
+        // 单一推进协议：若元数据触发器已递增代次则直接使用，否则（首次插入/纯文件）手动 +1。
+        var (genAfter, _) = ReadMutationState(db, resKey);
+        long exactGen = genAfter > genBefore ? genAfter : genBefore + 1;
+        long? restores = reverse && IsReversiblePreviousChange(db, lp.PreviousChangeId) ? lp.PreviousChangeId : null;
+        long id = Record(db, change with { Generation = exactGen }, restores);
+        long? newOwner = reverse ? restores : id;
+        UpsertMutationState(db, resKey, musicId, kind, null, exactGen, newOwner);
     }
 
     private void SaveTranslation(sqlite3 db, Change change)
     {
         bool reverse = change.Reverse != null;
         bool fromLyrics = change.Item.Proposal.Lyrics != null;
+        int musicId = change.Track.Track.MusicId;
         var ts = fromLyrics ? change.Item.Plan!.Lyrics!.TranslationSource! : change.Item.Plan!.Source!;
-        string? prevSource = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslationSource : change.Item.Plan!.Translation?.PreviousSource;
+        bool isFile = ts.Storage == "file";
+        string bindingKey = (fromLyrics ? change.Item.Plan!.Lyrics!.OriginalBindingKey : change.Item.Plan!.Translation?.OriginalBindingKey) ?? "";
+        string resKey = isFile
+            ? (fromLyrics ? change.Item.Plan!.Lyrics!.PhysicalFileKeys![^1] : change.Item.Plan!.Translation!.PhysicalFileKeys![0])
+            : Lyrics.LyricsDocumentPolicy.DbTranslationKey(musicId, _header.Target, bindingKey);
+        string kind = isFile ? Lyrics.LyricsDocumentPolicy.KindFileTranslation : Lyrics.LyricsDocumentPolicy.KindDbTranslation;
+        var prevRow = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslationRow : change.Item.Plan!.Translation?.PreviousRow;
+        var retired = fromLyrics ? change.Item.Plan!.Lyrics!.RetiredFileBinding : change.Item.Plan!.Translation?.RetiredFileBinding;
         long? prevChangeId = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslationChangeId : change.Item.Plan!.Translation?.PreviousChangeId;
-        string? prevText = fromLyrics ? change.Item.Plan!.Lyrics!.PreviousTranslation : change.Item.Plan!.Translation?.PreviousTranslation;
-        // Re-read current generation because SaveLyrics triggers may have bumped AutomationTranslation.Generation.
-        string? currentGenText = Scalar(db, "SELECT Generation FROM AutomationTranslation WHERE MusicId=? AND LanguageKey=?",
-            change.Track.Track.MusicId, _header.Target);
-        long nextGen = (currentGenText == null ? 0 : long.Parse(currentGenText, System.Globalization.CultureInfo.InvariantCulture)) + 1;
-        long? restores = reverse && prevChangeId != null ? prevChangeId : null;
-        long id = Record(db, change with { Generation = nextGen }, restores);
-        string source = reverse && prevSource != null ? prevSource : BatchJson.Serialize(ts);
-        string? text = reverse ? prevText : change.After;
-        long? changeId = reverse ? prevChangeId : id;
-        RequireOne(db, """
-            INSERT INTO AutomationTranslation(MusicId,LanguageKey,Source,TranslationLrc,CurrentChangeId,Generation) VALUES(?,?,?,?,?,?)
-            ON CONFLICT(MusicId,LanguageKey) DO UPDATE SET Source=excluded.Source,TranslationLrc=excluded.TranslationLrc,
-                CurrentChangeId=excluded.CurrentChangeId,Generation=excluded.Generation
-            """, change.Track.Track.MusicId, _header.Target, source, text, changeId, nextGen);
+        string? tPathHash = fromLyrics ? change.Item.Plan!.Lyrics!.TranslationPathHash : change.Item.Plan!.Translation?.TranslationPathHash;
+        string? tFileHashAfter = fromLyrics ? change.Item.Plan!.Lyrics!.TranslationFileHashAfter : change.Item.Plan!.Translation?.TranslationFileHashAfter;
+
+        var (genBefore, _) = ReadMutationState(db, resKey);
+        if (reverse)
+        {
+            if (prevRow != null)
+            {
+                UpsertTranslationRow(db, prevRow);
+            }
+            else
+            {
+                Execute(db, "DELETE FROM LyricsTranslation WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=?",
+                    musicId, _header.Target, bindingKey);
+            }
+            if (retired != null)
+                UpsertTranslationRow(db, retired);
+        }
+        else
+        {
+            if (retired != null)
+                Execute(db, "DELETE FROM LyricsTranslation WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=?",
+                    retired.MusicId, retired.LanguageKey, retired.OriginalBindingKey);
+
+            string origSource = ts.Source == "file" ? Lyrics.LyricsDocumentPolicy.SourceFile : Lyrics.LyricsDocumentPolicy.SourceDatabase;
+            string origOwnerKind = ts.Source == "file" ? Lyrics.LyricsDocumentPolicy.OwnerFile : ts.OwnerKind;
+            int origOwnerId = ts.Source == "file" ? musicId : ts.OwnerId;
+            string? lrc = isFile ? null : change.After;
+            string storage = isFile ? Lyrics.LyricsDocumentPolicy.StorageFile : Lyrics.LyricsDocumentPolicy.StorageDatabase;
+            Execute(db, """
+                INSERT INTO LyricsTranslation(
+                    MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                    OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                    TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Automation',?,0,1)
+                ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                    OriginalRevision=excluded.OriginalRevision,
+                    TranslationLrc=excluded.TranslationLrc,
+                    StorageKind=excluded.StorageKind,
+                    TranslationPathHash=excluded.TranslationPathHash,
+                    TranslationFileHash=excluded.TranslationFileHash,
+                    Provenance='Automation',
+                    Override=excluded.Override,
+                    Suppressed=0,
+                    Revision=LyricsTranslation.Revision+1
+                """, musicId, _header.Target, bindingKey, origSource, origOwnerKind, origOwnerId,
+                ts.Revision, ts.OriginalHash, ts.SourceHash, ts.LocatorHash, lrc, storage,
+                tPathHash, tFileHashAfter, ts.Override ? 1 : 0);
+        }
+
+        var (genAfter, _) = ReadMutationState(db, resKey);
+        long exactGen = genAfter > genBefore ? genAfter : genBefore + 1;
+        long? restores = reverse && IsReversiblePreviousChange(db, prevChangeId) ? prevChangeId : null;
+        long id = Record(db, change with { Generation = exactGen }, restores);
+        long? newOwner = reverse ? restores : id;
+        UpsertMutationState(db, resKey, musicId, kind, _header.Target, exactGen, newOwner);
     }
+
+    private static void UpsertTranslationRow(sqlite3 db, TranslationRowSnapshot row) =>
+        Execute(db, """
+            INSERT INTO LyricsTranslation(
+                MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                OriginalRevision=excluded.OriginalRevision,
+                TranslationLrc=excluded.TranslationLrc,
+                StorageKind=excluded.StorageKind,
+                TranslationPathHash=excluded.TranslationPathHash,
+                TranslationFileHash=excluded.TranslationFileHash,
+                Provenance=excluded.Provenance,
+                Override=excluded.Override,
+                Suppressed=excluded.Suppressed,
+                Revision=LyricsTranslation.Revision+1
+            """, row.MusicId, row.LanguageKey, row.OriginalBindingKey, row.OriginalSource, row.OriginalOwnerKind,
+            row.OriginalOwnerId, row.OriginalRevision, row.OriginalHash, row.SourceHash, row.LocatorHash,
+            row.TranslationLrc, row.StorageKind, row.TranslationPathHash, row.TranslationFileHash,
+            row.Provenance, row.Override, row.Suppressed, row.Revision + 1);
 }

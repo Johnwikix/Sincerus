@@ -45,7 +45,10 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
 
             string active = database.DatabasePath;
             var registered = AutomationIdentity.Load(location.Local);
-            bool match = previous == registered;
+            bool exactMatch = previous == registered;
+            bool compatibleUpgrade = registered is { Schema: 27 } && previous.Schema == 28 &&
+                registered with { Schema = 28 } == previous;
+            bool match = exactMatch || compatibleUpgrade;
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             location.ValidateAutomationPaths();
             LibraryLocation.IsLocalFile(active + ".owner", location.Local);
@@ -55,14 +58,16 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             bool same = key == previous.PhysicalKey && family == previous.PackageFamily;
             int tier = requested ?? ResolveExistingTier(previous, same, match, now);
             int access = tier >= 2 ? 2 : 1;
-            bool allowFiles = tier == 3;
-            long writeUntil = tier >= 2 ? PersistentWriteUntil : 0;
+            bool preserveExistingGrant = requested is null && compatibleUpgrade && same && previous.Access == 2 && previous.Policy.WriteUntil > now;
+            bool allowFiles = preserveExistingGrant ? previous.Policy.AllowFileWrites : tier == 3;
+            long writeUntil = preserveExistingGrant ? previous.Policy.WriteUntil : (tier >= 2 ? PersistentWriteUntil : 0);
+            bool requireApproval = preserveExistingGrant ? previous.Policy.RequireFileApproval : false;
             policy = policy with
             {
                 Location = string.Equals(active, location.LocalPath, StringComparison.OrdinalIgnoreCase)
                     ? "local" : "documents",
                 WriteUntil = writeUntil,
-                RequireFileApproval = false,
+                RequireFileApproval = requireApproval,
                 AllowFileWrites = allowFiles
             };
             if (!string.Equals(active, location.FindActive(true), StringComparison.OrdinalIgnoreCase))
@@ -75,7 +80,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                 PolicyRevision = previous.PolicyRevision + (policy == previous.Policy ? 0 : 1)
             };
 
-            if (next != previous || !match)
+            if (next != previous || !exactMatch)
             {
                 // 两处都必须相等。中途崩溃后旧文件或新文件单独存在都不能授予访问。
                 var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

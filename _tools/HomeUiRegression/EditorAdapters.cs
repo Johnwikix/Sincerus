@@ -45,9 +45,9 @@ namespace WinUIMusicPlayer.Services
         public static FixtureLyricsCache? Load(string path) => null;
         public static bool SaveEdited(string path, LyricsDocument document, long revision) => true;
     }
-    public static class LyricsRefreshService
+    internal static class LibraryEnrichmentReader
     {
-        internal static Task<(int FieldCount, bool HasOriginalLyrics, string[] TranslationLanguages)> ReadCliEnrichmentSummaryAsync(
+        internal static Task<(int FieldCount, bool HasOriginalLyrics, string[] TranslationLanguages)> ReadSummaryAsync(
             SQLiteAsyncConnection db, int musicId, CancellationToken token)
             => Task.FromResult((0, false, Array.Empty<string>()));
     }
@@ -69,6 +69,13 @@ namespace WinUIMusicPlayer.Services
         }
         public Task SaveDetailsAsync(Music music, LyricsDocument document, long revision, CancellationToken token, bool lyricsChanged = true, int expectedOwnerId = 0, byte[]? cover = null)
             => SaveEditorAsync(music, null, document, revision, token, lyricsChanged, false);
+        public Task SaveDetailsFieldsAsync(Music music, LyricsDocument document, long revision, LyricsFieldChanges changes, CancellationToken token,
+            int expectedOwnerId = 0, byte[]? cover = null,
+            string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
+            string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
+            string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
+            string? languageTranslationLrc = null, bool clearLanguageTranslation = false)
+            => SaveEditorAsync(music, cover, document, revision, token, changes.MutatesOriginalDocument, false);
         public Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token, bool lyricsChanged = true, int expectedOwnerId = 0)
             => SaveEditorAsync(music, cover, document, revision, token, lyricsChanged, true);
         private async Task SaveEditorAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token, bool lyricsChanged, bool queue)
@@ -179,6 +186,7 @@ namespace WinUIMusicPlayer.Services.Lyrics
         string? LastManualError => null;
         string? LastManualErrorResourceKey => null;
         string[] LastManualErrorArgs => [];
+        string CurrentTargetLanguage => "简体中文";
     }
 }
 

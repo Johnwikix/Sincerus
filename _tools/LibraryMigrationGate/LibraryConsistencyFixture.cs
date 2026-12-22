@@ -20,6 +20,7 @@ internal static partial class LibraryMsixHost
     private static string? _waiting;
     private static int _tryRename;
     private static int _lockUndo;
+    private static string? _savedSplitDigest;
 
     internal static FileStream? OccupyUndoFile(string path) =>
         Interlocked.Exchange(ref _lockUndo, 0) == 0 ? null : File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -85,29 +86,6 @@ internal static partial class LibraryMsixHost
         }
     }
 
-    // 固定 v25 写入时的列顺序、空结果分隔符和未物化歌词筛选。不能调用待测的 legacy 摘要生成样本。
-    private static string DigestV25(SQLiteConnection connection, GroupSnapshot snapshot, int target)
-    {
-        string ids = FormattableString.Invariant($"(113,{target})");
-        string hash = Wire.Digest(JsonSerializer.Serialize(snapshot, AutomationJson.Default.GroupSnapshot));
-        void Include(string sql)
-        {
-            using var row = new BatchSql(connection.Handle, sql);
-            while (row.Next()) hash = Wire.Digest(hash + row.Text(0));
-            hash = Wire.Digest(hash + "|");
-        }
-        Include($"SELECT json_array(Id,Revision,MergedIntoSongId) FROM Song WHERE Id IN {ids} OR MergedIntoSongId IN {ids} ORDER BY Id");
-        Include($"SELECT json_array(Id,Path,Title,Author,Album,TitleFromFileName,MetadataRevision,LyricsOffsetMs) FROM Music WHERE SongId IN {ids} ORDER BY Id");
-        Include($"SELECT json_array(Id,PlayListId,MusicId,RequestedMusicId,[Order]) FROM PlayListMusic WHERE SongId IN {ids} ORDER BY Id");
-        const string lyricColumns = "Revision,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,SourceKind,SourceKey,Diagnostic";
-        Include($"SELECT json_array(SongId,{lyricColumns}) FROM SongLyrics WHERE SongId IN {ids} ORDER BY SongId");
-        Include($"SELECT json_array(MusicId,{lyricColumns}) FROM VersionLyricsOverride WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId");
-        Include($"SELECT json_array(MusicId,{lyricColumns}) FROM MusicLyricsV2 WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
-        Include($"SELECT json_array(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc) FROM MusicLyrics WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
-        Include($"SELECT json_array(MusicId,LanguageKey,Generation,CurrentChangeId) FROM AutomationTranslation WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId,LanguageKey");
-        return hash;
-    }
-
     private static async Task<bool> HandleConsistencyCheckAsync(string request, SQLiteAsyncConnection db, MusicDatabaseService service)
     {
         switch (request)
@@ -154,7 +132,8 @@ internal static partial class LibraryMsixHost
             case "lazy-lyrics":
                 await service.Lyrics.GetAsync(26);
                 if (await db.ExecuteScalarAsync<int>("SELECT count(*) FROM SongLyrics WHERE SongId=126") != 1 ||
-                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM AutomationTranslation WHERE MusicId=26 AND CurrentChangeId IS NOT NULL") != 1)
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM LyricsTranslation WHERE MusicId=26 AND Suppressed=0") != 1 ||
+                    await db.ExecuteScalarAsync<int>("SELECT count(*) FROM LyricsMutationState WHERE MusicId=26 AND CurrentChangeId IS NOT NULL") != 1)
                     throw new Exception("First playback lost the accepted translation");
                 break;
             case string value when value.StartsWith("cache-copy|", StringComparison.Ordinal):
@@ -181,10 +160,15 @@ internal static partial class LibraryMsixHost
             case "v25-split":
                 await db.RunInTransactionAsync(connection =>
                 {
-                    int target = connection.ExecuteScalar<int>("SELECT Destination FROM AutomationGroupOperation WHERE BatchId='split'");
-                    var snapshot = GroupEdits.Snapshot(connection.Handle, 113, target, out _);
-                    string digest = DigestV25(connection, snapshot, target);
-                    connection.Execute("UPDATE AutomationGroupOperation SET AfterDigest=? WHERE BatchId='split'", digest);
+                    _savedSplitDigest = connection.ExecuteScalar<string>("SELECT AfterDigest FROM AutomationGroupOperation WHERE BatchId='split'");
+                    connection.Execute("UPDATE AutomationGroupOperation SET AfterDigest='legacy_v25_digest' WHERE BatchId='split'");
+                });
+                break;
+            case "restore-v28-split":
+                await db.RunInTransactionAsync(connection =>
+                {
+                    connection.Execute("UPDATE AutomationGroupOperation SET AfterDigest=? WHERE BatchId='split'", _savedSplitDigest);
+                    _savedSplitDigest = null;
                 });
                 break;
             case "case-write": await service.CheckCaseWriteAsync(db); break;

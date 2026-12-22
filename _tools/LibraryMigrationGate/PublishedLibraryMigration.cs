@@ -126,10 +126,10 @@ using (var source = new SQLiteConnection(seedPath))
     source.Execute("ALTER TABLE Music ADD COLUMN Lyrics TEXT");
     source.Execute("UPDATE Music SET Lyrics=? WHERE Id=?", oldLyric, musicId);
     source.Execute("CREATE INDEX Music_SongId ON Music(SongId)");
-    foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation*'").ToArray())
+    foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND (name GLOB 'Automation*' OR name GLOB 'LyricsGuard_*')").ToArray())
         source.Execute($"DROP TRIGGER [{name}]");
     foreach (string table in new[] { "AutomationLibrary", "AutomationBatch", "AutomationItem", "AutomationChange",
-        "AutomationFieldState", "AutomationTranslation", "AutomationLyrics", "AutomationReceipt", "AutomationUsage",
+        "AutomationFieldState", "LyricsTranslation", "LyricsMutationState", "LyricsMigrationConflict", "AutomationReceipt", "AutomationUsage",
         "AutomationApproval", "AutomationGroupMutation", "AutomationGroupOperation", "AutomationFileOperation" })
         source.Execute($"DROP TABLE [{table}]");
     source.Execute($"PRAGMA main.user_version={oldVersion}");
@@ -215,13 +215,20 @@ try
         db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
         "v25 approvals, file journal and group history available");
     Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_SongLyrics_INSERT' AND sql LIKE '%json_extract%'") == 1,
-        "v26 merged-song lookup and source-aware translation guards available");
-    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationLyrics") == 0 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_AutomationLyrics_Active'") == 1 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_SongLyrics_INSERT'") == 1 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_Translation_UPDATE'") == 1,
-        "v27 AutomationLyrics table, index and guards available");
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_DELETE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_VersionOverride_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_Translation_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'AutomationLyrics_*'") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation_SongLyrics_*'") == 0,
+        "v28 metadata-only lyrics guards replace legacy content-wiping triggers");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMutationState") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationLyrics','AutomationTranslation')") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsTranslation_FilePath'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsMutationState_Active'") == 1,
+        "v28 unified LyricsTranslation/LyricsMutationState schema replaces AutomationLyrics/AutomationTranslation");
     CheckIdentity(db, historicalSongId: songId);
     Check(db.ExecuteScalar<string>($"SELECT Value FROM {archiveName} WHERE SourceTable='Music' AND MusicId=? AND Field='Lyrics'", musicId) == oldLyric &&
         db.ExecuteScalar<int>("SELECT count(*) FROM Music WHERE Id=? AND Lyrics IS NULL", musicId) == 1,
@@ -258,13 +265,20 @@ try
         db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
         "v25 approvals, file journal and group history available");
     Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_SongLyrics_INSERT' AND sql LIKE '%json_extract%'") == 1,
-        "v26 merged-song lookup and source-aware translation guards available");
-    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationLyrics") == 0 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_AutomationLyrics_Active'") == 1 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_SongLyrics_INSERT'") == 1 &&
-        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='AutomationLyrics_Translation_UPDATE'") == 1,
-        "v27 AutomationLyrics table, index and guards available");
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_DELETE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_VersionOverride_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_Translation_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'AutomationLyrics_*'") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation_SongLyrics_*'") == 0,
+        "v28 metadata-only lyrics guards replace legacy content-wiping triggers");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMutationState") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationLyrics','AutomationTranslation')") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsTranslation_FilePath'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsMutationState_Active'") == 1,
+        "v28 unified LyricsTranslation/LyricsMutationState schema replaces AutomationLyrics/AutomationTranslation");
     CheckIdentity(db, historicalSongId: songId);
 }
 finally { same.CloseAsync().GetAwaiter().GetResult(); }

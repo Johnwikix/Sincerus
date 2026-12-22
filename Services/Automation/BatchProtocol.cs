@@ -39,7 +39,8 @@ internal sealed record BatchHeader(string BatchId, string InstanceId, long Grant
     int Next = 0, int Changed = 0, int Conflicts = 0, string Mode = "chunked", string OnConflict = "pause",
     int ChunkSize = 16, string? Parent = null, string? Child = null, int Restored = 0, int Bytes = 0,
     bool RequiresApproval = false, bool IncludesFiles = false, bool IncludesGrouping = false,
-    int? OnlyMusicId = null, string? OnlyFields = null, long? RetainUntil = null, string? ContentHash = null);
+    int? OnlyMusicId = null, string? OnlyFields = null, long? RetainUntil = null, string? ContentHash = null,
+    int PlanVersion = 1, bool ContainsLyrics = false);
 
 internal sealed record TranslationSource(string Language, string Source, string OwnerKind, int OwnerId, long Revision,
     string OriginalHash, string SourceHash, string SourceOrder, string LocatorHash,
@@ -55,13 +56,30 @@ internal sealed record AutomationLyricsSource(string Storage, string ExistingSou
 
 internal sealed record LyricsFileBaseline(string Kind, bool Existed, string? BeforeKey, string? BeforeHash, long BackupBytes);
 
+internal sealed record LyricsRowSnapshot(bool Existed, string Lyrics, int LyricsFormat, string? TranslatedLyrics,
+    string? PronunciationLyrics, string SourceKind, string SourceKey, string Diagnostic, long Revision);
+
+internal sealed record TranslationRowSnapshot(int MusicId, string LanguageKey, string OriginalBindingKey,
+    string OriginalSource, string OriginalOwnerKind, int OriginalOwnerId, long OriginalRevision,
+    string OriginalHash, string SourceHash, string LocatorHash, string? TranslationLrc,
+    string StorageKind, string? TranslationPathHash, string? TranslationFileHash,
+    string Provenance, int Override, int Suppressed, long Revision);
+
 internal sealed record LyricsPlan(string PathHash, AutomationLyricsSource Source, string? NormalizedLyrics, int Format,
     string? NormalizedTranslation, TranslationSource? TranslationSource, LyricsFileBaseline[]? Files,
     string? PreviousLyrics = null, string? PreviousSource = null, long? PreviousChangeId = null,
-    string? PreviousTranslation = null, string? PreviousTranslationSource = null, long? PreviousTranslationChangeId = null);
+    string? PreviousTranslation = null, string? PreviousTranslationSource = null, long? PreviousTranslationChangeId = null,
+    LyricsRowSnapshot? PreviousRow = null, TranslationRowSnapshot? PreviousTranslationRow = null,
+    TranslationRowSnapshot? RetiredFileBinding = null, string? OriginalBindingKey = null,
+    string[]? PhysicalFileKeys = null, string[]? DependencyFileKeys = null,
+    long ExpectedOriginalGeneration = 0, long ExpectedTranslationGeneration = 0,
+    string? TranslationFileHashAfter = null, string? TranslationPathHash = null);
 
 internal sealed record TranslationPlan(string PathHash, LyricsFileBaseline? File,
-    string? PreviousTranslation = null, string? PreviousSource = null, long? PreviousChangeId = null);
+    string? PreviousTranslation = null, string? PreviousSource = null, long? PreviousChangeId = null,
+    TranslationRowSnapshot? PreviousRow = null, TranslationRowSnapshot? RetiredFileBinding = null,
+    string? OriginalBindingKey = null, string[]? PhysicalFileKeys = null, string[]? DependencyFileKeys = null,
+    long ExpectedGeneration = 0, string? TranslationFileHashAfter = null, string? TranslationPathHash = null);
 
 internal sealed record PlanItem(Proposal Proposal, int SongId, string FileKey, TranslationSource? Source,
     Dictionary<string, string?>? Before, MetadataPlan? Edit = null,

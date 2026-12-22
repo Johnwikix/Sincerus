@@ -217,6 +217,8 @@ $inverse = (Invoke-Query 'online' @('batch','undo-plan','split')).batch.items[0]
 Assert-Fixture ($inverse.fromSongId -eq (Get-EditTrack 13).songId -and $inverse.toSongId -eq 113 -and
     $inverse.removeCreatedSong -and !$inverse.removeCreatedOverride) 'Wrong inverse group scope'
 Set-PlayerState 'v25-split' '3'
+$null = Invoke-Query 'online' @('batch','undo-plan','split') 'schema_upgraded'
+Set-PlayerState 'restore-v28-split' '3'
 $unsplit = Get-EditUndo 'split'
 . $closePlayer
 $null = Invoke-Query 'offline' $unsplit

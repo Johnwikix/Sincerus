@@ -14,15 +14,23 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record TrackSnapshot(TrackInfo Track, string Path, long Duration, bool Pending, bool Version,
     LyricsDocument? Document, string Kind, string SourceKey, long Revision,
-    Dictionary<string, string?> RawFields, string? TranslationSource, long TranslationGeneration,
+    Dictionary<string, string?> RawFields,
     int? TitleFallback, bool SharedSource,
-    LyricsDocument? AutomationDocument = null, string? AutomationLyricsSource = null,
-    long? AutomationLyricsChangeId = null, long AutomationLyricsGeneration = 0,
-    string? TranslationLrc = null, long? TranslationChangeId = null, bool HasDependentTranslation = false)
+    string Diagnostic = "",
+    bool HasUnmaterializedLegacyLyrics = false,
+    LyricsRowSnapshot? VersionOverrideRow = null,
+    List<TranslationRowSnapshot>? TranslationRows = null,
+    long OriginalGeneration = 0,
+    long? OriginalChangeId = null,
+    Dictionary<string, (long Generation, long? CurrentChangeId)>? MutationStates = null,
+    bool HasDependentTranslation = false)
 {
     internal Dictionary<string, FieldOrigin> Origins { get; } = [];
     internal GroupPlan? Group { get; set; }
     internal string? Error { get; set; }
+
+    internal (long Generation, long? CurrentChangeId) StateFor(string resourceKey) =>
+        MutationStates != null && MutationStates.TryGetValue(resourceKey, out var state) ? state : (0, null);
 }
 
 internal sealed class LibraryReader(Query query, Registration grant, string? pendingTicket = null)
@@ -108,7 +116,13 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             CASE WHEN v.MusicId IS NULL THEN l.TranslatedLyrics ELSE v.TranslatedLyrics END,
             CASE WHEN v.MusicId IS NULL THEN l.SourceKind ELSE v.SourceKind END,
             CASE WHEN v.MusicId IS NULL THEN l.SourceKey ELSE v.SourceKey END,
-            CASE WHEN v.MusicId IS NULL THEN l.Revision ELSE v.Revision END
+            CASE WHEN v.MusicId IS NULL THEN l.Revision ELSE v.Revision END,
+            CASE WHEN v.MusicId IS NULL THEN l.Diagnostic ELSE v.Diagnostic END,
+            CASE WHEN v.MusicId IS NULL THEN l.PronunciationLyrics ELSE v.PronunciationLyrics END,
+            CASE WHEN v.MusicId IS NULL AND l.SongId IS NULL THEN (
+                EXISTS(SELECT 1 FROM MusicLyricsV2 mv WHERE mv.MusicId=s.LyricsSourceMusicId AND (COALESCE(mv.Lyrics,'')<>'' OR COALESCE(mv.Diagnostic,'')<>''))
+                OR EXISTS(SELECT 1 FROM MusicLyrics ml WHERE ml.MusicId=s.LyricsSourceMusicId AND (COALESCE(ml.Lyrics,'')<>'' OR COALESCE(ml.Krc,'')<>'' OR COALESCE(ml.TranslatedLyrics,'')<>'' OR COALESCE(ml.TKrc,'')<>''))
+            ) ELSE 0 END
             """ : "";
         var joins = lyrics ? """
             LEFT JOIN VersionLyricsOverride v ON v.MusicId=m.Id
@@ -165,7 +179,10 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             var track = new TrackInfo(Int(row, 0), Int(row, 1), Long(row, 2), Text(row, 3), Text(row, 4), Text(row, 5),
                 Int(row, 6) != 0, fields);
             LyricsDocument? document = lyrics && raw.sqlite3_column_type(row, 25) != raw.SQLITE_NULL
-                ? new(new(Text(row, 20), (LyricsFormat)Int(row, 21)), Text(row, 22)) : null;
+                ? new(new(Text(row, 20), (LyricsFormat)Int(row, 21)),
+                    raw.sqlite3_column_type(row, 22) == raw.SQLITE_NULL ? null : Text(row, 22),
+                    raw.sqlite3_column_type(row, 27) == raw.SQLITE_NULL ? null : Text(row, 27))
+                : null;
             size += (document?.Original.Content.Length ?? 0) + (document?.TranslationLrc?.Length ?? 0);
             if (size > Wire.MaxBytes * 2) throw new InvalidDataException("too_large");
             string path = Text(row, 16);
@@ -174,60 +191,77 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 query.Items?.Any(p => p.MusicId == track.MusicId && p.Fields != null && p.TaskId != null) == true)
                 track = track with { TaskId = Wire.Digest(JsonSerializer.Serialize(track, AutomationJson.Default.TrackInfo)
                     + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration) + Wire.Digest(path)) };
-            string? source = null;
-            string? translationLrc = null;
-            long? translationChangeId = null;
-            long generation = 0;
-            LyricsDocument? automationDocument = null;
-            string? automationLyricsSource = null;
-            long? automationLyricsChangeId = null;
-            long automationLyricsGeneration = 0;
+            bool isVersion = lyrics && Int(row, 19) > 0;
+            string docKind = lyrics ? Text(row, 23) : "";
+            string docSourceKey = lyrics ? Text(row, 24) : "";
+            long docRevision = lyrics ? Long(row, 25) : 0;
+            string docDiagnostic = lyrics ? Text(row, 26) : "";
+            bool hasUnmaterializedLegacy = lyrics && Int(row, 28) != 0;
+            LyricsRowSnapshot? overrideRow = isVersion
+                ? new(true, Text(row, 20), Int(row, 21),
+                    raw.sqlite3_column_type(row, 22) == raw.SQLITE_NULL ? null : Text(row, 22),
+                    raw.sqlite3_column_type(row, 27) == raw.SQLITE_NULL ? null : Text(row, 27),
+                    docKind, docSourceKey, docDiagnostic, docRevision)
+                : null;
+            List<TranslationRowSnapshot>? translations = null;
+            Dictionary<string, (long Generation, long? CurrentChangeId)>? states = null;
+            long originalGeneration = 0;
+            long? originalChangeId = null;
+            bool dependent = false;
             if (lyrics)
             {
-                using var translation = new BatchSql(db, """
-                    SELECT CASE WHEN CurrentChangeId IS NOT NULL THEN Source END, Generation,
-                        CASE WHEN CurrentChangeId IS NOT NULL THEN TranslationLrc END, CurrentChangeId
-                    FROM AutomationTranslation WHERE MusicId=? AND LanguageKey=?
-                    """, track.MusicId, LyricTasks.Canonical(query.Target));
-                if (translation.Next())
+                translations = [];
+                using (var tRow = new BatchSql(db, """
+                    SELECT MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                        OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                        TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision
+                    FROM LyricsTranslation WHERE MusicId=? ORDER BY LanguageKey,OriginalBindingKey
+                    """, track.MusicId))
                 {
-                    source = translation.Text(0);
-                    generation = translation.Number(1);
-                    translationLrc = translation.Text(2);
-                    translationChangeId = translation.Text(3) == null ? null : translation.Number(3);
+                    while (tRow.Next())
+                    {
+                        translations.Add(new(
+                            (int)tRow.Number(0), tRow.Text(1)!, tRow.Text(2)!,
+                            tRow.Text(3)!, tRow.Text(4)!, (int)tRow.Number(5),
+                            tRow.Number(6), tRow.Text(7)!, tRow.Text(8)!, tRow.Text(9)!,
+                            tRow.Text(10), tRow.Text(11)!, tRow.Text(12), tRow.Text(13),
+                            tRow.Text(14)!, (int)tRow.Number(15), (int)tRow.Number(16), tRow.Number(17)));
+                    }
                 }
-                using var autoLyrics = new BatchSql(db, """
-                    SELECT CASE WHEN CurrentChangeId IS NOT NULL THEN Source END,
-                        CASE WHEN CurrentChangeId IS NOT NULL THEN Lyrics END,
-                        LyricsFormat, CurrentChangeId, Generation
-                    FROM AutomationLyrics WHERE MusicId=?
-                    """, track.MusicId);
-                if (autoLyrics.Next())
+                states = new(StringComparer.Ordinal);
+                using (var sRow = new BatchSql(db, """
+                    SELECT ResourceKey,Generation,CurrentChangeId FROM LyricsMutationState WHERE MusicId=?
+                    """, track.MusicId))
                 {
-                    automationLyricsSource = autoLyrics.Text(0);
-                    string? autoText = autoLyrics.Text(1);
-                    if (autoText != null)
-                        automationDocument = new(new(autoText, (LyricsFormat)autoLyrics.Number(2)), null);
-                    automationLyricsChangeId = autoLyrics.Text(3) == null ? null : autoLyrics.Number(3);
-                    automationLyricsGeneration = autoLyrics.Number(4);
+                    while (sRow.Next())
+                    {
+                        states[sRow.Text(0)!] = (sRow.Number(1), sRow.Text(2) == null ? null : sRow.Number(2));
+                    }
+                }
+                string origKey = LyricsDocumentPolicy.DbOriginalVersionKey(track.MusicId);
+                if (states.TryGetValue(origKey, out var origState))
+                {
+                    originalGeneration = origState.Generation;
+                    originalChangeId = origState.CurrentChangeId;
+                }
+                if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.IsLyricsProposal) is { } original)
+                {
+                    string targetLang = LyricTasks.Canonical(query.Target);
+                    dependent = translations.Any(t =>
+                        t.OriginalSource == LyricsDocumentPolicy.SourceDatabase &&
+                        t.OriginalOwnerKind == LyricsDocumentPolicy.OwnerVersion &&
+                        t.OriginalOwnerId == track.MusicId &&
+                        t.Suppressed == 0 &&
+                        !(original.Translation != null && string.Equals(t.LanguageKey, targetLang, StringComparison.Ordinal)) &&
+                        states.TryGetValue(LyricsDocumentPolicy.DbTranslationKey(track.MusicId, t.LanguageKey, t.OriginalBindingKey), out var st) &&
+                        st.CurrentChangeId != null);
                 }
             }
-            // 改写原词会触发 SQLite 清除依赖它的各语言译文。只允许替换同一提案中有恢复快照的译轨。
-            bool dependent = false;
-            if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.IsLyricsProposal) is { } original)
-            {
-                dependent = BatchSql.Scalar(db, """
-                    SELECT 1 FROM AutomationTranslation WHERE MusicId=? AND CurrentChangeId IS NOT NULL
-                        AND LanguageKey IS NOT ? AND json_valid(Source) AND json_extract(Source,'$.source')='automation'
-                    LIMIT 1
-                    """, track.MusicId, original.Translation == null ? null : LyricTasks.Canonical(query.Target)) != null;
-            }
-            int extra = lyrics ? 26 : 19;
-            var snapshot = new TrackSnapshot(track, path, Long(row, 17), Int(row, 18) != 0, lyrics && Int(row, 19) > 0,
-                document, lyrics ? Text(row, 23) : "", lyrics ? Text(row, 24) : "", lyrics ? Long(row, 25) : 0, rawFields, source, generation,
+            int extra = lyrics ? 29 : 19;
+            var snapshot = new TrackSnapshot(track, path, Long(row, 17), Int(row, 18) != 0, isVersion,
+                document, docKind, docSourceKey, docRevision, rawFields,
                 raw.sqlite3_column_type(row, extra) == raw.SQLITE_NULL ? null : Int(row, extra), Int(row, extra + 1) != 0,
-                automationDocument, automationLyricsSource, automationLyricsChangeId, automationLyricsGeneration,
-                translationLrc, translationChangeId, dependent);
+                docDiagnostic, hasUnmaterializedLegacy, overrideRow, translations, originalGeneration, originalChangeId, states, dependent);
             if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.Fields != null) is { } proposal)
                 MetadataEdits.Capture(db, snapshot, proposal, planGroups);
             _tracks.Add(snapshot);
@@ -367,7 +401,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
     private static long Long(sqlite3_stmt row, int index) => raw.sqlite3_column_int64(row, index);
     private static string Text(sqlite3_stmt row, int index)
     {
-        if (raw.sqlite3_column_bytes(row, index) > (index is 20 or 22 ? 4 * LyricsParser.MaxContentLength : 16384))
+        if (raw.sqlite3_column_bytes(row, index) > (index is 20 or 22 or 27 ? 4 * LyricsParser.MaxContentLength : 16384))
             throw new InvalidDataException("too_large");
         return raw.sqlite3_column_text(row, index).utf8_to_string() ?? "";
     }

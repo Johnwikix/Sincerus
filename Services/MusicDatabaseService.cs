@@ -89,6 +89,7 @@ namespace WinUIMusicPlayer.Services
 
         private readonly PlayerLibrarySession _librarySession = new();
         private int _initializationStarted;
+        private bool _deferAutomaticLinks;
 
         internal Task Initialize(CancellationToken token)
         {
@@ -107,6 +108,12 @@ namespace WinUIMusicPlayer.Services
                     path => _logger.LogInformation("已验证曲库迁移前备份：{BackupPath}", path),
                     ex => _logger.LogWarning(ex, "曲库旧备份清理失败，下次打开曲库时重试"),
                     ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"), token);
+                token.ThrowIfCancellationRequested();
+                if (_deferAutomaticLinks)
+                {
+                    _deferAutomaticLinks = false;
+                    await Versions.ApplyAutomaticLinksAsync(Lyrics);
+                }
                 token.ThrowIfCancellationRequested();
                 AppViewModel = App.Services.GetRequiredService<AppViewModel>();
                 _initializedTcs.TrySetResult();
@@ -151,7 +158,8 @@ namespace WinUIMusicPlayer.Services
             await FavoriteLocatorSchema.InitializeAsync(db);
             Lyrics = new WinUIMusicPlayer.Services.Lyrics.LyricsRepository(db, _lyricsParser);
             await Lyrics.InitializeAsync();
-            await Versions.ApplyAutomaticLinksAsync(Lyrics);
+            if (version.Includes(28)) _deferAutomaticLinks = true;
+            else await Versions.ApplyAutomaticLinksAsync(Lyrics);
             await db.CreateTableAsync<LastPlayListState>();
             await db.CreateTableAsync<SubFolder>();
             await db.CreateTableAsync<UsbDeviceMusic>();

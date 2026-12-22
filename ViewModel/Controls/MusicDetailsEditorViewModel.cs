@@ -170,8 +170,8 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         if (!Music.IsLocal || Music.Id <= 0) return;
         try
         {
-            var (fieldCount, hasOriginalLyrics, languages) = await LyricsRefreshService
-                .ReadCliEnrichmentSummaryAsync(_database.GetDbConnection(), Music.Id, _closed.Token);
+            var (fieldCount, hasOriginalLyrics, languages) = await LibraryEnrichmentReader
+                .ReadSummaryAsync(_database.GetDbConnection(), Music.Id, _closed.Token);
             if (_stopped) return;
             string langText = languages.Length > 0 ? string.Join(", ", languages) : "";
             if (fieldCount > 0 && hasOriginalLyrics && languages.Length > 0)

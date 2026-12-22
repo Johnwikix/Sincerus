@@ -136,6 +136,8 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(AutomationLyricsSource))]
 [JsonSerializable(typeof(LyricsFileBaseline))]
 [JsonSerializable(typeof(LyricsFileBaseline[]))]
+[JsonSerializable(typeof(LyricsRowSnapshot))]
+[JsonSerializable(typeof(TranslationRowSnapshot))]
 [JsonSerializable(typeof(LyricsPlan))]
 [JsonSerializable(typeof(TranslationPlan))]
 [JsonSerializable(typeof(TrackInfo))]
@@ -159,7 +161,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 27;
+    internal const int SupportedMain = 28;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 

@@ -43,7 +43,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 {"musicId":32,"taskId":"来自 lyrics audio-export 的 audio.taskId","instrumental":true,"evidence":"本地音频实听确认为纯音乐"}
 ```
 
-标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要，`lyrics` 需为合法 LRC/增强 LRC，可选同步 `translation`、`intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。译文时间戳应与原词对齐（容差 100 毫秒），错位返回 `translation_misaligned`。只改原词也须保持已有译文侧车可对齐。`translation_dependency` 表示本次原词改动会清除其他译文，请先核对并按授权处理依赖批次。确认无人声的纯音乐可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`writeFile: true`，预演返回 `would_mark_instrumental`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
+标签建议从 `data.items[].track` 取 ID、修订和摘要。补缺和普通纠正使用 `year,trackNumber,diskNumber,albumArtist,genre,composer,lyricist,conductor,catalogNumber`，所有值均为非空字符串，最长 256 字符。数字不含前导零，年份 1000 至 9999，曲序和碟序 1 至 9999。证据不超过 512 字符。译文从 `data.items[0].task.lines` 取原始唯一行号，文本非空且不含控制字符或左方括号；可额外传 `intent: "correct"` 覆盖已有译文，或在三档下传 `writeFile: true` 写入 `<stem>_Translated.lrc`。原词提案从 `lyrics audio-export` 的 `data.items[0].audio.taskId` 取任务摘要（`--prepare always` 可在小于 12 MiB 的 MP3 上也转码为更小的单声道 24 kHz 64 kbps MP3 以便识别），`lyrics` 需为合法 LRC/增强 LRC 且**仅放原语言正文（禁止混写译文）**。若上下文已明确目标语言（如 `zh-CN`）且识别曲目为非目标语言，优先在同一提案中附带独立 `translation` 字段（时间戳须与 `lyrics` 对齐，容差 100 毫秒；错位返回 `translation_misaligned`），避免写入后立刻进入 `lyrics_missing`。预览成功返回 `would_write_lyrics`（`instrumental: true` 返回 `would_mark_instrumental`）；也支持 `intent: "correct"` 及三档 `writeFile: true`（导出 `<stem>.lrc` 及可选 `<stem>_Translated.lrc`）。只改原词也须保持已有译文侧车可对齐。`translation_dependency` 表示本次原词改动会清除其他译文，请先核对并按授权处理依赖批次。确认无人声且用户授权打标时可提交 `instrumental: true`（仅写库，禁止同时传 `lyrics`/`translation`/`writeFile: true`）；后续若需改写为真实原词可传 `intent: "correct"`，撤销时同样使用 `onlyFields: "lyrics"`。导出、预览和暂存使用相同目标语言，例如 `zh-CN`。开启写权限后重新取基线。
 
 ## 纠正、分组与文件写回
 
@@ -69,7 +69,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 ## PowerShell 7 示例
 
-下例假定已从查询构造 `$items`，恰好包含一组标签和一份译文，目标及证据已核实，用户授权写入这一帧。每块 1 项，两次提交。先查看预览并逐项确认 `would_fill` 或 `would_translate`，再执行暂存。示例各段独立检查输出，出错时停止。
+下例假定已从查询构造 `$items`，恰好包含一组标签和一份译文，目标及证据已核实，用户授权写入这一帧。每块 1 项，两次提交。PowerShell 5.1 与 7 在通过 `--input -` 管道传中文/日文 JSONL 前，都必须同时设置 `$OutputEncoding` 与 `[Console]::OutputEncoding` 为无 BOM 的 UTF-8。先查看预览并逐项确认 `would_fill` 或 `would_translate`，再执行暂存；执行 `batch apply` 前通过 `batch show` 核对非 ASCII 歌词和证据未出现乱码。示例各段独立检查输出，出错时停止。
 
 ```powershell
 $cli = 'sincerus-cli.exe'
@@ -106,7 +106,7 @@ if ($p.state -eq 'applying') {
 & $cli batch status $b
 ```
 
-提交后重新查询标签。`lyrics export` 对已存在的译文仅返回 `translation_present`，逐行文本需核对 `batch show` 的已封存建议和实际写入回执。CLI 译文独立写入 `AutomationTranslation` 表，播放时自动合成显示，并在歌曲信息/歌词页给出提示。只有用户授权撤销时才继续下面的步骤。
+提交后重新查询标签。`lyrics export` 对已存在的译文仅返回 `translation_present`，逐行文本需核对 `batch show` 的已封存建议和实际写入回执。CLI 译文独立写入 `LyricsTranslation` 表，播放时自动合成显示，并在歌曲信息/歌词页给出提示。只有用户授权撤销时才继续下面的步骤。
 
 `batch show` 的 offset 按已返回的提案数推进。`batch undo-plan` 的 offset 按已查看的不同 ordinal 数推进，直到父批次的 next。这里衡量的是已执行提案数，一条提案可能有多个字段。撤销子批次仍按原 ordinal 显示，顺序反转。
 

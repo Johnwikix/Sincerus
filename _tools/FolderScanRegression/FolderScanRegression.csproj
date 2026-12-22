@@ -41,7 +41,7 @@
     <Compile Include="../../Model/SubFolder.cs" />
     <Compile Include="../../Model/MusicLyrics.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyricsRecord.cs" />
     <Compile Include="../../Model/SongRecord.cs;../../Model/PlayListMusic.cs" />
-    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
     <Compile Include="../../AudioConverters/FFmpegMetadataProbe.cs;../../Utils/WaveSourceFormat.cs;../../Utils/SourceAudioFormat.cs" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

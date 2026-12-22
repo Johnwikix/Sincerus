@@ -281,14 +281,23 @@ public sealed partial class SongVersionStore
         {
             token.ThrowIfCancellationRequested();
             revision = Math.Max(revision, doc.Revision);
-            if (doc.Snapshot().Document == chosen.Snapshot().Document || !Meaningful(doc)) continue;
+            bool sameContent = doc.Snapshot().Document == chosen.Snapshot().Document &&
+                LyricsDocumentPolicy.Classify(doc.Snapshot()) == LyricsDocumentPolicy.Classify(chosen.Snapshot());
+            if (sameContent || !Meaningful(doc)) continue;
             // 每个来源一条 INSERT SELECT；已有覆盖和显式清空都保留，空白缺省继承共享歌词。
             db.Execute("INSERT OR IGNORE INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic) " +
                 "SELECT Id,?,?,?,?,?,?,?,? FROM Music WHERE SongId=?", doc.Lyrics, (int)doc.LyricsFormat, doc.TranslatedLyrics,
                 doc.PronunciationLyrics, doc.Revision + 1, doc.SourceKind, doc.SourceKey, doc.Diagnostic, doc.SongId);
+            foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", doc.SongId))
+                RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, doc.SongId,
+                    LyricsDocumentPolicy.OwnerVersion, music.Id, doc.Revision + 1);
         }
         shared.Revision = revision + 1;
-        db.InsertOrReplace(shared);
+        if (chosen.SongId != target.Id)
+            foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", chosen.SongId))
+                RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, chosen.SongId,
+                    LyricsDocumentPolicy.OwnerSong, target.Id, shared.Revision);
+        UpsertSongLyrics(db, shared);
         foreach (var song in songs)
         {
             target.IsFavorite |= song.IsFavorite;
@@ -308,8 +317,8 @@ public sealed partial class SongVersionStore
         SaveOperation(db, target.Id, "AutoMerge", before, Capture(db, ids));
     }
 
-    private static bool Meaningful(SongLyricsRecord doc) => doc.SourceKind == "User" ||
-        !string.IsNullOrWhiteSpace(doc.Lyrics) || !string.IsNullOrWhiteSpace(doc.TranslatedLyrics) || !string.IsNullOrWhiteSpace(doc.PronunciationLyrics);
+    private static bool Meaningful(SongLyricsRecord doc) =>
+        LyricsDocumentPolicy.IsMeaningfulForGrouping(doc.Lyrics, doc.TranslatedLyrics, doc.PronunciationLyrics, doc.SourceKind, doc.SourceKey);
 
     // v1 已有手动拆分/撤销记录时，升级为自动关联也必须尊重这些决定。
     private static void RestoreAutomaticExclusions(SQLiteConnection db)

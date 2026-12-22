@@ -151,6 +151,7 @@ public sealed class LlmTranslationService : ILlmTranslationService, IDisposable
     internal LlmErrorCode LoadWarningCode { get; private set; }
     internal LlmActiveSettingsSnapshot CurrentActiveSnapshot => Volatile.Read(ref _activeSnapshot);
     internal string? CurrentTargetLanguage => CurrentActiveSnapshot.TargetLanguage;
+    string ILlmTranslationService.CurrentTargetLanguage => CurrentTargetLanguage ?? "简体中文";
 
     [ActivatorUtilitiesConstructor]
     public LlmTranslationService(

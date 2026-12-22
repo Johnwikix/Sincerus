@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Llm;
 using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.Utils;
 
@@ -29,20 +30,12 @@ public enum LyricsTranslationSourceKind
     LegacyRestore
 }
 
-/// <summary>供歌词编辑页展示的按版本 CLI 原词与译文叠加结果。</summary>
-public sealed record EditorAutomationLyrics(
-    LyricsDocument? OriginalDocument,
-    string? TranslationLrc,
-    string? TranslationLanguage,
-    bool TranslationOverride,
-    bool OriginalFromSidecar = false,
-    string? UnmatchedCliLanguage = null);
-
-/// <summary>读取与当前版本匹配的 CLI 原词及译文（不写入主歌词表）。</summary>
-public interface ILyricsAutomationReader
-{
-    Task<EditorAutomationLyrics?> ReadForEditorAsync(Music music, LyricsSnapshot storedSnapshot, CancellationToken token = default);
-}
+internal sealed record ResolvedTranslationBinding(
+    string LanguageKey, string OriginalBindingKey, string OriginalSource,
+    string OriginalOwnerKind, int OriginalOwnerId, long OriginalRevision,
+    string OriginalHash, string SourceHash, string LocatorHash,
+    string? TranslationLrc, bool Suppressed, bool Override, string Provenance,
+    bool OriginalFromSidecar = false, LyricsDocument? SidecarDocument = null);
 
 /// <summary>Editor owns its draft and revision; network responses never replace a newer draft.</summary>
 public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
@@ -53,7 +46,6 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
     private readonly LyricsOnlineSearch _online;
     private readonly ApplicationTasks _tasks;
     private readonly ILlmTranslationService? _llm;
-    private readonly ILyricsAutomationReader? _automation;
     private readonly SynchronizationContext? _syncContext = SynchronizationContext.Current;
     private readonly CancellationTokenSource _closed = new();
     private LyricsEditDraft _draft = new();
@@ -64,7 +56,6 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
     internal int DocumentOwnerId => _ownerId;
     private long _draftVersion { get => _draft.Version; set => _draft.Version = value; }
     private bool _loaded { get => _draft.Loaded; set => _draft.Loaded = value; }
-    private bool _checkedAutomationOverlay;
     private bool _disposed;
     private Task _operationTask = Task.CompletedTask;
 
@@ -149,7 +140,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
     public IAsyncRelayCommand<string> RestoreLegacyCommand { get; }
 
     public LyricsEditorViewModel(Music music, MusicDatabaseService database, LyricsParser parser, LyricsOnlineSearch online,
-        ApplicationTasks tasks, ILlmTranslationService? llm = null, ILyricsAutomationReader? automation = null)
+        ApplicationTasks tasks, ILlmTranslationService? llm = null)
     {
         _music = music;
         _database = database;
@@ -157,7 +148,6 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         _online = online;
         _tasks = tasks;
         _llm = llm;
-        _automation = automation;
         _draft.PropertyChanged += DraftChanged;
         if (_llm is not null) _llm.SettingsChanged += OnLlmSettingsChanged;
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _loaded && !IsBusy && !_disposed);
@@ -184,50 +174,12 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
 
     public Task LoadAsync()
     {
-        if (_loaded)
-        {
-            if (!_checkedAutomationOverlay && !_draft.HasPerVersionOverlay && !HasChanges &&
-                _automation is not null && _music.Id > 0 && !_music.IsRemote)
-            {
-                return RunAsync(CheckSharedDraftOverlayAsync);
-            }
-            return _draft.Operation;
-        }
+        if (_loaded) return _draft.Operation;
         return RunAsync(LoadCoreAsync);
-    }
-
-    private async Task CheckSharedDraftOverlayAsync(CancellationToken token)
-    {
-        _checkedAutomationOverlay = true;
-        var snapshot = await ReadLibraryDocumentAsync(token);
-        token.ThrowIfCancellationRequested();
-        var overlay = await _automation!.ReadForEditorAsync(_music, snapshot, token);
-        token.ThrowIfCancellationRequested();
-        if (overlay is null || (overlay.OriginalDocument is null &&
-            string.IsNullOrWhiteSpace(overlay.TranslationLrc) &&
-            overlay.UnmatchedCliLanguage is null))
-            return;
-        if (HasChanges || _draft.HasPerVersionOverlay) return;
-
-        var legacy = await _database.GetDbConnection().FindAsync<MusicLyrics>(_music.Id);
-        token.ThrowIfCancellationRequested();
-        var (baseline, llmLookupDoc, baseSource, baseLanguage, hasPerVersionOverlay, unmatchedCliLanguage) =
-            ApplyAutomationOverlay(snapshot, overlay);
-        (baseline, baseSource, baseLanguage) = await ApplyLlmCacheOverlayAsync(baseline, llmLookupDoc, baseSource, baseLanguage, token);
-        token.ThrowIfCancellationRequested();
-        if (HasChanges || _draft.HasPerVersionOverlay) return;
-
-        _draft.PropertyChanged -= DraftChanged;
-        _draft = new LyricsEditDraft();
-        _draft.PropertyChanged += DraftChanged;
-        CommitLoadedDraft(snapshot.Revision, snapshot.OwnerId, snapshot.Document, baseline,
-            baseSource, baseLanguage, hasPerVersionOverlay, unmatchedCliLanguage,
-            legacy is not null, snapshot.Diagnostic);
     }
 
     private async Task LoadCoreAsync(CancellationToken token)
     {
-        _checkedAutomationOverlay = true;
         if (_music.Id <= 0)
         {
             var cached = OneShotLyricsCache.Load(_music.LocalTrackKey);
@@ -243,31 +195,29 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
                 await ApplyLlmCacheOverlayAsync(persisted, persisted, baseSource, null, token);
             token.ThrowIfCancellationRequested();
             CommitLoadedDraft(cached?.Revision ?? 0, 0, persisted, baseline,
-                finalSource, finalLanguage, hasPerVersionOverlay: false, unmatchedCliLanguage: null,
-                hasLegacy: false, diagnostic: "");
+                finalSource, finalLanguage, hasVersionTranslation: false, unmatchedCliLanguage: null,
+                binding: null, hasLegacy: false, diagnostic: "");
             return;
         }
         var snapshot = await ReadLibraryDocumentAsync(token);
         token.ThrowIfCancellationRequested();
-        var overlay = _automation is not null && !_music.IsRemote
-            ? await _automation.ReadForEditorAsync(_music, snapshot, token)
-            : null;
+        var (mergedBaseline, llmLookupDoc, mergedSource, mergedLanguage, hasVersionTranslation, unmatchedCliLanguage, binding) =
+            await ApplyAcceptedTranslationAsync(snapshot, token);
         token.ThrowIfCancellationRequested();
-        var (mergedBaseline, llmLookupDoc, mergedSource, mergedLanguage, hasPerVersionOverlay, unmatchedCliLanguage) =
-            ApplyAutomationOverlay(snapshot, overlay);
+        bool suppressed = binding?.Suppressed == true;
         (mergedBaseline, mergedSource, mergedLanguage) =
-            await ApplyLlmCacheOverlayAsync(mergedBaseline, llmLookupDoc, mergedSource, mergedLanguage, token);
+            await ApplyLlmCacheOverlayAsync(mergedBaseline, llmLookupDoc, mergedSource, mergedLanguage, token, suppressed);
         token.ThrowIfCancellationRequested();
         var legacy = await _database.GetDbConnection().FindAsync<MusicLyrics>(_music.Id);
         token.ThrowIfCancellationRequested();
         CommitLoadedDraft(snapshot.Revision, snapshot.OwnerId, snapshot.Document, mergedBaseline,
-            mergedSource, mergedLanguage, hasPerVersionOverlay, unmatchedCliLanguage,
-            legacy is not null, snapshot.Diagnostic);
+            mergedSource, mergedLanguage, hasVersionTranslation, unmatchedCliLanguage,
+            binding, legacy is not null, snapshot.Diagnostic);
     }
 
-    private static (LyricsDocument Baseline, LyricsDocument LlmLookupDoc, LyricsTranslationSourceKind BaseSource,
-        string? BaseLanguage, bool HasPerVersionOverlay, string? UnmatchedCliLanguage)
-        ApplyAutomationOverlay(LyricsSnapshot snapshot, EditorAutomationLyrics? overlay)
+    private async Task<(LyricsDocument Baseline, LyricsDocument LlmLookupDoc, LyricsTranslationSourceKind BaseSource,
+        string? BaseLanguage, bool HasVersionTranslation, string? UnmatchedCliLanguage, ResolvedTranslationBinding? Binding)>
+        ApplyAcceptedTranslationAsync(LyricsSnapshot snapshot, CancellationToken token)
     {
         LyricsDocument persisted = snapshot.Document;
         LyricsDocument baseline = persisted;
@@ -280,43 +230,197 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
                     ? LyricsTranslationSourceKind.Embedded
                     : LyricsTranslationSourceKind.Database;
         string? baseLanguage = null;
-        bool hasPerVersionOverlay = false;
+        bool hasVersionTranslation = false;
         string? unmatchedCliLanguage = null;
+        ResolvedTranslationBinding? resolvedBinding = null;
 
-        if (overlay is not null)
+        if (_music.IsRemote || _music.Id <= 0)
+            return (baseline, llmLookupDoc, baseSource, baseLanguage, hasVersionTranslation, unmatchedCliLanguage, resolvedBinding);
+
+        var rows = await _database.Lyrics.GetTranslationsAsync(_music.Id, token).ConfigureAwait(false);
+        if (rows.Count == 0)
+            return (baseline, llmLookupDoc, baseSource, baseLanguage, hasVersionTranslation, unmatchedCliLanguage, resolvedBinding);
+
+        string preferred = LyricsDocumentPolicy.CanonicalLanguage(_llm?.CurrentTargetLanguage ?? "简体中文");
+        int preferredIndex = rows.FindIndex(r => string.Equals(r.LanguageKey, preferred, StringComparison.Ordinal));
+        if (preferredIndex > 0)
         {
-            unmatchedCliLanguage = overlay.UnmatchedCliLanguage;
-            if (overlay.OriginalDocument is { } autoOriginal)
+            var first = rows[preferredIndex];
+            rows.RemoveAt(preferredIndex);
+            rows.Insert(0, first);
+        }
+
+        var state = LyricsDocumentPolicy.Classify(snapshot);
+        bool hasDbOriginal = state == LyricsSemanticState.Present && _parser.HasLyrics(snapshot.Document, token);
+        double durationMs = _music.Duration.TotalMilliseconds;
+        LyricsDocument? cachedDbDisplayDoc = null;
+
+        foreach (var row in rows)
+        {
+            token.ThrowIfCancellationRequested();
+            if (row.OriginalSource == LyricsDocumentPolicy.SourceDatabase && hasDbOriginal)
             {
-                baseline = autoOriginal;
-                llmLookupDoc = autoOriginal;
-                baseSource = string.IsNullOrWhiteSpace(autoOriginal.TranslationLrc)
-                    ? LyricsTranslationSourceKind.None
-                    : LyricsTranslationSourceKind.Database;
-                hasPerVersionOverlay = true;
+                int expectedOwnerId = row.OriginalOwnerKind == LyricsDocumentPolicy.OwnerVersion ? -row.OriginalOwnerId : row.OriginalOwnerId;
+                if (snapshot.OwnerId != expectedOwnerId) continue;
+                string sourceHash = LyricsDocumentPolicy.Digest(snapshot.Document.Original.Content);
+                string locatorHash = LyricsDocumentPolicy.DatabaseLocatorHash(snapshot.SourceKind, snapshot.SourceKey);
+                if (sourceHash != row.SourceHash || locatorHash != row.LocatorHash) continue;
+                cachedDbDisplayDoc ??= PrepareDisplay(snapshot.Document, token);
+                var prepared = LyricsTranslationPipeline.Prepare(_parser, cachedDbDisplayDoc, durationMs, row.LanguageKey, false, token);
+                if (prepared?.OriginalHash != row.OriginalHash) continue;
+                string bindingKey = LyricsDocumentPolicy.ComputeOriginalBindingKey(
+                    row.OriginalSource, row.OriginalOwnerKind, row.OriginalOwnerId, sourceHash, locatorHash, prepared.OriginalHash);
+                if (bindingKey != row.OriginalBindingKey) continue;
+
+                string? text = row.Suppressed != 0 ? null : row.TranslationLrc;
+                if (row.Suppressed == 0 && row.StorageKind == LyricsDocumentPolicy.StorageFile)
+                    text = await TryReadVerifiedTranslatedFileAsync(row, cachedDbDisplayDoc, token).ConfigureAwait(false);
+                if (row.Suppressed != 0)
+                {
+                    baseline = baseline with { TranslationLrc = null };
+                    baseSource = LyricsTranslationSourceKind.None;
+                    baseLanguage = row.LanguageKey;
+                    hasVersionTranslation = true;
+                    resolvedBinding = new(row.LanguageKey, bindingKey, row.OriginalSource, row.OriginalOwnerKind, row.OriginalOwnerId,
+                        snapshot.Revision, prepared.OriginalHash, sourceHash, locatorHash, null, true, true, row.Provenance);
+                    break;
+                }
+                if (!string.IsNullOrWhiteSpace(text) && (string.IsNullOrWhiteSpace(baseline.TranslationLrc) || row.Override != 0))
+                {
+                    baseline = baseline with { TranslationLrc = text };
+                    baseSource = row.Provenance == LyricsDocumentPolicy.AutomationKind
+                        ? LyricsTranslationSourceKind.Cli
+                        : LyricsTranslationSourceKind.Database;
+                    baseLanguage = row.LanguageKey;
+                    hasVersionTranslation = true;
+                    resolvedBinding = new(row.LanguageKey, bindingKey, row.OriginalSource, row.OriginalOwnerKind, row.OriginalOwnerId,
+                        snapshot.Revision, prepared.OriginalHash, sourceHash, locatorHash, text, false, row.Override != 0, row.Provenance);
+                    break;
+                }
             }
-            if (!string.IsNullOrWhiteSpace(overlay.TranslationLrc) &&
-                (string.IsNullOrWhiteSpace(baseline.TranslationLrc) || overlay.TranslationOverride))
+            else if (row.OriginalSource == LyricsDocumentPolicy.SourceFile && !hasDbOriginal)
             {
-                baseline = baseline with { TranslationLrc = overlay.TranslationLrc };
-                baseSource = LyricsTranslationSourceKind.Cli;
-                baseLanguage = overlay.TranslationLanguage;
-                hasPerVersionOverlay = true;
+                var sidecarDoc = await TryReadMatchingSidecarOriginalAsync(row, token).ConfigureAwait(false);
+                if (sidecarDoc is null)
+                {
+                    if (row.Suppressed == 0) unmatchedCliLanguage ??= row.LanguageKey;
+                    continue;
+                }
+                var display = PrepareDisplay(sidecarDoc, token);
+                string? text = row.Suppressed != 0 ? null : row.TranslationLrc;
+                if (row.Suppressed == 0 && row.StorageKind == LyricsDocumentPolicy.StorageFile)
+                    text = await TryReadVerifiedTranslatedFileAsync(row, display, token).ConfigureAwait(false);
+                if (row.Suppressed != 0)
+                {
+                    baseline = sidecarDoc with { TranslationLrc = null };
+                    llmLookupDoc = sidecarDoc;
+                    baseSource = LyricsTranslationSourceKind.None;
+                    baseLanguage = row.LanguageKey;
+                    hasVersionTranslation = true;
+                    resolvedBinding = new(row.LanguageKey, row.OriginalBindingKey, row.OriginalSource, row.OriginalOwnerKind, row.OriginalOwnerId,
+                        0, row.OriginalHash, row.SourceHash, row.LocatorHash, null, true, true, row.Provenance, true, sidecarDoc);
+                    break;
+                }
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    baseline = sidecarDoc with { TranslationLrc = text };
+                    llmLookupDoc = sidecarDoc;
+                    baseSource = row.Provenance == LyricsDocumentPolicy.AutomationKind
+                        ? LyricsTranslationSourceKind.Cli
+                        : LyricsTranslationSourceKind.Database;
+                    baseLanguage = row.LanguageKey;
+                    hasVersionTranslation = true;
+                    resolvedBinding = new(row.LanguageKey, row.OriginalBindingKey, row.OriginalSource, row.OriginalOwnerKind, row.OriginalOwnerId,
+                        0, row.OriginalHash, row.SourceHash, row.LocatorHash, text, false, row.Override != 0, row.Provenance, true, sidecarDoc);
+                    break;
+                }
             }
         }
-        return (baseline, llmLookupDoc, baseSource, baseLanguage, hasPerVersionOverlay, unmatchedCliLanguage);
+        if (resolvedBinding is null && hasDbOriginal)
+        {
+            string sourceHash = LyricsDocumentPolicy.Digest(snapshot.Document.Original.Content);
+            string locatorHash = LyricsDocumentPolicy.DatabaseLocatorHash(snapshot.SourceKind, snapshot.SourceKey);
+            cachedDbDisplayDoc ??= PrepareDisplay(snapshot.Document, token);
+            var prepared = LyricsTranslationPipeline.Prepare(_parser, cachedDbDisplayDoc, durationMs, preferred, false, token);
+            if (prepared is not null)
+            {
+                string origOwnerKind = snapshot.OwnerId < 0 ? LyricsDocumentPolicy.OwnerVersion : LyricsDocumentPolicy.OwnerSong;
+                int origOwnerId = Math.Abs(snapshot.OwnerId);
+                string bindingKey = LyricsDocumentPolicy.ComputeOriginalBindingKey(
+                    LyricsDocumentPolicy.SourceDatabase, origOwnerKind, origOwnerId, sourceHash, locatorHash, prepared.OriginalHash);
+                resolvedBinding = new(preferred, bindingKey, LyricsDocumentPolicy.SourceDatabase, origOwnerKind, origOwnerId,
+                    snapshot.Revision, prepared.OriginalHash, sourceHash, locatorHash, null, false, false, LyricsDocumentPolicy.UserKind);
+            }
+        }
+        return (baseline, llmLookupDoc, baseSource, baseLanguage, hasVersionTranslation, unmatchedCliLanguage, resolvedBinding);
+    }
+
+    private LyricsDocument PrepareDisplay(LyricsDocument document, CancellationToken token) =>
+        AppSettings.AutoSeparateLyricTranslation
+            ? _parser.SeparateMixedTranslation(document, AppData.SystemLanguage, token)
+            : document;
+
+    private async Task<string?> TryReadVerifiedTranslatedFileAsync(LyricsTranslationRecord row, LyricsDocument display, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(row.TranslationPathHash) || string.IsNullOrWhiteSpace(row.TranslationFileHash) ||
+            string.IsNullOrWhiteSpace(_music.Path)) return null;
+        string path = LyricsDocumentPolicy.SidecarTranslatedLrcPath(_music.Path);
+        if (!string.Equals(LyricsDocumentPolicy.CanonicalPathHash(path), row.TranslationPathHash, StringComparison.Ordinal) ||
+            !File.Exists(path)) return null;
+        try
+        {
+            var (content, byteHash) = await LyricsFilePolicy.ReadSourceAsync(path, token).ConfigureAwait(false);
+            if (!string.Equals(byteHash, row.TranslationFileHash, StringComparison.Ordinal)) return null;
+            string normalized = _parser.NormalizeTranslation(content, token);
+            return LyricsParser.IsReadableTranslationLrc(normalized, token) && _parser.CanAlignTranslation(display, normalized, token)
+                ? normalized : null;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or
+            OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Xml.XmlException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<LyricsDocument?> TryReadMatchingSidecarOriginalAsync(LyricsTranslationRecord row, CancellationToken token)
+    {
+        string basePath = LyricsFilePolicy.SidecarBase(_music);
+        if (string.IsNullOrWhiteSpace(basePath)) return null;
+        double durationMs = _music.Duration.TotalMilliseconds;
+        foreach (string ext in LyricsFilePolicy.Extensions(AppSettings.LocalLyricsFormatOrder))
+        {
+            token.ThrowIfCancellationRequested();
+            string file = Path.ChangeExtension(basePath, ext);
+            if (!File.Exists(file)) continue;
+            try
+            {
+                var (content, byteHash) = await LyricsFilePolicy.ReadSourceAsync(file, token).ConfigureAwait(false);
+                if (!string.Equals(byteHash, row.SourceHash, StringComparison.Ordinal)) continue;
+                if (!string.Equals(LyricsDocumentPolicy.FileLocatorHash(content), row.LocatorHash, StringComparison.Ordinal)) continue;
+                var document = _parser.Import(content, token: token, preferredLanguage: AppData.SystemLanguage);
+                if (!_parser.HasLyrics(document, token)) continue;
+                var display = PrepareDisplay(document, token);
+                var prepared = LyricsTranslationPipeline.Prepare(_parser, display, durationMs, row.LanguageKey, false, token);
+                if (prepared?.OriginalHash == row.OriginalHash) return document;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or
+                OverflowException or System.Text.RegularExpressions.RegexMatchTimeoutException or System.Xml.XmlException) { }
+        }
+        return null;
     }
 
     private async Task<(LyricsDocument Baseline, LyricsTranslationSourceKind BaseSource, string? BaseLanguage)>
         ApplyLlmCacheOverlayAsync(LyricsDocument baseline, LyricsDocument llmLookupDoc,
-            LyricsTranslationSourceKind baseSource, string? baseLanguage, CancellationToken token)
+            LyricsTranslationSourceKind baseSource, string? baseLanguage, CancellationToken token, bool suppressed = false)
     {
         if (_llm is null || !_parser.HasLyrics(llmLookupDoc, token))
             return (baseline, baseSource, baseLanguage);
         (string? cachedLrc, string? cachedLang, bool isManualOverride) =
             await _llm.TryGetCachedTranslationEntryAsync(_music, llmLookupDoc, token);
         bool hasAuthoritative = !string.IsNullOrWhiteSpace(baseline.TranslationLrc);
-        if (!string.IsNullOrWhiteSpace(cachedLrc) && (!hasAuthoritative || isManualOverride))
+        if (!string.IsNullOrWhiteSpace(cachedLrc) && (isManualOverride || (!hasAuthoritative && !suppressed)))
         {
             baseline = baseline with { TranslationLrc = cachedLrc };
             baseSource = LyricsTranslationSourceKind.LlmCache;
@@ -326,17 +430,18 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
     }
 
     private void CommitLoadedDraft(long revision, int ownerId, LyricsDocument persisted, LyricsDocument baseline,
-        LyricsTranslationSourceKind baseSource, string? baseLanguage, bool hasPerVersionOverlay,
-        string? unmatchedCliLanguage, bool hasLegacy, string diagnostic)
+        LyricsTranslationSourceKind baseSource, string? baseLanguage, bool hasVersionTranslation,
+        string? unmatchedCliLanguage, ResolvedTranslationBinding? binding, bool hasLegacy, string diagnostic)
     {
         _revision = revision;
         _ownerId = ownerId;
         _persistedDocument = persisted;
         _baselineDocument = baseline;
-        _draft.HasPerVersionOverlay = hasPerVersionOverlay;
+        _draft.HasPerVersionOverlay = hasVersionTranslation;
         _draft.BaseTranslationSource = baseSource;
         _draft.BaseTranslationLanguage = baseLanguage;
         _draft.UnmatchedCliLanguage = unmatchedCliLanguage;
+        _draft.TranslationBinding = binding;
         _draft.PendingActionSource = null;
         if (_draftVersion == 0) SetDocument(baseline);
         HasLegacy = hasLegacy;
@@ -390,6 +495,7 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
                     BaseTranslationLanguage = original.BaseTranslationLanguage,
                     HasPerVersionOverlay = original.HasPerVersionOverlay,
                     UnmatchedCliLanguage = original.UnmatchedCliLanguage,
+                    TranslationBinding = original.TranslationBinding,
                     PendingActionSource = original.PendingActionSource,
                     Revision = original.Revision,
                     OwnerId = original.OwnerId,
@@ -405,7 +511,6 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
             else Error = ToolUtils.GetString("LyricsEditConflict");
             return;
         }
-        _checkedAutomationOverlay = false;
         _draft.PropertyChanged -= DraftChanged;
         _draft = new();
         _draft.PropertyChanged += DraftChanged;
@@ -454,7 +559,8 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
 
     private sealed record DatabaseSaveSnapshot(Music Metadata, bool MetadataChanged, byte[]? Cover,
         LyricsDocument PersistedDocument, LyricsDocument BaselineDocument, long Revision, int OwnerId,
-        string Original, string Translation, string Pronunciation);
+        string Original, string Translation, string Pronunciation, LyricsTranslationSourceKind BaseTranslationSource,
+        ResolvedTranslationBinding? Binding);
 
     /// <summary>把点击时的完整快照交给应用退出屏障；关闭编辑器只取消读取，不取消此写入。</summary>
     internal bool TrySaveDatabaseInBackground(Music metadata, bool metadataChanged, byte[]? cover,
@@ -466,11 +572,72 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
             !string.Equals(metadata.LocalTrackKey, _music.LocalTrackKey, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Metadata draft belongs to a different track.");
         var snapshot = new DatabaseSaveSnapshot(metadata, metadataChanged, cover, _persistedDocument, _baselineDocument,
-            _revision, _ownerId, OriginalText, TranslationText, PronunciationText);
+            _revision, _ownerId, OriginalText, TranslationText, PronunciationText, _draft.BaseTranslationSource,
+            _draft.TranslationBinding);
         var database = _database;
         var parser = _parser;
         var llm = _llm;
         return _tasks.TryRunCommittedAsync(() => SaveDatabaseSnapshotAsync(database, parser, llm, snapshot, saved, failed), out operation);
+    }
+
+    private static (LyricsFieldChanges Changes, bool ClearLanguageTranslation, string? NormalizedLanguageTranslation, ResolvedTranslationBinding? EffectiveBinding)
+        ClassifyDraftChanges(LyricsParser parser, LyricsDocument persisted, LyricsDocument baseline,
+            string original, string translation, string pronunciation,
+            LyricsTranslationSourceKind baseSource, ResolvedTranslationBinding? binding,
+            int ownerId, double durationMs, CancellationToken token)
+    {
+        bool origChanged = !LyricsEditDraft.TextEquals(original, baseline.Original.Content);
+        bool transChanged = !LyricsEditDraft.TextEquals(translation, baseline.TranslationLrc ?? "");
+        bool pronChanged = !LyricsEditDraft.TextEquals(pronunciation, baseline.PronunciationLrc ?? "");
+        if (!origChanged && !transChanged && !pronChanged)
+            return (default, false, null, binding);
+
+        bool explicitClear = origChanged && string.IsNullOrWhiteSpace(original);
+        bool isLanguageScoped = binding is not null &&
+            (binding.TranslationLrc is not null || binding.Suppressed ||
+             (baseSource is LyricsTranslationSourceKind.Cli or LyricsTranslationSourceKind.LlmCache &&
+              string.IsNullOrWhiteSpace(persisted.TranslationLrc)));
+
+        if (!origChanged && !pronChanged && transChanged && isLanguageScoped)
+        {
+            bool clear = string.IsNullOrWhiteSpace(translation);
+            string? normalized = clear ? null : parser.NormalizeTranslation(translation, token);
+            return (new LyricsFieldChanges(false, false, true, false), clear, normalized, binding);
+        }
+
+        bool nativeTransChanged = transChanged && !isLanguageScoped;
+        bool retainLanguageOnOriginalEdit = origChanged && !explicitClear && isLanguageScoped &&
+            (!string.IsNullOrWhiteSpace(translation) || transChanged);
+        bool langTransChanged = (transChanged && isLanguageScoped) || retainLanguageOnOriginalEdit;
+        bool clearLang = langTransChanged && string.IsNullOrWhiteSpace(translation);
+        string? normLang = langTransChanged && !clearLang
+            ? parser.NormalizeTranslation(translation, token) : null;
+        var effectiveBinding = binding;
+        if (origChanged && !explicitClear && langTransChanged && binding is not null)
+        {
+            var newDoc = parser.Import(original, null, token: token);
+            string newSourceHash = LyricsDocumentPolicy.Digest(newDoc.Original.Content);
+            string newLocatorHash = LyricsDocumentPolicy.DatabaseLocatorHash(LyricsDocumentPolicy.UserKind, "");
+            var prepared = LyricsTranslationPipeline.Prepare(parser, newDoc, durationMs, binding.LanguageKey, false, token);
+            string newOriginalHash = prepared?.OriginalHash ?? newSourceHash;
+            string newOwnerKind = ownerId < 0 ? LyricsDocumentPolicy.OwnerVersion : LyricsDocumentPolicy.OwnerSong;
+            int newOwnerId = Math.Abs(ownerId);
+            string newBindingKey = LyricsDocumentPolicy.ComputeOriginalBindingKey(
+                LyricsDocumentPolicy.SourceDatabase, newOwnerKind, newOwnerId, newSourceHash, newLocatorHash, newOriginalHash);
+            effectiveBinding = binding with
+            {
+                OriginalBindingKey = newBindingKey,
+                OriginalSource = LyricsDocumentPolicy.SourceDatabase,
+                OriginalOwnerKind = newOwnerKind,
+                OriginalOwnerId = newOwnerId,
+                OriginalRevision = binding.OriginalRevision + 1,
+                OriginalHash = newOriginalHash,
+                SourceHash = newSourceHash,
+                LocatorHash = newLocatorHash
+            };
+        }
+        return (new LyricsFieldChanges(origChanged, nativeTransChanged, langTransChanged, pronChanged, explicitClear),
+            clearLang, normLang, effectiveBinding);
     }
 
     private static async Task SaveDatabaseSnapshotAsync(MusicDatabaseService database, LyricsParser parser,
@@ -480,10 +647,17 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         await Task.Yield();
         try
         {
-            bool lyricsChanged = HasTextChanges(snapshot.BaselineDocument, snapshot.Original, snapshot.Translation, snapshot.Pronunciation);
-            var document = lyricsChanged ? await Task.Run(() =>
+            var (changes, clearLang, normLang, effectiveBinding) = await Task.Run(() =>
+                ClassifyDraftChanges(parser, snapshot.PersistedDocument, snapshot.BaselineDocument,
+                    snapshot.Original, snapshot.Translation, snapshot.Pronunciation,
+                    snapshot.BaseTranslationSource, snapshot.Binding, snapshot.OwnerId,
+                    snapshot.Metadata.Duration.TotalMilliseconds, CancellationToken.None));
+            var document = changes.MutatesOriginalDocument ? await Task.Run(() =>
             {
-                var imported = parser.Import(snapshot.Original, snapshot.Translation, pronunciation: snapshot.Pronunciation);
+                string? nativeTrans = changes.LanguageTranslationChanged
+                    ? snapshot.PersistedDocument.TranslationLrc
+                    : snapshot.Translation;
+                var imported = parser.Import(snapshot.Original, nativeTrans, pronunciation: snapshot.Pronunciation);
                 if (!string.IsNullOrWhiteSpace(snapshot.Original) && !parser.HasLyrics(imported))
                     throw new FormatException("Invalid original lyrics.");
                 if (string.IsNullOrWhiteSpace(snapshot.Original) && !string.IsNullOrWhiteSpace(snapshot.Translation))
@@ -496,11 +670,28 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
                     throw new InvalidOperationException("LyricsEditConflict");
             }
             else if (snapshot.MetadataChanged)
-                await database.SaveDetailsAsync(snapshot.Metadata, document, snapshot.Revision, CancellationToken.None,
-                    lyricsChanged: lyricsChanged, expectedOwnerId: snapshot.OwnerId, cover: snapshot.Cover);
-            else if (lyricsChanged && !await database.Lyrics.SaveAsync(snapshot.Metadata.Id, document, snapshot.Revision,
-                "User", expectedOwnerId: snapshot.OwnerId))
-                throw new InvalidOperationException("LyricsEditConflict");
+            {
+                var b = effectiveBinding;
+                await database.SaveDetailsFieldsAsync(snapshot.Metadata, document, snapshot.Revision, changes, CancellationToken.None,
+                    expectedOwnerId: snapshot.OwnerId, cover: snapshot.Cover,
+                    languageKey: b?.LanguageKey, originalBindingKey: b?.OriginalBindingKey,
+                    originalSource: b?.OriginalSource, originalOwnerKind: b?.OriginalOwnerKind,
+                    originalOwnerId: b?.OriginalOwnerId ?? 0, originalRevision: b?.OriginalRevision ?? 0,
+                    originalHash: b?.OriginalHash, sourceHash: b?.SourceHash, locatorHash: b?.LocatorHash,
+                    languageTranslationLrc: normLang, clearLanguageTranslation: clearLang);
+            }
+            else if (changes.AnyChanged)
+            {
+                var b = effectiveBinding;
+                if (!await database.Lyrics.SaveFieldsAsync(snapshot.Metadata.Id, document, snapshot.Revision, "User", changes,
+                    expectedOwnerId: snapshot.OwnerId,
+                    languageKey: b?.LanguageKey, originalBindingKey: b?.OriginalBindingKey,
+                    originalSource: b?.OriginalSource, originalOwnerKind: b?.OriginalOwnerKind,
+                    originalOwnerId: b?.OriginalOwnerId ?? 0, originalRevision: b?.OriginalRevision ?? 0,
+                    originalHash: b?.OriginalHash, sourceHash: b?.SourceHash, locatorHash: b?.LocatorHash,
+                    languageTranslationLrc: normLang, clearLanguageTranslation: clearLang))
+                    throw new InvalidOperationException("LyricsEditConflict");
+            }
             await NotifyTranslationSavedAsync(llm, snapshot.PersistedDocument, document);
         }
         catch (Exception exception)
@@ -527,14 +718,23 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
         {
             long draft = _draftVersion;
             string original = OriginalText, translation = TranslationText, pronunciation = PronunciationText;
-            bool lyricsChanged = HasTextChanges(_baselineDocument, original, translation, pronunciation);
-            // Unknown legacy content remains authoritative when only metadata is edited.
-            var document = lyricsChanged
-                ? await Task.Run(() => _parser.Import(original, translation, token: token, pronunciation: pronunciation), token)
+            var binding = _draft.TranslationBinding;
+            var (changes, clearLang, normLang, effectiveBinding) = await Task.Run(() =>
+                ClassifyDraftChanges(_parser, _persistedDocument, _baselineDocument,
+                    original, translation, pronunciation, _draft.BaseTranslationSource, binding,
+                    _ownerId, _music.Duration.TotalMilliseconds, token), token);
+            binding = effectiveBinding;
+            // Unknown legacy content remains authoritative when only metadata or language-specific translation is edited.
+            var document = changes.MutatesOriginalDocument
+                ? await Task.Run(() =>
+                {
+                    string? nativeTrans = changes.LanguageTranslationChanged ? _persistedDocument.TranslationLrc : translation;
+                    return _parser.Import(original, nativeTrans, token: token, pronunciation: pronunciation);
+                }, token)
                 : _persistedDocument;
             token.ThrowIfCancellationRequested();
             if (draft != _draftVersion) throw new InvalidOperationException("LyricsEditConflict");
-            if (lyricsChanged)
+            if (changes.MutatesOriginalDocument)
             {
                 if (!string.IsNullOrWhiteSpace(original) && !_parser.HasLyrics(document, token)) throw new FormatException("Invalid original lyrics.");
                 if (string.IsNullOrWhiteSpace(original) && !string.IsNullOrWhiteSpace(translation)) throw new FormatException("Translation requires original lyrics.");
@@ -545,24 +745,54 @@ public sealed class LyricsEditorViewModel : ObservableObject, IDisposable
                 if (!OneShotLyricsCache.SaveEdited(_music.LocalTrackKey, document, _revision)) throw new InvalidOperationException("LyricsEditConflict");
             }
             else if (queueMetadata)
-                await _database.QueueMetadataWriteAsync(metadataDraft ?? _music, cover, document, _revision, token, lyricsChanged: lyricsChanged, expectedOwnerId: _ownerId);
+            {
+                if (changes.LanguageTranslationChanged && !changes.MutatesOriginalDocument && binding is not null)
+                {
+                    if (!await _database.Lyrics.SaveFieldsAsync(_music.Id, document, _revision, "User", changes, token: token,
+                        expectedOwnerId: _ownerId, languageKey: binding.LanguageKey, originalBindingKey: binding.OriginalBindingKey,
+                        originalSource: binding.OriginalSource, originalOwnerKind: binding.OriginalOwnerKind,
+                        originalOwnerId: binding.OriginalOwnerId, originalRevision: binding.OriginalRevision,
+                        originalHash: binding.OriginalHash, sourceHash: binding.SourceHash, locatorHash: binding.LocatorHash,
+                        languageTranslationLrc: normLang, clearLanguageTranslation: clearLang))
+                        throw new InvalidOperationException("LyricsEditConflict");
+                }
+                await _database.QueueMetadataWriteAsync(metadataDraft ?? _music, cover, document, _revision, token,
+                    lyricsChanged: changes.MutatesOriginalDocument, expectedOwnerId: _ownerId);
+            }
             else if (metadataDraft is not null)
-                await _database.SaveDetailsAsync(metadataDraft, document, _revision, token, lyricsChanged: lyricsChanged, expectedOwnerId: _ownerId, cover: cover);
-            else if (lyricsChanged && !await _database.Lyrics.SaveAsync(_music.Id, document, _revision, "User", token: token, expectedOwnerId: _ownerId))
+                await _database.SaveDetailsFieldsAsync(metadataDraft, document, _revision, changes, token,
+                    expectedOwnerId: _ownerId, cover: cover,
+                    languageKey: binding?.LanguageKey, originalBindingKey: binding?.OriginalBindingKey,
+                    originalSource: binding?.OriginalSource, originalOwnerKind: binding?.OriginalOwnerKind,
+                    originalOwnerId: binding?.OriginalOwnerId ?? 0, originalRevision: binding?.OriginalRevision ?? 0,
+                    originalHash: binding?.OriginalHash, sourceHash: binding?.SourceHash, locatorHash: binding?.LocatorHash,
+                    languageTranslationLrc: normLang, clearLanguageTranslation: clearLang);
+            else if (changes.AnyChanged && !await _database.Lyrics.SaveFieldsAsync(_music.Id, document, _revision, "User", changes,
+                token: token, expectedOwnerId: _ownerId,
+                languageKey: binding?.LanguageKey, originalBindingKey: binding?.OriginalBindingKey,
+                originalSource: binding?.OriginalSource, originalOwnerKind: binding?.OriginalOwnerKind,
+                originalOwnerId: binding?.OriginalOwnerId ?? 0, originalRevision: binding?.OriginalRevision ?? 0,
+                originalHash: binding?.OriginalHash, sourceHash: binding?.SourceHash, locatorHash: binding?.LocatorHash,
+                languageTranslationLrc: normLang, clearLanguageTranslation: clearLang))
                 throw new InvalidOperationException("LyricsEditConflict");
             await NotifyTranslationSavedAsync(_llm, _persistedDocument, document);
-            if (lyricsChanged || _music.Id <= 0) _revision++;
-            if (lyricsChanged)
+            if (changes.MutatesOriginalDocument || _music.Id <= 0) _revision++;
+            if (changes.AnyChanged)
             {
-                _persistedDocument = document;
-                _baselineDocument = document;
-                _draft.HasPerVersionOverlay = false;
+                if (changes.MutatesOriginalDocument) _persistedDocument = document;
+                _baselineDocument = document with
+                {
+                    TranslationLrc = changes.LanguageTranslationChanged ? normLang : document.TranslationLrc
+                };
+                _draft.HasPerVersionOverlay = changes.LanguageTranslationChanged && !clearLang;
                 _draft.UnmatchedCliLanguage = null;
                 _draft.PendingActionSource = null;
-                _draft.BaseTranslationSource = string.IsNullOrWhiteSpace(document.TranslationLrc)
-                    ? LyricsTranslationSourceKind.None
-                    : LyricsTranslationSourceKind.Database;
-                _draft.BaseTranslationLanguage = null;
+                _draft.BaseTranslationSource = changes.LanguageTranslationChanged
+                    ? (clearLang ? LyricsTranslationSourceKind.None : LyricsTranslationSourceKind.Database)
+                    : (string.IsNullOrWhiteSpace(document.TranslationLrc) ? LyricsTranslationSourceKind.None : LyricsTranslationSourceKind.Database);
+                _draft.BaseTranslationLanguage = changes.LanguageTranslationChanged ? binding?.LanguageKey : null;
+                if (binding is not null && changes.LanguageTranslationChanged)
+                    _draft.TranslationBinding = binding with { TranslationLrc = normLang, Suppressed = clearLang, Override = true, Provenance = LyricsDocumentPolicy.UserKind };
                 NotifyTranslationSourceChanged();
             }
             LastCommittedMetadata = metadataDraft;
@@ -744,6 +974,7 @@ internal sealed class LyricsEditDraft : ObservableObject
     internal string? BaseTranslationLanguage;
     internal bool HasPerVersionOverlay;
     internal string? UnmatchedCliLanguage;
+    internal ResolvedTranslationBinding? TranslationBinding;
     internal LyricsTranslationSourceKind? PendingActionSource;
     private bool _suppressActionReset;
     internal long Revision, Version;

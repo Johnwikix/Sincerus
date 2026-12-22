@@ -91,9 +91,9 @@ internal static partial class GroupEdits
             target != 0 && !snapshot.Members.Any(m => m.SongId == target))
             throw new InvalidDataException("group_changed");
         bool move = target != source, empty = move && peers.Count == 0;
-        if (move && Scalar(db, "SELECT 1 FROM AutomationTranslation WHERE MusicId=? AND CurrentChangeId IS NOT NULL", id) != null)
+        if (move && Scalar(db, "SELECT 1 FROM LyricsMutationState WHERE MusicId=? AND Kind IN ('db_trans','file_trans') AND CurrentChangeId IS NOT NULL", id) != null)
             throw new InvalidDataException("translation_in_use");
-        if (move && Scalar(db, "SELECT 1 FROM AutomationLyrics WHERE MusicId=? AND CurrentChangeId IS NOT NULL", id) != null)
+        if (move && Scalar(db, "SELECT 1 FROM LyricsMutationState WHERE MusicId=? AND Kind IN ('db_orig','file_orig') AND CurrentChangeId IS NOT NULL", id) != null)
             throw new InvalidDataException("lyrics_in_use");
         bool copy = move && target != 0 && Scalar(db, "SELECT 1 FROM VersionLyricsOverride WHERE MusicId=?", id) == null;
         if (Scalar(db, """
@@ -171,9 +171,14 @@ internal static partial class GroupEdits
             Include($"SELECT json_array(MusicId,{lyricColumns}) FROM MusicLyricsV2 WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
             Include($"SELECT json_array(MusicId,Lyrics,TranslatedLyrics,Krc,TKrc) FROM MusicLyrics WHERE MusicId IN (SELECT LyricsSourceMusicId FROM Song WHERE Id IN {ids} AND Id NOT IN (SELECT SongId FROM SongLyrics)) ORDER BY MusicId");
         }
-        Include($"SELECT json_array(MusicId,LanguageKey,Generation,CurrentChangeId) FROM AutomationTranslation WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId,LanguageKey");
-        if (!legacy)
-            Include($"SELECT json_array(MusicId,Generation,CurrentChangeId) FROM AutomationLyrics WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY MusicId");
+        Include($"""
+            SELECT json_array(MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,TranslationPathHash,
+                TranslationFileHash,Provenance,Override,Suppressed,Revision)
+            FROM LyricsTranslation WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids})
+            ORDER BY MusicId,LanguageKey,OriginalBindingKey
+            """);
+        Include($"SELECT json_array(ResourceKey,MusicId,Kind,LanguageKey,Generation,CurrentChangeId) FROM LyricsMutationState WHERE MusicId IN (SELECT Id FROM Music WHERE SongId IN {ids}) ORDER BY ResourceKey");
         digest = hash;
         return snapshot;
     }

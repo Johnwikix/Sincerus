@@ -214,7 +214,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         _previous = Load(db, _command.Id);
         _header = _previous ?? (action == "stage"
             ? new BatchHeader(_command.Id, grant.InstanceId, grant.GrantRevision, grant.PolicyRevision, grant.Policy.WriteUntil,
-                LyricTasks.Canonical(query.Target), Wire.Digest(JsonSerializer.Serialize(grant, AutomationJson.Default.Registration)))
+                LyricTasks.Canonical(query.Target), Wire.Digest(JsonSerializer.Serialize(grant, AutomationJson.Default.Registration)),
+                PlanVersion: 2)
             : throw new InvalidDataException("batch_not_found"));
         if (_command.Version != null && _command.Version != _header.Version)
             throw new InvalidDataException("state_conflict");
@@ -225,12 +226,25 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 throw new InvalidDataException("invalid_state");
             return null;
         }
+        bool legacyPlan = _previous != null && _header.PlanVersion < 2;
+        if (legacyPlan && action is "stage" or "seal" or "apply" or "resume")
+            throw new InvalidDataException("schema_upgraded");
         if (action is "undo-plan" or "undo")
         {
             if (_header.Parent != null || _header.Child != null || _header.State is "applying" or "staging" or "sealed")
                 throw new InvalidDataException("invalid_state");
             if (_header.Changed == 0 || _header.Changed == _header.Restored)
                 throw new InvalidDataException("already_undone");
+            if (legacyPlan)
+            {
+                bool containsLyrics = _header.ContainsLyrics || BatchContainsLyrics(db, _header.BatchId);
+                bool requestsLyricsField = _command.OnlyFields != null &&
+                    _command.OnlyFields.Split(',').Any(k => k is "lyrics" or "translation");
+                if (requestsLyricsField || (containsLyrics && _command.OnlyFields == null))
+                    throw new InvalidDataException("schema_upgraded");
+                if (_header.IncludesGrouping)
+                    throw new InvalidDataException("schema_upgraded");
+            }
             _undoHash = Wire.Digest(BatchJson.Serialize(_header) + SettingsHash());
             if (action == "undo" && _command.PlanHash != _undoHash) throw new InvalidDataException("plan_changed");
             _header = new("undo." + _undoHash, grant.InstanceId, grant.GrantRevision, grant.PolicyRevision, grant.Policy.WriteUntil,
@@ -238,7 +252,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 ChunkSize: _header.IncludesFiles || _header.IncludesGrouping ? 1 : _command.ChunkSize,
                 Parent: _command.Id, Bytes: _header.Bytes, RequiresApproval: _header.RequiresApproval,
                 IncludesFiles: _header.IncludesFiles, IncludesGrouping: _header.IncludesGrouping,
-                OnlyMusicId: _command.OnlyMusicId, OnlyFields: _command.OnlyFields);
+                OnlyMusicId: _command.OnlyMusicId, OnlyFields: _command.OnlyFields,
+                PlanVersion: _header.PlanVersion, ContainsLyrics: _header.ContainsLyrics);
             CheckAtomicLimit();
             ReadWork(db, action == "undo-plan" ? _command.Offset : 0);
         }
@@ -571,8 +586,18 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             PlanHash = hash, ContentHash = content, Bytes = _header.Bytes + bytes,
             RequiresApproval = _header.RequiresApproval || (grant.Policy.RequireFileApproval && _work.Any(w => w.Proposal.WriteFile == true)),
             IncludesFiles = _header.IncludesFiles || _work.Any(w => w.Proposal.WriteFile == true),
-            IncludesGrouping = _header.IncludesGrouping || _work.Any(w => w.Proposal.Intent == "regroup") };
+            IncludesGrouping = _header.IncludesGrouping || _work.Any(w => w.Proposal.Intent == "regroup"),
+            ContainsLyrics = _header.ContainsLyrics || _work.Any(w => w.Proposal.IsLyricsProposal || w.Proposal.Lines != null) };
     }
+
+    private static bool BatchContainsLyrics(sqlite3 db, string batchId) =>
+        Scalar(db, """
+            SELECT 1 FROM AutomationItem WHERE BatchId=?
+                AND (json_extract(Payload,'$.proposal.lyrics') IS NOT NULL
+                  OR json_extract(Payload,'$.proposal.instrumental') = 1
+                  OR json_extract(Payload,'$.proposal.lines') IS NOT NULL)
+            LIMIT 1
+            """, batchId) != null;
 
     // 不能让本批前一块的关系或文件变化使下一项已核准的基线失效。
     private void CheckDependencies(sqlite3 db)
@@ -581,11 +606,17 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         var reserved = new HashSet<int>();
         var lyricsTargeted = new HashSet<int>();
         var translationTargeted = new HashSet<int>();
+        var fileMutated = new HashSet<string>(StringComparer.Ordinal);
+        var fileDeps = new HashSet<string>(StringComparer.Ordinal);
         using var row = new BatchSql(db, """
             SELECT json_extract(Payload,'$.proposal.musicId'),json_extract(Payload,'$.edit.group.impact.musicIds'),
                 json_extract(Payload,'$.proposal.writeFile'),
                 (json_extract(Payload,'$.proposal.lyrics') IS NOT NULL OR json_extract(Payload,'$.proposal.instrumental') = 1),
-                json_extract(Payload,'$.proposal.lines') IS NOT NULL
+                json_extract(Payload,'$.proposal.lines') IS NOT NULL,
+                json_extract(Payload,'$.lyrics.physicalFileKeys'),
+                json_extract(Payload,'$.translation.physicalFileKeys'),
+                json_extract(Payload,'$.lyrics.dependencyFileKeys'),
+                json_extract(Payload,'$.translation.dependencyFileKeys')
             FROM AutomationItem WHERE BatchId=? ORDER BY Ordinal
             """, _header.BatchId);
         while (row.Next())
@@ -607,9 +638,36 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             }
             else if (row.Number(2) != 0 && (!reserved.Add(id) || targeted.Contains(id)))
                 throw new InvalidDataException("overlapping_dependencies");
+            CheckFileKeys(row.Text(5), row.Text(6), isMutating: true, fileMutated, fileDeps);
+            CheckFileKeys(row.Text(7), row.Text(8), isMutating: false, fileMutated, fileDeps);
             targeted.Add(id);
             if (isLyrics) lyricsTargeted.Add(id);
             if (isLines) translationTargeted.Add(id);
+        }
+    }
+
+    private static void CheckFileKeys(string? a, string? b, bool isMutating,
+        HashSet<string> mutated, HashSet<string> deps)
+    {
+        foreach (string? json in new[] { a, b })
+        {
+            if (string.IsNullOrEmpty(json)) continue;
+            var keys = JsonSerializer.Deserialize(json, AutomationJson.Default.StringArray);
+            if (keys == null) continue;
+            foreach (string key in keys)
+            {
+                if (isMutating)
+                {
+                    if (deps.Contains(key) || !mutated.Add(key))
+                        throw new InvalidDataException("overlapping_dependencies");
+                }
+                else
+                {
+                    if (mutated.Contains(key))
+                        throw new InvalidDataException("overlapping_dependencies");
+                    deps.Add(key);
+                }
+            }
         }
     }
 
@@ -638,15 +696,23 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             return "translation_dependency";
         if (item.Proposal.Lines != null && (previous.Document != current.Document || previous.Kind != current.Kind ||
             previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||
-            previous.TranslationGeneration != current.TranslationGeneration || previous.Duration != current.Duration ||
-            previous.AutomationLyricsGeneration != current.AutomationLyricsGeneration))
+            previous.Duration != current.Duration || previous.OriginalGeneration != current.OriginalGeneration ||
+            !MutationStatesMatch(previous, current)))
             return "source_changed";
         if (item.Proposal.IsLyricsProposal && (previous.Document != current.Document || previous.Kind != current.Kind ||
             previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||
-            previous.AutomationLyricsGeneration != current.AutomationLyricsGeneration ||
-            previous.TranslationGeneration != current.TranslationGeneration))
+            previous.OriginalGeneration != current.OriginalGeneration || !MutationStatesMatch(previous, current)))
             return "source_changed";
         return null;
+    }
+
+    private static bool MutationStatesMatch(TrackSnapshot a, TrackSnapshot b)
+    {
+        if (a.MutationStates == null && b.MutationStates == null) return true;
+        if (a.MutationStates == null || b.MutationStates == null || a.MutationStates.Count != b.MutationStates.Count) return false;
+        foreach (var pair in a.MutationStates)
+            if (!b.MutationStates.TryGetValue(pair.Key, out var value) || value != pair.Value) return false;
+        return true;
     }
 
     private void ReleaseSourceHandlesFor(string audioPath)

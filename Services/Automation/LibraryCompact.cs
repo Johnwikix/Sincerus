@@ -72,7 +72,7 @@ internal static class LibraryCompact
 
             foreach (string tbl in new[] { "MusicLyrics", "MusicLyricsV2" })
                 if (HasTable(db, tbl)) rules.Add((tbl, GuardMusicLyrics(tbl, hasSong, hasRemote)));
-            foreach (string tbl in new[] { "LyricsSearchState", "VersionLyricsOverride", "AutomaticLyrics", "VersionMatch" })
+            foreach (string tbl in new[] { "LyricsSearchState", "VersionLyricsOverride", "AutomaticLyrics", "VersionMatch", "LyricsTranslation", "LyricsMutationState" })
                 if (HasTable(db, tbl)) rules.Add((tbl, "MusicId NOT IN (SELECT Id FROM Music)"));
         }
         if (hasSong)
@@ -158,6 +158,7 @@ internal static class LibraryCompact
         bool hasFile = HasTable(db, "AutomationFileOperation");
         bool hasChange = HasTable(db, "AutomationChange");
         bool hasReceipt = HasTable(db, "AutomationReceipt");
+        bool hasMutationState = HasTable(db, "LyricsMutationState");
 
         var ids = new List<string>();
         using (var stmt = new BatchSql(db,
@@ -179,10 +180,17 @@ internal static class LibraryCompact
             if (hasGroup) Execute(db, "DELETE FROM AutomationGroupOperation WHERE BatchId=?", id);
             if (hasFile) Execute(db, "DELETE FROM AutomationFileOperation WHERE BatchId=? AND Cleaned=1", id);
             if (hasChange)
+            {
+                if (hasMutationState)
+                    Execute(db, """
+                        UPDATE LyricsMutationState SET CurrentChangeId=NULL
+                        WHERE CurrentChangeId IN (SELECT ChangeId FROM AutomationChange WHERE BatchId=?)
+                        """, id);
                 Execute(db, """
                     UPDATE AutomationChange SET BeforeValue=NULL,AfterValue=CASE WHEN FieldKey NOT IN ('translation','lyrics','additionalBaseline')
                         THEN AfterValue END WHERE BatchId=?
                     """, id);
+            }
             if (hasReceipt) Execute(db, "UPDATE AutomationReceipt SET Result='{}' WHERE BatchId=?", id);
             Execute(db, "UPDATE AutomationBatch SET Archived=1 WHERE BatchId=?", id);
             archived++;

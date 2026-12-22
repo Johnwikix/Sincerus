@@ -46,6 +46,12 @@ namespace WinUIMusicPlayer.Model
     public static class AppSettings
     {
         public static string LyricsSourceOrder => "file,database,online,feiniu";
+        public static string LocalLyricsFormatOrder => "krc,qrc,lrc,ttml";
+        public static bool AutoSeparateLyricTranslation => false;
+        public static bool IsMandarinPronunciationEnabled => true;
+        public static bool IsCantonesePronunciationEnabled => true;
+        public static bool IsJapanesePronunciationEnabled => true;
+        public static bool IsKoreanPronunciationEnabled => true;
         public static string[] ArtistSplitters { get; } = [";", "/"];
         public static string MusicCoverCache { get; set; } = Path.Combine(AppContext.BaseDirectory, "covers");
     }
