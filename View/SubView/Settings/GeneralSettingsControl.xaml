@@ -592,15 +592,7 @@
                                 <TextBlock x:Uid="LibraryPromptHeader" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
-                                <StackPanel Spacing="4">
-                                    <TextBlock x:Uid="LibraryPromptHint" TextWrapping="Wrap" />
-                                    <TextBlock
-                                        FontSize="12"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        IsTextSelectionEnabled="True"
-                                        Text="{x:Bind LibraryAccess.SelectedPromptText, Mode=OneWay}"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
+                                <TextBlock x:Uid="LibraryPromptHint" TextWrapping="Wrap" />
                             </controls:SettingsCard.Description>
                             <controls:WrapPanel
                                 VerticalAlignment="Center"

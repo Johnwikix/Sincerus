@@ -13,7 +13,6 @@ namespace WinUIMusicPlayer.ViewModel;
 public sealed record LibraryPromptPreset(string Key, string LabelKey)
 {
     public string Title => ToolUtils.GetString(LabelKey);
-    public string Prompt => ToolUtils.GetString(Key);
 }
 
 public sealed partial class LibraryAccessViewModel
@@ -148,12 +147,9 @@ public sealed partial class LibraryAccessViewModel
         set
         {
             if (value < 0 || value >= s_promptPresets.Length) return;
-            if (SetProperty(ref _selectedPromptIndex, value))
-                OnPropertyChanged(nameof(SelectedPromptText));
+            SetProperty(ref _selectedPromptIndex, value);
         }
     }
-
-    public string SelectedPromptText => s_promptPresets[_selectedPromptIndex].Prompt;
 
     public void CopySelectedPrompt() =>
         CopyPrompt(s_promptPresets[_selectedPromptIndex].Key);

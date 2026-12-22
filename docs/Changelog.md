@@ -1,6 +1,6 @@
 ## 2026-12-22 扩展设置页曲库命令行预设提示词并改为下拉选择
 
-- `ViewModel/LibraryOnboardingViewModel.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml` / `.xaml.cs` 与 7 语种 `Strings/*/Resources.resw`：将「示例提示词」从 3 个固定按钮改为 `ComboBox` 下拉选择 + 单个「复制」按钮，并在卡片描述中实时预览当前选中提示词（支持文本选择）；融合并补齐 8 条覆盖全部主要功能的提示词（只读曲库体检、补全缺失标签、翻译缺失歌词、音频识词与纯音乐、纠正/分组与写文件、批次续做与撤销、数据库检查与压缩、在线查询与调整设置），保留 `CopyPrompt` 兼容门禁符号检查并清理 3 个旧按钮资源键。
+- `ViewModel/LibraryOnboardingViewModel.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml` / `.xaml.cs` 与 7 语种 `Strings/*/Resources.resw`：将「示例提示词」从 3 个固定按钮改为 `ComboBox` 下拉选择 + 单个「复制」按钮（卡片描述保持简洁，不额外展开提示词全文预览）；融合并补齐 8 条覆盖全部主要功能的提示词（只读曲库体检、补全缺失标签、翻译缺失歌词、音频识词与纯音乐、纠正/分组与写文件、批次续做与撤销、数据库检查与压缩、在线查询与调整设置），保留 `CopyPrompt` 兼容门禁符号检查并清理 3 个旧按钮资源键。
 
 ## 2026-12-22 修复代码审查高/中优先级缺陷、拆解歌词编辑协调器并优化批量查询与迁移内存
 
