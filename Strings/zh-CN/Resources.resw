@@ -3754,7 +3754,7 @@ SHA-256：{5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>曲库命令行访问</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认数据库只读。二档支持读取音频路径并将原词/译文存库；三档允许写音频标签及同目录 .lrc 歌词文件（覆盖保留 .bak）。展开可复制 Skill 安装提示词、MCP 配置和示例提示词。</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读；二档读写数据库；三档可写音频标签与 .lrc（保留 .bak）。展开获取 Skill、MCP 与示例。</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>允许写入文件</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>数据库只读</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>数据库读写操作</value></data>

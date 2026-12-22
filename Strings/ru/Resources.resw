@@ -3755,7 +3755,7 @@ SHA-256: {5}
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Текст переведён с ИИ для треков: {0}.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ к медиатеке из командной строки</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию только чтение БД. Уровень 2 открывает пути к аудио и сохранение текстов/переводов в БД; уровень 3 также разрешает запись тегов и файлов .lrc (с копией .bak при перезаписи). Разверните для промпта Skill, MCP и примеров.</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию: чтение; уровень 2: БД; уровень 3: теги и .lrc (.bak). Разверните для Skill, MCP и примеров.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Разрешить запись файлов</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>БД: только чтение</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>

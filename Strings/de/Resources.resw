@@ -3755,7 +3755,7 @@ Server: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Liedtexte für {0} Titel mit KI übersetzt.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Bibliothekszugriff per Befehlszeile</value></data>
-<data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standardmäßig nur Lesezugriff. Stufe 2 erlaubt Audiopfade sowie das Speichern von Texten/Übersetzungen in der DB; Stufe 3 erlaubt zusätzlich Tag- und .lrc-Dateischreibvorgänge (mit .bak-Sicherung beim Überschreiben). Erweitern für Skill-Prompt, MCP und Beispiele.</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standard: nur lesen; Stufe 2: DB; Stufe 3: Tags &amp; .lrc (.bak-Sicherung). Erweitern für Skill, MCP und Beispiele.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dateischreiben erlauben</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Datenbank schreibgeschützt</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Datenbank lesen &amp; schreiben</value></data>
