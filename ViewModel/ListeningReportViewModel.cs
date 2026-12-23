@@ -145,7 +145,16 @@ public sealed partial class ListeningReportViewModel : ObservableObject
         set
         {
             if (_updatingShaderItems || !CanSelectShader || value is null || ReferenceEquals(value, _selectedShaderOption)) return;
-            _selectedShaderOption = value;
+            _updatingShaderItems = true;
+            try
+            {
+                _selectedShaderOption = value;
+                OnPropertyChanged(nameof(SelectedShaderOption));
+            }
+            finally
+            {
+                _updatingShaderItems = false;
+            }
             if (string.Equals(_selectedShaderId, value.Id, StringComparison.OrdinalIgnoreCase)) return;
             _selectedShaderId = value.Id;
             _selectedShaderParameters = _getShaderParams(value.Id);
@@ -381,7 +390,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
             foreach (var desc in BackgroundShaderRegistry.Default.GetDescriptors())
             {
                 if (desc.Status == BackgroundShaderStatus.Ready)
-                    ShaderOptions.Add(SettingsViewModel.CreateOptionItem(desc, culture));
+                    ShaderOptions.Add(BackgroundShaderOptionFactory.CreateOptionItem(desc, culture));
             }
             _selectedShaderOption = ShaderOptions.FirstOrDefault(
                 o => string.Equals(o.Id, _selectedShaderId, StringComparison.OrdinalIgnoreCase))

@@ -118,16 +118,14 @@ namespace AnimatedWin2dControls.Controls
             set => SetValue(BackgroundShaderIdProperty, value);
         }
 
-        public static readonly DependencyProperty BackgroundShaderParametersVersionProperty =
-            DependencyProperty.Register(nameof(BackgroundShaderParametersVersion), typeof(int),
-                typeof(NowPlayingCanvas), new PropertyMetadata(0, OnBackgroundShaderParametersChanged));
-        public int BackgroundShaderParametersVersion
+        public static readonly DependencyProperty BackgroundShaderParametersProperty =
+            DependencyProperty.Register(nameof(BackgroundShaderParameters), typeof(IReadOnlyDictionary<string, double>),
+                typeof(NowPlayingCanvas), new PropertyMetadata(null, OnBackgroundShaderParametersChanged));
+        public IReadOnlyDictionary<string, double>? BackgroundShaderParameters
         {
-            get => (int)GetValue(BackgroundShaderParametersVersionProperty);
-            set => SetValue(BackgroundShaderParametersVersionProperty, value);
+            get => (IReadOnlyDictionary<string, double>?)GetValue(BackgroundShaderParametersProperty);
+            set => SetValue(BackgroundShaderParametersProperty, value);
         }
-
-        public IReadOnlyDictionary<string, double>? BackgroundShaderParameters { get; set; }
 
         public static readonly DependencyProperty UseImageBackgroundProperty =
             DependencyProperty.Register(nameof(UseImageBackground), typeof(bool),
@@ -182,6 +180,7 @@ namespace AnimatedWin2dControls.Controls
         public event EventHandler<Exception>? ExceptionOccurred;
         public event EventHandler<TimeSpan>? LyricLineClicked;
         public event EventHandler<Exception>? RenderError;
+        public event Action<string, string>? BackgroundPluginActivating;
         public event Action<string, string>? BackgroundPluginStableFrame;
         public event Action<string, string, Exception>? BackgroundPluginFailed;
 
@@ -248,8 +247,10 @@ namespace AnimatedWin2dControls.Controls
         private string _backgroundImagePath = string.Empty;
         private double _backgroundImageBlurAmount = 20;
         private string _backgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.Fluid;
+        private IReadOnlyDictionary<string, double>? _backgroundShaderParameters;
         private int _pluginHealthyFrames;
-        private string? _reportedHealthyPluginKey;
+        private bool _pluginHealthyReported;
+        private string? _lastProbedPluginKey;
         private bool _hasExplicitShaderId;
 
         private readonly NavigationFrameGate _navigationFrames = new();
@@ -318,9 +319,11 @@ namespace AnimatedWin2dControls.Controls
         private static void OnBackgroundShaderParametersChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var ctrl = (NowPlayingCanvas)d;
+            var next = e.NewValue as IReadOnlyDictionary<string, double>;
             lock (ctrl._cacheGate)
             {
-                ctrl._background?.ApplyParameters(ctrl.BackgroundShaderParameters);
+                ctrl._backgroundShaderParameters = next;
+                ctrl._background?.ApplyParameters(next);
             }
         }
 
@@ -328,6 +331,20 @@ namespace AnimatedWin2dControls.Controls
         {
             SwapBackgroundRenderer(preserveTime);
             SyncSpectrumSource();
+        }
+
+        public void EnsureActivePluginLoaded()
+        {
+            bool shouldReload;
+            lock (_cacheGate)
+            {
+                shouldReload = !_useImageBackground
+                    && !AnimatedWin2dControls.Background.BackgroundShaderId.IsBuiltIn(_backgroundShaderId)
+                    && BackgroundShaderRegistry.Default.IsReady(_backgroundShaderId)
+                    && _background is not HlslPluginBackgroundRenderer;
+            }
+            if (shouldReload)
+                ReloadActiveBackgroundShader(preserveTime: false);
         }
 
         private static void OnImageBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -464,7 +481,8 @@ namespace AnimatedWin2dControls.Controls
 
                     _background = newBg;
                     _pluginHealthyFrames = 0;
-                    _reportedHealthyPluginKey = null;
+                    _pluginHealthyReported = false;
+                    _lastProbedPluginKey = null;
                     SyncStateFromProperties();
                     RestoreBackdrop(newBg);
                     bool needsResources = newBg switch
@@ -475,6 +493,7 @@ namespace AnimatedWin2dControls.Controls
                     };
                     if (needsResources && _rendererResourcesLoaded && _isActive)
                     {
+                        NotifyPluginActivatingIfNeeded(newBg);
                         newBg.LoadResources();
                         if (newBg is RotatingMeshBackgroundRenderer)
                             _rotatingMeshResourcesInitialized = true;
@@ -501,7 +520,7 @@ namespace AnimatedWin2dControls.Controls
 
             return BackgroundShaderRegistry.Default.CreateRenderer(
                 normalized,
-                BackgroundShaderParameters,
+                _backgroundShaderParameters,
                 (id, hash, ex) => BackgroundPluginFailed?.Invoke(id, hash, ex));
         }
 
@@ -537,9 +556,21 @@ namespace AnimatedWin2dControls.Controls
             LoadRendererResources();
         }
 
+        private void NotifyPluginActivatingIfNeeded(BaseBackgroundRenderer background)
+        {
+            if (background is not HlslPluginBackgroundRenderer plugin || !_isActive || _useImageBackground)
+                return;
+            string key = plugin.ShaderId + "|" + plugin.ContentHash;
+            if (string.Equals(_lastProbedPluginKey, key, StringComparison.Ordinal))
+                return;
+            _lastProbedPluginKey = key;
+            BackgroundPluginActivating?.Invoke(plugin.ShaderId, plugin.ContentHash);
+        }
+
         private void LoadRendererResources()
         {
             var background = _background!;
+            NotifyPluginActivatingIfNeeded(background);
             background.LoadResources();
             if (background is RotatingMeshBackgroundRenderer)
                 _rotatingMeshResourcesInitialized = true;
@@ -559,7 +590,12 @@ namespace AnimatedWin2dControls.Controls
         {
             if (ReferenceEquals(_rendererDevice, device)) return false;
             if (_rendererDevice is not null)
+            {
+                _pluginHealthyFrames = 0;
+                _pluginHealthyReported = false;
+                _lastProbedPluginKey = null;
                 LoadRendererResources();
+            }
 
             ReleaseBackgroundCache();
             ReleaseForegroundProjection();
@@ -830,6 +866,9 @@ namespace AnimatedWin2dControls.Controls
             _rotatingMeshResourcesInitialized = false;
             _imageBackground = null;
             _imageBackgroundResourcesInitialized = false;
+            _pluginHealthyFrames = 0;
+            _pluginHealthyReported = false;
+            _lastProbedPluginKey = null;
             _rendererResourcesLoaded = false;
             _fog.Dispose();
             _snow.Dispose();
@@ -991,15 +1030,21 @@ namespace AnimatedWin2dControls.Controls
             bg?.Draw(frame, ds);
             if (bg is HlslPluginBackgroundRenderer plugin)
             {
-                _pluginHealthyFrames++;
-                if (_pluginHealthyFrames >= 10)
+                if (plugin.LastDrawSucceeded)
                 {
-                    string key = plugin.ShaderId + "|" + plugin.ContentHash;
-                    if (!string.Equals(_reportedHealthyPluginKey, key, StringComparison.Ordinal))
+                    if (!_pluginHealthyReported)
                     {
-                        _reportedHealthyPluginKey = key;
-                        BackgroundPluginStableFrame?.Invoke(plugin.ShaderId, plugin.ContentHash);
+                        _pluginHealthyFrames++;
+                        if (_pluginHealthyFrames >= 10)
+                        {
+                            _pluginHealthyReported = true;
+                            BackgroundPluginStableFrame?.Invoke(plugin.ShaderId, plugin.ContentHash);
+                        }
                     }
+                }
+                else
+                {
+                    _pluginHealthyFrames = 0;
                 }
             }
             _snow.Draw(frame, ds);
@@ -1139,6 +1184,7 @@ namespace AnimatedWin2dControls.Controls
             HdrFramePresented = null;
             DrawHdrForeground = null;
             SceneCoverPresented = null;
+            BackgroundPluginActivating = null;
             BackgroundPluginStableFrame = null;
             BackgroundPluginFailed = null;
             GC.SuppressFinalize(this);

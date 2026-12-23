@@ -119,6 +119,11 @@ namespace WinUIMusicPlayer.Services
             await Task.WhenAll(
                 MusicDatabaseService.GetEqualizerSettingsAsync(),
                 MusicDatabaseService.GetSettingsAsync(preparedSettings, cancellationToken));
+            if (shaderPlugins.StartupQuarantinedEntry is { } crashedShader &&
+                string.Equals(AppViewModel.BackgroundShaderId, crashedShader.PluginId, StringComparison.OrdinalIgnoreCase))
+            {
+                AppViewModel.BackgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.Fluid;
+            }
             cancellationToken.ThrowIfCancellationRequested();
             await MusicDatabaseService.LoadWindowAndBrowseStateAsync(cancellationToken);
             mainWindow.RestoreStartupState();

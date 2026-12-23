@@ -234,15 +234,16 @@
                             SelectedItem="{x:Bind ViewModel.SelectedBackgroundShaderOption, Mode=TwoWay}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="model:BackgroundShaderOptionItem">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                         <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
                                             FontSize="11"
                                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                             Text="{x:Bind BadgeText}"
-                                            VerticalAlignment="Center"
                                             Visibility="{x:Bind BadgeVisibility}" />
-                                    </StackPanel>
+                                    </Grid>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>

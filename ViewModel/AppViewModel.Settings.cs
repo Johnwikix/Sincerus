@@ -42,6 +42,8 @@ namespace WinUIMusicPlayer.ViewModel
         public int BackgroundShaderParamsVersion => State.Preferences.BackgroundShaderParamsVersion;
         public IReadOnlyDictionary<string, double>? GetActiveShaderParameters()
             => State.Preferences.Appearance.GetShaderParamsSnapshot(BackgroundShaderId);
+        public IReadOnlyDictionary<string, double>? ResolveShaderParameters(string? shaderId, int paramsVersion)
+            => State.Preferences.Appearance.GetShaderParamsSnapshot(shaderId ?? string.Empty);
         public int BackgroundShaderIndex
         {
             // 历史保存值可能越界或已被移出内置（4=GradientFlow, 6=ChromaticResonance），回退到 0 (Fluid)。

@@ -28,6 +28,7 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
     private const int MaxConsecutiveFailures = 3;
 
     private readonly object _gate = new();
+    private readonly object _paramGate = new();
     private readonly CompiledShaderPluginPayload _payload;
     private readonly Action<string, string, Exception>? _onRenderFailure;
     private readonly Vector4 _seed;
@@ -53,16 +54,25 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
     private float _artworkTransitionStart;
     private bool _artworkTransitioning;
     private volatile ArtworkPixelData? _pendingArtwork;
-    private ArtworkPixelData? _realArtwork;
+    private volatile ArtworkPixelData? _realArtwork;
 
     private readonly Vector4[] _paramVectors = new Vector4[4];
     private bool _paramsDirty = true;
     private bool _seedUploaded;
+    private bool _uniformsInitialized;
+    private Vector3 _lastC1;
+    private Vector3 _lastC2;
+    private Vector3 _lastC3;
+    private Vector3 _lastC4;
+    private Vector4 _lastHdr;
+    private Vector4 _lastAudio;
     private int _consecutiveFailures;
     private bool _failureReported;
+    private volatile bool _lastDrawSucceeded;
 
     public string ShaderId => _payload.Descriptor.Id;
     public string ContentHash => _payload.Descriptor.ContentHash ?? string.Empty;
+    public bool LastDrawSucceeded => _lastDrawSucceeded;
 
     public HlslPluginBackgroundRenderer(
         CompiledShaderPluginPayload payload,
@@ -81,7 +91,7 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
 
     public override void ApplyParameters(IReadOnlyDictionary<string, double>? parameters)
     {
-        lock (_gate)
+        lock (_paramGate)
         {
             Array.Clear(_paramVectors);
             var defs = _payload.Descriptor.Parameters;
@@ -130,37 +140,59 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
 
     public override void LoadResources()
     {
+        Exception? loadFailure = null;
         lock (_gate)
         {
             ReleaseGpuResources();
-            _effect = new PixelShaderEffect(_payload.Bytecode)
-            {
-                BufferPrecision = CanvasBufferPrecision.Precision16Float
-            };
+            _failureReported = false;
+            _consecutiveFailures = 0;
+            _lastDrawSucceeded = false;
 
-            bool needsArtwork = _payload.Descriptor.Capabilities.NeedsArtwork;
-            int baseStaticSlot = needsArtwork ? 2 : 0;
-
-            if (needsArtwork)
+            try
             {
-                _effect.Source1Mapping = SamplerCoordinateMapping.Unknown;
-                _effect.Source2Mapping = SamplerCoordinateMapping.Unknown;
-                _effect.Source1Interpolation = CanvasImageInterpolation.Linear;
-                _effect.Source2Interpolation = CanvasImageInterpolation.Linear;
-                _effect.Source1BorderMode = EffectBorderMode.Hard;
-                _effect.Source2BorderMode = EffectBorderMode.Hard;
+                _effect = new PixelShaderEffect(_payload.Bytecode)
+                {
+                    BufferPrecision = CanvasBufferPrecision.Precision16Float
+                };
+
+                bool needsArtwork = _payload.Descriptor.Capabilities.NeedsArtwork;
+                int baseStaticSlot = needsArtwork ? 2 : 0;
+
+                if (needsArtwork)
+                {
+                    _effect.Source1Mapping = SamplerCoordinateMapping.Unknown;
+                    _effect.Source2Mapping = SamplerCoordinateMapping.Unknown;
+                    _effect.Source1Interpolation = CanvasImageInterpolation.Linear;
+                    _effect.Source2Interpolation = CanvasImageInterpolation.Linear;
+                    _effect.Source1BorderMode = EffectBorderMode.Hard;
+                    _effect.Source2BorderMode = EffectBorderMode.Hard;
+                }
+
+                var textures = _payload.Textures;
+                for (int i = 0; i < textures.Count && i < D2DShaderCompiler.MaxStaticTextures; i++)
+                {
+                    int effectSlot = baseStaticSlot + i;
+                    var tex = textures[i];
+                    SetSourceSampling(_effect, effectSlot, tex.LinearFilter, tex.WrapAddress);
+                }
+
+                _seedUploaded = false;
+                _uniformsInitialized = false;
+                lock (_paramGate)
+                    _paramsDirty = true;
             }
-
-            var textures = _payload.Textures;
-            for (int i = 0; i < textures.Count && i < D2DShaderCompiler.MaxStaticTextures; i++)
+            catch (Exception ex)
             {
-                int effectSlot = baseStaticSlot + i;
-                var tex = textures[i];
-                SetSourceSampling(_effect, effectSlot, tex.LinearFilter, tex.WrapAddress);
+                ReleaseGpuResources();
+                _failureReported = true;
+                loadFailure = ex;
             }
+        }
 
-            _seedUploaded = false;
-            _paramsDirty = true;
+        if (loadFailure is not null)
+        {
+            _onRenderFailure?.Invoke(ShaderId, ContentHash, loadFailure);
+            return;
         }
 
         if (CurrentPalette is not null)
@@ -203,8 +235,13 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
     public override void Draw(PlaybackCanvasFrame control, CanvasDrawContext ds)
     {
         if (!Monitor.TryEnter(_gate, 0))
+        {
+            _lastDrawSucceeded = false;
             return;
+        }
 
+        bool drawSucceeded = false;
+        Exception? failureToReport = null;
         try
         {
             var effect = _effect;
@@ -244,12 +281,46 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
 
             var props = effect.Properties;
             props["_uFrame"] = new Vector4(Time, targetW, targetH, IsDark ? 1f : 0f);
-            props["_uColor1"] = new Vector4(C1.X, C1.Y, C1.Z, 1f);
-            props["_uColor2"] = new Vector4(C2.X, C2.Y, C2.Z, 1f);
-            props["_uColor3"] = new Vector4(C3.X, C3.Y, C3.Z, 1f);
-            props["_uColor4"] = new Vector4(C4.X, C4.Y, C4.Z, 1f);
-            props["_uHdr"] = new Vector4(control.Hdr.White, control.Hdr.Peak, control.Hdr.IsEnabled ? 1f : 0f, artworkMix);
-            props["_uAudio"] = AudioBands;
+
+            Vector3 c1 = C1, c2 = C2, c3 = C3, c4 = C4;
+            if (!_uniformsInitialized || c1 != _lastC1)
+            {
+                props["_uColor1"] = new Vector4(c1.X, c1.Y, c1.Z, 1f);
+                _lastC1 = c1;
+            }
+            if (!_uniformsInitialized || c2 != _lastC2)
+            {
+                props["_uColor2"] = new Vector4(c2.X, c2.Y, c2.Z, 1f);
+                _lastC2 = c2;
+            }
+            if (!_uniformsInitialized || c3 != _lastC3)
+            {
+                props["_uColor3"] = new Vector4(c3.X, c3.Y, c3.Z, 1f);
+                _lastC3 = c3;
+            }
+            if (!_uniformsInitialized || c4 != _lastC4)
+            {
+                props["_uColor4"] = new Vector4(c4.X, c4.Y, c4.Z, 1f);
+                _lastC4 = c4;
+            }
+
+            bool isNativeHdr = control.Hdr.IsEnabled && _payload.Descriptor.Render.HdrMode == BackgroundShaderHdrMode.Native;
+            Vector4 hdrVec = isNativeHdr
+                ? new Vector4(control.Hdr.White, control.Hdr.Peak, 1f, artworkMix)
+                : new Vector4(0f, 0f, 0f, artworkMix);
+            if (!_uniformsInitialized || hdrVec != _lastHdr)
+            {
+                props["_uHdr"] = hdrVec;
+                _lastHdr = hdrVec;
+            }
+
+            Vector4 audio = AudioBands;
+            if (!_uniformsInitialized || audio != _lastAudio)
+            {
+                props["_uAudio"] = audio;
+                _lastAudio = audio;
+            }
+            _uniformsInitialized = true;
 
             if (!_seedUploaded)
             {
@@ -257,13 +328,26 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
                 _seedUploaded = true;
             }
 
-            if (_paramsDirty)
+            bool uploadParams = false;
+            Vector4 p0 = default, p1 = default, p2 = default, p3 = default;
+            lock (_paramGate)
             {
-                props["_uParams0"] = _paramVectors[0];
-                props["_uParams1"] = _paramVectors[1];
-                props["_uParams2"] = _paramVectors[2];
-                props["_uParams3"] = _paramVectors[3];
-                _paramsDirty = false;
+                if (_paramsDirty)
+                {
+                    p0 = _paramVectors[0];
+                    p1 = _paramVectors[1];
+                    p2 = _paramVectors[2];
+                    p3 = _paramVectors[3];
+                    _paramsDirty = false;
+                    uploadParams = true;
+                }
+            }
+            if (uploadParams)
+            {
+                props["_uParams0"] = p0;
+                props["_uParams1"] = p1;
+                props["_uParams2"] = p2;
+                props["_uParams3"] = p3;
             }
 
             ICanvasImage output = effect;
@@ -322,10 +406,15 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
 
             ds.Flush();
             _consecutiveFailures = 0;
+            drawSucceeded = true;
         }
         catch (Exception ex)
         {
             _targetDpi = 0f;
+            _uniformsInitialized = false;
+            _seedUploaded = false;
+            lock (_paramGate)
+                _paramsDirty = true;
             _consecutiveFailures++;
             bool deviceLost = false;
             try { deviceLost = control.Device.IsDeviceLost(ex.HResult); }
@@ -334,13 +423,17 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
             if (!_failureReported && (deviceLost || _consecutiveFailures >= MaxConsecutiveFailures))
             {
                 _failureReported = true;
-                _onRenderFailure?.Invoke(ShaderId, ContentHash, ex);
+                failureToReport = ex;
             }
         }
         finally
         {
+            _lastDrawSucceeded = drawSucceeded;
             Monitor.Exit(_gate);
         }
+
+        if (failureToReport is not null)
+            _onRenderFailure?.Invoke(ShaderId, ContentHash, failureToReport);
     }
 
     private float ComputeArtworkMix(PlaybackCanvasFrame control, PixelShaderEffect effect)
@@ -654,6 +747,9 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
         _hdrWrapper = null;
         _effect?.Dispose();
         _effect = null;
+        _uniformsInitialized = false;
+        _seedUploaded = false;
+        _lastDrawSucceeded = false;
     }
 
     public override void Dispose()

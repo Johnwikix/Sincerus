@@ -29,7 +29,7 @@
             SpectrumOptions="{x:Bind ViewModel.AppViewModel.PlaybackSpectrum.Options, Mode=OneWay}"
             SpectrumSource="{x:Bind ViewModel.GetSpectrumSource(ViewModel.AppViewModel.CurrentPlayingMusic), Mode=OneWay}"
             BackgroundShaderId="{x:Bind ViewModel.AppViewModel.BackgroundShaderId, Mode=OneWay}"
-            BackgroundShaderParametersVersion="{x:Bind ViewModel.AppViewModel.BackgroundShaderParamsVersion, Mode=OneWay}"
+            BackgroundShaderParameters="{x:Bind ViewModel.AppViewModel.ResolveShaderParameters(ViewModel.AppViewModel.BackgroundShaderId, ViewModel.AppViewModel.BackgroundShaderParamsVersion), Mode=OneWay}"
             BackgroundImageBlurAmount="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=OneWay}"
             BackgroundImagePath="{x:Bind ViewModel.AppViewModel.WindowBackgroundImagePath, Mode=OneWay}"
             EnableLightWave="{x:Bind ViewModel.AppViewModel.EnableLightWave, Mode=OneWay}"

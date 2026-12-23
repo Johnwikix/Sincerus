@@ -17,18 +17,18 @@
             IsTabStop="False">
             <Grid RowDefinitions="Auto,*">
 
-                <Grid x:Name="SettingsHeaderGrid" Grid.Row="0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                <Grid x:Name="SettingsHeaderGrid" Grid.Row="0" Margin="0,4,0,6" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
                     <TextBlock
                         x:Name="SettingsTitleText"
                         x:Uid="Settings"
-                        Margin="16,4,16,4"
+                        Margin="16,0,16,0"
                         VerticalAlignment="Center"
                         FontSize="28"
                         TextWrapping="Wrap" />
                     <ScrollViewer
                         x:Name="SettingsNavScroll"
                         Grid.Column="1"
-                        Margin="0,0,0,6"
+                        Margin="0"
                         AutomationProperties.AutomationId="SettingsSectionNavigationScroll"
                         VerticalAlignment="Center"
                         HorizontalScrollMode="Enabled"

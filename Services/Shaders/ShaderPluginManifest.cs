@@ -229,10 +229,10 @@ public static partial class ShaderPluginManifestValidator
                 errorMessage = $"Invalid minHostVersion '{manifest.MinHostVersion}'.";
                 return false;
             }
-            if (hostVersion < minVersion)
+            if (NormalizeVersion(hostVersion) < minVersion)
             {
                 failureStatus = BackgroundShaderStatus.UnsupportedHostVersion;
-                errorMessage = $"Requires host version >= {minVersion} (current: {hostVersion}).";
+                errorMessage = $"Requires host version >= {minVersion} (current: {NormalizeVersion(hostVersion)}).";
                 return false;
             }
         }
@@ -332,6 +332,12 @@ public static partial class ShaderPluginManifestValidator
             var usedSlots = new HashSet<int>();
             foreach (var tex in textures)
             {
+                if (tex is null)
+                {
+                    failureStatus = BackgroundShaderStatus.ManifestInvalid;
+                    errorMessage = "manifest.textures must not contain null entries.";
+                    return false;
+                }
                 if (tex.Slot is < 0 or >= MaxTextures || !usedSlots.Add(tex.Slot))
                 {
                     failureStatus = BackgroundShaderStatus.ManifestInvalid;
@@ -360,6 +366,12 @@ public static partial class ShaderPluginManifestValidator
             var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in paramList)
             {
+                if (p is null)
+                {
+                    failureStatus = BackgroundShaderStatus.ManifestInvalid;
+                    errorMessage = "manifest.parameters must not contain null entries.";
+                    return false;
+                }
                 string key = (p.Key ?? string.Empty).Trim();
                 if (!ValidParamKeyRegex().IsMatch(key) || !seenKeys.Add(key))
                 {
@@ -404,7 +416,15 @@ public static partial class ShaderPluginManifestValidator
                         }
                         var choiceMaps = new List<IReadOnlyDictionary<string, string>>(opts.Count);
                         foreach (var opt in opts)
+                        {
+                            if (opt is null)
+                            {
+                                failureStatus = BackgroundShaderStatus.ManifestInvalid;
+                                errorMessage = $"Choice parameter '{key}' must not contain null options.";
+                                return false;
+                            }
                             choiceMaps.Add(new Dictionary<string, string>(opt, StringComparer.OrdinalIgnoreCase));
+                        }
                         double defChoice = double.IsFinite(p.Default) ? Math.Clamp(Math.Round(p.Default), 0, opts.Count - 1) : 0.0;
                         parameters.Add(new ShaderParameterDefinition(key, ShaderParameterType.Choice, labels, defChoice, 0.0, opts.Count - 1, 1.0, choiceMaps));
                         break;
@@ -422,12 +442,25 @@ public static partial class ShaderPluginManifestValidator
         return true;
     }
 
+    public static Version NormalizeVersion(Version version)
+        => new(
+            Math.Max(0, version.Major),
+            Math.Max(0, version.Minor),
+            Math.Max(0, version.Build),
+            Math.Max(0, version.Revision));
+
     public static bool TryParseVersion(string text, out Version version)
     {
         string cleaned = text.Trim();
         int suffix = cleaned.IndexOfAny(['-', '+']);
         if (suffix > 0)
             cleaned = cleaned[..suffix];
-        return Version.TryParse(cleaned, out version!);
+        if (Version.TryParse(cleaned, out var parsed))
+        {
+            version = NormalizeVersion(parsed);
+            return true;
+        }
+        version = new Version(0, 0, 0, 0);
+        return false;
     }
 }

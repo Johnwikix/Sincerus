@@ -21,6 +21,7 @@ public partial class SettingsViewModel
     private bool _shaderOptionsInitialized;
     private bool _updatingShaderSelection;
     private BackgroundShaderOptionItem? _selectedBackgroundShaderOption;
+    private string? _activeParametersKey;
     private string? _activeDiagnosticDirectory;
     private string _activeDiagnosticMessage = string.Empty;
 
@@ -47,24 +48,29 @@ public partial class SettingsViewModel
 
     public BackgroundShaderOptionItem? SelectedBackgroundShaderOption
     {
-        get
-        {
-            EnsureShaderOptionsInitialized();
-            return _selectedBackgroundShaderOption;
-        }
+        get => _selectedBackgroundShaderOption;
         set
         {
             // Guard against transient null and re-entrant ComboBox TwoWay echoes during ItemsSource rebuild.
-            if (_updatingShaderSelection || value is null || ReferenceEquals(value, _selectedBackgroundShaderOption))
+            if (_updatingShaderSelection || value is null ||
+                (ReferenceEquals(value, _selectedBackgroundShaderOption) &&
+                 string.Equals(State.Preferences.BackgroundShaderId, value.Id, StringComparison.OrdinalIgnoreCase)))
                 return;
-            _selectedBackgroundShaderOption = value;
-            if (!string.Equals(State.Preferences.BackgroundShaderId, value.Id, StringComparison.OrdinalIgnoreCase))
+
+            _updatingShaderSelection = true;
+            try
             {
-                _updatingShaderSelection = true;
-                try { State.Preferences.BackgroundShaderId = value.Id; }
-                finally { _updatingShaderSelection = false; }
+                _selectedBackgroundShaderOption = value;
+                if (!string.Equals(State.Preferences.BackgroundShaderId, value.Id, StringComparison.OrdinalIgnoreCase))
+                    State.Preferences.BackgroundShaderId = value.Id;
+                // Raise inside _updatingShaderSelection guard so both SettingsPage and SettingsDialog stay in sync without synchronous recursion.
+                OnPropertyChanged(nameof(SelectedBackgroundShaderOption));
             }
-            RebuildActiveShaderState();
+            finally
+            {
+                _updatingShaderSelection = false;
+            }
+            RebuildActiveShaderState(forceParametersRebuild: true);
         }
     }
 
@@ -120,11 +126,19 @@ public partial class SettingsViewModel
             action();
     }
 
+    private BackgroundShaderOptionItem? ResolveSelectedOption(string currentId)
+    {
+        var match = BackgroundShaderOptions.FirstOrDefault(
+            o => string.Equals(o.Id, currentId, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+            return match;
+        // Leave missing community plugins unselected so users can click Fluid directly to clear the warning.
+        return BackgroundShaderId.IsBuiltIn(currentId) ? BackgroundShaderOptions.FirstOrDefault() : null;
+    }
+
     private void SyncSelectedShaderOptionFromPreference()
     {
-        string currentId = State.Preferences.BackgroundShaderId;
-        var match = BackgroundShaderOptions.FirstOrDefault(o => string.Equals(o.Id, currentId, StringComparison.OrdinalIgnoreCase))
-                    ?? BackgroundShaderOptions.FirstOrDefault();
+        var match = ResolveSelectedOption(State.Preferences.BackgroundShaderId);
 
         _updatingShaderSelection = true;
         try
@@ -151,13 +165,10 @@ public partial class SettingsViewModel
             BackgroundShaderOptions.Clear();
             foreach (var desc in BackgroundShaderRegistry.Default.GetDescriptors())
             {
-                BackgroundShaderOptions.Add(CreateOptionItem(desc, culture));
+                BackgroundShaderOptions.Add(BackgroundShaderOptionFactory.CreateOptionItem(desc, culture));
             }
 
-            string currentId = State.Preferences.BackgroundShaderId;
-            _selectedBackgroundShaderOption = BackgroundShaderOptions.FirstOrDefault(
-                o => string.Equals(o.Id, currentId, StringComparison.OrdinalIgnoreCase))
-                ?? BackgroundShaderOptions.FirstOrDefault();
+            _selectedBackgroundShaderOption = ResolveSelectedOption(State.Preferences.BackgroundShaderId);
 
             // Raise inside _updatingShaderSelection guard so synchronous WinUI ComboBox TwoWay echoes cannot recurse.
             OnPropertyChanged(nameof(SelectedBackgroundShaderOption));
@@ -169,27 +180,35 @@ public partial class SettingsViewModel
         RebuildActiveShaderState();
     }
 
-    private void RebuildActiveShaderState()
+    private void RebuildActiveShaderState(bool forceParametersRebuild = false)
     {
         string currentId = State.Preferences.BackgroundShaderId;
         var descriptor = BackgroundShaderRegistry.Default.TryGetDescriptor(currentId);
         string culture = CultureInfo.CurrentUICulture.Name;
 
-        ActiveShaderParameters.Clear();
-        if (descriptor is { IsBuiltIn: false, Status: BackgroundShaderStatus.Ready, Parameters.Count: > 0 })
+        string nextParametersKey = descriptor is { IsBuiltIn: false, Status: BackgroundShaderStatus.Ready, Parameters.Count: > 0 }
+            ? $"{descriptor.Id}|{descriptor.ContentHash}|{descriptor.Parameters.Count}"
+            : string.Empty;
+
+        if (forceParametersRebuild || !string.Equals(_activeParametersKey, nextParametersKey, StringComparison.Ordinal))
         {
-            foreach (var def in descriptor.Parameters)
+            _activeParametersKey = nextParametersKey;
+            ActiveShaderParameters.Clear();
+            if (nextParametersKey.Length > 0 && descriptor is not null)
             {
-                double val = State.Preferences.Appearance.GetShaderParam(descriptor.Id, def.Key, def.DefaultValue);
-                string shaderId = descriptor.Id;
-                ActiveShaderParameters.Add(new ShaderParameterItemViewModel(
-                    def,
-                    val,
-                    culture,
-                    (key, newValue) => State.Preferences.Appearance.SetShaderParam(shaderId, key, newValue)));
+                foreach (var def in descriptor.Parameters)
+                {
+                    double val = State.Preferences.Appearance.GetShaderParam(descriptor.Id, def.Key, def.DefaultValue);
+                    string shaderId = descriptor.Id;
+                    ActiveShaderParameters.Add(new ShaderParameterItemViewModel(
+                        def,
+                        val,
+                        culture,
+                        (key, newValue) => State.Preferences.Appearance.SetShaderParam(shaderId, key, newValue)));
+                }
             }
+            OnPropertyChanged(nameof(HasActiveShaderParameters));
         }
-        OnPropertyChanged(nameof(HasActiveShaderParameters));
 
         if (descriptor is not null && descriptor.Status != BackgroundShaderStatus.Ready)
         {
@@ -221,41 +240,4 @@ public partial class SettingsViewModel
             ActiveShaderDiagnosticMessage = string.Empty;
         }
     }
-
-    public static BackgroundShaderOptionItem CreateOptionItem(BackgroundShaderDescriptor desc, string cultureName)
-    {
-        string name = desc.IsBuiltIn
-            ? ResolveBuiltInDisplayName(desc.Id)
-            : desc.ResolveLocalizedName(cultureName);
-
-        string? badge = desc.Status switch
-        {
-            BackgroundShaderStatus.Quarantined => ToolUtils.GetString("ShaderPluginStatusQuarantined"),
-            BackgroundShaderStatus.DuplicateId => ToolUtils.GetString("ShaderPluginStatusDuplicate"),
-            BackgroundShaderStatus.UnsupportedHostVersion => ToolUtils.GetString("ShaderPluginStatusUnsupported"),
-            BackgroundShaderStatus.ManifestInvalid or BackgroundShaderStatus.CompileFailed => ToolUtils.GetString("ShaderPluginStatusError"),
-            _ => null
-        };
-
-        return new BackgroundShaderOptionItem
-        {
-            Id = desc.Id,
-            DisplayName = name,
-            IsPlugin = !desc.IsBuiltIn,
-            Status = desc.Status,
-            BadgeText = badge,
-            PluginDirectory = desc.PluginDirectory,
-            ErrorMessage = desc.ErrorMessage
-        };
-    }
-
-    private static string ResolveBuiltInDisplayName(string id) => id.ToLowerInvariant() switch
-    {
-        BackgroundShaderId.Fluid => ToolUtils.GetString("BackgroundShaderName_Fluid"),
-        BackgroundShaderId.PS3XMB => ToolUtils.GetString("BackgroundShaderName_PS3XMB"),
-        BackgroundShaderId.RotatingMesh => ToolUtils.GetString("BackgroundShaderName_RotatingMesh"),
-        BackgroundShaderId.LiquidFlow => ToolUtils.GetString("BackgroundShaderName_LiquidFlow"),
-        BackgroundShaderId.WavyBackground => ToolUtils.GetString("BackgroundShaderName_WavyBackground"),
-        _ => id
-    };
 }

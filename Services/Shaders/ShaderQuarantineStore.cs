@@ -14,6 +14,9 @@ namespace WinUIMusicPlayer.Services.Shaders;
 public sealed class ShaderQuarantineStore(string stateDirectory)
 {
     private readonly object _gate = new();
+    private ShaderQuarantineState? _cachedState;
+    private long _cachedStateWriteTicks = -1;
+    private long _cachedStateLength = -1;
     private string ProbePath => Path.Combine(stateDirectory, "active-probe.json");
     private string QuarantinePath => Path.Combine(stateDirectory, "quarantine.json");
 
@@ -117,7 +120,17 @@ public sealed class ShaderQuarantineStore(string stateDirectory)
             string.Equals(e.PluginId, entry.PluginId, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(e.ContentHash, entry.ContentHash, StringComparison.OrdinalIgnoreCase));
         state.Entries.Add(entry);
-        WriteAtomicUnsafe(QuarantinePath, JsonSerializer.SerializeToUtf8Bytes(state, ShaderPluginManifestJsonContext.Default.ShaderQuarantineState));
+        if (WriteAtomicUnsafe(QuarantinePath, JsonSerializer.SerializeToUtf8Bytes(state, ShaderPluginManifestJsonContext.Default.ShaderQuarantineState)))
+        {
+            _cachedState = state;
+            (_cachedStateWriteTicks, _cachedStateLength) = TryGetFileStamp(QuarantinePath);
+        }
+        else
+        {
+            _cachedState = null;
+            _cachedStateWriteTicks = -1;
+            _cachedStateLength = -1;
+        }
     }
 
     private ShaderActiveProbeRecord? ReadProbeUnsafe()
@@ -139,18 +152,46 @@ public sealed class ShaderQuarantineStore(string stateDirectory)
     {
         try
         {
-            if (!File.Exists(QuarantinePath))
-                return new ShaderQuarantineState();
+            var info = new FileInfo(QuarantinePath);
+            if (!info.Exists)
+            {
+                _cachedState = new ShaderQuarantineState();
+                _cachedStateWriteTicks = 0;
+                _cachedStateLength = 0;
+                return _cachedState;
+            }
+            long ticks = info.LastWriteTimeUtc.Ticks;
+            long length = info.Length;
+            if (_cachedState is not null && _cachedStateWriteTicks == ticks && _cachedStateLength == length)
+                return _cachedState;
             using var fs = new FileStream(QuarantinePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return JsonSerializer.Deserialize(fs, ShaderPluginManifestJsonContext.Default.ShaderQuarantineState) ?? new ShaderQuarantineState();
+            var loaded = JsonSerializer.Deserialize(fs, ShaderPluginManifestJsonContext.Default.ShaderQuarantineState) ?? new ShaderQuarantineState();
+            loaded.Entries.RemoveAll(static e => e is null);
+            _cachedState = loaded;
+            _cachedStateWriteTicks = ticks;
+            _cachedStateLength = length;
+            return loaded;
         }
         catch
         {
-            return new ShaderQuarantineState();
+            return _cachedState ?? new ShaderQuarantineState();
         }
     }
 
-    private void WriteAtomicUnsafe(string targetPath, byte[] bytes)
+    private static (long Ticks, long Length) TryGetFileStamp(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? (info.LastWriteTimeUtc.Ticks, info.Length) : (0, 0);
+        }
+        catch
+        {
+            return (-1, -1);
+        }
+    }
+
+    private bool WriteAtomicUnsafe(string targetPath, byte[] bytes)
     {
         string? tempPath = null;
         try
@@ -164,9 +205,11 @@ public sealed class ShaderQuarantineStore(string stateDirectory)
             }
             File.Move(tempPath, targetPath, overwrite: true);
             tempPath = null;
+            return true;
         }
         catch
         {
+            return false;
         }
         finally
         {

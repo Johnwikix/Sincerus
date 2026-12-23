@@ -44,7 +44,7 @@ my-shader/
   "schemaVersion": 1,
   "id": "community.example.aurora-palette",
   "version": "1.0.0",
-  "minHostVersion": "1.5.0",
+  "minHostVersion": "1.4.3",
   "name": {
     "default": "Aurora Palette",
     "zh-CN": "极光调色板"
@@ -109,7 +109,7 @@ my-shader/
 - `schemaVersion`：固定为 `1`。
 - `id`：匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，禁止以 `builtin:` 开头或使用 Windows 保留名。
 - `entry`：入口文件相对路径，支持 `.hlsl` 源码或直接提供预编译 `.cso`。
-- `precompiled` / `precompiledHash`（可选）：随插件分发预编译的 `ps_4_0` 字节码 `.cso` 及源码编译哈希；哈希匹配时免编译秒开，修改 `shader.hlsl` 后哈希失配会自动重新编译并热重载。
+- `precompiled` / `precompiledHash`（可选）：随插件分发预编译的 `ps_4_0` 字节码 `.cso` 及源码编译哈希（计算前会剥离 UTF-8 BOM 并将换行符归一化为 LF，确保 CRLF/LF 检出一致）；哈希匹配时免编译秒开，修改 `shader.hlsl` 或 `.hlsli` 后哈希失配会自动重新编译并热重载。
 - `render.hdrMode`：
   - `"auto-sdr"`（默认）：着色器输出 `[0, 1]` sRGB；HDR 显示器上由宿主自动包装 scRGB 映射。
   - `"native"`：着色器自行调用 `SincerusHdrBackground(srgb, crest)` 输出 HDR 线性色。

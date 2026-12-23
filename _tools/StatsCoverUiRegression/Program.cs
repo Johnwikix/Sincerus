@@ -88,7 +88,7 @@ public sealed partial class App : Application
             var reportQuery = new ListeningReportQuery(new MusicDatabaseService(db));
             reports = new ListeningReportViewModel(reportQuery, NullLogger<ListeningReportViewModel>.Instance,
                 new ShutdownCoordinator(new AppLifecycle(), NullLogger<ShutdownCoordinator>.Instance),
-                ListeningReportChecks.ReadSettings, ListeningReportChecks.PickPathAsync);
+                ListeningReportChecks.ReadSettings, static _ => null, ListeningReportChecks.PickPathAsync);
             Services = new ServiceCollection().AddSingleton(app).AddSingleton(stats).AddSingleton(reports)
                 .AddSingleton(remote).AddSingleton(matcher).BuildServiceProvider();
             var frame = new BrowseHost

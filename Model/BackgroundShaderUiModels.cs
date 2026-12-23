@@ -6,6 +6,7 @@ using AnimatedWin2dControls.Background;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Model;
 
@@ -138,4 +139,44 @@ public sealed partial class ShaderParameterTemplateSelector : DataTemplateSelect
         }
         return base.SelectTemplateCore(item, container);
     }
+}
+
+public static class BackgroundShaderOptionFactory
+{
+    public static BackgroundShaderOptionItem CreateOptionItem(BackgroundShaderDescriptor desc, string cultureName)
+    {
+        string name = desc.IsBuiltIn
+            ? ResolveBuiltInDisplayName(desc.Id)
+            : desc.ResolveLocalizedName(cultureName);
+
+        string? badge = desc.Status switch
+        {
+            BackgroundShaderStatus.Quarantined => ToolUtils.GetString("ShaderPluginStatusQuarantined"),
+            BackgroundShaderStatus.DuplicateId => ToolUtils.GetString("ShaderPluginStatusDuplicate"),
+            BackgroundShaderStatus.UnsupportedHostVersion => ToolUtils.GetString("ShaderPluginStatusUnsupported"),
+            BackgroundShaderStatus.ManifestInvalid or BackgroundShaderStatus.CompileFailed => ToolUtils.GetString("ShaderPluginStatusError"),
+            _ => null
+        };
+
+        return new BackgroundShaderOptionItem
+        {
+            Id = desc.Id,
+            DisplayName = name,
+            IsPlugin = !desc.IsBuiltIn,
+            Status = desc.Status,
+            BadgeText = badge,
+            PluginDirectory = desc.PluginDirectory,
+            ErrorMessage = desc.ErrorMessage
+        };
+    }
+
+    private static string ResolveBuiltInDisplayName(string id) => id.ToLowerInvariant() switch
+    {
+        BackgroundShaderId.Fluid => ToolUtils.GetString("BackgroundShaderName_Fluid"),
+        BackgroundShaderId.PS3XMB => ToolUtils.GetString("BackgroundShaderName_PS3XMB"),
+        BackgroundShaderId.RotatingMesh => ToolUtils.GetString("BackgroundShaderName_RotatingMesh"),
+        BackgroundShaderId.LiquidFlow => ToolUtils.GetString("BackgroundShaderName_LiquidFlow"),
+        BackgroundShaderId.WavyBackground => ToolUtils.GetString("BackgroundShaderName_WavyBackground"),
+        _ => id
+    };
 }

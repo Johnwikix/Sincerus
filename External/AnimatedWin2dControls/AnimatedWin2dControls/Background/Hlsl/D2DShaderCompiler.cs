@@ -12,11 +12,12 @@ public sealed record ShaderCompileResult(
     bool Success,
     byte[]? Bytecode,
     string? ErrorMessage,
-    IReadOnlyList<string> IncludedFiles);
+    IReadOnlyList<string> IncludedFiles,
+    bool HasRetryableIoError = false);
 
 /// <summary>
-/// 使用系统自带 d3dcompiler_47.dll 编译社区 HLSL 为 Win2D PixelShaderEffect 可加载的 ps_5_0 DXBC。
-/// 包含基于 UnmanagedCallersOnly 的零反射 ID3DInclude 沙箱，限制仅允许同目录 .hlsli。
+/// 使用系统自带 d3dcompiler_47.dll 编译社区 HLSL 为 Win2D PixelShaderEffect 可加载的 ps_4_0 DXBC。
+/// 包含基于 UnmanagedCallersOnly 的零反射 ID3DInclude 沙箱，限制仅允许插件目录内的 .hlsli。
 /// </summary>
 public static unsafe partial class D2DShaderCompiler
 {
@@ -61,10 +62,12 @@ public static unsafe partial class D2DShaderCompiler
     {
         public required string RootDirectory { get; init; }
         public required string RootPrefix { get; init; }
+        public required string EntryDirectory { get; init; }
         public List<string> IncludedFiles { get; } = [];
         public HashSet<string> IncludedSet { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<nint, string> AllocationPaths { get; } = [];
         public int CurrentDepth { get; set; }
+        public bool HasRetryableIoError { get; set; }
         public string? Error { get; set; }
     }
 
@@ -123,7 +126,7 @@ public static unsafe partial class D2DShaderCompiler
                 return unchecked((int)0x80070005);
             }
 
-            string baseDir = ctx.RootDirectory;
+            string baseDir = ctx.EntryDirectory;
             if (pParentData != 0 && ctx.AllocationPaths.TryGetValue(pParentData, out string? parentPath))
             {
                 string? parentDir = Path.GetDirectoryName(parentPath);
@@ -172,6 +175,12 @@ public static unsafe partial class D2DShaderCompiler
             if (ctx.IncludedSet.Add(candidate))
                 ctx.IncludedFiles.Add(Path.GetRelativePath(ctx.RootDirectory, candidate));
             return 0;
+        }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+        {
+            ctx.HasRetryableIoError = true;
+            ctx.Error = ex.Message;
+            return unchecked((int)0x80070020);
         }
         catch (Exception ex)
         {
@@ -413,11 +422,19 @@ public static unsafe partial class D2DShaderCompiler
         string rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar)
             ? rootFull
             : rootFull + Path.DirectorySeparatorChar;
+        string entryFull = Path.GetFullPath(Path.Combine(rootFull, entryFileName));
+        string entryDir = Path.GetDirectoryName(entryFull) ?? rootFull;
+        if (!string.Equals(entryDir, rootFull, StringComparison.OrdinalIgnoreCase) &&
+            !entryDir.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            entryDir = rootFull;
+        }
 
         var ctx = new IncludeContext
         {
             RootDirectory = rootFull,
-            RootPrefix = rootPrefix
+            RootPrefix = rootPrefix,
+            EntryDirectory = entryDir
         };
 
         int contextId;
@@ -464,7 +481,7 @@ public static unsafe partial class D2DShaderCompiler
                     errorText = string.IsNullOrEmpty(errorText) ? ctx.Error : $"{ctx.Error}\r\n{errorText}";
                 if (string.IsNullOrWhiteSpace(errorText))
                     errorText = $"D3DCompile failed with HRESULT 0x{hr:X8}.";
-                return new ShaderCompileResult(false, null, errorText.Trim(), ctx.IncludedFiles);
+                return new ShaderCompileResult(false, null, errorText.Trim(), ctx.IncludedFiles, ctx.HasRetryableIoError);
             }
 
             byte[] bytecode = ExtractBlobBytes(codeBlob);
@@ -476,6 +493,12 @@ public static unsafe partial class D2DShaderCompiler
             ReleaseBlob(codeBlob);
             lock (s_includeLock)
                 s_includeContexts.Remove(contextId);
+            foreach (nint ptr in ctx.AllocationPaths.Keys)
+            {
+                if (ptr != 0)
+                    NativeMemory.Free((void*)ptr);
+            }
+            ctx.AllocationPaths.Clear();
         }
     }
 

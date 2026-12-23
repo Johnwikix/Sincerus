@@ -33,19 +33,28 @@ public sealed class BackgroundShaderPluginService : IDisposable
 
     private readonly Channel<bool> _reconcileSignals = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
+    private readonly Channel<Action> _stateOps = Channel.CreateUnbounded<Action>(
+        new UnboundedChannelOptions { SingleReader = true });
     private readonly SemaphoreSlim _scanGate = new(1, 1);
     private readonly object _watcherLock = new();
+    private readonly object _refreshLock = new();
+    private readonly object _stateLock = new();
+    private readonly List<Task> _activeRefreshes = [];
 
     private CancellationTokenSource? _lifetimeCts;
     private Task? _workerTask;
+    private Task? _stateWorkerTask;
     private FileSystemWatcher? _watcher;
     private IReadOnlyDictionary<string, ScannedShaderEntry>? _lastSnapshot;
     private bool _started;
-    private bool _disposed;
+    private bool _stateCompleted;
+    private bool _shutdownCompleted;
+    private volatile bool _disposed;
     private int _retryAttempt;
 
     public string RootDirectory => _rootDirectory;
     public bool InitialScanCompleted { get; private set; }
+    public ShaderQuarantineEntry? StartupQuarantinedEntry { get; private set; }
     public event Action<string, string>? PluginQuarantined;
     public event Action? InitialScanFinished;
 
@@ -102,14 +111,22 @@ public sealed class BackgroundShaderPluginService : IDisposable
     {
         try
         {
-            var v = Assembly.GetEntryAssembly()?.GetName().Version;
-            if (v is not null)
-                return new Version(Math.Max(0, v.Major), Math.Max(0, v.Minor), Math.Max(0, v.Build));
+            var pkg = Windows.ApplicationModel.Package.Current.Id.Version;
+            return new Version(pkg.Major, pkg.Minor, pkg.Build, pkg.Revision);
         }
         catch
         {
         }
-        return new Version(1, 0, 0);
+        try
+        {
+            var v = Assembly.GetEntryAssembly()?.GetName().Version;
+            if (v is not null)
+                return ShaderPluginManifestValidator.NormalizeVersion(v);
+        }
+        catch
+        {
+        }
+        return new Version(1, 0, 0, 0);
     }
 
     public Task StartAsync()
@@ -126,29 +143,70 @@ public sealed class BackgroundShaderPluginService : IDisposable
         var crashed = _quarantineStore.CheckPreviousCrashOnStartup();
         if (crashed is not null)
         {
+            StartupQuarantinedEntry = crashed;
             _logger.LogWarning("检测到上次会话异常退出，已隔离着色器插件 {PluginId} ({Hash})", crashed.PluginId, crashed.ContentHash);
             PluginQuarantined?.Invoke(crashed.PluginId, crashed.Reason);
         }
 
+        EnsureStateWorkerStarted();
         _workerTask = Task.Run(() => RunWorkerLoopAsync(token), CancellationToken.None);
         return Task.CompletedTask;
     }
 
     public async Task RefreshAsync()
     {
-        if (_disposed)
-            return;
-
-        EnsureRootDirectoryExists();
-        EnsureWatcherActive();
-        _retryAttempt = 0;
-        await Task.Run(() => RunScanCoreAsync(CancellationToken.None, forcePublish: true)).ConfigureAwait(false);
+        Task refreshTask;
+        lock (_refreshLock)
+        {
+            if (_disposed)
+                return;
+            CancellationToken token = _lifetimeCts?.Token ?? CancellationToken.None;
+            refreshTask = Task.Run(async () =>
+            {
+                if (_disposed || token.IsCancellationRequested)
+                    return;
+                EnsureRootDirectoryExists();
+                EnsureWatcherActive();
+                Interlocked.Exchange(ref _retryAttempt, 0);
+                try
+                {
+                    bool retryNeeded = await RunScanCoreAsync(token, forcePublish: true, bypassCache: true).ConfigureAwait(false);
+                    if (retryNeeded && !_disposed && !token.IsCancellationRequested)
+                    {
+                        Interlocked.Exchange(ref _retryAttempt, 1);
+                        _reconcileSignals.Writer.TryWrite(true);
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested || _disposed)
+                {
+                }
+                catch (ObjectDisposedException) when (_disposed)
+                {
+                }
+            }, CancellationToken.None);
+            _activeRefreshes.Add(refreshTask);
+        }
+        try
+        {
+            await refreshTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_refreshLock)
+                _activeRefreshes.Remove(refreshTask);
+        }
     }
 
-    public void BeginActivationProbe(string? shaderId)
+    public void BeginActivationProbe(string? shaderId, string? contentHash = null)
     {
         if (_disposed || string.IsNullOrWhiteSpace(shaderId) || BackgroundShaderId.IsBuiltIn(shaderId))
             return;
+
+        if (!string.IsNullOrWhiteSpace(contentHash))
+        {
+            _quarantineStore.BeginProbe(shaderId, contentHash);
+            return;
+        }
 
         var desc = _registry.TryGetDescriptor(shaderId);
         if (desc is { Status: BackgroundShaderStatus.Ready })
@@ -166,7 +224,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
     {
         if (_disposed || string.IsNullOrWhiteSpace(shaderId))
             return;
-        _quarantineStore.MarkProbeHealthy(shaderId, contentHash);
+        EnqueueStateOp(() => _quarantineStore.MarkProbeHealthy(shaderId, contentHash));
     }
 
     public void ReportRenderFailure(string shaderId, string contentHash, Exception exception)
@@ -174,11 +232,62 @@ public sealed class BackgroundShaderPluginService : IDisposable
         if (_disposed || string.IsNullOrWhiteSpace(shaderId) || BackgroundShaderId.IsBuiltIn(shaderId))
             return;
 
-        string reason = $"Rendering error: {exception.Message}";
-        _logger.LogError(exception, "社区着色器插件渲染失败，执行自动熔断: {PluginId}", shaderId);
-        _quarantineStore.Quarantine(shaderId, contentHash, reason);
-        PluginQuarantined?.Invoke(shaderId, reason);
-        _reconcileSignals.Writer.TryWrite(true);
+        EnqueueStateOp(() =>
+        {
+            string reason = $"Rendering error: {exception.Message}";
+            _logger.LogError(exception, "社区着色器插件渲染失败，执行自动熔断: {PluginId}", shaderId);
+            _quarantineStore.Quarantine(shaderId, contentHash, reason);
+            try { PluginQuarantined?.Invoke(shaderId, reason); }
+            catch (Exception ex) { _logger.LogWarning(ex, "处理插件隔离回调失败: {PluginId}", shaderId); }
+            _reconcileSignals.Writer.TryWrite(true);
+        });
+    }
+
+    private void EnqueueStateOp(Action op)
+    {
+        lock (_stateLock)
+        {
+            if (_stateCompleted)
+                return;
+            EnsureStateWorkerStartedLocked();
+            _stateOps.Writer.TryWrite(op);
+        }
+    }
+
+    private void EnsureStateWorkerStarted()
+    {
+        lock (_stateLock)
+        {
+            if (_stateCompleted)
+                return;
+            EnsureStateWorkerStartedLocked();
+        }
+    }
+
+    private void EnsureStateWorkerStartedLocked()
+    {
+        if (_stateWorkerTask is not null)
+            return;
+        _stateWorkerTask = Task.Run(RunStateOpsLoopAsync, CancellationToken.None);
+    }
+
+    private async Task RunStateOpsLoopAsync()
+    {
+        try
+        {
+            while (await _stateOps.Reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                while (_stateOps.Reader.TryRead(out var op))
+                {
+                    try { op(); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "执行着色器状态后台任务失败"); }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "着色器状态后台队列异常退出");
+        }
     }
 
     public async Task OpenPluginsFolderAsync()
@@ -234,22 +343,26 @@ public sealed class BackgroundShaderPluginService : IDisposable
                     break;
                 while (_reconcileSignals.Reader.TryRead(out _)) { }
 
-                int delayMs = _retryAttempt > 0 && _retryAttempt <= RetryDelaysMs.Length
-                    ? RetryDelaysMs[_retryAttempt - 1]
+                int attempt = Volatile.Read(ref _retryAttempt);
+                int delayMs = attempt > 0 && attempt <= RetryDelaysMs.Length
+                    ? RetryDelaysMs[attempt - 1]
                     : DebounceMs;
                 await Task.Delay(delayMs, token).ConfigureAwait(false);
                 while (_reconcileSignals.Reader.TryRead(out _)) { }
 
                 EnsureWatcherActive();
-                bool retryNeeded = await RunScanCoreAsync(token, forcePublish: false).ConfigureAwait(false);
-                if (retryNeeded && _retryAttempt < RetryDelaysMs.Length)
+                bool retryNeeded = await RunScanCoreAsync(token, forcePublish: false, bypassCache: false).ConfigureAwait(false);
+                if (retryNeeded)
                 {
-                    _retryAttempt++;
-                    _reconcileSignals.Writer.TryWrite(true);
+                    int next = Interlocked.Increment(ref _retryAttempt);
+                    if (next <= RetryDelaysMs.Length)
+                        _reconcileSignals.Writer.TryWrite(true);
+                    else
+                        Interlocked.Exchange(ref _retryAttempt, 0);
                 }
                 else
                 {
-                    _retryAttempt = 0;
+                    Interlocked.Exchange(ref _retryAttempt, 0);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -259,18 +372,20 @@ public sealed class BackgroundShaderPluginService : IDisposable
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "热重载扫描社区着色器插件失败");
-                _retryAttempt = 0;
+                Interlocked.Exchange(ref _retryAttempt, 0);
             }
         }
     }
 
-    private async Task<bool> RunScanCoreAsync(CancellationToken token, bool forcePublish)
+    private async Task<bool> RunScanCoreAsync(CancellationToken token, bool forcePublish, bool bypassCache = false)
     {
         await _scanGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             var previous = _lastSnapshot;
-            var result = _scanner.Scan(_rootDirectory, previous);
+            var result = _scanner.Scan(_rootDirectory, previous, bypassCache);
+            if (token.IsCancellationRequested)
+                return false;
             _lastSnapshot = result.SnapshotByFolder;
 
             bool catalogChanged = forcePublish
@@ -338,7 +453,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
     {
         if (IsStatePath(e.FullPath))
             return;
-        _retryAttempt = 0;
+        Interlocked.Exchange(ref _retryAttempt, 0);
         _reconcileSignals.Writer.TryWrite(true);
     }
 
@@ -346,7 +461,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
     {
         if (IsStatePath(e.FullPath) && IsStatePath(e.OldFullPath))
             return;
-        _retryAttempt = 0;
+        Interlocked.Exchange(ref _retryAttempt, 0);
         _reconcileSignals.Writer.TryWrite(true);
     }
 
@@ -354,14 +469,18 @@ public sealed class BackgroundShaderPluginService : IDisposable
     {
         _logger.LogWarning(e.GetException(), "着色器插件目录监听出现错误，将重建监听器");
         DisposeWatcher();
-        _retryAttempt = 1;
+        Interlocked.Exchange(ref _retryAttempt, 1);
         _reconcileSignals.Writer.TryWrite(true);
     }
 
     private bool IsStatePath(string path)
     {
         string stateDir = Path.Combine(_rootDirectory, ".state");
-        return path.StartsWith(stateDir, StringComparison.OrdinalIgnoreCase);
+        string statePrefix = stateDir.EndsWith(Path.DirectorySeparatorChar)
+            ? stateDir
+            : stateDir + Path.DirectorySeparatorChar;
+        return string.Equals(path, stateDir, StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith(statePrefix, StringComparison.OrdinalIgnoreCase);
     }
 
     private void DisposeWatcher()
@@ -386,9 +505,16 @@ public sealed class BackgroundShaderPluginService : IDisposable
 
     public async Task ShutdownAsync()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        Task[] pendingRefreshes;
+        lock (_refreshLock)
+        {
+            if (_shutdownCompleted)
+                return;
+            _shutdownCompleted = true;
+            _disposed = true;
+            pendingRefreshes = [.. _activeRefreshes];
+            _activeRefreshes.Clear();
+        }
         DisposeWatcher();
         _reconcileSignals.Writer.TryComplete();
         var cts = _lifetimeCts;
@@ -403,20 +529,45 @@ public sealed class BackgroundShaderPluginService : IDisposable
             try { await worker.ConfigureAwait(false); }
             catch { }
         }
+        if (pendingRefreshes.Length > 0)
+        {
+            try { await Task.WhenAll(pendingRefreshes).ConfigureAwait(false); }
+            catch { }
+        }
+        Task? stateWorker;
+        lock (_stateLock)
+        {
+            _stateCompleted = true;
+            _stateOps.Writer.TryComplete();
+            stateWorker = _stateWorkerTask;
+        }
+        if (stateWorker is not null)
+        {
+            try { await stateWorker.ConfigureAwait(false); }
+            catch { }
+        }
+        _quarantineStore.ClearProbe();
         cts?.Dispose();
         _scanGate.Dispose();
     }
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        lock (_refreshLock)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+        }
         DisposeWatcher();
         _reconcileSignals.Writer.TryComplete();
+        lock (_stateLock)
+        {
+            _stateCompleted = true;
+            _stateOps.Writer.TryComplete();
+        }
         try { _lifetimeCts?.Cancel(); }
         catch { }
-        _lifetimeCts?.Dispose();
-        _lifetimeCts = null;
+        _quarantineStore.ClearProbe();
     }
 }

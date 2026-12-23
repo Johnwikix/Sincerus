@@ -19,7 +19,10 @@ public sealed record ScannedShaderEntry(
     string FolderPath,
     string Fingerprint,
     BackgroundShaderDescriptor Descriptor,
-    CompiledShaderPluginPayload? Payload);
+    CompiledShaderPluginPayload? Payload,
+    bool WasDuplicateLoser = false,
+    bool IsDiagnostic = false,
+    DateTime NewestWriteUtc = default);
 
 public sealed record ShaderDirectoryScanResult(
     IReadOnlyList<BackgroundShaderDescriptor> Descriptors,
@@ -36,6 +39,7 @@ public sealed class ShaderDirectoryScanner
 {
     public const int MaxPluginFolders = 128;
     public const int MaxFilesPerPlugin = 32;
+    public const int MaxDirsPerPlugin = 64;
     public const long MaxTotalBytesPerPlugin = 16L * 1024 * 1024;
     public const int MaxManifestBytes = 256 * 1024;
     public const int MaxShaderBytes = D2DShaderCompiler.MaxShaderFileBytes;
@@ -59,7 +63,8 @@ public sealed class ShaderDirectoryScanner
 
     public ShaderDirectoryScanResult Scan(
         string rootDirectory,
-        IReadOnlyDictionary<string, ScannedShaderEntry>? previousSnapshot = null)
+        IReadOnlyDictionary<string, ScannedShaderEntry>? previousSnapshot = null,
+        bool bypassCache = false)
     {
         var nextSnapshot = new Dictionary<string, ScannedShaderEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
@@ -77,7 +82,16 @@ public sealed class ShaderDirectoryScanner
         }
         catch (IOException)
         {
-            return new ShaderDirectoryScanResult([], new Dictionary<string, CompiledShaderPluginPayload>(), previousSnapshot is null ? nextSnapshot : new Dictionary<string, ScannedShaderEntry>(previousSnapshot, StringComparer.OrdinalIgnoreCase), new HashSet<string>(), true);
+            if (previousSnapshot is { Count: > 0 })
+            {
+                foreach (var prev in previousSnapshot.Values)
+                {
+                    candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
+                    nextSnapshot[prev.FolderPath] = prev;
+                }
+                return ResolveConflictsAndBuildResult(candidates, nextSnapshot, previousSnapshot, hasRetryableIo: true);
+            }
+            return new ShaderDirectoryScanResult([], new Dictionary<string, CompiledShaderPluginPayload>(), nextSnapshot, new HashSet<string>(), true);
         }
         catch (UnauthorizedAccessException)
         {
@@ -100,7 +114,7 @@ public sealed class ShaderDirectoryScanner
             {
                 if (IsReparsePoint(topDir))
                 {
-                    candidates.Add(CreateDiagnosticCandidate(topDir, name, BackgroundShaderStatus.ManifestInvalid, "Symlink/junction plugin folders are not permitted."));
+                    AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name, BackgroundShaderStatus.ManifestInvalid, "Symlink/junction plugin folders are not permitted.");
                     scanned++;
                     continue;
                 }
@@ -110,7 +124,7 @@ public sealed class ShaderDirectoryScanner
                 {
                     if (hasLooseHlsl)
                     {
-                        candidates.Add(CreateDiagnosticCandidate(topDir, name, BackgroundShaderStatus.ManifestInvalid, "Missing manifest.json in shader folder."));
+                        AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name, BackgroundShaderStatus.ManifestInvalid, "Missing manifest.json in shader folder.");
                         scanned++;
                     }
                     continue;
@@ -119,11 +133,17 @@ public sealed class ShaderDirectoryScanner
                 scanned++;
                 if (IsReparsePoint(resolvedDir))
                 {
-                    candidates.Add(CreateDiagnosticCandidate(resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, "Symlink/junction plugin folders are not permitted."));
+                    AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, "Symlink/junction plugin folders are not permitted.");
                     continue;
                 }
 
-                string fingerprint = ComputeDirectoryFingerprint(resolvedDir, out int fileCount, out long totalBytes, out DateTime newestWriteUtc, out bool fpError);
+                string fingerprint = ComputeDirectoryFingerprint(resolvedDir, out int fileCount, out long totalBytes, out DateTime newestWriteUtc, out bool hasReparsePoint, out bool fpError);
+                if (hasReparsePoint)
+                {
+                    AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, "Symlinks/junctions inside plugin folders are not permitted.");
+                    continue;
+                }
+
                 if (fpError)
                 {
                     hasRetryableIo = true;
@@ -137,28 +157,31 @@ public sealed class ShaderDirectoryScanner
 
                 if (fileCount > MaxFilesPerPlugin)
                 {
-                    candidates.Add(CreateDiagnosticCandidate(resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, $"Folder contains too many files ({fileCount}/{MaxFilesPerPlugin})."));
+                    AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, $"Folder contains too many files (>{MaxFilesPerPlugin}).");
                     continue;
                 }
 
                 if (totalBytes > MaxTotalBytesPerPlugin)
                 {
-                    candidates.Add(CreateDiagnosticCandidate(resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, $"Folder exceeds maximum size ({MaxTotalBytesPerPlugin / (1024 * 1024)} MB)."));
+                    AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, resolvedDir, Path.GetFileName(resolvedDir), BackgroundShaderStatus.ManifestInvalid, $"Folder exceeds maximum size ({MaxTotalBytesPerPlugin / (1024 * 1024)} MB).");
                     continue;
                 }
 
-                if (previousSnapshot is not null &&
+                if (!bypassCache &&
+                    previousSnapshot is not null &&
                     previousSnapshot.TryGetValue(resolvedDir, out var cached) &&
+                    !cached.IsDiagnostic &&
                     string.Equals(cached.Fingerprint, fingerprint, StringComparison.Ordinal))
                 {
                     var effective = ApplyQuarantineCheck(cached);
                     bool statusChanged = effective.Descriptor.Status != cached.Descriptor.Status;
                     candidates.Add(new CandidateEntry(effective, newestWriteUtc, statusChanged));
-                    nextSnapshot[resolvedDir] = effective;
+                    nextSnapshot[resolvedDir] = effective with { NewestWriteUtc = newestWriteUtc };
                     continue;
                 }
 
                 var scannedEntry = LoadAndCompilePlugin(resolvedDir, fingerprint, out bool ioRetry);
+                scannedEntry = scannedEntry with { NewestWriteUtc = newestWriteUtc };
                 if (ioRetry)
                 {
                     hasRetryableIo = true;
@@ -170,13 +193,14 @@ public sealed class ShaderDirectoryScanner
                     continue;
                 }
 
-                bool wasPreviouslyReady = previousSnapshot is not null &&
-                    previousSnapshot.TryGetValue(resolvedDir, out var oldEntry) &&
-                    oldEntry.Descriptor.Status == BackgroundShaderStatus.Ready;
-                bool changed = previousSnapshot is null ||
-                    !previousSnapshot.TryGetValue(resolvedDir, out var prevEntry) ||
+                ScannedShaderEntry? prevEntry = null;
+                bool hasPrev = previousSnapshot is not null && previousSnapshot.TryGetValue(resolvedDir, out prevEntry);
+                bool wasPreviouslyReady = hasPrev && !prevEntry!.WasDuplicateLoser && prevEntry.Descriptor.Status == BackgroundShaderStatus.Ready;
+                bool changed = !hasPrev ||
+                    prevEntry!.IsDiagnostic ||
                     !string.Equals(prevEntry.Fingerprint, scannedEntry.Fingerprint, StringComparison.Ordinal) ||
                     prevEntry.Descriptor.Status != scannedEntry.Descriptor.Status ||
+                    (prevEntry.WasDuplicateLoser && scannedEntry.Descriptor.Status == BackgroundShaderStatus.Ready) ||
                     (!wasPreviouslyReady && scannedEntry.Descriptor.Status == BackgroundShaderStatus.Ready);
 
                 candidates.Add(new CandidateEntry(scannedEntry, newestWriteUtc, changed));
@@ -185,10 +209,19 @@ public sealed class ShaderDirectoryScanner
             catch (IOException)
             {
                 hasRetryableIo = true;
+                if (previousSnapshot is not null && previousSnapshot.TryGetValue(topDir, out var prevIo))
+                {
+                    candidates.Add(new CandidateEntry(prevIo, prevIo.NewestWriteUtc, false));
+                    nextSnapshot[topDir] = prevIo;
+                }
             }
             catch (UnauthorizedAccessException)
             {
-                candidates.Add(CreateDiagnosticCandidate(topDir, name, BackgroundShaderStatus.ManifestInvalid, "Access denied while reading plugin folder."));
+                AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name, BackgroundShaderStatus.ManifestInvalid, "Access denied while reading plugin folder.");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name, BackgroundShaderStatus.ManifestInvalid, $"Unexpected error reading plugin folder: {ex.Message}");
             }
         }
 
@@ -212,10 +245,13 @@ public sealed class ShaderDirectoryScanner
             if (list.Count == 1)
             {
                 var item = list[0].Entry;
+                bool promoted = item.WasDuplicateLoser;
+                if (promoted)
+                    nextSnapshot[item.FolderPath] = item with { WasDuplicateLoser = false };
                 finalDescriptors.Add(item.Descriptor);
                 if (item.Descriptor.Status == BackgroundShaderStatus.Ready && item.Payload is not null)
                     payloads[item.Descriptor.Id] = item.Payload;
-                if (list[0].Changed)
+                if (list[0].Changed || promoted)
                     changedIds.Add(item.Descriptor.Id);
                 continue;
             }
@@ -229,10 +265,13 @@ public sealed class ShaderDirectoryScanner
                 .ToList();
 
             var winner = ordered[0];
+            bool winnerPromoted = winner.Entry.WasDuplicateLoser;
+            if (winnerPromoted)
+                nextSnapshot[winner.Entry.FolderPath] = winner.Entry with { WasDuplicateLoser = false };
             finalDescriptors.Add(winner.Entry.Descriptor);
             if (winner.Entry.Descriptor.Status == BackgroundShaderStatus.Ready && winner.Entry.Payload is not null)
                 payloads[winner.Entry.Descriptor.Id] = winner.Entry.Payload;
-            if (winner.Changed)
+            if (winner.Changed || winnerPromoted)
                 changedIds.Add(winner.Entry.Descriptor.Id);
 
             for (int i = 1; i < ordered.Count; i++)
@@ -244,7 +283,8 @@ public sealed class ShaderDirectoryScanner
                     ErrorMessage = $"Duplicate plugin id '{loser.Descriptor.Id}'. Using folder '{Path.GetFileName(winner.Entry.FolderPath)}'."
                 };
                 finalDescriptors.Add(dupDesc);
-                nextSnapshot[loser.FolderPath] = loser with { Descriptor = dupDesc, Payload = null };
+                // Keep the original compiled entry in snapshot so deleting the winner promotes this copy immediately.
+                nextSnapshot[loser.FolderPath] = loser with { WasDuplicateLoser = true };
             }
         }
 
@@ -392,8 +432,15 @@ public sealed class ShaderDirectoryScanner
                 capabilities, renderConfig, parameters, BackgroundShaderStatus.ManifestInvalid, null, $"Failed to read '{entryRel}': {ex.Message}");
         }
 
+        if (entryIsBytecode && !ValidateDxbcBytecode(entryBytes, out string? dxbcError))
+        {
+            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
+                capabilities, renderConfig, parameters, BackgroundShaderStatus.CompileFailed, null, dxbcError ?? "Invalid DXBC bytecode.");
+        }
+
         // Load, validate, and decode static textures to RGBA8 on the background scanner thread (zero UI-thread blocking/locks).
         var textureBindings = new List<ShaderTextureBinding>();
+        var rawTextures = new List<(ShaderTextureBinding Binding, byte[] RawBytes)>();
         if (manifest.Textures is { Count: > 0 } texManifests)
         {
             foreach (var tex in texManifests.OrderBy(t => t.Slot))
@@ -441,17 +488,30 @@ public sealed class ShaderDirectoryScanner
                 bool wrap = string.Equals(tex.Address, "wrap", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(tex.Address, "repeat", StringComparison.OrdinalIgnoreCase);
 
-                textureBindings.Add(new ShaderTextureBinding(tex.Slot, texRel, linear, wrap, texBytes, decodedW, decodedH, rgbaPixels));
+                // Drop encoded image bytes from the retained binding after hashing to avoid holding both raw and RGBA8 copies in RAM.
+                var binding = new ShaderTextureBinding(tex.Slot, texRel, linear, wrap, ImageBytes: null, decodedW, decodedH, rgbaPixels);
+                textureBindings.Add(binding);
+                rawTextures.Add((binding, texBytes));
             }
         }
 
+        // Normalize source line endings (LF) and strip UTF-8 BOM so precompiledHash survives CRLF/LF checkouts.
+        byte[] hashEntryBytes = entryIsBytecode ? entryBytes : NormalizeSourceTextBytes(entryBytes);
+
         // Compute sourceCompileHash (excludes manifest.json so precompiledHash can live inside manifest.json without circularity).
         string compileSig = D2DShaderCompiler.BuildCompileSignature(capabilities, renderConfig, textureBindings, parameters);
-        byte[] extraSourceBytes = ComputeExtraSourceBytes(rootFull, textureBindings);
-        string sourceCompileHash = ShaderBytecodeCache.ComputeHashKey(compileSig, entryBytes, extraSourceBytes);
+        byte[] extraSourceBytes = ComputeExtraSourceBytes(rootFull, rawTextures, out bool extraIoRetry);
+        rawTextures.Clear();
+        if (extraIoRetry)
+        {
+            ioRetry = true;
+            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
+                capabilities, renderConfig, parameters, BackgroundShaderStatus.CompileFailed, null, "Included header file is currently locked.");
+        }
+        string sourceCompileHash = ShaderBytecodeCache.ComputeHashKey(compileSig, hashEntryBytes, extraSourceBytes);
 
         // Full contentHash includes manifestBytes (for quarantine & disk cache invalidation when render/capability config changes).
-        string contentHash = ShaderBytecodeCache.ComputeHashKey(compileSig, entryBytes, ComputeManifestAndExtraHash(manifestBytes, extraSourceBytes));
+        string contentHash = ShaderBytecodeCache.ComputeHashKey(compileSig, hashEntryBytes, ComputeManifestAndExtraHash(manifestBytes, extraSourceBytes));
 
         // Quarantine check before compiling / activating.
         if (_quarantineStore is not null && _quarantineStore.IsQuarantined(pluginId, contentHash, out string? qReason))
@@ -470,9 +530,11 @@ public sealed class ShaderDirectoryScanner
         {
             bytecode = TryLoadMatchingPrecompiledBytecode(rootFull, rootPrefix, manifest, sourceCompileHash);
             bytecode ??= _bytecodeCache?.TryLoad(contentHash);
+            if (bytecode is not null && !ValidateDxbcBytecode(bytecode, out _))
+                bytecode = null;
             if (bytecode is null)
             {
-                string sourceText = Encoding.UTF8.GetString(StripUtf8Bom(entryBytes));
+                string sourceText = Encoding.UTF8.GetString(hashEntryBytes);
                 var compileResult = D2DShaderCompiler.Compile(
                     sourceText,
                     rootFull,
@@ -482,6 +544,8 @@ public sealed class ShaderDirectoryScanner
                     parameters);
                 if (!compileResult.Success || compileResult.Bytecode is null)
                 {
+                    if (compileResult.HasRetryableIoError)
+                        ioRetry = true;
                     return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
                         capabilities, renderConfig, parameters, BackgroundShaderStatus.CompileFailed, contentHash,
                         compileResult.ErrorMessage ?? "Shader compilation failed.");
@@ -566,10 +630,24 @@ public sealed class ShaderDirectoryScanner
         return new ScannedShaderEntry(pluginDir, fingerprint, desc, null);
     }
 
-    private static CandidateEntry CreateDiagnosticCandidate(string folderPath, string folderName, BackgroundShaderStatus status, string error)
+    private static void AddDiagnosticCandidate(
+        List<CandidateEntry> candidates,
+        Dictionary<string, ScannedShaderEntry> nextSnapshot,
+        IReadOnlyDictionary<string, ScannedShaderEntry>? previousSnapshot,
+        string folderPath,
+        string folderName,
+        BackgroundShaderStatus status,
+        string error)
     {
         string id = $"invalid.{SanitizeFallbackId(folderName)}";
-        return new CandidateEntry(BuildInvalidEntry(folderPath, string.Empty, id, folderName, status, error), DateTime.MinValue, true);
+        string fp = $"{(int)status}:{error}";
+        var entry = BuildInvalidEntry(folderPath, fp, id, folderName, status, error) with { IsDiagnostic = true };
+        bool changed = previousSnapshot is null ||
+            !previousSnapshot.TryGetValue(folderPath, out var prev) ||
+            !prev.IsDiagnostic ||
+            !string.Equals(prev.Fingerprint, fp, StringComparison.Ordinal);
+        candidates.Add(new CandidateEntry(entry, DateTime.MinValue, changed));
+        nextSnapshot[folderPath] = entry;
     }
 
     private static string? ResolvePluginRoot(string topDir, out bool hasLooseHlsl)
@@ -604,31 +682,76 @@ public sealed class ShaderDirectoryScanner
         out int fileCount,
         out long totalBytes,
         out DateTime newestWriteUtc,
+        out bool hasReparsePoint,
         out bool error)
     {
         fileCount = 0;
         totalBytes = 0;
         newestWriteUtc = DateTime.MinValue;
+        hasReparsePoint = false;
         error = false;
 
         try
         {
-            var sb = new StringBuilder(512);
-            var files = Directory.EnumerateFiles(pluginDir, "*", SearchOption.AllDirectories)
-                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase);
+            var records = new List<(string Rel, long Length, long Ticks)>(MaxFilesPerPlugin);
+            var dirs = new Stack<string>();
+            int dirCount = 0;
+            dirs.Push(pluginDir);
 
-            foreach (string path in files)
+            while (dirs.Count > 0)
             {
-                var info = new FileInfo(path);
-                if (!info.Exists)
-                    continue;
-                fileCount++;
-                totalBytes += info.Length;
-                if (info.LastWriteTimeUtc > newestWriteUtc)
-                    newestWriteUtc = info.LastWriteTimeUtc;
-                string rel = Path.GetRelativePath(pluginDir, path);
-                sb.Append(rel).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks).Append('\n');
+                string currentDir = dirs.Pop();
+                if (!string.Equals(currentDir, pluginDir, StringComparison.OrdinalIgnoreCase) && IsReparsePoint(currentDir))
+                {
+                    hasReparsePoint = true;
+                    return string.Empty;
+                }
+
+                foreach (string path in Directory.EnumerateFiles(currentDir, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if (IsReparsePoint(path))
+                    {
+                        hasReparsePoint = true;
+                        return string.Empty;
+                    }
+
+                    var info = new FileInfo(path);
+                    if (!info.Exists)
+                        continue;
+
+                    fileCount++;
+                    totalBytes += info.Length;
+                    if (fileCount > MaxFilesPerPlugin || totalBytes > MaxTotalBytesPerPlugin)
+                        return string.Empty;
+
+                    if (info.LastWriteTimeUtc > newestWriteUtc)
+                        newestWriteUtc = info.LastWriteTimeUtc;
+
+                    string rel = Path.GetRelativePath(pluginDir, path);
+                    records.Add((rel, info.Length, info.LastWriteTimeUtc.Ticks));
+                }
+
+                foreach (string subDir in Directory.EnumerateDirectories(currentDir, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if (IsReparsePoint(subDir))
+                    {
+                        hasReparsePoint = true;
+                        return string.Empty;
+                    }
+                    dirCount++;
+                    if (dirCount > MaxDirsPerPlugin)
+                    {
+                        fileCount = MaxFilesPerPlugin + 1;
+                        return string.Empty;
+                    }
+                    dirs.Push(subDir);
+                }
             }
+
+            records.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Rel, b.Rel));
+            var sb = new StringBuilder(512);
+            foreach (var rec in records)
+                sb.Append(rec.Rel).Append('|').Append(rec.Length).Append('|').Append(rec.Ticks).Append('\n');
 
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
         }
@@ -659,12 +782,92 @@ public sealed class ShaderDirectoryScanner
         try
         {
             byte[] cso = ReadAllBytesNoLock(csoPath, MaxBytecodeBytes);
-            return cso.Length > 0 ? cso : null;
+            return ValidateDxbcBytecode(cso, out _) ? cso : null;
         }
         catch
         {
             return null;
         }
+    }
+
+    public static bool ValidateDxbcBytecode(ReadOnlySpan<byte> data, out string? error)
+    {
+        if (data.Length < 32 || !data[..4].SequenceEqual("DXBC"u8))
+        {
+            error = "Invalid DXBC header.";
+            return false;
+        }
+
+        uint totalSize = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(24, 4));
+        if (totalSize != (uint)data.Length)
+        {
+            error = "DXBC container size mismatch.";
+            return false;
+        }
+
+        uint chunkCount = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(28, 4));
+        if (chunkCount == 0 || 32L + (long)chunkCount * 4L > data.Length)
+        {
+            error = "DXBC chunk table is invalid.";
+            return false;
+        }
+
+        bool hasShaderChunk = false;
+        long chunkTableEnd = 32L + (long)chunkCount * 4L;
+        for (uint i = 0; i < chunkCount; i++)
+        {
+            uint offset = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(32 + (int)i * 4, 4));
+            if (offset < chunkTableEnd || offset > data.Length - 8)
+            {
+                error = "DXBC chunk offset is out of bounds.";
+                return false;
+            }
+            var fourCc = data.Slice((int)offset, 4);
+            uint chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice((int)offset + 4, 4));
+            if ((long)offset + 8L + chunkSize > data.Length)
+            {
+                error = "DXBC chunk size is out of bounds.";
+                return false;
+            }
+            if ((fourCc.SequenceEqual("SHDR"u8) || fourCc.SequenceEqual("SHEX"u8)) && chunkSize >= 8)
+                hasShaderChunk = true;
+        }
+
+        if (!hasShaderChunk)
+        {
+            error = "DXBC container does not include a SHDR/SHEX bytecode chunk.";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    public static byte[] NormalizeSourceTextBytes(ReadOnlySpan<byte> bytes)
+    {
+        ReadOnlySpan<byte> span = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+            ? bytes[3..]
+            : bytes;
+        if (span.IndexOf((byte)'\r') < 0)
+            return span.ToArray();
+
+        var result = new byte[span.Length];
+        int written = 0;
+        for (int i = 0; i < span.Length; i++)
+        {
+            byte b = span[i];
+            if (b == (byte)'\r')
+            {
+                result[written++] = (byte)'\n';
+                if (i + 1 < span.Length && span[i + 1] == (byte)'\n')
+                    i++;
+            }
+            else
+            {
+                result[written++] = b;
+            }
+        }
+        return written == result.Length ? result : result[..written];
     }
 
     private static byte[] ComputeManifestAndExtraHash(byte[] manifestBytes, byte[] extraSourceBytes)
@@ -677,30 +880,80 @@ public sealed class ShaderDirectoryScanner
 
     public static byte[] ComputeExtraSourceBytes(string rootDir, IReadOnlyList<ShaderTextureBinding> textures)
     {
+        var list = new List<(ShaderTextureBinding Binding, byte[] RawBytes)>(textures.Count);
+        foreach (var tex in textures)
+            list.Add((tex, tex.ImageBytes ?? []));
+        return ComputeExtraSourceBytes(rootDir, list, out _);
+    }
+
+    private static byte[] ComputeExtraSourceBytes(
+        string rootDir,
+        IReadOnlyList<(ShaderTextureBinding Binding, byte[] RawBytes)> textures,
+        out bool ioRetry)
+    {
+        ioRetry = false;
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
         // Include every .hlsli under the plugin directory so editing an included helper invalidates cache and precompiled hash.
         try
         {
-            foreach (string hlsli in Directory.EnumerateFiles(rootDir, "*.hlsli", SearchOption.AllDirectories)
-                         .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+            var headers = new List<string>();
+            var dirs = new Stack<string>();
+            int dirCount = 0;
+            dirs.Push(rootDir);
+            while (dirs.Count > 0)
             {
-                if (HasReparsePointInPath(rootDir, hlsli))
+                string currentDir = dirs.Pop();
+                if (!string.Equals(currentDir, rootDir, StringComparison.OrdinalIgnoreCase) && IsReparsePoint(currentDir))
                     continue;
-                byte[] bytes = ReadAllBytesNoLock(hlsli, MaxShaderBytes);
-                hash.AppendData(Encoding.UTF8.GetBytes(Path.GetRelativePath(rootDir, hlsli)));
-                hash.AppendData(bytes);
+                foreach (string hlsli in Directory.EnumerateFiles(currentDir, "*.hlsli", SearchOption.TopDirectoryOnly))
+                {
+                    if (!HasReparsePointInPath(rootDir, hlsli))
+                        headers.Add(hlsli);
+                }
+                foreach (string subDir in Directory.EnumerateDirectories(currentDir, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if (!IsReparsePoint(subDir) && ++dirCount <= MaxDirsPerPlugin)
+                        dirs.Push(subDir);
+                }
             }
+            headers.Sort(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string hlsli in headers)
+            {
+                string rel = Path.GetRelativePath(rootDir, hlsli);
+                try
+                {
+                    byte[] bytes = ReadAllBytesNoLock(hlsli, MaxShaderBytes);
+                    hash.AppendData(Encoding.UTF8.GetBytes(rel));
+                    hash.AppendData(NormalizeSourceTextBytes(bytes));
+                }
+                catch (IOException ex) when (IsSharingViolation(ex))
+                {
+                    ioRetry = true;
+                    return [];
+                }
+                catch (Exception ex)
+                {
+                    // Record unreadable/oversized header in hash without omitting subsequent headers.
+                    hash.AppendData(Encoding.UTF8.GetBytes($"{rel}|err:{ex.GetType().Name}"));
+                }
+            }
+        }
+        catch (IOException ex) when (IsSharingViolation(ex))
+        {
+            ioRetry = true;
+            return [];
         }
         catch
         {
         }
 
-        foreach (var tex in textures)
+        foreach (var (binding, rawBytes) in textures)
         {
-            hash.AppendData(Encoding.UTF8.GetBytes($"{tex.Slot}:{tex.RelativePath}"));
-            if (tex.ImageBytes is { Length: > 0 } img)
-                hash.AppendData(img);
+            hash.AppendData(Encoding.UTF8.GetBytes($"{binding.Slot}:{binding.RelativePath}"));
+            if (rawBytes.Length > 0)
+                hash.AppendData(rawBytes);
         }
 
         return hash.GetHashAndReset();

@@ -18,6 +18,7 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
     private bool _started;
     private DispatcherQueueTimer? _desktopStyleTimer;
     private DispatcherQueueTimer? _hdrSaveTimer;
+    private DispatcherQueueTimer? _shaderParamSaveTimer;
 
     internal void ScheduleDesktopLyricsStyleCommit()
     {
@@ -128,11 +129,22 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                 break;
             case nameof(state.Preferences.BackgroundShader):
             case nameof(state.Preferences.BackgroundShaderId):
-            case nameof(state.Preferences.BackgroundShaderParamsVersion):
                 if (state.Lifecycle.IsReady)
                 {
                     _ = database.SaveSettingAsync();
                 }
+                break;
+            case nameof(state.Preferences.BackgroundShaderParamsVersion):
+                if (!state.Lifecycle.IsReady) break;
+                if (_shaderParamSaveTimer is null)
+                {
+                    _shaderParamSaveTimer = App.MainWindow.DispatcherQueue.CreateTimer();
+                    _shaderParamSaveTimer.IsRepeating = false;
+                    _shaderParamSaveTimer.Interval = TimeSpan.FromMilliseconds(350);
+                    _shaderParamSaveTimer.Tick += SaveShaderParamPreference;
+                }
+                _shaderParamSaveTimer.Stop();
+                _shaderParamSaveTimer.Start();
                 break;
             case nameof(state.Preferences.CoverSize):
                 CoverLoadQueue.CoverSize = state.Preferences.CoverSize;
@@ -628,6 +640,11 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
         if (_started && state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
     }
 
+    private void SaveShaderParamPreference(DispatcherQueueTimer sender, object args)
+    {
+        if (_started && state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
+    }
+
     public Task FlushAsync() => database.FlushSettingsAsync();
 
     public void Dispose()
@@ -639,6 +656,12 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
             hdrTimer.Stop();
             hdrTimer.Tick -= SaveHdrPreference;
             _hdrSaveTimer = null;
+        }
+        if (_shaderParamSaveTimer is { } shaderTimer)
+        {
+            shaderTimer.Stop();
+            shaderTimer.Tick -= SaveShaderParamPreference;
+            _shaderParamSaveTimer = null;
         }
         if (_desktopStyleTimer is { } styleTimer)
         {

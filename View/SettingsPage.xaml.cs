@@ -67,19 +67,19 @@ namespace WinUIMusicPlayer.View
             _isStackedHeader = stacked;
             if (stacked)
             {
-                SettingsTitleText.Margin = new Thickness(16, 4, 16, 2);
+                SettingsTitleText.Margin = new Thickness(16, 0, 16, 2);
                 Grid.SetRow(SettingsNavScroll, 1);
                 Grid.SetColumn(SettingsNavScroll, 0);
                 Grid.SetColumnSpan(SettingsNavScroll, 2);
-                SettingsNavScroll.Margin = new Thickness(12, 0, 12, 6);
+                SettingsNavScroll.Margin = new Thickness(12, 0, 12, 0);
             }
             else
             {
-                SettingsTitleText.Margin = new Thickness(16, 4, 16, 4);
+                SettingsTitleText.Margin = new Thickness(16, 0, 16, 0);
                 Grid.SetRow(SettingsNavScroll, 0);
                 Grid.SetColumn(SettingsNavScroll, 1);
                 Grid.SetColumnSpan(SettingsNavScroll, 1);
-                SettingsNavScroll.Margin = new Thickness(0, 0, 0, 6);
+                SettingsNavScroll.Margin = new Thickness(0);
             }
         }
 

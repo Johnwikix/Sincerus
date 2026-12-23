@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AnimatedWin2dControls;
+using AnimatedWin2dControls.Background;
 using AnimatedWin2dControls.Impressionist;
 using AnimatedWin2dControls.Renderer.Background;
 using CommunityToolkit.WinUI.Controls;
@@ -32,10 +33,10 @@ internal static class ListeningReportChecks
     private static int _settingsReads;
     private static Func<string, CancellationToken, Task<string?>>? _picker;
 
-    internal static (BackgroundShaderMode, PaletteAlgorithm) ReadSettings()
+    internal static (string, PaletteAlgorithm) ReadSettings()
     {
         _settingsReads++;
-        return (_configuredShader, PaletteAlgorithm.KMeansPP);
+        return (BackgroundShaderId.FromLegacyMode(_configuredShader), PaletteAlgorithm.KMeansPP);
     }
 
     internal static Task<string?> PickPathAsync(string name, CancellationToken token) =>
@@ -299,32 +300,32 @@ internal static class ListeningReportChecks
         await UntilAsync(() => Math.Abs(viewport.ActualHeight - posterBounds.Height) < 2);
         string[] shaderNames = ["Fluid", "PS3 XMB", "Rotating Mesh", "Liquid Flow", "Wavy Background"];
         check(shaderPicker.Items.Count == Enum.GetValues<BackgroundShaderMode>().Length &&
-            shaderPicker.Items.Cast<ComboBoxItem>().Select(item => item.Content).SequenceEqual(shaderNames) &&
-            shaderPicker.SelectedIndex == (int)BackgroundShaderMode.LiquidFlow && _settingsReads == 1,
+            shaderPicker.Items.Cast<BackgroundShaderOptionItem>().Select(item => item.DisplayName).SequenceEqual(shaderNames) &&
+            vm.SelectedShaderOption?.Id == BackgroundShaderId.FromLegacyMode(BackgroundShaderMode.LiquidFlow) && _settingsReads == 1,
             "compiled picker lists the five localized styles and defaults from settings on entry");
         var initialBackground = vm.PreviewBackground;
         var initialCover = vm.PreviewCover;
         int backgroundChanges = 0;
         vm.PropertyChanged += CountBackground;
-        shaderPicker.SelectedIndex = (int)BackgroundShaderMode.RotatingMesh;
-        shaderPicker.SelectedIndex = (int)BackgroundShaderMode.LiquidFlow;
-        shaderPicker.SelectedIndex = (int)BackgroundShaderMode.FluidBackground;
+        shaderPicker.SelectedIndex = ShaderOptionIndex(BackgroundShaderMode.RotatingMesh);
+        shaderPicker.SelectedIndex = ShaderOptionIndex(BackgroundShaderMode.LiquidFlow);
+        shaderPicker.SelectedIndex = ShaderOptionIndex(BackgroundShaderMode.FluidBackground);
         await UntilAsync(() => vm.SaveCommand.CanExecute(null) && vm.PreviewBackground is not null);
         vm.PropertyChanged -= CountBackground;
         check(backgroundChanges == 1 && !ReferenceEquals(initialBackground, vm.PreviewBackground) &&
             initialCover is not null && ReferenceEquals(initialCover, vm.PreviewCover) &&
-            vm.SelectedShaderIndex == (int)BackgroundShaderMode.FluidBackground && _configuredShader == BackgroundShaderMode.LiquidFlow && _settingsReads == 1,
+            vm.SelectedShaderOption?.Id == BackgroundShaderId.Fluid && _configuredShader == BackgroundShaderMode.LiquidFlow && _settingsReads == 1,
             "rapid picker changes publish only the latest frame, reuse the cover, and leave settings untouched");
 
         _picker = (name, token) =>
         {
             pickerCalls++;
             suggested = name;
-            int selected = vm.SelectedShaderIndex;
-            vm.SelectedShaderIndex = (int)BackgroundShaderMode.PS3XMB;
+            string? selected = vm.SelectedShaderOption?.Id;
+            vm.SelectedShaderOption = vm.ShaderOptions.First(o => o.Id == BackgroundShaderId.PS3XMB);
             page.NavigateBack();
             controlsLockedDuringSave = ReferenceEquals(page.PreviewDialog, preview) && !preview.IsPrimaryButtonEnabled &&
-                !shaderPicker.IsEnabled && selected == vm.SelectedShaderIndex;
+                !shaderPicker.IsEnabled && string.Equals(selected, vm.SelectedShaderOption?.Id, StringComparison.OrdinalIgnoreCase);
             return Task.FromResult(pickedPath);
         };
 
@@ -373,7 +374,7 @@ internal static class ListeningReportChecks
                 "the exported single-line active-days label includes its final word");
         }
 
-        shaderPicker.SelectedIndex = (int)BackgroundShaderMode.RotatingMesh;
+        shaderPicker.SelectedIndex = ShaderOptionIndex(BackgroundShaderMode.RotatingMesh);
         page.NavigateBack();
         await UntilAsync(() => page.PreviewDialog is null && !vm.IsPreview);
         check(ReferenceEquals(page, frame.Content) && frame.CanGoBack == reportHasParent &&
@@ -385,7 +386,7 @@ internal static class ListeningReportChecks
         _configuredShader = BackgroundShaderMode.PS3XMB;
         preview = await OpenPreviewAsync();
         shaderPicker = (ComboBox)preview.FindName("ShaderPicker");
-        check(_settingsReads == 2 && shaderPicker.SelectedIndex == (int)BackgroundShaderMode.PS3XMB && vm.PreviewBackground is not null,
+        check(_settingsReads == 2 && vm.SelectedShaderOption?.Id == BackgroundShaderId.PS3XMB && vm.PreviewBackground is not null,
             "reopening discards the temporary shader and reads the latest settings");
         Invoke(DialogButton("Close"));
         await UntilAsync(() => page.PreviewDialog is null);
@@ -420,13 +421,13 @@ internal static class ListeningReportChecks
         var shaderFrames = new HashSet<long>();
         foreach (var mode in Enum.GetValues<BackgroundShaderMode>())
         {
-            shaderPicker.SelectedIndex = (int)mode;
+            shaderPicker.SelectedIndex = ShaderOptionIndex(mode);
             await UntilAsync(() => vm.CanSavePreview);
             using var poster = await preview.CaptureAsync(default);
             var images = vm.CopyPosterImages();
             using var selectedCover = images.Cover;
             using var background = images.Background;
-            check(vm.SelectedShaderIndex == (int)mode && background is not null && MatchesBackground(poster, background),
+            check(vm.SelectedShaderOption?.Id == BackgroundShaderId.FromLegacyMode(mode) && background is not null && MatchesBackground(poster, background),
                 $"software export includes the selected {mode} background");
             shaderFrames.Add(SamplePoster(poster));
         }
@@ -463,6 +464,15 @@ internal static class ListeningReportChecks
         void CountBackground(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
             if (args.PropertyName == nameof(ListeningReportViewModel.PreviewBackground)) backgroundChanges++;
+        }
+
+        int ShaderOptionIndex(BackgroundShaderMode mode)
+        {
+            string id = BackgroundShaderId.FromLegacyMode(mode);
+            for (int i = 0; i < vm.ShaderOptions.Count; i++)
+                if (string.Equals(vm.ShaderOptions[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            return -1;
         }
 
         async Task CompareRenderTargetAsync()
