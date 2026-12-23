@@ -24,22 +24,22 @@
                                    Description="{x:Bind tool:ToolUtils.GetString('LastFmCredentialsHelp')}">
             <controls:SettingsExpander.Items>
                 <controls:SettingsCard Header="API Key">
-                    <TextBox Width="280" MaxLength="32" AutomationProperties.AutomationId="LastFmApiKey"
+                    <TextBox MinWidth="160" MaxWidth="220" HorizontalAlignment="Stretch" MaxLength="32" AutomationProperties.AutomationId="LastFmApiKey"
                         AutomationProperties.Name="API Key" IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         Text="{x:Bind ViewModel.ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard Header="Shared Secret" Description="{x:Bind ViewModel.SecretHint, Mode=OneWay}">
-                    <PasswordBox Width="280" MaxLength="32" AutomationProperties.AutomationId="LastFmSharedSecret"
+                    <PasswordBox MinWidth="160" MaxWidth="220" HorizontalAlignment="Stretch" MaxLength="32" AutomationProperties.AutomationId="LastFmSharedSecret"
                         AutomationProperties.Name="Shared Secret" IsEnabled="{x:Bind ViewModel.CanInteract, Mode=OneWay}"
                         Password="{x:Bind ViewModel.SharedSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard ContentAlignment="Left">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                         <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmSaveCredentials')}"
                             AutomationProperties.AutomationId="LastFmSaveCredentials" Command="{x:Bind ViewModel.SaveCredentialsCommand}" />
                         <HyperlinkButton Content="{x:Bind tool:ToolUtils.GetString('LastFmApplyCredentials')}"
                             NavigateUri="https://www.last.fm/api/account/create" />
-                    </StackPanel>
+                    </controls:WrapPanel>
                 </controls:SettingsCard>
             </controls:SettingsExpander.Items>
         </controls:SettingsExpander>
@@ -48,14 +48,14 @@
             <controls:SettingsExpander.Items>
                 <controls:SettingsCard ContentAlignment="Left">
                     <StackPanel Spacing="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmAuthorize')}"
                                 AutomationProperties.AutomationId="LastFmAuthorize" Command="{x:Bind ViewModel.AuthorizeCommand}" />
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmCompleteAuthorization')}"
                                 AutomationProperties.AutomationId="LastFmCompleteAuthorization" Command="{x:Bind ViewModel.CompleteAuthorizationCommand}" />
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmDisconnect')}"
                                 AutomationProperties.AutomationId="LastFmDisconnect" Command="{x:Bind ViewModel.DisconnectCommand}" />
-                        </StackPanel>
+                        </controls:WrapPanel>
                         <TextBlock TextWrapping="Wrap" Text="{x:Bind tool:ToolUtils.GetString('LastFmDisconnectHelp')}" />
                         <HyperlinkButton Padding="0" HorizontalAlignment="Left"
                             Content="{x:Bind tool:ToolUtils.GetString('LastFmManageApplications')}"
@@ -84,12 +84,12 @@
                 <controls:SettingsCard ContentAlignment="Left">
                     <StackPanel Spacing="8">
                         <TextBlock TextWrapping="Wrap" Text="{x:Bind tool:ToolUtils.GetString('LastFmHistoryHelp')}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmImportHistory')}"
                                 AutomationProperties.AutomationId="LastFmImportHistory" Command="{x:Bind ViewModel.ImportHistoryCommand}" />
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmCancelHistory')}"
                                 AutomationProperties.AutomationId="LastFmCancelHistory" Command="{x:Bind ViewModel.CancelHistoryImportCommand}" />
-                        </StackPanel>
+                        </controls:WrapPanel>
                         <TextBlock TextWrapping="Wrap" AutomationProperties.AutomationId="LastFmHistoryResult"
                             Visibility="{x:Bind ViewModel.HistoryResultVisibility, Mode=OneWay}"
                             Text="{x:Bind ViewModel.HistoryResultText, Mode=OneWay}" />
@@ -105,12 +105,12 @@
                         <TextBlock TextWrapping="Wrap" Text="{x:Bind tool:ToolUtils.GetString('LastFmFavoritesHelp')}" />
                         <TextBlock AutomationProperties.AutomationId="LastFmFavoriteQueue"
                             Text="{x:Bind ViewModel.FavoriteQueueText, Mode=OneWay}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmImportFavorites')}"
                                 AutomationProperties.AutomationId="LastFmImportFavorites" Command="{x:Bind ViewModel.ImportFavoritesCommand}" />
                             <Button Content="{x:Bind tool:ToolUtils.GetString('LastFmCancelFavoriteImport')}"
                                 AutomationProperties.AutomationId="LastFmCancelFavoriteImport" Command="{x:Bind ViewModel.CancelFavoriteImportCommand}" />
-                        </StackPanel>
+                        </controls:WrapPanel>
                         <TextBlock TextWrapping="Wrap" AutomationProperties.AutomationId="LastFmFavoriteResult"
                             Visibility="{x:Bind ViewModel.FavoriteResultVisibility, Mode=OneWay}"
                             Text="{x:Bind ViewModel.FavoriteResultText, Mode=OneWay}" />

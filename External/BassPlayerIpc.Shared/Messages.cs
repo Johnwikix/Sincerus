@@ -30,6 +30,7 @@ public struct IpcSetting
     public int Latency;
     /// <summary>Gets or sets the PCM enhancement scope.</summary>
     public SpectralEnhancementMode SpectralEnhancement;
+    public bool MqaCoreEnabled;
     public bool IsDopEnabled;
     public int DsdGain;
     public int DsdPcmFreq;

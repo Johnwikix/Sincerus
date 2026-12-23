@@ -264,6 +264,7 @@ public partial class DspSettingsViewModel : ObservableObject
         _lastRevision = 0;
         AppSettings.SceneEqualizerChanged += OnSceneEqualizerChanged;
         AppSettings.PlaybackRateChanged += OnPlaybackRateChanged;
+        AppSettings.ExternalDspSettingsChanged += OnExternalDspSettingsChanged;
         _ipc.DspStateChanged += OnDspStateChanged;
         _license.StateChanged += OnLicenseStateChanged;
         LoadValues();
@@ -307,6 +308,24 @@ public partial class DspSettingsViewModel : ObservableObject
         _syncing = syncing;
     }
 
+    private void OnExternalDspSettingsChanged(object? sender, EventArgs args)
+    {
+        if (_queue.HasThreadAccess)
+            RefreshExternalDspSettings();
+        else
+            _queue.TryEnqueue(RefreshExternalDspSettings);
+    }
+
+    private void RefreshExternalDspSettings()
+    {
+        // 编辑时已同步写入 AppSettings.Dsp，_dirty 仅表示等待发送和刷盘。
+        // 在防抖窗口内也要重载，否则下一次滑块编辑会把 CLI 修改覆盖回旧值。
+        if (!_loaded) return;
+        LoadValues();
+        RefreshSceneEqualizer();
+        ApplyState(_lastState);
+    }
+
     private void OnDspStateChanged() => _queue.TryEnqueue(ApplyLatestState);
 
     private void OnLicenseStateChanged() => _queue.TryEnqueue(() =>
@@ -343,6 +362,7 @@ public partial class DspSettingsViewModel : ObservableObject
         _trackCorrectionDevices = false;
         AppSettings.SceneEqualizerChanged -= OnSceneEqualizerChanged;
         AppSettings.PlaybackRateChanged -= OnPlaybackRateChanged;
+        AppSettings.ExternalDspSettingsChanged -= OnExternalDspSettingsChanged;
         _ipc.DspStateChanged -= OnDspStateChanged;
         _ipc.CorrectionSyncChanged -= OnCorrectionSyncChanged;
         _license.StateChanged -= OnLicenseStateChanged;

@@ -1,7 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using WinUIMusicPlayer.Utils;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -13,12 +18,20 @@ namespace WinUIMusicPlayer.Controls;
 public sealed partial class PlaybackMoreButton : UserControl
 {
     private readonly string _outputDeviceGroup = Guid.NewGuid().ToString("N");
+    private readonly List<MenuFlyoutItemBase> _overflowMenuItems = new();
+    private readonly SolidColorBrush _favouriteIconBrush = new(Colors.Red);
     private IDisposable? _session;
+    private MenuFlyoutItem? _favouriteItem;
+    private Music? _favouriteMusic;
     private bool _menuOpen;
     private bool _editingEqualizer;
 
     public DspSettingsViewModel ViewModel { get; } = App.Services.GetRequiredService<DspSettingsViewModel>();
     public FavoriteM3u8TransferViewModel FavoriteTransfer { get; } = App.Services.GetRequiredService<FavoriteM3u8TransferViewModel>();
+
+    public PlaybackBarOverflow OverflowMask { get; set; }
+    public Action<PlaybackBarOverflow, IList<MenuFlyoutItemBase>>? PopulateOverflowItems { get; set; }
+    public Button AnchorButton => MoreButton;
 
     public PlaybackMoreButton()
     {
@@ -42,9 +55,80 @@ public sealed partial class PlaybackMoreButton : UserControl
     private async void OnMenuOpening(object sender, object args)
     {
         _menuOpen = true;
+        UpdateOverflowMenuItems();
         _session ??= App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
         _ = ViewModel.OnViewLoadedAsync(trackCorrectionDevices: false);
         await Task.WhenAll(RefreshOutputDeviceMenuAsync(), FavoriteTransfer.RefreshMenuAsync());
+    }
+
+    private void UpdateOverflowMenuItems()
+    {
+        StopTrackingFavourite();
+        foreach (var existing in _overflowMenuItems)
+            MoreMenuFlyout.Items.Remove(existing);
+        _overflowMenuItems.Clear();
+
+        if (OverflowMask == PlaybackBarOverflow.None) return;
+
+        // Keep this item and its focus while playback changes under the open menu.
+        if ((OverflowMask & PlaybackBarOverflow.Favourite) != 0)
+        {
+            _favouriteItem = new MenuFlyoutItem { Icon = new FontIcon { Foreground = _favouriteIconBrush } };
+            _overflowMenuItems.Add(_favouriteItem);
+            ViewModel.AppViewModel.PropertyChanged += OnPlaybackChanged;
+            TrackFavourite();
+        }
+
+        PopulateOverflowItems?.Invoke(OverflowMask, _overflowMenuItems);
+        if (_overflowMenuItems.Count == 0)
+            return;
+
+        _overflowMenuItems.Add(new MenuFlyoutSeparator());
+        for (int i = 0; i < _overflowMenuItems.Count; i++)
+            MoreMenuFlyout.Items.Insert(i, _overflowMenuItems[i]);
+    }
+
+    private void OnPlaybackChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ViewModel.AppViewModel.DisplayedPlaybackMusic) or null or "")
+            TrackFavourite();
+    }
+
+    private void TrackFavourite()
+    {
+        if (_favouriteItem is not { } item) return;
+        if (_favouriteMusic is not null) _favouriteMusic.PropertyChanged -= OnFavouriteChanged;
+        _favouriteMusic = ViewModel.AppViewModel.DisplayedPlaybackMusic;
+        if (_favouriteMusic is not null) _favouriteMusic.PropertyChanged += OnFavouriteChanged;
+        item.CommandParameter = _favouriteMusic;
+        item.Command = _favouriteMusic?.UpdateFavouriteCommand;
+        item.IsEnabled = _favouriteMusic is not null;
+        UpdateFavouriteLabel();
+    }
+
+    private void OnFavouriteChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(Music.IsFavorite) or null or "")
+            UpdateFavouriteLabel();
+    }
+
+    private void UpdateFavouriteLabel()
+    {
+        if (_favouriteItem is not { } item) return;
+        bool favourite = _favouriteMusic?.IsFavorite == true;
+        item.Text = BindUtils.FavouriteStatusToTextConverter(favourite);
+        ((FontIcon)item.Icon).Glyph = BindUtils.FavouriteGlyphConverter(favourite);
+    }
+
+    private void StopTrackingFavourite()
+    {
+        if (_favouriteItem is not { } item) return;
+        ViewModel.AppViewModel.PropertyChanged -= OnPlaybackChanged;
+        if (_favouriteMusic is not null) _favouriteMusic.PropertyChanged -= OnFavouriteChanged;
+        _favouriteMusic = null;
+        _favouriteItem = null;
+        item.Command = null;
+        item.CommandParameter = null;
     }
 
     private async Task RefreshOutputDeviceMenuAsync()
@@ -102,6 +186,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     private void OnMenuClosed(object sender, object args)
     {
         _menuOpen = false;
+        StopTrackingFavourite();
         // Keep the editor active until the menu item finishes dispatching its selection.
         DispatcherQueue.TryEnqueue(async () => await EndSessionIfIdleAsync());
     }
@@ -109,6 +194,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     private async void OnUnloaded(object sender, RoutedEventArgs args)
     {
         _menuOpen = false;
+        StopTrackingFavourite();
         MoreButton.Flyout.Hide();
         await EndSessionIfIdleAsync();
     }

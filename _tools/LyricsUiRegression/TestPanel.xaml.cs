@@ -16,10 +16,14 @@ public sealed partial class TestPanel : UserControl
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ui-action.txt"), Status.Text + "\n" + LyricsEditor.OriginalText);
     }
 
-    private void OnLyricsSourcePrioritySizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnPriorityDropDownOpened(object sender, object args)
     {
-        if (e.PreviousSize.Width == e.NewSize.Width) return;
-        var card = (CommunityToolkit.WinUI.Controls.SettingsCard)sender;
-        LyricsSourceOrderPanel.MaxWidth = Math.Max(0, e.NewSize.Width - card.Padding.Left - card.Padding.Right);
+        var comboBox = (ComboBox)sender;
+        comboBox.Width = comboBox.ActualWidth;
+    }
+
+    private void OnPriorityDropDownClosed(object sender, object args)
+    {
+        ((ComboBox)sender).ClearValue(WidthProperty);
     }
 }

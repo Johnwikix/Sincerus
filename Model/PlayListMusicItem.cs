@@ -13,6 +13,7 @@ namespace WinUIMusicPlayer.Model
         /// <summary>获取或设置固定版本，空值表示歌曲选版策略。</summary>
         public int? RequestedMusicId { get; set; }
         public bool IsUnavailable { get; set; }
+        public bool IsAvailable => !IsUnavailable;
         public string? M3u8Path => M3u8Relation?.M3u8Path;
         internal PlayListMusic? M3u8Relation { get; set; }
         /// <summary>获取按本次歌单出现项播放的共享命令。</summary>

@@ -32,7 +32,7 @@
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="SettingsPageEnableGlobalHotKey" />
+                        <TextBlock x:Uid="SettingsPageEnableGlobalHotKey" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <controls:SettingsCard.Description>
                         <TextBlock

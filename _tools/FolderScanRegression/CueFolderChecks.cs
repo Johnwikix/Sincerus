@@ -18,8 +18,83 @@ internal static class CueFolderChecks
             "Sweet Ices Cream real FLAC has the nine reference sample ranges and CUE tags");
     }
 
+    internal static async Task CheckLegacySheetsAsync(string fixture)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(fixture, "legacy-cue")).FullName;
+        string cue = Path.Combine(dir, "album.cue");
+        string first = Path.Combine(dir, "one.wav");
+        string second = Path.Combine(dir, "two.wav");
+        WriteWave(first, 96_000);
+        WriteWave(second, 48_000);
+        const string opening = "FILE \"one.wav\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n";
+        const string nextFile = "FILE \"two.wav\" WAVE\n";
+        const string secondTrack = "TRACK 02 AUDIO\nTITLE \"Next\"\n";
+        const string gap = "INDEX 00 00:01:50\n";
+        const string start = "INDEX 01 00:00:00\n";
+
+        foreach (var definition in new[]
+        {
+            opening + secondTrack + gap + nextFile + start,
+            opening + nextFile + secondTrack + gap + start,
+            opening + nextFile + secondTrack.Replace("02", "01") + start
+        })
+        {
+            File.WriteAllText(cue, definition);
+            var tracks = await AddFolderService.ReadCueTracksAsync(cue);
+            Check(tracks.Count == 2 && tracks[0].Path == first && tracks[0].EndSample == 96_000 &&
+                tracks[1].Path == second && tracks[1].CueTrackNo == 2 && tracks[1].Title == "Next" &&
+                tracks[1].StartSample == 0 && tracks[1].EndSample == 48_000, "multi-file reset preserves EOF, source and metadata");
+            var input = await CueSheetReader.ReadTextAsync(cue, default);
+            var playlist = await CueSheetReader.ReadPlaylistAsync(input, new(StringComparer.OrdinalIgnoreCase),
+                (_, error) => throw error, default);
+            Check(playlist.Count == 2 && playlist[1].Number == 2 && playlist[1].Path == second && playlist[1].StartFrame == 0,
+                "playlist and scan agree on the second track");
+        }
+
+        foreach (string invalid in new[]
+        {
+            opening + "TRACK 01 AUDIO\nINDEX 01 00:01:00",
+            opening + secondTrack + gap + "INDEX 01 00:01:00",
+            opening + secondTrack + "INDEX 00 00:03:00\n" + nextFile + start,
+            opening + secondTrack + nextFile + start,
+            opening + secondTrack + gap + nextFile + "INDEX 01 00:00:02",
+            opening + nextFile + "TRACK 01 AUDIO\nINDEX 01 00:00:01",
+            opening + nextFile + secondTrack + "INDEX 01 00:00:75",
+            opening + "FILE \"../escape.wav\" WAVE\n" + secondTrack + start
+        })
+        {
+            File.WriteAllText(cue, invalid);
+            Check((await AddFolderService.ReadCueTracksAsync(cue)).Count == 0, "ambiguous or invalid indexes must not create a mapping");
+        }
+
+        string western = Path.Combine(dir, "chairs ×.wav");
+        WriteWave(western, 48_000);
+        File.WriteAllText(cue, "FILE \"chairs ×.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"Café\"\n" + start,
+            CodePagesEncodingProvider.Instance.GetEncoding(1252)!);
+        var sheet = await CueSheetReader.ReadAsync(await CueSheetReader.ReadTextAsync(cue, default), new(), default);
+        Check(sheet.EncodingName == "Windows-1252" && sheet.Tracks.Single().Path == western &&
+            sheet.Tracks.Single().Title == "Café", "a matching file disambiguates a legacy Western encoding");
+        File.WriteAllText(cue, "FILE \"missing.wav\" WAVE\nTRACK 01 AUDIO\n" + start);
+        Check((await AddFolderService.ReadCueTracksAsync(cue)).Count == 0, "missing source stays unbound");
+        WriteWave(Path.Combine(dir, "missing.wav"), 48_000);
+        Check((await AddFolderService.ReadCueTracksAsync(cue)).Count == 1, "an unchanged sheet retries when its source arrives");
+        string logCache = Path.Combine(dir, "warnings.cache");
+        var warnings = new CueValidationLog(logCache);
+        var day = new DateOnly(2026, 12, 13);
+        Check(warnings.ShouldReport(cue, "v1", "missing", day) && !warnings.ShouldReport(cue, "v1", "missing", day),
+            "same failure is only reported once");
+        warnings = new CueValidationLog(logCache);
+        Check(!warnings.ShouldReport(cue, "v1", "missing", day) && warnings.ShouldReport(cue, "v2", "missing", day) &&
+            warnings.ShouldReport(cue, "v2", "invalid index", day) && warnings.ShouldReport(cue, "v2", "invalid index", day.AddDays(1)),
+            "restart suppresses unchanged warnings while edits, new failures and a new log day remain visible");
+        Check(new CueValidationLog(dir).ShouldReport(cue, "v1", "missing", day),
+            "unwritable diagnostics do not block the scan or its warning");
+        Console.WriteLine("PASS: legacy CUE encoding, track numbering, inter-file gaps and missing-source recovery");
+    }
+
     internal static async Task RunAsync(string fixture)
     {
+        await CheckLegacySheetsAsync(fixture);
         await PendingSourceWritesCheckAsync(fixture);
         string directory = Directory.CreateDirectory(Path.Combine(fixture, "CUE [disc]")).FullName;
         string source = Path.Combine(directory, "歌 [mirror].wav");

@@ -123,7 +123,7 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
             settings.FirstLyricsSourceIndex = -1;
             settings.SecondLyricsSourceIndex = LyricsSourcePriority.Count;
             Check(settings.State.Preferences.LyricsSourceOrder == validSourceOrder, "invalid source indices are ignored");
-            await CheckSourceLayoutAsync(panel, sourceCombos);
+            await CheckPriorityLayoutAsync(window, panel, formatCombos, sourceCombos);
             var pending = new TaskCompletionSource<LyricsDocument?>(TaskCreationOptions.RunContinuationsAsynchronously);
             online.Handler = (_, _, _) => pending.Task;
             var refresh = editor.RefreshCommand.ExecuteAsync(null);
@@ -167,40 +167,107 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
         window.Close(); Exit();
     }
 
-    private static async Task CheckSourceLayoutAsync(TestPanel panel, ComboBox[] combos)
+    private static async Task CheckPriorityLayoutAsync(Window window, TestPanel panel, ComboBox[] formatCombos, ComboBox[] sourceCombos)
     {
-        var card = (CommunityToolkit.WinUI.Controls.SettingsCard)panel.FindName("LyricsSourcePriorityCard");
-        Check(card.Content is Panel orderPanel && orderPanel.Children.Count == 4 && orderPanel.Children.Skip(1).All(child =>
-                child is StackPanel group && group.Children.Count == 2 && group.Children[0] is TextBlock { Text: "→" } && group.Children[1] is ComboBox),
-            "each arrow stays with the following source when wrapping");
-        Check(card.Description is null && combos.All(combo => combo.Header is null && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(combo))),
-            "source order keeps screen-reader labels without visible captions or description");
-        var normal = Positions();
-        Check(normal.All(point => Math.Abs(point.Y - normal[0].Y) <= 1), "source choices use a single row at normal window width");
-        Check(normal.Zip(normal.Skip(1)).All(pair => pair.First.X < pair.Second.X), "source choices are arranged left to right");
+        var fileExpander = (CommunityToolkit.WinUI.Controls.SettingsExpander)panel.FindName("LyricsFilePriorityExpander");
+        var sourceExpander = (CommunityToolkit.WinUI.Controls.SettingsExpander)panel.FindName("LyricsSourcePriorityExpander");
+        foreach (var expander in new[] { fileExpander, sourceExpander })
+        {
+            Check(expander.Items.Count == 4 && expander.Items.All(item =>
+                    item is CommunityToolkit.WinUI.Controls.SettingsCard { Header: string h, Content: ComboBox c }
+                    && !string.IsNullOrWhiteSpace(h)
+                    && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(c))),
+                "priority expander exposes four labeled SettingsCard items");
+        }
+        Check(sourceExpander.Description is null, "source priority expander keeps clean header without description");
+
+        fileExpander.IsExpanded = true;
+        sourceExpander.IsExpanded = true;
+        fileExpander.Width = 448;
+        sourceExpander.Width = 448;
+        await Task.Delay(450);
+
+        var fileHeader = Descendants(fileExpander).OfType<TextBlock>().First(tb => tb.Text == "歌词文件优先级");
+        var fileDesc = Descendants(fileExpander).OfType<TextBlock>().First(tb => tb.Text.Contains("_Translated.lrc"));
+        var sourceHeader = Descendants(sourceExpander).OfType<TextBlock>().First(tb => tb.Text == "歌词来源优先级");
+        Check(fileHeader.ActualWidth >= 80 && fileHeader.ActualHeight <= 24
+            && fileDesc.ActualWidth >= 300 && fileDesc.ActualHeight <= 48
+            && sourceHeader.ActualWidth >= 80 && sourceHeader.ActualHeight <= 24,
+            $"narrow expanders keep full header/description width (file={fileHeader.ActualWidth:F1}x{fileHeader.ActualHeight:F1}, desc={fileDesc.ActualWidth:F1}x{fileDesc.ActualHeight:F1}, source={sourceHeader.ActualWidth:F1}x{sourceHeader.ActualHeight:F1})");
+
+        var formatPositions = Positions(fileExpander, formatCombos);
+        var sourcePositions = Positions(sourceExpander, sourceCombos);
+        Check(formatPositions.Zip(formatPositions.Skip(1)).All(pair => pair.First.Y < pair.Second.Y)
+            && sourcePositions.Zip(sourcePositions.Skip(1)).All(pair => pair.First.Y < pair.Second.Y),
+            "expanded priority items stack vertically one row per priority");
+        for (int index = 0; index < formatCombos.Length; index++)
+        {
+            Check(formatPositions[index].X >= 0 && formatPositions[index].X + formatCombos[index].ActualWidth <= fileExpander.ActualWidth + 1,
+                "narrow format combo fits within expander");
+            Check(sourcePositions[index].X >= 0 && sourcePositions[index].X + sourceCombos[index].ActualWidth <= sourceExpander.ActualWidth + 1,
+                "narrow source combo fits within expander");
+        }
+
+        var rtbFile = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await rtbFile.RenderAsync(fileExpander);
+        await SavePngAsync(rtbFile, Path.Combine(AppContext.BaseDirectory, "narrow-file-expander.png"));
+        var rtbSource = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await rtbSource.RenderAsync(sourceExpander);
+        await SavePngAsync(rtbSource, Path.Combine(AppContext.BaseDirectory, "narrow-source-expander.png"));
+
+        double scale = panel.XamlRoot.RasterizationScale;
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(940 * scale), (int)Math.Round(760 * scale)));
+        fileExpander.Width = 860;
+        await Task.Delay(150);
+        var wideCard = (CommunityToolkit.WinUI.Controls.SettingsCard)fileExpander.Items[0];
+        var wideFormatPos = Positions(wideCard, [formatCombos[0]])[0];
+        Check(wideFormatPos.X > wideCard.ActualWidth * 0.5,
+            $"restoring wide width places priority combo back on the right ({wideFormatPos.X:F1}/{wideCard.ActualWidth:F1})");
+        var rtbWideFile = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await rtbWideFile.RenderAsync(fileExpander);
+        await SavePngAsync(rtbWideFile, Path.Combine(AppContext.BaseDirectory, "wide-file-expander.png"));
 
         string[] longerLabels = ["Archivos de letras", "Base de datos", "Çevrimiçi eşleştirme", "FeiNiu Music"];
-        for (int index = 0; index < combos.Length; index++)
+        for (int index = 0; index < sourceCombos.Length; index++)
         {
-            combos[index].ItemsSource = longerLabels;
-            combos[index].SelectedIndex = index;
+            sourceCombos[index].ItemsSource = longerLabels;
+            sourceCombos[index].SelectedIndex = index;
         }
-        card.Width = 340;
+        sourceExpander.Width = 340;
         await Task.Delay(100);
-        var narrow = Positions();
-        Check(narrow.Any(point => point.Y > narrow[0].Y + 1), "compact window wraps the priorities");
-        for (int index = 0; index < combos.Length; index++)
+        var narrowLong = Positions(sourceExpander, sourceCombos);
+        for (int index = 0; index < sourceCombos.Length; index++)
         {
-            var combo = combos[index];
+            var combo = sourceCombos[index];
             var text = new TextBlock { Text = longerLabels[index], FontFamily = combo.FontFamily, FontSize = combo.FontSize };
             text.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            Check(combo.ActualWidth >= text.DesiredSize.Width + 20 && narrow[index].X >= 0 && narrow[index].X + combo.ActualWidth <= card.ActualWidth + 1,
-                "long localized source labels fit within the compact card");
+            Check(combo.ActualWidth >= text.DesiredSize.Width + 20 && narrowLong[index].X >= 0 && narrowLong[index].X + combo.ActualWidth <= sourceExpander.ActualWidth + 1,
+                "long localized source labels fit within compact expander item");
         }
-        card.ClearValue(FrameworkElement.WidthProperty);
 
-        Windows.Foundation.Point[] Positions() => combos.Select(combo =>
-            combo.TransformToVisual(card).TransformPoint(new Windows.Foundation.Point())).ToArray();
+        fileExpander.ClearValue(FrameworkElement.WidthProperty);
+        sourceExpander.ClearValue(FrameworkElement.WidthProperty);
+
+        Windows.Foundation.Point[] Positions(FrameworkElement host, ComboBox[] items) => items.Select(combo =>
+            combo.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point())).ToArray();
+
+        static async Task SavePngAsync(Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap bitmap, string path)
+        {
+            var pixels = await bitmap.GetPixelsAsync();
+            using var stream = File.Open(path, FileMode.Create);
+            var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
+                Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId,
+                stream.AsRandomAccessStream());
+            encoder.SetPixelData(
+                Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+                Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                (uint)bitmap.PixelWidth,
+                (uint)bitmap.PixelHeight,
+                96,
+                96,
+                System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(pixels));
+            await encoder.FlushAsync();
+        }
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }

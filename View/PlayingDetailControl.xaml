@@ -28,7 +28,8 @@
             Loaded="NowPlaying_Loaded"
             SpectrumOptions="{x:Bind ViewModel.AppViewModel.PlaybackSpectrum.Options, Mode=OneWay}"
             SpectrumSource="{x:Bind ViewModel.GetSpectrumSource(ViewModel.AppViewModel.CurrentPlayingMusic), Mode=OneWay}"
-            BackgroundShaderIndex="{x:Bind ViewModel.AppViewModel.BackgroundShaderIndex, Mode=OneWay}"
+            BackgroundShaderId="{x:Bind ViewModel.AppViewModel.BackgroundShaderId, Mode=OneWay}"
+            BackgroundShaderParameters="{x:Bind ViewModel.AppViewModel.ResolveShaderParameters(ViewModel.AppViewModel.BackgroundShaderId, ViewModel.AppViewModel.BackgroundShaderParamsVersion), Mode=OneWay}"
             BackgroundImageBlurAmount="{x:Bind ViewModel.AppViewModel.WindowBackgroundBlurAmount, Mode=OneWay}"
             BackgroundImagePath="{x:Bind ViewModel.AppViewModel.WindowBackgroundImagePath, Mode=OneWay}"
             EnableLightWave="{x:Bind ViewModel.AppViewModel.EnableLightWave, Mode=OneWay}"
@@ -52,6 +53,7 @@
                 Grid.Column="1"
                 IsHitTestVisible="False"
                 SizeChanged="LyricsRegionHost_SizeChanged" />
+            <!-- 透明交换链会在转场中穿透下层浏览页，独立歌词始终使用可合成的图像表面。 -->
             <lyrics:AdvanceLyricsCanvasControl
                 x:Name="LyricsView"
                 Grid.ColumnSpan="2"
@@ -61,7 +63,7 @@
                 IsActive="{x:Bind ViewModel.IsLyricsActive, Mode=OneWay}"
                 RenderError="LyricsView_ExceptionInteracted"
                 LyricLineClicked="LyricsView_LyricInteracted"
-                UseTransparentPresentation="{x:Bind ViewModel.UseAcrylicLyricsPresentation, Mode=OneWay}" />
+                UseTransparentPresentation="True" />
             <Grid
                 x:Name="LeftControlPanel"
                 Grid.Column="0"
@@ -72,7 +74,7 @@
                     x:Name="CoverContainer"
                     Grid.Row="1"
                     Grid.Column="1">
-                    <Grid Padding="20">
+                    <Grid x:Name="CoverFramePadding" Padding="20">
                         <Grid x:Name="CoverSpatialAnchor">
                             <uc:ImageSwitcher
                                 x:Name="DetailCoverSwitcher"
@@ -174,25 +176,26 @@
                         FontSize="14"
                         Text="{x:Bind ViewModel.AppViewModel.RemainingTimeText, Mode=OneWay}" />
                 </Grid>
-                <Grid
+                <uc:PlaybackBarPanel
+                    x:Name="PlayingDetailBarLayout"
                     Grid.Row="1"
                     Margin="0"
-                    ColumnDefinitions="*,Auto,*">
-                    <StackPanel
-                        Grid.Column="0"
-                        Margin="5,0,5,0"
-                        Orientation="Horizontal">
+                    AsymmetricThreshold="0"
+                    GroupSpacing="8"
+                    MinLeftWidth="0">
                         <Button
                             x:Name="SettingsButton"
                             Margin="5"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="Settings"
+                            uc:PlaybackBarPanel.OverflowPriority="3"
+                            uc:PlaybackBarPanel.Slot="Left"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
                             Click="SettingsButton_Click"
                             Style="{StaticResource MenuButtonStyle}">
                             <FontIcon
-                                Grid.Column="0"
                                 Margin="0"
                                 VerticalAlignment="Center"
                                 FontSize="18"
@@ -202,20 +205,23 @@
                             </ToolTipService.ToolTip>
                         </Button>
                         <Button
+                            x:Name="LyricsOffsetButton"
                             Margin="5"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="LyricsOffset"
+                            uc:PlaybackBarPanel.OverflowPriority="3"
+                            uc:PlaybackBarPanel.Slot="Left"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
                             Style="{StaticResource MenuButtonStyle}">
                             <FontIcon
-                                Grid.Column="0"
                                 Margin="0"
                                 VerticalAlignment="Center"
                                 FontSize="18"
                                 Glyph="&#xE917;" />
                             <Button.Flyout>
-                                <Flyout Placement="Top">
+                                <Flyout x:Name="LyricsOffsetFlyout" Placement="Top">
                                     <NumberBox
                                         Width="175"
                                         LargeChange="1000"
@@ -231,10 +237,14 @@
                             </ToolTipService.ToolTip>
                         </Button>
                         <Button
+                            x:Name="LyricsTranslationButton"
                             Width="34"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="LyricsTranslation"
+                            uc:PlaybackBarPanel.OverflowPriority="3"
+                            uc:PlaybackBarPanel.Slot="Left"
                             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('LyricsTranslationToggle')}"
                             Background="Transparent"
                             BorderBrush="Transparent"
@@ -259,10 +269,14 @@
                             </ToolTipService.ToolTip>
                         </Button>
                         <Button
+                            x:Name="LyricsPronunciationButton"
                             Width="34"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="LyricsPronunciation"
+                            uc:PlaybackBarPanel.OverflowPriority="2"
+                            uc:PlaybackBarPanel.Slot="Left"
                             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('LyricsPronunciationToggle')}"
                             Background="Transparent"
                             BorderBrush="Transparent"
@@ -286,19 +300,13 @@
                                 <ToolTip Content="{x:Bind tools:ToolUtils.GetString('LyricsPronunciationToggle')}" />
                             </ToolTipService.ToolTip>
                         </Button>
-                    </StackPanel>
-                    <Grid
-                        Grid.Column="1"
-                        Margin="0"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                        RowDefinitions="Auto">
                         <Button
                             x:Name="AnimatedPlayBarFavouriteButtonPlayingDetail"
-                            Grid.Column="0"
                             Margin="0"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="Favourite"
+                            uc:PlaybackBarPanel.OverflowPriority="2"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -312,10 +320,12 @@
                         </Button>
                         <Button
                             x:Name="FastBackwardButton"
-                            Grid.Column="1"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="SkipBackward"
+                            uc:PlaybackBarPanel.OverflowPriority="1"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -326,10 +336,11 @@
                         </Button>
                         <Button
                             x:Name="LastMusicButtonPlayingDetail"
-                            Grid.Column="2"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowPriority="0"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -341,10 +352,11 @@
 
                         <Button
                             x:Name="PlayPauseButtonPlayingDetail"
-                            Grid.Column="3"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowPriority="0"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -359,10 +371,11 @@
                         </Button>
                         <Button
                             x:Name="NextMusicButtonPlayingDetail"
-                            Grid.Column="4"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowPriority="0"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -373,10 +386,12 @@
                         </Button>
                         <Button
                             x:Name="FastForwardButton"
-                            Grid.Column="5"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="SkipForward"
+                            uc:PlaybackBarPanel.OverflowPriority="1"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -387,10 +402,12 @@
                         </Button>
                         <Button
                             x:Name="StopButton"
-                            Grid.Column="6"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="Stop"
+                            uc:PlaybackBarPanel.OverflowPriority="2"
+                            uc:PlaybackBarPanel.Slot="Center"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -399,17 +416,13 @@
                             Style="{StaticResource MenuButtonStyle}">
                             <FontIcon FontSize="18" Glyph="&#xEE95;" />
                         </Button>
-                    </Grid>
-                    <StackPanel
-                        Grid.Column="2"
-                        Margin="5,0,5,0"
-                        HorizontalAlignment="Right"
-                        Orientation="Horizontal">
                         <Button
                             x:Name="CurrentPlayListButtonPlayingDetail"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowPriority="0"
+                            uc:PlaybackBarPanel.Slot="Right"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -425,6 +438,8 @@
                             Margin="5"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowPriority="0"
+                            uc:PlaybackBarPanel.Slot="Right"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
@@ -475,23 +490,32 @@
                         </Button>
                         <Button
                             x:Name="PlayModeButtonPlayingDetail"
-                            Grid.Column="5"
                             Margin="5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowItem="PlayMode"
+                            uc:PlaybackBarPanel.OverflowPriority="2"
+                            uc:PlaybackBarPanel.Slot="Right"
+                            AutomationProperties.Name="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}"
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
                             Command="{x:Bind ViewModel.MusicBrowseVM.PlayModeChangedCommand, Mode=OneWay}"
-                            Style="{StaticResource MenuButtonStyle}">
+                            Style="{StaticResource MenuButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}">
                             <FontIcon
                                 x:Name="PlayModeIconPlayingDetail"
+                                FontFamily="{x:Bind tools:BindUtils.PlayModeToFontFamilyConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}"
                                 FontSize="18"
                                 Glyph="{x:Bind tools:BindUtils.PlayModeToGlyphConverter(ViewModel.AppViewModel.CurrentPlayMode), Mode=OneWay}" />
                         </Button>
-                        <uc:PlaybackMoreButton Margin="0,0,5,0" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Grid>
+                        <uc:PlaybackMoreButton
+                            x:Name="DetailPlaybackMoreButton"
+                            Margin="0,0,5,0"
+                            VerticalAlignment="Center"
+                            uc:PlaybackBarPanel.OverflowPriority="0"
+                            uc:PlaybackBarPanel.Slot="Right" />
+                </uc:PlaybackBarPanel>
             </Grid>
         </StackPanel>
     </Grid>

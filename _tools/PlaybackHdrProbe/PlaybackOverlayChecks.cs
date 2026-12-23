@@ -1,9 +1,20 @@
 using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using AnimatedWin2dControls.Controls;
+using AnimatedWin2dControls.Interop;
+using Microsoft.UI.Composition;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.Xaml.Interactivity;
+using WinUIMusicPlayer.Behaviors;
+using WinUIMusicPlayer.Controls;
 using WinUIMusicPlayer.Services.NavigationService;
+using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel;
 
@@ -13,7 +24,7 @@ public sealed partial class ProbeApp
 {
     private static async Task CheckPlaybackOverlayAsync(Window window)
     {
-        var model = new AppViewModel { IsFluidBackgroundEnabled = true, BackgroundShaderIndex = 2 };
+        var model = new AppViewModel { DisplayedPlaybackMusic = new object(), IsFluidBackgroundEnabled = true, BackgroundShaderIndex = 2 };
         WinUIMusicPlayer.App.MainWindow = window;
         var host = new ContentControl
         {
@@ -21,14 +32,26 @@ public sealed partial class ProbeApp
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Visibility = Visibility.Collapsed
         };
-        var browser = new Grid();
+        var browser = new PlaybackBrowseSurface();
+        var cover = browser.Cover;
+        model.LyricPageBackgroundHash = Path.Combine(AppContext.BaseDirectory, "Assets", "Album.png");
+        var pixels = browser.Pixels;
+        var fade = new FadeImageBehavior { ImageHash = model.LyricPageBackgroundHash, Duration = TimeSpan.FromSeconds(1) };
+        Interaction.GetBehaviors(pixels).Add(fade);
         window.Content = new Grid { Children = { browser, host } };
         window.AppWindow.MoveAndResize(new(-10000, -10000, 1100, 780));
         window.AppWindow.Show(false);
         await WaitUntilAsync(() => window.Content.ActualSize.X > 0, "initial arrangement");
 
+        await WaitUntilAsync(() => fade.CanPreview(model.LyricPageBackgroundHash), "playback bar artwork");
+        var sourceBitmap = pixels.Source as SoftwareBitmapSource
+            ?? throw new InvalidOperationException("Missing playback bar cover.");
+        bool moved = false;
+        bool anchored = false;
+        long request = 0, started = 0, finished = 0, hidden = 0;
         int created = 0, completed = 0, revealed = 0;
-        using var overlay = new PlaybackOverlay(host, Create, NullLogger<PlaybackOverlay>.Instance, browser);
+        using var overlay = new PlaybackOverlay(host, Create, NullLogger<PlaybackOverlay>.Instance, browser, cover,
+            () => fade.CanPreview(model.LyricPageBackgroundHash) ? pixels : null);
         PlayingDetailControl Create()
         {
             created++;
@@ -37,63 +60,275 @@ public sealed partial class ProbeApp
 
         void Open(int duration)
         {
+            request = Stopwatch.GetTimestamp();
+            moved = false;
+            anchored = false;
             model.IsPlayingDetailVisible = true;
-            overlay.Show(duration, () => completed++, () => revealed++);
+            overlay.Show(duration, () => completed++, () =>
+            {
+                finished = Stopwatch.GetTimestamp();
+                browser.SetNavigation(Visibility.Collapsed);
+                revealed++;
+            }, () =>
+            {
+                started = Stopwatch.GetTimestamp();
+                moved = overlay.IsMoving;
+                var clip = ElementCompositionPreview.GetElementVisual(host).Clip;
+                anchored = clip is CompositionGeometricClip;
+                Console.WriteLine($"Entry {created}: wait={Stopwatch.GetElapsedTime(request, started).TotalMilliseconds:F1}ms clip={clip?.GetType().Name ?? "none"}");
+            });
         }
 
-        async Task CloseAsync(int duration)
+        // MainPage restores the NavigationView immediately before Dismiss. Its
+        // bound footer can still have the old layout during that same call.
+        async Task CloseAsync(int duration, bool resize = false)
         {
+            browser.SetNavigation(Visibility.Visible);
             model.IsPlayingDetailVisible = false;
             bool closed = false;
-            overlay.Dismiss(duration, () => closed = true);
+            overlay.Dismiss(duration, () =>
+            {
+                hidden = Stopwatch.GetTimestamp();
+                closed = true;
+            });
+            if (duration > 0)
+            {
+                await WaitUntilAsync(() => overlay.IsMoving || closed, "dismissal start");
+                if (resize) await ResizeAsync(1350, 980);
+                await CheckAnchorsAsync("exit");
+            }
             await WaitUntilAsync(() => closed && !overlay.IsMoving && host.Visibility == Visibility.Collapsed,
                 "overlay returned to rest");
+            CheckRest();
         }
 
-        Open(280);
+        async Task ResizeAsync(int width, int height)
+        {
+            var before = browser.ActualSize;
+            window.AppWindow.Resize(new(width, height));
+            await WaitUntilAsync(() => browser.ActualSize != before && browser.ActualSize == host.ActualSize,
+                "new viewport arranged");
+        }
+
+        bool ShowsThumbnail(PlayingDetailControl page) =>
+            page.Cover.Content is Grid panel && panel.Children.OfType<ShadowImage>()
+                .Any(image => ReferenceEquals(image.Source, sourceBitmap));
+
+        async Task CheckAnchorsAsync(string operation)
+        {
+            var page = (PlayingDetailControl)host.Content;
+            var scene = ElementCompositionPreview.GetElementVisual(host);
+            var underlay = ElementCompositionPreview.GetElementVisual(browser);
+            var thumbnail = ElementCompositionPreview.GetElementVisual(cover);
+            await WaitUntilAsync(() => !overlay.IsMoving || Aligned(), operation);
+            if (!overlay.IsMoving || !Aligned())
+                throw new InvalidOperationException($"Missing or stale playback anchors during {operation} at {browser.ActualSize}.");
+
+            bool Aligned()
+            {
+                if (browser.BarVisibility != Visibility.Visible || scene.Clip is not CompositionGeometricClip || thumbnail.Opacity != 0)
+                    return false;
+                var source = cover.TransformToVisual(browser).TransformPoint(new(cover.ActualWidth / 2, cover.ActualHeight / 2));
+                var target = page.GetNavigationArtworkBounds(out bool presented);
+                if (!presented && !ShowsThumbnail(page))
+                    return false;
+                return target.Width > 0 && target.Height > 0 &&
+                    Vector2.Distance(new((float)source.X, (float)source.Y), new(underlay.CenterPoint.X, underlay.CenterPoint.Y)) < 1 &&
+                    Vector2.Distance(new((float)(target.X + target.Width / 2), (float)(target.Y + target.Height / 2)),
+                        new(scene.CenterPoint.X, scene.CenterPoint.Y)) < 1;
+            }
+        }
+
+        async Task ReopenAsync(int width, int height, bool resizeDuringMotion = false, bool slowCover = false)
+        {
+            int before = completed;
+            var release = slowCover ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
+            ToolUtils.RawCoverGate = release?.Task;
+            try
+            {
+                window.AppWindow.Resize(new(width, height));
+                Open(400);
+                await WaitUntilAsync(() => overlay.IsMoving || completed > before, "reopen after resize");
+                if (resizeDuringMotion) await ResizeAsync(1500, 850);
+                await CheckAnchorsAsync("reopen after resize");
+                await WaitUntilAsync(() => completed == before + 1, "resized playback revealed");
+                if (slowCover && !ShowsThumbnail((PlayingDetailControl)host.Content))
+                    throw new InvalidOperationException("Hiding the playback bar also hid its borrowed cover.");
+            }
+            finally
+            {
+                ToolUtils.RawCoverGate = null;
+                release?.TrySetResult();
+            }
+            var page = (PlayingDetailControl)host.Content;
+            if (slowCover)
+                await WaitUntilAsync(() => page.Cover.IsCoverSettled(model.LyricPageBackgroundHash!) && !ShowsThumbnail(page),
+                    "full cover replaced the borrowed thumbnail");
+            Console.WriteLine($"Reopened at {host.ActualSize} shader={model.IsFluidBackgroundEnabled} lyrics={page.ViewModel.IsLyricsActive}");
+            if (browser.BarVisibility != Visibility.Collapsed || page.ViewModel.IsLyricsActive !=
+                (!model.IsFluidBackgroundEnabled && model.WindowBackgroundImagePath is null))
+                throw new InvalidOperationException("Stale playback mode or footer visibility.");
+            if (page.ViewModel.IsLyricsActive && page.StandaloneLyrics is not { IsActive: true, UseTransparentPresentation: true })
+                throw new InvalidOperationException("Lyrics-only playback did not activate its transparent surface.");
+            await CloseAsync(280, resizeDuringMotion);
+        }
+
+        Open(400);
         await WaitUntilAsync(() => completed == 1 && host.Content is PlayingDetailControl { IsLoaded: true },
             "cold overlay");
         if (browser.IsHitTestVisible) throw new InvalidOperationException("Browser received input through playback.");
-        var canvas = FindChild<CanvasAnimatedControl>((PlayingDetailControl)host.Content, "PART_Canvas")
+        var view = (PlayingDetailControl)host.Content;
+        var canvas = FindChild<CanvasAnimatedControl>(view.BackgroundCanvas!, "PART_Canvas")
             ?? throw new InvalidOperationException("Missing SDR renderer.");
-        var times = new long[1024];
-        int frames = 0;
-        void Draw(ICanvasAnimatedControl sender, CanvasAnimatedDrawEventArgs args)
+        await WaitUntilAsync(() => view.SceneCoverPixelWidth > 0, "real scene artwork");
+        var scene = new SceneFrames(view.BackgroundCanvas!);
+        using (FrameEventSubscription.SubscribeUpdate(canvas, scene.Update))
+        using (FrameEventSubscription.SubscribeDraw(canvas, scene.Draw))
         {
-            int index = Volatile.Read(ref frames);
-            if (index >= times.Length) return;
-            times[index] = Stopwatch.GetTimestamp();
-            Volatile.Write(ref frames, index + 1);
-        }
-        canvas.Draw += Draw;
-        try
-        {
-            await Task.Delay(400);
-            await CloseAsync(200);
-            await WaitUntilAsync(() => canvas.Paused, "hidden canvas paused");
-            Open(280);
-            await WaitUntilAsync(() => completed == 2 && !canvas.Paused, "warm entrance");
-            await Task.Delay(800);
+            await CloseAsync(280);
+            for (int pass = 0; pass < 4; pass++)
+            {
+                await WaitUntilAsync(() => canvas.Paused, "hidden canvas paused");
+                scene.Arm(pass == 3 ? 150 : 0);
+                Open(400);
+                await WaitUntilAsync(() => completed == pass + 2 && !canvas.Paused, "warm entrance");
+                scene.Check($"warm {pass}", request, started, finished, pass == 3);
+
+                long exit = Stopwatch.GetTimestamp();
+                await CloseAsync(280);
+                scene.Check("exit", exit, exit, hidden, false);
+                if (!anchored) throw new InvalidOperationException("Missing warm entrance animation.");
+            }
+
+            await WaitUntilAsync(() => canvas.Paused, "paused before timeout");
+            scene.Arm(450);
+            long timeoutStart = Stopwatch.GetTimestamp();
+            Open(400);
+            await WaitUntilAsync(() => completed == 6, "frame timeout fallback");
+            Console.WriteLine($"Timeout fallback after {Stopwatch.GetElapsedTime(timeoutStart, started).TotalMilliseconds:F1}ms");
+            if (scene.DelayEnded || moved || started < timeoutStart || Stopwatch.GetElapsedTime(timeoutStart, started).TotalMilliseconds < 200)
+                throw new InvalidOperationException("Animated a stalled frame.");
+            int stalledCount = scene.Count;
+            await WaitUntilAsync(() => scene.DelayEnded && scene.Count >= stalledCount + 2, "active frames after timeout");
             await CloseAsync(0);
-            if (created != 1 || revealed != 2 || !host.IsHitTestVisible || !browser.IsHitTestVisible || host.Opacity != 1)
-                throw new InvalidOperationException("Unexpected warm activation or motion state.");
-            int count = Volatile.Read(ref frames);
-            if (count < 3) throw new InvalidOperationException("No active Win2D draw loop.");
-            var gaps = Enumerable.Range(1, count - 1).Select(i => Stopwatch.GetElapsedTime(times[i - 1], times[i]).TotalMilliseconds).Order().ToArray();
-            Console.WriteLine($"SDR Draw callbacks={count} p50={gaps[gaps.Length / 2]:F2}ms p95={gaps[(int)(gaps.Length * .95)]:F2}ms max={gaps[^1]:F2}ms");
         }
-        finally { canvas.Draw -= Draw; }
+
+        if (created != 1 || revealed != 6) throw new InvalidOperationException("Warm activation count.");
+        Open(400);
+        await WaitUntilAsync(() => overlay.IsMoving, "interruptible entrance");
+        await ResizeAsync(820, 990);
+        await CheckAnchorsAsync("resized before reversal");
+        await CloseAsync(280);
+        if (completed != 7 || revealed != 6) throw new InvalidOperationException("Interrupted entrance callbacks.");
+
+        void CheckRest()
+        {
+            if (browser.BarVisibility != Visibility.Visible || !host.IsHitTestVisible || !browser.IsHitTestVisible || host.Opacity != 1)
+                throw new InvalidOperationException("Unexpected input or opacity after dismissal.");
+            if (host.Content is PlayingDetailControl page && ShowsThumbnail(page))
+                throw new InvalidOperationException("Thumbnail preview retained after dismissal.");
+            foreach (var element in new FrameworkElement[] { host, browser, cover })
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(element);
+                if (visual.Clip != null || visual.Scale != Vector3.One || visual.CenterPoint != Vector3.Zero || visual.Opacity != 1)
+                    throw new InvalidOperationException("Residual playback transform.");
+            }
+        }
 
         await WaitUntilAsync(() => host.Content is null, "expired control");
-        Open(280);
+        Open(400);
+        await WaitUntilAsync(() => completed == 8 && revealed == 7, "cold entrance after expiry");
+        if (!anchored) throw new InvalidOperationException("Missing artwork motion after expiry.");
+        await ResizeAsync(1250, 830);
+        await CloseAsync(280);
+        Open(400);
         await CloseAsync(0);
-        if (created != 2 || completed != 3 || revealed != 2 || overlay.IsPreparingShow)
+        if (created != 2 || completed != 9 || revealed != 7 || overlay.IsPreparingShow)
             throw new InvalidOperationException("Entry cancellation failed.");
         Open(0);
-        await WaitUntilAsync(() => completed == 4 && revealed == 3, "motion-free return after cancellation");
+        await WaitUntilAsync(() => completed == 10 && revealed == 8, "motion-free return after cancellation");
+        if (moved) throw new InvalidOperationException("Unexpected animation with zero duration.");
         await CloseAsync(0);
+        // Resize and open in the same turn, before the parked page can remeasure.
+        await ReopenAsync(1870, 1180);
+        await ReopenAsync(720, 970);
+        model.IsFluidBackgroundEnabled = false;
+        // A cold lyrics-only page has no NowPlaying canvas yet. Reopening it
+        // in shader mode has to wait for the newly loaded Win2D host.
+        await WaitUntilAsync(() => host.Content is null, "expire before lyrics-only activation");
+        await ReopenAsync(1540, 860, slowCover: true);
+        await ReopenAsync(830, 780, resizeDuringMotion: true);
+        model.IsFluidBackgroundEnabled = true;
+        await ReopenAsync(1250, 830);
+        model.IsFluidBackgroundEnabled = false;
+        model.WindowBackgroundImagePath = Path.Combine(AppContext.BaseDirectory, "Assets", "default_cover_black.png");
+        await ReopenAsync(1000, 800);
+        model.WindowBackgroundImagePath = null;
+        await ReopenAsync(1280, 900);
         overlay.Dispose();
         if (host.Content is not null) throw new InvalidOperationException("Shutdown retained content.");
-        Console.WriteLine("PASS cold, warm, paused, expired, cancelled, disabled motion, shutdown");
+        fade.Enable = false;
+        Interaction.GetBehaviors(pixels).Remove(fade);
+        Console.WriteLine("PASS cold, warm, paused, expired, cancelled, disabled motion, resize, delayed artwork, all backgrounds, shutdown");
+    }
+
+    // Draw events alone include busy or uninitialized scenes. Count only draws
+    // reaching DrawBackground after an update, without replacing the real cover.
+    private sealed class SceneFrames(NowPlayingCanvas canvas)
+    {
+        private readonly long[] _times = new long[4096];
+        private int _count, _delayFirstUpdate, _updates, _lastDrawn;
+        private long _delayEnd;
+
+        public int Count => Volatile.Read(ref _count);
+        public bool DelayEnded => Volatile.Read(ref _delayEnd) != 0;
+
+        public void Arm(int delay)
+        {
+            _delayEnd = 0;
+            Volatile.Write(ref _delayFirstUpdate, delay);
+        }
+
+        public void Update(TimeSpan elapsed)
+        {
+            int delay = Interlocked.Exchange(ref _delayFirstUpdate, 0);
+            if (delay != 0)
+            {
+                Thread.Sleep(delay);
+                Volatile.Write(ref _delayEnd, Stopwatch.GetTimestamp());
+            }
+            _updates++;
+        }
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_frameCounter")]
+        private static extern ref long FrameCounter(NowPlayingCanvas canvas);
+        private long _previousFrame = FrameCounter(canvas);
+
+        public void Draw(CanvasDrawContext session)
+        {
+            long current = FrameCounter(canvas);
+            if (current == _previousFrame) return;
+            _previousFrame = current;
+            if (_updates != _lastDrawn && _count < _times.Length)
+            {
+                _lastDrawn = _updates;
+                _times[_count] = Stopwatch.GetTimestamp();
+                Volatile.Write(ref _count, _count + 1);
+            }
+        }
+
+        public void Check(string label, long request, long start, long end, bool slow)
+        {
+            var frames = _times.Take(Volatile.Read(ref _count)).Where(t => t >= start && t < end).ToArray();
+            var ticks = frames.Prepend(start).Append(end).ToArray();
+            double maxGap = ticks.Zip(ticks.Skip(1), (a, b) => Stopwatch.GetElapsedTime(a, b).TotalMilliseconds).Max();
+            double duration = Stopwatch.GetElapsedTime(start, end).TotalMilliseconds;
+            double first = Stopwatch.GetElapsedTime(start, ticks[1]).TotalMilliseconds;
+            Console.WriteLine($"{label}: wait={Stopwatch.GetElapsedTime(request, start).TotalMilliseconds:F1}ms motion={duration:F1}ms updated scenes={frames.Length} first={first:F1}ms maxGap={maxGap:F1}ms");
+            if (slow && (Volatile.Read(ref _delayEnd) < request || _delayEnd > start))
+                throw new InvalidOperationException("Entrance did not wait for delayed first update.");
+            if (frames.Length < 3 || maxGap > duration * .5)
+                throw new InvalidOperationException($"Playback scene stalled during {label}.");
+        }
     }
 }

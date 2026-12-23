@@ -48,18 +48,56 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     internal long LocalPlaybackOccurrence => _activeLocalPlaybackId;
     public event Action? SelectionChanged;
 
+    internal bool IsFailedLocalOccurrence(long playbackId) => playbackId > 0 && _failedLocalPlaybackId == playbackId;
+
+    // Restoring a track only prepares the input. The first PlayButton must retain this
+    // occurrence even if output configuration has already opened a paused session.
+    internal async Task PrepareRestoredLocalAsync(Music music)
+    {
+        if (_disposed || !state.CanPublishState || music.IsRemote || music.IsCueTrack) return;
+        long version = _selectionVersion;
+        long playbackId = ++_nextToken;
+        await ipc.SetAudioOccurrenceAsync(music.Path, playbackId);
+        if (_disposed || version != _selectionVersion || !state.CanPublishState || !ReferenceEquals(music, state.CurrentPlayingMusic)) return;
+        SetPreparedOccurrence(playbackId);
+    }
+
+    internal async Task<bool> PrepareCoreRetryAsync()
+    {
+        long failedId = _failedLocalPlaybackId;
+        if (failedId <= 0 || failedId != _activeLocalPlaybackId
+            || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: false } music) return true;
+        if (_disposed || !state.CanStartPlayback || state.State.Playback.LocalPlaybackId != failedId
+            || state.State.Playback.PendingSelection != null || state.State.Playback.TransitionPresentation != null) return false;
+        long version = _selectionVersion;
+        long stop = _stopIntentVersion;
+        long playbackId = ++_nextToken;
+        await ipc.SetAudioOccurrenceAsync(music.Path, playbackId);
+        if (_disposed || !state.CanStartPlayback || _selectionVersion != version || _stopIntentVersion != stop
+            || _activeLocalPlaybackId != failedId || !ReferenceEquals(music, state.CurrentPlayingMusic)) return false;
+        SetPreparedOccurrence(playbackId);
+        return true;
+    }
+
+    private void SetPreparedOccurrence(long playbackId)
+    {
+        _activeLocalPlaybackId = playbackId;
+        _lastEndedEpoch = 0;
+        state.State.Playback.LocalPlaybackId = playbackId;
+    }
+
     /// <summary>连续点击上下首从正在探测的条目继续，不反复命中尚未开始播放的同一首。</summary>
     public int GetNavigationIndex()
     {
         return state.GetSelectedPlaybackIndex();
     }
 
-    public Task PlayAtAsync(int index, int direction = 1, bool stopWhenUnavailable = false)
+    public Task PlayAtAsync(int index, int direction = 1, bool stopWhenUnavailable = false, bool wrapAround = true)
     {
         if (index < 0 || index >= state.CurrentPlayingList.Count) return Task.CompletedTask;
         if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
         _failedEntries.Clear();
-        return RunSelectionAsync(token => PlayQueueCoreAsync(index, direction, stopWhenUnavailable, token),
+        return RunSelectionAsync(token => PlayQueueCoreAsync(index, direction, stopWhenUnavailable, token, wrapAround: wrapAround),
             state.CurrentPlayingList[index], state.State.Queue.EntryIdAt(index));
     }
 
@@ -157,10 +195,19 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
                 break;
             case PlayMode.ListLoop:
             case PlayMode.RandomLoop:
+            {
                 int nextIndex = PlaybackCommands.FindCandidateIndex(state, state.GetCurrentIndex(), 1,
                     allowSingleEntryReplay: true);
                 if (nextIndex >= 0) return PlayAtAsync(nextIndex, stopWhenUnavailable: true);
                 break;
+            }
+            case PlayMode.NoRepeat:
+            {
+                int nextIndex = PlaybackCommands.FindCandidateIndex(state, state.GetCurrentIndex(), 1,
+                    allowSingleEntryReplay: false, wrapAround: false);
+                if (nextIndex >= 0) return PlayAtAsync(nextIndex, stopWhenUnavailable: true, wrapAround: false);
+                break;
+            }
         }
         player.MusicEnd();
         return Task.CompletedTask;
@@ -299,6 +346,21 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         AdvanceAfterVersionFailure();
     }
 
+    // A failed unfold must also end the pending start confirmation. Its timeout would
+    // otherwise try a different version or advance the queue after the decoder stopped.
+    internal bool MqaCoreFailed(long playbackId)
+    {
+        if (_disposed || !state.CanPublishState || playbackId <= 0 || playbackId != _activeLocalPlaybackId
+            || state.State.Playback.LocalPlaybackId != playbackId || _failedLocalPlaybackId == playbackId
+            || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: false }) return false;
+        Volatile.Write(ref _failedLocalPlaybackId, playbackId);
+        if (state.State.Playback.TransitionPresentation is { IsCommitted: true, Token: 0 })
+            state.State.Playback.TransitionPresentation = null;
+        state.IsPlaying = false;
+        state.StopProgressTimer();
+        return state.State.Playback.TransitionPresentation is not { IsCommitted: false };
+    }
+
     internal void LocalPlaybackFailed(long playbackId)
     {
         if (!CanAdvanceAfterEnd || playbackId != _activeLocalPlaybackId
@@ -317,13 +379,21 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         _failedEntries.Add(state.State.Queue.CurrentEntryId);
         int count = state.CurrentPlayingList.Count;
         if (count == 0) { player.MusicEnd(); return; }
-        int index = (state.GetCurrentIndex() + 1) % count;
-        _ = RunSelectionAsync(token => PlayQueueCoreAsync(index, 1, true, token, preserveInterruptedProgress: true),
+        bool wrapAround = state.CurrentPlayMode != PlayMode.NoRepeat;
+        int current = state.GetCurrentIndex();
+        int index;
+        if (wrapAround) index = (current + 1) % count;
+        else
+        {
+            if (current < 0 || current + 1 >= count) { player.MusicEnd(preserveInterruptedProgress: true); return; }
+            index = current + 1;
+        }
+        _ = RunSelectionAsync(token => PlayQueueCoreAsync(index, 1, true, token, preserveInterruptedProgress: true, wrapAround: wrapAround),
             state.CurrentPlayingList[index], state.State.Queue.EntryIdAt(index));
     }
 
     private async Task PlayQueueCoreAsync(int index, int direction, bool stopWhenUnavailable, CancellationToken token,
-        bool preserveInterruptedProgress = false, long manualEntryId = 0)
+        bool preserveInterruptedProgress = false, long manualEntryId = 0, bool wrapAround = true)
     {
         var queue = state.State.Queue;
         bool manualNext = manualEntryId > 0;
@@ -370,7 +440,12 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
                     return;
                 }
             }
-            index = (index + direction + list.Count) % list.Count;
+            if (wrapAround) index = (index + direction + list.Count) % list.Count;
+            else
+            {
+                index += direction;
+                if ((uint)index >= (uint)list.Count) break;
+            }
         }
         if (stopWhenUnavailable && !_disposed && state.CanStartPlayback && !token.IsCancellationRequested)
             player.MusicEnd(preserveInterruptedProgress);
@@ -517,6 +592,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             bool keepTargetClock = lyricsAlreadyPresented || music.IsCueTrack || state.CurrentPlayingMusic?.IsCueTrack == true;
             state.State.Playback.CanSeekRemote = false;
             state.CurrentPlayingMusic = music;
+            state.State.Playback.LocalPlaybackId = localPlaybackId;
             FinishTrackPresentation(music, entryId, previousEpoch, keepTargetClock);
             state.RemotePlaybackStatus = music.IsRemote ? Utils.ToolUtils.GetString("WebDavOpening") : "";
             if (music.IsRemote) { state.IsPlaying = false; state.StopProgressTimer(); }

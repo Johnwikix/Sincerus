@@ -16,6 +16,9 @@ internal static class Program
     private static int Main()
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+#if LIBRARY_MSIX_TEST
+        return LibraryMsixHost.RunAsync().GetAwaiter().GetResult();
+#else
         try
         {
             // 沿用旧互斥量名称，首实例判断先于 App/Host 和音频进程创建。
@@ -73,6 +76,7 @@ internal static class Program
             RecordStartupFailure(ex);
             return 1;
         }
+#endif
     }
 
     private static void DisposeStartupHost(Task<IHost> hostInitialization)

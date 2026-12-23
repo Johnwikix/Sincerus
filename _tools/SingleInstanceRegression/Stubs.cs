@@ -1,3 +1,6 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System.Windows.Input;
 using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer
@@ -9,9 +12,23 @@ namespace WinUIMusicPlayer
         public static Task Current_Exit() => Task.CompletedTask;
     }
 }
+namespace WinUIMusicPlayer.Model
+{
+    public sealed class Music : ObservableObject
+    {
+        public int Id { get; init; }
+        public bool IsMissing { get; set => SetProperty(ref field, value); }
+        public bool IsFavorite { get; set => SetProperty(ref field, value); }
+        public ICommand UpdateFavouriteCommand { get; } = new RelayCommand<Music>(
+            m => { if (m is not null && !(m.IsMissing && m.Id <= 0)) m.IsFavorite = !m.IsFavorite; });
+    }
+}
 namespace WinUIMusicPlayer.ViewModel
 {
-    public sealed class AppViewModel { }
+    public sealed class AppViewModel : ObservableObject
+    {
+        public WinUIMusicPlayer.Model.Music? DisplayedPlaybackMusic { get; set => SetProperty(ref field, value); }
+    }
     public sealed class PlaybackCommands { }
 }
 namespace WinUIMusicPlayer.View

@@ -233,6 +233,7 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         await Wait(() => db.FolderReadCount > reads && !vm.IsBusy);
         Check(vm.SelectedNode?.Path == prior?.Path, "Reentry resumes refresh subscriptions and retains folder selection");
 
+        var host = _window.Content;
         _window.Content = new Grid();
         await Wait(() => !folder.IsLoaded);
         reads = db.FolderReadCount;
@@ -240,7 +241,7 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         await Task.Delay(250);
         Check(db.FolderReadCount == reads, "Detaching the window content pauses the cached folder view");
 
-        _window.Content = frame;
+        _window.Content = host;
         await Wait(() => folder.IsLoaded && !vm.IsBusy && db.FolderReadCount > reads);
         Check(ReferenceEquals(frame.Content, folder) && vm.SelectedNode?.Path == prior?.Path,
             "Reattaching the current route resumes the same cached folder view");
@@ -286,8 +287,14 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             {
                 CreatePage = type => type == typeof(FolderBrowsePage) ? new FolderBrowsePage() :
                     type == typeof(AddFolderPage) ? new AddFolderPage() : new Page(),
-                RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 32, 32)) };
-            _window.Content = frame;
+                RequestedTheme = ElementTheme.Dark };
+            // BrowseHost's ContentControl template does not paint Background. Give the frame
+            // probes a real #202020 backdrop so their RGB sum starts at BackgroundBrightness.
+            _window.Content = new Grid
+            {
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 32, 32, 32)),
+                Children = { frame }
+            };
             _window.AppWindow.Resize(new(1320, 900));
             if (Environment.GetCommandLineArgs().Contains("--empty-library"))
             {
@@ -353,6 +360,12 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             Check(app.FolderSongs.Count == 0 && !vm.HasSongs, "Changing selection hides old playable rows during asynchronous publication");
             await Wait(() => vm.SelectedNode == album && !vm.IsBusy && app.FolderSongs.Count == 2);
             Check(!app.IsBackBtnEnable && tree.SelectedItem == album, "Nested folders remain selected without enabling a back command");
+            if (Environment.GetCommandLineArgs().Contains("--single-pane"))
+            {
+                await CheckSinglePaneAsync(page, tree, vm, root, artist, scale);
+                File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "result.txt"), _results);
+                return;
+            }
             await CheckKeyboardNavigationAsync(page, tree, vm, artist, album);
             await CheckTreeMotionAsync(page, tree, vm, root, artist, album);
             page.UpdateLayout();
@@ -363,6 +376,8 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             Check(songsLeft > treeRight && songsPane.ActualWidth > treePane.ActualWidth, "Wide layout places the song pane to the right of the folder tree");
             var splitter = (GridSplitter)page.FindName("PaneSplitter");
             var columns = (Grid)page.FindName("BrowserColumns");
+            var hostRoot = (FrameworkElement)_window.Content;
+            Check(splitter is BoundedGridSplitter, "Folder browser uses BoundedGridSplitter without column MinWidth");
             double leftBeforeDrag = treePane.ActualWidth;
             double rightBeforeDrag = songsPane.ActualWidth;
             await DragSplitterAsync(splitter, 80);
@@ -382,6 +397,9 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
                 "Compact windows keep the tree visible in the left column");
             Check(songsPane.ActualWidth >= 400 && songsPane.TransformToVisual(page).TransformPoint(new Windows.Foundation.Point()).X > treePane.ActualWidth,
                 "Compact windows retain a usable song pane in the right column");
+            double compactSongsRight = songsPane.TransformToVisual(hostRoot).TransformPoint(new Point(songsPane.ActualWidth, 0)).X;
+            Check(page.ActualWidth <= hostRoot.ActualWidth + 1.0 && compactSongsRight <= hostRoot.ActualWidth + 1.0,
+                $"Compact windows keep SongsPane inside viewport (songsRight={compactSongsRight:0.0}, hostW={hostRoot.ActualWidth:0.0})");
             await DragSplitterAsync(splitter, 171 - treePane.ActualWidth);
             page.UpdateLayout();
             Check(treePane.ActualWidth >= 169 && treePane.ActualWidth <= 172,
@@ -399,6 +417,14 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             vm.SongsColumnWidth = savedSongsWidth;
             page.UpdateLayout();
             await Capture(page, "compact.png");
+            await CheckNarrowTwoPaneSplitAsync(page, hostRoot, columns, treePane, songsPane, splitter, vm, scale);
+            vm.FolderColumnWidth = savedFolderWidth;
+            vm.SongsColumnWidth = savedSongsWidth;
+            _window.AppWindow.Resize(new((int)(760 * scale), (int)(720 * scale)));
+            await Wait(() => page.ActualWidth < 900 && treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible);
+            page.UpdateLayout();
+            await CheckSinglePaneAsync(page, tree, vm, root, artist, scale);
+            root = vm.Roots.Single(node => node.Path == root.Path);
             tree.SelectedItem = root;
             await Wait(() => vm.SelectedNode == root && !vm.IsBusy && app.FolderSongs.Count == 1);
             Check(ReferenceEquals(frame.Content, page), "Selecting an ancestor in the tree stays on the same page");
@@ -889,7 +915,8 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             songs.Add(new() { FolderPath = $@"{boxPath}\{name}", Title = name + " track" });
         songs.Add(new() { FolderPath = @"E:\music\FLAC\无损\2024", Title = "flac" });
         app.State.Library.Replace(songs);
-        frame.Navigate(typeof(FolderBrowsePage));
+        // The sibling check leaves this page active. Navigating to the same type is a no-op.
+        projection.RequestRefresh();
         await Wait(() => frame.Content is FolderBrowsePage { IsLoaded: true } && !vm.IsBusy && vm.Roots.Count == 2);
         var page = (FolderBrowsePage)frame.Content;
         double windowScale = page.XamlRoot.RasterizationScale;
@@ -1207,6 +1234,146 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         Check(page.TryNavigateFolderKey(VirtualKey.Right), "Repeated right key handler enters the expanded folder");
         await Wait(() => vm.SelectedNode == album && tree.SelectedItem == album && !vm.IsBusy);
         Check(vm.CurrentPath == album.Path, "Repeated right key enters the newly expanded folder");
+    }
+
+    private async Task CheckNarrowTwoPaneSplitAsync(
+        FolderBrowsePage page,
+        FrameworkElement hostRoot,
+        Grid columns,
+        Grid treePane,
+        Grid songsPane,
+        GridSplitter splitter,
+        FolderViewModel vm,
+        double scale)
+    {
+        var showFolders = (Button)page.FindName("ShowFoldersButton");
+
+        async Task AssertNarrowTwoPaneAsync(string label, GridLength expectedFolder, GridLength expectedSongs)
+        {
+            _window.AppWindow.ResizeClient(new((int)Math.Ceiling(604 * scale), (int)Math.Ceiling(720 * scale)));
+            await Wait(() => Math.Abs(hostRoot.ActualWidth - 604) < 2
+                && showFolders.Visibility == Visibility.Collapsed
+                && treePane.Visibility == Visibility.Visible
+                && songsPane.Visibility == Visibility.Visible);
+            page.UpdateLayout();
+            double songsRight = songsPane.TransformToVisual(hostRoot).TransformPoint(new Point(songsPane.ActualWidth, 0)).X;
+            Check(treePane.ActualWidth >= 169 && columns.ColumnDefinitions[2].ActualWidth >= 280,
+                $"{label} at 604 DIP keeps pane minimums (folder={treePane.ActualWidth:0.0}, songs={columns.ColumnDefinitions[2].ActualWidth:0.0})");
+            Check(page.ActualWidth <= hostRoot.ActualWidth + 1.0 && songsRight <= hostRoot.ActualWidth + 1.0,
+                $"{label} at 604 DIP fits within viewport without right-edge overflow (pageW={page.ActualWidth:0.0}, songsRight={songsRight:0.0}, hostW={hostRoot.ActualWidth:0.0})");
+            Check(vm.FolderColumnWidth.Equals(expectedFolder) && vm.SongsColumnWidth.Equals(expectedSongs),
+                $"{label} at 604 DIP preserves un-clamped preferred ratio in ViewModel");
+        }
+
+        async Task ResizeWideAndAssertRestoredAsync(string label, GridLength expectedFolder, GridLength expectedSongs)
+        {
+            _window.AppWindow.ResizeClient(new((int)Math.Ceiling(1320 * scale), (int)Math.Ceiling(720 * scale)));
+            await Wait(() => Math.Abs(hostRoot.ActualWidth - 1320) < 2
+                && showFolders.Visibility == Visibility.Collapsed
+                && treePane.Visibility == Visibility.Visible
+                && songsPane.Visibility == Visibility.Visible);
+            page.UpdateLayout();
+            Check(columns.ColumnDefinitions[0].Width.Equals(expectedFolder)
+                && columns.ColumnDefinitions[2].Width.Equals(expectedSongs),
+                $"{label} restores exact preferred split ratio when widened back to 1320 DIP");
+        }
+
+        // 1. Default 1:3 ratio at narrow two-pane width (604 DIP -> BrowserColumns 588 DIP, 1/4*(588-12)=144 < 170)
+        var defaultFolder = new GridLength(1, GridUnitType.Star);
+        var defaultSongs = new GridLength(3, GridUnitType.Star);
+        vm.FolderColumnWidth = defaultFolder;
+        vm.SongsColumnWidth = defaultSongs;
+        await AssertNarrowTwoPaneAsync("Default 1:3", defaultFolder, defaultSongs);
+        await ResizeWideAndAssertRestoredAsync("Default 1:3", defaultFolder, defaultSongs);
+
+        // 2. Asymmetric drag to left minimum (171 DIP) -> narrow two-pane (604 DIP) -> single-pane (500 DIP) -> wide (1320 DIP)
+        await DragSplitterAsync(splitter, 171 - treePane.ActualWidth);
+        page.UpdateLayout();
+        var nearLeftFolder = vm.FolderColumnWidth;
+        var nearLeftSongs = vm.SongsColumnWidth;
+        Check(treePane.ActualWidth >= 169 && treePane.ActualWidth <= 172,
+            $"Asymmetric left drag stops near 171 DIP ({treePane.ActualWidth:0.0})");
+        await AssertNarrowTwoPaneAsync("Asymmetric left", nearLeftFolder, nearLeftSongs);
+
+        _window.AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(720 * scale)));
+        await Wait(() => Math.Abs(hostRoot.ActualWidth - 500) < 2 && showFolders.Visibility == Visibility.Visible);
+        await ResizeWideAndAssertRestoredAsync("Asymmetric left", nearLeftFolder, nearLeftSongs);
+
+        // 3. Asymmetric drag to right minimum (281 DIP) + reject past limit -> narrow two-pane (604 DIP) -> single-pane (500 DIP) -> wide (1320 DIP)
+        await DragSplitterAsync(splitter, columns.ColumnDefinitions[2].ActualWidth - 281);
+        page.UpdateLayout();
+        double rightAtLimit = columns.ColumnDefinitions[2].ActualWidth;
+        Check(rightAtLimit >= 279 && rightAtLimit <= 282,
+            $"Asymmetric right drag stops near 281 DIP ({rightAtLimit:0.0})");
+        await DragSplitterAsync(splitter, 100);
+        page.UpdateLayout();
+        Check(columns.ColumnDefinitions[2].ActualWidth >= 280 && Math.Abs(columns.ColumnDefinitions[2].ActualWidth - rightAtLimit) < 2,
+            "Asymmetric drag past right minimum is rejected");
+        var nearRightFolder = vm.FolderColumnWidth;
+        var nearRightSongs = vm.SongsColumnWidth;
+        await AssertNarrowTwoPaneAsync("Asymmetric right", nearRightFolder, nearRightSongs);
+
+        _window.AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(720 * scale)));
+        await Wait(() => Math.Abs(hostRoot.ActualWidth - 500) < 2 && showFolders.Visibility == Visibility.Visible);
+        await ResizeWideAndAssertRestoredAsync("Asymmetric right", nearRightFolder, nearRightSongs);
+    }
+
+    private async Task CheckSinglePaneAsync(FolderBrowsePage page, ListView tree, FolderViewModel vm,
+        FolderBrowserNode root, FolderBrowserNode child, double scale)
+    {
+        var folders = (Grid)page.FindName("TreePane");
+        var songs = (Grid)page.FindName("SongsPane");
+        var back = (Button)page.FindName("ShowFoldersButton");
+        bool InTree() => folders.Visibility == Visibility.Visible && songs.Visibility == Visibility.Collapsed;
+        async Task ReturnAsync()
+        {
+            ((IInvokeProvider)new ButtonAutomationPeer(back)).Invoke();
+            await Wait(InTree);
+            page.UpdateLayout();
+        }
+        async Task OpenChildAsync()
+        {
+            await Wait(() => tree.ContainerFromItem(child) is ListViewItem { IsLoaded: true });
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement((ListViewItem)tree.ContainerFromItem(child));
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await Wait(() => songs.Visibility == Visibility.Visible && folders.Visibility == Visibility.Collapsed
+                && vm.SelectedNode == child && !vm.IsBusy);
+        }
+
+        vm.ExpandFolder(root);
+        tree.SelectedItem = root;
+        await Wait(() => vm.SelectedNode == root && !vm.IsBusy);
+        _window.AppWindow.ResizeClient(new((int)(500 * scale), (int)(720 * scale)));
+        await Wait(() => back.Visibility == Visibility.Visible && songs.Visibility == Visibility.Visible);
+        await ReturnAsync();
+        await OpenChildAsync();
+        await ReturnAsync();
+        var button = ((ListViewItem)tree.ContainerFromItem(root)).FindDescendant<ToggleButton>()!;
+        var toggle = (IToggleProvider)new ToggleButtonAutomationPeer(button);
+        toggle.Toggle();
+        await Wait(() => !root.IsExpanded && tree.SelectedItem is null);
+        toggle.Toggle();
+        await Wait(() => root.IsExpanded && tree.SelectedItem == child);
+        Check(InTree(), "Restoring a selected child after toggling the parent keeps the narrow tree visible");
+        await OpenChildAsync();
+        await ReturnAsync();
+        Check(!page.TryOpenFolderKey(VirtualKey.Space, button), "Space on the expander does not activate the folder");
+        foreach (var key in new[] { VirtualKey.Enter, VirtualKey.Space })
+        {
+            var row = (ListViewItem)tree.ContainerFromItem(child);
+            Check(page.TryOpenFolderKey(key, row) && songs.Visibility == Visibility.Visible,
+                $"{key} activates the selected folder from the narrow tree");
+            await ReturnAsync();
+        }
+        Check(page.TryNavigateFolderKey(VirtualKey.Left) && InTree(),
+            "Left arrow navigation keeps the narrow tree visible");
+        vm.AppViewModel.State.Browse.SourceFilterId = -2;
+        await Wait(() => vm.SelectedNode is null && !vm.IsBusy);
+        vm.AppViewModel.State.Browse.SourceFilterId = -1;
+        await Wait(() => vm.SelectedNode is not null && tree.SelectedItem == vm.SelectedNode && !vm.IsBusy);
+        Check(InTree(), "Restoring the source and its initial selection keeps the narrow tree visible");
+        _window.AppWindow.Resize(new((int)(760 * scale), (int)(720 * scale)));
+        await Wait(() => folders.Visibility == Visibility.Visible && songs.Visibility == Visibility.Visible);
     }
 
     private static void SelectNativeRow(ListView tree, FolderBrowserNode node)

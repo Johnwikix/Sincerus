@@ -23,29 +23,38 @@ public sealed partial class ProbeApp
         var vm = new AppViewModel();
         WinUIMusicPlayer.App.MainWindow = window;
         using var page = new PlayingDetailControl(vm);
+        nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        double scale = GetDpiForWindow(hwnd) / 96d;
+        SizeInt32 Pixels(double width, double height) => new((int)(width * scale), (int)(height * scale));
+        window.AppWindow.ResizeClient(Pixels(500, 540));
         window.Content = page;
         window.SystemBackdrop = new CustomAcrylicSystemBackdrop(window) { TintOpacity = 0, LuminosityOpacity = .4 };
         if (layoutOnly) window.AppWindow.Move(new PointInt32(-30000, -30000));
         else if (window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
         if (layoutOnly) window.AppWindow.Show(false);
         else window.Activate();
-        nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         if (!layoutOnly)
         {
             ShowWindow(hwnd, 5);
             var workArea = DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
             window.AppWindow.Move(new PointInt32(workArea.X + workArea.Width / 3, workArea.Y + workArea.Height / 6));
         }
-        double scale = GetDpiForWindow(hwnd) / 96d;
-        SizeInt32 Pixels(double width, double height) => new((int)(width * scale), (int)(height * scale));
+        scale = GetDpiForWindow(hwnd) / 96d;
+
+        var layoutField = typeof(AdvanceLyricsCanvasControl).GetField("_lyricsLayoutRegion",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
 
         try
         {
+            window.AppWindow.ResizeClient(Pixels(500, 540));
+            await WaitUntilAsync(() => vm.IsPortraitLayout && Math.Abs(page.ActualWidth - 500) < 2
+                && Math.Abs(page.ActualHeight - 540) < 2
+                && page.StandaloneLyrics is { Visibility: Visibility.Visible, ActualHeight: > 100 }, "Cold portrait layout");
+            PublishLyrics(fan: false);
+            await CheckGeometryAsync("cold portrait", portrait: true);
             window.AppWindow.ResizeClient(Pixels(780, 535));
-            await WaitUntilAsync(() => page.StandaloneLyrics is { Visibility: Visibility.Visible, ActualWidth: > 100 },
-                "Untransformed right-pane lyric host");
+            await CheckGeometryAsync("portrait to landscape", portrait: false);
             var lyrics = page.StandaloneLyrics;
-            await WaitUntilAsync(() => Math.Abs(lyrics.ActualWidth - page.LyricsPane.Width) < 2, "Prior right-pane width");
             double originalWidth = lyrics.ActualWidth;
             PublishLyrics(fan: false);
             await Task.Delay(500);
@@ -70,8 +79,6 @@ public sealed partial class ProbeApp
                 throw new InvalidOperationException("The lyric surface changed before the renderer received the new glow setting.");
             PublishAcrylicSettings(glow: 10);
             await WaitUntilAsync(() => lyrics.ActualWidth > originalWidth + 10, "Untransformed glow expands the lyric surface");
-            var layoutField = typeof(AdvanceLyricsCanvasControl).GetField("_lyricsLayoutRegion",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             var effectRegion = (Rect)layoutField.GetValue(lyrics)!;
             var effectOrigin = lyrics.TransformToVisual(page).TransformPoint(new Point(effectRegion.X, effectRegion.Y));
             if (Math.Abs(effectOrigin.X - page.LyricsPane.Left) > 1 || Math.Abs(effectRegion.Width - originalWidth) > 1)
@@ -105,6 +112,7 @@ public sealed partial class ProbeApp
             window.AppWindow.ResizeClient(Pixels(445, 665));
             await WaitUntilAsync(() => vm.IsPortraitLayout && lyrics.UseTransparentPresentation, "Portrait acrylic presentation");
             PublishLyrics(fan: false);
+            await CheckGeometryAsync("landscape to portrait", portrait: true);
             nint portraitBackdrop = layoutOnly ? 0 : ShowBackdrop(hwnd);
             try
             {
@@ -117,11 +125,15 @@ public sealed partial class ProbeApp
             vm.GlowAmount = 10;
             PublishAcrylicSettings(glow: 10);
             vm.LyricsMargin = new Thickness(1200, 0, 1200, 0);
-            await WaitUntilAsync(() => lyrics.ActualWidth is > 0 and < 4,
-                "Oversized margins keep a valid local surface");
+            await CheckGeometryAsync("oversized margins with glow", portrait: true, textWidth: 160);
+            vm.IsFluidBackgroundEnabled = true;
+            await WaitUntilAsync(() => !lyrics.IsActive && page.BackgroundCanvas is { } scene
+                && Math.Abs(scene.LyricsRegion.Width - 160) < 1
+                && Math.Abs(scene.LyricsRegion.Top - page.LyricsPane.Top) < 1, "Portrait scene preserves text region");
+            vm.IsFluidBackgroundEnabled = false;
+            await CheckGeometryAsync("portrait after scene", portrait: true, textWidth: 160);
             vm.LyricsMargin = new Thickness();
-            await WaitUntilAsync(() => FindLyricImage(lyrics)?.Source is CanvasImageSource && lyrics.ActualWidth > 400,
-                "Normal portrait margins recover");
+            await CheckGeometryAsync("normal portrait margins restored", portrait: true);
             Console.WriteLine("PASS lyric surface layout, committed settings and clamped margins");
         }
         finally
@@ -129,6 +141,74 @@ public sealed partial class ProbeApp
             UILyricsBus.Publish([]);
             window.SystemBackdrop = null;
             window.Content = new Grid();
+        }
+
+        async Task CheckGeometryAsync(string stage, bool portrait, double? textWidth = null)
+        {
+            await WaitUntilAsync(() =>
+            {
+                var lyrics = page.StandaloneLyrics;
+                if (vm.IsPortraitLayout != portrait || lyrics is not { IsActive: true, UseTransparentPresentation: true }
+                    || FindLyricImage(lyrics) is not { Source: CanvasImageSource } image)
+                    return false;
+
+                Rect pane = page.LyricsPane;
+                Rect surface = image.TransformToVisual(page).TransformBounds(new Rect(0, 0, image.ActualWidth, image.ActualHeight));
+                Rect text = lyrics.TransformToVisual(page).TransformBounds((Rect)layoutField.GetValue(lyrics)!);
+                double width = textWidth ?? pane.Width;
+                double edge = portrait ? 8 : 0;
+                bool headerOk;
+                if (portrait)
+                {
+                    double topMargin = page.ActualHeight < 620 ? 36 : 44;
+                    var headerBounds = page.HeaderPanel.TransformToVisual(page).TransformBounds(
+                        new Rect(0, 0, page.HeaderPanel.ActualWidth, page.HeaderPanel.ActualHeight));
+                    var coverBounds = page.CoverFrame.TransformToVisual(page).TransformBounds(
+                        new Rect(0, 0, page.CoverFrame.ActualWidth, page.CoverFrame.ActualHeight));
+                    headerOk = page.HeaderPanel.Background is not null
+                        && page.HeaderPanel.Margin == new Thickness(0)
+                        && Math.Abs(headerBounds.Left) < 1.5
+                        && Math.Abs(headerBounds.Top) < 1.5
+                        && Math.Abs(headerBounds.Right - page.ActualWidth) < 1.5
+                        && headerBounds.Bottom > coverBounds.Bottom
+                        && Math.Abs(coverBounds.Left - 12) < 1.5
+                        && Math.Abs(coverBounds.Top - topMargin) < 1.5
+                        && Math.Abs(coverBounds.Width - coverBounds.Height) < 1.5;
+                }
+                else
+                {
+                    headerOk = page.HeaderPanel.Padding == new Thickness(0) && page.HeaderPanel.Background is null;
+                }
+
+                return headerOk && pane.Height > 100 && Math.Abs(lyrics.ActualHeight - pane.Height) < 1.5
+                    && (!portrait || (pane.Top < 1.5 && Math.Abs(pane.Bottom - page.ActualHeight) < 1.5))
+                    && Math.Abs(lyrics.ActualWidth - (pane.Width - 2 * edge)) < 1.5
+                    && Math.Abs(surface.Top - pane.Top) < 1.5 && Math.Abs(surface.Bottom - pane.Bottom) < 1.5
+                    && Math.Abs(surface.Left - pane.Left - edge) < 1.5 && Math.Abs(surface.Right - pane.Right + edge) < 1.5
+                    && Math.Abs(text.Width - width) < 1 && Math.Abs(text.Left - pane.Left - (pane.Width - width) / 2) < 1.5
+                    && Math.Abs(text.Top - pane.Top) < 1.5 && Math.Abs(text.Height - pane.Height) < 1.5;
+            }, stage);
+            if (portrait)
+            {
+                double topMargin = page.ActualHeight < 620 ? 36 : 44;
+                AssertHeaderBlocksPointer(page.ActualWidth / 2, Math.Max(1, topMargin - 2), "top gap above cover");
+                AssertHeaderBlocksPointer(4, topMargin + 20, "left header padding");
+                AssertHeaderBlocksPointer(page.ActualWidth - 4, topMargin + 20, "right header padding");
+            }
+            Console.WriteLine($"PASS {stage}: {page.LyricsPane}, canvas {page.StandaloneLyrics.ActualWidth}x{page.StandaloneLyrics.ActualHeight}");
+
+            void AssertHeaderBlocksPointer(double x, double y, string zone)
+            {
+                var hostPoint = page.TransformToVisual(null).TransformPoint(new Point(x, y));
+                var hits = VisualTreeHelper.FindElementsInHostCoordinates(hostPoint, page, includeAllElements: false).ToList();
+                int headerIndex = hits.IndexOf(page.HeaderPanel);
+                int lyricsIndex = hits.IndexOf(page.StandaloneLyrics);
+                int sceneIndex = page.BackgroundCanvas is { } canvas ? hits.IndexOf(canvas) : -1;
+                if (headerIndex < 0 || (lyricsIndex >= 0 && lyricsIndex < headerIndex)
+                    || (sceneIndex >= 0 && sceneIndex < headerIndex))
+                    throw new InvalidOperationException(
+                        $"{stage}: portrait {zone} at ({x:F1},{y:F1}) did not block lower layers (header={headerIndex}, lyrics={lyricsIndex}, scene={sceneIndex}).");
+            }
         }
 
         void CheckLyricInk(double paneWidth, double pageWidth, double pageHeight)

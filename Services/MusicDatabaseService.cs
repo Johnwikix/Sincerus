@@ -87,26 +87,43 @@ namespace WinUIMusicPlayer.Services
         /// <summary>数据库初始化完成（表结构与连接就绪）；失败时以异常完成。</summary>
         public Task WhenInitialized => _initializedTcs.Task;
 
+        private readonly PlayerLibrarySession _librarySession = new();
         private int _initializationStarted;
+        private bool _deferAutomaticLinks;
 
-        public Task Initialize()
+        internal Task Initialize(CancellationToken token)
         {
-            if (Interlocked.Exchange(ref _initializationStarted, 1) == 0) _ = InitializeCoreAsync();
+            if (Interlocked.Exchange(ref _initializationStarted, 1) == 0) _ = InitializeCoreAsync(token);
             return WhenInitialized;
         }
 
-        private async Task InitializeCoreAsync()
+        internal Task CloseLibraryAsync(bool drained) => _librarySession.CloseAsync(drained);
+
+        private async Task InitializeCoreAsync(CancellationToken token)
         {
             try
             {
-                string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                string? preferred = string.IsNullOrEmpty(documents) ? null : Path.Combine(documents, "OriginalSoundPlayer", "DataBase");
-                _dbConnection = await LibraryDatabaseMigration.OpenAsync(preferred, ApplicationData.Current.LocalFolder.Path,
-                    path => _logger.LogInformation("已验证曲库迁移前备份：{BackupPath}", path), InitializeSchemaAsync,
+                var location = LibraryLocation.ForUser(ApplicationData.Current.LocalFolder.Path);
+                _dbConnection = await _librarySession.OpenAsync(location, InitializeSchemaAsync,
+                    path => _logger.LogInformation("已验证曲库迁移前备份：{BackupPath}", path),
                     ex => _logger.LogWarning(ex, "曲库旧备份清理失败，下次打开曲库时重试"),
-                    ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"));
+                    ex => _logger.LogWarning(ex, "曲库迁移后的文件压缩未完成，SQLite 会保留并重用空闲页"),
+                    token,
+                    async (_, ct) =>
+                    {
+                        if (_deferAutomaticLinks)
+                        {
+                            _deferAutomaticLinks = false;
+                            await Versions.ApplyAutomaticLinksAsync(Lyrics, ct).ConfigureAwait(false);
+                        }
+                    });
+                token.ThrowIfCancellationRequested();
                 AppViewModel = App.Services.GetRequiredService<AppViewModel>();
                 _initializedTcs.TrySetResult();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                _initializedTcs.TrySetCanceled(token);
             }
             catch (Exception ex)
             {
@@ -144,7 +161,8 @@ namespace WinUIMusicPlayer.Services
             await FavoriteLocatorSchema.InitializeAsync(db);
             Lyrics = new WinUIMusicPlayer.Services.Lyrics.LyricsRepository(db, _lyricsParser);
             await Lyrics.InitializeAsync();
-            await Versions.ApplyAutomaticLinksAsync(Lyrics);
+            if (version.Includes(28)) _deferAutomaticLinks = true;
+            else await Versions.ApplyAutomaticLinksAsync(Lyrics);
             await db.CreateTableAsync<LastPlayListState>();
             await db.CreateTableAsync<SubFolder>();
             await db.CreateTableAsync<UsbDeviceMusic>();
@@ -1102,7 +1120,9 @@ namespace WinUIMusicPlayer.Services
             token.ThrowIfCancellationRequested();
             _currentPlayState = playState ?? new SavePlayState();
             // 首窗控件交互前恢复偏好，后续队列恢复保留用户这期间调整的播放模式和音量。
-            AppViewModel.CurrentPlayMode = _currentPlayState.PlayMode;
+            AppViewModel.CurrentPlayMode = Enum.IsDefined(_currentPlayState.PlayMode)
+                ? _currentPlayState.PlayMode
+                : ToolUtils.PlayMode.ListLoop;
             AppViewModel.Volume = _currentPlayState.Volume;
             AppViewModel.TempVolume = _currentPlayState.Volume;
             // 首次导航和缓存曲库发布都应使用已保存排序，避免显示默认顺序后再重排。
@@ -1195,12 +1215,14 @@ namespace WinUIMusicPlayer.Services
                 AppSettings.DesktopLyricsFontWeight = settings.DesktopLyricsFontWeight;
                 AppSettings.LyricsFontWeight = settings.LyricsFontWeight;
                 AppViewModel.IsAutoLyricsEnabled = settings.IsAutoLyricsEnabled;
+                AppSettings.AutoSeparateLyricTranslation = settings.AutoSeparateLyricTranslation;
                 AppSettings.IsLyricsTranslationEnabled = settings.IsLyricsTranslationEnabled;
                 AppSettings.IsLyricsPronunciationEnabled = settings.IsLyricsPronunciationEnabled;
                 AppSettings.IsMandarinPronunciationEnabled = settings.IsMandarinPronunciationEnabled;
                 AppSettings.IsCantonesePronunciationEnabled = settings.IsCantonesePronunciationEnabled;
                 AppSettings.IsJapanesePronunciationEnabled = settings.IsJapanesePronunciationEnabled;
                 AppSettings.IsKoreanPronunciationEnabled = settings.IsKoreanPronunciationEnabled;
+                AppViewModel.AutoSeparateLyricTranslation = settings.AutoSeparateLyricTranslation;
                 AppViewModel.IsLyricsTranslationEnabled = settings.IsLyricsTranslationEnabled;
                 AppViewModel.IsLyricsPronunciationEnabled = settings.IsLyricsPronunciationEnabled;
                 AppViewModel.IsMandarinPronunciationEnabled = settings.IsMandarinPronunciationEnabled;
@@ -1218,7 +1240,15 @@ namespace WinUIMusicPlayer.Services
                 AppViewModel.PlaybackHdrPeakNits = settings.PlaybackHdrPeakNits;
                 AppViewModel.PlaybackSpectrum.Options = settings.PlaybackSpectrum;
                 AppViewModel.PlaybackHdrEnabled = settings.PlaybackHdrEnabled;
-                AppViewModel.BackgroundShader = (AnimatedWin2dControls.BackgroundShaderMode)settings.BackgroundShader;
+                var restoredMode = settings.BackgroundShader is >= 0 and <= byte.MaxValue &&
+                                   Enum.IsDefined((AnimatedWin2dControls.BackgroundShaderMode)(byte)settings.BackgroundShader)
+                    ? (AnimatedWin2dControls.BackgroundShaderMode)(byte)settings.BackgroundShader
+                    : AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+                AppViewModel.BackgroundShader = restoredMode;
+                AppViewModel.State.Preferences.Appearance.LoadShaderParams(settings.BackgroundShaderParams);
+                AppViewModel.BackgroundShaderId = !string.IsNullOrWhiteSpace(settings.BackgroundShaderId)
+                    ? AnimatedWin2dControls.Background.BackgroundShaderId.Normalize(settings.BackgroundShaderId)
+                    : AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode(restoredMode);
                 AppViewModel.IsFogEffectEnabled = settings.IsFogEffectEnabled;
                 AppViewModel.IsSnowEffectEnabled = settings.IsSnowEffectEnabled;
                 AppViewModel.IsRaindropEffectEnabled = settings.IsRaindropEffectEnabled;

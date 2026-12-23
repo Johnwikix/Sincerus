@@ -21,7 +21,7 @@
     <Compile Include="../../Controls/AutoScrollView.cs;../../Controls/RedirectVisualView.cs;../../Controls/CompositionShadow*.cs" />
     <Page Include="../../Themes/Generic.xaml" Link="Themes/Generic.xaml" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.WinUI.Managed" Version="3.0.1" />
-    <Compile Include="../../View/MusicDetailsPanel.xaml.cs;../../View/Controls/MusicListRowControl.xaml.cs;../../Helper/ListViewInteraction.cs;../../Helper/MusicDetailsPresenter.cs;../../Helper/CurrentTrackLookup.cs" />
+    <Compile Include="../../View/MusicDetailsPanel.xaml.cs;../../View/Controls/MusicListRowControl.xaml.cs;../../View/Controls/TrackListAdaptiveColumns.cs;../../View/Controls/MusicRowPanel.cs;../../Helper/ListViewInteraction.cs;../../Helper/MusicDetailsPresenter.cs;../../Helper/CurrentTrackLookup.cs" />
     <Page Include="../../View/MusicDetailsPanel.xaml" Link="View/MusicDetailsPanel.xaml" />
     <Compile Include="../../View/SubView/MusicDetailsWindow.xaml.cs;../../View/SubView/AlbumDetailWindow.xaml.cs;../../Helper/WindowSizeHelper.cs" />
     <Page Include="../../View/SubView/MusicDetailsWindow.xaml" Link="View/SubView/MusicDetailsWindow.xaml" />
@@ -29,6 +29,9 @@
     <PackageReference Include="WinUIEx" Version="2.9.3" />
     <Content Include="../../Assets/icon.ico" Link="Assets/icon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Page Include="../../View/Controls/MusicListRowControl.xaml" Link="View/Controls/MusicListRowControl.xaml" />
+    <Compile Include="../../Services/MqaBadgeService.cs;../../Services/MqaBadgeCache.cs;../../Utils/OutputDeviceText.cs;../../Model/BassOutputDevice.cs" />
+    <Page Include="../../View/Controls/OutputDeviceControl.xaml" Link="View/Controls/OutputDeviceControl.xaml" />
+    <Compile Include="../../View/Controls/OutputDeviceControl.xaml.cs" />
     <Page Include="../../View/Controls/TrackBadges.xaml" Link="View/Controls/TrackBadges.xaml" />
     <Compile Include="../../View/Controls/TrackBadges.xaml.cs;../../Utils/SourceAudioFormat.cs;../../Utils/WaveSourceFormat.cs" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
@@ -39,8 +42,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
-    <Compile Include="../../Model/AdditionalMusicMetadata.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs;../../Model/PendingMetadataWrite.cs" />
-    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsExporter.cs;../../Services/Lyrics/LyricsFilePolicy.cs" />
+    <Compile Include="../../Model/AdditionalMusicMetadata.cs;../../Model/LyricsDocument.cs;../../Model/LyricsSourcePriority.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs;../../Model/PendingMetadataWrite.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsExporter.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsSidecarReader.cs;../../Services/Lyrics/LyricsEditorCoordinator.cs;../../Services/Llm/LyricsTranslationPipeline.Preparation.cs;../../Services/Llm/LlmTranslationException.cs" />
     <Compile Include="../../Helper/ConnectedAnimationScope.cs;../../Services/ApplicationTasks.cs;../../Services/EditorSessions.cs;../../Services/IMusicDetailsEditorFactory.cs;../../Services/MusicDetailsEditorFactory.cs;../../Services/MusicMetadataStorage.cs;../../Services/AlbumTagEdit.cs" />
     <Compile Include="../../ViewModel/Controls/MusicDetailsViewModel.cs;../../Model/MusicDetailsRequest.cs" />
     <Compile Include="../../ViewModel/Controls/MusicMetadataEditorViewModel.cs;../../ViewModel/Controls/LyricsEditorViewModel.cs;../../ViewModel/Controls/MusicDetailsEditorViewModel.cs;../../ViewModel/Controls/AlbumDetailsViewModel.cs" />
@@ -68,6 +71,7 @@
     <Compile Include="../../Helper/Animations/FluentAnimation.cs;../../Helper/Animations/VisualTreeHelperExtensions.cs;../../Helper/Animations/Composition*.cs;../../Helper/Animations/Animation.cs;../../Helper/Animations/Properties.cs;../../Helper/Animations/ZoomHelper.cs" />
     <PackageReference Include="ZLinq" Version="1.5.6" />
     <Page Include="../../Style/BtnStyle.xaml" Link="Style/BtnStyle.xaml" />
+    <Page Include="../../Style/ColorStyle.xaml" Link="Style/ColorStyle.xaml" />
     <Compile Include="../../View/Controls/StoreCarouselImageMotion.cs" />
     <Compile Include="../../Helper/CoverFadeTransition.cs;../../Helper/FadingCoverPresenter.cs" />
     <Page Include="../../View/HomePage.xaml" Link="View/HomePage.xaml" />

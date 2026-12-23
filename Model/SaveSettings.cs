@@ -65,6 +65,7 @@ namespace WinUIMusicPlayer.Model
         // 兼容只支持文件和数据库排序的旧设置。
         public bool PreferDatabaseLyrics { get; set; }
         public bool IsAutoLyricsEnabled { get; set; } = true;
+        public bool AutoSeparateLyricTranslation { get; set; } = true;
         public bool IsLyricsTranslationEnabled { get; set; } = true;
         public bool IsLyricsPronunciationEnabled { get; set; } = true;
         public bool IsMandarinPronunciationEnabled { get; set; } = true;
@@ -91,6 +92,10 @@ namespace WinUIMusicPlayer.Model
         public double PlaybackHdrReferenceWhiteNits { get; set; } = 300;
         public double PlaybackHdrPeakNits { get; set; } = 600;
         public int BackgroundShader { get; set; } = 0;   // 0=Fluid, 1=PS3XMB, 2=RotatingMesh, 3=LiquidFlow, 4=GradientFlow, 5=WavyBackground, 6=ChromaticResonance (与 BackgroundShaderMode 枚举一致)
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BackgroundShaderId { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, Dictionary<string, double>>? BackgroundShaderParams { get; set; }
         public bool IsFogEffectEnabled { get; set; } = false;
         public bool IsSnowEffectEnabled { get; set; } = false;
         public bool IsRaindropEffectEnabled { get; set; } = false;

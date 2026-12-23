@@ -29,119 +29,103 @@
 
                 <TextBlock x:Uid="SettingLyrics" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
-                <controls:SettingsCard x:Uid="LyricsFilePriority">
-                    <StackPanel
-                        VerticalAlignment="Center"
-                        Orientation="Horizontal"
-                        Spacing="8">
-                        <ComboBox
-                            x:Name="FirstLyricsFormat"
-                            MinWidth="86"
-                            DropDownClosed="OnPriorityDropDownClosed"
-                            DropDownOpened="OnPriorityDropDownOpened"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}"
-                            ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
-                            SelectedIndex="{x:Bind ViewModel.FirstLyricsFormatIndex, Mode=TwoWay}" />
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="→" />
-                        <ComboBox
-                            x:Name="SecondLyricsFormat"
-                            MinWidth="86"
-                            DropDownClosed="OnPriorityDropDownClosed"
-                            DropDownOpened="OnPriorityDropDownOpened"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPrioritySecond')}"
-                            ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
-                            SelectedIndex="{x:Bind ViewModel.SecondLyricsFormatIndex, Mode=TwoWay}" />
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="→" />
-                        <ComboBox
-                            x:Name="ThirdLyricsFormat"
-                            MinWidth="86"
-                            DropDownClosed="OnPriorityDropDownClosed"
-                            DropDownOpened="OnPriorityDropDownOpened"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityThird')}"
-                            ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
-                            SelectedIndex="{x:Bind ViewModel.ThirdLyricsFormatIndex, Mode=TwoWay}" />
-                        <TextBlock
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="→" />
-                        <ComboBox
-                            x:Name="FourthLyricsFormat"
-                            MinWidth="86"
-                            DropDownClosed="OnPriorityDropDownClosed"
-                            DropDownOpened="OnPriorityDropDownOpened"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFourth')}"
-                            ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
-                            SelectedIndex="{x:Bind ViewModel.FourthLyricsFormatIndex, Mode=TwoWay}" />
-                    </StackPanel>
-                </controls:SettingsCard>
+                <controls:SettingsExpander x:Name="LyricsFilePriorityExpander" x:Uid="LyricsFilePriority">
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}">
+                            <ComboBox
+                                x:Name="FirstLyricsFormat"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}"
+                                DropDownClosed="OnPriorityDropDownClosed"
+                                DropDownOpened="OnPriorityDropDownOpened"
+                                ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
+                                SelectedIndex="{x:Bind ViewModel.FirstLyricsFormatIndex, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPrioritySecond')}">
+                            <ComboBox
+                                x:Name="SecondLyricsFormat"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPrioritySecond')}"
+                                DropDownClosed="OnPriorityDropDownClosed"
+                                DropDownOpened="OnPriorityDropDownOpened"
+                                ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
+                                SelectedIndex="{x:Bind ViewModel.SecondLyricsFormatIndex, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityThird')}">
+                            <ComboBox
+                                x:Name="ThirdLyricsFormat"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityThird')}"
+                                DropDownClosed="OnPriorityDropDownClosed"
+                                DropDownOpened="OnPriorityDropDownOpened"
+                                ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
+                                SelectedIndex="{x:Bind ViewModel.ThirdLyricsFormatIndex, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFourth')}">
+                            <ComboBox
+                                x:Name="FourthLyricsFormat"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFourth')}"
+                                DropDownClosed="OnPriorityDropDownClosed"
+                                DropDownOpened="OnPriorityDropDownOpened"
+                                ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}"
+                                SelectedIndex="{x:Bind ViewModel.FourthLyricsFormatIndex, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
 
-                <controls:SettingsCard x:Uid="LyricsSourcePriority" SizeChanged="OnLyricsSourcePrioritySizeChanged">
-                    <controls:WrapPanel
-                        x:Name="LyricsSourceOrderPanel"
-                        VerticalAlignment="Center"
-                        Orientation="Horizontal"
-                        VerticalSpacing="8">
-                        <ComboBox
-                            x:Name="FirstLyricsSource"
-                            MinWidth="86"
-                            DropDownClosed="OnPriorityDropDownClosed"
-                            DropDownOpened="OnPriorityDropDownOpened"
-                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}"
-                            ItemsSource="{x:Bind ViewModel.LyricsSourceOptions}"
-                            SelectedIndex="{x:Bind ViewModel.FirstLyricsSourceIndex, Mode=TwoWay}" />
-                        <StackPanel Margin="8,0,0,0" Orientation="Horizontal" Spacing="8">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                AutomationProperties.AccessibilityView="Raw"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="→" />
+                <controls:SettingsExpander x:Name="LyricsSourcePriorityExpander" x:Uid="LyricsSourcePriority">
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}">
+                            <ComboBox
+                                x:Name="FirstLyricsSource"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}"
+                                DropDownClosed="OnPriorityDropDownClosed"
+                                DropDownOpened="OnPriorityDropDownOpened"
+                                ItemsSource="{x:Bind ViewModel.LyricsSourceOptions}"
+                                SelectedIndex="{x:Bind ViewModel.FirstLyricsSourceIndex, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPrioritySecond')}">
                             <ComboBox
                                 x:Name="SecondLyricsSource"
-                                MinWidth="86"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPrioritySecond')}"
                                 DropDownClosed="OnPriorityDropDownClosed"
                                 DropDownOpened="OnPriorityDropDownOpened"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPrioritySecond')}"
                                 ItemsSource="{x:Bind ViewModel.LyricsSourceOptions}"
                                 SelectedIndex="{x:Bind ViewModel.SecondLyricsSourceIndex, Mode=TwoWay}" />
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0" Orientation="Horizontal" Spacing="8">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                AutomationProperties.AccessibilityView="Raw"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="→" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityThird')}">
                             <ComboBox
                                 x:Name="ThirdLyricsSource"
-                                MinWidth="86"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityThird')}"
                                 DropDownClosed="OnPriorityDropDownClosed"
                                 DropDownOpened="OnPriorityDropDownOpened"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityThird')}"
                                 ItemsSource="{x:Bind ViewModel.LyricsSourceOptions}"
                                 SelectedIndex="{x:Bind ViewModel.ThirdLyricsSourceIndex, Mode=TwoWay}" />
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0" Orientation="Horizontal" Spacing="8">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                AutomationProperties.AccessibilityView="Raw"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="→" />
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFourth')}">
                             <ComboBox
                                 x:Name="FourthLyricsSource"
-                                MinWidth="86"
+                                MinWidth="140"
+                                MaxWidth="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFourth')}"
                                 DropDownClosed="OnPriorityDropDownClosed"
                                 DropDownOpened="OnPriorityDropDownOpened"
-                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFourth')}"
                                 ItemsSource="{x:Bind ViewModel.LyricsSourceOptions}"
                                 SelectedIndex="{x:Bind ViewModel.FourthLyricsSourceIndex, Mode=TwoWay}" />
-                        </StackPanel>
-                    </controls:WrapPanel>
-                </controls:SettingsCard>
+                        </controls:SettingsCard>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
@@ -150,9 +134,49 @@
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsAutoLyricsEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
+                <TextBlock x:Uid="LyricsTranslationTab" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
+
                 <controls:SettingsCard x:Uid="LyricsShowTranslation">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsLyricsTranslationEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
+
+                <controls:SettingsCard>
+                    <controls:SettingsCard.Header>
+                        <TextBlock x:Uid="DesktopLyricsTranslation" TextWrapping="Wrap" />
+                    </controls:SettingsCard.Header>
+                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsTranslationEnabled, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard x:Uid="AutoSeparateLyricTranslation">
+                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.AutoSeparateLyricTranslation, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard
+                    x:Name="LlmTranslationCard"
+                    Description="{x:Bind LlmCard.StatusText, Mode=OneWay}"
+                    Header="{x:Bind tool:ToolUtils.GetString('LlmCardHeader')}">
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <ToggleSwitch
+                            x:Name="LlmFeatureEnabledToggle"
+                            MinWidth="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LlmCardEnabledSwitchName')}"
+                            IsEnabled="{x:Bind LlmCard.CanInteract, Mode=OneWay}"
+                            IsOn="{x:Bind LlmCard.FeatureEnabled, Mode=TwoWay}"
+                            OffContent=""
+                            OnContent="" />
+                        <Button
+                            x:Name="LlmConfigureButton"
+                            VerticalAlignment="Center"
+                            Click="ConfigureLlm_Click"
+                            IsEnabled="{x:Bind LlmCard.CanInteract, Mode=OneWay}"
+                            Content="{x:Bind tool:ToolUtils.GetString('LlmConfigureButton')}" />
+                    </StackPanel>
+                </controls:SettingsCard>
+
+                <TextBlock x:Uid="LyricsDisplaySettings" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
                 <controls:SettingsExpander x:Uid="LyricsShowPronunciation">
                     <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsLyricsPronunciationEnabled, Mode=TwoWay}" />
@@ -176,11 +200,13 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="LyricsFontFamily" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ToggleSwitch
                             x:Name="IndependentLyricsFontToggle"
                             MinWidth="0"
                             VerticalAlignment="Center"
+                            OffContent=""
+                            OnContent=""
                             AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('UseIndependentLyricsFont')}"
                             ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('UseIndependentLyricsFont')}"
                             IsOn="{x:Bind ViewModel.AppViewModel.UseIndependentLyricsFont, Mode=TwoWay}" />
@@ -201,11 +227,12 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="LyricsFontSize" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="Auto,*">
+                    <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ToggleSwitch
                             Grid.Column="0"
                             MinWidth="0"
-                            Margin="0,0,10,0"
+                            OffContent=""
+                            OnContent=""
                             IsOn="{x:Bind ViewModel.AppViewModel.IsGlobalFontSizeEnabled, Mode=TwoWay}" />
                         <NumberBox
                             x:Name="LyricsFontSize"
@@ -222,7 +249,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="LyricsFontWeight" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <ComboBox Width="300" SelectedIndex="{x:Bind ViewModel.AppViewModel.LyricsFontWeightIndex, Mode=TwoWay}">
+                    <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.AppViewModel.LyricsFontWeightIndex, Mode=TwoWay}">
                         <ComboBoxItem x:Uid="DesktopLyricsWeightNormal" />
                         <ComboBoxItem x:Uid="DesktopLyricsWeightMedium" />
                         <ComboBoxItem x:Uid="DesktopLyricsWeightSemiBold" />
@@ -236,7 +263,7 @@
                     </controls:SettingsCard.Header>
                     <ComboBox
                         x:Name="LyricsAlignmentComboBox"
-                        Width="300"
+                        Width="220"
                         SelectedValue="{x:Bind ViewModel.AppViewModel.LyricsAlignment, Mode=TwoWay, Converter={StaticResource EnumToStringConverter}}"
                         SelectedValuePath="Tag">
                         <ComboBoxItem x:Uid="Left" Tag="Left" />
@@ -251,7 +278,7 @@
                     </controls:SettingsCard.Header>
                     <NumberBox
                         x:Name="LyricsMarginNumberBox"
-                        Width="300"
+                        Width="220"
                         LargeChange="10"
                         Minimum="0"
                         SmallChange="1"
@@ -265,7 +292,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="LyricsBlurAmount" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="64,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -286,7 +313,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="PlayingLineTopOffset" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="64,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -307,7 +334,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="UnplayedOpacity" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="64,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -328,7 +355,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="TranslatedOpacity" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="64,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -354,7 +381,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="CharFloatAmount" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -375,7 +402,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="CharScaleAmount" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -396,7 +423,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="GlowAmount" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -417,7 +444,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="LongSyllableThreshold" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -439,7 +466,7 @@
                                 <TextBlock x:Uid="TargetFrameRate" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <ComboBox
-                                Width="300"
+                                Width="220"
                                 ItemsSource="{x:Bind ViewModel.AppViewModel.TargetFrameRateOptions}"
                                 SelectedItem="{x:Bind ViewModel.AppViewModel.TargetFrameRate, Mode=TwoWay}">
                                 <ComboBox.ItemTemplate>
@@ -455,13 +482,14 @@
 
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="EnableCustomLyricsColor" />
+                                <TextBlock x:Uid="EnableCustomLyricsColor" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="Auto,*">
+                            <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                 <ToggleSwitch
                                     Grid.Column="0"
                                     MinWidth="0"
-                                    Margin="0,0,10,0"
+                                    OffContent=""
+                                    OnContent=""
                                     IsOn="{x:Bind ViewModel.AppViewModel.IsCustomLyricsColorEnabled, Mode=TwoWay}" />
                                 <controls:ColorPickerButton
                                     Grid.Column="1"
@@ -473,12 +501,12 @@
 
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="ScrollEasingType" />
+                                <TextBlock x:Uid="ScrollEasingType" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
                                 <TextBlock x:Uid="EasingTypeDescription" TextWrapping="Wrap" />
                             </controls:SettingsCard.Description>
-                            <ComboBox Width="300" SelectedIndex="{x:Bind ViewModel.AppViewModel.ScrollEasingTypeIndex, Mode=TwoWay}">
+                            <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.AppViewModel.ScrollEasingTypeIndex, Mode=TwoWay}">
                                 <ComboBoxItem x:Uid="EasingTypeLinear" />
                                 <ComboBoxItem x:Uid="EasingTypeSmoothStep" />
                                 <ComboBoxItem x:Uid="EasingTypeSine" />
@@ -497,12 +525,12 @@
 
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
-                                <TextBlock x:Uid="ScrollEasingMode" />
+                                <TextBlock x:Uid="ScrollEasingMode" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
                             <controls:SettingsCard.Description>
                                 <TextBlock x:Uid="EaseModeDescription" TextWrapping="Wrap" />
                             </controls:SettingsCard.Description>
-                            <ComboBox Width="300" SelectedIndex="{x:Bind ViewModel.AppViewModel.ScrollEasingModeIndex, Mode=TwoWay}">
+                            <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.AppViewModel.ScrollEasingModeIndex, Mode=TwoWay}">
                                 <ComboBoxItem x:Uid="EaseModeIn" />
                                 <ComboBoxItem x:Uid="EaseModeOut" />
                                 <ComboBoxItem x:Uid="EaseModeInOut" />
@@ -521,7 +549,7 @@
                     </controls:SettingsCard.Header>
                     <ComboBox
                         x:Name="DesktopLyricsMode"
-                        Width="300"
+                        Width="220"
                         SelectedValue="{x:Bind ViewModel.DesktopLyrics.Mode, Mode=TwoWay, Converter={StaticResource EnumToStringConverter}}"
                         SelectedValuePath="Tag">
                         <ComboBoxItem
@@ -549,7 +577,7 @@
                         <TextBlock x:Uid="DesktopLyricsFontSize" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <NumberBox
-                        Width="300"
+                        Width="220"
                         LargeChange="10"
                         Maximum="200"
                         Minimum="10"
@@ -560,7 +588,7 @@
 
                 <controls:SettingsCard x:Uid="DesktopLyricsTaskbarLyricsWidth">
                     <NumberBox
-                        Width="300"
+                        Width="220"
                         LargeChange="100"
                         Maximum="2400"
                         Minimum="240"
@@ -573,11 +601,13 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="DesktopLyricsFontFamily" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ToggleSwitch
                             x:Name="IndependentDesktopLyricsFontToggle"
                             MinWidth="0"
                             VerticalAlignment="Center"
+                            OffContent=""
+                            OnContent=""
                             AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('UseIndependentDesktopLyricsFont')}"
                             ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('UseIndependentDesktopLyricsFont')}"
                             IsOn="{x:Bind ViewModel.AppViewModel.UseIndependentDesktopLyricsFont, Mode=TwoWay}" />
@@ -598,7 +628,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="DesktopLyricsFontWeight" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <ComboBox Width="300" SelectedIndex="{x:Bind ViewModel.AppViewModel.DesktopLyricsWeightIndex, Mode=TwoWay}">
+                    <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.AppViewModel.DesktopLyricsWeightIndex, Mode=TwoWay}">
                         <ComboBoxItem x:Uid="DesktopLyricsWeightNormal" />
                         <ComboBoxItem x:Uid="DesktopLyricsWeightMedium" />
                         <ComboBoxItem x:Uid="DesktopLyricsWeightSemiBold" />
@@ -610,11 +640,12 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="DesktopLyricsCustomColor" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="Auto,*">
+                    <Grid Width="220" ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ToggleSwitch
                             Grid.Column="0"
                             MinWidth="0"
-                            Margin="0,0,10,0"
+                            OffContent=""
+                            OnContent=""
                             IsOn="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsCustomColorEnabled, Mode=TwoWay}" />
                         <controls:ColorPickerButton
                             Grid.Column="1"
@@ -622,13 +653,6 @@
                             IsEnabled="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsCustomColorEnabled, Mode=OneWay}"
                             SelectedColor="{x:Bind ViewModel.AppViewModel.DesktopLyricsColor, Mode=TwoWay}" />
                     </Grid>
-                </controls:SettingsCard>
-
-                <controls:SettingsCard>
-                    <controls:SettingsCard.Header>
-                        <TextBlock x:Uid="DesktopLyricsTranslation" TextWrapping="Wrap" />
-                    </controls:SettingsCard.Header>
-                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsDesktopLyricsTranslationEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 
                 <controls:SettingsCard>
@@ -642,7 +666,7 @@
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="DesktopLyricsShadowAmount" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
-                    <Grid Width="300" ColumnDefinitions="100,*">
+                    <Grid Width="220" ColumnDefinitions="64,*">
                         <TextBlock
                             Grid.Column="0"
                             Margin="5,0"
@@ -677,7 +701,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="DesktopLyricsGlowAmount" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -705,7 +729,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="DesktopLyricsCharFloatAmount" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -733,7 +757,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="DesktopLyricsCharScaleAmount" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"
@@ -754,7 +778,7 @@
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="DesktopLyricsLongSyllableThreshold" TextWrapping="Wrap" />
                             </controls:SettingsCard.Header>
-                            <Grid Width="300" ColumnDefinitions="100,*">
+                            <Grid Width="220" ColumnDefinitions="64,*">
                                 <TextBlock
                                     Grid.Column="0"
                                     Margin="5,0"

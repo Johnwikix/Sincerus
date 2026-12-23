@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "community.sincerus.vinyl-glow",
+  "version": "1.0.0",
+  "minHostVersion": "1.0.0",
+  "name": {
+    "default": "Vinyl Glow",
+    "zh-CN": "黑胶流光"
+  },
+  "description": {
+    "default": "Slowly rotating blurred album cover backdrop.",
+    "zh-CN": "缓慢旋转并柔化的专辑封面背景。"
+  },
+  "author": "Sincerus",
+  "license": "MIT",
+  "entry": "shader.hlsl",
+  "render": {
+    "hdrMode": "auto-sdr",
+    "renderScale": 0.5,
+    "postBlurRatio": 0.08,
+    "previewTime": 1.5
+  },
+  "capabilities": {
+    "needsArtwork": true,
+    "needsAudio": false
+  },
+  "parameters": [
+    {
+      "key": "spinSpeed",
+      "type": "slider",
+      "label": { "default": "Spin Speed", "zh-CN": "旋转速度" },
+      "default": 0.4,
+      "min": 0.0,
+      "max": 2.0,
+      "step": 0.05
+    }
+  ]
+}

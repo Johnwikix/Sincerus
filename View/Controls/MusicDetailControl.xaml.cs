@@ -25,6 +25,7 @@ public sealed partial class MusicDetailControl : UserControl
     public FrameworkElement TitleElement => SongTitleText;
     /// <summary>获取与封面协调进入的文本与按钮。</summary>
     internal UIElement[] CoordinatedElements { get; }
+    private bool _isStackedLayout;
 
     /// <summary>初始化属性视图，布局变化只调整视觉排列。</summary>
     public MusicDetailControl()
@@ -32,6 +33,7 @@ public sealed partial class MusicDetailControl : UserControl
         InitializeComponent();
         CoordinatedElements = [HeroText];
         SizeChanged += OnSizeChanged;
+        HeroText.SizeChanged += HeroText_SizeChanged;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -98,32 +100,56 @@ public sealed partial class MusicDetailControl : UserControl
     private void WorkspaceTabs_SelectionChanged(object sender, SelectionChangedEventArgs args) => UpdateSpectrumActive();
     private void UpdateSpectrumActive()
         => ViewModel?.Spectrogram.SetActive(IsLoaded && ReferenceEquals(WorkspaceTabs.SelectedItem, SpectrumTab));
+    private void HeroText_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (!_isStackedLayout) return;
+        double target = ResolveStackedCoverSize();
+        if (Math.Abs(ArtworkRegion.Width - target) >= 0.5)
+            ApplyCoverSize(target, stacked: true);
+    }
+
+    private double ResolveStackedCoverSize()
+    {
+        double textHeight = HeroText.ActualHeight > 0 ? HeroText.ActualHeight : HeroText.DesiredSize.Height;
+        return Math.Clamp(textHeight, 112d, 156d);
+    }
+
+    private void ApplyCoverSize(double coverSize, bool stacked)
+    {
+        HeroLayout.ColumnDefinitions[0].Width = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(coverSize);
+        ArtworkRegion.Width = ArtworkRegion.Height = coverSize;
+        CoverHost.Width = CoverHost.Height = coverSize;
+        IdentityLayout.ColumnDefinitions[0].Width = new GridLength(coverSize);
+        FooterBar.ColumnDefinitions[0].Width = HeroLayout.ColumnDefinitions[0].Width;
+    }
+
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
     {
         // 矮窗口优先保留侧栏，避免封面占去编辑区的垂直空间；极窄时才继续堆叠。
         bool shortWindow = args.NewSize.Height < 540;
+        bool veryNarrow = args.NewSize.Width < 560;
         bool stacked = args.NewSize.Width < 810 && (!shortWindow || args.NewSize.Width < 760);
         bool compact = args.NewSize.Width < 810 || shortWindow;
-        double gutter = compact ? 24 : 32;
-        double coverSize = stacked ? 112 : compact ? 200 : 240;
+        bool enteringStacked = stacked && !_isStackedLayout;
+        _isStackedLayout = stacked;
+        double gutter = veryNarrow ? 16 : compact ? 24 : 32;
+        double coverSize = stacked ? (enteringStacked ? 112d : ResolveStackedCoverSize()) : compact ? 200 : 240;
         double columnGap = compact ? 24 : 36;
         DetailRoot.Padding = new Thickness(gutter, compact ? 12 : 16, gutter, compact ? 16 : 20);
         HeaderBar.Margin = new Thickness(0, 0, 0, compact ? 12 : 20);
         HeroLayout.RowSpacing = stacked ? 12 : 0;
-        HeroLayout.ColumnDefinitions[0].Width = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(coverSize);
         HeroLayout.ColumnDefinitions[1].Width = new GridLength(stacked ? 0 : columnGap);
         HeroLayout.ColumnDefinitions[2].Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         HeroLayout.RowDefinitions[0].Height = stacked ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
         HeroLayout.RowDefinitions[1].Height = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Grid.SetColumnSpan(IdentityScroll, stacked ? 3 : 1);
         IdentityScroll.VerticalScrollBarVisibility = stacked ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
-        ArtworkRegion.Width = ArtworkRegion.Height = coverSize;
-        CoverHost.Width = CoverHost.Height = coverSize;
-        IdentityLayout.ColumnDefinitions[0].Width = new GridLength(coverSize);
+        ApplyCoverSize(coverSize, stacked);
         Grid.SetColumnSpan(ArtworkRegion, stacked ? 1 : 2);
         Grid.SetRow(HeroText, stacked ? 0 : 1);
         Grid.SetColumn(HeroText, stacked ? 1 : 0);
         Grid.SetColumnSpan(HeroText, stacked ? 1 : 2);
+        HeroText.VerticalAlignment = stacked ? VerticalAlignment.Top : VerticalAlignment.Stretch;
         HeroText.Margin = stacked ? new Thickness(20, 0, 0, 0) : new Thickness(0, 20, 0, 0);
         SongTitleText.FontSize = compact ? 22 : 26;
         SongTitleText.MaxLines = stacked ? 1 : compact ? 2 : 3;
@@ -132,7 +158,6 @@ public sealed partial class MusicDetailControl : UserControl
         Grid.SetRow(WorkspaceViewport, stacked ? 1 : 0);
         Grid.SetColumn(WorkspaceViewport, stacked ? 0 : 2);
         Grid.SetColumnSpan(WorkspaceViewport, stacked ? 3 : 1);
-        FooterBar.ColumnDefinitions[0].Width = HeroLayout.ColumnDefinitions[0].Width;
         FooterBar.ColumnDefinitions[1].Width = HeroLayout.ColumnDefinitions[1].Width;
         FooterBar.ColumnDefinitions[2].Width = HeroLayout.ColumnDefinitions[2].Width;
         Grid.SetColumn(FooterButtons, stacked ? 0 : 2);

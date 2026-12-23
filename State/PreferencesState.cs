@@ -52,9 +52,12 @@ public sealed class PreferencesState : ObservableObject
     public bool IsMusicInfoVisible { get => Appearance.IsMusicInfoVisible; set => Appearance.IsMusicInfoVisible = value; }
     public AnimatedWin2dControls.Impressionist.PaletteAlgorithm PaletteAlgorithm { get => Appearance.PaletteAlgorithm; set => Appearance.PaletteAlgorithm = value; }
     public AnimatedWin2dControls.BackgroundShaderMode BackgroundShader { get => Appearance.BackgroundShader; set => Appearance.BackgroundShader = value; }
+    public string BackgroundShaderId { get => Appearance.BackgroundShaderId; set => Appearance.BackgroundShaderId = value; }
+    public int BackgroundShaderParamsVersion => Appearance.BackgroundShaderParamsVersion;
     public int CoverSize { get => Appearance.CoverSize; set => Appearance.CoverSize = value; }
     public int DsdGain { get => Audio.DsdGain; set => Audio.DsdGain = value; }
     public bool IsAutoLyricsEnabled { get => Lyrics.IsAutoLyricsEnabled; set => Lyrics.IsAutoLyricsEnabled = value; }
+    public bool AutoSeparateLyricTranslation { get => Lyrics.AutoSeparateLyricTranslation; set => Lyrics.AutoSeparateLyricTranslation = value; }
     public bool IsLyricsTranslationEnabled { get => Lyrics.IsLyricsTranslationEnabled; set => Lyrics.IsLyricsTranslationEnabled = value; }
     public bool IsLyricsPronunciationEnabled { get => Lyrics.IsLyricsPronunciationEnabled; set => Lyrics.IsLyricsPronunciationEnabled = value; }
     public bool IsMandarinPronunciationEnabled { get => Lyrics.IsMandarinPronunciationEnabled; set => Lyrics.IsMandarinPronunciationEnabled = value; }

@@ -209,7 +209,7 @@ internal sealed class PlaybackSceneCoverPresenter(TimeProvider? timeProvider = n
     private static float GetArtworkRadius(Rect bounds, int radiusAmount)
         => (float)(Math.Min(bounds.Width, bounds.Height) * Math.Clamp(radiusAmount, 0, 100) / 200);
 
-    private static Rect FitArtwork(Rect slot, Size source)
+    internal static Rect FitArtwork(Rect slot, Size source)
     {
         double scale = Math.Min(slot.Width / source.Width, slot.Height / source.Height);
         double width = source.Width * scale;

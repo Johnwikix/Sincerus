@@ -115,6 +115,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "native-diagnostics.log"), "");
             Resources.MergedDictionaries.Add(new XamlControlsResources());
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/BtnStyle.xaml") });
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/ColorStyle.xaml") });
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Generic.xaml") });
             await database.CreateTableAsync<PlayListMusic>();
             await database.ExecuteAsync("CREATE TABLE PlayList(Id INTEGER PRIMARY KEY)");
@@ -135,7 +136,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             var editorFactory = new FixtureEditorFactory(data, app);
             var analysis = new FixtureEnrichment();
             home = new(app, data, statistics, new HomeRecommendationService(), playback, folders, remote, NullLogger<HomeViewModel>.Instance, editorFactory, editorFactory.Sessions, analysis, new FixtureEnrichment());
-            using var services = new ServiceCollection().AddSingleton(home).BuildServiceProvider();
+            using var services = new ServiceCollection().AddSingleton(home).AddSingleton(app).BuildServiceProvider();
             App.Services = services;
             App.MainWindow = new CoverFixtureMainWindow();
             window = App.MainWindow;
@@ -144,6 +145,12 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             if (Environment.GetCommandLineArgs().Contains("--playlist-row"))
             {
                 await CheckPlaylistRowAsync(window);
+                File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
+                return;
+            }
+            if (Environment.GetCommandLineArgs().Contains("--album-details"))
+            {
+                await AlbumDetailsChecks.RunAsync(data, app, Check);
                 File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
                 return;
             }
@@ -1202,10 +1209,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Task.Delay(820);
             var card = Descendants<HomeHeroCard>(page).First();
             Check(((MusicCoverControl)card.FindName("Artwork")).Visibility == Visibility.Visible
-                && Grid.GetRow(collage) == 0 && Grid.GetColumn(collage) == 1
+                && Grid.GetRow(collage) == 2 && Grid.GetColumn(collage) == 0
                 && Grid.GetRowSpan((ContentPresenter)carousel.FindName("PrimaryThumbnail")) == 1
+                && collage.TransformToVisual(slider).TransformPoint(default).Y >= slider.ActualHeight - 1
                 && primary.ActualWidth < 250 && System.Math.Abs(slider.ActualHeight - slider.ActualWidth * 9 / 16) < 1.25,
-                "narrow carousel and collage stay side by side and shrink together without enlarging wrapped tiles");
+                "narrow carousel stacks collage in a single row below the hero without enlarging wrapped tiles");
             await Capture(page, "home-narrow.png");
             var narrowTile = Descendants<HomeCarouselTile>(primary).Single();
             typeof(HomePage).GetMethod("SchedulePreview", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [narrowTile]);
@@ -1221,8 +1229,16 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             var narrowHost = Descendants<HomeSongItem>((ContentPresenter)carousel.FindName("PrimaryThumbnail")).Single();
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(narrowHost).GetPattern(PatternInterface.Invoke)).Invoke();
             await Wait(() => home.IsInDetailMode && !Field<bool>(page, "_detailTransitioning"));
-            Check(Grid.GetRow((StackPanel)details.FindName("HeroText")) == 0 && ((Border)details.FindName("CoverHost")).ActualWidth == 112,
-                "compact song properties use a square cover and identity ribbon above the editing workspace");
+            var coverHost = (Border)details.FindName("CoverHost");
+            var heroText = (StackPanel)details.FindName("HeroText");
+            var detailActions = (StackPanel)details.FindName("Actions");
+            var coverBottom = coverHost.TransformToVisual(details).TransformPoint(new Windows.Foundation.Point(0, coverHost.ActualHeight)).Y;
+            var actionsBottom = detailActions.TransformToVisual(details).TransformPoint(new Windows.Foundation.Point(0, detailActions.ActualHeight)).Y;
+            Check(Grid.GetRow(heroText) == 0
+                && Math.Abs(coverHost.ActualWidth - coverHost.ActualHeight) < 0.5
+                && coverHost.ActualWidth >= 112
+                && Math.Abs(coverBottom - actionsBottom) < 1.5,
+                $"compact song properties enlarge the square cover to align with action buttons ({coverHost.ActualWidth:F1}x{coverHost.ActualHeight:F1}, bottom {coverBottom:F1} vs {actionsBottom:F1})");
             await Capture(page, "home-song-properties-narrow.png");
             Check(!offThread, "view-model state notifications stay on the real WinUI dispatcher");
             var retained = home.Songs;

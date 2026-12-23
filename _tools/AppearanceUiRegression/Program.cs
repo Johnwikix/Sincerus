@@ -31,14 +31,20 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         new Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider(),
         new CommunityToolkit.WinUI.Controls.SettingsControlsRns.CommunityToolkit_WinUI_Controls_SettingsControls_XamlTypeInfo.XamlMetaDataProvider()
     ];
+    private WrapPanelXamlType? _wrapPanelType;
+
     public IXamlType GetXamlType(Type type)
     {
+        if (type == typeof(CommunityToolkit.WinUI.Controls.WrapPanel))
+            return _wrapPanelType ??= new WrapPanelXamlType(this);
         foreach (var provider in _metadata)
             if (provider.GetXamlType(type) is { } result) return result;
         return null!;
     }
     public IXamlType GetXamlType(string fullName)
     {
+        if (fullName == typeof(CommunityToolkit.WinUI.Controls.WrapPanel).FullName)
+            return _wrapPanelType ??= new WrapPanelXamlType(this);
         foreach (var provider in _metadata)
             if (provider.GetXamlType(fullName) is { } result) return result;
         return null!;
@@ -181,5 +187,81 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         while (!condition()) await Task.Delay(20, timeout.Token);
+    }
+
+    private sealed class WrapPanelXamlType(IXamlMetadataProvider provider) : IXamlType
+    {
+        private readonly IXamlType _baseType = provider.GetXamlType(typeof(Panel));
+
+        public IXamlType BaseType => _baseType;
+        public IXamlType BoxedType => null!;
+        public IXamlMember ContentProperty => _baseType.ContentProperty;
+        public string FullName => typeof(CommunityToolkit.WinUI.Controls.WrapPanel).FullName!;
+        public bool IsArray => false;
+        public bool IsBindable => false;
+        public bool IsCollection => false;
+        public bool IsConstructible => true;
+        public bool IsDictionary => false;
+        public bool IsMarkupExtension => false;
+        public IXamlType ItemType => null!;
+        public IXamlType KeyType => null!;
+        public Type UnderlyingType => typeof(CommunityToolkit.WinUI.Controls.WrapPanel);
+
+        public object ActivateInstance() => new CommunityToolkit.WinUI.Controls.WrapPanel();
+        public void AddToMap(object instance, object key, object value) => throw new NotImplementedException();
+        public void AddToVector(object instance, object value) => throw new NotImplementedException();
+        public object CreateFromString(string value) => throw new NotImplementedException();
+        public void RunInitializer() { }
+
+        public IXamlMember GetMember(string name) => name switch
+        {
+            "HorizontalSpacing" => new WrapPanelMember(
+                provider,
+                this,
+                "HorizontalSpacing",
+                typeof(double),
+                static instance => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).HorizontalSpacing,
+                static (instance, value) => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).HorizontalSpacing = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture)),
+            "VerticalSpacing" => new WrapPanelMember(
+                provider,
+                this,
+                "VerticalSpacing",
+                typeof(double),
+                static instance => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).VerticalSpacing,
+                static (instance, value) => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).VerticalSpacing = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture)),
+            "Orientation" => new WrapPanelMember(
+                provider,
+                this,
+                "Orientation",
+                typeof(Orientation),
+                static instance => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).Orientation,
+                static (instance, value) => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).Orientation = value is Orientation o ? o : Enum.Parse<Orientation>(value.ToString()!)),
+            "Padding" => new WrapPanelMember(
+                provider,
+                this,
+                "Padding",
+                typeof(Thickness),
+                static instance => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).Padding,
+                static (instance, value) => ((CommunityToolkit.WinUI.Controls.WrapPanel)instance).Padding = (Thickness)value),
+            _ => _baseType.GetMember(name)
+        };
+    }
+
+    private sealed class WrapPanelMember(
+        IXamlMetadataProvider provider,
+        IXamlType targetType,
+        string name,
+        Type memberType,
+        Func<object, object> getter,
+        Action<object, object> setter) : IXamlMember
+    {
+        public bool IsAttachable => false;
+        public bool IsDependencyProperty => true;
+        public bool IsReadOnly => false;
+        public string Name => name;
+        public IXamlType TargetType => targetType;
+        public IXamlType Type => provider.GetXamlType(memberType);
+        public object GetValue(object instance) => getter(instance);
+        public void SetValue(object instance, object value) => setter(instance, value);
     }
 }

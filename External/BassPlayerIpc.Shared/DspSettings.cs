@@ -162,6 +162,15 @@ public enum LoudnessStatus : byte
     Failed
 }
 
+public enum MqaEvidence : byte { None, Tag, ControlPacket }
+
+/// <summary>软件首次展开的运行状态，独立于控制包识别和真实性验证。</summary>
+public enum MqaCoreStatus : byte { None, Active, Failed }
+
+/// <summary>绑定单次播放。原始率来自控制包，Core 率来自解码器，0 表示未知或未展开。</summary>
+public readonly record struct MqaInfo(long PlaybackId, MqaEvidence Evidence, int OriginalSampleRate,
+    MqaCoreStatus CoreStatus = MqaCoreStatus.None, int CoreSampleRate = 0);
+
 /// <summary>提供播放端当前实际的 PCM/位流及音效状态。</summary>
 public readonly record struct DspState(byte RenderKind, bool EqualizerActive, int Channels,
     LoudnessStatus Loudness, double GainDb, double IntegratedLufs, bool IsEnabled = true, ConvolutionStatus Convolution = ConvolutionStatus.Off, int SampleRate = 0, string OutputDeviceId = "", long OutputGeneration = 0,
@@ -171,6 +180,7 @@ public readonly record struct DspState(byte RenderKind, bool EqualizerActive, in
     SurroundPlaybackStatus SurroundStatus = SurroundPlaybackStatus.Off, long SurroundFailureSequence = 0, bool SurroundFailureStopped = false, bool CanChangePlaybackRate = true)
 {
     public ConfirmedAudioOutput? ConfirmedOutput { get; init; }
+    public MqaInfo Mqa { get; init; }
 }
 
 /// <summary>提供版本化 DSP 协议；独立命令保持旧设置和 EQ 载荷兼容。</summary>
@@ -185,9 +195,11 @@ public static class DspProtocol
     private const int StateV9Size = 320;
     private const int DeviceNameSize = 512;
     private const int DeviceNameOffset = 346;
-    public const int StateSize = DeviceNameOffset + DeviceNameSize;
+    private const int StateV10Size = DeviceNameOffset + DeviceNameSize;
+    private const int StateV11Size = StateV10Size + 13;
+    public const int StateSize = StateV11Size + 5;
 
-    public static bool IsStateSize(int length) => length is 24 or 25 or 26 or 30 or 288 or 296 or 309 or 319 or StateV9Size or StateSize;
+    public static bool IsStateSize(int length) => length is 24 or 25 or 26 or 30 or 288 or 296 or 309 or 319 or StateV9Size or StateV10Size or StateV11Size or StateSize;
 
     /// <summary>写入 DSP 设置。</summary>
     public static void WriteSettings(Span<byte> data, DspSettings settings)
@@ -311,8 +323,13 @@ public static class DspProtocol
         data[0] = state.RenderKind;
         data[1] = state.EqualizerActive ? (byte)1 : (byte)0;
         data[2] = (byte)state.Loudness;
-        data[3] = 10;
+        data[3] = 12;
         data.Slice(StateV9Size, StateSize - StateV9Size).Clear();
+        data[StateV10Size] = (byte)state.Mqa.Evidence;
+        BinaryPrimitives.WriteInt64LittleEndian(data[(StateV10Size + 1)..], state.Mqa.PlaybackId);
+        BinaryPrimitives.WriteInt32LittleEndian(data[(StateV10Size + 9)..], state.Mqa.OriginalSampleRate);
+        data[StateV11Size] = (byte)state.Mqa.CoreStatus;
+        BinaryPrimitives.WriteInt32LittleEndian(data[(StateV11Size + 1)..], state.Mqa.CoreSampleRate);
         if (state.ConfirmedOutput is { } output)
         {
             data[320] = (byte)output.Transport;
@@ -358,7 +375,9 @@ public static class DspProtocol
         bool legacy = data.Length == 24 && data[3] == 1;
         bool v2 = data.Length == 25 && data[3] == 2;
         bool v3 = data.Length == 26 && data[3] == 3;
-        bool v10 = data.Length == StateSize && data[3] == 10;
+        bool v12 = data.Length == StateSize && data[3] == 12;
+        bool v11 = data.Length == StateV11Size && data[3] == 11 || v12;
+        bool v10 = data.Length == StateV10Size && data[3] == 10 || v11;
         bool v9 = (data.Length == StateV9Size && data[3] == 9) || v10;
         if (v9 && data[319] > 1) throw new ArgumentException("Invalid playback rate capability.");
         bool v8 = (data.Length == 319 && data[3] == 8) || v9;
@@ -389,8 +408,25 @@ public static class DspProtocol
             v8 ? (SurroundPlaybackStatus)data[309] : SurroundPlaybackStatus.Off,
             v8 ? BinaryPrimitives.ReadInt64LittleEndian(data[310..]) : 0, v8 && data[318] != 0, !v9 || data[319] != 0)
         {
-            ConfirmedOutput = v10 ? ReadConfirmedOutput(data) : null
+            ConfirmedOutput = v10 ? ReadConfirmedOutput(data) : null,
+            Mqa = v11 ? ReadMqa(data[StateV10Size..], v12) : default
         };
+    }
+
+    private static MqaInfo ReadMqa(ReadOnlySpan<byte> data, bool hasCore)
+    {
+        var evidence = (MqaEvidence)data[0];
+        long id = BinaryPrimitives.ReadInt64LittleEndian(data[1..]);
+        int rate = BinaryPrimitives.ReadInt32LittleEndian(data[9..]);
+        var status = hasCore ? (MqaCoreStatus)data[13] : MqaCoreStatus.None;
+        int coreRate = hasCore ? BinaryPrimitives.ReadInt32LittleEndian(data[14..]) : 0;
+        bool hasReport = evidence != MqaEvidence.None || status != MqaCoreStatus.None;
+        if (evidence > MqaEvidence.ControlPacket || id < 0 || (id > 0) != hasReport
+            || status > MqaCoreStatus.Failed
+            || (status == MqaCoreStatus.Active ? coreRate is not (88200 or 96000) : coreRate != 0)
+            || rate is < 0 or > 8192000 || evidence != MqaEvidence.ControlPacket && rate != 0)
+            throw new ArgumentException("Invalid MQA source information.");
+        return new(id, evidence, rate, status, coreRate);
     }
 
     private static ConfirmedAudioOutput? ReadConfirmedOutput(ReadOnlySpan<byte> data)

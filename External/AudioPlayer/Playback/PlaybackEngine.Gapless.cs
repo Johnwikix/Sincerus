@@ -17,7 +17,7 @@ public sealed partial class PlaybackEngine
 
     private IRenderSource OutputSource(Session session)
     {
-        if (session.Kind != RenderKind.Pcm) return session;
+        if (session.Kind != RenderKind.Pcm || session.IsMqaCore) return session;
         if (_gaplessSource?.Current != session)
         {
             CancelGapless();
@@ -248,6 +248,7 @@ public sealed partial class PlaybackEngine
 
     private bool CanPrepareGaplessTarget(GaplessPlan request)
     {
+        if (Decode.MqaExperiment.RequiresCore || _session?.IsMqaCore == true || Decode.MqaExperiment.Matches(request.Path)) return false;
         if (_streamSlots.Count > (_currentStream == Guid.Empty ? 0 : 1)) return false;
         if (request.RemoteSource is { } remote)
             return !_streamSlots.ContainsKey(request.StreamSessionId) && StreamingKind(remote) == RenderKind.Pcm;
@@ -299,7 +300,8 @@ public sealed partial class PlaybackEngine
             request.RemoteSource == null ? EffectiveEnhancement : SpectralEnhancementMode.Off,
             request.RemoteSource == null ? EnhancementMixRate() : null,
             EffectiveResampleMode, EffectiveResampleTarget, _dspSettings?.TransitionStyle == TrackTransitionStyle.Smart,
-            UsesNetworkTransition(request), (_dspSettings?.CrossfadeMilliseconds ?? DspSettings.DefaultCrossfadeMilliseconds) + 250));
+            UsesNetworkTransition(request), (_dspSettings?.CrossfadeMilliseconds ?? DspSettings.DefaultCrossfadeMilliseconds) + 250,
+            MqaCoreEnabled));
 
     private Session? OpenGaplessSession(GaplessPreparation preparation, CancellationToken token)
     {
@@ -314,6 +316,7 @@ public sealed partial class PlaybackEngine
             enhancementDeviceRate: preparation.EnhancementDeviceRate, resampleMode: preparation.ResampleMode,
             resampleTargetRate: preparation.ResampleTargetRate, measureTransitionIntro: preparation.MeasureTransitionIntro,
             requiredPcmFormat: preparation.Current, sampleRange: preparation.Request.SampleRange,
+            mqaCore: preparation.MqaCoreEnabled ? Decode.MqaCoreMode.Auto : Decode.MqaCoreMode.Off,
             standbyMilliseconds: preparation.NetworkTransition ? preparation.StandbyMilliseconds : 0);
     }
 

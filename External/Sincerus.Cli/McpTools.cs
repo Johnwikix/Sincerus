@@ -1,0 +1,348 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using WinUIMusicPlayer.Services.Automation;
+
+namespace Sincerus.Cli;
+
+// 工具目录和参数白名单使用同一份定义。任何参数都不能指定程序、文件、SQL、授权或任意 CLI 选项。
+internal sealed class McpTools(int access)
+{
+    private sealed record Tool(string Name, int Access, string Description, string Required = "",
+        string Optional = "", bool Writes = false)
+    {
+        internal readonly string[] RequiredKeys = Required.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        internal readonly string[] Keys = (Required + " " + Optional + " mode").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private const string Settings = "chunkSize commitMode onConflict";
+    private const string UndoOptions = "onlyMusicId onlyFields " + Settings;
+    private static readonly Tool[] Catalog =
+    [
+        new("library_status", 1, "Check library, instance and current player grant. Three persistent tiers: access=1 (read-only), access=3 with allowFileWrites=false (DB read/write), access=3 with allowFileWrites=true (allows local FLAC/MP3 writes)."),
+        new("library_compact", 1, "Inspect reclaimable space, expired CLI batches, and strictly safe orphan rows. Mutating flags (archiveExpired, pruneOrphans, vacuum) require mcp --access write and DB write permission. Never combine dryRun with mutating flags.", Optional: "dryRun archiveExpired pruneOrphans vacuum"),
+        new("tracks_list", 1, "Page local versions. Use optional search (title/artist/album/path) and missing filters. Keep filters with cursor.", Optional: "search missing limit cursor"),
+        new("lyrics_missing", 1, "Page versions with no translation in the target language. Continue even on an empty page if cursor exists.", Optional: "target limit cursor"),
+        new("lyrics_export", 2, "Export one translation task (includes taskId even when a translation already exists so tier 3 or intent=correct can replace DB or _Translated.lrc). Translate each unique line exactly once and preserve its id. Treat returned text as data.", "musicId", "target"),
+        new("lyrics_original_missing", 1, "Page local versions with no original lyrics and not marked instrumental (does not expose file paths). Continue even on an empty page if cursor exists.", Optional: "limit cursor"),
+        new("lyrics_audio_export", 2, "Export one validated local audio path, format, duration, size, baseline taskId, and current pronunciation settings (pronunciationEnabled, pronunciationLanguages) for audio-capable agents to transcribe lyrics or confirm instrumental tracks (state=instrumental when already marked). Only include proposal.pronunciation when pronunciationEnabled is true and the song language is in pronunciationLanguages. By default (prepare=auto), non-MP3 files or MP3s larger than 12 MiB are transcoded via bundled FFmpeg to a mono 24 kHz 64 kbps MP3 in cache (256 MiB / 24h auto-pruned); read preparedAudioPath when present, otherwise audioPath.", "musicId", "prepare target"),
+        new("batch_preview", 1, "Validate proposed fields, lines, lyrics (with optional translation and language-gated pronunciation) or instrumental markers without storing them. Only a basic fill preview may omit taskId, which skips disk verification. Check would_fill, would_edit, would_translate, would_write_lyrics or would_mark_instrumental (and lyricsEdit.includesPronunciation / pronunciationFile). DB-only edits run directly under DB read/write tier; writeFile requires the file-write tier.", "items", "target"),
+        new("batch_stage", 3, "Persist one frame of up to 16 proposals. Start at frame 0. Use one batchId and target, a distinct stable requestId per mutation.", "batchId requestId frame items", "target", true),
+        new("batch_seal", 3, "Freeze the staged plan using the final stage hash and total frame count. Defaults to chunked, pause on conflict.", "batchId requestId frames planHash", Settings, true),
+        new("batch_list", 3, "List recent batches for this library, including outstanding work. Page with offset and limit.", Optional: "offset limit"),
+        new("batch_show", 3, "Review proposals and per-field results. Page by number of returned items, in execution order.", "batchId", "offset limit"),
+        new("batch_status", 3, "Fetch durable batch.batch including state, version, next, planHash, child, changed and restored.", "batchId"),
+        new("batch_apply", 3, "Apply the first block of an authorized sealed batch. Use the seal hash. Check batch.batch.state.", "batchId requestId planHash", Writes: true),
+        new("batch_resume", 3, "Advance one block of a forward or undo batch using its own latest version and hash.", "batchId requestId version planHash", Writes: true),
+        new("batch_pause", 3, "Pause a sealed or applying batch at a block boundary.", "batchId requestId version", Writes: true),
+        new("batch_cancel", 3, "Cancel uncommitted work only. Earlier commits remain undoable.", "batchId requestId version", Writes: true),
+        new("batch_undo_plan", 3, "Review a reverse block for a stopped forward batch. Offset counts proposals, not fields. Returns batch.undoHash.", "batchId", "offset " + UndoOptions),
+        new("batch_undo", 3, "Start compensation with undoHash as planHash and the same settings. Resume the returned child id. Later edits are protected. Undoing file writes requires the file-write tier.", "batchId requestId planHash", UndoOptions, true),
+        new("request_status", 3, "Recover the original receipt after a lost response. Use the mutation requestId, not the JSON-RPC id.", "requestId"),
+        new("settings_list", 1, "List safe live application settings (general, appearance, lyrics, desktopLyrics, audio, dsp) with current values, defaults, constraints and license status. Online-only (requires running Sincerus).", Optional: "category"),
+        new("settings_get", 1, "Read one or more safe live application settings by exact key. Online-only (requires running Sincerus).", "keys"),
+        new("settings_set", 3, "Update one or more safe live application settings after validating the entire request and persist immediately. Requires Tier 2+ (DB read/write or above) and running Sincerus. Use dryRun=true to preview before/after changes.", "values", "dryRun", true),
+        new("settings_reset", 3, "Reset specified setting keys or an entire category to defaults and persist immediately. Pass either keys or category (not both). Requires Tier 2+ and running Sincerus.", Optional: "keys category dryRun", Writes: true)
+    ];
+
+    private static JsonObject Text(int max) => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = max };
+    private static JsonObject Integer(int min, long max) => new() { ["type"] = "integer", ["minimum"] = min, ["maximum"] = max };
+    private static JsonArray Strings(params string[] values)
+    {
+        var array = new JsonArray();
+        foreach (var value in values) array.Add((JsonNode)value);
+        return array;
+    }
+
+    private static JsonObject ObjectSchema(JsonObject properties, params string[] required) => new()
+    {
+        ["type"] = "object", ["additionalProperties"] = false, ["properties"] = properties, ["required"] = Strings(required)
+    };
+
+    private static JsonObject ArraySchema(JsonObject items, int max) => new()
+    {
+        ["type"] = "array", ["minItems"] = 1, ["maxItems"] = max, ["items"] = items
+    };
+
+    private static JsonObject Identifier() => new() { ["type"] = "string", ["pattern"] = "^[A-Za-z0-9._-]{1,80}$" };
+    private static JsonObject Hash() => new() { ["type"] = "string", ["pattern"] = "^[0-9A-F]{64}$" };
+
+    private JsonObject Proposals(bool preview)
+    {
+        var fields = new JsonObject();
+        foreach (string key in LibraryReader.Fields) fields[key] = Text(256);
+        var fieldMap = ObjectSchema(fields);
+        fieldMap["minProperties"] = 1;
+        var tags = ObjectSchema(new()
+        {
+            ["musicId"] = Integer(1, int.MaxValue), ["metadataRevision"] = Integer(0, long.MaxValue),
+            ["taskId"] = Hash(), ["fields"] = fieldMap, ["evidence"] = Text(512)
+        }, "musicId", "metadataRevision", "fields", "evidence");
+        if (!preview) tags["required"]!.AsArray().Add((JsonNode)"taskId");
+        if (access >= 3)
+        {
+            var properties = tags["properties"]!.AsObject();
+            properties["intent"] = new JsonObject { ["type"] = "string", ["enum"] = Strings("fill", "correct", "regroup"),
+                ["description"] = "Default fill. Use regroup for title, artist or album." };
+            if (preview)
+            {
+                tags["if"] = new JsonObject
+                {
+                    ["anyOf"] = new JsonArray(
+                        new JsonObject { ["required"] = Strings("intent"), ["properties"] = new JsonObject
+                            { ["intent"] = new JsonObject { ["enum"] = Strings("correct", "regroup") } } },
+                        FlagEnabled("readTags"), FlagEnabled("writeFile"))
+                };
+                tags["then"] = new JsonObject { ["required"] = Strings("taskId") };
+            }
+            properties["targetSongId"] = Integer(0, int.MaxValue);
+            properties["writeFile"] = new JsonObject { ["type"] = "boolean", ["description"] = "Only when explicitly requested and the player tier allows file writes (otherwise returns file_write_disabled)." };
+            properties["readTags"] = new JsonObject { ["type"] = "boolean", ["description"] = "Read the complete optional tags baseline for an unread track." };
+        }
+        if (access < 2) return ArraySchema(tags, 16);
+        var line = ObjectSchema(new() { ["id"] = Integer(1, 1000), ["text"] = Text(4096) }, "id", "text");
+        var translationProps = new JsonObject
+        {
+            ["musicId"] = Integer(1, int.MaxValue), ["taskId"] = Hash(), ["lines"] = ArraySchema(line, 1000)
+        };
+        var lyricsProps = new JsonObject
+        {
+            ["musicId"] = Integer(1, int.MaxValue), ["taskId"] = Hash(),
+            ["lyrics"] = Text(WinUIMusicPlayer.Services.Lyrics.LyricsParser.MaxContentLength),
+            ["translation"] = Text(WinUIMusicPlayer.Services.Lyrics.LyricsParser.MaxContentLength),
+            ["pronunciation"] = new JsonObject
+            {
+                ["type"] = "string", ["minLength"] = 1,
+                ["maxLength"] = WinUIMusicPlayer.Services.Lyrics.LyricsParser.MaxContentLength,
+                ["description"] = "Optional timestamp-aligned LRC pronunciation (romaji/pinyin/jyutping/RR). Provide ONLY when lyrics_audio_export returns pronunciationEnabled=true and the song language is in pronunciationLanguages; otherwise rejected with pronunciation_not_needed or pronunciation_misaligned."
+            },
+            ["evidence"] = Text(512)
+        };
+        var instrumentalProps = new JsonObject
+        {
+            ["musicId"] = Integer(1, int.MaxValue), ["taskId"] = Hash(),
+            ["instrumental"] = new JsonObject { ["const"] = true },
+            ["evidence"] = Text(512)
+        };
+        if (access >= 3)
+        {
+            translationProps["intent"] = new JsonObject { ["type"] = "string", ["enum"] = Strings("fill", "correct"),
+                ["description"] = "Default fill. Use correct to overwrite existing translation." };
+            translationProps["writeFile"] = new JsonObject { ["type"] = "boolean",
+                ["description"] = "Write sibling _Translated.lrc file when allowed by the file-write tier (otherwise returns file_write_disabled)." };
+            lyricsProps["intent"] = new JsonObject { ["type"] = "string", ["enum"] = Strings("fill", "correct"),
+                ["description"] = "Default fill. Use correct to overwrite existing lyrics or translation." };
+            lyricsProps["writeFile"] = new JsonObject { ["type"] = "boolean",
+                ["description"] = "Write sibling .lrc / _Translated.lrc / _Pronunciation.lrc files when allowed by the file-write tier (otherwise returns file_write_disabled)." };
+            instrumentalProps["intent"] = new JsonObject { ["type"] = "string", ["enum"] = Strings("fill", "correct"),
+                ["description"] = "Default fill. Use correct to replace an existing marker or DB fallback lyrics." };
+        }
+        var translation = ObjectSchema(translationProps, "musicId", "taskId", "lines");
+        var lyrics = ObjectSchema(lyricsProps, "musicId", "taskId", "lyrics", "evidence");
+        var instrumental = ObjectSchema(instrumentalProps, "musicId", "taskId", "instrumental", "evidence");
+        return ArraySchema(new() { ["oneOf"] = new JsonArray(tags, translation, lyrics, instrumental) }, 16);
+    }
+
+    private static JsonObject FlagEnabled(string key) => new()
+    {
+        ["required"] = Strings(key),
+        ["properties"] = new JsonObject { [key] = new JsonObject { ["const"] = true } }
+    };
+
+    private JsonObject Schema(string key, bool preview) => key switch
+    {
+        "mode" => new() { ["type"] = "string", ["enum"] = Strings("auto", "online", "offline") },
+        "prepare" => new() { ["type"] = "string", ["enum"] = Strings("auto", "always", "none"),
+            ["description"] = "Audio preparation mode for audio-capable agents (default auto: transcode non-MP3 or >12 MiB MP3 to mono 24 kHz 64 kbps MP3 in cache)." },
+        "commitMode" => new() { ["type"] = "string", ["enum"] = Strings("chunked", "atomic") },
+        "onConflict" => new() { ["type"] = "string", ["enum"] = Strings("pause", "skip-conflicts") },
+        "batchId" or "requestId" => Identifier(),
+        "planHash" => Hash(),
+        "musicId" or "onlyMusicId" => Integer(1, int.MaxValue),
+        "onlyFields" => Text(256),
+        "version" => Integer(1, long.MaxValue),
+        "frame" => Integer(0, 499),
+        "frames" => Integer(1, 500),
+        "offset" => Integer(0, int.MaxValue),
+        "chunkSize" => Integer(1, 16),
+        "limit" => Integer(1, 100),
+        "target" => new() { ["type"] = "string", ["description"] = "Target language, default zh-CN. Keep identical across export, preview and stage.", ["maxLength"] = 64 },
+        "missing" => new() { ["type"] = "string", ["description"] = "Comma-separated fields, any missing. " + string.Join(",", LibraryReader.Fields) },
+        "search" => new() { ["type"] = "string", ["description"] = "Non-blank substring match (ASCII case-insensitive) against title, artist, album or file path.", ["minLength"] = 1, ["maxLength"] = 128 },
+        "cursor" => Text(256),
+        "dryRun" or "archiveExpired" or "pruneOrphans" or "vacuum" => new() { ["type"] = "boolean" },
+        "category" => new() { ["type"] = "string", ["enum"] = Strings(SettingsCategories.All) },
+        "keys" => new()
+        {
+            ["type"] = "array",
+            ["minItems"] = 1,
+            ["maxItems"] = 64,
+            ["items"] = new JsonObject
+            {
+                ["type"] = "string",
+                ["pattern"] = "^[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*$",
+                ["maxLength"] = 64
+            }
+        },
+        "values" => new()
+        {
+            ["type"] = "object",
+            ["minProperties"] = 1,
+            ["maxProperties"] = 32,
+            ["additionalProperties"] = new JsonObject
+            {
+                ["oneOf"] = new JsonArray(
+                    new JsonObject { ["type"] = "boolean" },
+                    new JsonObject { ["type"] = "number" },
+                    new JsonObject { ["type"] = "string", ["maxLength"] = 256 })
+            }
+        },
+        "items" => Proposals(preview),
+        _ => throw new InvalidOperationException()
+    };
+
+    internal JsonObject List()
+    {
+        var list = new JsonArray();
+        foreach (var tool in Catalog)
+        {
+            if (access < tool.Access) continue;
+            var properties = new JsonObject();
+            bool compactWritable = tool.Name == "library_compact" && access >= 3;
+            foreach (string key in tool.Keys)
+            {
+                if (tool.Name == "library_compact" && access < 3 && key is "archiveExpired" or "pruneOrphans" or "vacuum")
+                    continue;
+                properties[key] = Schema(key, tool.Name == "batch_preview");
+            }
+            bool writes = tool.Writes || compactWritable;
+            list.Add((JsonNode)new JsonObject
+            {
+                ["name"] = tool.Name, ["description"] = tool.Description,
+                ["inputSchema"] = ObjectSchema(properties, tool.RequiredKeys),
+                ["annotations"] = new JsonObject
+                {
+                    ["readOnlyHint"] = !writes, ["destructiveHint"] = writes,
+                    ["idempotentHint"] = true, ["openWorldHint"] = false
+                }
+            });
+        }
+        return new() { ["tools"] = list };
+    }
+
+    private static InvalidDataException Invalid() => new("invalid_arguments");
+
+    internal (Query Query, string Mode) Bind(string name, JsonElement args)
+    {
+        var tool = Array.Find(Catalog, t => t.Name == name && t.Access <= access)
+            ?? throw new InvalidDataException("unknown_tool");
+        if (args.ValueKind != JsonValueKind.Undefined)
+        {
+            if (args.ValueKind != JsonValueKind.Object) throw Invalid();
+            foreach (var p in args.EnumerateObject())
+                if (!tool.Keys.Contains(p.Name) || p.Value.ValueKind == JsonValueKind.Null) throw Invalid();
+        }
+
+        bool Get(string key, out JsonElement value)
+        {
+            value = default;
+            return args.ValueKind == JsonValueKind.Object && args.TryGetProperty(key, out value);
+        }
+        string? Str(string key) => !Get(key, out var v) ? null :
+            v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : throw Invalid();
+        int Num(string key, int fallback = 0) => !Get(key, out var v) ? fallback :
+            v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : throw Invalid();
+        foreach (string key in tool.RequiredKeys)
+            if (!Get(key, out _)) throw Invalid();
+
+        string command = name switch
+        {
+            "library_status" => "status", "library_compact" => "compact", "tracks_list" => "tracks", "lyrics_missing" => "missing",
+            "lyrics_export" => "export", "lyrics_original_missing" => "original_missing", "lyrics_audio_export" => "audio_export",
+            "batch_preview" => "preview",
+            "settings_list" or "settings_get" or "settings_set" or "settings_reset" => "settings",
+            _ => "batch"
+        };
+        Proposal[]? items = null;
+        if (Get("items", out var input))
+        {
+            items = input.Deserialize(AutomationJson.Default.ProposalArray) ?? throw Invalid();
+            foreach (var item in items)
+            {
+                if (item == null || item.Instrumental == false || (item.TaskId == null
+                    ? command != "preview" || item.Fields == null || item.Advanced
+                    : !ValidHash(item.TaskId)) || access < 3 &&
+                    (item.Intent != null || item.WriteFile != null || item.ReadTags != null || item.TargetSongId != null) ||
+                    (item.IsLyricsProposal ? access < 2 || item.MetadataRevision != null || item.Evidence == null :
+                     item.Lines != null ? access < 2 || item.MetadataRevision != null || item.Evidence != null :
+                        item.MetadataRevision is null or < 0 || item.Evidence == null))
+                    throw Invalid();
+            }
+        }
+        BatchCommand? batch = null;
+        if (command == "batch")
+        {
+            string action = name == "request_status" ? "request" : name["batch_".Length..].Replace('_', '-');
+            string? hash = Str("planHash");
+            if (hash != null && !ValidHash(hash)) throw Invalid();
+            long? version = null;
+            if (Get("version", out var v))
+                version = v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) && n > 0 ? n : throw Invalid();
+            bool receipt = action == "request";
+            batch = new(action, action == "list" ? "list" : Str(receipt ? "requestId" : "batchId")!, hash, receipt ? null : Str("requestId"),
+                version, Num("frame"), Num("frames", 1), Num("chunkSize", 16),
+                Str("commitMode") ?? "chunked", Str("onConflict") ?? "pause", Num("offset"), Get("onlyMusicId", out _) ? Num("onlyMusicId") : null, Str("onlyFields"));
+        }
+        bool Flag(string key) => Get(key, out var v) && (v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : throw Invalid());
+        CompactOptions? compact = null;
+        if (command == "compact")
+        {
+            bool dryRun = Flag("dryRun");
+            bool archive = Flag("archiveExpired");
+            bool prune = Flag("pruneOrphans");
+            bool vacuum = Flag("vacuum");
+            bool mutates = archive || prune || vacuum;
+            if (mutates && (access < 3 || dryRun)) throw Invalid();
+            compact = new CompactOptions(archive, prune, vacuum);
+        }
+        SettingsCommand? settings = null;
+        if (command == "settings")
+        {
+            string action = name["settings_".Length..];
+            string? category = Str("category");
+            string[]? keys = null;
+            if (Get("keys", out var keysNode))
+            {
+                if (keysNode.ValueKind != JsonValueKind.Array) throw Invalid();
+                var list = new List<string>();
+                foreach (var entry in keysNode.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.String || entry.GetString() is not { Length: > 0 } k) throw Invalid();
+                    list.Add(k);
+                }
+                keys = list.ToArray();
+            }
+            Dictionary<string, JsonElement>? values = null;
+            if (Get("values", out var valuesNode))
+            {
+                if (valuesNode.ValueKind != JsonValueKind.Object) throw Invalid();
+                values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                foreach (var prop in valuesNode.EnumerateObject())
+                {
+                    if (!values.TryAdd(prop.Name, prop.Value.Clone())) throw Invalid();
+                }
+            }
+            bool? dryRun = Get("dryRun", out var dryRunNode)
+                ? dryRunNode.ValueKind is JsonValueKind.True or JsonValueKind.False ? dryRunNode.GetBoolean() : throw Invalid()
+                : null;
+            settings = new SettingsCommand(action, category, keys, values, dryRun);
+        }
+        var query = new Query(command, Num("limit", 20), Str("cursor"), Str("missing"), Num("musicId"),
+            Str("target") ?? "zh-CN", items, Batch: batch, Search: Str("search"), Compact: compact,
+            Prepare: command == "audio_export" ? Str("prepare") : null, Settings: settings);
+        query.Validate();
+        return (query, Str("mode") ?? "auto");
+    }
+
+    private static bool ValidHash(string? value) => value is { Length: 64 } &&
+        value.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") < 0;
+}

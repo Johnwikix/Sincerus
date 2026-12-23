@@ -14,12 +14,14 @@
     mc:Ignorable="d">
 
     <ContentDialog.Resources>
+        <Thickness x:Key="ContentDialogSurfaceMargin">12</Thickness>
         <DataTemplate x:Key="FontComboboxTemplate" x:DataType="model:FontInfo">
             <TextBlock FontFamily="{x:Bind FontFamily}" Text="{x:Bind DisplayName}" />
         </DataTemplate>
     </ContentDialog.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <!--  原三列宽度上限：3 × 250 + 2 × 16 列间距 + 两侧各 4 + 10 留白。窄窗仍按可用宽度重排。  -->
+    <Grid MaxWidth="810" RowDefinitions="Auto,Auto,*">
         <Grid Grid.Row="0" Margin="10,0,0,0">
             <TextBlock
                 x:Uid="Settings"
@@ -37,28 +39,37 @@
             </Button>
         </Grid>
 
-        <SelectorBar
-            x:Name="SectionSelector"
+        <ScrollViewer
             Grid.Row="1"
-            Margin="0,0,0,16">
-            <SelectorBarItem
-                x:Uid="SettingsSectionGeneral"
-                FontSize="16"
-                IsSelected="True"
-                Tag="General" />
-            <SelectorBarItem
-                x:Uid="SettingsSectionLyrics"
-                FontSize="16"
-                Tag="Lyrics" />
-            <SelectorBarItem
-                x:Uid="PlaybackSettingsSectionSpatial"
-                FontSize="16"
-                Tag="SpatialEffects" />
-        </SelectorBar>
+            Margin="0,0,0,12"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled">
+            <SelectorBar x:Name="SectionSelector">
+                <SelectorBarItem
+                    x:Uid="SettingsSectionGeneral"
+                    FontSize="16"
+                    IsSelected="True"
+                    Tag="General" />
+                <SelectorBarItem
+                    x:Uid="SettingsSectionLyrics"
+                    FontSize="16"
+                    Tag="Lyrics" />
+                <SelectorBarItem
+                    x:Uid="PlaybackSettingsSectionEffects"
+                    FontSize="16"
+                    Tag="Effects" />
+                <SelectorBarItem
+                    x:Uid="PlaybackSettingsSectionSpectrum"
+                    FontSize="16"
+                    Tag="Spectrum" />
+            </SelectorBar>
+        </ScrollViewer>
 
         <controls:SwitchPresenter
+            x:Name="SettingsPresenter"
             Grid.Row="2"
-            Height="470"
             Margin="10,0,10,0"
             Value="{x:Bind SectionSelector.SelectedItem.Tag, Mode=OneWay}">
             <controls:SwitchPresenter.ContentTransitions>
@@ -68,18 +79,18 @@
             </controls:SwitchPresenter.ContentTransitions>
 
             <controls:Case Value="General">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid
-                        Padding="4,0,4,16"
-                        ColumnDefinitions="250,250,250"
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                    <playerControls:AutoHeightUniformPanel
+                        Margin="4,0,4,16"
                         ColumnSpacing="16"
-                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
-                        RowSpacing="8">
+                        MaxColumns="3"
+                        MinItemWidth="210"
+                        RowSpacing="12">
                         <playerControls:OutputDeviceControl
                             x:Name="OutputDevicePicker"
                             Grid.Row="0"
                             Grid.Column="0"
-                            ActualOutputVisibility="Collapsed" />
+                            ActualOutputVisibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(VM.ActualOutput.HasMqa), Mode=OneWay}" />
                         <StackPanel
                             Grid.Row="0"
                             Grid.Column="1"
@@ -89,8 +100,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <NumberBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 LargeChange="100"
                                 Maximum="900"
                                 Minimum="100"
@@ -107,8 +117,8 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <ComboBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind VM.ActualOutput.CanEditDsdPcmSettings, Mode=OneWay}"
                                 ItemsSource="{x:Bind VM.DsdPcmFreqs, Mode=OneWay}"
                                 SelectedIndex="{x:Bind VM.DsdPcmFreqIndex, Mode=TwoWay}" />
                         </StackPanel>
@@ -121,8 +131,8 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <NumberBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind VM.ActualOutput.CanEditDsdPcmSettings, Mode=OneWay}"
                                 Minimum="0"
                                 SmallChange="1"
                                 SpinButtonPlacementMode="Inline"
@@ -179,8 +189,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <ComboBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('AtmosDeviceTitle')}"
                                 DisplayMemberPath="Name"
                                 IsEnabled="{x:Bind VM.ExperimentalAtmosPassthrough, Mode=OneWay}"
@@ -197,8 +206,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <ComboBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionMode')}"
                                 SelectedIndex="{x:Bind PlaybackTransitions.ModeIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackTransitionNormal')}" />
@@ -212,8 +220,7 @@
                             Grid.Column="0"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     Grid.Column="0"
@@ -227,8 +234,7 @@
                                     Text="{x:Bind PlaybackTransitions.DurationText, Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 IsEnabled="{x:Bind PlaybackTransitions.CrossfadeVisible, Mode=OneWay}"
                                 LargeChange="500"
                                 Maximum="{x:Bind PlaybackTransitions.MaximumDuration}"
@@ -270,8 +276,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <ToggleSwitch
                                     Grid.Column="0"
@@ -283,14 +288,22 @@
                                     HorizontalAlignment="Stretch"
                                     VerticalAlignment="Center"
                                     IsEnabled="{x:Bind VM.IsFluidBackgroundEnabled, Mode=OneWay}"
-                                    SelectedIndex="{x:Bind VM.BackgroundShaderIndex, Mode=TwoWay}">
-                                    <ComboBoxItem x:Uid="BackgroundShader_Fluid" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_PS3XMB" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_RotatingMesh" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_LiquidFlow" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_GradientFlow" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_WavyBackground" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_ChromaticResonance" />
+                                    ItemsSource="{x:Bind Settings.BackgroundShaderOptions, Mode=OneWay}"
+                                    SelectedItem="{x:Bind Settings.SelectedBackgroundShaderOption, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="model:BackgroundShaderOptionItem">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="11"
+                                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                    Text="{x:Bind BadgeText}"
+                                                    Visibility="{x:Bind BadgeVisibility}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </Grid>
                         </StackPanel>
@@ -346,7 +359,7 @@
                                 FontSize="12"
                                 FontWeight="SemiBold"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <Grid Width="250" ColumnDefinitions="Auto,*">
+                            <Grid HorizontalAlignment="Stretch" ColumnDefinitions="Auto,*">
                                 <ToggleSwitch
                                     Grid.Column="0"
                                     MinWidth="0"
@@ -364,18 +377,33 @@
                                 </ComboBox>
                             </Grid>
                         </StackPanel>
-                    </Grid>
+                        <StackPanel
+                            Grid.Row="5"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                                TextWrapping="Wrap" />
+                            <ToggleSwitch
+                                MinWidth="0"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                                IsOn="{x:Bind VM.MqaCoreEnabled, Mode=TwoWay}"
+                                ToolTipService.ToolTip="{x:Bind VM.MqaCoreDescription, Mode=OneWay}" />
+                        </StackPanel>
+                    </playerControls:AutoHeightUniformPanel>
                 </ScrollViewer>
             </controls:Case>
 
             <controls:Case Value="Lyrics">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid
-                        Padding="4,0,4,16"
-                        ColumnDefinitions="250,250,250"
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                    <playerControls:AutoHeightUniformPanel
+                        Margin="4,0,4,16"
                         ColumnSpacing="16"
-                        RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
-                        RowSpacing="8">
+                        MaxColumns="3"
+                        MinItemWidth="210"
+                        RowSpacing="12">
                         <StackPanel
                             Grid.Row="0"
                             Grid.Column="0"
@@ -385,7 +413,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <Grid
-                                Width="250"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*"
                                 ColumnSpacing="10">
                                 <ToggleSwitch
@@ -415,8 +443,7 @@
                                 FontWeight="SemiBold" />
                             <ComboBox
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 ItemsSource="{x:Bind VM.TargetFrameRateOptions}"
                                 SelectedItem="{x:Bind VM.TargetFrameRate, Mode=TwoWay}">
@@ -439,8 +466,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <ToggleSwitch
                                     Grid.Column="0"
@@ -468,8 +494,7 @@
                                 FontWeight="SemiBold" />
                             <ComboBox
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 SelectedValue="{x:Bind VM.LyricsAlignment, Mode=TwoWay, Converter={StaticResource EnumToStringConverter}}"
                                 SelectedValuePath="Tag">
@@ -489,8 +514,7 @@
                                 FontWeight="SemiBold" />
                             <NumberBox
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 LargeChange="10"
                                 Minimum="0"
@@ -507,8 +531,7 @@
                                 VerticalAlignment="Center"
                                 FontSize="14" />
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <ToggleSwitch
                                     Grid.Column="0"
@@ -532,8 +555,7 @@
                                 FontSize="14"
                                 FontWeight="SemiBold" />
                             <ComboBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 SelectedIndex="{x:Bind VM.WordByWordEffectModeIndex, Mode=TwoWay}">
                                 <ComboBoxItem x:Uid="LyricsWordAnimationAuto" />
                                 <ComboBoxItem x:Uid="LyricsWordAnimationNever" />
@@ -545,8 +567,7 @@
                             Grid.Column="1"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="ScrollEasingType"
@@ -555,8 +576,7 @@
                                     FontWeight="SemiBold" />
                             </Grid>
                             <ComboBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 SelectedIndex="{x:Bind VM.ScrollEasingTypeIndex, Mode=TwoWay}">
                                 <ComboBoxItem x:Uid="EasingTypeLinear" />
                                 <ComboBoxItem x:Uid="EasingTypeSmoothStep" />
@@ -578,8 +598,7 @@
                             Grid.Column="2"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="ScrollEasingMode"
@@ -588,8 +607,7 @@
                                     FontWeight="SemiBold" />
                             </Grid>
                             <ComboBox
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 SelectedIndex="{x:Bind VM.ScrollEasingModeIndex, Mode=TwoWay}">
                                 <ComboBoxItem x:Uid="EaseModeIn" />
                                 <ComboBoxItem x:Uid="EaseModeOut" />
@@ -603,8 +621,7 @@
                             Grid.Column="0"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="LyricsBlurAmount"
@@ -618,8 +635,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatF1(VM.LyricsBlurAmount), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 Maximum="10"
                                 Minimum="0"
                                 SnapsTo="Ticks"
@@ -632,8 +648,7 @@
                             Grid.Column="1"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="PlayingLineTopOffset"
@@ -647,8 +662,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatPercent(VM.PlayingLineTopOffsetPercent), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 Maximum="70"
                                 Minimum="30"
                                 SnapsTo="Ticks"
@@ -661,8 +675,7 @@
                             Grid.Column="2"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="UnplayedOpacity"
@@ -676,8 +689,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatPercent(VM.UnplayedOpacityPercent), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 Maximum="100"
                                 Minimum="0"
                                 SnapsTo="Ticks"
@@ -690,8 +702,7 @@
                             Grid.Column="0"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="TranslatedOpacity"
@@ -705,8 +716,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatPercent(VM.TranslatedOpacityPercent), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 Maximum="100"
                                 Minimum="0"
                                 SnapsTo="Ticks"
@@ -719,8 +729,7 @@
                             Grid.Column="1"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="CharFloatAmount"
@@ -734,8 +743,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatF1(VM.CharFloatAmount), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 Maximum="10"
                                 Minimum="0"
                                 SnapsTo="Ticks"
@@ -748,8 +756,7 @@
                             Grid.Column="2"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="CharScaleAmount"
@@ -763,8 +770,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatF0(VM.CharScaleAmount), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 Maximum="150"
                                 Minimum="50"
                                 SnapsTo="Ticks"
@@ -778,8 +784,7 @@
                             RowDefinitions="Auto,*"
                             RowSpacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="GlowAmount"
@@ -794,8 +799,7 @@
                             </Grid>
                             <Slider
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 Maximum="10"
                                 Minimum="0"
@@ -810,8 +814,7 @@
                             RowDefinitions="Auto,*"
                             RowSpacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="LongSyllableThreshold"
@@ -826,8 +829,7 @@
                             </Grid>
                             <Slider
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 Maximum="1000"
                                 Minimum="400"
@@ -846,18 +848,18 @@
                                 FontWeight="SemiBold" />
                             <ToggleSwitch MinWidth="0" IsOn="{x:Bind VM.IsLyricsEdgeFeatheringEffectEnabled, Mode=TwoWay}" />
                         </StackPanel>
-                    </Grid>
+                    </playerControls:AutoHeightUniformPanel>
                 </ScrollViewer>
             </controls:Case>
 
-            <controls:Case Value="SpatialEffects">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <Grid
-                        Padding="4,0,4,16"
-                        ColumnDefinitions="250,250,250"
+            <controls:Case Value="Effects">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                    <playerControls:AutoHeightUniformPanel
+                        Margin="4,0,4,16"
                         ColumnSpacing="16"
-                        RowDefinitions="Auto,Auto,Auto"
-                        RowSpacing="8">
+                        MaxColumns="3"
+                        MinItemWidth="210"
+                        RowSpacing="12">
                         <StackPanel
                             Grid.Row="0"
                             Grid.Column="0"
@@ -874,8 +876,7 @@
                             RowDefinitions="Auto,*"
                             RowSpacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="PlaybackLyricsFanAngle"
@@ -890,8 +891,7 @@
                             </Grid>
                             <Slider
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 IsEnabled="{x:Bind VM.IsFanLyricsEnabled, Mode=OneWay}"
                                 Maximum="90"
@@ -929,8 +929,7 @@
                             RowDefinitions="Auto,*"
                             RowSpacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="PlaybackLyricsTiltXAngle"
@@ -945,8 +944,7 @@
                             </Grid>
                             <Slider
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 IsEnabled="{x:Bind VM.Is3DLyricsAdjustable, Mode=OneWay}"
                                 Maximum="90"
@@ -961,8 +959,7 @@
                             RowDefinitions="Auto,*"
                             RowSpacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="PlaybackLyricsTiltYAngle"
@@ -977,8 +974,7 @@
                             </Grid>
                             <Slider
                                 Grid.Row="1"
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center"
                                 IsEnabled="{x:Bind VM.Is3DLyricsAdjustable, Mode=OneWay}"
                                 Maximum="90"
@@ -992,8 +988,7 @@
                             Grid.Column="0"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="PlaybackLyricsTiltZAngle"
@@ -1007,8 +1002,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatF0(VM.Lyrics3DZAngle), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 IsEnabled="{x:Bind VM.Is3DLyricsAdjustable, Mode=OneWay}"
                                 Maximum="90"
                                 Minimum="-90"
@@ -1021,8 +1015,7 @@
                             Grid.Column="1"
                             Spacing="4">
                             <Grid
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 ColumnDefinitions="Auto,*">
                                 <TextBlock
                                     x:Uid="PlaybackLyricsTiltDepth"
@@ -1036,8 +1029,7 @@
                                     Text="{x:Bind tool:BindUtils.FormatF0(VM.Lyrics3DDepth), Mode=OneWay}" />
                             </Grid>
                             <Slider
-                                Width="250"
-                                HorizontalAlignment="Left"
+                                HorizontalAlignment="Stretch"
                                 IsEnabled="{x:Bind VM.Is3DLyricsAdjustable, Mode=OneWay}"
                                 Maximum="1000"
                                 Minimum="100"
@@ -1045,7 +1037,209 @@
                                 TickFrequency="10"
                                 Value="{x:Bind VM.Lyrics3DDepth, Mode=TwoWay}" />
                         </StackPanel>
-                    </Grid>
+                    </playerControls:AutoHeightUniformPanel>
+                </ScrollViewer>
+            </controls:Case>
+
+            <controls:Case Value="Spectrum">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                    <playerControls:AutoHeightUniformPanel
+                        Margin="4,0,4,16"
+                        ColumnSpacing="16"
+                        MaxColumns="3"
+                        MinItemWidth="210"
+                        RowSpacing="12">
+                        <StackPanel
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Spacing="4"
+                            ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumDescription')}">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrum')}" />
+                            <ToggleSwitch
+                                MinWidth="0"
+                                AutomationProperties.AutomationId="PlaybackSpectrumToggle"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrum')}"
+                                IsEnabled="{x:Bind VM.IsFluidBackgroundEnabled, Mode=OneWay}"
+                                IsOn="{x:Bind VM.PlaybackSpectrum.Enabled, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumColor')}" />
+                            <Grid
+                                HorizontalAlignment="Stretch"
+                                ColumnDefinitions="*,Auto">
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Center"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                    SelectedIndex="{x:Bind VM.PlaybackSpectrum.ColorMode, Mode=TwoWay}">
+                                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAdaptiveColor')}" />
+                                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAdaptiveGray')}" />
+                                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCustom')}" />
+                                </ComboBox>
+                                <controls:ColorPickerButton
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                    SelectedColor="{x:Bind VM.PlaybackSpectrum.CustomColor, Mode=TwoWay}"
+                                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(VM.PlaybackSpectrum.IsCustomColor), Mode=OneWay}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="0"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumOpacity')}" />
+                            <NumberBox
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="100"
+                                Minimum="0"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.Opacity, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumPosition')}" />
+                            <ComboBox
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                SelectedIndex="{x:Bind VM.PlaybackSpectrum.Placement, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumTop')}" />
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBottom')}" />
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAroundArtwork')}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumStyle')}" />
+                            <ComboBox
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                SelectedIndex="{x:Bind VM.PlaybackSpectrum.Style, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCurve')}" />
+                                <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBars')}" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCount')}" />
+                            <NumberBox
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="1024"
+                                Minimum="1"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.Count, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumSensitivity')}" />
+                            <NumberBox
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="500"
+                                Minimum="50"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.Sensitivity, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumDelay')}" />
+                            <NumberBox
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                Maximum="2000"
+                                Minimum="0"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Inline"
+                                Value="{x:Bind VM.PlaybackSpectrum.DelayMs, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="2"
+                            Grid.Column="2"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBreathing')}" />
+                            <Grid
+                                HorizontalAlignment="Stretch"
+                                ColumnDefinitions="Auto,*">
+                                <ToggleSwitch
+                                    Grid.Column="0"
+                                    MinWidth="0"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                    IsOn="{x:Bind VM.PlaybackSpectrum.Breathing, Mode=TwoWay}" />
+                                <NumberBox
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBreathingIntensity')}"
+                                    IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled, VM.PlaybackSpectrum.Breathing), Mode=OneWay}"
+                                    Maximum="200"
+                                    Minimum="0"
+                                    SmallChange="1"
+                                    SpinButtonPlacementMode="Inline"
+                                    Value="{x:Bind VM.PlaybackSpectrum.BreathingIntensity, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Row="3"
+                            Grid.Column="0"
+                            Spacing="4">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumGlow')}" />
+                            <ToggleSwitch
+                                MinWidth="0"
+                                IsEnabled="{x:Bind tool:BindUtils.BoolAndConverter(VM.IsFluidBackgroundEnabled, VM.PlaybackSpectrum.Enabled), Mode=OneWay}"
+                                IsOn="{x:Bind VM.PlaybackSpectrum.Glow, Mode=TwoWay}" />
+                        </StackPanel>
+                    </playerControls:AutoHeightUniformPanel>
                 </ScrollViewer>
             </controls:Case>
         </controls:SwitchPresenter>

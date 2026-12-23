@@ -16,10 +16,10 @@
         Drop="Grid_Drop"
         Unloaded="DropTarget_Unloaded">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="16,16,16,24" Spacing="24">
+            <StackPanel Margin="16,4,16,24" Spacing="24">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="MusicSources" FontSize="28" />
+                        <TextBlock x:Uid="MusicSources" FontSize="28" TextWrapping="Wrap" />
                         <TextBlock
                             x:Uid="MusicSourcesSubtitle"
                             FontSize="13"
@@ -28,11 +28,12 @@
                     </StackPanel>
                     <DropDownButton
                         Grid.Column="1"
+                        MaxWidth="200"
                         VerticalAlignment="Top"
                         AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('MusicSourcesAdd')}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE710;" />
-                            <TextBlock Text="{x:Bind tools:ToolUtils.GetString('MusicSourcesAdd')}" />
+                            <TextBlock Text="{x:Bind tools:ToolUtils.GetString('MusicSourcesAdd')}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <DropDownButton.Flyout>
                             <MenuFlyout>
@@ -84,7 +85,7 @@
                             Width="24"
                             Height="24"
                             IsActive="{x:Bind ViewModel.IsScanning, Mode=OneWay}" />
-                        <TextBlock x:Uid="ProcessingDataHint" VerticalAlignment="Center" />
+                        <TextBlock x:Uid="ProcessingDataHint" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </StackPanel>
                     <Border
                         Padding="16"
@@ -109,7 +110,7 @@
                             <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                 <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Margin" Value="0,0,0,4" />
                                 <Setter Property="CornerRadius" Value="8" />
                             </Style>
                         </ListView.ItemContainerStyle>
@@ -180,9 +181,11 @@
                                                     Text="{x:Bind SongCount, Mode=OneWay}" />
                                                 <TextBlock
                                                     x:Uid="FolderNumberOfSongs"
+                                                    MaxWidth="80"
                                                     Margin="3,0,0,0"
                                                     FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <Button
                                                 x:Name="RescanFolderButton"

@@ -10,7 +10,7 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class ToolUtils
     {
-        public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff }
+        public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat }
     }
 }
 

@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using AnimatedWin2dControls.Interop;
 
 namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
@@ -41,6 +43,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         private FrameEventSubscription? _updateSubscription;
         private FrameEventSubscription? _drawSubscription;
         private readonly LyricsRenderCoordinator _coordinator = new();
+        private readonly NavigationFrameGate _navigationFrames = new();
 
         public void SetLyricsParallaxPointer(System.Numerics.Vector2? normalizedPosition)
             => _coordinator.SetLyricsParallaxPointer(normalizedPosition);
@@ -79,6 +82,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         public void ReleaseForUnload()
         {
             if (_shutdown) return;
+            _navigationFrames.Stop();
 
             if (_visibilityCallbackToken != 0)
             {
@@ -101,6 +105,12 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             _coordinator.ReleaseForUnload();
         }
 
+        /// <summary>Waits for fresh lyric frames on the active animated or transparent surface.</summary>
+        public Task<bool> WaitForNavigationFrameAsync(CancellationToken cancellationToken)
+            => _pausedByWindow || _pausedByParent || _shutdown
+                ? Task.FromResult(false)
+                : _navigationFrames.WaitAsync(cancellationToken);
+
         public void PauseRendering()
         {
             _pausedByParent = true;
@@ -122,6 +132,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         private void UpdateCanvasPaused()
         {
+            if (!CanRender) _navigationFrames.Stop();
             if (_canvas is not null)
                 _canvas.Paused = !CanRender || _useTransparentPresentation;
             UpdateTransparentClock();
@@ -194,6 +205,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         private void OnControlUnloaded(object sender, RoutedEventArgs e)
         {
+            _navigationFrames.Stop();
             // LyricsControl lives for the page lifetime and can be temporarily
             // removed from the visual tree when the page is hidden. Keep native
             // resources reusable; PrepareForShutdown owns final cleanup.
@@ -281,8 +293,10 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         private void OnCanvasUpdate(TimeSpan elapsedTime)
         {
-            if (CanRender && !_useTransparentPresentation)
-                _coordinator.OnUpdate(_canvas!, elapsedTime);
+            if (!CanRender || _useTransparentPresentation) return;
+            var navigation = _navigationFrames.Pending;
+            _coordinator.OnUpdate(_canvas!, elapsedTime);
+            navigation?.Updated();
         }
 
         private void OnCanvasDraw(CanvasDrawContext ds)
@@ -291,8 +305,10 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             if (sender is null) return;
             if (!CanRender || _useTransparentPresentation) return;
 
+            var navigation = _navigationFrames.Pending;
             ds.Clear(Microsoft.UI.Colors.Transparent);
             _coordinator.OnDraw(sender, ds);
+            navigation?.Drawn();
         }
 
         private Windows.Foundation.Rect _lyricsLayoutRegion;

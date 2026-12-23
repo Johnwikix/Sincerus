@@ -188,7 +188,6 @@ public sealed class MusicDetailsViewModel : ObservableObject
         {
             if (_factory is null) return;
             var editor = _factory.Create(music);
-            editor.Lyrics.ShareDraftWith(Editor.Lyrics);
             session = new(editor, _factory.CreateSpectrogram(music));
             _versionSessions.Add(music.Id, session);
             editor.Saved += EditorSaved;

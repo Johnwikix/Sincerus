@@ -107,7 +107,7 @@ namespace WinUIMusicPlayer.Model
     }
     public sealed class SortOption { public string Tag { get; set; } = "DefaultOrder"; public string DisplayText { get; set; } = ""; public string UidKey { get; set; } = ""; }
     public sealed class UsbSendTarget { public object? Device { get; set; } public string Format { get; set; } = ""; public int BitrateKbps { get; set; } }
-    public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff }
+    public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat }
 
 }
 namespace WinUIMusicPlayer.Utils { public static class AppData { public static Type CurrentPage { get; set; } = typeof(SongListPage); } }
@@ -257,6 +257,7 @@ namespace WinUIMusicPlayer.ViewModel
         public void RemoveFromSongsSource(Music song) => throw new NotSupportedException("No disk writes in fixture");
         public void AddMusicRangeToCurrentPlayList(IEnumerable<Music> songs, bool exactFiles = false) { }
         public Task ReGetLyrics(IEnumerable<Music> songs, Music selected) => Task.CompletedTask;
+        public Task AiTranslateLyrics(IEnumerable<Music> songs, Music? selected = null) => Task.CompletedTask;
         public Task TransmitFileToUsb(IEnumerable<Music> songs, object device, string format, int bitrate) => Task.CompletedTask;
     }
     public sealed class AddFolderViewModel : ObservableObject

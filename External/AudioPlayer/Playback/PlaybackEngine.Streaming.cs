@@ -42,6 +42,7 @@ public sealed partial class PlaybackEngine
 
     private StreamReply HandleStreamCommandCore(StreamCommand command)
     {
+        if (Decode.MqaExperiment.RequiresCore) return Reject(command, "LocalCoreCaptureOnly");
         if (command.Version != 1) return Reject(command, "ProtocolVersion");
         // 获取引擎锁前先中断原生 I/O，因为恢复流程可能正在打开音源。
         if (command.Method == "refresh")

@@ -26,8 +26,7 @@ namespace WinUIMusicPlayer.Services
         internal void AttachRemoteProgress(Func<ProgressSnapshot, ProgressSnapshot?> source) => _remoteProgress = source;
         private readonly object _seekPublishGate = new();
         private DspStateSnapshot? _dspSnapshot;
-        private FftSnapshot? _fftSnapshot;
-        private long _fftReceivedAtMs;
+        private bool _legacyFft;
         private int _fftConsumers;
 
         /// <summary>连接内最新完整 DSP 状态；不可变快照可跨线程读取。</summary>
@@ -38,15 +37,15 @@ namespace WinUIMusicPlayer.Services
         public event Action? TransitionProgressChanged;
 
         /// <summary>Latest FFT snapshot. Subscribers run on the state-pipe reader thread.</summary>
-        public FftSnapshot? CurrentFftSnapshot => Volatile.Read(ref _fftSnapshot);
+        public FftSnapshot? CurrentFftSnapshot => FftRequested && IsConnected ? _stateClient?.CurrentFftSnapshot : null;
         public event Action<FftSnapshot>? FftDataChanged;
         public bool FftRequested => Volatile.Read(ref _fftConsumers) != 0;
 
-        internal FftSnapshot? ReadFftSnapshot(out long receivedAtMs)
+        internal bool TryCopyFft(ref float[] left, ref float[] right, out FftFrame frame)
         {
-            var snapshot = CurrentFftSnapshot;
-            receivedAtMs = Volatile.Read(ref _fftReceivedAtMs);
-            return snapshot;
+            frame = default;
+            return FftRequested && IsConnected && _stateClient is { } state &&
+                state.TryCopyFft(ref left, ref right, out frame);
         }
 
         private PipeCommandClient? _transport;
@@ -111,7 +110,7 @@ namespace WinUIMusicPlayer.Services
                     state.Faulted += OnTransportFault;
                     state.DspStateChanged += OnDspState;
                     state.TransitionProgressChanged += OnTransitionProgressChanged;
-                    state.FftDataChanged += OnFftData;
+                    state.FftUpdated += OnFftData;
                     state.NotificationReceived += OnNotification;
                     Volatile.Write(ref _connected, 1);
                     // Visualizers may request FFT before connection.
@@ -136,7 +135,23 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        private void OnCommandFailed(CommandId command) => _logger.LogWarning("Audio command {Command} was rejected", command);
+        private void OnCommandFailed(CommandId command)
+        {
+            if (command == CommandId.SetFftEnabled)
+            {
+                lock (_lifecycleGate)
+                {
+                    // Older players reject the taskbar-only value. Retry the original enable once.
+                    if (!_legacyFft && _fftConsumers == (int)FftConsumer.Taskbar && IsConnected)
+                    {
+                        _legacyFft = true;
+                        PublishFftRequest(true);
+                        return;
+                    }
+                }
+            }
+            _logger.LogWarning("Audio command {Command} was rejected", command);
+        }
 
         private void OnTransportFault(Exception exception)
         {
@@ -145,7 +160,6 @@ namespace WinUIMusicPlayer.Services
                 if (_disposed != 0 || Interlocked.Exchange(ref _faulted, 1) != 0) return;
                 Volatile.Write(ref _connected, 0);
                 Volatile.Write(ref _dspSnapshot, null);
-                Volatile.Write(ref _fftSnapshot, null);
             }
             _logger.LogError(exception, "Audio pipe disconnected; exiting.");
             NotifyDspStateChanged();
@@ -211,8 +225,17 @@ namespace WinUIMusicPlayer.Services
 
         internal async Task InitializeMusic(Music? music)
         {
-            if (music is not null && !music.IsRemote)
-                await SetAudioInput(PlaybackCoordinator.GetAudioInput(music));
+            if (music is { IsRemote: false, IsCueTrack: true })
+            {
+                var input = PlaybackCoordinator.GetAudioInput(music);
+                var result = await SendCommandAsync(CommandId.SetAudioInput, AudioInputProtocol.Write(input));
+                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认初始音轨。");
+            }
+            else if (music is { IsRemote: false })
+            {
+                await App.MainWindow.DispatcherQueue.EnqueueAsync(async () =>
+                    await App.Services.GetRequiredService<PlaybackCoordinator>().PrepareRestoredLocalAsync(music));
+            }
             UpdateEq();
             UpdateSettings();
             UpdateDsp();
@@ -256,16 +279,14 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        private void OnFftData(FftSnapshot snapshot)
+        private void OnFftData()
         {
-            lock (_lifecycleGate)
+            if (!FftRequested)
             {
-                if (_disposed != 0 || Volatile.Read(ref _faulted) != 0 || !FftRequested
-                    || snapshot.Sequence <= (CurrentFftSnapshot?.Sequence ?? 0)) return;
-                Volatile.Write(ref _fftReceivedAtMs, Environment.TickCount64);
-                Volatile.Write(ref _fftSnapshot, snapshot);
+                _stateClient?.ClearFftSnapshot();
+                return;
             }
-            if (FftDataChanged is not { } handlers) return;
+            if (FftDataChanged is not { } handlers || CurrentFftSnapshot is not { } snapshot) return;
             foreach (Action<FftSnapshot> handler in handlers.GetInvocationList())
             {
                 try { handler(snapshot); }
@@ -361,6 +382,7 @@ namespace WinUIMusicPlayer.Services
                 BassASIODeviceId = AppSettings.BassASIODeviceId,
                 Latency = AppViewModel.Latency,
                 SpectralEnhancement = (SpectralEnhancementMode)AppViewModel.SpectralEnhancement,
+                MqaCoreEnabled = AppViewModel.MqaCoreEnabled,
                 IsDopEnabled = AppViewModel.IsDopEnabled,
                 ExperimentalSurround51 = AppViewModel.ExperimentalSurround51,
                 ExperimentalAtmosPassthrough = AppViewModel.ExperimentalAtmosPassthrough,
@@ -465,16 +487,14 @@ namespace WinUIMusicPlayer.Services
             lock (_lifecycleGate)
             {
                 if (_disposed != 0) return;
-                bool wasRequested = FftRequested;
+                int previous = _fftConsumers;
                 int consumers = enabled ? _fftConsumers | (int)consumer : _fftConsumers & ~(int)consumer;
                 Volatile.Write(ref _fftConsumers, consumers);
                 bool requested = consumers != 0;
-                if (wasRequested == requested) return;
-                if (!requested)
-                {
-                    Volatile.Write(ref _fftSnapshot, null);
-                    _stateClient?.ClearFftSnapshot();
-                }
+                if (previous == consumers) return;
+                if (!requested) _stateClient?.ClearFftSnapshot();
+                if (previous != 0 && requested &&
+                    (previous == (int)FftConsumer.Taskbar) == (consumers == (int)FftConsumer.Taskbar)) return;
                 if (_connected != 0) PublishFftRequest(requested);
             }
         }
@@ -482,7 +502,7 @@ namespace WinUIMusicPlayer.Services
         private void PublishFftRequest(bool enabled)
         {
             Span<byte> buffer = stackalloc byte[BinarySerializer.FftEnabledSize];
-            BinarySerializer.WriteFftEnabled(buffer, enabled);
+            BinarySerializer.WriteFftEnabled(buffer, enabled, !_legacyFft && _fftConsumers == (int)FftConsumer.Taskbar);
             Publish(CommandId.SetFftEnabled, buffer);
         }
 
@@ -578,20 +598,14 @@ namespace WinUIMusicPlayer.Services
             return BinarySerializer.WriteEqPoints(buffer, AppSettings.IsEffectiveEqualizerEnabled, points[..bands.Length]);
         }
 
-        private async Task SetAudioInput(AudioInput input)
+        internal async Task SetAudioOccurrenceAsync(string path, long playbackId)
         {
-            if (input.SampleRange.HasValue)
-            {
-                var result = await SendCommandAsync(CommandId.SetAudioInput, AudioInputProtocol.Write(input));
-                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认初始音轨。");
-                return;
-            }
-            var req = new SetMusicUrlRequest { Url = input.Path };
-            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.SetMusicUrlRequestSize);
+            var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.PlayOccurrenceSize);
             try
             {
-                int len = BinarySerializer.WriteSetMusicUrlRequest(buf, req);
-                await SendCommandAsync(CommandId.SetMusicUrl, new ReadOnlyMemory<byte>(buf, 0, len));
+                int len = BinarySerializer.WritePlayOccurrence(buf, playbackId, path);
+                var result = await SendCommandAsync(CommandId.SetAudioOccurrence, buf.AsMemory(0, len));
+                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认本地播放编号。");
             }
             finally { ArrayPool<byte>.Shared.Return(buf); }
         }
@@ -748,7 +762,7 @@ namespace WinUIMusicPlayer.Services
                 _stateClient.Faulted -= OnTransportFault;
                 _stateClient.DspStateChanged -= OnDspState;
                 _stateClient.TransitionProgressChanged -= OnTransitionProgressChanged;
-                _stateClient.FftDataChanged -= OnFftData;
+                _stateClient.FftUpdated -= OnFftData;
                 _stateClient.NotificationReceived -= OnNotification;
                 try { _stateClient.Dispose(); }
                 catch (Exception ex) { _logger.LogWarning(ex, "Audio state pipe cleanup failed"); }

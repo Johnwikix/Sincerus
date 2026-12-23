@@ -1,0 +1,459 @@
+{
+  "date": "2026-12-14",
+  "apk_sha256": "e061154f8108ab573dfb57fe03c8b8ee0ad22563f47c81bb6ff8829e1d046430",
+  "library_sha256": "2e4f88297a5070f69dbead3d0ce3d594f31a454def9ada9010f56f22d7f6369a",
+  "toolchain": {
+    "platform": "Windows x64",
+    "dotnet": "11 Release x64",
+    "unicorn": "2.1.4",
+    "libsndfile": "1.2.2"
+  },
+  "taps": {
+    "Core": "0x1EAEC, s24le before CRC",
+    "Jni": "func9 after func2 and func10, normalized to s24le",
+    "crc_failures": [
+      "comparison_number",
+      "actual",
+      "expected"
+    ]
+  },
+  "cases": [
+    {
+      "title": "TrondheimSolistene · Frank Bridge Variations: 4. Romance",
+      "archived_demo": "https://web.archive.org/web/20220929045813id_/http://www.lindberg.no/hires/mqa-2018/2L-125_04_stereo.mqa.flac",
+      "source": {
+        "sha256": "b35a5003e854dea96874466a1e9e4eed306ae5ec6a7048ff609e8c1bc3b4e6b3",
+        "pcm_md5": "2f9d61f47acf1a7a501ecd7dcfbfd132",
+        "frames": 4311216
+      },
+      "reference": {
+        "core_frames": 8622432,
+        "call_paths": {
+          "1f104/1": 8622432,
+          "1f65c/1": 0
+        },
+        "input_calls": 67363,
+        "tail_words": 192,
+        "predictor_seen": true,
+        "sampled_states": [
+          [
+            0,
+            [
+              0,
+              0,
+              44100,
+              0
+            ]
+          ],
+          [
+            448,
+            [
+              3,
+              2,
+              352800,
+              24
+            ]
+          ]
+        ],
+        "final_state": [
+          0,
+          0,
+          44100,
+          24
+        ],
+        "crc_checks": 1052,
+        "crc_failures": []
+      },
+      "comparison": {
+        "Candidate": {
+          "CarrierHz": 44100,
+          "OutputHz": 88200,
+          "InputFrames": 4311216,
+          "OutputFrames": 8622432,
+          "DataSyncPackets": 138,
+          "OutputCrcChecks": 1052,
+          "OutputCrcFailures": 0,
+          "Kernel": "short",
+          "Pcm24Sha256": "7DEF1C997E3ECBDE7D0BDCDFD8D81FFB5979AE6B7BDDBF24E11149845EB902DF",
+          "Status": "EXPERIMENTAL_CORE_2X"
+        },
+        "Core": {
+          "ReferenceFrames": 8622432,
+          "ComparedSamples": 17244864,
+          "DifferentSamples": 0,
+          "OverOneLsb": 0,
+          "FirstFrame": null,
+          "FirstChannel": null,
+          "MaxErrorLsb": 0,
+          "ReferencePcm24Sha256": "7DEF1C997E3ECBDE7D0BDCDFD8D81FFB5979AE6B7BDDBF24E11149845EB902DF"
+        },
+        "Jni": {
+          "ReferenceFrames": 8621536,
+          "ComparedSamples": 17243072,
+          "DifferentSamples": 8622682,
+          "OverOneLsb": 192,
+          "FirstFrame": 0,
+          "FirstChannel": 0,
+          "MaxErrorLsb": 19448,
+          "ReferencePcm24Sha256": "FE20AA3356021327ADB5B061820148535FF2BEBC6744EAADD7164A8201BFAA5E"
+        },
+        "Status": "CORE_PCM_MATCH"
+      },
+      "core_pass": true,
+      "repeat_pcm_hash_match": true
+    },
+    {
+      "title": "David Elias · Rodeo On A Ridge",
+      "archived_demo": "https://web.archive.org/web/20260112173345id_/http://download.oppodigital.com/hra/davidelias/David%20Elias%20-%20Acoustic%20Trio%20-%20Rodeo%20On%20A%20Ridge%20%28352_8%20kHz%29.mqa.flac",
+      "source": {
+        "sha256": "8ce7d84799d8fec5df4fa074c6883c528b28d879cabe0509d02ad22dc8ac8c46",
+        "pcm_md5": "1e6cb6a7ee629dc7bf770d016fd1c8a5",
+        "frames": 10133188
+      },
+      "reference": {
+        "core_frames": 20266376,
+        "call_paths": {
+          "1f104/1": 20266376,
+          "1f65c/1": 0
+        },
+        "input_calls": 158332,
+        "tail_words": 272,
+        "predictor_seen": true,
+        "sampled_states": [
+          [
+            0,
+            [
+              0,
+              0,
+              44100,
+              0
+            ]
+          ],
+          [
+            448,
+            [
+              3,
+              2,
+              352800,
+              24
+            ]
+          ]
+        ],
+        "final_state": [
+          0,
+          0,
+          44100,
+          24
+        ],
+        "crc_checks": 2473,
+        "crc_failures": []
+      },
+      "comparison": {
+        "Candidate": {
+          "CarrierHz": 44100,
+          "OutputHz": 88200,
+          "InputFrames": 10133188,
+          "OutputFrames": 20266376,
+          "DataSyncPackets": 326,
+          "OutputCrcChecks": 2473,
+          "OutputCrcFailures": 0,
+          "Kernel": "short",
+          "Pcm24Sha256": "F615CB2F29D0C9E49DCBAB28D60ADD877249F51490110E4A32817C965E756828",
+          "Status": "EXPERIMENTAL_CORE_2X"
+        },
+        "Core": {
+          "ReferenceFrames": 20266376,
+          "ComparedSamples": 40532752,
+          "DifferentSamples": 0,
+          "OverOneLsb": 0,
+          "FirstFrame": null,
+          "FirstChannel": null,
+          "MaxErrorLsb": 0,
+          "ReferencePcm24Sha256": "F615CB2F29D0C9E49DCBAB28D60ADD877249F51490110E4A32817C965E756828"
+        },
+        "Jni": {
+          "ReferenceFrames": 20265608,
+          "ComparedSamples": 40531216,
+          "DifferentSamples": 20270715,
+          "OverOneLsb": 271,
+          "FirstFrame": 0,
+          "FirstChannel": 0,
+          "MaxErrorLsb": 1023,
+          "ReferencePcm24Sha256": "C4861DD069D48D24C7D2D2F0491C8622EF75EB629753A443D32319F399B10BD6"
+        },
+        "Status": "CORE_PCM_MATCH"
+      },
+      "core_pass": true,
+      "repeat_pcm_hash_match": true
+    },
+    {
+      "title": "Hoff Ensemble · Innocence",
+      "archived_demo": "https://web.archive.org/web/20200821151932id_/http://www.lindberg.no/hires/mqa-2018/2L-145_01_stereo.mqa.flac",
+      "source": {
+        "sha256": "c3a54d408c30b713ff5414743a3e50ad55906414fdb156ee3cbf9ba0dc495259",
+        "pcm_md5": "8ac0274ef7676e66795356ad59df7036",
+        "frames": 13551636
+      },
+      "reference": {
+        "core_frames": 27103272,
+        "call_paths": {
+          "1f104/1": 27103256,
+          "1f65c/1": 16
+        },
+        "input_calls": 211745,
+        "tail_words": 80,
+        "predictor_seen": true,
+        "sampled_states": [
+          [
+            0,
+            [
+              0,
+              0,
+              44100,
+              0
+            ]
+          ],
+          [
+            448,
+            [
+              3,
+              2,
+              352800,
+              24
+            ]
+          ]
+        ],
+        "final_state": [
+          0,
+          0,
+          44100,
+          24
+        ],
+        "crc_checks": 3308,
+        "crc_failures": []
+      },
+      "comparison": {
+        "Candidate": {
+          "CarrierHz": 44100,
+          "OutputHz": 88200,
+          "InputFrames": 13551636,
+          "OutputFrames": 27103272,
+          "DataSyncPackets": 436,
+          "OutputCrcChecks": 3308,
+          "OutputCrcFailures": 0,
+          "Kernel": "long",
+          "Pcm24Sha256": "5BB52AE002FDF6B0A6B641AAF9B1224169F81AAFF9A753969F28EF710412B130",
+          "Status": "EXPERIMENTAL_CORE_2X"
+        },
+        "Core": {
+          "ReferenceFrames": 27103272,
+          "ComparedSamples": 54206544,
+          "DifferentSamples": 0,
+          "OverOneLsb": 0,
+          "FirstFrame": null,
+          "FirstChannel": null,
+          "MaxErrorLsb": 0,
+          "ReferencePcm24Sha256": "5BB52AE002FDF6B0A6B641AAF9B1224169F81AAFF9A753969F28EF710412B130"
+        },
+        "Jni": {
+          "ReferenceFrames": 27102360,
+          "ComparedSamples": 54204720,
+          "DifferentSamples": 27107498,
+          "OverOneLsb": 80,
+          "FirstFrame": 0,
+          "FirstChannel": 0,
+          "MaxErrorLsb": 7947,
+          "ReferencePcm24Sha256": "157C10004A69D056833CBB8F70999BBD5C6D3A0EC54039DE2EA8BA9628C5615E"
+        },
+        "Status": "CORE_PCM_MATCH"
+      },
+      "core_pass": true,
+      "repeat_pcm_hash_match": true
+    },
+    {
+      "title": "Ola Gjeilo · North Country II",
+      "archived_demo": "https://web.archive.org/web/20200822061900id_/http://www.lindberg.no/hires/mqa-2018/2L-048_14_stereo.mqa.flac",
+      "source": {
+        "sha256": "7360fe1d7b51c824260d12a2591a24525fe5cb87fab091d64cf5c7b9abeddb74",
+        "pcm_md5": "47608f3b660bb022b2140bd67df92251",
+        "frames": 15062126
+      },
+      "reference": {
+        "core_frames": 30124252,
+        "call_paths": {
+          "1f104/1": 30124236,
+          "1f65c/1": 16
+        },
+        "input_calls": 235346,
+        "tail_words": 216,
+        "predictor_seen": true,
+        "sampled_states": [
+          [
+            0,
+            [
+              0,
+              0,
+              48000,
+              0
+            ]
+          ],
+          [
+            448,
+            [
+              3,
+              2,
+              96000,
+              24
+            ]
+          ]
+        ],
+        "final_state": [
+          0,
+          0,
+          48000,
+          24
+        ],
+        "crc_checks": 3677,
+        "crc_failures": [
+          [
+            3677,
+            "940678bd",
+            "f078cd62"
+          ]
+        ]
+      },
+      "comparison": {
+        "Candidate": {
+          "CarrierHz": 48000,
+          "OutputHz": 96000,
+          "InputFrames": 15062126,
+          "OutputFrames": 30124252,
+          "DataSyncPackets": 486,
+          "OutputCrcChecks": 3677,
+          "OutputCrcFailures": 1,
+          "Kernel": "long",
+          "Pcm24Sha256": "A183DB51C803225333A9717C69B58D2A0DCAA0EBA5AAAD23F2BE416604DE4753",
+          "Status": "REJECTED"
+        },
+        "Core": {
+          "ReferenceFrames": 30124252,
+          "ComparedSamples": 60248504,
+          "DifferentSamples": 0,
+          "OverOneLsb": 0,
+          "FirstFrame": null,
+          "FirstChannel": null,
+          "MaxErrorLsb": 0,
+          "ReferencePcm24Sha256": "A183DB51C803225333A9717C69B58D2A0DCAA0EBA5AAAD23F2BE416604DE4753"
+        },
+        "Jni": {
+          "ReferenceFrames": 30123356,
+          "ComparedSamples": 60246712,
+          "DifferentSamples": 30130715,
+          "OverOneLsb": 211,
+          "FirstFrame": 0,
+          "FirstChannel": 0,
+          "MaxErrorLsb": 127,
+          "ReferencePcm24Sha256": "3760E6F6A7E54045D77B1FB4FEE1CB50DB0BD38B39EF891979395FFD2C87F95E"
+        },
+        "Status": "REJECTED"
+      },
+      "core_pass": false,
+      "repeat_pcm_hash_match": true
+    },
+    {
+      "title": "Tone Wik & Barokkanerne · Vivaldi, RV 679, Recitativo II",
+      "archived_demo": "https://web.archive.org/web/20200901123831id_/http://www.lindberg.no/hires/mqa-2018/2L-056_03_stereo.mqa.flac",
+      "source": {
+        "sha256": "586198f0d189ebb1176e96eb1798dba306044ae2cfbb6a31f13bd458102f8473",
+        "pcm_md5": "1bab63bef79d28553ab35fb953f25d7b",
+        "frames": 1899240
+      },
+      "reference": {
+        "core_frames": 3798480,
+        "call_paths": {
+          "1f104/1": 3798464,
+          "1f65c/1": 16
+        },
+        "input_calls": 29676,
+        "tail_words": 192,
+        "predictor_seen": true,
+        "sampled_states": [
+          [
+            0,
+            [
+              0,
+              0,
+              44100,
+              0
+            ]
+          ],
+          [
+            448,
+            [
+              3,
+              2,
+              352800,
+              24
+            ]
+          ]
+        ],
+        "final_state": [
+          0,
+          0,
+          44100,
+          24
+        ],
+        "crc_checks": 463,
+        "crc_failures": []
+      },
+      "comparison": {
+        "Candidate": {
+          "CarrierHz": 44100,
+          "OutputHz": 88200,
+          "InputFrames": 1899240,
+          "OutputFrames": 3798480,
+          "DataSyncPackets": 58,
+          "OutputCrcChecks": 463,
+          "OutputCrcFailures": 0,
+          "Kernel": "long",
+          "Pcm24Sha256": "E60B8ED3C987A58FF60EBA4519605C423408DDE401D370DF08D031CC125321F3",
+          "Status": "EXPERIMENTAL_CORE_2X"
+        },
+        "Core": {
+          "ReferenceFrames": 3798480,
+          "ComparedSamples": 7596960,
+          "DifferentSamples": 0,
+          "OverOneLsb": 0,
+          "FirstFrame": null,
+          "FirstChannel": null,
+          "MaxErrorLsb": 0,
+          "ReferencePcm24Sha256": "E60B8ED3C987A58FF60EBA4519605C423408DDE401D370DF08D031CC125321F3"
+        },
+        "Jni": {
+          "ReferenceFrames": 3797584,
+          "ComparedSamples": 7595168,
+          "DifferentSamples": 3800419,
+          "OverOneLsb": 192,
+          "FirstFrame": 0,
+          "FirstChannel": 0,
+          "MaxErrorLsb": 20527,
+          "ReferencePcm24Sha256": "811D8290F18723AE338F9B3674C541D35193E693536EC72F28D172A0378298A7"
+        },
+        "Status": "CORE_PCM_MATCH"
+      },
+      "core_pass": true,
+      "repeat_pcm_hash_match": true,
+      "frozen_before_comparison": {
+        "candidate_dll_sha256": "95fce3755bb6e517547ccf8d7c11f910bab88223bc5417a24aac80c67f31f3aa",
+        "core_pcm24_sha256": "E60B8ED3C987A58FF60EBA4519605C423408DDE401D370DF08D031CC125321F3",
+        "jni_pcm24_sha256": "811D8290F18723AE338F9B3674C541D35193E693536EC72F28D172A0378298A7"
+      }
+    }
+  ],
+  "totals": {
+    "core_samples": 179829624,
+    "core_different_samples": 0,
+    "crc_checks": 10973,
+    "crc_failures": 1
+  }
+}

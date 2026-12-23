@@ -13,6 +13,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     x:Name="DetailRoot"
     mc:Ignorable="d">
     <UserControl.Resources>
@@ -33,9 +34,11 @@
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowHeader), Mode=OneWay}"
             Grid.Row="0"
             Margin="10,0,10,10"
-            ColumnDefinitions="Auto,*">
+            ColumnDefinitions="Auto,*"
+            RowDefinitions="Auto,Auto">
             <Border
                 x:Name="DetailCoverBorder"
+                Grid.Row="0"
                 Grid.Column="0"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -59,11 +62,13 @@
                         </Image>
                     </Grid>
                     <Grid
+                        x:Name="DetailCoverPlaceholder"
                         Width="150"
                         Height="150"
                         Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                         Canvas.ZIndex="0">
                         <FontIcon
+                            x:Name="DetailCoverPlaceholderIcon"
                             Canvas.ZIndex="0"
                             FontSize="50"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -71,7 +76,7 @@
                     </Grid>
                 </Grid>
             </Border>
-            <Grid Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">
+            <Grid x:Name="DetailTextGrid" Grid.Row="0" Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">
                 <localControls:AutoScrollView
                     Grid.Row="0"
                     Margin="20,0,10,0"
@@ -89,7 +94,7 @@
                 </localControls:AutoScrollView>
                 <localControls:AutoScrollView
                     Grid.Row="1"
-                    Margin="20,0,10,0"
+                    Margin="20,2,10,0"
                     VerticalAlignment="Bottom"
                     IsPlaying="False"
                     PointerCanceled="AutoScrollHover_PointerCanceled"
@@ -105,21 +110,21 @@
                 <TextBlock
                     x:Name="ThirdTitleTextBlock"
                     Grid.Row="2"
-                    Margin="20,0,10,0"
+                    Margin="20,2,10,0"
                     VerticalAlignment="Center"
                     FontSize="14"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     IsTextSelectionEnabled="True"
                     Text="{x:Bind ViewModel.ThirdTitle, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis" />
-                <Grid
+                <toolkit:WrapPanel
+                    x:Name="DetailActionButtons"
                     Grid.Row="3"
-                    Margin="10,0,10,0"
+                    Margin="20,4,10,0"
                     VerticalAlignment="Bottom"
-                    ColumnDefinitions="Auto,Auto,Auto">
+                    HorizontalSpacing="8"
+                    VerticalSpacing="8">
                     <Button
-                        Grid.Column="0"
-                        Margin="10,0,10,0"
                         Command="{x:Bind ViewModel.PlayAllCommand, Mode=OneWay}"
                         Style="{StaticResource FluentAccentButtonStyle}">
                         <Button.Content>
@@ -131,8 +136,6 @@
                     </Button>
                     <Button
                         x:Name="AddToPlayListBtn"
-                        Grid.Column="1"
-                        Margin="10,0,10,0"
                         Click="AddToPlayListBtn_Click">
                         <Button.Content>
                             <StackPanel Orientation="Horizontal">
@@ -145,8 +148,6 @@
                         </Button.Flyout>
                     </Button>
                     <Button
-                        Grid.Column="2"
-                        Margin="10,0,10,0"
                         Command="{x:Bind ViewModel.AlbumInfoChangedCommand, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.IsAlbumDetail, Mode=OneWay}">
                         <Button.Content>
@@ -156,39 +157,30 @@
                             </StackPanel>
                         </Button.Content>
                     </Button>
-                </Grid>
+                </toolkit:WrapPanel>
             </Grid>
         </Grid>
-        <ScrollViewer
-            x:Name="SongColumnsViewport"
+        <ListView
+            x:Name="MusicListView"
             Grid.Row="1"
-            HorizontalScrollBarVisibility="Auto"
-            HorizontalScrollMode="Enabled"
-            IsTabStop="False"
-            VerticalScrollBarVisibility="Disabled"
-            VerticalScrollMode="Disabled"
-            ZoomMode="Disabled">
-            <ListView
-                x:Name="MusicListView"
-                Width="{x:Bind SongColumnsWidth(SongColumnsViewport.ViewportWidth), Mode=OneWay}"
-                DoubleTapped="MusicListView_DoubleTapped"
-                ItemContainerStyle="{StaticResource ListViewItemStyle}"
-                ItemsSource="{x:Bind ViewModel.Songs, Mode=OneWay}"
-                RightTapped="MusicListView_RightTapped"
-                SelectedItem="{x:Bind ViewModel.SelectedMusic, Mode=TwoWay}"
-                SelectionMode="Extended">
-                <ListView.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <ItemsStackPanel CacheLength="1" />
-                    </ItemsPanelTemplate>
-                </ListView.ItemsPanel>
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="model:Music">
-                        <local:MusicListRowControl ShowTrackNumbers="True" Music="{x:Bind Mode=OneWay}" SongInvoked="MusicRow_SongInvoked" ArtistInvoked="MusicRow_ArtistInvoked" AlbumInvoked="MusicRow_AlbumInvoked" />
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-        </ScrollViewer>
+            local:TrackListAdaptiveColumns.IsEnabled="True"
+            DoubleTapped="MusicListView_DoubleTapped"
+            ItemContainerStyle="{StaticResource ListViewItemStyle}"
+            ItemsSource="{x:Bind ViewModel.Songs, Mode=OneWay}"
+            RightTapped="MusicListView_RightTapped"
+            SelectedItem="{x:Bind ViewModel.SelectedMusic, Mode=TwoWay}"
+            SelectionMode="Extended">
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel CacheLength="1" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="model:Music">
+                    <local:MusicListRowControl ShowTrackNumbers="True" Music="{x:Bind Mode=OneWay}" SongInvoked="MusicRow_SongInvoked" ArtistInvoked="MusicRow_ArtistInvoked" AlbumInvoked="MusicRow_AlbumInvoked" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
         <Border Style="{StaticResource FloatingLocateSurfaceStyle}" Grid.Row="1">
             <Button
                 x:Name="LocateCurrentTrackButton"

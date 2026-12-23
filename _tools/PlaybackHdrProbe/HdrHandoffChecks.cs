@@ -16,6 +16,7 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.Graphics;
@@ -37,7 +38,14 @@ public sealed partial class ProbeApp
         const int frameLimit = 256;
         bool animationsEnabled = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
         root.Background = new SolidColorBrush(Colors.Black);
-        var previousPage = new Border { Background = new SolidColorBrush(Colors.Blue) };
+        var cover = new Image
+        {
+            Width = 80, Height = 80, HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(15, 0, 0, 10),
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/default_cover_white.png")),
+            Stretch = Stretch.UniformToFill
+        };
+        var previousPage = new Border { Background = new SolidColorBrush(Colors.Blue), Child = cover };
         var frame = new ContentControl { Visibility = Visibility.Collapsed, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         root.Children.Add(previousPage);
         root.Children.Add(frame);
@@ -46,6 +54,7 @@ public sealed partial class ProbeApp
         {
             IsFluidBackgroundEnabled = true,
             BackgroundShaderIndex = 2,
+            LyricPageBackgroundHash = Path.Combine(AppContext.BaseDirectory, "Assets", "default_cover_white.png"),
             PlaybackHdrEnabled = true,
             PlaybackHdrDisplayId = displayId,
             PlaybackHdrWhiteNits = white,
@@ -90,7 +99,8 @@ public sealed partial class ProbeApp
                 sdr.Draw += (_, e) => e.DrawingSession.Clear(Colors.Red);
             }
         };
-        using var navigation = new PlaybackOverlay(frame, () => page, NullLogger<PlaybackOverlay>.Instance);
+        using var navigation = new PlaybackOverlay(frame, () => page, NullLogger<PlaybackOverlay>.Instance,
+            previousPage, cover, () => cover);
         long opacityToken = frame.RegisterPropertyChangedCallback(UIElement.OpacityProperty, (_, _) =>
         {
             if (navigation.IsPreparingShow && frame.Opacity == 1 && navigation.IsMoving)
@@ -110,8 +120,12 @@ public sealed partial class ProbeApp
         ShowWindow(hwnd, 5);
         await WaitUntilAsync(() => root.ActualWidth > 0, "navigation fixture arrangement");
         var scale = GetDpiForWindow(hwnd) / 96d;
-        var points = new[] { At(42), At(112), At(220), new PointInt32((int)((root.ActualWidth - 12) * scale), (int)(112 * scale)) };
-        PointInt32 At(int y) => new((int)(280 * scale), (int)(y * scale));
+        // Sample the expanding crop from just outside the thumbnail to the right edge.
+        // Leave a separate sample near the top on the unmodified rotating mesh.
+        double sampleY = root.ActualHeight - Math.Min(56, root.ActualHeight * .08);
+        var points = new[] { At(108, sampleY), At(root.ActualWidth * .52, sampleY),
+            At(root.ActualWidth * .87, sampleY), At(root.ActualWidth * .85, root.ActualHeight * .1) };
+        PointInt32 At(double x, double y) => new((int)(x * scale), (int)(y * scale));
         try
         {
             if (Environment.GetEnvironmentVariable("PLAYBACK_HDR_PROBE_TITLE_ENTRANCE_ONLY") == "1")
@@ -279,7 +293,8 @@ public sealed partial class ProbeApp
                 markerDevice = session.Device;
                 marker = CanvasSolidColorBrush.CreateHdr(session.Device, new Vector4(0, 2.5f, 0, 1));
             }
-            session.FillRectangle(255, 0, 65, (float)(page.BackgroundCanvas?.ActualHeight ?? 0), marker);
+            float height = (float)frame.ActualHeight;
+            session.FillRectangle(0, height * .22f, (float)frame.ActualWidth, height * .78f, marker);
         }
 
         void Show() => ShowWithDuration(300);
@@ -386,14 +401,8 @@ public sealed partial class ProbeApp
                     await CheckLiveDismissAsync();
                 else
                 {
-                    var (count, pixels, _) = await CaptureNavigationAsync(CheckLiveDismissAsync);
-                    int sample = 3;
-                    int last = ((count - 1) * points.Length + 1) * 3;
-                    if (count < 3 || pixels[sample + 1] is < 2.35f or > 2.65f || pixels[last + 2] < .2f)
-                        throw new InvalidOperationException("HDR dismissal did not fade from a complete HDR frame to the library.");
-                    for (int offset = sample; offset <= last; offset += points.Length * 3)
-                        if (pixels[offset] > .12f || pixels[offset + 1] > 2.65f)
-                            throw new InvalidOperationException("HDR dismissal exposed an SDR frame or a white-level jump.");
+                    var (count, pixels, times) = await CaptureNavigationAsync(CheckLiveDismissAsync);
+                    CheckMotionFrames("HDR dismissal", count, pixels, times, expectMotion: true, exiting: true);
                 }
             }
             finally
@@ -481,11 +490,19 @@ public sealed partial class ProbeApp
             });
             await WaitUntilAsync(() => closed && frame.Visibility == Visibility.Collapsed && frame.Opacity == 1
                 && !navigation.IsMoving, "navigation dismissal");
+            if (ElementCompositionPreview.GetElementVisual(frame).Clip is not null
+                || ElementCompositionPreview.GetElementVisual(cover).Opacity != 1)
+                throw new InvalidOperationException("HDR dismissal left a crop or a hidden footer thumbnail.");
         }
 
-        Task WaitForSlideAsync() => WaitUntilAsync(() => navigation.IsPreparingShow && frame.Opacity == 1
-            && navigation.IsMoving && previousPage.Visibility == Visibility.Visible,
-            "active HDR slide");
+        async Task WaitForSlideAsync()
+        {
+            await WaitUntilAsync(() => navigation.IsPreparingShow && frame.Opacity == 1
+                && navigation.IsMoving && previousPage.Visibility == Visibility.Visible, "active HDR motion");
+            if (ElementCompositionPreview.GetElementVisual(frame).Clip is not Microsoft.UI.Composition.CompositionGeometricClip
+                || ElementCompositionPreview.GetElementVisual(cover).Opacity != 0)
+                throw new InvalidOperationException("HDR motion did not take over the footer thumbnail.");
+        }
 
         async Task VerifySdrFallbackAsync(int expectedCompletions, bool requireReportedFailure = true)
         {
@@ -594,13 +611,21 @@ public sealed partial class ProbeApp
         async Task CheckFirstVisibleFrameAsync(string label, Action start, bool expectMotion = true)
         {
             var (count, pixels, times) = await CaptureNavigationAsync(() => MeasureNavigationAsync(label, start));
+            CheckMotionFrames(label, count, pixels, times, expectMotion, exiting: false);
+        }
+
+        void CheckMotionFrames(string label, int count, float[] pixels, long[] times, bool expectMotion, bool exiting)
+        {
+            // Read exit frames in reverse to check the same path and luminance bounds in both directions.
+            int Frame(int index) => exiting ? count - index - 1 : index;
             int[] firstHdr = [-1, -1, -1];
             int mixed = 0, offColor = 0, regressions = 0;
             float minHdr = float.PositiveInfinity, maxHdr = 0;
-            if (count < 2 || pixels[2] < .2f)
+            if (count < 2 || pixels[Frame(0) * points.Length * 3 + 2] < .2f)
                 throw new InvalidOperationException("WGC could not see the previous page. The HDR test window must be visible on an unlocked desktop.");
             int backgroundPoint = firstHdr.Length;
-            float background = pixels[((count - 1) * points.Length + backgroundPoint) * 3];
+            float background = pixels[(Frame(count - 1) * points.Length + backgroundPoint) * 3];
+            int meshStart = -1;
             Console.WriteLine($"{label} sampled {count} frames, stable rotating mesh background {background:F3} scRGB");
             if (background < .2f) throw new InvalidOperationException("The real rotating mesh background was missing.");
             for (int i = 0; i < count; ++i)
@@ -608,7 +633,7 @@ public sealed partial class ProbeApp
                 int hdrPoints = 0;
                 for (int j = 0; j < firstHdr.Length; ++j)
                 {
-                    int p = (i * points.Length + j) * 3;
+                    int p = (Frame(i) * points.Length + j) * 3;
                     var (r, g, b) = (pixels[p], pixels[p + 1], pixels[p + 2]);
                     if (g is >= 2.35f and <= 2.65f && r < .12f && b < .12f)
                     {
@@ -621,33 +646,38 @@ public sealed partial class ProbeApp
                     {
                         if (firstHdr[j] >= 0) regressions++;
                     }
+                    // A rounded clip can cross a sampled pixel. Accept a single blue/green
+                    // edge blend immediately before full coverage, never dim green or SDR red.
+                    else if (r < .02f && b > .02f && g < 2.5f && firstHdr[j] < 0 && i + 1 < count
+                        && pixels[(Frame(i + 1) * points.Length + j) * 3 + 1] is >= 2.35f and <= 2.65f)
+                        continue;
                     else
                     {
                         if (offColor++ == 0)
                             Console.WriteLine($"Unexpected frame={i}, point={j}, rgb=({r:F3},{g:F3},{b:F3})");
                     }
                 }
-                // Sample the real shader at the same height as the middle reference strip.
-                int offset = (i * points.Length + backgroundPoint) * 3;
-                bool exposed = firstHdr[1] >= 0;
-                bool expected = exposed
-                    ? Math.Abs(pixels[offset] - background) < .08f && Math.Abs(pixels[offset + 1] - background) < .08f
-                        && Math.Abs(pixels[offset + 2] - background) < .08f
-                    : pixels[offset] < .12f && pixels[offset + 2] > .2f;
-                if (!expected)
+                // The top of the curved crop and the lower reference band arrive at different times.
+                int offset = (Frame(i) * points.Length + backgroundPoint) * 3;
+                if (Math.Abs(pixels[offset] - background) < .08f && Math.Abs(pixels[offset + 1] - background) < .08f
+                    && Math.Abs(pixels[offset + 2] - background) < .08f)
+                {
+                    if (meshStart < 0) meshStart = i;
+                }
+                else if (meshStart >= 0 || pixels[offset] > .12f || pixels[offset + 1] > .12f || pixels[offset + 2] <= .2f)
                     throw new InvalidOperationException($"Frame {i} exposed an unexpected background {pixels[offset]:F3}, {pixels[offset + 1]:F3}, {pixels[offset + 2]:F3}.");
                 if (hdrPoints > 0 && hdrPoints < firstHdr.Length)
                     mixed++;
             }
-            bool shouldSlide = expectMotion && animationsEnabled;
+            bool shouldExpand = expectMotion && animationsEnabled;
             double pixelTravel = firstHdr.All(i => i >= 0)
-                ? TimeSpan.FromTicks(times[firstHdr[0]] - times[firstHdr[2]]).TotalMilliseconds : 0;
-            Console.WriteLine($"{label} WGC frames={count}, HDR top/middle/bottom={string.Join('/', firstHdr)}, mixed={mixed}, HDR green={minHdr:F3}-{maxHdr:F3}, off-color={offColor}, regressions={regressions}, row travel={pixelTravel:F0} ms");
-            if (firstHdr.Any(i => i <= 0) || offColor > 0 || regressions > 0)
-                throw new InvalidOperationException("The playback entrance exposed an incomplete or dim HDR scene.");
-            if (shouldSlide ? mixed < 2 || firstHdr[2] >= firstHdr[1] || firstHdr[1] >= firstHdr[0]
+                ? TimeSpan.FromTicks(Math.Abs(times[Frame(firstHdr[2])] - times[Frame(firstHdr[0])])).TotalMilliseconds : 0;
+            Console.WriteLine($"{label} WGC frames={count}, HDR left/middle/right={string.Join('/', firstHdr)}, mixed={mixed}, HDR green={minHdr:F3}-{maxHdr:F3}, off-color={offColor}, regressions={regressions}, horizontal travel={pixelTravel:F0} ms");
+            if (meshStart <= 0 || firstHdr.Any(i => i <= 0) || offColor > 0 || regressions > 0)
+                throw new InvalidOperationException("Playback motion exposed an incomplete or dim HDR scene.");
+            if (shouldExpand ? mixed < 2 || firstHdr[0] >= firstHdr[1] || firstHdr[1] >= firstHdr[2]
                 : mixed != 0 || firstHdr[0] != firstHdr[2])
-                throw new InvalidOperationException("The HDR playback slide had the wrong direction or did not match the animation setting.");
+                throw new InvalidOperationException("HDR playback did not expand from the footer or follow the animation setting.");
         }
     }
 
@@ -772,7 +802,7 @@ public sealed partial class ProbeApp
         try
         {
             await WaitUntilAsync(() => Volatile.Read(ref sdrFrames) >= 3, "SDR entrance frames");
-            host.SetHdrPresentation(white, peak, true, output.DisplayId.Value);
+            host.SetHdrPresentation(white, peak, true, output.DisplayId.Value, frameReady: true);
             await Task.Delay(200);
             Console.WriteLine($"Entrance presentation HDR={active}, frames={hdrFrames}, attached={panel.SwapChain is not null}");
             if (active || panel.SwapChain is not null || hdrFrames != 0)
@@ -809,7 +839,7 @@ public sealed partial class ProbeApp
                 new AnimatedTextParagraph("████", 28, Microsoft.UI.Text.FontWeights.Bold, 35));
             title.Foreground = new SolidColorBrush(Colors.Magenta);
             Volatile.Write(ref useNewSdrFrame, true);
-            host.SetHdrPresentation(0, 0, true, output.DisplayId.Value);
+            host.SetHdrPresentation(0, 0, true, output.DisplayId.Value, frameReady: true);
             await WaitUntilAsync(() => !active && panel.SwapChain is null && sdr.Opacity == 1
                 && titleCanvas.Opacity == 1 && preview.Opacity == 1, "SDR fallback");
             if (fallbackSdrFrames <= beforeFallback || fallbackTitleFrames <= beforeTitleFallback)
@@ -821,7 +851,7 @@ public sealed partial class ProbeApp
                 throw new InvalidOperationException("The freshly restored SDR plane still showed the previous color or title.");
 
             injectFailure = true;
-            host.SetHdrPresentation(white, peak, true, output.DisplayId.Value);
+            host.SetHdrPresentation(white, peak, true, output.DisplayId.Value, frameReady: true);
             await WaitUntilAsync(() => !active && failed, "injected first present failure");
             if (panel.SwapChain is not null || titleCanvas.Opacity != 1 || preview.Opacity != 1)
                 throw new InvalidOperationException("A failed first frame replaced the SDR preview.");

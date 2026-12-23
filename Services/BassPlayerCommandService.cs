@@ -162,13 +162,16 @@ namespace WinUIMusicPlayer.Services
                 var coordinator = App.Services.GetRequiredService<PlaybackCoordinator>();
                 long stopIntent = coordinator.StopIntentVersion;
                 if (AppViewModel.IsPlaying) coordinator.CancelManualNext();
+                else if (!await coordinator.PrepareCoreRetryAsync()) return;
+                long playbackId = coordinator.LocalPlaybackOccurrence;
                 bool? state = await IpcService.PlayButton();
                 if (state is bool s)
                 {
                     // 完成任务前发布确认状态，共享命令才能正确处理在途的 Play/Pause 意图。
                     await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
                     {
-                        if (!CanPlay) return;
+                        if (!CanPlay || coordinator.LocalPlaybackOccurrence != playbackId
+                            || (s && coordinator.IsFailedLocalOccurrence(playbackId))) return;
                         if (s) coordinator.ResumeAfterStop(stopIntent);
                         AppViewModel.IsPlaying = s;
                         if (s) AppViewModel.StartProgressTimer();
@@ -226,7 +229,8 @@ namespace WinUIMusicPlayer.Services
         }
 
         internal void SetFftEnabled(FftConsumer consumer, bool enabled) => IpcService.SetFftEnabled(consumer, enabled);
-        internal FftSnapshot? ReadFftSnapshot(out long receivedAtMs) => IpcService.ReadFftSnapshot(out receivedAtMs);
+        internal bool TryCopyFft(ref float[] left, ref float[] right, out FftFrame frame)
+            => IpcService.TryCopyFft(ref left, ref right, out frame);
 
         /// <summary>Latest FFT frame for a visualizer; the snapshot is immutable after IPC parsing.</summary>
         public FftSnapshot? CurrentFftSnapshot => IpcService.CurrentFftSnapshot;

@@ -3,6 +3,8 @@
     x:Class="WinUIMusicPlayer.View.ListeningReportPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinUIMusicPlayer.View.Controls"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     xmlns:vm="using:WinUIMusicPlayer.ViewModel">
 
     <Page.Resources>
@@ -24,25 +26,9 @@
     </Page.Resources>
 
     <Grid RowDefinitions="Auto,*">
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState>
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="840" />
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="SongSection.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="ArtistSection.(Grid.Row)" Value="0" />
-                        <Setter Target="ArtistSection.(Grid.Column)" Value="1" />
-                        <Setter Target="ArtistSection.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="ArtistSection.Margin" Value="0" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
         <BreadcrumbBar
             x:Name="ReportTitle"
-            Margin="16,10,16,10"
+            Margin="16,4,16,6"
             VerticalAlignment="Center"
             ItemClicked="Breadcrumb_ItemClicked"
             ItemsSource="{x:Bind BreadcrumbItems}">
@@ -61,7 +47,7 @@
                     <RadioButton x:Uid="ListeningReportAnnual" />
                     <RadioButton x:Uid="ListeningReportMonthly" />
                 </RadioButtons>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                     <NumberBox x:Uid="ListeningReportYear" SpinButtonPlacementMode="Compact" MinWidth="92"
                                Minimum="{x:Bind ViewModel.MinimumYear, Mode=OneWay}"
                                Maximum="{x:Bind ViewModel.MaximumYear, Mode=OneWay}"
@@ -71,12 +57,12 @@
                                Minimum="{x:Bind ViewModel.MinimumMonth, Mode=OneWay}"
                                Maximum="{x:Bind ViewModel.MaximumMonth, Mode=OneWay}"
                                Value="{x:Bind ViewModel.SelectedMonth, Mode=TwoWay}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                </toolkit:WrapPanel>
+                <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                     <Button x:Uid="ListeningReportRefresh" Command="{x:Bind ViewModel.RefreshCommand}" />
                     <Button x:Uid="ListeningReportExport" Style="{StaticResource AccentButtonStyle}"
                             IsEnabled="{x:Bind ViewModel.CanPreview, Mode=OneWay}" Click="Export_Click" />
-                </StackPanel>
+                </toolkit:WrapPanel>
 
                 <StackPanel x:Name="ReportStatus" Visibility="{x:Bind ViewModel.StatusVisibility, Mode=OneWay}" Spacing="8">
                     <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -157,36 +143,37 @@
                     <Border x:Name="HabitsCard" Style="{StaticResource ReportSectionStyle}">
                         <StackPanel Spacing="8">
                             <TextBlock x:Uid="ListeningReportHabits" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
-                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.Presentation.Habits, Mode=OneWay}">
-                                <ItemsRepeater.Layout>
-                                    <UniformGridLayout ItemsStretch="Fill" MinItemWidth="164" MinItemHeight="58"
-                                                       MaximumRowsOrColumns="3" MinColumnSpacing="8" MinRowSpacing="4" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Presentation.Habits, Mode=OneWay}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <controls:AutoHeightUniformPanel MinItemWidth="164" MaxColumns="3" ColumnSpacing="8" RowSpacing="8" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ListeningReportMetric">
                                         <StackPanel Spacing="2">
                                             <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind Value}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <TextBlock x:Uid="ListeningReportHabitBasis" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
-                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                    <Grid x:Name="TopRanksGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                         <Border x:Name="SongSection" Grid.ColumnSpan="2" Style="{StaticResource ReportSectionStyle}">
                             <StackPanel Spacing="8">
-                                <TextBlock x:Uid="ListeningReportTopSongs" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock x:Uid="ListeningReportTopSongs" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.Presentation.Songs, Mode=OneWay}" ItemTemplate="{StaticResource ReportRankTemplate}" />
                             </StackPanel>
                         </Border>
-                        <Border x:Name="ArtistSection" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0"
+                        <Border x:Name="ArtistSection" Grid.Row="1" Grid.ColumnSpan="2"
                                 Style="{StaticResource ReportSectionStyle}" Visibility="{x:Bind ViewModel.Presentation.ArtistsVisibility, Mode=OneWay}">
                             <StackPanel Spacing="8">
-                                <TextBlock x:Uid="ListeningReportTopArtists" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" />
+                                <TextBlock x:Uid="ListeningReportTopArtists" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.Presentation.Artists, Mode=OneWay}" ItemTemplate="{StaticResource ReportRankTemplate}" />
                             </StackPanel>
                         </Border>

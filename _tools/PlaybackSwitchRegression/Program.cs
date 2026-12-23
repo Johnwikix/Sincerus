@@ -32,6 +32,11 @@ internal static unsafe partial class Program
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(WasapiOutput))]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--test-mqa")
+        {
+            RunMqaTests();
+            return _failures == 0 ? 0 : 1;
+        }
         if (args.Length == 1 && args[0] == "--test-cache-location")
         {
             FFmpeg.AutoGen.ffmpeg.RootPath = AppContext.BaseDirectory;
@@ -212,6 +217,7 @@ internal static unsafe partial class Program
         RunWavPackTests();
         RunBufferPolicyTests();
         RunConfirmedOutputTests();
+        RunMqaTests();
         RunAsioNotificationTests();
         RunEqualizerQTests();
         RunPcmDspUpgradeTests();

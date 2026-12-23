@@ -25,6 +25,7 @@ public sealed partial class ProgressCenter : ObservableObject
         public const string LibraryScanning = nameof(LibraryScanning);
         public const string LibraryRescanning = nameof(LibraryRescanning);
         public const string UsbTransmitting = nameof(UsbTransmitting);
+        public const string LlmTranslating = nameof(LlmTranslating);
     }
 
     private sealed class Entry(string key, string text, double percent)

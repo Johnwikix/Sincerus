@@ -95,7 +95,11 @@ internal sealed partial class HomePolishWindow
                 }
                 return forwardAnimation is not null && forwardTitle is not null;
             });
-            var titleInput = (TextBox)((MusicDetailControl)firstPage.FindName("DetailView")).FindName("TitleInput");
+            var firstDetailView = (MusicDetailControl)firstPage.FindName("DetailView");
+            var workspaceTabs = (Pivot)firstDetailView.FindName("WorkspaceTabs");
+            workspaceTabs.SelectedItem = firstDetailView.FindName("SongInfoTab");
+            var titleInput = (TextBox)firstDetailView.FindName("TitleInput");
+            await Wait(() => titleInput.IsLoaded && titleInput.ActualHeight > 0);
             Assert(titleInput.IsLoaded && titleInput.ActualHeight > 0 && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(titleInput) > 0
                 && titleInput.IsReadOnly && titleInput.IsEnabled,
                 "entry renders the real TextBox template while keeping a loading draft read-only and visually enabled");

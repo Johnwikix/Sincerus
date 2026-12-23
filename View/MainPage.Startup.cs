@@ -13,6 +13,7 @@ public sealed partial class MainPage
     private AppWindow? _titleBarWindow;
     private XamlRoot? _titleBarRoot;
     private long _backVisibilityToken;
+    private long _navVisibilityToken;
     private bool _initialNavigationAttempted;
 
     private void MainPage_Loaded(object sender, RoutedEventArgs e)
@@ -56,7 +57,10 @@ public sealed partial class MainPage
             _titleBarWindow.Changed += MainPage_AppWindow_Changed;
             AppTitleBar.SizeChanged += AppTitleBar_SizeChanged;
             TopRightButtons.SizeChanged += AppTitleBar_SizeChanged;
+            TitleBarNavButtons.SizeChanged += AppTitleBar_SizeChanged;
             CancelPlayingDetailButton.SizeChanged += AppTitleBar_SizeChanged;
+            _navVisibilityToken = TitleBarNavButtons.RegisterPropertyChangedCallback(
+                UIElement.VisibilityProperty, BackButtonVisibilityChanged);
             _backVisibilityToken = CancelPlayingDetailButton.RegisterPropertyChangedCallback(
                 UIElement.VisibilityProperty, BackButtonVisibilityChanged);
             _titleBarRoot = AppTitleBar.XamlRoot;
@@ -72,7 +76,9 @@ public sealed partial class MainPage
             window.Changed -= MainPage_AppWindow_Changed;
             AppTitleBar.SizeChanged -= AppTitleBar_SizeChanged;
             TopRightButtons.SizeChanged -= AppTitleBar_SizeChanged;
+            TitleBarNavButtons.SizeChanged -= AppTitleBar_SizeChanged;
             CancelPlayingDetailButton.SizeChanged -= AppTitleBar_SizeChanged;
+            TitleBarNavButtons.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, _navVisibilityToken);
             CancelPlayingDetailButton.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, _backVisibilityToken);
             if (_titleBarRoot is not null) _titleBarRoot.Changed -= TitleBarRootChanged;
             _titleBarRoot = null;
@@ -108,9 +114,12 @@ public sealed partial class MainPage
         // Only the gap between the two button groups belongs to the non-client caption.
         // Hover fades change opacity, so keep the buttons clickable even when transparent.
         double scale = root.RasterizationScale;
-        double backWidth = CancelPlayingDetailButton.Visibility == Visibility.Visible
-            ? Math.Max(CancelPlayingDetailButton.MinWidth, CancelPlayingDetailButton.ActualWidth) : 0;
-        int left = (int)Math.Ceiling(backWidth * scale);
+        double leftInteractive = 0;
+        if (CancelPlayingDetailButton.Visibility == Visibility.Visible)
+            leftInteractive = Math.Max(CancelPlayingDetailButton.MinWidth, CancelPlayingDetailButton.ActualWidth);
+        else if (TitleBarNavButtons.Visibility == Visibility.Visible)
+            leftInteractive = Math.Max(TitleBarNavButtons.MinWidth, TitleBarNavButtons.ActualWidth);
+        int left = (int)Math.Ceiling(leftInteractive * scale);
         int right = (int)Math.Floor((AppTitleBar.ActualWidth - TopRightButtons.ActualWidth) * scale);
         int height = (int)(AppTitleBar.ActualHeight * scale);
         if (AppTitleBar.ActualWidth <= 0 || height <= 0) return;

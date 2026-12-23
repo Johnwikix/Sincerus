@@ -55,7 +55,7 @@
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 Foreground="{TemplateBinding Foreground}"
                                 Text="{TemplateBinding Text}"
-                                TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" />
+                                TextTrimming="CharacterEllipsis" />
 
                             <TextBlock
                                 x:Name="KeyboardAcceleratorTextBlock"
@@ -291,7 +291,7 @@
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 Foreground="{TemplateBinding Foreground}"
                                 Text="{TemplateBinding Text}"
-                                TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" />
+                                TextTrimming="CharacterEllipsis" />
 
                             <TextBlock
                                 x:Name="KeyboardAcceleratorTextBlock"
@@ -525,7 +525,7 @@
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 Foreground="{TemplateBinding Foreground}"
                                 Text="{TemplateBinding Text}"
-                                TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" />
+                                TextTrimming="CharacterEllipsis" />
 
                             <TextBlock
                                 x:Name="KeyboardAcceleratorTextBlock"
@@ -745,7 +745,7 @@
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 Foreground="{TemplateBinding Foreground}"
                                 Text="{TemplateBinding Text}"
-                                TextTrimming="{ThemeResource MenuFlyoutItemTextTrimming}" />
+                                TextTrimming="CharacterEllipsis" />
 
                             <!--  SubItem 独有：右侧展开箭头  -->
                             <FontIcon

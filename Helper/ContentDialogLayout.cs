@@ -8,68 +8,68 @@ namespace WinUIMusicPlayer.Helper;
 internal static class ContentDialogLayout
 {
     private static readonly Thickness VerticalMargin = new(0, 12, 0, 12);
-    private static readonly CornerRadius CloseButtonRadius = new(4);
+    private static readonly CornerRadius DialogCornerRadius = new(10);
+    private static readonly CornerRadius ButtonCornerRadius = new(4);
 
     internal static IAsyncOperation<ContentDialogResult> ShowWithLayoutAsync(this ContentDialog dialog)
     {
-        // Detached dialogs realize their template when they join the popup's visual tree.
-        dialog.Loaded -= OnLoaded;
+        // Opened may fire before the first Loaded, or alone for an in-tree dialog.
+        // Keep both hooks until the template is available, then apply once per show.
+        Detach(dialog);
         dialog.Loaded += OnLoaded;
-        dialog.Opened -= OnOpened;
         dialog.Opened += OnOpened;
-        dialog.Closed -= OnClosed;
         dialog.Closed += OnClosed;
-        return dialog.ShowAsync();
+        try
+        {
+            return dialog.ShowAsync();
+        }
+        catch
+        {
+            Detach(dialog);
+            throw;
+        }
     }
 
-    private static void OnLoaded(object sender, RoutedEventArgs args) =>
-        ApplyLayout((ContentDialog)sender);
+    private static void OnLoaded(object sender, RoutedEventArgs args) => ApplyLayout((ContentDialog)sender);
 
-    private static void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args) =>
-        ApplyLayout(sender);
+    private static void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args) => ApplyLayout(sender);
 
-    private static void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    private static void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args) => Detach(sender);
+
+    private static void Detach(ContentDialog dialog)
     {
-        sender.Loaded -= OnLoaded;
-        sender.Opened -= OnOpened;
-        sender.Closed -= OnClosed;
+        dialog.Loaded -= OnLoaded;
+        dialog.Opened -= OnOpened;
+        dialog.Closed -= OnClosed;
     }
 
     private static void ApplyLayout(ContentDialog dialog)
     {
-        // For in-tree dialogs WinUI can transplant LayoutRoot into a separate popup.
-        if (dialog.XamlRoot is { } xamlRoot)
-        {
-            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
-            {
-                if (popup.Child is { } child &&
-                    (child == dialog || child is FrameworkElement { Name: "LayoutRoot" }) &&
-                    TryApplyLayout(child)) return;
-            }
-        }
+        // Resolve only the template namescope, even when LayoutRoot moves to a popup.
+        // Content can have a large visual tree and its own CloseButton or CommandSpace.
+        if (VisualTreeHelper.GetChildrenCount(dialog) == 0 ||
+            VisualTreeHelper.GetChild(dialog, 0) is not FrameworkElement template ||
+            template.FindName("BackgroundElement") is not Border surface) return;
 
-        TryApplyLayout(dialog);
+        Detach(dialog);
+        surface.Margin = dialog.Resources.TryGetValue("ContentDialogSurfaceMargin", out var value)
+            && value is Thickness margin ? margin : VerticalMargin;
+        surface.CornerRadius = DialogCornerRadius;
+        if (template.FindName("DialogSpace") is Grid dialogSpace)
+            dialogSpace.CornerRadius = DialogCornerRadius;
+
+        if (string.IsNullOrEmpty(dialog.PrimaryButtonText) &&
+            string.IsNullOrEmpty(dialog.SecondaryButtonText) &&
+            string.IsNullOrEmpty(dialog.CloseButtonText)) return;
+
+        ApplyButtonRadius(template, "PrimaryButton");
+        ApplyButtonRadius(template, "SecondaryButton");
+        ApplyButtonRadius(template, "CloseButton");
     }
 
-    private static bool TryApplyLayout(DependencyObject root)
+    private static void ApplyButtonRadius(FrameworkElement template, string name)
     {
-        // In WinUI's default template the surface and smoke layer are separate.
-        if (FindPart(root, "BackgroundElement") is not Border surface) return false;
-        surface.Margin = VerticalMargin;
-        if (FindPart(surface, "CloseButton") is Button closeButton)
-            closeButton.CornerRadius = CloseButtonRadius;
-        return true;
-    }
-
-    private static FrameworkElement? FindPart(DependencyObject root, string name)
-    {
-        if (root is FrameworkElement element && element.Name == name) return element;
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int index = 0; index < count; index++)
-        {
-            if (FindPart(VisualTreeHelper.GetChild(root, index), name) is { } part)
-                return part;
-        }
-        return null;
+        if (template.FindName(name) is Button button)
+            button.CornerRadius = ButtonCornerRadius;
     }
 }

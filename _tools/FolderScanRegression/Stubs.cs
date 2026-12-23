@@ -55,6 +55,11 @@ namespace Windows.Storage
 }
 namespace WinUIMusicPlayer
 {
+    internal static class ApplicationHost
+    {
+        internal static readonly Services.CueValidationLog CueWarnings = new(null);
+    }
+
     public static class App
     {
         public static IServiceProvider Services { get; set; } = null!;
@@ -146,7 +151,8 @@ namespace WinUIMusicPlayer.Utils
         };
         public static bool LastPreserveLyrics;
         public static Model.Music? LastWrittenMusic;
-        public static void SaveMetaData(Model.Music music, FileStream file, byte[]? cover, string? lyrics, bool preserveLyrics = false)
+        public static void SaveMetaData(Model.Music music, FileStream file, byte[]? cover, string? lyrics, bool preserveLyrics = false,
+            System.Collections.Generic.ICollection<string>? preserveFields = null)
         {
             LastPreserveLyrics = preserveLyrics;
             LastWrittenMusic = music;

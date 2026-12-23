@@ -492,6 +492,9 @@
   <data name="FlyoutFavorite" xml:space="preserve">
     <value>添加到最爱</value>
   </data>
+  <data name="CancelFavorite" xml:space="preserve">
+    <value>取消最爱</value>
+  </data>
   <data name="AddToFavourite" xml:space="preserve">
     <value>添加到最爱</value>
   </data>
@@ -666,6 +669,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>列表循环</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>不重复</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>随机循环</value>
   </data>
@@ -683,6 +689,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>列表循环</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>不重复</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>单曲循环</value>
@@ -954,14 +963,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>渐变流动</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>波浪背景</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>色彩光带</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>液体流动</value>
@@ -1570,6 +1573,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>桌面歌词模式</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>桌面歌词模式</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>悬浮窗口</value>
   </data>
@@ -1625,7 +1631,7 @@
     <value>自定义颜色覆盖</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>桌面歌词翻译</value>
+    <value>在桌面和任务栏歌词中显示译文</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>桌面歌词发音</value>
@@ -1691,7 +1697,7 @@
     <value>快捷键</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>封面与背景</value>
+    <value>视觉</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>歌词</value>
@@ -2503,8 +2509,11 @@ SHA-256：{5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>大模型歌词翻译失败，请检查配置和日志。</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>大模型歌词翻译已生成，请保存歌词以写入文件或数据库。</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>发音</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>显示歌词翻译</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>自动分离歌词翻译</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>尝试从手动输入的歌词和歌词文件中分离原文与译文。</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>在播放详情页显示译文</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>有可用翻译时显示翻译轨。</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>歌词显示</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>显示歌词发音</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>有可用发音时显示发音轨。</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>发音语言</value></data>
@@ -2920,8 +2929,11 @@ SHA-256：{5}
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>透视深度</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>空间效果</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>效果</value>
+  </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>频谱</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>正在准备歌曲…</value>
@@ -3623,4 +3635,263 @@ SHA-256：{5}
   <data name="TonePresets.Text" xml:space="preserve"><value>曲线预设与设备绑定</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>耳机校正</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>单击曲线添加控制点，拖动调节频率和增益。Q 越大，影响的频段越窄。</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core 软件展开（实验性）</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>下次打开曲目时生效。支持本地 24 位双声道 MQA FLAC/WAV（44.1 或 48 kHz，不含 CUE）。展开为 88.2 或 96 kHz PCM，设备采样率按输出设置确定。</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core 展开 {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA 未展开，按普通 PCM 播放</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core 展开失败，播放已停止</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core 展开失败，播放已停止。可关闭软件展开后重新打开曲目。</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>当前播放队列</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>快退 10 秒</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} 首</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>快进 30 秒</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>停止播放</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>歌词时间偏移</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>播放设置</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>小时</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>返回</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>切换导航菜单</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>AI 歌词翻译设置</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>AI 歌词翻译</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>使用在线或本地模型手动或自动翻译歌词。</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>配置</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>启用 AI 歌词翻译</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>尚未配置接口。点击“配置”设置 API 地址与模型。</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>已配置（{0}）· 已关闭</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>已启用（自动 + 手动）· {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>自动翻译已暂停（{0}），仍可手动尝试。{1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>配置方案</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>新建</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>删除</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>快速预设</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>接口协议</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions（兼容协议）</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API 地址</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>可填基础地址或完整终结点；在末尾加 # 可强制按原样请求，不自动拼接路径。</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure API 版本</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>允许对非本机地址使用未加密 HTTP</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>使用 Bearer 请求头替代 x-api-key</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API 密钥（保存在 Windows 凭据管理器）</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>输入 API 密钥（留空则保留已保存密钥）</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>清除密钥</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>模型名称</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>拉取模型</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>已拉取的模型列表</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>目标语言</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>常用语种</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>推理 / 思考强度</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>尽量关闭（推荐）</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>低</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>最大输出 Token 数（max_tokens）</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>当前方案：播放时为可见且缺少译文的歌词自动翻译</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>切歌静置延迟（秒）</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>每日自动翻译上限（0 为不限）</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>为本地歌词新建 _Translated.lrc，不覆盖已有文件。</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>测试连接</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>清空译文缓存</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>独立缓存：{0} 首（{1}）</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>恢复状态</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>连接成功（{0} ms）：{1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>连接失败（{0} ms）：{1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>已获取 {0} 个可用模型。</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>拉取模型列表失败：{0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>该接口不支持在线拉取模型列表（HTTP {0}），已列出 {1} 个常用模型，也可直接输入后点击“测试连接”。</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>该接口不支持在线拉取模型列表（HTTP {0}），请手动输入模型名称后点击“测试连接”。</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>该服务拉取模型列表需要 API 密钥（HTTP {0}）。已列出 {1} 个常用模型，请填写密钥后测试或使用。</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>该服务拉取模型列表需要 API 密钥（HTTP {0}），请先输入 API 密钥或手动填写模型名称。</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>已清空 AI 歌词翻译缓存。</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>使用 AI 翻译歌词</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>新密钥将在保存方案后生效。</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>服务地址已更改。请为新地址重新输入密钥。</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>已标记清除 API 密钥（点击“保存”后生效）。</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>认证或账户错误</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>配置错误</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>限流或配额上限</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>参数不兼容</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>临时网络或服务异常</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>译文格式或内容异常</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>服务器地址已变更，原保存的密钥将不会发送到新地址（点击“保存”后清除，或输入新密钥）。</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>无法读取 Windows 凭据管理器中的密钥状态。</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>大模型配置文件超过 256 KiB 上限，已回退默认配置。</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>请先填写模型或部署名称。</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API 地址必须是有效的 http:// 或 https:// 网址。</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>非本机地址必须使用 HTTPS，或先勾选允许未加密 HTTP。</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>不支持当前所选的接口协议。</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>没有可翻译的有效歌词文本行。</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>歌曲可翻译唯一歌词行超过 {0} 行上限，已停止翻译以避免截断。</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>按时间戳展开后的译文超过歌词长度上限，未保存译文。</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>已达到今日自动翻译上限（{0}/{1}）。</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>存在重复的配置方案标识，请重新加载或保存。</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>配置方案内容超过 256 KiB 文件大小上限，无法保存。</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>出于安全策略，已拦截 HTTP {0} 跨站重定向。</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>请求大模型接口超时。</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>拉取可用模型列表超时。</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>大模型返回的数据体积超过 4 MiB 上限。</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>访问 Windows 凭据管理器失败，未能读取或更新 API 密钥。</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>AI 歌词翻译已关闭。保存方案不会开启翻译。测试连接和获取模型仍会发送请求。</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>此服务需要 API 密钥。请在 AI 歌词翻译设置中填写密钥并保存。</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>翻译设置已更改，本次任务已停止。</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>有 {0} 首歌的手动译文未能写入缓存，重新加载时可能无法显示。</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>译文文件：已新建 {0} 个，保留已有文件 {1} 个，写入失败 {2} 个。</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>设置已更改，跳过写入 {0} 个译文文件。</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>无法更新 AI 翻译设置，请重试。</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>跟随模型默认（不发送关闭参数）</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>已启用（仅手动）· {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI 歌词翻译功能未启用，请先在歌词设置中开启。</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>正在使用 AI 翻译歌词</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>曲库命令行访问</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读；二档读写数据库；三档可写音频标签与 .lrc（保留 .bak）。展开获取 Skill、MCP 与示例。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>允许写入文件</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>数据库只读</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>数据库读写操作</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>无法更新曲库访问权限，请检查曲库位置和文件权限。</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>分组 {0}，原组 {1}，目标组 {2}（0 为新组）。涉及版本 {3}。移动歌单项 {4}/{5}，保留独立歌词 {6}，排除自动合并 {7}，合并收藏 {8}。</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>标题</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>艺术家</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>专辑</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>专辑艺术家</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>年份</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>曲序</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>碟序</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>流派</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>作曲</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>作词</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>指挥</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>目录编号</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>更新原组</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>移动版本</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>拆出新组</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>合并歌曲</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>撤销“{0}”，组 {1} → 原组 {2}。涉及版本 {3}，还原歌单项 {4}/{5}，恢复原收藏和自动合并设置。删除本次创建的组 {6}，移除本次创建的版本歌词 {7}。</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>命令行环境</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>打开执行别名设置</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>打开 Skill 目录</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>连接 Agent（Skill 与 MCP）</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>复制 MCP 配置</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>示例提示词</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>复制后直接发给已安装 Skill 或连接 MCP 的 Agent。</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>复制</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>选择示例提示词</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>曲库体检（只读）</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>补全缺失标签</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>补充缺失的翻译</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>音频识词与纯音乐</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>纠正、分组与写文件</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>批次续做与撤销</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>数据库检查与压缩</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>播放器设置（在线）</value></data>
+  <data name="LibraryPromptTitleShader" xml:space="preserve"><value>编写背景着色器</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe 执行别名已就绪</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>未检测到 sincerus-cli.exe 执行别名，请在系统设置中开启。</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>当前安装布局未包含随包 Skill 文件</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>已复制 MCP 配置 JSON</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>已复制示例提示词</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 先检查 library status 和当前权限，再统计曲库中缺少标签（年份、作曲、流派等）、缺少原词（lyrics original-missing）及缺少简体中文译文（lyrics missing）的歌曲数量，并各列出前 10 首。仅做只读检查，不要修改任何数据。</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 lyrics missing 查找缺少简体中文译文的歌曲（先看前 20 首），通过 lyrics export 逐首导出原词并生成自然一致的逐行译文；跳过纯音乐占位或错配歌词。先用 batch preview 预览并等我确认后再写入曲库（如需同时写入同目录 _Translated.lrc，我会提前切到三档并告知）。</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 搜索“&lt;专辑或关键词&gt;”并找出缺失的标签字段（可配合 tracks list --missing）。核实来源与版次后先用 batch preview 给出补全建议及证据；若信息不足需要补读标签，请单独标注 readTags。等我确认后再暂存并写入（仅改曲库）。</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 lyrics original-missing 查找无原词曲目，按需用 lyrics audio-export 获取转码音频与发音开关。对人声曲目生成时间戳对齐的原词，并同步附带简体中文译文；仅在开启对应语种发音时附带 pronunciation。疑似纯音乐先分层初筛并实听确认，未经授权不要标记 instrumental。先用 batch preview 预览，确认后再写入。</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 查找“&lt;歌曲或专辑&gt;”，按需执行标签纠正（intent: "correct"）或调整歌曲分组（intent: "regroup"），并在 batch preview 后说明原组、目标组、歌单、收藏与歌词影响。如需写回本地音频标签或 .lrc 歌词文件（writeFile: true），请先确认已切至三档并提示会保留同目录 .bak 备份。等我确认后再执行。</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 batch list 查看近期批次状态（也可指定批次 ID 查看 batch status / batch show）。如有未完成批次，说明当前进度和恢复方案；如需撤销，先用 batch undo-plan 预览可恢复项、冲突与人工修改（可按 onlyMusicId / onlyFields 缩小范围），等我确认后再执行 batch resume 或 batch undo。</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 先运行 library compact（默认只读 dryRun）检查可归档的过期批次、孤儿记录和数据库空间占用，说明影响后等我确认，再按需执行 archiveExpired、pruneOrphans 或 vacuum。</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>请确认 Sincerus 正在运行，使用 sincerus-cli 或 MCP 的 settings list / settings get 查看播放器设置（如 appearance、lyrics、desktopLyrics、audio、dsp）。如需修改“&lt;设置项或需求&gt;”或重置某个分类，先用 dryRun 预览 before/after 变更，并提醒 restartRequired 或受许可限制的项目，等我确认后再写入。</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>请为 Sincerus 溯音播放器编写一个社区 HLSL 播放页背景着色器插件，输出到“{0}\&lt;插件目录名&gt;\”。我想要的效果是：“&lt;想要的视觉风格、动效或氛围&gt;”。目录内包含 manifest.json 与 shader.hlsl（可选同目录 .hlsli 及最多 4 张 ≤2048×2048 / 4 MB 的静态纹理）：manifest.json 需使用 schemaVersion: 1、小写唯一 id（3–64 位小写字母、数字、点、下划线或连字符，不要以 builtin: 开头）、version、minHostVersion: "1.4.3"、多语言 name（至少含 default 与 zh-CN）、entry: "shader.hlsl"，按需声明 render（hdrMode: "auto-sdr" 或 "native"、renderScale: 0.25~1.0、postBlurRatio: 0~0.15、previewTime）、capabilities（needsArtwork / needsAudio）、parameters（最多 16 项 slider / toggle / choice）和 textures（最多 4 张）。shader.hlsl 使用 UTF-8 与 ps_4_0 语法（单文件 ≤256 KB），只需实现 float4 RenderBackground(float2 fragCoord, float2 resolution)；不要重复声明宿主内置 uniform（uTime、uResolution、uIsDark、uColor1..uColor4、uAudio、uSeed、uHdrWhite、uHdrPeak、uIsHdr、uCoverMix、p_&lt;key&gt;）和辅助函数（SampleCover、SampleTexture0..3、SincerusDither、SincerusToLinear、SincerusHdrBackground）。请先简要说明视觉方案、参数设计与文件清单，确认后再写入目录；写入后提示我在「设置 → 封面与背景」选择预览（保存后约 300ms 自动热重载，编译错误会精确提示行号）。</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>复制安装提示词</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>请从 "{0}" 安装 sincerus-library Skill 到你当前使用的 skills 目录，并阅读其中的 SKILL.md。完成后运行 sincerus-cli.exe library status 验证连通性（如需 MCP，使用 sincerus-cli.exe mcp --access {1}）。</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>已复制 Skill 安装提示词</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>已通过 CLI 补全：标签（{0} 项）、译文（{1}）· 译文在播放时自动合成显示</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>已通过 CLI 补全标签（{0} 项）</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>已通过 CLI 补全译文（{0}）· 播放时自动合成显示</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>已通过 CLI 补全原词 · 播放时作为回退歌词显示</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>已通过 CLI 补全：标签（{0} 项）、原词</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>已通过 CLI 补全：原词、译文（{0}）· 播放时自动合成显示</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>已通过 CLI 补全：标签（{0} 项）、原词、译文（{1}）· 播放时自动合成显示</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>译文来源：暂无译文</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>译文来源：已保存（曲库主歌词）</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>译文来源：音频内嵌歌词</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>译文来源：在线匹配缓存</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>译文来源：CLI 补全（{0}）· 保存后写入曲库主歌词</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>译文来源：AI 翻译缓存（{0}）· 保存后写入曲库主歌词</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>译文来源：手动编辑（未保存）</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>译文来源：AI 手动翻译（未保存）</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>译文来源：在线刷新（未保存）</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>译文来源：从音频重新读取（未保存）</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>译文来源：从旧版记录恢复（未保存）</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>译文来源：存在 CLI 译文（{0}），但未匹配到当前原词</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>歌词来源：暂无歌词</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>歌词来源：本地同目录文件（{0}）</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>歌词来源：已保存（曲库主歌词）</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>歌词来源：音频内嵌歌词</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>歌词来源：在线匹配缓存</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>歌词来源：飞牛服务器缓存</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>歌词来源：CLI 补全</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>歌词来源：已手动清空</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>歌词来源：已标记为纯音乐</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>歌词来源：手动编辑（未保存）</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>歌词来源：在线刷新（未保存）</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>歌词来源：从音频重新读取（未保存）</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>歌词来源：从旧版记录恢复（未保存）</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>译文来源：本地同目录文件（{0}）</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>译文来源：飞牛服务器缓存</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>发音来源：暂无发音</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>发音来源：本地同目录文件（{0}）</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>发音来源：已保存（曲库主歌词）</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>发音来源：音频内嵌歌词</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>发音来源：在线匹配缓存</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>发音来源：飞牛服务器缓存</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>发音来源：CLI 补全</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>发音来源：本地自动生成（仅预览）</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>发音来源：手动编辑（未保存）</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>发音来源：在线刷新（未保存）</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>发音来源：从音频重新读取（未保存）</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>发音来源：从旧版记录恢复（未保存）</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>流体</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>旋转网格</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>液体流动</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>波浪背景</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>未找到所选着色器目录，当前临时回退为流体背景。</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>打开目录</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>该着色器插件在渲染失败或显卡重置后已自动隔离。</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>打开着色器目录</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>刷新着色器列表</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>重复</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>已隔离</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>不兼容</value>
+  </data>
 </root>

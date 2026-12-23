@@ -493,6 +493,9 @@
   <data name="FlyoutFavorite" xml:space="preserve">
     <value>お気に入りに追加</value>
   </data>
+  <data name="CancelFavorite" xml:space="preserve">
+    <value>お気に入りを取り消す</value>
+  </data>
   <data name="AddToFavourite" xml:space="preserve">
     <value>お気に入りに追加</value>
   </data>
@@ -667,6 +670,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>リストループ</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>リピートなし</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>ランダムループ</value>
   </data>
@@ -684,6 +690,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>リストループ</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>リピートなし</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>シングルサイクル</value>
@@ -955,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>グラデーションフロー</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>ウェーブ背景</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>カラーバンド</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>液体フロー</value>
@@ -1046,7 +1049,7 @@
     <value>更新時間</value>
   </data>
   <data name="SaveToDataBase.Content" xml:space="preserve">
-    <value>Сохранить в базу данных</value>
+    <value>データベースに保存</value>
   </data>
   <data name="ImportM3u8" xml:space="preserve">
     <value>m3u8からプレイリストを読み込む</value>
@@ -1422,7 +1425,7 @@
     <value>デスクトップ歌詞ウィンドウをリセット</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKey.Text" xml:space="preserve">
-    <value>\u30B0\u30ED\u30FC\u30D0\u30EB\u30B7\u30E7\u30FC\u30C8\u30AB\u30C3\u30C8</value>
+    <value>グローバルショートカット</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKeyDescription.Text" xml:space="preserve">
     <value>登録されたグローバルショートカットが他のプログラムと競合する可能性があります。</value>
@@ -1568,6 +1571,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>デスクトップ歌詞モード</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>デスクトップ歌詞モード</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>フローティングウィンドウ</value>
   </data>
@@ -1623,7 +1629,7 @@
     <value>カスタム色で上書き</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>デスクトップ歌詞の翻訳</value>
+    <value>デスクトップとタスクバーの歌詞に訳文を表示</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>デスクトップ歌詞に発音を表示</value>
@@ -1689,7 +1695,7 @@
     <value>ショートカット</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>カバーと背景</value>
+    <value>視覚効果</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>歌詞</value>
@@ -2013,7 +2019,7 @@
     <value>タスクバーウィンドウ</value>
   </data>
   <data name="DesktopLyricsIconLabel.Text" xml:space="preserve">
-    <value>词</value>
+    <value>詞</value>
   </data>
   <data name="LicenseRestrictedFeatures" xml:space="preserve"><value>一部の機能には製品版ライセンスが必要です。購入すると解除され、保存済みの設定は保持されます。</value></data>
   <data name="LicenseConvolutionLocked" xml:space="preserve"><value>畳み込み補正には製品版ライセンスが必要です。購入すると解除されます。</value></data>
@@ -2504,8 +2510,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>AIによる歌詞翻訳に失敗しました。設定とログを確認してください。</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>AI翻訳を生成しました。ファイルまたはデータベースに保存するには歌詞を保存してください。</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>発音</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>歌詞の翻訳を表示</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>歌詞の翻訳を自動分離</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>手入力した歌詞や歌詞ファイルから、原文と訳文を可能な範囲で分離します。</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>再生詳細画面に訳文を表示</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>翻訳がある場合に翻訳トラックを表示します。</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>歌詞の表示</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>歌詞の発音を表示</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>発音がある場合に発音トラックを表示します。</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>発音の言語</value></data>
@@ -2921,8 +2930,11 @@ SHA-256: {5}
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>遠近の深さ</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>空間エフェクト</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>エフェクト</value>
+  </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>スペクトラム</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>曲を準備しています…</value>
@@ -3624,4 +3636,263 @@ SHA-256: {5}
   <data name="TonePresets.Text" xml:space="preserve"><value>曲線プリセットとデバイスの割り当て</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>ヘッドホン補正</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>曲線をクリックして点を追加し、ドラッグして周波数とゲインを調整します。Q が大きいほど帯域が狭くなります。</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core デコード（試験機能）</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>次に曲を開くときから適用します。ローカルの 24 ビットステレオ MQA FLAC/WAV（44.1 または 48 kHz、CUE を除く）を 88.2 または 96 kHz の PCM に展開します。デバイスのサンプルレートは出力設定に従います。</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core 展開 {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA を展開せず PCM として再生</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core の展開に失敗したため再生を停止しました</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core のデコードに失敗したため、再生を停止しました。MQA Core をオフにして曲を開き直してください。</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>再生キュー</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>10秒戻る</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} 曲</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>30秒進む</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>停止</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>歌詞時間オフセット</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>再生設定</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>時間</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>戻る</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>ナビゲーションを切り替え</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>AI歌詞翻訳設定</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>AI歌詞翻訳</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>オンラインまたはローカルのモデルで歌詞を手動または自動で翻訳します。</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>設定</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>AI歌詞翻訳を有効にする</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>未設定です。「設定」をクリックしてAPIとモデルを構成してください。</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>設定済み（{0}）· オフ</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>オン（自動＋手動）· {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>自動翻訳は一時停止中です（{0}）。手動翻訳は引き続き試せます。{1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>プロファイル</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>追加</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>削除</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>クイックプリセット</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>APIプロトコル</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions（互換）</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>APIベースURL</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>ベースURLまたは完全なエンドポイントを入力します。末尾に # を付けるとパス補完せずそのまま送信します。</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure APIバージョン</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>ローカル以外のアドレスでも暗号化なしHTTPを許可</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>x-api-key の代わりに Bearer 認証ヘッダーを使用</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>APIキー（Windows資格情報マネージャーに保存）</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>APIキーを入力（空欄で保存済みキーを維持）</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>キーを削除</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>モデル</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>モデル取得</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>取得済みモデル</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>対象言語</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>プリセット</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>推論 / 思考レベル</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>対応時はオフ（推奨）</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>低</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>中</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>高</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>最大出力トークン数（max_tokens）</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>このプロファイルで再生中に表示される未翻訳の歌詞を自動翻訳する</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>再生待機時間（秒）</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>1日の自動翻訳上限（0 = 無制限）</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>ローカルの歌詞用に _Translated.lrc を新規作成します。既存のファイルは上書きしません。</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>接続テスト</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>翻訳キャッシュを消去</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>翻訳キャッシュ：{0} 曲（{1}）</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>リセット</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>接続成功（{0} ms）：{1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>接続失敗（{0} ms）：{1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>{0} 件のモデルを取得しました。</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>モデル一覧の取得に失敗しました：{0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>このエンドポイントはモデル一覧 API に対応していません（HTTP {0}）。プリセットの {1} 件のモデルを表示しました。直接入力してテストすることもできます。</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>このエンドポイントはモデル一覧 API に対応していません（HTTP {0}）。モデル名を手入力して「接続テスト」を実行してください。</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>モデル一覧の取得には API キーが必要です（HTTP {0}）。プリセットの {1} 件のモデルを表示しました。API キーを入力してからテストしてください。</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>モデル一覧の取得には API キーが必要です（HTTP {0}）。先に API キーを入力するか、モデル名を手入力してください。</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>AI翻訳キャッシュを消去しました。</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>AIで歌詞を翻訳</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>新しいキーはプロファイルの保存後に有効になります。</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>サービスのアドレスが変更されました。新しいアドレス用のキーを入力してください。</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API キーの削除を予約しました（「保存」で確定します）。</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>認証またはアカウントエラー</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>設定エラー</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>レート制限または上限超過</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>未対応のパラメーター</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>一時的なネットワーク・サービス障害</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>翻訳内容・形式エラー</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>サーバー URL が変更されたため、保存済みのキーは新しい接続先へ送信されません（「保存」で削除するか新しいキーを入力してください）。</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Windows 資格情報マネージャーから API キーの状態を読み取れませんでした。</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>LLM 設定ファイルが 256 KiB の上限を超えたため、既定の設定を使用しました。</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>モデル名またはデプロイ名を入力してください。</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API URL は有効な http:// または https:// アドレスである必要があります。</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>ローカル以外のアドレスでは HTTPS が必要です（非暗号化 HTTP の許可を有効にする場合を除く）。</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>サポートされていない LLM API プロトコルです。</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>翻訳可能な歌詞行が見つかりません。</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>翻訳可能なユニーク歌詞行が上限の {0} 行を超えているため中止しました。</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>タイムスタンプごとに展開した訳文が歌詞の長さの上限を超えたため、保存できませんでした。</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>本日の自動翻訳上限に達しました（{0}/{1}）。</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>重複する LLM プロファイル ID が検出されました。</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM 設定サイズが 256 KiB の上限を超えているため保存できません。</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>資格情報保護のため HTTP {0} リダイレクトをブロックしました。</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>LLM リクエストがタイムアウトしました。</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>モデル一覧の取得がタイムアウトしました。</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM 応答が 4 MiB の上限を超えました。</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows 資格情報マネージャーへのアクセスに失敗しました。</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>AI 歌詞翻訳はオフです。プロファイルを保存してもオンになりません。接続テストとモデル取得ではリクエストを送信します。</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>このサービスには API キーが必要です。AI 歌詞翻訳の設定でキーを入力して保存してください。</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>翻訳設定が変更されたため、処理を停止しました。</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>{0} 曲の手動翻訳をキャッシュに保存できませんでした。再読み込み後に訳文が表示されない場合があります。</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>翻訳ファイルの新規作成 {0} 件、既存ファイルの保持 {1} 件、書き込み失敗 {2} 件。</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>設定が変更されたため、翻訳ファイル {0} 件の書き込みをスキップしました。</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>AI 翻訳設定を更新できませんでした。もう一度お試しください。</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>モデル既定（無効化パラメータを送らない）</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>オン（手動のみ）· {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>AI 歌詞翻訳が無効です。先に歌詞設定で有効にしてください。</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>AI で歌詞を翻訳中</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定で読取専用。2段階目はDB読み書き、3段階目はタグと .lrc 書込（.bak保持）。展開でSkill・MCP・例を取得。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>ファイル書き込みを許可</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>データベース読み取り専用</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>グループ変更 {0}、元 {1}、移動先 {2}（0 は新規）。バージョン {3}。プレイリストの移動 {4}/{5}、個別歌詞 {6}、自動関連付け除外 {7}、お気に入りの統合 {8}。</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>タイトル</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>アーティスト</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>アルバム</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>アルバムアーティスト</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>年</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>トラック番号</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>ディスク番号</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>ジャンル</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>作曲</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>作詞</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>指揮</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>カタログ番号</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>グループ名の変更</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>バージョンの移動</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>グループの分割</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>楽曲の統合</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>「{0}」を取り消し、グループ {1} から元のグループ {2} に戻します。対象バージョン {3}。プレイリストの {4}/{5} 件、お気に入り、自動統合の設定を復元します。作成したグループの削除 {6}。作成したバージョン別歌詞の削除 {7}。</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI 環境</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>アプリ実行エイリアス</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill フォルダを開く</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Agent 接続（Skill と MCP）</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP 設定をコピー</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>プロンプト例</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>コピーして Skill または MCP を設定した Agent にそのまま送信できます。</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>コピー</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>プロンプト例を選択</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>ライブラリ診断（読取専用）</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>欠落タグの補完</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>欠落した訳詞の補完</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>音声文字起こし・インスト</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>修正・グループ・書込</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>バッチ再開と取消</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>DB 点検と最適化</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>プレイヤー設定（オンライン）</value></data>
+  <data name="LibraryPromptTitleShader" xml:space="preserve"><value>背景シェーダーを作成</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe エイリアスは利用可能です</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe エイリアスが見つかりません。Windows の設定で有効にしてください。</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>同梱 Skill ファイルが見つかりません</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP 設定 JSON をコピーしました</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>プロンプト例をコピーしました</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli または MCP で library status と権限を確認し、タグ欠落（年・作曲者・ジャンル等）、原詞なし（lyrics original-missing）、対象言語の訳詞なし（lyrics missing）の曲数を集計し、各先頭 10 曲を表示してください。読み取り専用で変更しないでください。</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli または MCP の lyrics missing で対象言語の訳詞がない曲を先頭 20 曲取得し、lyrics export で原詞を書き出して自然な行単位の訳詞を作成してください。インスト表記や不一致歌詞は除外し、先に batch preview を出して確認後に DB へ書き込んでください（_Translated.lrc 書込時は段階 3 に切り替えます）。</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli または MCP で「&lt;アルバム名またはキーワード&gt;」を検索し、欠落タグを見つけてください（tracks list --missing 併用可）。出典と版を確認した上で根拠付きの batch preview を提示し、基本情報不足は readTags を分けて示して確認後に DB へ書き込んでください。</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>sincerus-cli または MCP の lyrics original-missing で原詞のない曲を探し、必要に応じ lyrics audio-export で変換済み音声と発音設定を取得してください。ボーカル曲はタイムスタンプ整合の原詞と対象言語訳詞を作成し、該当言語の発音設定が有効な場合のみ pronunciation を付けてください。インスト候補は試聴確認の上、batch preview の確認後に書き込んでください。</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>sincerus-cli または MCP で「&lt;曲またはアルバム&gt;」を探し、タグ修正（intent: "correct"）またはグループ変更（intent: "regroup"）を準備してください。batch preview 後に元/先グループやプレイリスト・お気に入り・歌詞への影響を説明してください。音声タグや .lrc 書込（writeFile: true）は段階 3 と .bak バックアップを確認した上で承認後に実行してください。</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>sincerus-cli または MCP の batch list で最近のバッチを確認してください（必要に応じ batch status / batch show）。未完了バッチは進捗と再開手順を示し、取消時は batch undo-plan で復元対象・競合・手動編集を確認（onlyMusicId / onlyFields で絞込可）して承認後に batch resume または batch undo を実行してください。</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>sincerus-cli または MCP でまず読み取り専用の library compact（dryRun）を実行し、期限切れバッチ・孤立レコード・DB 容量を点検してください。影響説明の承認後に必要に応じ archiveExpired・pruneOrphans・vacuum を実行してください。</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Sincerus が起動中であることを確認し、sincerus-cli または MCP の settings list / settings get で設定（appearance / lyrics / desktopLyrics / audio / dsp）を確認してください。「&lt;設定項目や要望&gt;」の変更やカテゴリ初期化は先に dryRun で before/after を提示し、restartRequired やライセンス制限項目を伝えて承認後に適用してください。</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Sincerus 用のコミュニティ HLSL 背景シェーダープラグインを「{0}\&lt;プラグインフォルダ名&gt;\」に作成してください。希望する効果：「&lt;スタイル・動き・雰囲気&gt;」。manifest.json と shader.hlsl（任意で同ディレクトリの .hlsli と最大 4 枚の ≤2048×2048 / 4 MB 静的テクスチャ）を含めてください。manifest.json は schemaVersion: 1、一意の小文字 id（builtin: 開始不可）、version、minHostVersion: "1.4.3"、ローカライズ name（最低 default）、entry: "shader.hlsl" を指定し、必要に応じて render（hdrMode: "auto-sdr" / "native"、renderScale: 0.25〜1.0、postBlurRatio: 0〜0.15、previewTime）、capabilities（needsArtwork / needsAudio）、parameters（最大 16 個の slider / toggle / choice）、textures（最大 4 枚）を定義してください。shader.hlsl は UTF-8 の ps_4_0（≤256 KB）で float4 RenderBackground(float2 fragCoord, float2 resolution) を実装し、組み込み uniform（uTime、uResolution、uIsDark、uColor1..uColor4、uAudio、uSeed、uHdrWhite、uHdrPeak、uIsHdr、uCoverMix、p_&lt;key&gt;）や補助関数（SampleCover、SampleTexture0..3、SincerusDither、SincerusToLinear、SincerusHdrBackground）は再宣言しないでください。まず構成・パラメータ・ファイル一覧を簡潔に説明してから書き込み、完了後は「設定 → カバーと背景」で選択できる旨を案内してください（保存後約 300ms でホットリロード、エラーは行番号付きで表示）。</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>導入プロンプトをコピー</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>"{0}" から sincerus-library Skill を使用中の skills ディレクトリにインストールし、SKILL.md を読んでください。完了後に sincerus-cli.exe library status で接続を確認してください（MCP は sincerus-cli.exe mcp --access {1}）。</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill 導入プロンプトをコピーしました</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、訳詞（{1}）· 再生時に自動合成表示</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI で補完済み：訳詞（{0}）· 再生時に自動合成表示</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>CLI で補完済み：原詞 · 再生時のフォールバック歌詞</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、原詞</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>CLI で補完済み：原詞、訳詞（{0}）· 再生時に自動合成表示</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>CLI で補完済み：タグ（{0} 件）、原詞、訳詞（{1}）· 再生時に自動合成表示</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>訳詞ソース：なし</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>訳詞ソース：保存済み（ライブラリの歌詞）</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>訳詞ソース：音声埋め込み歌詞</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>訳詞ソース：オンライン一致キャッシュ</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>訳詞ソース：CLI 補完（{0}）· 保存時にライブラリ歌詞へ書き込み</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>訳詞ソース：AI 翻訳キャッシュ（{0}）· 保存時にライブラリ歌詞へ書き込み</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>訳詞ソース：手動編集（未保存）</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>訳詞ソース：AI 手動翻訳（未保存）</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>訳詞ソース：オンライン再取得（未保存）</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>訳詞ソース：音声ファイルから再読込（未保存）</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>訳詞ソース：旧レコードから復元（未保存）</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>訳詞ソース：CLI 訳詞（{0}）はありますが、現在の原詞と一致しません</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>歌詞のソース：なし</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>歌詞のソース：同じフォルダのローカルファイル（{0}）</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>歌詞のソース：保存済み（ライブラリの歌詞）</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>歌詞のソース：音声埋め込み歌詞</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>歌詞のソース：オンライン一致キャッシュ</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>歌詞のソース：FeiNiu サーバーキャッシュ</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>歌詞のソース：CLI 補完</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>歌詞のソース：手動で消去済み</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>歌詞のソース：インストゥルメンタルに設定済み</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>歌詞のソース：手動編集（未保存）</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>歌詞のソース：オンライン更新（未保存）</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>歌詞のソース：音声から再読み込み（未保存）</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>歌詞のソース：旧レコードから復元（未保存）</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>訳文のソース：同じフォルダのローカルファイル（{0}）</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>訳文のソース：FeiNiu サーバーキャッシュ</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>発音のソース：なし</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>発音のソース：同じフォルダのローカルファイル（{0}）</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>発音のソース：保存済み（ライブラリの歌詞）</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>発音のソース：音声埋め込み歌詞</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>発音のソース：オンライン一致キャッシュ</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>発音のソース：FeiNiu サーバーキャッシュ</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>発音のソース：CLI 補完</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>発音のソース：ローカル自動生成（プレビューのみ）</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>発音のソース：手動編集（未保存）</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>発音のソース：オンライン更新（未保存）</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>発音のソース：音声から再読み込み（未保存）</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>発音のソース：旧レコードから復元（未保存）</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>流体</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>回転メッシュ</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>液体フロー</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>ウェーブ背景</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>選択されたシェーダーフォルダーが見つかりません。一時的に「流体」を使用します。</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>フォルダーを開く</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>描画エラーまたは GPU リセットが発生したため、このシェーダープラグインは自動的に無効化されました。</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>シェーダーフォルダーを開く</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>シェーダー一覧を更新</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>重複</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>エラー</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>無効化済み</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>非対応</value>
+  </data>
 </root>

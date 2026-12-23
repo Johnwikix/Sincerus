@@ -42,19 +42,11 @@ namespace WinUIMusicPlayer.Utils
         public static double GetHrMusicFontSize(double baseFontSize)
             => double.IsFinite(baseFontSize) ? Math.Max(1, baseFontSize * 0.7 - 1) : 1;
 
-        /// <summary>底栏封面边长：基准 80 × 系统文本缩放因子（文本放大时封面同步撑大）。</summary>
-        public static double GetAlbumCoverSize(double textScaleFactor)
-            => 80 * textScaleFactor;
-
-        /// <summary>底栏封面占位图标字号：封面边长的一半（基准 80 → 40）。</summary>
-        public static double GetAlbumCoverIconSize(double textScaleFactor)
-            => 40 * textScaleFactor;
-
         public static bool PlayModeCheckerConverter(PlayMode currentPlayMode, string targetPlayMode)
         {
-            if (currentPlayMode.ToString() is null || targetPlayMode is null)
+            if (string.IsNullOrEmpty(targetPlayMode))
                 return false;
-            return currentPlayMode.ToString().Equals(targetPlayMode, StringComparison.OrdinalIgnoreCase);
+            return PlayModeToString(currentPlayMode).Equals(targetPlayMode, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>播放模式 → 本地化标题文本（随 CurrentPlayMode 函数绑定，替代曾经的 PlayModeFlyoutText 属性）。</summary>
@@ -70,18 +62,40 @@ namespace WinUIMusicPlayer.Utils
         public static string PlayStatusToTextConverter(bool isPlaying)
             => isPlaying ? GetString("IconPause") : GetString("IconPlay");
 
+        private static FontFamily? _symbolFontFamily;
+        private static FontFamily? _playModeCustomFontFamily;
+
         public static string PlayModeToGlyphConverter(PlayMode playMode)
             => playMode switch
             {
                 PlayMode.SingleLoop => "\ue8ed",
                 PlayMode.ListLoop => "\ue8ee",
                 PlayMode.RandomLoop => "\ue8b1",
-                PlayMode.RepeatOff => "\uF5E7",
+                PlayMode.NoRepeat => "\uF5E7",
+                PlayMode.RepeatOff => "\uE001",
                 _ => "\ue8ee",
             };
 
+        public static FontFamily PlayModeToFontFamilyConverter(PlayMode playMode)
+        {
+            if (playMode == PlayMode.RepeatOff)
+            {
+                return _playModeCustomFontFamily ??=
+                    Application.Current?.Resources.TryGetValue("PlayModeFontFamily", out var custom) == true && custom is FontFamily customFamily
+                        ? customFamily
+                        : new FontFamily("ms-appx:///Assets/Fonts/PlayModeIcons.ttf#PlayMode Icons");
+            }
+            return _symbolFontFamily ??=
+                Application.Current?.Resources.TryGetValue("SymbolThemeFontFamily", out var symbol) == true && symbol is FontFamily symbolFamily
+                    ? symbolFamily
+                    : new FontFamily("Segoe Fluent Icons,Segoe MDL2 Assets");
+        }
+
         public static string FavouriteGlyphConverter(bool isFavourite)
             => isFavourite ? "\uEB52" : "\uEB51";
+
+        public static string FavouriteStatusToTextConverter(bool isFavourite)
+            => isFavourite ? GetString("CancelFavorite") : GetString("FlyoutFavorite");
 
         public static string VolumeToGlyphConverter(double volume)
             => volume > 75 ? "\ue995"
@@ -289,6 +303,14 @@ namespace WinUIMusicPlayer.Utils
             return isFluidBackgroundEnabled && backgroundShaderIndex == 0;
         }
 
+        public static bool IsLightWaveEnabled(bool isFluidBackgroundEnabled, string? backgroundShaderId)
+        {
+            return isFluidBackgroundEnabled &&
+                   string.Equals(AnimatedWin2dControls.Background.BackgroundShaderId.Normalize(backgroundShaderId),
+                       AnimatedWin2dControls.Background.BackgroundShaderId.Fluid,
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool BoolToBoolReConverter(bool value)
         {
             return !value;
@@ -298,6 +320,12 @@ namespace WinUIMusicPlayer.Utils
         public static bool BoolAndConverter(bool left, bool right)
         {
             return left && right;
+        }
+
+        /// <summary>三个布尔条件求与，供 x:Bind 函数绑定组合嵌套 IsEnabled 门控。</summary>
+        public static bool BoolAndConverter(bool first, bool second, bool third)
+        {
+            return first && second && third;
         }
 
         public static double HalfConverter(double value)

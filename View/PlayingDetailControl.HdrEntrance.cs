@@ -1,8 +1,11 @@
 using AnimatedWin2dControls.Controls;
+using Microsoft.UI.Xaml.Controls;
 using System;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.Foundation;
+using WinUIMusicPlayer.Helper;
 
 namespace WinUIMusicPlayer.View;
 
@@ -16,6 +19,41 @@ public sealed partial class PlayingDetailControl
 
     internal bool ShouldPrepareHdrEntrance => ViewModel.UseHdrPresentation;
     internal bool IsHdrEntrancePresented => ShouldPrepareHdrEntrance && NowPlaying?.IsHdrFramePresented == true;
+    internal bool IsNavigationCanvasLoaded => ViewModel.IsBackgroundActive
+        ? NowPlaying is { IsLoaded: true }
+        : LyricsView is { IsLoaded: true };
+
+    internal Task<bool> WaitForSdrEntranceFrameAsync(CancellationToken token) =>
+        (ViewModel.IsBackgroundActive
+            ? NowPlaying?.WaitForNavigationFrameAsync(token)
+            : LyricsView?.WaitForNavigationFrameAsync(token)) ?? Task.FromResult(false);
+
+    // Both renderers share the same slot. A default cover, a pending decode or
+    // a handoff between the two must not change the navigation path.
+    internal void ShowNavigationPreview(Image owner) =>
+        DetailCoverSwitcher.ShowNavigationPreview(owner, _coverPreviewHidden && !_coverReady && _sceneCoverRequest is not null);
+    internal void ClearNavigationPreview() => DetailCoverSwitcher.ClearNavigationPreview();
+
+    internal Rect GetNavigationArtworkBounds(out bool presented)
+    {
+        presented = _coverPreviewHidden && _coverReady;
+        if (!_coverPreviewHidden)
+        {
+            var preview = DetailCoverSwitcher.GetArtworkBounds(this);
+            if (preview.Width > 0 && preview.Height > 0)
+            {
+                presented = true;
+                return preview;
+            }
+        }
+        // The switcher retains the XAML equivalent of the canvas projection
+        // even while suppressed. Fit locally, then project exactly once.
+        var slot = new Rect(0, 0, DetailCoverSwitcher.ActualWidth, DetailCoverSwitcher.ActualHeight);
+        var artwork = _coverReady && _sceneCoverPresenter.RequestedArtwork is { } art
+            ? PlaybackSceneCoverPresenter.FitArtwork(slot, new Size(art.Width, art.Height))
+            : PlaybackSceneCoverPresenter.FitArtwork(slot, new Size(1, 1));
+        return DetailCoverSwitcher.TransformToVisual(this).TransformBounds(artwork);
+    }
 
     internal async Task<bool> PrepareHdrEntranceAsync(CancellationToken cancellationToken)
     {

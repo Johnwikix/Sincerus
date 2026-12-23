@@ -14,7 +14,7 @@
 
     <Compile Include="../../Services/PlaybackStatsService.cs;../../Model/Stats/PlaybackHistory.cs;../../Model/Stats/StatsSnapshot.cs" />
     <Compile Include="../../Services/AddFolderService.cs" />
-    <Compile Include="../../Services/CueSheetReader.cs;../../Services/CueLibrarySchema.cs;../../Services/CueMetadataOverrides.cs;../../Services/MusicDatabaseService.Cue.cs;../../Services/MusicDatabaseService.Covers.cs" />
+    <Compile Include="../../Services/CueSheetReader.cs;../../Services/CueValidationLog.cs;../../Services/CueLibrarySchema.cs;../../Services/CueMetadataOverrides.cs;../../Services/MusicDatabaseService.Cue.cs;../../Services/MusicDatabaseService.Covers.cs" />
     <Compile Include="../../Services/ScanPipeline.cs" />
     <Compile Include="../../Services/InitialFileScan.cs" />
     <Compile Include="../../Services/LibraryPlaybackReconciler.cs" />
@@ -23,7 +23,7 @@
     <Compile Include="../../Services/AutoRescanService.cs;../../Services/LibraryWatcherService.cs" />
     <Compile Include="../../Services/LibraryPath.cs;../../Services/LocalFolderQuery.cs;../../Services/LibraryChanges.cs;../../State/LibraryState.cs" />
     <Compile Include="../../Services/MusicDatabaseService.Scanning.cs" />
-    <Compile Include="../../Services/LibraryDatabaseMigration*.cs;../../Services/MusicDatabaseService.M3u8.cs;../../Services/M3u8ImportStore.cs" />
+    <Compile Include="../../Services/LibraryDatabaseMigration*.cs;../../Services/LibraryAccess/*.cs;../../Services/MusicDatabaseService.M3u8.cs;../../Services/M3u8ImportStore.cs" />
     <Compile Include="../../Model/M3u8Import.cs;../../Model/PlayListMusicItem.cs;../../Model/LocalMusicLocator.cs;../../Utils/MusicPlaylistFile.cs;../FeiNiuSyncRegression/PlaylistModelFixture.cs" />
     <Compile Include="../../Model/WebDavSource.cs;../../Services/WebDav/RemoteTrackResource.cs;../../Services/WebDav/RemoteAudioCache.cs;../../Services/WebDav/WebDavCachePaths.cs;../../Services/WebDav/WebDavTransport.cs;../../Services/WebDav/WebDavCertificates.cs" />
     <Compile Include="../../Services/PlaylistSummaryProjection.cs" />
@@ -41,7 +41,7 @@
     <Compile Include="../../Model/SubFolder.cs" />
     <Compile Include="../../Model/MusicLyrics.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyricsRecord.cs" />
     <Compile Include="../../Model/SongRecord.cs;../../Model/PlayListMusic.cs" />
-    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
     <Compile Include="../../AudioConverters/FFmpegMetadataProbe.cs;../../Utils/WaveSourceFormat.cs;../../Utils/SourceAudioFormat.cs" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

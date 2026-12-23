@@ -27,7 +27,7 @@
         IsEnabled="{x:Bind tools:BindUtils.BoolToBoolReConverter(ViewModel.IsInDetailMode), Mode=OneWay}">
         <ContentControl.OpacityTransition><ScalarTransition Duration="0:0:0.15" /></ContentControl.OpacityTransition>
     <Grid RowDefinitions="Auto,*">
-        <Grid x:Name="HomeHeader" Margin="24,12,24,12" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <Grid x:Name="HomeHeader" Margin="24,4,24,8" ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <TextBlock x:Uid="HomeTitle" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" x:Name="RefreshButton" x:Uid="HomeRefresh" Command="{x:Bind ViewModel.RefreshCommand}"
                 VerticalAlignment="Center" Style="{StaticResource MenuButtonStyle}"
@@ -67,23 +67,23 @@
                     </controls:FeaturedCarousel>
                     <controls:RecommendationShelf x:Name="SongsShelf" ItemsSource="{x:Bind ViewModel.Songs, Mode=OneWay}"
                         ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.Songs.Count), Mode=OneWay}">
-                        <controls:RecommendationShelf.Header><TextBlock Text="{x:Bind ViewModel.SongsTitle, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" /></controls:RecommendationShelf.Header>
+                        <controls:RecommendationShelf.Header><TextBlock Text="{x:Bind ViewModel.SongsTitle, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                     <controls:RecommendationShelf x:Name="FamiliarShelf" ItemsSource="{x:Bind ViewModel.Familiar, Mode=OneWay}"
                         ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.Familiar.Count), Mode=OneWay}">
-                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeFamiliarTitle" FontSize="22" FontWeight="SemiBold" /></controls:RecommendationShelf.Header>
+                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeFamiliarTitle" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                     <controls:RecommendationShelf x:Name="DiscoveryShelf" ItemsSource="{x:Bind ViewModel.Discovery, Mode=OneWay}"
                         ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.Discovery.Count), Mode=OneWay}">
-                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeDiscoveryTitle" FontSize="22" FontWeight="SemiBold" /></controls:RecommendationShelf.Header>
+                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeDiscoveryTitle" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                     <controls:RecommendationShelf x:Name="SoundalikesShelf" ItemsSource="{x:Bind ViewModel.Soundalikes, Mode=OneWay}"
                         ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.Soundalikes.Count), Mode=OneWay}">
-                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeSoundalikesTitle" FontSize="22" FontWeight="SemiBold" /></controls:RecommendationShelf.Header>
+                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeSoundalikesTitle" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                     <controls:RecommendationShelf x:Name="RediscoverShelf" ItemsSource="{x:Bind ViewModel.Rediscover, Mode=OneWay}"
                         ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.Rediscover.Count), Mode=OneWay}">
-                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeRediscoverTitle" FontSize="22" FontWeight="SemiBold" /></controls:RecommendationShelf.Header>
+                        <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeRediscoverTitle" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                 </StackPanel>
                 <Canvas x:Name="PreviewLayer" SizeChanged="PreviewLayer_SizeChanged">

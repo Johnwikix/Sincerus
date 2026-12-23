@@ -53,6 +53,9 @@ public sealed class PendingMetadataWrite
     public string? PronunciationLrc { get; set; }
     /// <summary>Unchanged, unsupported lyrics must not block metadata writes or erase existing file lyrics.</summary>
     public bool PreserveFileLyrics { get; set; }
+
+    /// <summary>排队时仍由曲库补丁管理的标签。重试时保持原文件值，不随之后的库内编辑改变。</summary>
+    public string? PreserveFileFields { get; set; }
     /// <summary>获取或设置已经报告的错误，避免重复通知。</summary>
     public string? LastError { get; set; }
     /// <summary>UTC 到期时间。旧任务和新编辑没有重试记录，立即可尝试。</summary>

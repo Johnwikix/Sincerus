@@ -31,12 +31,12 @@
                 AutomationProperties.AutomationId="RemoteSyncSource"
                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('RemoteSyncSource')}"
                 IsEnabled="{x:Bind ViewModel.CanSelectConnection, Mode=OneWay}"
-                Width="232" MinWidth="0" HorizontalContentAlignment="Stretch"
+                Width="220" MinWidth="0" HorizontalContentAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.Connections, Mode=OneWay}"
                 SelectedItem="{x:Bind ViewModel.SelectedSource, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="model:WebDavSource">
-                        <Grid MaxWidth="186" HorizontalAlignment="Left"
+                        <Grid MaxWidth="174" HorizontalAlignment="Left"
                             AutomationProperties.Name="{x:Bind vm:RemoteSyncViewModel.ConnectionLabel(Name, Kind, Enabled)}"
                             ToolTipService.ToolTip="{x:Bind vm:RemoteSyncViewModel.ConnectionLabel(Name, Kind, Enabled)}">
                             <Grid.ColumnDefinitions>
@@ -70,7 +70,7 @@
                 AutomationProperties.AutomationId="RemoteSyncMode"
                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('RemoteSyncMode')}"
                 AutomationProperties.HelpText="{x:Bind ViewModel.SyncModeDescription, Mode=OneWay}"
-                Width="232" MinWidth="0"
+                Width="220" MinWidth="0"
                 IsEnabled="{x:Bind ViewModel.CanEditSyncMode, Mode=OneWay}"
                 SelectedIndex="{x:Bind ViewModel.SyncModeIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('RemoteSyncModePullOnly')}" />

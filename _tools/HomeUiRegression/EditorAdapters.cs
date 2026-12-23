@@ -39,11 +39,17 @@ internal sealed class FixtureEditorFactory(MusicDatabaseService database, AppVie
 }
 namespace WinUIMusicPlayer.Services
 {
-    public sealed record FixtureLyricsCache(LyricsDocument Document, long Revision);
+    public sealed record FixtureLyricsCache(LyricsDocument Document, long Revision, string SourceKind = "");
     public static class OneShotLyricsCache
     {
         public static FixtureLyricsCache? Load(string path) => null;
         public static bool SaveEdited(string path, LyricsDocument document, long revision) => true;
+    }
+    internal static class LibraryEnrichmentReader
+    {
+        internal static Task<(int FieldCount, bool HasOriginalLyrics, string[] TranslationLanguages)> ReadSummaryAsync(
+            SQLiteAsyncConnection db, int musicId, CancellationToken token)
+            => Task.FromResult((0, false, Array.Empty<string>()));
     }
     public partial class MusicDatabaseService
     {
@@ -63,9 +69,43 @@ namespace WinUIMusicPlayer.Services
         }
         public Task SaveDetailsAsync(Music music, LyricsDocument document, long revision, CancellationToken token, bool lyricsChanged = true, int expectedOwnerId = 0, byte[]? cover = null)
             => SaveEditorAsync(music, null, document, revision, token, lyricsChanged, false);
-        public Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token, bool lyricsChanged = true, int expectedOwnerId = 0)
-            => SaveEditorAsync(music, cover, document, revision, token, lyricsChanged, true);
+        public Task SaveDetailsFieldsAsync(Music music, LyricsDocument document, long revision, LyricsFieldChanges changes, CancellationToken token,
+            int expectedOwnerId = 0, byte[]? cover = null,
+            string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
+            string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
+            string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
+            string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+            long? expectedTranslationRevision = null)
+            => SaveEditorAsync(music, cover, document, revision, token, changes, false, expectedOwnerId,
+                languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
+                originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
+        public Task QueueMetadataWriteAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token,
+            bool lyricsChanged = true, int expectedOwnerId = 0, LyricsFieldChanges? changes = null,
+            string? languageKey = null, string? originalBindingKey = null, string? originalSource = null,
+            string? originalOwnerKind = null, int originalOwnerId = 0, long originalRevision = 0,
+            string? originalHash = null, string? sourceHash = null, string? locatorHash = null,
+            string? languageTranslationLrc = null, bool clearLanguageTranslation = false,
+            long? expectedTranslationRevision = null)
+            => SaveEditorAsync(music, cover, document, revision, token,
+                changes ?? (lyricsChanged
+                    ? new LyricsFieldChanges(OriginalChanged: true, NativeTranslationChanged: true, LanguageTranslationChanged: false, PronunciationChanged: true)
+                    : default),
+                true, expectedOwnerId,
+                languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
+                originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
         private async Task SaveEditorAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token, bool lyricsChanged, bool queue)
+            => await SaveEditorAsync(music, cover, document, revision, token,
+                lyricsChanged
+                    ? new LyricsFieldChanges(OriginalChanged: true, NativeTranslationChanged: true, LanguageTranslationChanged: false, PronunciationChanged: true)
+                    : default,
+                queue, 0, null, null, null, null, 0, 0, null, null, null, null, false, null);
+        private async Task SaveEditorAsync(Music music, byte[]? cover, LyricsDocument document, long revision, CancellationToken token,
+            LyricsFieldChanges changes, bool queue, int expectedOwnerId,
+            string? languageKey, string? originalBindingKey, string? originalSource,
+            string? originalOwnerKind, int originalOwnerId, long originalRevision,
+            string? originalHash, string? sourceHash, string? locatorHash,
+            string? languageTranslationLrc, bool clearLanguageTranslation,
+            long? expectedTranslationRevision)
         {
             EditorSavesStarted++;
             await EditorSaveGate;
@@ -73,7 +113,9 @@ namespace WinUIMusicPlayer.Services
             await _dbConnection.RunInTransactionAsync(connection =>
             {
                 token.ThrowIfCancellationRequested();
-                LyricsRepository.SaveInTransaction(connection, music.Id, document, revision, "User", lyricsChanged);
+                LyricsRepository.SaveFieldsInTransaction(connection, music.Id, document, revision, "User", changes, expectedOwnerId, "",
+                    languageKey, originalBindingKey, originalSource, originalOwnerKind, originalOwnerId, originalRevision,
+                    originalHash, sourceHash, locatorHash, languageTranslationLrc, clearLanguageTranslation, expectedTranslationRevision);
                 connection.Execute("UPDATE Music SET Title=?,Author=?,Album=?,Year=?,TrackNumber=?,DiskNumber=?,UpdateTime=? WHERE Id=?",
                     music.Title, music.Author, music.Album, music.Year, music.TrackNumber, music.DiskNumber, music.UpdateTime, music.Id);
                 if (music.AdditionalMetadataRead) MusicMetadataStorage.Save(connection, music.Id, AdditionalMusicMetadata.From(music));
@@ -82,18 +124,21 @@ namespace WinUIMusicPlayer.Services
                     Cover = cover is null ? null : (byte[])cover.Clone(), Lyrics = document.Original.Content,
                     LyricsFormat = document.Original.Format, TranslationLrc = document.TranslationLrc, PronunciationLrc = document.PronunciationLrc,
                     LyricsSchemaVersion = 2, MetadataVersion = 1, Genre = music.Genre, AlbumArtist = music.AlbumArtist,
-                    Composer = music.Composer, Lyricist = music.Lyricist, Conductor = music.Conductor, CatalogNumber = music.CatalogNumber });
+                    Composer = music.Composer, Lyricist = music.Lyricist, Conductor = music.Conductor, CatalogNumber = music.CatalogNumber,
+                    PreserveFileLyrics = !changes.MutatesOriginalDocument });
             });
         }
         /// <summary>专辑文件写入桩：不触碰真实文件，按 AlbumFailPaths 模拟占用失败并复刻真实提交语义。</summary>
-        public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
+        public async Task<IReadOnlyList<string>> WriteAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token,
+            Action<int, long>? committed = null)
         {
             await Task.Yield();
             await AlbumWriteGate;
             token.ThrowIfCancellationRequested();
             List<string> failed = [];
-            foreach (var music in tracks)
+            for (int i = 0; i < tracks.Count; i++)
             {
+                var music = tracks[i];
                 AlbumWriteStarted++;
                 if (AlbumFailPaths.Contains(music.Path)) { failed.Add(music.Path); continue; }
                 await _dbConnection.RunInTransactionAsync(db =>
@@ -109,11 +154,14 @@ namespace WinUIMusicPlayer.Services
                 if (edit.AlbumArtist is { } albumArtist) music.AlbumArtist = albumArtist;
                 if (edit.Genre is { } genre) music.Genre = genre;
                 music.AdditionalMetadataRead = true;
+                music.MetadataRevision++;
+                committed?.Invoke(i, music.MetadataRevision);
             }
             return failed;
         }
         /// <summary>专辑仅数据库保存桩：与真实实现同样只更新已读取可选标签的曲目。</summary>
-        public async Task SaveAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token)
+        public async Task SaveAlbumTagsAsync(IReadOnlyList<Music> tracks, AlbumTagEdit edit, CancellationToken token,
+            Action<int, long>? committed = null)
         {
             await Task.Yield();
             token.ThrowIfCancellationRequested();
@@ -128,8 +176,11 @@ namespace WinUIMusicPlayer.Services
                             edit.AlbumArtist ?? music.AlbumArtist, edit.Genre ?? music.Genre, music.Id);
                 }
             });
-            foreach (var music in tracks)
+            for (int i = 0; i < tracks.Count; i++)
             {
+                var music = tracks[i];
+                music.MetadataRevision++;
+                committed?.Invoke(i, music.MetadataRevision);
                 if (edit.Album is { } album) music.Album = album;
                 if (edit.Year is { } year) music.Year = year;
                 if ((edit.AlbumArtist is not null || edit.Genre is not null) && music.AdditionalMetadataRead)
@@ -153,9 +204,23 @@ namespace WinUIMusicPlayer.Services.Lyrics
             return Handler(music, force, token);
         }
     }
+    public sealed class LyricsRomanizer
+    {
+        public string? GeneratePronunciationLrc(LyricsDocument document, double durationMs, LyricsParser parser, CancellationToken token = default) => null;
+    }
     public interface ILlmTranslationService
     {
+        bool IsFeatureReady => true;
+        event System.EventHandler? SettingsChanged { add { } remove { } }
         Task<string?> TranslateManuallyAsync(Music music, LyricsDocument document, CancellationToken token);
+        Task<(string? TranslationLrc, string? TargetLanguage, bool IsManualOverride)> TryGetCachedTranslationEntryAsync(
+            Music music, LyricsDocument document, CancellationToken token = default)
+            => Task.FromResult<(string?, string?, bool)>((null, null, false));
+        Task OnTranslationSavedAsync(LyricsDocument document) => Task.CompletedTask;
+        string? LastManualError => null;
+        string? LastManualErrorResourceKey => null;
+        string[] LastManualErrorArgs => [];
+        string CurrentTargetLanguage => "简体中文";
     }
 }
 

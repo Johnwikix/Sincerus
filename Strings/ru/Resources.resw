@@ -493,6 +493,9 @@
   <data name="FlyoutFavorite" xml:space="preserve">
     <value>Добавить в избранное</value>
   </data>
+  <data name="CancelFavorite" xml:space="preserve">
+    <value>Удалить из избранного</value>
+  </data>
   <data name="AddToFavourite" xml:space="preserve">
     <value>Добавить в избранное</value>
   </data>
@@ -667,6 +670,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>Цикл списка</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>Без повтора</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>Случайный цикл</value>
   </data>
@@ -684,6 +690,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>Цикл списка</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>Без повтора</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>Сингл - цикл</value>
@@ -955,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>Поток градиента</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>Волновой фон</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>Цветные полосы</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>Жидкий поток</value>
@@ -1025,16 +1028,16 @@
     <value>Время создания</value>
   </data>
   <data name="SortOrderCreateTimeASC" xml:space="preserve">
-    <value>Создать временную последовательность</value>
+    <value>Дата создания по возрастанию</value>
   </data>
   <data name="SortOrderCreateTimeDESC" xml:space="preserve">
-    <value>Создать временную последовательность</value>
+    <value>Дата создания по убыванию</value>
   </data>
   <data name="SortOrderUpdateTimeASC" xml:space="preserve">
-    <value>сортировка по дате изменения по возрастанию</value>
+    <value>Дата изменения по возрастанию</value>
   </data>
   <data name="SortOrderUpdateTimeDESC" xml:space="preserve">
-    <value>сортировка по дате изменения по убыванию</value>
+    <value>Дата изменения по убыванию</value>
   </data>
   <data name="SortOrderYearASC" xml:space="preserve">
     <value>Год по возрастанию</value>
@@ -1422,7 +1425,7 @@
     <value>Сбросить окно текста песни на рабочем столе</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKey.Text" xml:space="preserve">
-    <value>\u0413\u043B\u043E\u0431\u0430\u043B\u044C\u043D\u044B\u0435 \u0433\u043E\u0440\u044F\u0447\u0438\u0435 \u043A\u043B\u0430\u0432\u0438\u0448\u0438</value>
+    <value>Глобальные горячие клавиши</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKeyDescription.Text" xml:space="preserve">
     <value>Зарегистрированные глобальные горячие клавиши могут конфликтовать с другими программами.</value>
@@ -1568,6 +1571,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Режим текста песни</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Режим текста песни</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Плавающее окно</value>
   </data>
@@ -1623,7 +1629,7 @@
     <value>Использовать свой цвет</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Перевод текста на рабочем столе</value>
+    <value>Показывать перевод на рабочем столе и панели задач</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Показывать произношение в тексте рабочего стола</value>
@@ -1689,7 +1695,7 @@
     <value>Горячие клавиши</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Обложка и фон</value>
+    <value>Визуал</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Тексты песен</value>
@@ -2504,8 +2510,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>Перевод текста с ИИ не выполнен. Проверьте настройки и журнал.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>Перевод с ИИ создан. Сохраните текст, чтобы записать его в файл или базу данных.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Произношение</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Показывать перевод текста</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Автоматически отделять перевод</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Пытаться отделить перевод от оригинала в текстах песен, введённых вручную или загруженных из файлов.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Показывать перевод на экране воспроизведения</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Показывать перевод, если он доступен.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Отображение текста песни</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Показывать произношение</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Показывать произношение, если оно доступно.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Языки произношения</value></data>
@@ -2921,8 +2930,11 @@ SHA-256: {5}
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Глубина перспективы</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Пространственные эффекты</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Эффекты</value>
+  </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>Спектр</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Подготовка композиций…</value>
@@ -3624,4 +3636,263 @@ SHA-256: {5}
   <data name="TonePresets.Text" xml:space="preserve"><value>Пресеты кривых и привязка устройств</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Коррекция наушников</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Щёлкните по кривой, чтобы добавить точку. Перетащите её для изменения частоты и усиления. Чем выше Q, тем уже полоса.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (экспериментально)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Применяется при следующем открытии трека. Локальные стереофайлы MQA FLAC/WAV (24 бита, 44,1 или 48 кГц, без CUE) декодируются в PCM 88,2 или 96 кГц. Частота устройства зависит от настроек вывода.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} кГц → Core {1} кГц</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA без развёртки, воспроизведение PCM</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>Воспроизведение остановлено из-за ошибки MQA Core</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>Воспроизведение остановлено из-за ошибки декодирования MQA Core. Отключите MQA Core и откройте трек снова.</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>Очередь воспроизведения</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>Назад на 10 с</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} песен</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>Вперёд на 30 с</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>Стоп</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Смещение времени текста</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>Настройки воспроизведения</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>ч</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>Назад</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>Переключить навигацию</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>Настройки перевода текста с ИИ</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>Перевод текста с ИИ</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Переводите тексты песен вручную или автоматически с помощью локальной или сетевой модели.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Настроить</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Включить перевод текста с ИИ</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Ещё не настроено. Нажмите «Настроить», чтобы указать адрес API и модель.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Настроено ({0}) · Выключено</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Включено (авто + вручную) · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Автоперевод приостановлен ({0}). Можно попробовать перевести вручную. {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Профиль</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Добавить</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Удалить</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Быстрый пресет</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>Протокол API</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (совместимый)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>Базовый URL API</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Укажите базовый URL или полный адрес; добавьте # в конце для отправки точного URL без достройки пути.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Версия API Azure</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Разрешить незашифрованный HTTP для нелокальных адресов</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>Использовать заголовок Bearer вместо x-api-key</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>Ключ API (диспетчер учётных данных Windows)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>Введите ключ API (оставьте пустым, чтобы сохранить текущий)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Удалить ключ</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Модель</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Загрузить модели</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Доступные модели</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Язык перевода</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Пресеты</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Уровень рассуждений</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Выкл., если поддерживается (рекомендуется)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Низкий</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Средний</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Высокий</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Макс. выходных токенов (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>В этом профиле автоматически переводить видимый текст без перевода во время воспроизведения</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Задержка после переключения (сек.)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Дневной лимит автоперевода (0 = без лимита)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Создавать _Translated.lrc для локальных текстов без перезаписи существующих файлов.</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Проверить связь</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Очистить кэш переводов</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Кэш переводов: {0} треков ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Подключено ({0} мс): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Ошибка подключения ({0} мс): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>Загружено моделей: {0}.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Не удалось получить модели: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Этот адрес не поддерживает API списка моделей (HTTP {0}). Показаны {1} пресет-моделей, либо введите модель вручную.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Этот адрес не поддерживает API списка моделей (HTTP {0}). Введите название модели вручную и нажмите «Проверить связь».</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Для получения списка моделей нужен ключ API (HTTP {0}). Показаны {1} пресет-моделей; укажите ключ перед проверкой.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Для получения списка моделей нужен ключ API (HTTP {0}). Сначала введите ключ API или укажите модель вручную.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>Кэш переводов ИИ очищен.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Перевести текст с ИИ</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>Новый ключ вступит в силу после сохранения профиля.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>Адрес сервиса изменился. Введите ключ для нового адреса.</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>Ключ API помечен к удалению (вступит в силу после сохранения).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Ошибка авторизации или аккаунта</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Ошибка конфигурации</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Превышен лимит запросов или квоты</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Неподдерживаемый параметр</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Временная ошибка сети или сервиса</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Ошибка содержимого или формата</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Адрес сервера изменился; сохранённый ключ не будет отправлен на новый адрес (удалится при сохранении или введите новый ключ).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Не удалось прочитать статус ключа API из Диспетчера учётных данных Windows.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>Файл настроек LLM превысил лимит 256 КиБ; загружены параметры по умолчанию.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Необходимо указать имя модели или развёртывания.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>URL API должен быть корректным адресом http:// или https://.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Для нелокальных адресов требуется HTTPS, если не разрешён незашифрованный HTTP.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Неподдерживаемый протокол API LLM.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Не найдены строки текста, пригодные для перевода.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Песня превышает лимит в {0} уникальных переводимых строк.</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>После развёртывания временных меток перевод превысил допустимую длину текста песни и не был сохранён.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Достигнут дневной лимит автоперевода ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Обнаружен повторяющийся идентификатор профиля LLM.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>Настройки LLM превышают лимит размера файла в 256 КиБ и не могут быть сохранены.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>Перенаправление HTTP {0} заблокировано для защиты учётных данных.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>Истекло время ожидания запроса к LLM.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Истекло время ожидания при получении списка моделей.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Ответ LLM превысил лимит размера в 4 МиБ.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Не удалось получить доступ к Диспетчеру учётных данных Windows.</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>ИИ-перевод выключен. Сохранение профиля его не включает. Проверка подключения и получение списка моделей отправляют запросы.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Для этого сервиса нужен ключ API. Введите и сохраните его в настройках ИИ-перевода текстов песен.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Настройки перевода изменились. Задача остановлена.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>Не удалось сохранить в кэше ручные переводы песен ({0}). После перезагрузки они могут не отобразиться.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Файлов перевода создано: {0}. Сохранено существующих файлов: {1}. Ошибок записи: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Настройки изменились. Пропущена запись файлов перевода: {0}.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>Не удалось обновить настройки ИИ-перевода. Повторите попытку.</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>По умолчанию модели (не отправлять параметры отключения)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Включено (только вручную) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Перевод текста с ИИ выключен. Сначала включите его в настройках текста.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Перевод текста с помощью ИИ</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Текст переведён с ИИ для треков: {0}.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ к медиатеке из командной строки</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию: чтение; уровень 2: БД; уровень 3: теги и .lrc (.bak). Разверните для Skill, MCP и примеров.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Разрешить запись файлов</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>БД: только чтение</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>Группировка {0}, из {1} в {2} (0 создаёт группу). Версии {3}. Перемещено записей плейлистов {4}/{5}, отдельный текст {6}, исключить автосвязь {7}, объединить избранное {8}.</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>Название</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>Исполнитель</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>Альбом</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>Исполнитель альбома</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>Год</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>Номер трека</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>Номер диска</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>Жанр</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>Композитор</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>Автор текста</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>Дирижёр</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>Каталожный номер</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>Переименовать группу</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>Переместить версию</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>Разделить группу</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>Объединить песни</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>Отменить «{0}», группа {1} → исходная группа {2}. Версии {3}. Восстановить {4}/{5} записей плейлистов, избранное и настройки автосопоставления. Удалить созданную группу {6}. Удалить созданный текст версии {7}.</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>Среда CLI</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Псевдонимы приложений</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Открыть папку Skill</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Подключение агента (Skill и MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>Копировать MCP</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Примеры запросов</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Скопируйте и отправьте агенту с настроенным Skill или MCP.</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>Копировать</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>Выбрать пример запроса</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>Проверка (чтение)</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>Дополнить теги</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>Дополнить переводы</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>Тексты по аудио и инструментал</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Правки, группы и файлы</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Пакеты и откат</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>Проверка и сжатие БД</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Настройки плеера (онлайн)</value></data>
+  <data name="LibraryPromptTitleShader" xml:space="preserve"><value>Создать фоновый шейдер</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>Псевдоним sincerus-cli.exe готов к работе</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe не найден. Включите псевдоним в параметрах Windows.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Встроенные файлы Skill не найдены</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>Конфигурация MCP скопирована</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Пример запроса скопирован</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Используй sincerus-cli или MCP: проверь library status и уровень доступа, затем посчитай треки без тегов (год, композитор, жанр и др.), без исходного текста (lyrics original-missing) и без перевода на мой целевой язык (lyrics missing). Выведи первые 10 в каждой группе. Только чтение, без изменений.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Используй sincerus-cli или MCP и lyrics missing, чтобы найти первые 20 треков без перевода на мой целевой язык. Экспортируй тексты через lyrics export и подготовь построчный перевод, пропуская инструменталы и несовпадающие тексты. Сначала выполни batch preview и дождись подтверждения перед записью в БД.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Используй sincerus-cli или MCP: найди «&lt;альбом или запрос&gt;» и недостающие теги (через tracks list --missing). Проверь источники и издание, выполни batch preview с доказательствами, отдельно пометь readTags при неполных базовых тегах и дождись подтверждения перед записью.</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>Используй sincerus-cli или MCP и lyrics original-missing для треков без оригинала, при необходимости получи аудио и настройки произношения через lyrics audio-export. Сформируй синхронизированный оригинал и перевод; добавляй pronunciation только для включённых языков. Инструментал помечай только после прослушивания и подтверждения после batch preview.</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>Используй sincerus-cli или MCP: найди «&lt;трек или альбом&gt;» и подготовь исправление (intent: "correct") или смену группы (intent: "regroup"). После batch preview опиши влияние на группы, плейлисты, избранное и тексты. Для записи тегов аудио или .lrc (writeFile: true) убедись в уровне 3 и напомни про резервные копии .bak. Дождись подтверждения перед применением.</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>Используй sincerus-cli или MCP и batch list для проверки недавних пакетов (или batch status / batch show для конкретного ID). Для незавершённых опиши прогресс и продолжение; для отката сначала выполни batch undo-plan (при необходимости onlyMusicId / onlyFields) и дождись подтверждения перед batch resume или batch undo.</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>Используй sincerus-cli или MCP: сначала запусти library compact в режиме только чтения (dryRun) для проверки устаревших пакетов, осиротевших строк и размера БД. Опиши последствия и дождись подтверждения перед archiveExpired, pruneOrphans или vacuum.</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Убедись, что Sincerus запущен, и через sincerus-cli или MCP settings list / settings get посмотри настройки (appearance, lyrics, desktopLyrics, audio, dsp). Для изменения «&lt;параметр или задача&gt;» или сброса категории сначала выполни dryRun (before/after), укажи restartRequired или ограничения лицензии и дождись подтверждения.</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Создай пользовательский плагин фонового HLSL-шейдера для Sincerus в папке «{0}\&lt;папка-плагина&gt;\». Желаемый эффект: «&lt;визуальный стиль, движение или настроение&gt;». Включи manifest.json и shader.hlsl (при необходимости локальные .hlsli и до 4 статических текстур ≤2048×2048 / 4 МБ). В manifest.json укажи schemaVersion: 1, уникальный строчный id (не начинающийся с builtin:), version, minHostVersion: "1.4.3", локализованное name (минимум default), entry: "shader.hlsl", а при необходимости render (hdrMode: "auto-sdr" или "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (до 16 slider / toggle / choice) и textures (до 4). Пиши shader.hlsl в UTF-8 для ps_4_0 (≤256 КБ) с функцией float4 RenderBackground(float2 fragCoord, float2 resolution). Не объявляй повторно встроенные uniform-переменные (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) и вспомогательные функции (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground). Сначала кратко опиши идею, параметры и файлы, а после записи напомни выбрать плагин в Настройках → Обложка и фон (горячая перезагрузка ~300 мс, ошибки с номером строки).</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Копировать промпт установки</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Установи skill sincerus-library из "{0}" в свой каталог skills и прочитай SKILL.md. Затем выполни sincerus-cli.exe library status для проверки (для MCP используй sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Промпт установки Skill скопирован</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, перевод ({1}) · подставляется при воспроизведении</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Дополнено через CLI: тегов {0}</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Дополнено через CLI: перевод ({0}) · подставляется при воспроизведении</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Дополнено через CLI: исходный текст · резерв при воспроизведении</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, исходный текст</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Дополнено через CLI: исходный текст, перевод ({0}) · подставляется при воспроизведении</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>Дополнено через CLI: тегов {0}, исходный текст, перевод ({1}) · подставляется при воспроизведении</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Источник перевода: нет</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Источник перевода: сохранён (текст медиатеки)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Источник перевода: встроенный текст аудио</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Источник перевода: кэш онлайн-поиска</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Источник перевода: дополнение CLI ({0}) · сохранится в текст медиатеки</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Источник перевода: кэш ИИ-перевода ({0}) · сохранится в текст медиатеки</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Источник перевода: ручная правка (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Источник перевода: ручной ИИ-перевод (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Источник перевода: онлайн-обновление (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Источник перевода: перечитано из аудиофайла (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Источник перевода: восстановлено из старой записи (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Источник перевода: есть перевод CLI ({0}), но он не совпадает с текущим оригиналом</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Источник текста: нет</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Источник текста: локальный файл в той же папке ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Источник текста: сохранено (текст медиатеки)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Источник текста: встроенный текст аудио</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Источник текста: кэш онлайн-совпадений</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Источник текста: кэш сервера FeiNiu</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Источник текста: дополнение CLI</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Источник текста: очищено вручную</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Источник текста: отмечено как инструментальное</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Источник текста: ручное редактирование (не сохранено)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Источник текста: онлайн-обновление (не сохранено)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Источник текста: перечитано из аудио (не сохранено)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Источник текста: восстановлено из старой записи (не сохранено)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Источник перевода: локальный файл в той же папке ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Источник перевода: кэш сервера FeiNiu</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Источник произношения: нет</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Источник произношения: локальный файл в той же папке ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Источник произношения: сохранено (текст медиатеки)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Источник произношения: встроенный текст аудио</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Источник произношения: кэш онлайн-совпадений</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Источник произношения: кэш сервера FeiNiu</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Источник произношения: дополнение CLI</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Источник произношения: создано локально (только предпросмотр)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Источник произношения: ручное редактирование (не сохранено)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Источник произношения: онлайн-обновление (не сохранено)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Источник произношения: перечитано из аудио (не сохранено)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Источник произношения: восстановлено из старой записи (не сохранено)</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>Жидкость</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>Вращающаяся сетка</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>Жидкий поток</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>Волновой фон</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>Выбранная папка шейдера не найдена. Временно используется режим «Жидкость».</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>Открыть папку</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>Этот плагин шейдера был автоматически отключён после ошибки рендеринга или сброса GPU.</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>Открыть папку шейдеров</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>Обновить список шейдеров</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>Дубликат</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>Отключено</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>Несовместимо</value>
+  </data>
 </root>

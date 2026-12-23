@@ -17,6 +17,8 @@ public sealed partial class RenderLyricsGlyphCluster
     private TintEffect? _shadowTint;
     private GaussianBlurEffect? _shadow;
     private GaussianBlurEffect? _defocus;
+    private ICanvasImage? _defocusSource;
+    private TintEffect? _exitInk;
     private bool _useFloatPrecision;
     private Vector4 _strokeColor;
     private Color _shadowColor;
@@ -94,14 +96,25 @@ public sealed partial class RenderLyricsGlyphCluster
         return _strokeTint;
     }
 
+    internal TintEffect GetExitInk(Vector4 color)
+    {
+        _exitInk ??= new TintEffect { Source = FillMask, BufferPrecision = CanvasBufferPrecision.Precision16Float };
+        _exitInk.ColorHdr = color;
+        return _exitInk;
+    }
+
     internal GaussianBlurEffect GetDefocus(ICanvasImage source, float blur)
     {
         _defocus ??= new GaussianBlurEffect
         {
-            Source = source,
             BorderMode = EffectBorderMode.Soft,
             BufferPrecision = _useFloatPrecision ? CanvasBufferPrecision.Precision16Float : null,
         };
+        if (!ReferenceEquals(_defocusSource, source))
+        {
+            _defocus.Source = source;
+            _defocusSource = source;
+        }
         _defocus.BlurAmount = blur;
         return _defocus;
     }
@@ -138,7 +151,11 @@ public sealed partial class RenderLyricsGlyphCluster
         try { Character.DisposeEffects(); }
         finally
         {
-            try { _defocus?.Dispose(); }
+            try
+            {
+                try { _defocus?.Dispose(); }
+                finally { _exitInk?.Dispose(); }
+            }
             finally
             {
                 try { DisposeShadow(); }

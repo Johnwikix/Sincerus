@@ -121,7 +121,8 @@ While restricted, your existing settings are never modified or erased — comple
   - Full float64 high-precision audio pipeline with bit-transparent handling of 24-bit sources
 
 - 🌈 **Shader Backgrounds & Word-by-word Lyrics**
-  - 7 dynamic shader backgrounds (Fluid, PS3 XMB, Rotating Mesh, Liquid Flow, Gradient Flow, Wavy, Chromatic Resonance) rendered live with cover-based color extraction, plus light-wave and fog ambience effects; custom image backgrounds are also supported
+  - 5 built-in dynamic shader backgrounds (Fluid, PS3 XMB, Rotating Mesh, Liquid Flow, Wavy) rendered live with cover-based color extraction, plus light-wave and fog ambience effects; custom image backgrounds are also supported
+  - Hot-reloadable community HLSL background shader plugins: drop plugin folders into `Documents\OriginalSoundPlayer\ShaderBackgrounds\` for automatic discovery and ~300 ms hot reload (preserving animation time), with declarative parameters (slider/toggle/choice), static textures, cover and audio reactivity, precompiled `.cso` fast startup, `auto-sdr` / `native` HDR mapping, and automatic fault/GPU TDR quarantine; see the [plugin authoring guide](docs/ShaderBackgroundPluginGuide.md) and [official sample plugins](docs/ShaderPluginSamples/) (Gradient Flow and Chromatic Resonance are now shipped as precompiled sample plugins)
   - HDR shader backgrounds, titles, and synced lyrics with adjustable reference white and peak levels. The view follows the current display's SDR or HDR mode and supports parallax and spectrum glow
   - Now-playing word-by-word lyrics: per-word highlighting, character float/scale animation, and eased per-line scrolling (FlowWave spring / per-line stagger easing options) with customizable font size, colors and opacity
   - Standalone desktop lyrics window: word/line modes, dual-line display (original + translation), glow and outline, fog/snow/rain effects, custom colors, lockable and click-through
@@ -162,7 +163,26 @@ While restricted, your existing settings are never modified or erased — comple
 
 - 🗃️ **Data & Core Capabilities**
   - SQLite-powered music library and playlists
+  - The [official Agent Skill](skills/sincerus-library/SKILL.md) and [optional MCP server](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) support queries, missing tags, missing lyric translations, audio-based lyric recognition, online player settings, and batch undo. Database read-only access is enabled by default.
   - Single-instance enforcement — a second launch activates the running window; minimum window size guard
+
+### Organize the library with an agent
+
+Choose one of three access tiers in **Settings → General → Library command-line access** (**Database read-only** by default): **Database read-only**, **Database read & write**, or **Allow file writes**. The package includes `sincerus-cli.exe`, the [official skill](skills/sincerus-library/SKILL.md), and an optional local MCP server (`sincerus-cli.exe mcp --access read|export|write`, exposing 5 / 6 / 18 tools). Commands automatically route online when the player is running or offline when closed. Expand the setting to copy the Skill install prompt, MCP config, and 9 preset prompts (covering library audit, missing tags, missing lyric translations, audio lyrics, corrections/regrouping, batch resume/undo, database compacting, online settings, and creating background shaders).
+
+- **Search & filtering**: `tracks list` supports `--search <keyword>` (case-insensitive substring match on title, artist, album, or file path) and `--missing <fields>`, alongside `lyrics missing` and `lyrics export`. Regular local tracks (FLAC, WAV, M4A, OGG, WavPack, DSF, etc.) can be queried and updated in the library; CUE tracks are excluded from CLI operations.
+- **Permissions & safety**: Access stays active until changed (no 24-hour expiry), with per-grant quotas of 50,000 entries / 256 MiB. **Database read & write** covers lyric export plus all DB-only fills, corrections, regrouping, tag imports, lyric translations, and undo (executed directly with full undo history; translations are stored separately in `LyricsTranslation`, synthesized during playback, and noted in Song Info). Switching to **Allow file writes** enables local FLAC / MP3 audio tag write-back, always keeping `.bak` originals beside each file for recovery.
+
+```powershell
+# Check status and search tracks
+sincerus-cli.exe library status
+sincerus-cli.exe library compact --dry-run
+sincerus-cli.exe tracks list --search "audiotest1" --limit 50
+sincerus-cli.exe tracks list --missing composer,year --limit 20
+sincerus-cli.exe lyrics missing --target zh-CN
+```
+
+See the [command reference](skills/sincerus-library/references/commands.md) and [architecture & API design](docs/Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回).
 
 ## 🎵 Audio Output Modes
 
@@ -332,6 +352,7 @@ This project is licensed under the [GNU AGPL-3.0 License](LICENSE).
 Application data is stored at:
 
 - User data: `%userprofile%\documents\OriginalSoundPlayer`
+- Community shader plugins: `%userprofile%\Documents\OriginalSoundPlayer\ShaderBackgrounds`
 - Loudness analysis cache: `%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache` (redirected by MSIX filesystem virtualization to the same folder under `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\` when installed from the Store)
 
 ### Library migration backups

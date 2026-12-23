@@ -189,6 +189,12 @@ public class PlayerIpcService : IDisposable
                     WriteEmptyResponse(MessageTypeId.Success);
                     break;
                 }
+                case CommandId.SetAudioOccurrence:
+                {
+                    var (playbackId, url) = BinarySerializer.ReadPlayOccurrence(payload);
+                    _engine!.SetAudioInput(new(url), playbackId);
+                    break;
+                }
                 case CommandId.SetAudioInput:
                     _engine!.SetAudioInput(AudioInputProtocol.Read(payload));
                     break;
@@ -268,7 +274,7 @@ public class PlayerIpcService : IDisposable
                     _engine!.UpdateDsp(DspProtocol.ReadSettings(payload));
                     break;
                 case CommandId.SetFftEnabled:
-                    _engine!.SetFftEnabled(BinarySerializer.ReadFftEnabled(payload));
+                    _engine!.SetFftEnabled(BinarySerializer.ReadFftEnabled(payload), taskbarOnly: payload[0] == BinarySerializer.TaskbarFft);
                     break;
                 case CommandId.UpdateDeviceCorrections:
                     _engine!.UpdateDeviceCorrections(DeviceCorrectionProtocol.Read(payload));

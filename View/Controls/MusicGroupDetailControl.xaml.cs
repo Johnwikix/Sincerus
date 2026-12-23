@@ -21,6 +21,7 @@ namespace WinUIMusicPlayer.View.Controls
         private readonly ListViewCentering _centering;
         private readonly PlaybackSelectionTracker _playbackSelection;
         private readonly Music?[] _selectedBuffer = new Music?[256];
+        private bool _isCompactHeader;
 
         public static readonly DependencyProperty PlaySourceTagProperty =
             DependencyProperty.Register(
@@ -68,6 +69,7 @@ namespace WinUIMusicPlayer.View.Controls
                 App.Services.GetRequiredService<ILogger<MusicGroupDetailViewModel>>(),
                 App.Services.GetRequiredService<ApplicationTasks>());
             this.InitializeComponent();
+            DetailInfoBar.SizeChanged += OnHeaderSizeChanged;
             _centering = new ListViewCentering(MusicListView);
             _playbackSelection = new PlaybackSelectionTracker(MusicListView, ViewModel.AppViewModel);
             this.Loaded += OnLoaded;
@@ -77,12 +79,64 @@ namespace WinUIMusicPlayer.View.Controls
         internal void ResetScrollPosition()
         {
             ListViewCentering.ResetScrollPosition(MusicListView);
-            if (SongColumnsViewport.HorizontalOffset != 0)
-                SongColumnsViewport.ChangeView(0, null, null, disableAnimation: true);
         }
 
-        // 文件夹分栏缩窄时保留盘轨号、长时长、徽标和来源按钮所需的宽度，由外层视口提供横向滚动。
-        private double SongColumnsWidth(double viewportWidth) => Math.Max(704, viewportWidth);
+        private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+            => ApplyResponsiveHeaderLayout(
+                e.NewSize.Width,
+                ref _isCompactHeader,
+                DetailInfoBar,
+                DetailTextGrid,
+                AlbumCoverImage,
+                DetailCoverPlaceholder,
+                DetailCoverPlaceholderIcon,
+                DetailActionButtons);
+
+        /// <summary>在宽窗与窄窗间切换详情页头布局；宽窗将操作按钮放回文字区末行以对齐 150 DIP 封面底边。</summary>
+        internal static void ApplyResponsiveHeaderLayout(
+            double availableWidth,
+            ref bool isCompactHeader,
+            Grid detailInfoBar,
+            Grid detailTextGrid,
+            FrameworkElement albumCoverImage,
+            FrameworkElement detailCoverPlaceholder,
+            FontIcon placeholderIcon,
+            FrameworkElement actionButtons)
+        {
+            bool compact = isCompactHeader ? availableWidth < 560 : availableWidth < 540;
+            if (compact == isCompactHeader)
+                return;
+
+            isCompactHeader = compact;
+            double coverSize = compact ? 108 : 150;
+            albumCoverImage.Width = coverSize;
+            albumCoverImage.Height = coverSize;
+            detailCoverPlaceholder.Width = coverSize;
+            detailCoverPlaceholder.Height = coverSize;
+            placeholderIcon.FontSize = compact ? 36 : 50;
+            if (compact)
+            {
+                detailTextGrid.Children.Remove(actionButtons);
+                if (!detailInfoBar.Children.Contains(actionButtons))
+                    detailInfoBar.Children.Add(actionButtons);
+                Grid.SetRow(actionButtons, 1);
+                Grid.SetColumn(actionButtons, 0);
+                Grid.SetColumnSpan(actionButtons, 2);
+                actionButtons.VerticalAlignment = VerticalAlignment.Top;
+                actionButtons.Margin = new Thickness(0, 10, 0, 0);
+            }
+            else
+            {
+                detailInfoBar.Children.Remove(actionButtons);
+                if (!detailTextGrid.Children.Contains(actionButtons))
+                    detailTextGrid.Children.Add(actionButtons);
+                Grid.SetRow(actionButtons, 3);
+                Grid.SetColumn(actionButtons, 0);
+                Grid.SetColumnSpan(actionButtons, 1);
+                actionButtons.VerticalAlignment = VerticalAlignment.Bottom;
+                actionButtons.Margin = new Thickness(20, 4, 10, 0);
+            }
+        }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {

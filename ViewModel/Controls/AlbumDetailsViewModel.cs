@@ -29,7 +29,9 @@ public sealed class AlbumDetailsViewModel : ObservableObject
     private readonly EditorSessions _sessions;
     private readonly CancellationTokenSource _closed = new();
     private readonly List<Music> _tracks;
-    private readonly string _initialAlbum, _initialAlbumArtist, _initialGenre;
+    private readonly long[] _revisions;
+    private readonly string _initialAlbum;
+    private string _initialAlbumArtist, _initialGenre;
     private readonly int _initialYear;
     private IDisposable? _session;
     private byte[]? _cover;
@@ -37,6 +39,8 @@ public sealed class AlbumDetailsViewModel : ObservableObject
     private Task _operationTask = Task.CompletedTask;
     private Task? _stopTask;
     private bool _stopped;
+    private bool _stale;
+    private bool _retryPartialWrite;
 
     /// <summary>获取代表曲目，封面与懒读可选标签以其文件为准。</summary>
     public Music Album { get; }
@@ -63,13 +67,13 @@ public sealed class AlbumDetailsViewModel : ObservableObject
     /// <summary>获取是否需要重试初始化读取。</summary>
     public bool LoadFailed { get; private set => SetProperty(ref field, value); }
     /// <summary>获取标签是否可编辑；远程专辑沿用只读策略。</summary>
-    public bool CanEditTags => !_stopped && !IsLoading && Album.IsLocal;
-    private bool CanSave => !_stopped && !IsLoading && !IsSaving && !IsCoverBusy;
+    public bool CanEditTags => !_stopped && !_stale && !IsLoading && Album.IsLocal;
+    private bool CanSave => !_stopped && !_stale && !IsLoading && !IsSaving && !IsCoverBusy;
     /// <summary>获取是否可以写入文件；远程来源没有文件通道。</summary>
     public bool CanSaveFile => CanSave && _tracks.TrueForAll(static music => music.CanEditFile);
     /// <summary>获取是否可以仅保存数据库；远程专辑没有可用的落盘通道，两个保存入口一并禁用。</summary>
     public bool CanSaveDatabase => CanSave && Album.IsLocal;
-    private bool CanOperate => !_stopped && !IsLoading && !IsSaving && !IsCoverBusy;
+    private bool CanOperate => !_stopped && !_stale && !IsLoading && !IsSaving && !IsCoverBusy;
     /// <summary>获取加载或失败重试命令。</summary>
     public IAsyncRelayCommand LoadCommand { get; }
     /// <summary>获取写入全部曲目文件的命令。</summary>
@@ -107,9 +111,11 @@ public sealed class AlbumDetailsViewModel : ObservableObject
         _initialGenre = Draft.Genre;
         _tracks = [];
         foreach (var music in app.SongsSource)
-            if (!music.IsCueContainer && (!music.IsMissing || music.IsRemote) && music.Album == album.Album && music.SourceId == album.SourceId) _tracks.Add(music);
+            if (BelongsToAlbum(music)) _tracks.Add(music);
         _tracks.Sort((a, b) => a.DiskNumber != b.DiskNumber ? a.DiskNumber.CompareTo(b.DiskNumber)
             : a.TrackNumber != b.TrackNumber ? a.TrackNumber.CompareTo(b.TrackNumber) : string.CompareOrdinal(a.Title, b.Title));
+        _revisions = new long[_tracks.Count];
+        for (int i = 0; i < _tracks.Count; i++) _revisions[i] = _tracks[i].MetadataRevision;
         Tracks = BuildTrackItems(_tracks);
         (TrackArtists, int artistCount, TimeSpan total) = SummarizeTracks(_tracks);
         Summary = BuildSummary(album.Year, _tracks.Count, artistCount, total);
@@ -139,11 +145,35 @@ public sealed class AlbumDetailsViewModel : ObservableObject
         _ = LoadCommand.ExecuteAsync(null); // LoadAsync 自行观察错误，实际任务由 StopAsync 等待。
     }
 
+    private bool BelongsToAlbum(Music music) => !music.IsCueContainer && (!music.IsMissing || music.IsRemote) &&
+        music.Album == Album.Album && music.SourceId == Album.SourceId;
+
+    private bool MembersCurrent()
+    {
+        if (_stopped || _stale) return false;
+        if (Album.Id == 0) return true;
+        int count = 0;
+        foreach (var music in _app.SongsSource)
+            if (BelongsToAlbum(music)) count++;
+        // 另一个窗口保存后可能原地更新相同的 Music。不能把新修订借给旧草稿。
+        bool current = (_retryPartialWrite || count == _tracks.Count) && ReferenceEquals(_app.FindById(Album.Id), Album);
+        for (int i = 0; i < _tracks.Count && current; i++)
+        {
+            var member = _tracks[i];
+            current = member.MetadataRevision == _revisions[i] && (_retryPartialWrite || BelongsToAlbum(member)) &&
+                ReferenceEquals(_app.FindById(member.Id), member);
+        }
+        if (current) return true;
+        _stale = true;
+        NotifyCommands();
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+        return false;
+    }
+
     private void LibraryChanged()
     {
-        // 保存触发的刷新只重建投影、不换对象；真正被重扫替换的代表曲目应关闭编辑。
-        if (!_stopped && Album.Id != 0 && !ReferenceEquals(_app.FindById(Album.Id), Album))
-            CloseRequested?.Invoke(this, EventArgs.Empty);
+        // 保存自己的专辑重命名时成员逐首变化，操作结束后由保存入口发布。
+        if (!IsSaving) MembersCurrent();
     }
 
     private void NotifyCommands()
@@ -168,8 +198,12 @@ public sealed class AlbumDetailsViewModel : ObservableObject
         LoadFailed = false;
         try
         {
+            await _sessions.WaitForBatchAsync();
+            _closed.Token.ThrowIfCancellationRequested();
+            if (!MembersCurrent()) return;
             var tags = await _database.ReadAdditionalMetadataAsync(Album, _closed.Token);
             _closed.Token.ThrowIfCancellationRequested();
+            if (!MembersCurrent()) return;
             if (tags is { } loaded)
             {
                 bool changed = AdditionalMusicMetadata.From(Album) != loaded;
@@ -177,8 +211,10 @@ public sealed class AlbumDetailsViewModel : ObservableObject
                 // 草稿未被用户改动时同步补读结果，并重置初始快照，避免把补读误判为修改。
                 if (Draft.AlbumArtist == _initialAlbumArtist && Draft.Genre == _initialGenre)
                 {
-                    Draft.AlbumArtist = loaded.AlbumArtist;
-                    Draft.Genre = loaded.Genre;
+                    _initialAlbumArtist = loaded.AlbumArtist;
+                    _initialGenre = loaded.Genre;
+                    Draft.AlbumArtist = _initialAlbumArtist;
+                    Draft.Genre = _initialGenre;
                     Draft.AdditionalMetadataRead = true;
                 }
                 if (changed) _host.MetadataChanged();
@@ -237,9 +273,12 @@ public sealed class AlbumDetailsViewModel : ObservableObject
         finally { IsCoverBusy = false; }
     }
 
+    // 部分失败时只推进本窗口已经提交的成员，重试仍需核对失败项的原始修订。
+    private void AcceptMember(int index, long revision) => _revisions[index] = revision;
+
     private Task SaveAsync(bool file)
     {
-        if (!file ? !CanSaveDatabase : !CanSaveFile) return Task.CompletedTask;
+        if ((file ? !CanSaveFile : !CanSaveDatabase) || !MembersCurrent()) return Task.CompletedTask;
         return _operationTask = SaveCoreAsync(file);
     }
     private async Task SaveCoreAsync(bool file)
@@ -260,17 +299,18 @@ public sealed class AlbumDetailsViewModel : ObservableObject
             {
                 // 写入批次一旦开始就跑完：中途取消会留下半更新的专辑（部分曲目已写文件+入库）。
                 // 关窗/关应用由 EditorSessions 退出屏障等待 _operationTask 真实结束。
-                var failed = await _database.WriteAlbumTagsAsync(_tracks, edit, CancellationToken.None);
+                var failed = await _database.WriteAlbumTagsAsync(_tracks, edit, CancellationToken.None, AcceptMember);
                 if (failed.Count > 0)
                 {
                     // 部分曲目被占用或失败时保留窗口与错误信息，其余已提交的事实不回滚。
+                    _retryPartialWrite = true;
                     if (!_stopped) Error = string.Format(ToolUtils.GetString("AlbumDetailsWriteFailed"), failed.Count, failed[0]);
                     return;
                 }
             }
             else
             {
-                await _database.SaveAlbumTagsAsync(_tracks, edit, _closed.Token);
+                await _database.SaveAlbumTagsAsync(_tracks, edit, _closed.Token, AcceptMember);
                 _closed.Token.ThrowIfCancellationRequested();
             }
             // 即使保存期间窗口已关闭，已提交的库内事实仍须发布刷新。
@@ -293,7 +333,7 @@ public sealed class AlbumDetailsViewModel : ObservableObject
     private void ReportError(Exception ex)
     {
         _logger.LogError(ex, "加载或保存专辑属性失败");
-        if (!_stopped) Error = ex.Message;
+        if (!_stopped) Error = ex.Message == "MusicMetadataConflict" ? ToolUtils.GetString("MusicMetadataConflict") : ex.Message;
     }
 
     /// <summary>离开窗口立即停止编辑活动；封面预览保留给关闭动画可能的后续读取。</summary>

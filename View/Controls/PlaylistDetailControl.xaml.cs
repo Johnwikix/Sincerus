@@ -32,10 +32,13 @@ namespace WinUIMusicPlayer.View.Controls
             set => SetValue(PlaySourceTagProperty, value);
         }
 
+        private bool _isCompactHeader;
+
         public PlaylistDetailControl()
         {
             ViewModel = App.Services.GetRequiredService<PlaylistDetailViewModel>();
             this.InitializeComponent();
+            DetailInfoBar.SizeChanged += OnHeaderSizeChanged;
             _centering = new ListViewCentering(MusicListView);
             _playbackSelection = new PlaybackSelectionTracker(MusicListView, ViewModel.AppViewModel);
             this.Loaded += OnLoaded;
@@ -43,6 +46,17 @@ namespace WinUIMusicPlayer.View.Controls
         }
 
         internal void ResetScrollPosition() => ListViewCentering.ResetScrollPosition(MusicListView);
+
+        private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+            => MusicGroupDetailControl.ApplyResponsiveHeaderLayout(
+                e.NewSize.Width,
+                ref _isCompactHeader,
+                DetailInfoBar,
+                DetailTextGrid,
+                AlbumCoverImage,
+                DetailCoverPlaceholder,
+                DetailCoverPlaceholderIcon,
+                DetailActionButtons);
 
         internal void ReleaseView()
         {

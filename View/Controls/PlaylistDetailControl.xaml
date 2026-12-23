@@ -13,6 +13,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     x:Name="DetailRoot"
     mc:Ignorable="d">
     <UserControl.Resources>
@@ -32,9 +33,11 @@
             x:Name="DetailInfoBar"
             Grid.Row="0"
             Margin="10,0,10,10"
-            ColumnDefinitions="Auto,*">
+            ColumnDefinitions="Auto,*"
+            RowDefinitions="Auto,Auto">
             <Border
                 x:Name="DetailCoverBorder"
+                Grid.Row="0"
                 Grid.Column="0"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -58,11 +61,13 @@
                         </Image>
                     </Grid>
                     <Grid
+                        x:Name="DetailCoverPlaceholder"
                         Width="150"
                         Height="150"
                         Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                         Canvas.ZIndex="0">
                         <FontIcon
+                            x:Name="DetailCoverPlaceholderIcon"
                             Canvas.ZIndex="0"
                             FontSize="50"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -70,7 +75,7 @@
                     </Grid>
                 </Grid>
             </Border>
-            <Grid Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">
+            <Grid x:Name="DetailTextGrid" Grid.Row="0" Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">
                 <localControls:AutoScrollView
                     Grid.Row="0"
                     Margin="20,0,10,0"
@@ -89,7 +94,7 @@
                 </localControls:AutoScrollView>
                 <localControls:AutoScrollView
                     Grid.Row="1"
-                    Margin="20,0,10,0"
+                    Margin="20,2,10,0"
                     VerticalAlignment="Bottom"
                     IsPlaying="False"
                     PointerCanceled="AutoScrollHover_PointerCanceled"
@@ -104,7 +109,7 @@
                 </localControls:AutoScrollView>
                 <StackPanel
                     Grid.Row="2"
-                    Margin="20,0,10,0"
+                    Margin="20,2,10,0"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
@@ -122,14 +127,14 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind tools:PlaylistPresentation.OriginLabel(ViewModel.DisplayedPlayList.CreationOrigin), Mode=OneWay}" />
                 </StackPanel>
-                <Grid
+                <toolkit:WrapPanel
+                    x:Name="DetailActionButtons"
                     Grid.Row="3"
-                    Margin="10,0,10,0"
+                    Margin="20,4,10,0"
                     VerticalAlignment="Bottom"
-                    ColumnDefinitions="Auto,Auto,Auto">
+                    HorizontalSpacing="8"
+                    VerticalSpacing="8">
                     <Button
-                        Grid.Column="0"
-                        Margin="10,0,10,0"
                         Command="{x:Bind ViewModel.PlayAllCommand, Mode=OneWay}"
                         IsEnabled="{x:Bind tools:BindUtils.IsPlayButtonEnabled(ViewModel.AppViewModel.IsPlaybackEngineReady, ViewModel.CoverSource), Mode=OneWay}"
                         Style="{StaticResource FluentAccentButtonStyle}">
@@ -140,10 +145,7 @@
                             </StackPanel>
                         </Button.Content>
                     </Button>
-                    <Button
-                        Grid.Column="1"
-                        Margin="10,0,10,0"
-                        Command="{x:Bind ViewModel.ExportCommand, Mode=OneWay}">
+                    <Button Command="{x:Bind ViewModel.ExportCommand, Mode=OneWay}">
                         <Button.Content>
                             <StackPanel Orientation="Horizontal">
                                 <FontIcon Glyph="&#xEDE1;" />
@@ -153,8 +155,6 @@
                     </Button>
                     <Button
                         x:Name="EditPlaylistNameBtn"
-                        Grid.Column="2"
-                        Margin="10,0,10,0"
                         Click="EditPlaylistNameBtn_Click">
                         <Button.Content>
                             <StackPanel Orientation="Horizontal">
@@ -163,12 +163,13 @@
                             </StackPanel>
                         </Button.Content>
                     </Button>
-                </Grid>
+                </toolkit:WrapPanel>
             </Grid>
         </Grid>
         <ListView
             x:Name="MusicListView"
             Grid.Row="1"
+            local:TrackListAdaptiveColumns.IsEnabled="True"
             AllowDrop="True"
             CanDragItems="True"
             CanReorderItems="True"
@@ -188,12 +189,14 @@
                 <DataTemplate x:DataType="model:PlayListMusicItem">
                     <Grid>
                         <local:MusicListRowControl
-                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(IsUnavailable), Mode=OneWay}"
+                            x:Name="AvailableRow"
+                            x:Load="{x:Bind IsAvailable, Mode=OneWay}"
                             Music="{x:Bind Music, Mode=OneWay}" RowPlayCommand="{x:Bind PlayCommand}" RowPlayParameter="{x:Bind}"
                             SongInvoked="MusicRow_SongInvoked" ArtistInvoked="MusicRow_ArtistInvoked" AlbumInvoked="MusicRow_AlbumInvoked" />
                         <Grid
-                            MinHeight="60" Margin="15,0" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center"
-                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(IsUnavailable), Mode=OneWay}">
+                            x:Name="UnavailableRow"
+                            x:Load="{x:Bind IsUnavailable, Mode=OneWay}"
+                            MinHeight="60" Margin="15,0" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xE753;" AutomationProperties.AccessibilityView="Raw" FontSize="18" />
                             <StackPanel
                                 Grid.Column="1"

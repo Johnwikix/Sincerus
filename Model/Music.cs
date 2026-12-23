@@ -20,6 +20,31 @@ namespace WinUIMusicPlayer.Model
         public string CodecId { get; set => SetProperty(ref field, value); } = "";
         /// <summary>获取或设置编码类别：0 未知、1 无损、2 有损。</summary>
         public int EncodingKind { get; set => SetProperty(ref field, value); }
+        /// <summary>本地文件探测和当前播放会话各自确认，切歌仅清除会话证据。</summary>
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public bool IsMqa => FileMqa || PlaybackMqa;
+
+        internal bool FileMqa
+        {
+            get;
+            set
+            {
+                if (field == value) return;
+                field = value;
+                if (!PlaybackMqa) OnPropertyChanged(nameof(IsMqa));
+            }
+        }
+
+        internal bool PlaybackMqa
+        {
+            get;
+            set
+            {
+                if (field == value) return;
+                field = value;
+                if (!FileMqa) OnPropertyChanged(nameof(IsMqa));
+            }
+        }
         /// <summary>标题取自文件名时为 true，旧库没有记录来源时为空。</summary>
         public bool? TitleFromFileName { get; set; }
         /// <summary>获取或设置确认缺失状态；保留用户资料。</summary>
@@ -77,6 +102,7 @@ namespace WinUIMusicPlayer.Model
             {
                 if (field == value) return;
                 _localLocatorKey = _cueLocatorKey = null;
+                FileMqa = false;
                 SetProperty(ref field, value);
             }
         } = string.Empty;
@@ -167,7 +193,15 @@ namespace WinUIMusicPlayer.Model
         /// <summary>获取或设置本版本的数据库封面原件，不随可重建缓存清理。</summary>
         public string CoverOverridePath { get; set => SetProperty(ref field, value); } = "";
         public DateTime CreateTime { get; set => SetProperty(ref field, value); }
-        public DateTime UpdateTime { get; set => SetProperty(ref field, value); }
+        public DateTime UpdateTime
+        {
+            get;
+            set
+            {
+                if (field != value) FileMqa = false;
+                SetProperty(ref field, value);
+            }
+        }
 
         internal bool MatchesLibraryRow(Music row) =>
             SongId == row.SongId && MetadataRevision == row.MetadataRevision && SourceId == row.SourceId &&

@@ -49,6 +49,7 @@ namespace WinUIMusicPlayer.ViewModel
             });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToCurrentPlayList"), Tag = "AddMusicToCurrentPlayList", Command = AddToCurrentPlayListCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("ReGetLyrics"), Tag = "ReGetLyrics", Command = ReGetLyricsCommand });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("LlmTranslateLyricsMenuItem"), Tag = "AiTranslateLyrics", Command = AiTranslateLyricsCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutOpenLocationItem"), Tag = "OpenInExplorer", Command = OpenInExplorerCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPropertiesItem"), Tag = "MusicDetail", Command = MusicDetailCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutDeleteItem"), Tag = "DeleteMenuItem", Command = DeleteMenuItemCommand });
@@ -208,6 +209,12 @@ namespace WinUIMusicPlayer.ViewModel
         public async Task ReGetLyrics()
         {
             await AppViewModel.ReGetLyrics(SelectedMusics, SelectedMusic);
+        }
+
+        [RelayCommand]
+        public async Task AiTranslateLyrics()
+        {
+            await AppViewModel.AiTranslateLyrics(SelectedMusics, SelectedMusic);
         }
 
         [RelayCommand]

@@ -512,8 +512,9 @@ public sealed partial class PlaybackCoordinator
         }
         else
         {
+            bool wrapAround = _candidateMode != PlayMode.NoRepeat;
             int index = PlaybackCommands.FindCandidateIndex(state, state.GetCurrentIndex(), 1,
-                allowSingleEntryReplay: true);
+                allowSingleEntryReplay: wrapAround, wrapAround: wrapAround);
             if (index >= 0)
             {
                 _candidateNext = state.CurrentPlayingList[index];
@@ -960,6 +961,7 @@ public sealed partial class PlaybackCoordinator
             _activeSelectionVersion = _selectionVersion;
             _playingVersion = _selectionVersion;
             state.CurrentPlayingMusic = plan.Next;
+            state.State.Playback.LocalPlaybackId = _activeLocalPlaybackId;
             _previewNextVersion = 0;
             state.State.Playback.TransitionPresentation = hasProgress ? null
                 : new PlaybackTransitionPresentation(plan.Next, plan.EntryId, plan.Token, confirmed.Epoch,

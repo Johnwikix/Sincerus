@@ -82,7 +82,7 @@ namespace WinUIMusicPlayer.Utils
 {
     public static partial class ToolUtils
     {
-        public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff }
+        public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat }
         public static string SanitizeFileName(string text, char[] invalid) => text;
         public static string ConvertLyrics(string text) => text;
         public static string GetFirstLetterAdvanced(string text) => text.Length == 0 ? "#" : text[..1];

@@ -8,6 +8,7 @@
     Title="{x:Bind tool:ToolUtils.GetString('AgreementTitle')}"
     PrimaryButtonText="{x:Bind tool:ToolUtils.GetString('AgreementAccept')}"
     CloseButtonText="{x:Bind tool:ToolUtils.GetString('AgreementDecline')}"
+    CornerRadius="10"
     DefaultButton="None"
     PrimaryButtonClick="Accept_Click"
     Closing="Dialog_Closing">

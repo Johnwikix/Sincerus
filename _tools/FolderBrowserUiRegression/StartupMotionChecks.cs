@@ -70,6 +70,8 @@ namespace WinUIMusicPlayer.View
     public sealed partial class MainPage : Page
     {
         private readonly Grid AppTitleBar = new() { Height = 40, VerticalAlignment = VerticalAlignment.Top };
+        private readonly StackPanel TitleBarNavButtons = new()
+            { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Orientation = Orientation.Horizontal };
         private readonly Button CancelPlayingDetailButton = new()
             { Width = 44, Height = 36, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
         private readonly StackPanel TopRightButtons = new()
@@ -88,6 +90,8 @@ namespace WinUIMusicPlayer.View
         public MainPage()
         {
             for (int i = 0; i < 4; i++) TopRightButtons.Children.Add(new Button { Width = 42, Height = 36 });
+            for (int i = 0; i < 2; i++) TitleBarNavButtons.Children.Add(new Button { Width = 40, Height = 36 });
+            AppTitleBar.Children.Add(TitleBarNavButtons);
             AppTitleBar.Children.Add(CancelPlayingDetailButton);
             AppTitleBar.Children.Add(TopRightButtons);
             Content = new Grid { Children = { NavigationViewControl, _frame, AppTitleBar } };
@@ -95,8 +99,11 @@ namespace WinUIMusicPlayer.View
             Unloaded += MainPage_Unloaded;
         }
 
-        internal void ShowPlayback(bool visible) =>
+        internal void ShowPlayback(bool visible)
+        {
             CancelPlayingDetailButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            TitleBarNavButtons.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         internal void SetFullScreenLayout(bool fullScreen)
         {
@@ -110,7 +117,10 @@ namespace WinUIMusicPlayer.View
 
         internal bool ButtonsHitTest()
         {
-            foreach (var button in TopRightButtons.Children.OfType<Button>().Append(CancelPlayingDetailButton))
+            var navButtons = TitleBarNavButtons.Visibility == Visibility.Visible
+                ? TitleBarNavButtons.Children.OfType<Button>()
+                : [];
+            foreach (var button in TopRightButtons.Children.OfType<Button>().Concat(navButtons).Append(CancelPlayingDetailButton))
             {
                 if (button.Visibility != Visibility.Visible) continue;
                 var center = button.TransformToVisual(null).TransformPoint(new(20, 18));
@@ -130,7 +140,8 @@ namespace WinUIMusicPlayer.View
         {
             if (XamlRoot is null || CaptionWidth <= 0) return false;
             double scale = XamlRoot.RasterizationScale;
-            double back = CancelPlayingDetailButton.Visibility == Visibility.Visible ? 44 : 0;
+            double back = CancelPlayingDetailButton.Visibility == Visibility.Visible ? 44
+                : TitleBarNavButtons.Visibility == Visibility.Visible ? 80 : 0;
             double buttons = TopRightButtons.Children[1].Visibility == Visibility.Visible ? 168 : 84;
             var rects = input.GetRegionRects(NonClientRegionKind.Caption);
             return rects.Length == 1 && rects[0].X == (int)Math.Ceiling(back * scale) && rects[0].Y == 0

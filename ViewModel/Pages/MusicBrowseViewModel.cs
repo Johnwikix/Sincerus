@@ -158,6 +158,9 @@ namespace WinUIMusicPlayer.ViewModel
                     AppViewModel.CurrentPlayMode = PlayMode.ListLoop;
                     break;
                 case PlayMode.ListLoop:
+                    AppViewModel.CurrentPlayMode = PlayMode.NoRepeat;
+                    break;
+                case PlayMode.NoRepeat:
                     AppViewModel.CurrentPlayMode = PlayMode.RandomLoop;
                     break;
                 case PlayMode.RandomLoop:
@@ -165,6 +168,9 @@ namespace WinUIMusicPlayer.ViewModel
                     break;
                 case PlayMode.RepeatOff:
                     AppViewModel.CurrentPlayMode = PlayMode.SingleLoop;
+                    break;
+                default:
+                    AppViewModel.CurrentPlayMode = PlayMode.ListLoop;
                     break;
             }
             MusicPlaybackService.UpdateSettings();

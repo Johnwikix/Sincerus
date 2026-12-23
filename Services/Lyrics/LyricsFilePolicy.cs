@@ -12,6 +12,7 @@ namespace WinUIMusicPlayer.Services.Lyrics;
 
 public static class LyricsFilePolicy
 {
+#if !SINCERUS_CLI
     internal static string SidecarBase(Music music)
     {
         if (!music.IsCueTrack) return music.Path;
@@ -27,6 +28,7 @@ public static class LyricsFilePolicy
         return Path.Combine(Path.GetDirectoryName(music.CuePath)!, $"{sheet} - {music.CueTrackNo:00} - {title}.audio");
     }
 
+#endif
     public const string DefaultOrder = "krc,qrc,lrc,ttml";
     private static readonly string[] Formats = ["krc", "qrc", "lrc", "ttml"];
 
@@ -65,10 +67,25 @@ public static class LyricsFilePolicy
     public static async Task<string> ReadAsync(string file, CancellationToken token)
     {
         await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
+        return await ReadAsync(stream, token).ConfigureAwait(false);
+    }
+
+    internal static async Task<string> ReadAsync(FileStream stream, CancellationToken token)
+        => ReadText(await ReadBytesAsync(stream, token).ConfigureAwait(false));
+
+    internal static async Task<(string Text, string Hash)> ReadSourceAsync(string file, CancellationToken token)
+    {
+        await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
+        byte[] data = await ReadBytesAsync(stream, token).ConfigureAwait(false);
+        return (ReadText(data), Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)));
+    }
+
+    private static async Task<byte[]> ReadBytesAsync(FileStream stream, CancellationToken token)
+    {
         if (stream.Length > LyricsParser.MaxContentLength) throw new FormatException("Lyrics exceed the file size limit.");
         byte[] data = new byte[stream.Length];
         await stream.ReadExactlyAsync(data, token);
-        return ReadText(data);
+        return data;
     }
 
     public static string ReadText(byte[] data)

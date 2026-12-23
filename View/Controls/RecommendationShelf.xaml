@@ -9,11 +9,11 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16">
                 <Button x:Name="PreviousButton" x:Uid="HomeShelfPrevious" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource MenuButtonStyle}"
                     BorderThickness="0" Background="{ThemeResource SubtleFillColorSecondaryBrush}" IsEnabled="False" Click="Previous_Click">
-                    <Path Data="M 6,0 L 6,8 L 0,4 Z" Fill="{x:Bind PreviousButton.Foreground, Mode=OneWay}" />
+                    <FontIcon FontSize="8" Glyph="&#xEDD9;" />
                 </Button>
                 <Button x:Name="NextButton" x:Uid="HomeShelfNext" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource MenuButtonStyle}"
                     BorderThickness="0" Background="{ThemeResource SubtleFillColorSecondaryBrush}" IsEnabled="False" Click="Next_Click">
-                    <Path Data="M 0,0 L 0,8 L 6,4 Z" Fill="{x:Bind NextButton.Foreground, Mode=OneWay}" />
+                    <FontIcon FontSize="8" Glyph="&#xEDDA;" />
                 </Button>
             </StackPanel>
         </Grid>

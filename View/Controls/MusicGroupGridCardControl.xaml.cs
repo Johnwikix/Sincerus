@@ -55,8 +55,10 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     private string GetCoverGlyph(bool isArtist) => isArtist ? "\uE77B" : "\uE93C";
     private Music? GetCoverSource(Music? group, Music? artistSource) => artistSource ?? group;
     private string? GetTitle(string? album, string? artist, bool isArtist) => isArtist ? artist : album;
-    private string GetAlbumSongCount(string? album, bool isArtist) =>
-        isArtist || album is null ? string.Empty : BindUtils.AlbumSongsConverter(album);
+    private string GetAlbumSongCountText(string? album, bool isArtist) =>
+        isArtist || string.IsNullOrEmpty(album)
+            ? string.Empty
+            : string.Format(ToolUtils.GetString("AlbumCardSongCount"), BindUtils.AlbumSongsConverter(album));
 
     internal void SetActionsActive(bool active)
     {

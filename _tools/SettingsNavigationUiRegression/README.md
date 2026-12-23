@@ -19,6 +19,13 @@
 字体与 PCM 等生产绑定分别由 `FontUiRegression`、`AppearanceUiRegression` 覆盖。
 旧实现首次检查会发现六个分区全部构造并失败。
 
+## 播放设置弹窗
+
+用 `./_tools/SettingsNavigationUiRegression/Run.ps1 -Dialogs` 单独运行屏幕外弹窗检查。
+宿主链接生产 `SettingsDialog.xaml(.cs)`、`AutoHeightUniformPanel.cs` 和 `ContentDialogLayout.cs`，使用 WinUI 默认模板及应用的 1200 × 900 DIP 上限。
+在 960 和 500 DIP 宽窗口中重开同一实例，检查四个页签的实际边距、列宽、末行滚动和标题栏关闭按钮。普通三按钮弹窗另测提前关闭、重开、取消关闭和内容区同名控件。
+设备选择器、设置数据和格式化函数使用替身。此项检查不启动播放器，不连接音频设备。
+
 ## 收集卡死现场
 
 在播放器的 Logs 目录创建空文件 `LayoutWatchdog.enabled` 后重新启动，或在启动进程时设置 `SINCERUS_LAYOUT_WATCHDOG=1`。启用后，切换设置或曲库页签会短时探测一次 XAML 帧和低优先级 Dispatcher 回调。连续 5 秒未收到其中一项会在 Logs 写入 `Layout-*-hang.log`，包含进程与 UI 线程 ID、最近的页签、DPI、窗格和布局记录。关闭应用后删除标记文件即可停用。

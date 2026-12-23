@@ -14,6 +14,7 @@ using WinUIEx;
 using WinUIMusicPlayer.DesktopLyrics;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.ViewModel;
 
@@ -23,6 +24,7 @@ namespace WinUIMusicPlayer.Services
     {
         private readonly AppViewModel AppViewModel;
         private readonly MusicDatabaseService MusicDatabaseService;
+        private LibraryAccessViewModel? _libraryAccess;
         private Task? _libraryScan;
         private Task? _engineInitialization;
         private volatile bool _engineInitialized;
@@ -43,6 +45,8 @@ namespace WinUIMusicPlayer.Services
             // 音频进程与解码库预热先于用户协议启动，IPC 在解码依赖就绪后完成握手。
             // 连接等待与数据库初始化、协议阅读并行；进度由标题栏指示。
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
+            shutdown.RegisterLibraryClose(MusicDatabaseService.CloseLibraryAsync);
+            shutdown.RegisterStop(() => _libraryAccess?.StopAsync() ?? Task.CompletedTask);
             shutdown.RegisterStop(CoverLoadQueue.ShutdownAsync);
             shutdown.RegisterStop(UiLayoutDiagnostics.StopAsync);
             // 先停止 USB 发现/扫描，再等待导出任务排空，避免台账提交被长扫描阻塞。
@@ -63,6 +67,17 @@ namespace WinUIMusicPlayer.Services
             var covers = App.Services.GetRequiredService<CoverPresentationService>();
             covers.Start();
             shutdown.RegisterStop(() => { covers.Dispose(); return Task.CompletedTask; });
+            var shaderPlugins = App.Services.GetRequiredService<Shaders.BackgroundShaderPluginService>();
+            shutdown.RegisterStop(shaderPlugins.ShutdownAsync);
+            shaderPlugins.PluginQuarantined += (pluginId, reason) =>
+            {
+                App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (string.Equals(AppViewModel.BackgroundShaderId, pluginId, StringComparison.OrdinalIgnoreCase))
+                        AppViewModel.BackgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.Fluid;
+                });
+            };
+            _ = shaderPlugins.StartAsync();
             var lyricsPresentation = App.Services.GetRequiredService<LyricsPresentationService>();
             lyricsPresentation.Start();
             shutdown.RegisterStop(() => { lyricsPresentation.Dispose(); return Task.CompletedTask; });
@@ -88,7 +103,7 @@ namespace WinUIMusicPlayer.Services
                 return (acceptance, accepted);
             }, cancellationToken);
             shutdown.RegisterCleanup(() => agreementInitialization);
-            var databaseInitialization = MusicDatabaseService.Initialize();
+            var databaseInitialization = MusicDatabaseService.Initialize(cancellationToken);
             MainWindow mainWindow;
             try
             {
@@ -104,6 +119,11 @@ namespace WinUIMusicPlayer.Services
             await Task.WhenAll(
                 MusicDatabaseService.GetEqualizerSettingsAsync(),
                 MusicDatabaseService.GetSettingsAsync(preparedSettings, cancellationToken));
+            if (shaderPlugins.StartupQuarantinedEntry is { } crashedShader &&
+                string.Equals(AppViewModel.BackgroundShaderId, crashedShader.PluginId, StringComparison.OrdinalIgnoreCase))
+            {
+                AppViewModel.BackgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.Fluid;
+            }
             cancellationToken.ThrowIfCancellationRequested();
             await MusicDatabaseService.LoadWindowAndBrowseStateAsync(cancellationToken);
             mainWindow.RestoreStartupState();
@@ -144,8 +164,13 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterStop(remoteSources.StopAsync);
             shutdown.RegisterStop(remoteLibrary.StopAsync);
             shutdown.RegisterStop(appViewModel.StopAsync);
+            var llmService = App.Services.GetRequiredService<LlmTranslationService>();
+            shutdown.RegisterCleanup(llmService.Dispose);
             var lastFmInitialization = StartLastFmAsync(lastFm, logger, cancellationToken);
             var remoteSourcesInitialization = StartRemoteSourcesAsync();
+            // 与其他初始化并行，但凭据库延迟不阻塞首窗或交互。清理按逆序等待预热结束后再释放服务。
+            var llmInitialization = StartLlmSettingsAsync(llmService, logger, lifecycle.StoppingToken);
+            shutdown.RegisterCleanup(() => llmInitialization);
             await Task.WhenAll(lastFmInitialization, remoteSourcesInitialization);
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -157,8 +182,11 @@ namespace WinUIMusicPlayer.Services
                 await remoteSources.LoadAsync(refreshCacheSize: false);
             }
 
+            var autoTranslation = App.Services.GetRequiredService<Llm.AutoLyricsTranslationCoordinator>();
+            autoTranslation.Start(App.MainWindow.DispatcherQueue);
             var lyricsLoader = App.Services.GetRequiredService<LyricsLoader>();
             shutdown.RegisterStop(() => { lyricsLoader.Dispose(); return Task.CompletedTask; });
+            shutdown.RegisterStop(autoTranslation.StopAsync);
             shutdown.RegisterStop(applicationTasks.DrainAsync);
             _ = applicationTasks.RunAsync(async token =>
             {
@@ -337,10 +365,15 @@ namespace WinUIMusicPlayer.Services
             // 主界面已在启动早期注入（StartAsync 内），此处只迁移生命周期状态。
             App.Services.GetRequiredService<PlaybackCheckpointCoordinator>().Start(App.MainWindow);
             App.Services.GetRequiredService<AppLifecycle>().TransitionTo(AppPhase.Ready);
+            _libraryAccess = App.Services.GetRequiredService<LibraryAccessViewModel>();
+            _libraryAccess.Start(App.Services.GetRequiredService<AppLifecycle>().StoppingToken);
             // Ready 不再隐含 IPC 已连接：引擎初始化未完成时播放入口保持置灰，完成时由引擎轨再次刷新。
             UpdatePlaybackEngineReady();
             App.Services.GetRequiredService<DesktopLyricsViewModel>().IsMainWindowShown =
                 App.MainWindow.Visible;
+            App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized =
+                App.MainWindow.AppWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter mainPresenter
+                && mainPresenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
             App.MainWindow.InitializeTaskbarHelper();
             var usb = App.Services.GetRequiredService<UsbDeviceService>();
             usb.StartWatching();
@@ -359,6 +392,13 @@ namespace WinUIMusicPlayer.Services
             try { await lastFm.StartAsync(); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex) { logger.LogWarning("Last.fm initialization failed: {Type}", ex.GetType().Name); }
+        }
+
+        private static async Task StartLlmSettingsAsync(LlmTranslationService llm, ILogger logger, CancellationToken token)
+        {
+            try { await llm.InitializeAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex) { logger.LogWarning("LLM settings warmup failed: {Type}", ex.GetType().Name); }
         }
 
         private static async Task WaitForContentLoadedAsync(FrameworkElement content, CancellationToken token)

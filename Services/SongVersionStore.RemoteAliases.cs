@@ -128,11 +128,10 @@ public sealed partial class SongVersionStore
                 AND NOT EXISTS(SELECT 1 FROM Music v JOIN RemoteTrack x ON x.MusicId=v.Id AND x.SourceId=v.SourceId
                     WHERE v.SongId=m.SongId AND v.Id<>m.Id AND v.SourceId=m.SourceId
                         AND v.IsMissing=0 AND v.IsDetached=0 AND x.Missing=0 AND x.Href<>'')))
-        ORDER BY m.Id
         """;
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(RemoteAliasCandidate))]
-    private async Task<int> ApplyRemoteAliasesAsync(string pendingKey, LyricsRepository lyrics, CancellationToken token)
+    private async Task<int> ApplyRemoteAliasesAsync(string pendingKey, LyricsRepository lyrics, bool hasAutomation, CancellationToken token)
     {
         if (!_hasRemoteCatalog)
         {
@@ -141,8 +140,15 @@ public sealed partial class SongVersionStore
         }
 
         string key = pendingKey[RemoteAliasPrefix.Length..];
+        // 曲序或碟序补全会让两个匹配变成唯一匹配。必须在筛选前检查整个候选集，提交时也复用同一条件。
+        const string owned = """
+            AND NOT EXISTS(SELECT 1 FROM Candidates allCandidates JOIN Music p ON p.Id=allCandidates.MusicId
+                JOIN Music member ON member.SongId=p.SongId JOIN AutomationFieldState f ON f.MusicId=member.Id
+                WHERE f.CurrentChangeId IS NOT NULL AND f.FieldKey IN ('title','artist','album','trackNumber','diskNumber'))
+            """;
+        string sql = AliasCandidatesSql + (hasAutomation ? " " + owned : "") + " ORDER BY m.Id";
         object[] parameters = [key, key, key, NavidromeKind, FeiNiuKind];
-        var candidates = await database.QueryAsync<RemoteAliasCandidate>(AliasCandidatesSql, parameters).ConfigureAwait(false);
+        var candidates = await database.QueryAsync<RemoteAliasCandidate>(sql, parameters).ConfigureAwait(false);
         var local = candidates.Where(track => track.SourceId == 0).ToArray();
         var localGroups = local.Select(track => track.SongId).ToHashSet();
         var matches = new Dictionary<int, HashSet<int>>();
@@ -205,7 +211,7 @@ public sealed partial class SongVersionStore
         await database.RunInTransactionAsync(db =>
         {
             token.ThrowIfCancellationRequested();
-            if (!db.Query<RemoteAliasCandidate>(AliasCandidatesSql, parameters).SequenceEqual(candidates)) return;
+            if (!db.Query<RemoteAliasCandidate>(sql, parameters).SequenceEqual(candidates)) return;
             foreach (var candidate in candidates)
                 if (db.Find<SongAutoLinkDirtyRecord>(candidate.SongId) is not null) return;
             foreach (var group in groups)

@@ -69,14 +69,18 @@ try
     Check(LyricsSourcePriority.NormalizeOrder(defaults.LyricsSourceOrder, defaults.PreferDatabaseLyrics) == LyricsSourcePriority.DefaultOrder &&
         defaults.LocalLyricsFormatOrder == "krc,qrc,lrc,ttml",
         "Old settings must retain files-first lyrics and the previous format order.");
+    Check(defaults.AutoSeparateLyricTranslation && SaveSettings.CreateForNewUser().AutoSeparateLyricTranslation,
+        "Automatic lyric separation must default to enabled for existing and new users.");
     var oldLyricsSettings = JsonSerializer.Deserialize("""{"PreferDatabaseLyrics":true}""", SettingsJsonContext.Default.SaveSettings)!;
     Check(LyricsSourcePriority.NormalizeOrder(oldLyricsSettings.LyricsSourceOrder, oldLyricsSettings.PreferDatabaseLyrics) == LyricsSourcePriority.LegacyDatabaseFirstOrder,
         "Old database-first settings must append online matching and FeiNiu in default order.");
     Check(LyricsSourcePriority.NormalizeOrder(" FeiNiu ,online,feiniu,unknown ", true) == "feiniu,online,database,file",
         "Partial settings must retain known entries and fill omissions in legacy order.");
     var lyricsSettings = new SaveSettings { LyricsSourceOrder = "feiniu,online,database,file", PreferDatabaseLyrics = true,
+        AutoSeparateLyricTranslation = false,
         LocalLyricsFormatOrder = "ttml,lrc,qrc,krc", DesktopLyricsTaskbarLyricsWidth = 1024, IsDesktopLyricsPronunciationEnabled = false };
     var lyricsRoundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(lyricsSettings, SettingsJsonContext.Default.SaveSettings), SettingsJsonContext.Default.SaveSettings)!;
+    Check(!lyricsRoundTrip.AutoSeparateLyricTranslation, "Disabling automatic lyric separation must survive restart.");
     Check(lyricsRoundTrip.LyricsSourceOrder == lyricsSettings.LyricsSourceOrder && lyricsRoundTrip.PreferDatabaseLyrics &&
         lyricsRoundTrip.LocalLyricsFormatOrder == lyricsSettings.LocalLyricsFormatOrder
         && lyricsRoundTrip.DesktopLyricsTaskbarLyricsWidth == 1024 && !lyricsRoundTrip.IsDesktopLyricsPronunciationEnabled,
@@ -151,8 +155,11 @@ try
         && oldTransitions.Dsp.CrossfadeMilliseconds == 1000 && oldTransitions.IsFadeEnabled,
         "Old settings did not retain Normal and manual fades with an independent default duration.");
 
+    Check(!legacy.MqaCoreEnabled && !oldTransitions.MqaCoreEnabled && !new AudioPreferences().MqaCoreEnabled,
+        "An old or missing preference enabled MQA Core.");
     var playbackPreferences = new AudioPreferences
     {
+        MqaCoreEnabled = true,
         SpectralEnhancement = SpectralEnhancementMode.LossyAndLowRateLossless,
         Dsp = new()
         {
@@ -173,6 +180,11 @@ try
         Check(dsp.GetProperty("ResampleMode").GetInt32() == 3 && dsp.GetProperty("ResampleTargetRate").GetInt32() == 176400,
             "The PCM limit mode and target were not saved with the expected values.");
     }
+    var disabledCore = playbackPreferences with { MqaCoreEnabled = false };
+    await playbackStore.SaveAsync(disabledCore);
+    Check(await new AudioSettingsStore(playbackPath).LoadAsync(new()) == disabledCore,
+        "Turning off MQA Core did not survive restart or changed other audio settings.");
+    Console.WriteLine("PASS: MQA Core defaults off and round-trips both choices without changing playback effects.");
     Check(legacy.Dsp is { GaplessPlayback: true, TransitionStyle: TrackTransitionStyle.Gapless, CrossfadeMilliseconds: 1000,
         PlaybackRate: 1, CompressorEnabled: false }, "Old settings changed the automatic transition or playback effects.");
     Check(legacy.SpectralEnhancement == SpectralEnhancementMode.Off, "Legacy audio enabled enhancement.");

@@ -37,6 +37,12 @@
 - 移动或撤回界面入口时，对照引入它之前的提交和布局，清点连带新增的 Grid 行列、断点、SizeChanged、VisualState、Margin、Spacing、绑定、订阅及文案。专为该入口新增的内容一并清理。仍有独立用途的内容要说明依据并验证。
 - 修改共享页头时，按影响范围实测导航窗格开合、内容放得下时的同行布局、确实放不下时的换行布局，以及适用的文字缩放和本地化。核对左右边距没有叠加，入口移开后没有残留空行。验收可见控件间距时，实测其边缘到页面或相邻控件的距离。
 
+### 图标与自定义 TTF 字体
+
+- 静态单色图标优先使用系统内置图标字体（`SymbolThemeFontFamily`，`Segoe Fluent Icons` / `Segoe MDL2 Assets`）的 `<FontIcon>`；禁止在 C# 或 XAML 中使用 `Path`、`PathIcon`、`PathGeometry` 等代码或路径标记构造静态矢量图标（连续动态动画、频响/统计图表、实时频谱、圆角/阴影裁剪遮罩不在此列）。
+- 系统字体缺少对应字形时，将自定义矢量图标打包为 `.ttf` 字体置于 `Assets/Fonts/`，在 `WinUIMusicPlayer.csproj` 中配置为 `Content` 并在 `App.xaml` 注册 `FontFamily` 资源，统一通过 `<FontIcon>` 渲染（需要按状态切换字体时经 `BindUtils` 函数绑定切换 `FontFamily` 与 `Glyph`，保持单 `FontIcon` 节点与主题前景色继承）。
+- 新增或更新自定义 `.ttf` 后，需校验字体的码位映射、轮廓边界与字宽可正常加载解析，并在 Release/x64 剪裁发布产物中确认 `.ttf` 已输出且相关绑定未被剪裁。
+
 ## 跨页面 MVVM 与桌面任务栏控件
 
 - 新增或改造桌面歌词、任务栏媒体控件时，状态、命令和输入值必须复用现有 ViewModel；优先使用 `x:Bind` 的 `OneWay`/`TwoWay` 绑定，不在代码后置复制一份状态。事件处理器只转发指针、滚轮等交互到 ViewModel，控件命令沿用 `MainPage` 和 `PlaybackCommands` 的现有入口。

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "community.sincerus.pulse-ribbons",
+  "version": "1.0.0",
+  "minHostVersion": "1.0.0",
+  "name": {
+    "default": "Pulse Ribbons",
+    "zh-CN": "脉动光带"
+  },
+  "description": {
+    "default": "Audio-reactive ribbons with native HDR headroom support.",
+    "zh-CN": "随音频低中高频脉动的原生 HDR 光带背景。"
+  },
+  "author": "Sincerus",
+  "license": "MIT",
+  "entry": "shader.hlsl",
+  "render": {
+    "hdrMode": "native",
+    "renderScale": 1.0,
+    "postBlurRatio": 0.0,
+    "previewTime": 1.8
+  },
+  "capabilities": {
+    "needsArtwork": false,
+    "needsAudio": true
+  },
+  "parameters": [
+    {
+      "key": "reactivity",
+      "type": "slider",
+      "label": { "default": "Reactivity", "zh-CN": "律动强度" },
+      "default": 1.0,
+      "min": 0.0,
+      "max": 2.0,
+      "step": 0.1
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using BassPlayerIpc.Shared;
 
+if (args.Any(arg => arg.StartsWith("--mqa-core", StringComparison.OrdinalIgnoreCase))) return MqaCoreProbe.Run(args);
 if (args.Contains("--startup-timing")) return StartupTimingProbe.Run(args);
 
 // AudioPlayer（BassPlayerSharp 替代）AOT 版冒烟测试：

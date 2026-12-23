@@ -17,14 +17,18 @@
             IsTabStop="False">
             <Grid RowDefinitions="Auto,*">
 
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+                <Grid x:Name="SettingsHeaderGrid" Grid.Row="0" Margin="0,4,0,6" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
                     <TextBlock
+                        x:Name="SettingsTitleText"
                         x:Uid="Settings"
-                        Margin="16,16,16,16"
+                        Margin="16,0,16,0"
                         VerticalAlignment="Center"
-                        FontSize="28" />
+                        FontSize="28"
+                        TextWrapping="Wrap" />
                     <ScrollViewer
+                        x:Name="SettingsNavScroll"
                         Grid.Column="1"
+                        Margin="0"
                         AutomationProperties.AutomationId="SettingsSectionNavigationScroll"
                         VerticalAlignment="Center"
                         HorizontalScrollMode="Enabled"
@@ -38,31 +42,38 @@
                             <SelectorBarItem
                                 x:Name="GeneralSection"
                                 x:Uid="SettingsSectionGeneral"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="General" />
                             <SelectorBarItem
                                 x:Uid="SettingsSectionShortcuts"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="Shortcuts" />
                             <SelectorBarItem
                                 x:Uid="SettingsSectionDsp"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="Dsp" />
                             <SelectorBarItem
                                 x:Uid="SettingsSectionCoverBackground"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="CoverBackground" />
                             <SelectorBarItem
                                 x:Uid="SettingsSectionLyrics"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="Lyrics" />
                             <SelectorBarItem
                                 x:Uid="SettingsSectionSync"
+                                Padding="12,4,12,4"
                                 AutomationProperties.AutomationId="SettingsSectionSync"
                                 FontSize="18"
                                 Tag="Sync" />
                             <SelectorBarItem
                                 x:Uid="SettingsSectionAbout"
+                                Padding="12,4,12,4"
                                 FontSize="18"
                                 Tag="About" />
                         </SelectorBar>

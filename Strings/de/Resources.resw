@@ -493,6 +493,9 @@
   <data name="FlyoutFavorite" xml:space="preserve">
     <value>Zu Favoriten hinzufügen</value>
   </data>
+  <data name="CancelFavorite" xml:space="preserve">
+    <value>Aus Favoriten entfernen</value>
+  </data>
   <data name="AddToFavourite" xml:space="preserve">
     <value>Zu Favoriten hinzufügen</value>
   </data>
@@ -667,6 +670,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>Liste wiederholen</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>Nicht wiederholen</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>Zufällig</value>
   </data>
@@ -684,6 +690,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>Liste wiederholen</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>Nicht wiederholen</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>Titel wiederholen</value>
@@ -955,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>Farbverlauf</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>Welliger Hintergrund</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>Farbbänder</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>Flüssigkeitsströmung</value>
@@ -1422,7 +1425,7 @@
     <value>Desktop-Liedtext-Fenster zurücksetzen</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKey.Text" xml:space="preserve">
-    <value>Globale Tastenk\u00FCrzel</value>
+    <value>Globale Tastenkürzel</value>
   </data>
 <data name="SettingsPageEnableGlobalHotKeyDescription.Text" xml:space="preserve">
     <value>Registrierte globale Tastenkombinationen können mit anderen Programmen in Konflikt geraten.</value>
@@ -1568,6 +1571,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Desktop-Songtext-Modus</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Desktop-Songtext-Modus</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Schwebendes Fenster</value>
   </data>
@@ -1623,7 +1629,7 @@
     <value>Eigene Farbe verwenden</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Übersetzung (Desktop-Songtext)</value>
+    <value>Übersetzungen auf dem Desktop und in der Taskleiste anzeigen</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Aussprache in Desktop-Lyrics anzeigen</value>
@@ -1689,7 +1695,7 @@
     <value>Tastenkombinationen</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Cover &amp; Hintergrund</value>
+    <value>Visuell</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Songtexte</value>
@@ -2491,10 +2497,10 @@ SHA-256: {5}
   <data name="LlmApiKeyConfigured" xml:space="preserve"><value>Ein API-Schlüssel ist gespeichert.</value></data>
   <data name="LlmApiKeyNotConfigured" xml:space="preserve"><value>Kein API-Schlüssel gespeichert.</value></data>
 
-  <data name="LlmConfigure.Content" xml:space="preserve"><value>Configure AI translation</value></data>
-  <data name="LlmClose.Content" xml:space="preserve"><value>Close</value></data>
-  <data name="LlmEnabled.Header" xml:space="preserve"><value>Translate missing lyrics during playback</value></data>
-  <data name="LlmWorking" xml:space="preserve"><value>Working…</value></data>
+  <data name="LlmConfigure.Content" xml:space="preserve"><value>KI-Übersetzung konfigurieren</value></data>
+  <data name="LlmClose.Content" xml:space="preserve"><value>Schließen</value></data>
+  <data name="LlmEnabled.Header" xml:space="preserve"><value>Fehlende Liedtexte bei Wiedergabe übersetzen</value></data>
+  <data name="LlmWorking" xml:space="preserve"><value>Wird ausgeführt…</value></data>
   <data name="LlmTranslationInProgress" xml:space="preserve"><value>Die KI-Übersetzung läuft und kann etwas dauern. Bitte warten…</value></data>
   <data name="LlmDialogSaveButton" xml:space="preserve"><value>Speichern</value></data>
   <data name="LlmDialogCloseButton" xml:space="preserve"><value>Schließen</value></data>
@@ -2504,8 +2510,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>KI-Liedtextübersetzung fehlgeschlagen. Konfiguration und Protokoll prüfen.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>KI-Übersetzung erstellt. Liedtext speichern, um ihn in Datei oder Datenbank zu schreiben.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Aussprache</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Übersetzungen anzeigen</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Übersetzungen automatisch trennen</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Versucht, Übersetzungen in manuell eingegebenen Liedtexten und Liedtextdateien vom Original zu trennen.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Übersetzungen in der Wiedergabeansicht anzeigen</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Übersetzung anzeigen, wenn sie verfügbar ist.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Liedtextanzeige</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Aussprache anzeigen</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Aussprache anzeigen, wenn sie verfügbar ist.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Aussprachen-Sprachen</value></data>
@@ -2921,8 +2930,11 @@ Vollständige Details stehen im Protokoll.</value></data>
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Perspektivtiefe</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Räumliche Effekte</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Effekte</value>
+  </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>Spektrum</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Titel werden vorbereitet…</value>
@@ -3624,4 +3636,263 @@ Server: {1}</value>
   <data name="TonePresets.Text" xml:space="preserve"><value>Kurven und Gerätezuordnung</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Kopfhörerkorrektur</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Klicken fügt einen Punkt hinzu. Ziehen ändert Frequenz und Pegel. Ein höheres Q verengt den Bereich.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (experimentell)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Gilt ab dem nächsten Öffnen eines Titels. Lokale Stereo-MQA-Dateien (FLAC/WAV, 24 Bit, 44,1 oder 48 kHz, ohne CUE) werden zu PCM mit 88,2 oder 96 kHz dekodiert. Die Ausgabeeinstellungen bestimmen die Geräterate.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core-Dekodierung {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA als PCM ohne Dekodierung</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>Wiedergabe gestoppt. MQA-Core-Dekodierung fehlgeschlagen.</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core konnte den Titel nicht dekodieren. Die Wiedergabe wurde gestoppt. Deaktivieren Sie MQA Core und öffnen Sie den Titel erneut.</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>Wiedergabeliste</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>10 Sek. zurück</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} Titel</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>30 Sek. vorwärts</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>Stoppen</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Liedtext-Zeitversatz</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>Wiedergabeeinstellungen</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>Std.</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>Zurück</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>Navigation umschalten</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>KI-Liedtextübersetzung konfigurieren</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>KI-Liedtextübersetzung</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Liedtexte mit einem lokalen oder einem Online-Modell manuell oder automatisch übersetzen.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Konfigurieren</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>KI-Liedtextübersetzung aktivieren</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Noch nicht konfiguriert. Klicken Sie auf Konfigurieren, um Endpunkt und Modell einzurichten.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Konfiguriert ({0}) · Deaktiviert</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Aktiviert (automatisch + manuell) · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Automatische Übersetzung pausiert ({0}). Manuelle Versuche sind weiterhin möglich. {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Neu</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Löschen</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Schnellvorlage</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>API-Protokoll</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (Kompatibel)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API-Basis-URL</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Basis-URL oder vollständigen Endpunkt eingeben; # anhängen, um die URL unverändert ohne Pfadergänzung zu verwenden.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure-API-Version</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Unverschlüsseltes HTTP für nicht-lokale Adressen zulassen</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>Bearer-Header statt x-api-key verwenden</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API-Schlüssel (Windows-Anmeldeinformationsmanager)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>API-Schlüssel eingeben (leer lassen, um gespeicherten Schlüssel zu behalten)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Schlüssel löschen</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Modell</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Modelle laden</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Geladene Modelle</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Zielsprache</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Vorlagen</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Denkstufe</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Aus, sofern unterstützt (Empfohlen)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Niedrig</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Mittel</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Hoch</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Maximale Ausgabetokens (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Mit diesem Profil sichtbare Liedtexte ohne Übersetzung bei der Wiedergabe automatisch übersetzen</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Verweildauer vor Start (Sekunden)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Tageslimit für Auto-Übersetzung (0 = unbegrenzt)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Für lokale Liedtexte _Translated.lrc erstellen, ohne vorhandene Dateien zu überschreiben.</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Verbindung testen</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Übersetzungs-Cache leeren</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Übersetzungs-Cache: {0} Titel ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Zurücksetzen</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Verbunden ({0} ms): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Verbindung fehlgeschlagen ({0} ms): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>{0} Modelle geladen.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Modelle konnten nicht geladen werden: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Dieser Endpunkt bietet keine Modelllisten-API (HTTP {0}). {1} Vorlagenmodelle wurden geladen, oder geben Sie ein Modell manuell ein.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Dieser Endpunkt bietet keine Modelllisten-API (HTTP {0}). Geben Sie den Modellnamen manuell ein und testen Sie die Verbindung.</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Zum Laden der Modelle ist ein API-Schlüssel erforderlich (HTTP {0}). {1} Vorlagenmodelle wurden geladen; geben Sie vor dem Test einen Schlüssel ein.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Zum Laden der Modelle ist ein API-Schlüssel erforderlich (HTTP {0}). Geben Sie zuerst einen Schlüssel ein oder tragen Sie das Modell manuell ein.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>KI-Übersetzungs-Cache geleert.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Liedtext mit KI übersetzen</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>Der neue Schlüssel wird beim Speichern des Profils übernommen.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>Die Dienstadresse hat sich geändert. Gib einen Schlüssel für die neue Adresse ein.</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API-Schlüssel zum Löschen vorgemerkt (wird beim Speichern übernommen).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Authentifizierungs- oder Kontofehler</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Konfigurationsfehler</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Raten- oder Kontingentlimit</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Nicht unterstützter Parameter</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Vorübergehender Netzwerk-/Dienstfehler</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Inhalts- oder Formatfehler</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Serveradresse geändert; der zuvor gespeicherte Schlüssel wird nicht an die neue Adresse gesendet (wird beim Speichern entfernt oder neuen Schlüssel eingeben).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>API-Schlüsselstatus konnte nicht aus der Windows-Anmeldeinformationsverwaltung gelesen werden.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>Die LLM-Einstellungsdatei überschreitet das Limit von 256 KiB; Standardwerte wurden geladen.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Bitte geben Sie einen Modell- oder Bereitstellungsnamen ein.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>Die API-Adresse muss eine gültige http://- oder https://-URL sein.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Nicht lokale Endpunkte erfordern HTTPS, sofern unverschlüsseltes HTTP nicht ausdrücklich erlaubt ist.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Nicht unterstütztes LLM-API-Protokoll.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Keine übersetzbaren Liedtextzeilen gefunden.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Der Titel überschreitet das Limit von {0} eindeutigen übersetzbaren Zeilen.</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>Nach dem Auflösen der Zeitstempel überschreitet die Übersetzung die zulässige Liedtextlänge und wurde nicht gespeichert.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Tägliches Kontingent für automatische Übersetzungen erreicht ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Doppelte LLM-Profilkennung erkannt.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>Die LLM-Einstellungen überschreiten das Dateigrößenlimit von 256 KiB.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>HTTP-{0}-Weiterleitung wurde aus Sicherheitsgründen blockiert.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>Zeitüberschreitung bei der LLM-Anfrage.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Zeitüberschreitung beim Abrufen der Modellliste.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>Die LLM-Antwort überschreitet das Byte-Limit von 4 MiB.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Zugriff auf die Windows-Anmeldeinformationsverwaltung fehlgeschlagen.</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>Die KI-Übersetzung bleibt beim Speichern des Profils ausgeschaltet. Beim Testen der Verbindung und Abrufen der Modelle werden weiterhin Anfragen gesendet.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Dieser Dienst erfordert einen API-Schlüssel. Gib ihn in den Einstellungen für die KI-Übersetzung ein und speichere ihn.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Die Übersetzungseinstellungen wurden geändert. Der Vorgang wurde gestoppt.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>Manuelle Übersetzungen für {0} Titel konnten nicht im Cache gespeichert werden. Sie werden nach dem Neuladen möglicherweise nicht angezeigt.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Übersetzungsdateien erstellt: {0}. Vorhandene Dateien beibehalten: {1}. Schreibfehler: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Einstellungen geändert. {0} Übersetzungsdateien wurden übersprungen.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>KI-Übersetzungseinstellungen konnten nicht aktualisiert werden. Bitte erneut versuchen.</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>Modellstandard (keine Deaktivierungsparameter senden)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Aktiviert (nur manuell) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Die KI-Liedtextübersetzung ist deaktiviert. Bitte zuerst in den Liedtext-Einstellungen aktivieren.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Liedtexte werden mit KI übersetzt</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Liedtexte für {0} Titel mit KI übersetzt.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Bibliothekszugriff per Befehlszeile</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standard: nur lesen; Stufe 2: DB; Stufe 3: Tags &amp; .lrc (.bak-Sicherung). Erweitern für Skill, MCP und Beispiele.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dateischreiben erlauben</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Datenbank schreibgeschützt</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Datenbank lesen &amp; schreiben</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>Zugriff konnte nicht geändert werden. Prüfen Sie Speicherort und Berechtigungen.</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruppierung {0}, von {1} nach {2} (0 erstellt eine Gruppe). Versionen {3}. Verschobene Listeneinträge {4}/{5}, separate Liedtexte {6}, automatische Verknüpfung aus {7}, Favoriten kombinieren {8}.</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>Titel</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>Künstler</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>Album</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>Albumkünstler</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>Jahr</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>Titelnummer</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>CD-Nummer</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>Genre</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>Komponist</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>Texter</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>Dirigent</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>Katalognummer</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>Gruppe umbenennen</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>Version verschieben</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>Gruppe teilen</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>Titel zusammenführen</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>„{0}“ rückgängig machen, Gruppe {1} → ursprüngliche Gruppe {2}. Versionen {3}. {4}/{5} Playlist-Einträge, Favoriten und automatische Zuordnung wiederherstellen. Erstellte Gruppe entfernen {6}. Erstellten Versionstext entfernen {7}.</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI-Umgebung</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Ausführungsaliase öffnen</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill-Ordner öffnen</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Agent verbinden (Skill &amp; MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP-Konfiguration kopieren</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Beispiel-Prompts</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Kopieren und direkt an einen Agenten mit Skill oder MCP senden.</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>Kopieren</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>Beispiel-Prompt auswählen</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>Prüfung (nur lesen)</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>Fehlende Tags ergänzen</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>Fehlende Übersetzungen ergänzen</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>Audio-Texte &amp; Instrumental</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Korrektur, Gruppen &amp; Dateien</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Stapel fortsetzen &amp; Widerruf</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>Datenbank prüfen &amp; bereinigen</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Einstellungen (online)</value></data>
+  <data name="LibraryPromptTitleShader" xml:space="preserve"><value>Hintergrund-Shader erstellen</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe Alias ist bereit</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe Alias nicht gefunden. In den Windows-Einstellungen aktivieren.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Mitgelieferte Skill-Dateien fehlen</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP-Konfiguration kopiert</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Beispiel-Prompt kopiert</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>Prüfe mit sincerus-cli oder MCP zuerst library status und Zugriffsstufe. Zähle dann Titel ohne Tags (Jahr, Komponist, Genre usw.), ohne Originaltext (lyrics original-missing) und ohne Übersetzung in meiner Zielsprache (lyrics missing) und zeige jeweils die ersten 10. Nur lesen, nichts ändern.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>Suche mit sincerus-cli oder MCP per lyrics missing die ersten 20 Titel ohne Übersetzung in meiner Zielsprache, exportiere den Originaltext per lyrics export und erstelle zeilenweise Übersetzungen. Überspringe Instrumental-Platzhalter oder unpassende Texte. Führe zuerst batch preview aus und warte vor dem Speichern in der DB auf meine Freigabe.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>Suche mit sincerus-cli oder MCP nach „&lt;Album oder Stichwort&gt;“ und ermittle fehlende Tags (mit tracks list --missing). Prüfe Quellen und Ausgaben, führe batch preview mit Nachweisen aus und markiere readTags getrennt bei unvollständigen Basis-Tags. Warte vor dem Schreiben auf meine Freigabe.</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>Finde mit sincerus-cli oder MCP per lyrics original-missing Titel ohne Originaltext und hole bei Bedarf Audio sowie Aussprache-Einstellungen per lyrics audio-export. Erstelle zeitlich abgestimmte Originaltexte samt Übersetzung; füge pronunciation nur hinzu, wenn für die Sprache aktiviert. Prüfe vermutete Instrumentals durch Anhören und warte nach batch preview auf meine Freigabe.</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>Suche mit sincerus-cli oder MCP „&lt;Titel oder Album&gt;“ und bereite Korrekturen (intent: "correct") oder Neugruppierungen (intent: "regroup") vor. Erkläre nach batch preview die Auswirkungen auf Gruppen, Playlists, Favoriten und Texte. Für Datei- oder .lrc-Schreibvorgänge (writeFile: true) prüfe Stufe 3 und weise auf .bak-Sicherungen hin. Warte vor dem Anwenden auf meine Freigabe.</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>Prüfe mit sincerus-cli oder MCP per batch list aktuelle Stapel (oder per batch status / batch show). Erkläre bei offenen Stapeln Fortschritt und Fortsetzung; zum Rückgängigmachen führe zuerst batch undo-plan aus (optional onlyMusicId / onlyFields) und warte vor batch resume oder batch undo auf meine Freigabe.</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>Führe mit sincerus-cli oder MCP zuerst library compact im Nur-Lesen-Modus (dryRun) aus, um abgelaufene Stapel, verwaiste Zeilen und Datenbankgröße zu prüfen. Warte nach der Auswirkungsübersicht auf meine Freigabe vor archiveExpired, pruneOrphans oder vacuum.</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Stelle sicher, dass Sincerus läuft, und lies per sincerus-cli oder MCP settings list / settings get Einstellungen (appearance, lyrics, desktopLyrics, audio, dsp). Für Änderungen an „&lt;Einstellung oder Ziel&gt;“ oder einen Reset führe zuerst dryRun für before/after aus, weise auf restartRequired oder Lizenzgrenzen hin und warte auf meine Freigabe.</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Erstelle ein Community-HLSL-Hintergrund-Shader-Plugin für Sincerus unter „{0}\&lt;plugin-ordner&gt;\“. Gewünschter Effekt: „&lt;Stil, Bewegung oder Stimmung&gt;“. Lege manifest.json und shader.hlsl an (optional lokale .hlsli-Dateien sowie bis zu 4 statische Texturen, je ≤2048×2048 / 4 MB). Nutze in manifest.json schemaVersion: 1, eine eindeutige kleingeschriebene id (nicht mit builtin: beginnend), version, minHostVersion: "1.4.3", lokalisiertes name (mindestens default), entry: "shader.hlsl" sowie optional render (hdrMode: "auto-sdr" oder "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (bis zu 16 slider / toggle / choice) und textures (bis zu 4). Schreibe shader.hlsl in UTF-8 für ps_4_0 (≤256 KB) mit float4 RenderBackground(float2 fragCoord, float2 resolution). Deklariere keine integrierten Uniforms (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) oder Hilfsfunktionen (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground) neu. Skizziere zuerst Design, Parameter und Dateien vor dem Schreiben; erinnere mich danach an die Auswahl unter Einstellungen → Cover &amp; Hintergrund (Hot-Reload nach ~300 ms, Fehler mit Zeilennummer).</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Installationsprompt kopieren</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Bitte installiere den sincerus-library Skill aus "{0}" in deinen skills-Ordner und lies die SKILL.md. Prüfe danach mit sincerus-cli.exe library status die Verbindung (für MCP: sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Installationsprompt kopiert</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Übersetzung ({1}) · wird bei der Wiedergabe eingeblendet</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s)</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>Per CLI ergänzt: Übersetzung ({0}) · wird bei der Wiedergabe eingeblendet</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>Per CLI ergänzt: Originaltext · als Wiedergabe-Fallback</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Originaltext</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>Per CLI ergänzt: Originaltext, Übersetzung ({0}) · wird bei der Wiedergabe eingeblendet</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>Per CLI ergänzt: {0} Tag(s), Originaltext, Übersetzung ({1}) · wird bei der Wiedergabe eingeblendet</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Übersetzungsquelle: Keine</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Übersetzungsquelle: Gespeichert (Mediathekstext)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Übersetzungsquelle: Eingebettete Audiodaten</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Übersetzungsquelle: Online-Treffer-Cache</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Übersetzungsquelle: CLI-Ergänzung ({0}) · wird beim Speichern übernommen</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Übersetzungsquelle: KI-Übersetzungscache ({0}) · wird beim Speichern übernommen</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Übersetzungsquelle: Manuelle Bearbeitung (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Übersetzungsquelle: Manuelle KI-Übersetzung (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Übersetzungsquelle: Online-Aktualisierung (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Übersetzungsquelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Übersetzungsquelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Übersetzungsquelle: CLI-Übersetzung vorhanden ({0}), passt aber nicht zum aktuellen Originaltext</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Liedtextquelle: Keine</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Liedtextquelle: Lokale Ordnerdatei ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Liedtextquelle: Gespeichert (Mediathekstext)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Liedtextquelle: Eingebettete Audiodaten</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Liedtextquelle: Online-Treffer-Cache</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Liedtextquelle: FeiNiu-Server-Cache</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Liedtextquelle: CLI-Ergänzung</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Liedtextquelle: Manuell geleert</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Liedtextquelle: Als Instrumental markiert</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Liedtextquelle: Manuelle Bearbeitung (ungespeichert)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Liedtextquelle: Online-Aktualisierung (ungespeichert)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Liedtextquelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Liedtextquelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Übersetzungsquelle: Lokale Ordnerdatei ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Übersetzungsquelle: FeiNiu-Server-Cache</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Aussprachequelle: Keine</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Aussprachequelle: Lokale Ordnerdatei ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Aussprachequelle: Gespeichert (Mediathekstext)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Aussprachequelle: Eingebettete Audiodaten</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Aussprachequelle: Online-Treffer-Cache</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Aussprachequelle: FeiNiu-Server-Cache</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Aussprachequelle: CLI-Ergänzung</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Aussprachequelle: Lokal erzeugt (nur Vorschau)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Aussprachequelle: Manuelle Bearbeitung (ungespeichert)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Aussprachequelle: Online-Aktualisierung (ungespeichert)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Aussprachequelle: Aus Audiodatei neu gelesen (ungespeichert)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Aussprachequelle: Aus altem Eintrag wiederhergestellt (ungespeichert)</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>Fluid</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>Rotierendes Netz</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>Flüssigkeitsströmung</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>Welliger Hintergrund</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>Der ausgewählte Shader-Ordner wurde nicht gefunden. Es wird vorübergehend Fluid verwendet.</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>Ordner öffnen</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>Dieses Shader-Plugin wurde nach einem Fehler oder GPU-Reset automatisch deaktiviert.</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>Shader-Ordner öffnen</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>Shader-Liste aktualisieren</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>Duplikat</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>Fehler</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>Deaktiviert</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>Inkompatibel</value>
+  </data>
 </root>

@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Windowing;
 using System;
+using WinUIMusicPlayer.Controls;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -46,6 +47,18 @@ namespace WinUIMusicPlayer.View
             input.Attach(ProgressSliderPlayingDetail, VolumePlayingDetailBtn, VolumeSliderPlayingDetail);
             Loaded += PlayingDetailControl_Loaded;
             Unloaded += PlayingDetailControl_Unloaded;
+            PlayingDetailBarLayout.OverflowChanged += mask => DetailPlaybackMoreButton.OverflowMask = mask;
+            DetailPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
+                PlaybackBarOverflowMenuBuilder.Populate(
+                    mask,
+                    items,
+                    ViewModel.AppViewModel,
+                    ViewModel.MusicBrowseVM.PlayModeChangedCommand,
+                    toggleDesktopLyrics: null,
+                    isDesktopLyricsEnabled: null,
+                    openQueue: null,
+                    () => DispatcherQueue.TryEnqueue(() => _ = App.Services.GetRequiredService<MainPage>().SettingsDialog.ShowThemedAsync(this.XamlRoot)),
+                    () => DispatcherQueue.TryEnqueue(() => LyricsOffsetFlyout.ShowAt(DetailPlaybackMoreButton.AnchorButton)));
             _logger = App.GetLogger<PlayingDetailControl>();
         }
 
@@ -67,6 +80,7 @@ namespace WinUIMusicPlayer.View
                 _motionSettings.AnimationsEnabledChanged += MotionSettingsChanged;
             ViewModel.PropertyChanged += Presentation_PropertyChanged;
             LyricsSettingsBus.SyncRequested += OnPlaybackLyricsSettingsChanged;
+            AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.PluginsReloaded += OnShaderPluginsReloaded;
             ViewModel.RefreshPresentation();
             ApplyAnimatedTextEffect();
             App.MainWindow.SizeChanged += MainWindow_SizeChanged;
@@ -95,6 +109,7 @@ namespace WinUIMusicPlayer.View
                 _motionSettings.AnimationsEnabledChanged -= MotionSettingsChanged;
             ViewModel.PropertyChanged -= Presentation_PropertyChanged;
             LyricsSettingsBus.SyncRequested -= OnPlaybackLyricsSettingsChanged;
+            AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.PluginsReloaded -= OnShaderPluginsReloaded;
             ViewModel.AppViewModel.PropertyChanged -= AppViewModel_PropertyChanged;
             if (App.MainWindow is { } window)
             {
@@ -108,7 +123,7 @@ namespace WinUIMusicPlayer.View
         {
             if (e.PropertyName == nameof(PlayingDetailViewModel.UseHdrPresentation))
                 UpdateHdrPresentation();
-            else if (e.PropertyName == nameof(PlayingDetailViewModel.UseAcrylicLyricsPresentation))
+            else if (e.PropertyName == nameof(PlayingDetailViewModel.IsLyricsActive))
                 ScheduleLyricsRegionUpdate();
         }
 
@@ -145,6 +160,16 @@ namespace WinUIMusicPlayer.View
                 or nameof(AppViewModel.PlaybackHdrEffectivePeakNits))
             {
                 UpdateHdrPresentation();
+            }
+            else if (e.PropertyName == nameof(AppViewModel.BackgroundShaderId))
+            {
+                if (AnimatedWin2dControls.Background.BackgroundShaderId.IsBuiltIn(ViewModel.AppViewModel.BackgroundShaderId))
+                    App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>().ClearActivationProbe();
+            }
+            else if (e.PropertyName == nameof(AppViewModel.IsFluidBackgroundEnabled))
+            {
+                if (!ViewModel.AppViewModel.IsFluidBackgroundEnabled)
+                    App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>().ClearActivationProbe();
             }
             else if (e.PropertyName == nameof(AppViewModel.IsPlayingDetailVisible))
             {
@@ -267,6 +292,13 @@ namespace WinUIMusicPlayer.View
             _ = canvas.SetHdrNavigationTransitionAsync(_canvasNavigationTransition);
             canvas.HdrPresentationChanged -= PlaybackHdrPresentationChanged;
             canvas.HdrPresentationChanged += PlaybackHdrPresentationChanged;
+            canvas.BackgroundPluginActivating -= OnBackgroundPluginActivating;
+            canvas.BackgroundPluginActivating += OnBackgroundPluginActivating;
+            canvas.BackgroundPluginStableFrame -= OnBackgroundPluginStableFrame;
+            canvas.BackgroundPluginStableFrame += OnBackgroundPluginStableFrame;
+            canvas.BackgroundPluginFailed -= OnBackgroundPluginFailed;
+            canvas.BackgroundPluginFailed += OnBackgroundPluginFailed;
+            canvas.EnsureActivePluginLoaded();
 
             ApplyBackdrop(canvas);
             UpdateWindowRendering(App.MainWindow.AppWindow);
@@ -274,6 +306,43 @@ namespace WinUIMusicPlayer.View
             UpdateHdrTitleRegion();
             ScheduleLyricsRegionUpdate();
         }
+
+        private void OnShaderPluginsReloaded(System.Collections.Generic.IReadOnlySet<string> ids)
+        {
+            string activeId = ViewModel.AppViewModel.BackgroundShaderId;
+            if (_disposed || !ids.Contains(activeId))
+                return;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_disposed || NowPlaying is not { } canvas)
+                    return;
+                string currentId = ViewModel.AppViewModel.BackgroundShaderId;
+                if (!ids.Contains(currentId))
+                    return;
+                var desc = AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.TryGetDescriptor(currentId);
+                // Keep the previously running compiled shader alive when a live edit fails validation/compile.
+                if (desc is { Status: AnimatedWin2dControls.Background.BackgroundShaderStatus.CompileFailed or AnimatedWin2dControls.Background.BackgroundShaderStatus.ManifestInvalid })
+                    return;
+
+                canvas.BackgroundShaderParameters = ViewModel.AppViewModel.GetActiveShaderParameters();
+                bool isReady = desc is { Status: AnimatedWin2dControls.Background.BackgroundShaderStatus.Ready };
+                if (!isReady)
+                    App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>().ClearActivationProbe();
+                canvas.ReloadActiveBackgroundShader(preserveTime: isReady);
+            });
+        }
+
+        private void OnBackgroundPluginActivating(string pluginId, string contentHash)
+            => App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                .BeginActivationProbe(pluginId, contentHash);
+
+        private void OnBackgroundPluginStableFrame(string pluginId, string contentHash)
+            => App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                .ReportRenderHealthy(pluginId, contentHash);
+
+        private void OnBackgroundPluginFailed(string pluginId, string contentHash, Exception ex)
+            => App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                .ReportRenderFailure(pluginId, contentHash, ex);
 
         private void ControlsStack_PointerEntered(object sender, PointerRoutedEventArgs e)
         {
@@ -306,7 +375,11 @@ namespace WinUIMusicPlayer.View
             if (NowPlaying is { } scene)
             {
                 scene.HdrPresentationChanged -= PlaybackHdrPresentationChanged;
+                scene.BackgroundPluginActivating -= OnBackgroundPluginActivating;
+                scene.BackgroundPluginStableFrame -= OnBackgroundPluginStableFrame;
+                scene.BackgroundPluginFailed -= OnBackgroundPluginFailed;
                 Cleanup(scene.Dispose);
+                App.Services.GetService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()?.ClearActivationProbe();
             }
             Cleanup(AnimatedPlayingDetailTextBlock.PrepareForShutdown);
             Content = null;
@@ -430,11 +503,9 @@ namespace WinUIMusicPlayer.View
                 if (NowPlaying is { } scene)
                 {
                     var origin = LyricsRegionHost.TransformToVisual(scene).TransformPoint(default);
-                    var paneWidth = LyricsRegionHost.ActualWidth;
-                    var left = Math.Clamp(margin.Left, 0, Math.Max(0, paneWidth - 1));
-                    var right = Math.Clamp(margin.Right, 0, Math.Max(0, paneWidth - left - 1));
-                    var region = new Windows.Foundation.Rect(origin.X + left, origin.Y,
-                        paneWidth - left - right, LyricsRegionHost.ActualHeight);
+                    var pane = new Windows.Foundation.Rect(origin.X, origin.Y,
+                        LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight);
+                    var region = PlaybackLyricsLayout.TextRegion(pane, margin);
                     if (scene.LyricsRegion != region) scene.LyricsRegion = region;
                 }
             }

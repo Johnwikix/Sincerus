@@ -24,12 +24,15 @@ namespace WinUIMusicPlayer.View.SubView
     public sealed partial class SettingsDialog : ContentDialog
     {
         public AppViewModel VM { get; }
+        public SettingsViewModel Settings { get; }
         public PlaybackTransitionsViewModel PlaybackTransitions { get; }
         public SettingsDialog(AppViewModel appViewModel)
         {
             InitializeComponent();
             VM = appViewModel;
+            Settings = App.Services.GetRequiredService<SettingsViewModel>();
             PlaybackTransitions = App.Services.GetRequiredService<PlaybackTransitionsViewModel>();
+            Closed += OnClosed;
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
@@ -37,7 +40,26 @@ namespace WinUIMusicPlayer.View.SubView
             this.Hide();
         }
 
-        private async void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args) =>
+        private async void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+        {
+            UpdateDialogBounds();
+            if (XamlRoot is { } root)
+                root.Changed += OnXamlRootChanged;
             await OutputDevicePicker.RefreshDevicesAsync();
+        }
+
+        private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+        {
+            if (XamlRoot is { } root)
+                root.Changed -= OnXamlRootChanged;
+        }
+
+        private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateDialogBounds();
+
+        private void UpdateDialogBounds()
+        {
+            if (XamlRoot is null) return;
+            SettingsPresenter.Height = Math.Clamp(XamlRoot.Size.Height - 210, 200, 470);
+        }
     }
 }

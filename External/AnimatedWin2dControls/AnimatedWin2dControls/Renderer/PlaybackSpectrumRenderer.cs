@@ -16,6 +16,7 @@ namespace AnimatedWin2dControls.Renderer;
 
 internal sealed class PlaybackSpectrumRenderer : IDisposable
 {
+    private const float CrestWidth = 1.5f;
     private const int MaxCurveSamples = PlaybackSpectrumOptions.MaximumCount + 64;
 
     private readonly PlaybackSpectrumSignal _signal = new();
@@ -52,6 +53,9 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
     private bool _brushAdaptive;
     private CanvasRenderTarget? _surface;
     private Size _surfaceSize;
+    private float _surfaceDpi;
+    private DirectXPixelFormat _surfaceFormat;
+    private float _blurAmount;
     private GaussianBlurEffect? _glow;
     private CanvasRenderTarget? _collarSurface;
     private float _collarWidth;
@@ -98,16 +102,17 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
             DrawEdge(canvas, session, options);
     }
 
-    private void FillEdge(CanvasDrawContext session, CanvasGeometry geometry, CanvasLinearGradientBrush gradient)
+    private void DrawEdgeGeometry(CanvasDrawContext session, CanvasGeometry geometry, CanvasLinearGradientBrush gradient,
+        bool crest = false)
     {
-        if (_fadeElapsed >= FadeDuration)
-        {
-            session.FillGeometry(geometry, gradient);
-            return;
-        }
-
-        using var mask = session.CreateLayer(gradient);
-        session.FillGeometry(geometry, ReferenceEquals(gradient, _edgeCrestBrush) ? _edgeCrestInk! : _edgeInk!);
+        bool fading = _fadeElapsed < FadeDuration;
+        using var mask = fading ? session.CreateLayer(gradient) : default;
+        ICanvasBrush brush = gradient;
+        if (fading) brush = crest ? _edgeCrestInk! : _edgeInk!;
+        if (crest)
+            session.DrawGeometry(geometry, brush, CrestWidth);
+        else
+            session.FillGeometry(geometry, brush);
     }
 
     private void DrawEdge(PlaybackCanvasFrame canvas, CanvasDrawContext session, PlaybackSpectrumOptions options)
@@ -143,104 +148,70 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
             _edgeBarBrush!.StartPoint = new Vector2(0f, edge);
             _edgeBarBrush.EndPoint = new Vector2(0f, edge + direction * gradientSpan);
             using var geometry = CanvasGeometry.CreatePath(builder);
-            if (options.Glow) DrawGlow(canvas, session, geometry, 12f);
-            FillEdge(session, geometry, _edgeBarBrush);
+            if (options.Glow) DrawGlow(canvas, session, options.Placement, geometry, 12f);
+            DrawEdgeGeometry(session, geometry, _edgeBarBrush);
             return;
         }
 
         int sampleCount = Math.Clamp((int)MathF.Ceiling(width / 8f) + 1, Math.Max(64, levels.Length), MaxCurveSamples);
-        const float edgeTaper = .055f;
 
-        var trailLevels = _signal.TrailLevels;
-        float maxTrail = 0f;
-        for (int i = 0; i < sampleCount; i++)
+        using var trail = CreateEdgeCurve(canvas, _signal.TrailLevels, sampleCount, bottom, extent, out float maxTrail);
+        using var primary = CreateEdgeCurve(canvas, levels, sampleCount, bottom, extent, out float maxPrimary);
+        if (primary is not null)
         {
-            float u = i / (float)(sampleCount - 1);
-            float taper = EdgeTaper(u, edgeTaper);
-            float d = MathF.Min(height, SampleCubicBSpline(trailLevels, u * (trailLevels.Length - 1), closed: false) * extent * taper);
-            maxTrail = MathF.Max(maxTrail, d);
-            _points[i] = new Vector2(u * width, edge + direction * d);
-        }
-
-        CanvasGeometry? trailGeometry = null;
-        if (maxTrail > .05f)
-        {
-            using var trailBuilder = new CanvasPathBuilder(canvas.Device);
-            trailBuilder.BeginFigure(_points[0]);
-            AddSmoothCurve(trailBuilder, _points.AsSpan(0, sampleCount), closed: false);
-            trailBuilder.AddLine(new Vector2(0f, edge));
-            trailBuilder.EndFigure(CanvasFigureLoop.Closed);
-            trailGeometry = CanvasGeometry.CreatePath(trailBuilder);
-        }
-
-        float maxPrimary = 0f;
-        for (int i = 0; i < sampleCount; i++)
-        {
-            float u = i / (float)(sampleCount - 1);
-            float taper = EdgeTaper(u, edgeTaper);
-            float d = MathF.Min(height, SampleCubicBSpline(levels, u * (levels.Length - 1), closed: false) * extent * taper);
-            maxPrimary = MathF.Max(maxPrimary, d);
-            _points[i] = new Vector2(u * width, edge + direction * d);
-        }
-
-        CanvasGeometry? primaryFillGeometry = null;
-        CanvasGeometry? primaryOpenGeometry = null;
-        if (maxPrimary > .05f)
-        {
-            using var primaryOpenBuilder = new CanvasPathBuilder(canvas.Device);
-            primaryOpenBuilder.BeginFigure(_points[0]);
-            AddSmoothCurve(primaryOpenBuilder, _points.AsSpan(0, sampleCount), closed: false);
-            primaryOpenBuilder.EndFigure(CanvasFigureLoop.Open);
-            primaryOpenGeometry = CanvasGeometry.CreatePath(primaryOpenBuilder);
-
-            using var primaryFillBuilder = new CanvasPathBuilder(canvas.Device);
-            primaryFillBuilder.BeginFigure(_points[0]);
-            AddSmoothCurve(primaryFillBuilder, _points.AsSpan(0, sampleCount), closed: false);
-            primaryFillBuilder.AddLine(new Vector2(0f, edge));
-            primaryFillBuilder.EndFigure(CanvasFigureLoop.Closed);
-            primaryFillGeometry = CanvasGeometry.CreatePath(primaryFillBuilder);
-        }
-
-        try
-        {
-            using var crestGeometry = primaryOpenGeometry?.Stroke(1.5f);
             float crestFadeSpan = MathF.Max(1f, MathF.Min(14f, baseExtent * .30f));
             _edgeCrestBrush!.StartPoint = new Vector2(0f, edge);
             _edgeCrestBrush.EndPoint = new Vector2(0f, edge + direction * crestFadeSpan);
-            if (options.Glow && primaryFillGeometry is not null && crestGeometry is not null)
+            if (options.Glow)
             {
-                // A bright blurred fill washes out the entire band and leaves a dark-looking crest.
-                // Reuse the fading open contour so the light also vanishes at silent endpoints.
+                // HDR illuminates just the fading open crest. SDR uses the wider filled band.
                 if (canvas.Hdr.IsEnabled)
-                    DrawGlow(canvas, session, crestGeometry, 4.5f, _edgeCrestBrush);
+                    DrawGlow(canvas, session, options.Placement, primary, 4.5f, _edgeCrestBrush);
                 else
-                    DrawGlow(canvas, session, primaryFillGeometry, Math.Clamp(baseExtent * .34f, 12f, 22f));
-            }
-
-            if (trailGeometry is not null)
-            {
-                float trailSpan = MathF.Max(1f, MathF.Max(baseExtent * .95f, maxTrail));
-                _edgeTrailBrush!.StartPoint = new Vector2(0f, edge);
-                _edgeTrailBrush.EndPoint = new Vector2(0f, edge + direction * trailSpan);
-                FillEdge(session, trailGeometry, _edgeTrailBrush);
-            }
-
-            if (primaryFillGeometry is not null && crestGeometry is not null)
-            {
-                float primarySpan = MathF.Max(1f, MathF.Max(baseExtent * .95f, maxPrimary));
-                _edgeCurveBrush!.StartPoint = new Vector2(0f, edge);
-                _edgeCurveBrush.EndPoint = new Vector2(0f, edge + direction * primarySpan);
-                FillEdge(session, primaryFillGeometry, _edgeCurveBrush);
-
-                FillEdge(session, crestGeometry, _edgeCrestBrush);
+                    DrawGlow(canvas, session, options.Placement, primary, Math.Clamp(baseExtent * .34f, 12f, 22f));
             }
         }
-        finally
+
+        if (trail is not null)
         {
-            trailGeometry?.Dispose();
-            primaryFillGeometry?.Dispose();
-            primaryOpenGeometry?.Dispose();
+            float trailSpan = MathF.Max(1f, MathF.Max(baseExtent * .95f, maxTrail));
+            _edgeTrailBrush!.StartPoint = new Vector2(0f, edge);
+            _edgeTrailBrush.EndPoint = new Vector2(0f, edge + direction * trailSpan);
+            DrawEdgeGeometry(session, trail, _edgeTrailBrush);
         }
+
+        if (primary is not null)
+        {
+            float primarySpan = MathF.Max(1f, MathF.Max(baseExtent * .95f, maxPrimary));
+            _edgeCurveBrush!.StartPoint = new Vector2(0f, edge);
+            _edgeCurveBrush.EndPoint = new Vector2(0f, edge + direction * primarySpan);
+            DrawEdgeGeometry(session, primary, _edgeCurveBrush);
+            DrawEdgeGeometry(session, primary, _edgeCrestBrush!, crest: true);
+        }
+    }
+
+    private CanvasGeometry? CreateEdgeCurve(PlaybackCanvasFrame canvas, ReadOnlySpan<float> levels, int sampleCount,
+        bool bottom, float extent, out float peak)
+    {
+        float width = (float)canvas.Size.Width;
+        float height = (float)canvas.Size.Height;
+        peak = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float u = i / (float)(sampleCount - 1);
+            float taper = EdgeTaper(u, .055f);
+            float d = MathF.Min(height, SampleCubicBSpline(levels, u * (levels.Length - 1), closed: false) * extent * taper);
+            peak = MathF.Max(peak, d);
+            _points[i] = new Vector2(u * width, bottom ? height - d : d);
+        }
+
+        if (peak <= .05f) return null;
+        using var builder = new CanvasPathBuilder(canvas.Device);
+        builder.BeginFigure(_points[0]);
+        AddSmoothCurve(builder, _points.AsSpan(0, sampleCount), closed: false);
+        // Both endpoints lie on the baseline. Direct2D closes it for fills but leaves it open for strokes.
+        builder.EndFigure(CanvasFigureLoop.Open);
+        return CanvasGeometry.CreatePath(builder);
     }
 
     private void DrawRing(PlaybackCanvasFrame canvas, CanvasDrawContext session, PlaybackSpectrumOptions options,
@@ -272,7 +243,7 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
             if (!anyBar) return;
 
             using var geometry = CanvasGeometry.CreatePath(builder);
-            if (options.Glow) DrawGlow(canvas, session, geometry, 12f);
+            if (options.Glow) DrawGlow(canvas, session, options.Placement, geometry, 12f);
             session.FillGeometry(geometry, _brush!);
             return;
         }
@@ -321,13 +292,12 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         primaryBuilder.AddGeometry(inner);
         using var primaryGeometry = CanvasGeometry.CreatePath(primaryBuilder);
 
-        using var crestGeometry = primaryOuterPath.Stroke(1.5f);
         if (options.Glow)
         {
             if (canvas.Hdr.IsEnabled)
-                DrawGlow(canvas, session, crestGeometry, 4.5f, _crestBrush);
+                DrawGlow(canvas, session, options.Placement, primaryOuterPath, 4.5f, _crestBrush);
             else
-                DrawGlow(canvas, session, primaryGeometry, Math.Clamp(baseExtent * .42f, 14f, 26f));
+                DrawGlow(canvas, session, options.Placement, primaryGeometry, Math.Clamp(baseExtent * .42f, 14f, 26f));
         }
 
         session.FillGeometry(trailGeometry, _trailBrush!);
@@ -347,7 +317,7 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
             session.FillGeometry(primaryGeometry, _ringBaseNoGlowBrush!);
         }
 
-        session.FillGeometry(crestGeometry, _crestBrush!);
+        session.DrawGeometry(primaryOuterPath, _crestBrush!, CrestWidth);
     }
 
     private void UpdateRingCurve(Rect bounds, float radius, int minBandCount)
@@ -670,42 +640,70 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         }
     }
 
-    private void DrawGlow(PlaybackCanvasFrame frame, CanvasDrawContext session, CanvasGeometry geometry, float blurAmount,
-        ICanvasBrush? lightSource = null)
+    private void DrawGlow(PlaybackCanvasFrame frame, CanvasDrawContext session, SpectrumPlacement placement,
+        CanvasGeometry geometry, float blurAmount, ICanvasBrush? crestBrush = null)
     {
         var format = frame.Hdr.IsEnabled ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized;
-        // 半分辨率纹理只用于辉光，频谱轮廓直接画在主会话。
         float dpi = MathF.Max(1f, frame.Dpi * .5f);
-        if (_surface is null || _surfaceSize != frame.Size || _surface.Dpi != dpi || _surface.Format != format)
+        var size = frame.Size;
+        Vector2 origin = default;
+        if (placement != SpectrumPlacement.AroundArtwork)
+        {
+            // The maximum band height is 9.5% * 1.65 (signal ceiling) * 1.10 (breathing).
+            // Keep a quarter of the viewport plus the stroke and AA margin, independent of the current
+            // peak. Align to the blur downsampling grid so the bottom edge retains its pixel phase.
+            float height = (float)size.Height;
+            int trimPixels = (int)(MathF.Max(0f, height * .75f - 8f) * dpi / 96f) & ~15;
+            float trim = trimPixels * 96f / dpi;
+            size = new Size(size.Width, height - trim);
+            if (placement == SpectrumPlacement.Bottom)
+                origin.Y = trim;
+        }
+
+        if (_surface is null || _surfaceSize != size || _surfaceDpi != dpi || _surfaceFormat != format)
         {
             _glow?.Dispose();
             _glow = null;
             _surface?.Dispose();
-            _surface = new CanvasRenderTarget(frame.Device, (float)frame.Size.Width, (float)frame.Size.Height,
+            _surface = null;
+            _surface = new CanvasRenderTarget(frame.Device, (float)size.Width, (float)size.Height,
                 dpi, format, CanvasAlphaMode.Premultiplied);
-            _surfaceSize = frame.Size;
+            _surfaceSize = size;
+            _surfaceDpi = dpi;
+            _surfaceFormat = format;
         }
 
         using (var drawing = CanvasDrawingSessionScope.Create(_surface))
         {
             var layer = drawing.Context;
             layer.Clear(default);
-            if (lightSource is CanvasLinearGradientBrush gradient)
-                FillEdge(layer, geometry, gradient);
+            layer.Transform = Matrix3x2.CreateTranslation(-origin);
+            if (crestBrush is CanvasLinearGradientBrush gradient)
+                DrawEdgeGeometry(layer, geometry, gradient, crest: true);
+            else if (crestBrush is not null)
+                layer.DrawGeometry(geometry, crestBrush, CrestWidth);
             else
-                layer.FillGeometry(geometry, lightSource ?? _glowBrush!);
+                layer.FillGeometry(geometry, _glowBrush!);
         }
 
-        _glow ??= new GaussianBlurEffect
+        if (_glow is null)
         {
-            Source = _surface,
-            BlurAmount = blurAmount,
-            BorderMode = EffectBorderMode.Soft,
-            BufferPrecision = frame.Hdr.IsEnabled ? CanvasBufferPrecision.Precision16Float : null
-        };
-        _glow.BlurAmount = blurAmount;
-        _glow.BufferPrecision = frame.Hdr.IsEnabled ? CanvasBufferPrecision.Precision16Float : null;
-        session.DrawImage(_glow);
+            // Soft borders extend the halo past the source rectangle, including the trimmed edge.
+            _glow = new GaussianBlurEffect
+            {
+                Source = _surface,
+                BlurAmount = blurAmount,
+                BorderMode = EffectBorderMode.Soft,
+                BufferPrecision = frame.Hdr.IsEnabled ? CanvasBufferPrecision.Precision16Float : null
+            };
+            _blurAmount = blurAmount;
+        }
+        else if (_blurAmount != blurAmount)
+        {
+            _glow.BlurAmount = blurAmount;
+            _blurAmount = blurAmount;
+        }
+        session.DrawImage(_glow, origin);
     }
 
     private void EnsureCollarSurface(PlaybackCanvasFrame frame, Rect ring, float ringRadius, float baseExtent)
@@ -929,6 +927,9 @@ internal sealed class PlaybackSpectrumRenderer : IDisposable
         _surface?.Dispose();
         _surface = null;
         _surfaceSize = default;
+        _surfaceDpi = 0f;
+        _surfaceFormat = default;
+        _blurAmount = 0f;
         _collarTint?.Dispose();
         _collarTint = null;
         _collarSurface?.Dispose();

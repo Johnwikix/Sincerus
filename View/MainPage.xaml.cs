@@ -37,16 +37,27 @@ namespace WinUIMusicPlayer.View
         // 首次打开时才创建并缓存，某个对话框加载失败时也可在下次打开时重试。
         public SettingsDialog SettingsDialog { get => field ??= new SettingsDialog(ViewModel.AppViewModel); set; }
         public AddPlayListDialog AddPlayListDialog { get => field ??= new AddPlayListDialog(); set; }
-        /// <summary>系统文本缩放绑定根：ActualHeight 无变更通知，经此 INPC 服务随系统设置联动。</summary>
-        public TextScaleService TextScale => TextScaleService.Instance;
         private readonly PlaybackOverlay _playingNavigation;
-        private bool _isPageTransitioning = false;
+        private bool _isPageTransitioning;
 
         private readonly ListViewCentering _queueCentering;
         private readonly PlaybackSelectionTracker _playbackSelection;
         internal MusicBrowsePage? CurrentLibraryPage => MainFrame.Content as MusicBrowsePage;
 
         public bool IsPlayingDetailVisible => PlaybackHost.Visibility == Visibility.Visible;
+
+        private Image? GetCurrentThumbnail()
+        {
+            var app = ViewModel.AppViewModel;
+            // During a track change the last published hash can still belong
+            // to the previous song, even though the title has already changed.
+            if (!ReferenceEquals(app.PlaybackCoverMusic, app.DisplayedPlaybackMusic)) return null;
+            foreach (var behavior in Microsoft.Xaml.Interactivity.Interaction.GetBehaviors(AlbumCoverPixels))
+                if (behavior is FadeImageBehavior fade && fade.CanPreview(app.LyricPageBackgroundHash))
+                    return AlbumCoverPixels;
+            return null;
+        }
+
         public MainPage(MainViewModel viewModel)
         {
             InitializeComponent();
@@ -58,7 +69,7 @@ namespace WinUIMusicPlayer.View
             input.Attach(ProgressSlider, VolumeButton, VolumeSlider);
             _playingNavigation = new PlaybackOverlay(PlaybackHost,
                 () => new PlayingDetailControl(App.Services.GetRequiredService<PlayingDetailViewModel>(), input, OpenQueue),
-                App.GetLogger<PlaybackOverlay>(), BrowseSurface);
+                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid, GetCurrentThumbnail);
             MainFrame.CreatePage = CreateBrowsePage;
             MainFrame.ReportError = static error => App.GetLogger<BrowseHost>().LogWarning(error, "浏览导航动画或清理失败");
             _detailsPresenter = new MusicDetailsPresenter(MainFrame);
@@ -70,7 +81,28 @@ namespace WinUIMusicPlayer.View
             _queueCentering = new ListViewCentering(CurrentPlayListView);
             _playbackSelection = new PlaybackSelectionTracker(CurrentPlayListView, ViewModel.AppViewModel, queue: true);
             Loaded += MainPage_Loaded;
+            Loaded += (_, _) => UpdateNavigationChrome();
             Unloaded += MainPage_Unloaded;
+            PlaybackBarLayout.OverflowChanged += mask => MainPlaybackMoreButton.OverflowMask = mask;
+            PlaybackBarLayout.CompactModeChanged += compact =>
+            {
+                var textMargin = compact ? new Thickness(8, 0, 4, 0) : new Thickness(10, 0, 10, 0);
+                MusicTitleScroll.Margin = textMargin;
+                MusicAlbumButton.Margin = textMargin;
+                MusicAuthorButton.Margin = textMargin;
+                MusicInfoTextBlock.Margin = compact ? new Thickness(9, 0, 6, 0) : new Thickness(12, 0, 10, 0);
+            };
+            MainPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
+                PlaybackBarOverflowMenuBuilder.Populate(
+                    mask,
+                    items,
+                    ViewModel.AppViewModel,
+                    ViewModel.MusicBrowseVM.PlayModeChangedCommand,
+                    () => ViewModel.DesktopLyrics.IsEnabled = !ViewModel.DesktopLyrics.IsEnabled,
+                    () => ViewModel.DesktopLyrics.IsEnabled,
+                    openQueue: null,
+                    openSettings: null,
+                    openLyricsOffset: null);
         }
 
         private void DesktopLyricsButton_Click(object sender, RoutedEventArgs e)
@@ -216,37 +248,65 @@ namespace WinUIMusicPlayer.View
             if (MainFrame.Content is MusicBrowsePage browse) browse.SelectBarItem("song");
         }
 
+        internal void TogglePlayingDetailPage()
+        {
+            // The host stays visible until dismissal finishes. Toggle the requested destination.
+            if (ViewModel.AppViewModel.IsPlayingDetailVisible || _reopenPlayback)
+                NavigatebackToMusicBrowsePage();
+            else
+                NavigateToPlayingDetailPage();
+        }
+
         public void NavigateToPlayingDetailPage()
         {
-            if (_isPageTransitioning) return;
-            _isPageTransitioning = true;
-
-            if (PlaybackHost.Visibility is Visibility.Collapsed)
+            if (!ViewModel.AppViewModel.CanPublishState) return;
+            if (_isPageTransitioning)
             {
-                CloseQueue();
-                var app = ViewModel.AppViewModel;
-                void OnShowCompleted()
+                // The tray can request playback while the outgoing page still owns the host.
+                if (!_playingNavigation.IsPreparingShow)
                 {
-                    app.ResumeBrowsePublication();
-                    if (PlaybackHost.Visibility == Visibility.Collapsed)
-                    {
-                        NavigationViewControl.Visibility = Visibility.Visible;
-                        ViewModel.AppViewModel.IsPlayingDetailVisible = false;
-                        ViewModel.AppViewModel.IsPointerOverTitleBar = true;
-                    }
-                    _isPageTransitioning = false;
-                    OpenPendingDetails();
+                    ClearPendingNavigation();
+                    _reopenPlayback = true;
                 }
-                app.IsPlayingDetailVisible = true;
-                app.IsPointerOverTitleBar = false;
-                _playingNavigation.Show(280, onCompleted: OnShowCompleted,
-                    onRevealing: () => NavigationViewControl.Visibility = Visibility.Collapsed,
-                    onEntranceStarted: app.ResumeBrowsePublication, onPreparingHdr: app.PauseBrowsePublication);
+                return;
             }
-            else
+            if (IsPlayingDetailVisible) return;
+            _isPageTransitioning = true;
+            CloseQueue();
+            var app = ViewModel.AppViewModel;
+            app.IsPointerOverTitleBar = false;
+            app.IsPlayingDetailVisible = true;
+            _playingNavigation.Show(400, onCompleted: OnShowCompleted,
+                onRevealing: () => NavigationViewControl.Visibility = Visibility.Collapsed,
+                onEntranceStarted: app.ResumeBrowsePublication, onPreparingHdr: app.PauseBrowsePublication);
+
+            void OnShowCompleted()
             {
-                _isPageTransitioning = false;
+                app.ResumeBrowsePublication();
+                if (!IsPlayingDetailVisible)
+                {
+                    NavigationViewControl.Visibility = Visibility.Visible;
+                    app.IsPlayingDetailVisible = false;
+                    app.IsPointerOverTitleBar = true;
+                }
+                FinishPlaybackNavigation();
             }
+        }
+
+        private void FinishPlaybackNavigation()
+        {
+            _isPageTransitioning = false;
+            if (!IsLoaded || !ViewModel.AppViewModel.CanPublishState)
+            {
+                ClearPendingNavigation();
+                return;
+            }
+            if (_reopenPlayback)
+            {
+                _reopenPlayback = false;
+                NavigateToPlayingDetailPage();
+            }
+            else OpenPendingDetails();
         }
 
         private void CloseQueue()
@@ -261,32 +321,21 @@ namespace WinUIMusicPlayer.View
         public void NavigatebackToMusicBrowsePage()
         {
             CloseQueue();
+            _reopenPlayback = false;
             bool cancellingEntrance = _playingNavigation.IsPreparingShow;
-            if (_isPageTransitioning && !cancellingEntrance) return;
+            if ((_isPageTransitioning && !cancellingEntrance) || !IsPlayingDetailVisible) return;
             _isPageTransitioning = true;
-
-            if (PlaybackHost.Visibility is Visibility.Visible)
-            {
-                void OnDismissed()
-                {
-                    _isPageTransitioning = false;
-                    OpenPendingDetails();
-                }
-                NavigationViewControl.Visibility = Visibility.Visible;
-                ViewModel.AppViewModel.IsPlayingDetailVisible = false;
-                ViewModel.AppViewModel.IsPointerOverTitleBar = true;
-                _playingNavigation.Dismiss(200, onCompleted: cancellingEntrance ? null : OnDismissed);
-            }
-            else
-            {
-                _isPageTransitioning = false;
-            }
+            NavigationViewControl.Visibility = Visibility.Visible;
+            ViewModel.AppViewModel.IsPlayingDetailVisible = false;
+            ViewModel.AppViewModel.IsPointerOverTitleBar = true;
+            _playingNavigation.Dismiss(280, onCompleted: cancellingEntrance ? null : FinishPlaybackNavigation);
         }
 
         public void HandleBackNavigation()
         {
             if (IsPlayingDetailVisible)
             {
+                if (_isPageTransitioning) ClearPendingNavigation();
                 NavigatebackToMusicBrowsePage();
                 return;
             }
@@ -395,6 +444,21 @@ namespace WinUIMusicPlayer.View
         private void CancelPlayingDetailButton_Click(object sender, RoutedEventArgs e)
         {
             NavigatebackToMusicBrowsePage();
+        }
+
+        private void TitleBarBackButton_Click(object sender, RoutedEventArgs e) => HandleBackNavigation();
+
+        private void TitleBarPaneToggleButton_Click(object sender, RoutedEventArgs e) => NavigationViewControl.IsPaneOpen = !NavigationViewControl.IsPaneOpen;
+
+        private void NavigationViewControl_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
+            => UpdateNavigationChrome();
+
+        private void UpdateNavigationChrome()
+        {
+            bool isMinimal = NavigationViewControl.DisplayMode == NavigationViewDisplayMode.Minimal;
+            NavigationViewControl.IsPaneToggleButtonVisible = !isMinimal;
+            TitleBarPaneToggleButton.Visibility = isMinimal ? Visibility.Visible : Visibility.Collapsed;
+            UpdateTitleBarDragRectangle();
         }
     }
 }

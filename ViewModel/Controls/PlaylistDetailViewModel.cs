@@ -64,6 +64,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public IRelayCommand OpenInExplorerCommand { get; }
         public IRelayCommand MusicDetailCommand { get; }
         public IAsyncRelayCommand ReGetLyricsCommand { get; }
+        public IAsyncRelayCommand AiTranslateLyricsCommand { get; }
         public IAsyncRelayCommand TransmitFileToUsbCommand { get; }
 
         public PlaylistDetailViewModel(
@@ -95,6 +96,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             OpenInExplorerCommand = new RelayCommand(() => MusicCommands.OpenSourceCommand.Execute(SelectedTracks().FirstOrDefault()));
             MusicDetailCommand = new RelayCommand(OnMusicDetail);
             ReGetLyricsCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnReGetLyricsAsync));
+            AiTranslateLyricsCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnAiTranslateLyricsAsync));
             TransmitFileToUsbCommand = new AsyncRelayCommand<UsbSendTarget>(target => ObserveCommandAsync(() => OnTransmitFileToUsbAsync(target)));
 
             InitalizeOption();
@@ -385,6 +387,12 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             if (tracks.Length != 0) await AppViewModel.ReGetLyrics(tracks, tracks[0]);
         }
 
+        private async Task OnAiTranslateLyricsAsync()
+        {
+            var tracks = SelectedTracks().ToArray();
+            if (tracks.Length != 0) await AppViewModel.AiTranslateLyrics(tracks, tracks[0]);
+        }
+
         private async Task OnTransmitFileToUsbAsync(UsbSendTarget? target)
         {
             if (target?.Device is null) return;
@@ -405,6 +413,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToCurrentPlayList"), Tag = "AddMusicToCurrentPlayList", Command = AddMusicToCurrentPlayListCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("ReGetLyrics"), Tag = "ReGetLyrics", Command = ReGetLyricsCommand });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("LlmTranslateLyricsMenuItem"), Tag = "AiTranslateLyrics", Command = AiTranslateLyricsCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutOpenLocationItem"), Tag = "OpenInExplorer", Command = OpenInExplorerCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPropertiesItem"), Tag = "MusicDetail", Command = MusicDetailCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutRemoveFromPlaylistItem"), Tag = "DeleteMenuItem", Command = DeleteMenuItemCommand });

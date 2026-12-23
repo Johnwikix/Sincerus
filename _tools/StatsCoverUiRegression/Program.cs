@@ -18,6 +18,7 @@ using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
+using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.WebService;
 
@@ -87,7 +88,7 @@ public sealed partial class App : Application
             var reportQuery = new ListeningReportQuery(new MusicDatabaseService(db));
             reports = new ListeningReportViewModel(reportQuery, NullLogger<ListeningReportViewModel>.Instance,
                 new ShutdownCoordinator(new AppLifecycle(), NullLogger<ShutdownCoordinator>.Instance),
-                ListeningReportChecks.ReadSettings, ListeningReportChecks.PickPathAsync);
+                ListeningReportChecks.ReadSettings, static _ => null, ListeningReportChecks.PickPathAsync);
             Services = new ServiceCollection().AddSingleton(app).AddSingleton(stats).AddSingleton(reports)
                 .AddSingleton(remote).AddSingleton(matcher).BuildServiceProvider();
             var frame = new BrowseHost
@@ -99,6 +100,12 @@ public sealed partial class App : Application
             MainWindow.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(1000, 720));
             MainWindow.AppWindow.Move(new Windows.Graphics.PointInt32(-10000, -10000));
             MainWindow.AppWindow.Show(false);
+            await CheckHourlyTicksAsync(frame);
+            if (Environment.GetEnvironmentVariable("STATS_HOURLY_FOCUS") == "1")
+            {
+                File.WriteAllLines(_result, _checks);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("COVER_QUEUE_FOCUS") == "1")
             {
                 await CheckQueueLifecycleAsync(frame);
@@ -252,6 +259,68 @@ public sealed partial class App : Application
         return current;
     }
 
+    private async Task CheckHourlyTicksAsync(BrowseHost frame)
+    {
+        var chart = new Controls.Charts.HourlyBarChartControl
+        {
+            Width = 436,
+            Height = 180,
+            ItemsSource = Enumerable.Range(0, 24).Select(hour => new HourlyActivityItem
+            {
+                TimeLabel = $"{hour:D2}:00", Count = 1, HeightPercentage = 1
+            }).ToArray()
+        };
+        MainWindow.Content = new Grid { Children = { chart } };
+        try
+        {
+            var root = (Grid)chart.Content;
+            var axis = root.Children.OfType<Canvas>().Single();
+            var labels = axis.Children.Cast<TextBlock>().ToArray();
+            Check(labels.Length == 24 && root.Children.OfType<Grid>().Count() == 24, "24 hourly labels and bar slots");
+            int normal = await MeasureAsync(436, 10);
+            int enlarged = await MeasureAsync(436, 20);
+            int restored = await MeasureAsync(436, 10);
+            int wide = await MeasureAsync(780, 10);
+            int narrow = await MeasureAsync(260, 10);
+            Check(enlarged < normal && restored == normal && wide > normal && narrow < normal,
+                "hourly tick density responds to text size and chart width in both directions");
+
+            async Task<int> MeasureAsync(int width, int fontSize)
+            {
+                chart.Width = width;
+                foreach (var label in labels)
+                    label.FontSize = fontSize;
+                await Until(() =>
+                {
+                    chart.UpdateLayout();
+                    return Math.Abs(chart.ActualWidth - width) < 1 && axis.ActualHeight > 0
+                        && Math.Abs(axis.ActualHeight - labels[0].ActualHeight) < 1;
+                }, "hourly axis arranged at requested scale");
+                double right = -2;
+                int count = 0;
+                foreach (var label in labels.Where(label => label.Visibility == Visibility.Visible))
+                {
+                    var bounds = label.TransformToVisual(chart).TransformBounds(
+                        new Windows.Foundation.Rect(0, 0, label.ActualWidth, label.ActualHeight));
+                    var probe = new TextBlock { Text = label.Text, FontSize = label.FontSize };
+                    probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                    if (bounds.Width < probe.DesiredSize.Width - 1 || bounds.Left < 0 || bounds.Left < right + 2
+                        || bounds.Right > chart.ActualWidth + 0.5 || bounds.Bottom > chart.ActualHeight + 0.5)
+                        throw new InvalidOperationException($"Tick {label.Text} at {bounds}, desired {probe.DesiredSize}, previous right {right}");
+                    count++;
+                    right = bounds.Right;
+                }
+                Check(count > 1 && labels[0].Visibility == Visibility.Visible,
+                    $"hourly chart {width} DIP at {fontSize} DIP font shows {count} complete ticks");
+                return count;
+            }
+        }
+        finally
+        {
+            MainWindow.Content = frame;
+        }
+    }
+
     private async Task CheckHeatmapAsync(BrowseHost frame, SQLiteAsyncConnection db, StatsViewModel stats, PlaybackStatsService service, Music track)
     {
         var page = await OpenColdStatsAsync(frame, db, stats);
@@ -261,6 +330,19 @@ public sealed partial class App : Application
         var emptyHint = (TextBlock)page.FindName("HeatmapEmptyHint");
         var scroll = (ScrollViewer)page.FindName("StatsScroll");
         page.UpdateLayout();
+        var resultsGrid = (Grid)scroll.Content;
+        var kpiPanel = resultsGrid.Children.OfType<AutoHeightUniformPanel>().Single();
+        var heatmapCard = resultsGrid.Children.OfType<Border>().First(b => Grid.GetRow(b) == 1);
+        var hourlyCard = resultsGrid.Children.OfType<Border>().First(b => Grid.GetRow(b) == 2);
+        var topStatsGrid = (Grid)page.FindName("TopStatsGrid");
+        double KpiToHeatmapGap() => heatmapCard.TransformToVisual(resultsGrid).TransformPoint(default).Y
+            - (kpiPanel.TransformToVisual(resultsGrid).TransformPoint(default).Y + kpiPanel.ActualHeight);
+        double HeatmapToHourlyGap() => hourlyCard.TransformToVisual(resultsGrid).TransformPoint(default).Y
+            - (heatmapCard.TransformToVisual(resultsGrid).TransformPoint(default).Y + heatmapCard.ActualHeight);
+        Check(resultsGrid.RowSpacing == 0 && kpiPanel.ColumnSpacing == 0 && kpiPanel.RowSpacing == 0
+            && topStatsGrid.ColumnSpacing == 0 && topStatsGrid.RowSpacing == 0
+            && Math.Abs(KpiToHeatmapGap()) < 0.5 && Math.Abs(HeatmapToHourlyGap()) < 0.5,
+            $"stats cards stay flush with zero spacing (rowSpacing={resultsGrid.RowSpacing}, kpiToHeatmap={KpiToHeatmapGap():F1}, heatmapToHourly={HeatmapToHourlyGap():F1})");
         Check(host.ActualHeight is > 0 and < 100 && scroll.ScrollableWidth < 1,
             $"empty past-week heatmap stays compact and fits the viewport (height {host.ActualHeight:F1}, horizontal extent {scroll.ScrollableWidth:F1})");
         Check(chart.Visibility == Visibility.Collapsed &&

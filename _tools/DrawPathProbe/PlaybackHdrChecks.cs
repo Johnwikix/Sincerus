@@ -130,6 +130,7 @@ internal sealed partial class ProbeApplication
         }
         var spatial = MeasureLyricSweep(device);
         var haloClipping = MeasureLyricHaloClipping(device);
+        var glowExit = MeasureHdrGlowExit(device);
         var hover = MeasureLyricHoverContrast(device);
         var lineGlow = MeasureLineEntryGlow(device);
         TimeProgressBus.SetClock(null);
@@ -147,7 +148,7 @@ internal sealed partial class ProbeApplication
             || spatial.FadingGlowPeak <= Hdr.White || spatial.FadingGlowPeak >= spatial.GlowPeak
             || Math.Abs(spatial.SettledGlowPeak - Hdr.White) > 0.015f)
             throw new InvalidOperationException($"Failed sustained lyric fill, boundary or glow luminance: {spatial}.");
-        return (backgrounds, new { Readback = lyrics, Sweep = spatial, HaloClipping = haloClipping, Hover = hover, LineGlow = lineGlow }, warmMotion);
+        return (backgrounds, new { Readback = lyrics, Sweep = spatial, HaloClipping = haloClipping, GlowExit = glowExit, Hover = hover, LineGlow = lineGlow }, warmMotion);
     }
 
     private object CheckLyricSwitch()
@@ -245,9 +246,7 @@ internal sealed partial class ProbeApplication
         yield return new PS3XMBBackgroundRenderer();
         yield return new RotatingMeshBackgroundRenderer();
         yield return new LiquidFlowBackgroundRenderer();
-        yield return new GradientFlowBackgroundRenderer();
         yield return new WavyBackgroundRenderer();
-        yield return new ChromaticResonanceBackgroundRenderer();
     }
 
     private static CanvasRenderTarget CreateFloatTarget(CanvasDevice device, int width, int height)

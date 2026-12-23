@@ -48,7 +48,7 @@
         </StackPanel>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <StackPanel VerticalAlignment="Center" x:Name="PointSummary" Orientation="Horizontal" Spacing="12">
-                <TextBlock x:Uid="ResponseTitle" FontWeight="SemiBold" />
+                <TextBlock x:Uid="ResponseTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Bind vm:FrequencyResponseViewModel.FormatPoint(ViewModel.Frequency, ViewModel.Gain), Mode=OneWay}"
                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                            Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.CanEdit), Mode=OneWay}" />
@@ -113,8 +113,8 @@
             <NumberBox
                 x:Name="TrimInput"
                 x:Uid="CurveTrim"
-                Width="220"
-                HorizontalAlignment="Left"
+                HorizontalAlignment="Stretch"
+                MaxWidth="260"
                 Maximum="24"
                 Minimum="-48"
                 SmallChange="0.5"
@@ -140,7 +140,7 @@
                 <Button x:Uid="CurveSavePreset" Grid.Column="1" IsEnabled="{x:Bind ViewModel.CanSavePreset, Mode=OneWay}">
                     <Button.Flyout>
                         <Flyout x:Name="SaveFlyout">
-                            <StackPanel Width="240" Spacing="8">
+                            <StackPanel MinWidth="180" MaxWidth="260" Spacing="8">
                                 <TextBox
                                     x:Name="PresetName"
                                     x:Uid="CurvePresetName"

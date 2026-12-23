@@ -1,0 +1,143 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SQLitePCL;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Automation;
+
+namespace Sincerus.Cli;
+
+internal sealed record ProbeResult(string Code, int? Schema = null, int? SongSchema = null, string? Source = null);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(ProbeResult))]
+internal partial class ProbeJson : JsonSerializerContext;
+
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+#if !LIBRARY_PROBE_HARNESS
+        if (args is [] or ["--help"] or ["-h"] or ["help"] or ["-?"] or ["/?"])
+        {
+            PrintUsage();
+            return 0;
+        }
+        if (args is ["mcp", ..]) return McpServer.RunAsync(args).GetAwaiter().GetResult();
+        if (args is not ["library", "probe"]) return Commands.RunAsync(args).GetAwaiter().GetResult();
+#endif
+        ProbeResult result;
+        try { result = Run(args); }
+        catch (InvalidDataException ex) { result = new(ex.Message); }
+        catch (UnauthorizedAccessException) { result = new("access_denied"); }
+        catch (IOException ex) when ((ex.HResult & 0xffff) == 32) { result = new("owner_busy"); }
+        catch (IOException) { result = new("storage_error"); }
+        catch (DllNotFoundException) { result = new("sqlite_unavailable"); }
+        catch (JsonException) { result = new("access_denied"); }
+
+        // 在两个文件句柄与 SQLite 都关闭后才允许 stdout 阻塞。
+        Console.WriteLine(JsonSerializer.Serialize(result, ProbeJson.Default.ProbeResult));
+        return result.Code switch
+        {
+            "ok" => 0,
+            "invalid_arguments" => 2,
+            "access_denied" or "package_required" => 3,
+            "owner_busy" => 4,
+            "storage_error" or "sqlite_unavailable" => 8,
+            _ => 6
+        };
+    }
+
+#if !LIBRARY_PROBE_HARNESS
+    private static void PrintUsage()
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Console.WriteLine("""
+            Sincerus Library CLI (sincerus-cli.exe)
+            Query, inspect, and organize your local Sincerus library.
+            Commands automatically connect online when Sincerus is running, or offline when closed.
+
+            Usage:
+              sincerus-cli.exe library status [--mode auto|online|offline]
+              sincerus-cli.exe library compact [--dry-run] [--archive-expired] [--prune-orphans] [--vacuum] [--mode auto|online|offline]
+              sincerus-cli.exe library probe
+              sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--limit <1-100>] [--cursor <token>]
+              sincerus-cli.exe lyrics missing [--target <lang>] [--limit <1-100>] [--cursor <token>]
+              sincerus-cli.exe lyrics export --music-id <id> [--target <lang>]
+              sincerus-cli.exe lyrics original-missing [--limit <1-100>] [--cursor <token>]
+              sincerus-cli.exe lyrics audio-export --music-id <id> [--target <language>] [--prepare auto|always|none]
+              sincerus-cli.exe batch preview [--target <lang>] --input <file|->
+              sincerus-cli.exe batch stage --batch-id <id> --request-id <req> --frame <n> [--target <lang>] --input <file|->
+              sincerus-cli.exe batch seal <batchId> --frames <n> --plan-hash <hash> [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts] [--request-id <req>]
+              sincerus-cli.exe batch list [--offset <n>] [--limit <1-100>]
+              sincerus-cli.exe batch show <batchId> [--offset <n>] [--limit <1-100>]
+              sincerus-cli.exe batch status <batchId>
+              sincerus-cli.exe batch apply <batchId> --plan-hash <hash> [--request-id <req>]
+              sincerus-cli.exe batch resume <batchId> --version <v> --plan-hash <hash> [--request-id <req>]
+              sincerus-cli.exe batch pause <batchId> --version <v> [--request-id <req>]
+              sincerus-cli.exe batch cancel <batchId> --version <v> [--request-id <req>]
+              sincerus-cli.exe batch undo-plan <batchId> [--offset <n>] [--only-music-id <id>] [--only-fields <fields>] [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts]
+              sincerus-cli.exe batch undo <batchId> --plan-hash <undoHash> [--only-music-id <id>] [--only-fields <fields>] [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts] [--request-id <req>]
+              sincerus-cli.exe request status <requestId>
+              sincerus-cli.exe settings list [--category <general|appearance|lyrics|desktopLyrics|audio|dsp>]
+              sincerus-cli.exe settings get <key> | --keys <k1,k2,...>
+              sincerus-cli.exe settings set <key> <value> | --input <file|-> [--dry-run]
+              sincerus-cli.exe settings reset <key> | --keys <k1,k2,...> | --category <cat> [--dry-run]
+              sincerus-cli.exe mcp [--access read|export|write]
+
+            All commands return UTF-8 JSON (except --help).
+            Lyrics proposals accept: lyrics (required LRC), translation (optional LRC),
+            pronunciation (optional timestamp-aligned LRC romanization/pinyin/romaji/jyutping).
+            Only provide pronunciation when lyrics audio-export reports pronunciationEnabled=true
+            and the song language is in pronunciationLanguages; rejected otherwise with
+            pronunciation_not_needed or pronunciation_misaligned. With writeFile=true (tier 3),
+            exports <stem>_Pronunciation.lrc alongside <stem>.lrc.
+            Install the bundled Agent Skill and copy MCP config in:
+              Sincerus -> Settings -> General -> Library command-line access
+            """);
+    }
+#endif
+
+    private static ProbeResult Run(string[] args)
+    {
+#if LIBRARY_PROBE_HARNESS
+        if (args is not ["library", "probe"] and not ["library", "probe", "--hold"]) return new("invalid_arguments");
+        // 仅回归构建使用当前夹具目录。正式构建不接受替代路径。
+        var location = new LibraryLocation(Path.GetFullPath("preferred"), Path.GetFullPath("fallback"));
+#else
+        if (args is not ["library", "probe"]) return new("invalid_arguments");
+        LibraryLocation location;
+        Registration registration;
+        try
+        {
+            if (!Commands.InPackage())
+                return new("package_required");
+            location = LibraryLocation.ForUser(AutomationIdentity.Local);
+            registration = AutomationIdentity.Load(location.Local) ?? throw new UnauthorizedAccessException();
+            if (registration.PackageFamily != AutomationIdentity.Family || registration.Access is < 1 or > 2)
+                throw new UnauthorizedAccessException();
+        }
+        catch (InvalidOperationException) { return new("package_required"); }
+        catch (System.Runtime.InteropServices.COMException) { return new("package_required"); }
+#endif
+#if LIBRARY_PROBE_HARNESS
+        using var lease = LibraryOwnership.TryAcquireOffline(location);
+#else
+        using var lease = LibraryOwnership.TryAcquireOffline(location, path =>
+        {
+            if (registration.PhysicalKey != AutomationIdentity.Key(path)) throw new UnauthorizedAccessException();
+        });
+#endif
+        if (lease is null) return new("owner_busy");
+        raw.SetProvider(new SQLite3Provider_e_sqlite3());
+        var result = LibraryProbe.Read(lease.ActivePath);
+#if LIBRARY_PROBE_HARNESS
+        if (args.Length == 3)
+        {
+            Console.WriteLine("OFFLINE_HELD");
+            Console.ReadLine();
+        }
+#endif
+        return result;
+    }
+}

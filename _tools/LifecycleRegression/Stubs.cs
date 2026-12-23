@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System.Windows.Input;
 using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.Model
@@ -9,17 +11,39 @@ namespace WinUIMusicPlayer.Model
         public int SongId { get; init; }
         public int SourceId { get; init; }
         public bool IsRemote { get; init; }
-        public bool IsMissing { get; init; }
+        public bool IsMissing { get; set => SetProperty(ref field, value); }
         public bool IsDetached { get; init; }
+        public bool IsFavorite { get; set => SetProperty(ref field, value); }
         public bool IsRemoteOffline { get; set => SetProperty(ref field, value); }
         public bool IsPlayable { get; set => SetProperty(ref field, value); } = true;
+        public ICommand UpdateFavouriteCommand { get; } = new RelayCommand<Music>(
+            m => { if (m is not null && !(m.IsMissing && m.Id <= 0)) m.IsFavorite = !m.IsFavorite; });
     }
 }
 namespace WinUIMusicPlayer.ViewModel
 {
     public sealed class AppViewModel : ObservableObject
     {
-        public Music? CurrentPlayingMusic { get; set => SetProperty(ref field, value); }
+        public Music? CurrentPlayingMusic
+        {
+            get;
+            set
+            {
+                if (SetProperty(ref field, value) && TransitionMusic is null)
+                    OnPropertyChanged(nameof(DisplayedPlaybackMusic));
+            }
+        }
+        public Music? TransitionMusic
+        {
+            get;
+            set
+            {
+                var previous = DisplayedPlaybackMusic;
+                if (SetProperty(ref field, value) && !ReferenceEquals(previous, DisplayedPlaybackMusic))
+                    OnPropertyChanged(nameof(DisplayedPlaybackMusic));
+            }
+        }
+        public Music? DisplayedPlaybackMusic => TransitionMusic ?? CurrentPlayingMusic;
         public System.Collections.ObjectModel.ObservableCollection<Music> CurrentPlayingList { get; set => SetProperty(ref field, value); } = [];
         public int GetCurrentIndex() => CurrentPlayingList.ToList().FindIndex(music => music.Id == CurrentPlayingMusic?.Id);
         public bool IsPlaying { get; set; }

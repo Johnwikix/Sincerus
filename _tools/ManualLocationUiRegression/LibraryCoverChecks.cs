@@ -31,11 +31,17 @@ internal sealed partial class TestWindow
             await Wait(() => (int)Math.Round(_root.XamlRoot.RasterizationScale * 100) == scale);
             Check(true, $"fixture is running on a display at {scale}% scale");
         }
+        if (Environment.GetCommandLineArgs().Contains("--track-list-restore"))
+        {
+            await CheckTrackListRestore(Songs(ActiveTab!));
+            return;
+        }
         double windowScale = _root.XamlRoot.RasterizationScale;
         AppWindow.ResizeClient(new((int)Math.Ceiling(860 * windowScale), (int)Math.Ceiling(850 * windowScale)));
         _app.SelectedPlaybackMusic = _all[1];
         var songList = Songs(ActiveTab!);
         await VerifyFirstCoverRows(songList, "initial songs");
+        await CheckNarrowTrackRowSpacing(songList, windowScale);
         await CheckExplicitCoverBehaviorRemoval(songList);
         await CheckNestedFolderRows();
 
@@ -279,26 +285,17 @@ internal sealed partial class TestWindow
         var tree = (ListView)folderPage.FindName("FolderTree");
         var detail = (MusicGroupDetailControl)folderPage.FindName("DetailView");
         var list = (ListView)detail.FindName("MusicListView");
-        var outer = (ScrollViewer)detail.FindName("SongColumnsViewport");
         await Wait(() => tree.ContainerFromIndex(1) is ListViewItem { IsLoaded: true });
         tree.SelectedIndex = 0;
         await Wait(() => list.Items.Count == folderSongs.Length && list.IsLoaded && detail.Visibility == Visibility.Visible);
         var inner = Find<ScrollViewer>(list);
-        var port = Find<ScrollContentPresenter>(outer);
-        Check(!ReferenceEquals(inner, outer) && list.ItemsPanelRoot is ItemsStackPanel &&
-            outer.ScrollableWidth > 0, "folder detail uses a horizontal clip around the virtualized vertical list in the right pane");
+        var port = Find<ScrollContentPresenter>(inner);
+        Check(list.ItemsPanelRoot is ItemsStackPanel && inner.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled,
+            "folder detail virtualizes a non-overflowing vertical list in the right pane");
+        AssertFolderRightAlignment("two-pane wide");
         await VerifyFolderRows("initial folder rows");
         Check(inner.VerticalOffset == 0 && inner.ScrollableHeight == 0,
             "all ten folder rows fit without a vertical scroll");
-
-        var firstFrame = CoverFrame(list, 0)!;
-        double hideCoversBy = firstFrame.TransformToVisual(port).TransformPoint(default).X + firstFrame.ActualWidth + 4;
-        Check(outer.ChangeView(hideCoversBy, null, null, true), "the folder pane can scroll its art outside the horizontal clip");
-        await Wait(() => Math.Abs(outer.HorizontalOffset - hideCoversBy) < 1 &&
-            Enumerable.Range(0, folderSongs.Length).All(i => CoverImage(list, i) is { Source: null }));
-        Check(outer.ChangeView(0, null, null, true) && inner.VerticalOffset == 0,
-            "scrolling the folder columns back leaves the vertical list stationary");
-        await VerifyFolderRows("folder rows after horizontal scrolling back");
 
         tree.SelectedIndex = 1;
         await Wait(() => list.Items.Count == 1 && ((Music)list.Items[0]).Id == 4200);
@@ -315,6 +312,7 @@ internal sealed partial class TestWindow
                 "cached folder navigation restores the prior tree selection");
             await VerifyFolderRows($"cached folder rows at the restored node, visit {round}");
         }
+        await VerifySinglePaneReentryAndTwoRowButton();
         await ReturnToLibraryFromFolder();
 
         async Task ReturnToLibraryFromFolder()
@@ -342,6 +340,7 @@ internal sealed partial class TestWindow
                 throw new InvalidOperationException($"{stage} missing or incorrect covers at rows {string.Join(", ", descriptions)}");
             }
             Check(true, $"{stage} show the nine correct distinct file covers and leave one genuine empty cover");
+            AssertFolderColumnsAligned(stage);
 
             bool IsExpectedCover(int index)
             {
@@ -355,6 +354,133 @@ internal sealed partial class TestWindow
                 using var pixels = art.PixelBuffer.AsStream();
                 return pixels.ReadByte() == folderSongs[index].Id % 251;
             }
+        }
+
+        void AssertFolderColumnsAligned(string stage)
+        {
+            var realizedRows = Enumerable.Range(0, folderSongs.Length)
+                .Select(i => list.ContainerFromIndex(i) as ListViewItem)
+                .Where(item => item is not null)
+                .Select(item => Find<MusicListRowControl>(item!))
+                .ToArray();
+            if (realizedRows.Length < 2) return;
+
+            double AnchorLeft(MusicListRowControl row, string name) =>
+                ((FrameworkElement)row.FindName(name)).TransformToVisual(list).TransformPoint(default).X;
+
+            double baseAuthorLeft = AnchorLeft(realizedRows[0], "AuthorButton");
+            double baseBadgeLeft = AnchorLeft(realizedRows[0], "RowTrackBadges");
+            double baseDurationLeft = AnchorLeft(realizedRows[0], "DurationText");
+            for (int i = 1; i < realizedRows.Length; i++)
+            {
+                double authorLeft = AnchorLeft(realizedRows[i], "AuthorButton");
+                double badgeLeft = AnchorLeft(realizedRows[i], "RowTrackBadges");
+                double durationLeft = AnchorLeft(realizedRows[i], "DurationText");
+                Check(Math.Abs(authorLeft - baseAuthorLeft) < 0.5
+                    && Math.Abs(badgeLeft - baseBadgeLeft) < 0.5
+                    && Math.Abs(durationLeft - baseDurationLeft) < 0.5,
+                    $"{stage}: row {i} columns align with row 0 (author={authorLeft:F1}/{baseAuthorLeft:F1}, badge={badgeLeft:F1}/{baseBadgeLeft:F1}, duration={durationLeft:F1}/{baseDurationLeft:F1})");
+            }
+
+            var folderBtn = (Button)folderPage.FindName("ShowFoldersButton");
+            var titleText = (TextBlock)folderPage.FindName("FolderTitleText");
+            var pathText = (TextBlock)folderPage.FindName("CurrentPathText");
+            var twoPaneTitleX = titleText.TransformToVisual(folderPage).TransformPoint(default).X;
+            var twoPanePathX = pathText.TransformToVisual(folderPage).TransformPoint(default).X;
+            Check(Math.Abs(twoPaneTitleX - twoPanePathX) < 0.5,
+                $"{stage}: two-pane folder title X ({twoPaneTitleX:F1}) matches current path X ({twoPanePathX:F1})");
+
+            var originalVis = folderBtn.Visibility;
+            folderBtn.Visibility = Visibility.Visible;
+            folderPage.UpdateLayout();
+            var btnOrigin = folderBtn.TransformToVisual(folderPage).TransformPoint(default);
+            var titleOrigin = titleText.TransformToVisual(folderPage).TransformPoint(default);
+            var pathOrigin = pathText.TransformToVisual(folderPage).TransformPoint(default);
+            double btnBottom = btnOrigin.Y + folderBtn.ActualHeight;
+            double pathBottom = pathOrigin.Y + pathText.ActualHeight;
+            Check(Math.Abs(titleOrigin.X - pathOrigin.X) < 0.5
+                && Math.Abs(btnOrigin.Y - titleOrigin.Y) < 1.5
+                && Math.Abs(btnBottom - pathBottom) < 2.0
+                && folderBtn.ActualHeight >= titleText.ActualHeight + pathText.ActualHeight,
+                $"{stage}: single-pane ShowFoldersButton spans title+path ({btnOrigin.Y:F1}..{btnBottom:F1} vs {titleOrigin.Y:F1}..{pathBottom:F1}) and title/path X align ({titleOrigin.X:F1}/{pathOrigin.X:F1})");
+            folderBtn.Visibility = originalVis;
+        }
+
+        void AssertFolderRightAlignment(string mode)
+        {
+            folderPage.UpdateLayout();
+            double rootWidth = _root.ActualWidth;
+            var songsHeader = (FrameworkElement)folderPage.FindName("SongsHeader");
+            var locateButton = (Button)detail.FindName("LocateCurrentTrackButton");
+            double pageRight = folderPage.TransformToVisual(_root).TransformPoint(new Point(folderPage.ActualWidth, 0)).X;
+            double listRight = list.TransformToVisual(_root).TransformPoint(new Point(list.ActualWidth, 0)).X;
+            double headerRight = songsHeader.TransformToVisual(_root).TransformPoint(new Point(songsHeader.ActualWidth, 0)).X;
+            double locateRight = locateButton.TransformToVisual(_root).TransformPoint(new Point(locateButton.ActualWidth, 0)).X;
+            Check(folderPage.ActualWidth <= rootWidth + 1.5 && pageRight <= rootWidth + 1.5,
+                $"{mode}: folder page fits viewport (pageW={folderPage.ActualWidth:F1}, pageRight={pageRight:F1}, rootW={rootWidth:F1})");
+            Check(Math.Abs(listRight - rootWidth) < 1.5,
+                $"{mode}: folder MusicListView right edge ({listRight:F1}) aligns flush with viewport ({rootWidth:F1})");
+            Check(Math.Abs((rootWidth - headerRight) - 16) < 1.5,
+                $"{mode}: folder SongsHeader keeps 16 DIP right inset (right={headerRight:F1}, rootW={rootWidth:F1})");
+            Check(locateRight <= rootWidth - 14.0,
+                $"{mode}: folder LocateCurrentTrackButton stays inside viewport margin (right={locateRight:F1}, rootW={rootWidth:F1})");
+            for (int i = 0; i < folderSongs.Length; i++)
+            {
+                if (list.ContainerFromIndex(i) is ListViewItem item && TryFind<MusicListRowControl>(item) is { } row
+                    && row.FindName("DurationText") is TextBlock { IsLoaded: true } duration)
+                {
+                    double durationRight = duration.TransformToVisual(_root).TransformPoint(new Point(duration.ActualWidth, 0)).X;
+                    Check(durationRight <= rootWidth + 1.0,
+                        $"{mode}: row {i} DurationText right edge ({durationRight:F1}) fits within viewport ({rootWidth:F1})");
+                }
+            }
+        }
+
+        async Task VerifySinglePaneReentryAndTwoRowButton()
+        {
+            var treePane = (FrameworkElement)folderPage.FindName("TreePane");
+            var songsPane = (FrameworkElement)folderPage.FindName("SongsPane");
+            var columns = (Grid)folderPage.FindName("BrowserColumns");
+            var folderBtn = (Button)folderPage.FindName("ShowFoldersButton");
+            var titleText = (TextBlock)folderPage.FindName("FolderTitleText");
+            var pathText = (TextBlock)folderPage.FindName("CurrentPathText");
+            double scale = _root.XamlRoot.RasterizationScale;
+
+            AppWindow.ResizeClient(new((int)Math.Ceiling(604 * scale), (int)Math.Ceiling(700 * scale)));
+            await Wait(() => Math.Abs(_root.ActualWidth - 604) < 2 && folderBtn.Visibility == Visibility.Collapsed
+                && treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible);
+            folderPage.UpdateLayout();
+            Check(columns.ColumnDefinitions[0].ActualWidth >= 169 && columns.ColumnDefinitions[2].ActualWidth >= 280,
+                $"two-pane narrow retains pane minimums (folder={columns.ColumnDefinitions[0].ActualWidth:F1}, songs={columns.ColumnDefinitions[2].ActualWidth:F1}, browser={columns.ActualWidth:F1})");
+            AssertFolderRightAlignment("two-pane narrow");
+
+            AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(700 * scale)));
+            await Wait(() => folderBtn.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);
+            folderPage.UpdateLayout();
+            AssertFolderRightAlignment("single-pane songs");
+
+            var btnPos = folderBtn.TransformToVisual(folderPage).TransformPoint(default);
+            var titlePos = titleText.TransformToVisual(folderPage).TransformPoint(default);
+            var pathPos = pathText.TransformToVisual(folderPage).TransformPoint(default);
+            Check(Math.Abs(btnPos.Y - titlePos.Y) < 1.5 && Math.Abs(btnPos.Y + folderBtn.ActualHeight - (pathPos.Y + pathText.ActualHeight)) < 2.0,
+                $"real single-pane ShowFoldersButton spans title+path rows ({folderBtn.ActualHeight:F1} DIP)");
+
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(folderBtn);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer).Invoke();
+            await Wait(() => treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Collapsed && ReferenceEquals(tree.SelectedItem, folder));
+            folderPage.UpdateLayout();
+            Check(Math.Abs(((Grid)treePane).Padding.Right - 16) < 0.5,
+                $"single-pane TreePane keeps 16 DIP right padding ({((Grid)treePane).Padding.Right:F1})");
+            var row = (ListViewItem)tree.ContainerFromItem(folder);
+            var rowPeer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(row);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)rowPeer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            await Wait(() => songsPane.Visibility == Visibility.Visible && treePane.Visibility == Visibility.Collapsed);
+
+            AppWindow.ResizeClient(new((int)Math.Ceiling(860 * scale), (int)Math.Ceiling(850 * scale)));
+            await Wait(() => folderBtn.Visibility == Visibility.Collapsed && treePane.Visibility == Visibility.Visible && songsPane.Visibility == Visibility.Visible && tree.ContainerFromIndex(1) is ListViewItem { IsLoaded: true });
+            folderPage.UpdateLayout();
+            Check(Math.Abs(((Grid)treePane).Padding.Right - 8) < 0.5,
+                $"two-pane TreePane restores 8 DIP right padding ({((Grid)treePane).Padding.Right:F1})");
         }
     }
 
@@ -398,6 +524,37 @@ internal sealed partial class TestWindow
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
 
+    private async Task CheckNarrowTrackRowSpacing(ListView list, double scale)
+    {
+        await Wait(() => list.ContainerFromIndex(0) is ListViewItem item
+            && TryFind<MusicListRowControl>(item) is { ColumnTier: not TrackListColumnTier.Narrow });
+        var initialRow = Find<MusicListRowControl>((ListViewItem)list.ContainerFromIndex(0)!);
+        var initialButton = (Button)initialRow.FindName("MusicTitleButton");
+        var initialTitleStack = (StackPanel)initialButton.Parent;
+        Check(initialButton.MinHeight >= 33 && initialTitleStack.Children.Count == 1,
+            $"non-narrow track row preserves single-line title button hit height ({initialButton.MinHeight:F1}, tier={initialRow.ColumnTier}, stackChildren={initialTitleStack.Children.Count})");
+
+        AppWindow.ResizeClient(new((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(850 * scale)));
+        await Wait(() => list.ContainerFromIndex(0) is ListViewItem item
+            && TryFind<MusicListRowControl>(item) is { ColumnTier: TrackListColumnTier.Narrow } r
+            && r.FindName("NarrowAuthorText") is TextBlock { IsLoaded: true, ActualHeight: > 0 });
+        list.UpdateLayout();
+        var narrowRow = Find<MusicListRowControl>((ListViewItem)list.ContainerFromIndex(0)!);
+        var titleButton = (Button)narrowRow.FindName("MusicTitleButton");
+        var titleText = (TextBlock)narrowRow.FindName("MusicTitleText");
+        var authorText = (TextBlock)narrowRow.FindName("NarrowAuthorText");
+        var titleBounds = titleText.TransformToVisual(narrowRow).TransformBounds(new Rect(0, 0, titleText.ActualWidth, titleText.ActualHeight));
+        var authorBounds = authorText.TransformToVisual(narrowRow).TransformBounds(new Rect(0, 0, authorText.ActualWidth, authorText.ActualHeight));
+        double gap = authorBounds.Top - titleBounds.Bottom;
+        Check(titleButton.MinHeight == 0 && gap is >= 0 and <= 6.0 && Math.Abs(authorBounds.Left - titleBounds.Left) < 1.0,
+            $"narrow track row tightens title/artist vertical spacing (minH={titleButton.MinHeight:F1}, gap={gap:F1}, titleX={titleBounds.Left:F1}, authorX={authorBounds.Left:F1})");
+
+        AppWindow.ResizeClient(new((int)Math.Ceiling(860 * scale), (int)Math.Ceiling(850 * scale)));
+        await Wait(() => list.ContainerFromIndex(0) is ListViewItem item
+            && TryFind<MusicListRowControl>(item) is { ColumnTier: not TrackListColumnTier.Narrow } r
+            && ((Button)r.FindName("MusicTitleButton")).MinHeight >= 33);
+    }
+
     private async Task CheckExplicitCoverBehaviorRemoval(ListView list)
     {
         var image = CoverImage(list, 0)!;
@@ -406,12 +563,14 @@ internal sealed partial class TestWindow
         CoverLoadQueue.Hold = true;
         try
         {
-            int index = CoverLoadQueue.HeldTokens.Count;
-            _all[0].ImageHash = "before-explicit-removal";
-            await Wait(() => CoverLoadQueue.HeldTokens.Count > index);
+            const string targetHash = "before-explicit-removal";
+            int prior = CoverLoadQueue.HeldRequests.Count(r => r.Hash == targetHash);
+            _all[0].ImageHash = targetHash;
+            await Wait(() => CoverLoadQueue.HeldRequests.Count(r => r.Hash == targetHash) > prior);
+            var heldToken = CoverLoadQueue.HeldRequests.Last(r => r.Hash == targetHash).Token;
             behaviors.Remove(behavior);
             Check(image.IsLoaded && behavior.AssociatedObject is null && image.Source is null &&
-                CoverLoadQueue.HeldTokens[index].IsCancellationRequested,
+                heldToken.IsCancellationRequested,
                 "explicitly removing an active behavior detaches it and cancels its request");
         }
         finally
@@ -544,6 +703,23 @@ internal sealed partial class TestWindow
         var image = (Image)detail.FindName("DetailCoverImage");
         detail.ViewModel.CoverSource = realSong;
         await Wait(() => detail.Opacity == 1 && MatchesCover(image, realSong.Id));
+        detail.UpdateLayout();
+        var infoBar = (Grid)detail.FindName("DetailInfoBar");
+        var textGrid = (Grid)detail.FindName("DetailTextGrid");
+        var thirdTitle = (FrameworkElement)detail.FindName("ThirdTitleTextBlock");
+        var actionButtons = (FrameworkElement)detail.FindName("DetailActionButtons");
+        var coverRect = detail.DetailCoverBorder.TransformToVisual(infoBar)
+            .TransformBounds(new Rect(0, 0, detail.DetailCoverBorder.ActualWidth, detail.DetailCoverBorder.ActualHeight));
+        var thirdRect = thirdTitle.TransformToVisual(infoBar)
+            .TransformBounds(new Rect(0, 0, thirdTitle.ActualWidth, thirdTitle.ActualHeight));
+        var buttonsRect = actionButtons.TransformToVisual(infoBar)
+            .TransformBounds(new Rect(0, 0, actionButtons.ActualWidth, actionButtons.ActualHeight));
+        double headerGap = buttonsRect.Top - thirdRect.Bottom;
+        Check(ReferenceEquals(VisualTreeHelper.GetParent(actionButtons), textGrid)
+            && Math.Abs(infoBar.ActualHeight - 150) < 1.5
+            && Math.Abs(buttonsRect.Bottom - coverRect.Bottom) < 1.5
+            && headerGap is >= 0 and < 30,
+            $"{tag} detail header aligns action buttons with 150 DIP cover (infoBarH={infoBar.ActualHeight:F1}, coverBottom={coverRect.Bottom:F1}, buttonsBottom={buttonsRect.Bottom:F1}, gap={headerGap:F1})");
         Check(true, $"{tag} detail displays the representative artwork in its fixed header on entry");
 
         var host = _shell.ShellFrame;

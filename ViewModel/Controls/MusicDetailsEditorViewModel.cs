@@ -46,6 +46,17 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
     public bool IsBusy => IsLoading || IsSaving || IsCoverBusy || Lyrics.IsBusy;
     /// <summary>获取加载、封面或保存错误。</summary>
     public string Error { get; private set => SetProperty(ref field, value); } = "";
+    /// <summary>获取已通过 CLI 补全的摘要提示。</summary>
+    public string CliEnrichmentNotice
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasCliEnrichmentNotice));
+        }
+    } = "";
+    /// <summary>获取是否存在 CLI 补全摘要提示。</summary>
+    public bool HasCliEnrichmentNotice => CliEnrichmentNotice.Length > 0;
     /// <summary>获取是否需要重试初始化读取，不把封面或保存错误误当作重新加载草稿。</summary>
     public bool LoadFailed { get; private set => SetProperty(ref field, value); }
     /// <summary>获取标签是否可编辑；远程曲目沿用只读文件标签策略。</summary>
@@ -129,6 +140,9 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         LoadFailed = false;
         try
         {
+            await _sessions.WaitForBatchAsync();
+            _closed.Token.ThrowIfCancellationRequested();
+            Metadata.ApplyReloaded(Music);
             await Lyrics.LoadAsync();
             _closed.Token.ThrowIfCancellationRequested();
             if (!Lyrics.CanSave)
@@ -140,6 +154,8 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
             var tags = await _database.ReadAdditionalMetadataAsync(Music, _closed.Token);
             _closed.Token.ThrowIfCancellationRequested();
             if (tags is { } loaded && Metadata.ApplyLoaded(loaded)) _host.MetadataChanged();
+            await LoadCliEnrichmentNoticeAsync();
+            _closed.Token.ThrowIfCancellationRequested();
             var bytes = await _host.ReadCoverAsync(Music, _closed.Token);
             // 初始无图是正常状态；主动获取或选择空文件仍由 ApplyCoverAsync 报错。
             if (bytes is { Length: > 0 }) await ApplyCoverAsync(bytes);
@@ -147,6 +163,57 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         catch (OperationCanceledException) when (_stopped) { }
         catch (Exception ex) { if (!_stopped) LoadFailed = true; ReportError(ex); }
         finally { IsLoading = false; }
+    }
+    private async Task LoadCliEnrichmentNoticeAsync()
+    {
+        CliEnrichmentNotice = "";
+        if (!Music.IsLocal || Music.Id <= 0) return;
+        try
+        {
+            var (fieldCount, hasOriginalLyrics, languages) = await LibraryEnrichmentReader
+                .ReadSummaryAsync(_database.GetDbConnection(), Music.Id, _closed.Token);
+            if (_stopped) return;
+            string langText = languages.Length > 0 ? string.Join(", ", languages) : "";
+            if (fieldCount > 0 && hasOriginalLyrics && languages.Length > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliAll"), fieldCount, langText);
+            }
+            else if (fieldCount > 0 && hasOriginalLyrics)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliOriginalAndFields"), fieldCount);
+            }
+            else if (hasOriginalLyrics && languages.Length > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliOriginalAndTranslation"), langText);
+            }
+            else if (fieldCount > 0 && languages.Length > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliBoth"), fieldCount, langText);
+            }
+            else if (fieldCount > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliFieldsOnly"), fieldCount);
+            }
+            else if (hasOriginalLyrics)
+            {
+                CliEnrichmentNotice = ToolUtils.GetString("MusicDetailCliOriginalOnly");
+            }
+            else if (languages.Length > 0)
+            {
+                CliEnrichmentNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    ToolUtils.GetString("MusicDetailCliLyricsOnly"), langText);
+            }
+        }
+        catch (OperationCanceledException) when (_stopped) { }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "读取 CLI 补全提示失败: {MusicId}", Music.Id);
+        }
     }
     private async Task ApplyCoverAsync(byte[]? bytes)
     {

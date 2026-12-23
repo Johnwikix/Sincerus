@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="WinUIMusicPlayer.View.SubView.Settings.PlaybackSpectrumSettingsControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:tool="using:WinUIMusicPlayer.Utils">
+    <controls:SettingsExpander
+        Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrum')}"
+        Description="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumDescription')}"
+        IsEnabled="{x:Bind ViewModel.IsFluidBackgroundEnabled, Mode=OneWay}">
+        <ToggleSwitch
+            MinWidth="0"
+            AutomationProperties.AutomationId="PlaybackSpectrumToggle"
+            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrum')}"
+            IsOn="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=TwoWay}" />
+        <controls:SettingsExpander.Items>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumColor')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <Grid Width="200" ColumnDefinitions="*,Auto">
+                    <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.PlaybackSpectrum.ColorMode, Mode=TwoWay}">
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAdaptiveColor')}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAdaptiveGray')}" />
+                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCustom')}" />
+                    </ComboBox>
+                    <controls:ColorPickerButton
+                        Grid.Column="1"
+                        Margin="8,0,0,0"
+                        SelectedColor="{x:Bind ViewModel.PlaybackSpectrum.CustomColor, Mode=TwoWay}"
+                        Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.PlaybackSpectrum.IsCustomColor), Mode=OneWay}" />
+                </Grid>
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumOpacity')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <NumberBox Width="200" Minimum="0" Maximum="100" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.PlaybackSpectrum.Opacity, Mode=TwoWay}" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumPosition')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <ComboBox Width="200" SelectedIndex="{x:Bind ViewModel.PlaybackSpectrum.Placement, Mode=TwoWay}">
+                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumTop')}" />
+                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBottom')}" />
+                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumAroundArtwork')}" />
+                </ComboBox>
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumStyle')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <ComboBox Width="200" SelectedIndex="{x:Bind ViewModel.PlaybackSpectrum.Style, Mode=TwoWay}">
+                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCurve')}" />
+                    <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBars')}" />
+                </ComboBox>
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumCount')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <NumberBox Width="200" Minimum="1" Maximum="1024" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.PlaybackSpectrum.Count, Mode=TwoWay}" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumSensitivity')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <NumberBox Width="200" Minimum="50" Maximum="500" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.PlaybackSpectrum.Sensitivity, Mode=TwoWay}" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumDelay')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <NumberBox Width="200" Minimum="0" Maximum="2000" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.PlaybackSpectrum.DelayMs, Mode=TwoWay}" />
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBreathing')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <Grid Width="200" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <ToggleSwitch MinWidth="0" VerticalAlignment="Center" OffContent="" OnContent="" IsOn="{x:Bind ViewModel.PlaybackSpectrum.Breathing, Mode=TwoWay}" />
+                    <NumberBox Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                        Minimum="0" Maximum="200" SmallChange="1" SpinButtonPlacementMode="Inline"
+                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumBreathingIntensity')}"
+                        IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Breathing, Mode=OneWay}" Value="{x:Bind ViewModel.PlaybackSpectrum.BreathingIntensity, Mode=TwoWay}" />
+                </Grid>
+            </controls:SettingsCard>
+            <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('PlaybackSpectrumGlow')}"
+                IsEnabled="{x:Bind ViewModel.PlaybackSpectrum.Enabled, Mode=OneWay}">
+                <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.PlaybackSpectrum.Glow, Mode=TwoWay}" />
+            </controls:SettingsCard>
+        </controls:SettingsExpander.Items>
+    </controls:SettingsExpander>
+</UserControl>

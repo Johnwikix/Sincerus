@@ -15,6 +15,7 @@ public static class Program
         Win32.timeBeginPeriod(1);
         try
         {
+            AudioPlayer.Decode.MqaExperiment.Initialize();
             var ipcService = new PlayerIpcService();
             await ipcService.StartAsync();
         }

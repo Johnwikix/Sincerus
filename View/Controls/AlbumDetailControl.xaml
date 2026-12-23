@@ -9,9 +9,10 @@
         <Style x:Key="PropertyCaption" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Thickness x:Key="PivotHeaderItemMargin">0,0,24,0</Thickness>
-        <DataTemplate x:Key="WrappedActionText"><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" /></DataTemplate>
+        <DataTemplate x:Key="WrappedActionText" x:DataType="x:String"><TextBlock Text="{x:Bind}" TextWrapping="Wrap" TextAlignment="Center" /></DataTemplate>
     </UserControl.Resources>
     <Grid x:Name="DetailRoot" RowDefinitions="*,Auto" Padding="32,16,32,20" Background="Transparent">
         <Grid x:Name="HeroLayout" Grid.Row="0" ColumnDefinitions="280,36,*" RowDefinitions="*,0">
@@ -94,11 +95,11 @@
                             <ListView x:Name="TrackList" SelectionMode="None" IsItemClickEnabled="False" HorizontalContentAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.Tracks, Mode=OneWay}">
                                 <ListView.Header>
-                                    <Grid x:Name="TrackHeader" ColumnDefinitions="64,*,*,64" ColumnSpacing="12" Padding="12,0,12,4">
-                                        <TextBlock x:Uid="TrackNumberBox" Style="{StaticResource PropertyCaption}" TextWrapping="Wrap" />
+                                    <Grid x:Name="TrackHeader" ColumnDefinitions="Auto,*,*,Auto" ColumnSpacing="12" Padding="12,0,12,4">
+                                        <TextBlock x:Uid="TrackNumberBox" MinWidth="36" MaxWidth="56" Style="{StaticResource PropertyCaption}" TextWrapping="Wrap" />
                                         <TextBlock x:Uid="TitleTextBlock" Grid.Column="1" Style="{StaticResource PropertyCaption}" TextWrapping="Wrap" />
                                         <TextBlock x:Uid="AuthorTextBlock" Grid.Column="2" Style="{StaticResource PropertyCaption}" TextWrapping="Wrap" />
-                                        <TextBlock x:Uid="DurationTextBlock" Grid.Column="3" Style="{StaticResource PropertyCaption}" TextAlignment="Right" TextWrapping="Wrap" />
+                                        <TextBlock x:Uid="DurationTextBlock" Grid.Column="3" MinWidth="48" Style="{StaticResource PropertyCaption}" TextAlignment="Right" TextWrapping="Wrap" />
                                     </Grid>
                                 </ListView.Header>
                                 <ListView.ItemContainerStyle>
@@ -110,13 +111,13 @@
                                 </ListView.ItemContainerStyle>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AlbumTrackItem">
-                                        <Grid ColumnDefinitions="64,*,*,64" ColumnSpacing="12" Padding="12,7" MinHeight="36">
-                                            <TextBlock Text="{x:Bind Number}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                        <Grid ColumnDefinitions="Auto,*,*,Auto" ColumnSpacing="12" Padding="12,7" MinHeight="36">
+                                            <TextBlock MinWidth="36" MaxWidth="56" Text="{x:Bind Number}" FontSize="12" TextTrimming="CharacterEllipsis"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title}" />
                                             <TextBlock Grid.Column="2" Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Artist}" />
-                                            <TextBlock Grid.Column="3" Text="{x:Bind Duration}" TextAlignment="Right" TextTrimming="CharacterEllipsis"
+                                            <TextBlock Grid.Column="3" MinWidth="48" Text="{x:Bind Duration}" TextAlignment="Right" TextTrimming="CharacterEllipsis"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>

@@ -12,6 +12,7 @@ void Check(bool condition, string description)
 }
 
 LineEndingChecks.Run(parser, Check);
+MixedTranslationChecks.Run(parser, Check);
 
 var lrc = parser.Import("[00:01.00][00:03.000]Hello\n[00:04.00]World", "[00:01.000]译文");
 var parsed = parser.Parse(lrc, 6000);
@@ -72,6 +73,16 @@ Check(LyricsLanguagePolicy.DetectExplicit(cantoneseTtml) == LyricsLanguage.Canto
     "Explicit yue is classified as Cantonese");
 Check(LyricsLanguagePolicy.Detect(cantoneseTtml) == LyricsLanguage.Cantonese,
     "Explicit yue overrides the Mandarin script fallback");
+string formattedLangs = LyricsLanguagePolicy.FormatEnabledLanguages(mandarin: false, cantonese: false, japanese: true, korean: true);
+Check(formattedLangs == "japanese,korean",
+    "FormatEnabledLanguages returns canonical comma-separated list");
+Check(LyricsLanguagePolicy.IsEnabledForDocument(untaggedJapanese, true, formattedLangs) &&
+    LyricsLanguagePolicy.IsEnabledForDocument(untaggedKorean, true, formattedLangs) &&
+    !LyricsLanguagePolicy.IsEnabledForDocument(untaggedTtml, true, formattedLangs) &&
+    !LyricsLanguagePolicy.IsEnabledForDocument(untaggedJapanese, false, formattedLangs) &&
+    !LyricsLanguagePolicy.IsEnabledForDocument(parser.Import("[00:01.000]Hello world"), true, "cantonese,japanese,korean,mandarin") &&
+    LyricsLanguagePolicy.IsEnabledForDocument(untaggedTtml, true, "cantonese"),
+    "CLI-safe pronunciation gate allows enabled scripts, allows Han LRC when cantonese enabled, and rejects English or disabled scripts");
 using var romanizer = new LyricsRomanizer();
 Check(romanizer.RomanizeLine("你好世界", LyricsLanguage.Mandarin).Contains("nǐ", StringComparison.Ordinal),
     "local Mandarin romanizer produces tone-marked pinyin");
@@ -285,7 +296,41 @@ finally
     AppSettings.IsJapanesePronunciationEnabled = savedJapaneseEnabled;
     AppSettings.IsKoreanPronunciationEnabled = savedKoreanEnabled;
 }
+// M10: When only Cantonese is enabled and Mandarin is disabled, explicit pronunciation on Han-only LRC displays,
+// while Han-only LRC without explicit pronunciation does NOT auto-generate Mandarin pinyin.
+bool savedPronunciationEnabled = AppSettings.IsLyricsPronunciationEnabled;
+try
+{
+    AppSettings.LyricsSourceOrder = LyricsSourcePriority.LegacyDatabaseFirstOrder;
+    AppSettings.IsMandarinPronunciationEnabled = false;
+    AppSettings.IsCantonesePronunciationEnabled = true;
+    AppSettings.IsLyricsPronunciationEnabled = true;
+
+    string explicitYuePath = Path.Combine(folder, "explicit-yue-pronunciation.flac");
+    WinUIMusicPlayer.Services.OneShotLyricsCache.Save(
+        explicitYuePath,
+        parser.Import("[00:01.000]歌詞", pronunciation: "[00:01.000]go ci"));
+    var explicitYueDisplay = await resolver.SetLyrics(new() { Path = explicitYuePath, Duration = TimeSpan.FromSeconds(5) }, default);
+    Check(explicitYueDisplay.Count == 1 && explicitYueDisplay[0].PronunciationText == "go ci",
+        "explicit Han-only pronunciation displays via resolver when only Cantonese is enabled");
+
+    string unpronHanPath = Path.Combine(folder, "untagged-han-no-pronunciation.flac");
+    WinUIMusicPlayer.Services.OneShotLyricsCache.Save(
+        unpronHanPath,
+        parser.Import("[00:01.000]歌詞"));
+    var unpronHanDisplay = await resolver.SetLyrics(new() { Path = unpronHanPath, Duration = TimeSpan.FromSeconds(5) }, default);
+    Check(unpronHanDisplay.Count == 1 && string.IsNullOrEmpty(unpronHanDisplay[0].PronunciationText),
+        "Han-only LRC without explicit pronunciation does not auto-generate Mandarin pinyin when only Cantonese is enabled");
+}
+finally
+{
+    AppSettings.LyricsSourceOrder = savedLyricsSourceOrder;
+    AppSettings.IsMandarinPronunciationEnabled = savedMandarinEnabled;
+    AppSettings.IsCantonesePronunciationEnabled = savedCantoneseEnabled;
+    AppSettings.IsLyricsPronunciationEnabled = savedPronunciationEnabled;
+}
 await LineEndingChecks.CheckPlaybackAsync(resolver, repository, db, folder, Check);
+await MixedTranslationIntegrationChecks.RunAsync(parser, resolver, repository, db, folder, Check);
 await EmptyTimestampChecks.RunAsync(parser, resolver, folder, Check);
 await PlaybackCompatibilityChecks.RunAsync(parser, resolver, folder, Check);
 await HighlightTimingChecks.RunAsync(parser, resolver, repository, db, folder, Check);

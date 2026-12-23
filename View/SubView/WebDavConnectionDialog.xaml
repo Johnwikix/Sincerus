@@ -7,11 +7,12 @@
     xmlns:utils="using:WinUIMusicPlayer.Utils"
     x:Uid="WebDavConnectionDialog"
     Title="{x:Bind ViewModel.SourceName}"
+    CornerRadius="10"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}"
     PrimaryButtonClick="Save_Click">
     <Grid RowDefinitions="*,Auto">
-        <ScrollViewer MaxHeight="640">
-            <StackPanel Width="440" Spacing="10">
+        <ScrollViewer MaxHeight="420" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+            <StackPanel MinWidth="260" MaxWidth="440" HorizontalAlignment="Stretch" Spacing="10">
                 <TextBlock Text="{x:Bind ViewModel.HelpText}" TextWrapping="Wrap" />
                 <TextBox x:Uid="WebDavName" Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <TextBox Header="{x:Bind ViewModel.AddressHeader}" IsReadOnly="{x:Bind ViewModel.IsIdentityReadOnly}"

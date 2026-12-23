@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "community.sincerus.chromatic-resonance",
+  "version": "1.0.0",
+  "minHostVersion": "1.0.0",
+  "name": {
+    "default": "Color Bands",
+    "de": "Farbbänder",
+    "en": "Color Bands",
+    "es": "Bandas de Color",
+    "ja": "カラーバンド",
+    "ru": "Цветные полосы",
+    "tr": "Renk şeritleri",
+    "zh-CN": "色彩光带"
+  },
+  "description": {
+    "default": "Audio-reactive chromatic resonance bands (ported from Shadertoy 4tf3zn by Philippe Desgranges, CC BY-NC-SA 3.0).",
+    "zh-CN": "从默认内置迁出的音频响应色彩光带背景（移植自 Philippe Desgranges 作品）。"
+  },
+  "author": "Philippe Desgranges (ported for Sincerus)",
+  "license": "CC-BY-NC-SA-3.0",
+  "entry": "shader.hlsl",
+  "precompiled": "shader.cso",
+  "precompiledHash": "48dba841d4f904ba0ce2b095ad48db47a6ac4bd02ed85a9f334073fb7a5ae101",
+  "render": {
+    "hdrMode": "native",
+    "renderScale": 1.0,
+    "postBlurRatio": 0.0,
+    "previewTime": 1.0
+  },
+  "capabilities": {
+    "needsArtwork": false,
+    "needsAudio": true
+  }
+}

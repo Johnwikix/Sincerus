@@ -75,6 +75,7 @@ namespace WinUIMusicPlayer.Model
         public bool? TitleFromFileName { get; set; }
         public int EncodingKind { get; set; }
         public int SampleRate { get; set; }
+        public bool PlaybackMqa { get; internal set => SetProperty(ref field, value); }
         public bool IsCueTrack { get; set; }
         public string CuePath { get; set; } = "";
         public int CueTrackNo { get; set; }
@@ -141,7 +142,7 @@ namespace WinUIMusicPlayer.Model
         } = new();
     }
 }
-namespace WinUIMusicPlayer.Utils { public static class ToolUtils { public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff } public static string GetString(string key) => key; } }
+namespace WinUIMusicPlayer.Utils { public static class ToolUtils { public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat } public static string GetString(string key) => key; } }
 namespace WinUIMusicPlayer.Extensions { }
 namespace WinUIMusicPlayer.Helper
 {
@@ -156,10 +157,18 @@ namespace WinUIMusicPlayer.Services.WebDav
 }
 namespace WinUIMusicPlayer.ViewModel
 {
-    public sealed class AppViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+    public sealed partial class AppViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
     {
         public AppViewModel()
         {
+#if !REAL_REMOTE
+            State.Playback.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(State.Playback.LocalPlaybackId) or nameof(State.Playback.TransitionPresentation)
+                    or nameof(DisplayedPlaybackMusic) or nameof(IsPlaybackEngineReady))
+                    RefreshMqaPresentation();
+            };
+#endif
             State.Queue.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(State.Queue.Playing)) OnPropertyChanged(nameof(CurrentPlayingList));
@@ -277,6 +286,14 @@ namespace WinUIMusicPlayer.Services
     }
     public sealed class IpcService
     {
+        public List<(string Path, long Id)> PreparedOccurrences { get; } = [];
+        public Func<Task>? PrepareOccurrenceReply { get; set; }
+        public async Task SetAudioOccurrenceAsync(string path, long playbackId)
+        {
+            PreparedOccurrences.Add((path, playbackId));
+            if (PrepareOccurrenceReply != null) await PrepareOccurrenceReply();
+            else await Task.Yield();
+        }
         public BassPlayerIpc.Shared.ProgressSnapshot? Progress
         {
             get => field;

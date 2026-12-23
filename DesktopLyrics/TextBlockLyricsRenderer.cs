@@ -26,6 +26,10 @@ namespace WinUIMusicPlayer.DesktopLyrics
     public sealed class TextBlockLyricsRenderer : IDesktopLyricsRenderer
     {
         private readonly Grid _root = new();
+        private readonly TaskbarLyricsLayout? _taskbar;
+        private bool _switchPending;
+        private bool _maskPending;
+        private bool _disposed;
         private (TextBlock Pron, TextBlock Main, TextBlock Trans)? _mainPair;
         // 双层阴影包裹：
         // 内层贴文字，外层套在内层外（Content = 内层），两者都用文字字形 AlphaMask；
@@ -51,6 +55,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
         private List<LyricLine>? _lyrics;
         private int _currentIndex = -1;
         private double _offsetMs;
+        private double _trackDuration;
         private long _lastTotalMs;
         private double _fontSize = 36;
         private const double TransOpacity = 0.6;   // 翻译行透明度（与 Canvas 渲染器 SecondaryOpacity 一致）
@@ -65,18 +70,37 @@ namespace WinUIMusicPlayer.DesktopLyrics
         // 缓存委托：mask 刷新每次都要 TryEnqueue，方法组转换会每次分配一个新委托
         private readonly DispatcherQueueHandler _applyMasksHandler;
 
-        public TextBlockLyricsRenderer()
+        public TextBlockLyricsRenderer() : this(false) { }
+
+        internal TextBlockLyricsRenderer(bool taskbar)
         {
             _applyMasksHandler = ApplyMasks;
-            var (mainPanel, mainPair) = BuildStack();
-            _mainPair = mainPair;
-            _root.Children.Add(mainPanel);
+            var pair = BuildRows();
+            _mainPair = pair;
+            if (taskbar)
+            {
+                _taskbar = new TaskbarLyricsLayout(pair.Main, _mainShadowOuter!, pair.Pron, _pronShadowOuter!,
+                    pair.Trans, _transShadowOuter!);
+                _root.Children.Add(_taskbar);
+            }
+            else
+            {
+                var panel = new StackPanel
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                panel.Children.Add(_pronShadowOuter);
+                panel.Children.Add(_mainShadowOuter);
+                panel.Children.Add(_transShadowOuter);
+                _root.Children.Add(panel);
+            }
 
             _switchAnimator = new TextBlockSwitchAnimator(
                 new FrameworkElement[] { _pronShadowOuter!, _mainShadowOuter!, _transShadowOuter! })
             {
                 // 新行自下而上轻微滑入，与淡入合成换行动效
-                SlideInDistance = 8,
+                SlideInDistance = taskbar ? 0 : 8,
             };
         }
 
@@ -90,7 +114,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             get
             {
                 if (_mainPair is not { } pair || _root.XamlRoot is null) return null;
-                if (pair.Main.ActualWidth <= 1 || pair.Main.ActualHeight <= 1) return null;
+                if (pair.Main.Visibility != Visibility.Visible || pair.Main.ActualWidth <= 1 || pair.Main.ActualHeight <= 1) return null;
                 var bounds = pair.Main.TransformToVisual(null)
                     .TransformBounds(new Rect(0, 0, pair.Main.ActualWidth, pair.Main.ActualHeight));
                 if (pair.Trans.Visibility == Visibility.Visible && pair.Trans.ActualWidth > 1)
@@ -105,29 +129,37 @@ namespace WinUIMusicPlayer.DesktopLyrics
                         .TransformBounds(new Rect(0, 0, pair.Pron.ActualWidth, pair.Pron.ActualHeight));
                     bounds.Union(pronunciation);
                 }
+                if (_taskbar?.Clip is RectangleGeometry clip)
+                    bounds.Intersect(_taskbar.TransformToVisual(null).TransformBounds(clip.Rect));
                 return bounds;
             }
         }
 
         public void SetStyle(DesktopLyricsStyle style)
         {
+            bool fontChanged = _taskbar is null || _fontSize != style.FontSize || _fontWeight != style.FontWeight ||
+                !string.Equals(_fontFamily?.Source ?? "", style.FontFamily, StringComparison.Ordinal);
+            bool tracksChanged = _showTranslation != style.ShowTranslation || _showPronunciation != style.ShowPronunciation;
             _fontSize = Math.Clamp(style.FontSize, 8, 300);
-            _fontFamily = string.IsNullOrEmpty(style.FontFamily) ? null : new FontFamily(style.FontFamily);
+            if (fontChanged) _fontFamily = string.IsNullOrEmpty(style.FontFamily) ? null : new FontFamily(style.FontFamily);
             _mainBrush = new SolidColorBrush(style.Color);
             _fontWeight = Math.Clamp(style.FontWeight, 100, 900);
             _showTranslation = style.ShowTranslation;
             _showPronunciation = style.ShowPronunciation;
             _shadowStrength = Math.Clamp(style.ShadowAmount, 0, 100) / 50.0;
-            ApplyFont();
+            if (fontChanged) ApplyFont();
             ApplyColor();
-            UpdateText();
+            if (_taskbar is null || tracksChanged) UpdateText();
             RefreshShadowMask();   // 字体/字号变化而文本未变时 UpdateText 会早退，mask 需单独刷新
         }
 
-        public void SetLyrics(IList<LyricLine>? lyrics)
+        public void SetLyrics(IList<LyricLine>? lyrics) => SetLyrics(lyrics, 0);
+
+        internal void SetLyrics(IList<LyricLine>? lyrics, double trackDuration)
         {
+            _trackDuration = trackDuration;
             _lyrics = lyrics as List<LyricLine> ?? (lyrics is null ? null : [.. lyrics]);
-            _currentIndex = -1;
+            _currentIndex = _taskbar is null ? -1 : int.MinValue;
             ApplyCurrentLine(_lastTotalMs - _offsetMs);
         }
 
@@ -142,20 +174,25 @@ namespace WinUIMusicPlayer.DesktopLyrics
             if (Math.Abs(_offsetMs - offsetMs) < 0.5) return;
             _offsetMs = offsetMs;
             ApplyCurrentLine(_lastTotalMs - _offsetMs);
+            if (!_switchPending) UpdateTiming();
         }
 
-        public void SetSuspended(bool suspended) { } // 文本更新由窗口在隐藏期间拦截。
-
-        public void SetIsPlaying(bool isPlaying)
+        internal void SetTrackDuration(double milliseconds)
         {
-            // 文本渲染无需处理暂停；为未来逐字渲染的时钟暂停预留
+            _trackDuration = milliseconds;
+            if (!_switchPending) UpdateTiming();
         }
+
+        public void SetSuspended(bool suspended) => _taskbar?.SetSuspended(suspended);
+        public void SetIsPlaying(bool isPlaying) => _taskbar?.SetPlaying(isPlaying);
 
         public void Dispose()
         {
+            _disposed = true;
+            _taskbar?.SetSuspended(true);
         }
 
-        private (StackPanel Panel, (TextBlock Pron, TextBlock Main, TextBlock Trans) Pair) BuildStack()
+        private (TextBlock Pron, TextBlock Main, TextBlock Trans) BuildRows()
         {
             // HorizontalAlignment.Center 让元素宽度贴住文字本身：字形 AlphaMask 与
             // 阴影 SpriteVisual（按 Content 实际尺寸布置）几何完全重合，杜绝
@@ -214,15 +251,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             trans.SizeChanged += (_, _) => RefreshShadowMask();
             pron.SizeChanged += (_, _) => RefreshShadowMask();
 
-            var panel = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            panel.Children.Add(_pronShadowOuter);
-            panel.Children.Add(_mainShadowOuter);
-            panel.Children.Add(_transShadowOuter);
-            return (panel, (pron, main, trans));
+            return (pron, main, trans);
         }
 
         private static CompositionShadow CreateTextShadow(FrameworkElement content)
@@ -246,17 +275,20 @@ namespace WinUIMusicPlayer.DesktopLyrics
         /// 阴影关闭（强度 0）时跳过 mask 维护。</summary>
         private void RefreshShadowMask()
         {
-            if (_mainShadowInner is null || _mainShadowOuter is null ||
+            if (_disposed || _mainShadowInner is null || _mainShadowOuter is null ||
                 _transShadowInner is null || _transShadowOuter is null ||
                 _pronShadowInner is null || _pronShadowOuter is null ||
                 _shadowStrength <= 0) return;
+            // 动态调整字号会同时触发多行 SizeChanged，合并到同一轮布局后的刷新。
+            if (_taskbar is not null && _maskPending) return;
             ApplyMasks();
-            _root.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, _applyMasksHandler);
+            _maskPending = _root.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, _applyMasksHandler);
         }
 
         private void ApplyMasks()
         {
-            if (_mainPair is not { } pair ||
+            _maskPending = false;
+            if (_disposed || _mainPair is not { } pair ||
                 _mainShadowInner is null || _mainShadowOuter is null ||
                 _transShadowInner is null || _transShadowOuter is null ||
                 _pronShadowInner is null || _pronShadowOuter is null) return;
@@ -274,9 +306,32 @@ namespace WinUIMusicPlayer.DesktopLyrics
         private void ApplyCurrentLine(double effectiveMs)
         {
             int newIndex = FindCurrentLineIndex(effectiveMs);
-            if (newIndex == _currentIndex) return;
+            if (newIndex == _currentIndex)
+            {
+                if (!_switchPending) _taskbar?.SetPlaybackTime(effectiveMs);
+                return;
+            }
             _currentIndex = newIndex;
             UpdateText();
+        }
+
+        private void UpdateTiming()
+        {
+            if (_taskbar is null || _lyrics is null || _currentIndex < 0 || _currentIndex >= _lyrics.Count) return;
+            var line = _lyrics[_currentIndex];
+            double end = line.EndMs;
+            if (_currentIndex + 1 < _lyrics.Count)
+            {
+                double next = _lyrics[_currentIndex + 1].StartMs;
+                if (next > line.StartMs && (!(end > line.StartMs) || next < end)) end = next;
+            }
+            // 普通末句的投影可能是未知曲长时的临时值。显式行尾只裁短，不能延长。
+            if (_trackDuration > 0 && double.IsFinite(_trackDuration))
+            {
+                double trackEnd = _trackDuration - _offsetMs;
+                end = line.UsesTrackEnd ? trackEnd : Math.Min(end, trackEnd);
+            }
+            _taskbar.SetTiming(line.StartMs, end, _lastTotalMs - _offsetMs, _offsetMs);
         }
 
         private void UpdateText()
@@ -292,11 +347,14 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 pron = line.PronunciationText ?? string.Empty;
             }
 
-            bool transVisible = _showTranslation && !string.IsNullOrEmpty(trans);
-            bool pronVisible = _showPronunciation && !string.IsNullOrEmpty(pron);
+            bool transVisible = _showTranslation && (_taskbar is null ? trans.Length > 0 : !string.IsNullOrWhiteSpace(trans));
+            bool pronVisible = _showPronunciation && (_taskbar is null ? pron.Length > 0 : !string.IsNullOrWhiteSpace(pron));
             if (main == _appliedMain && trans == _appliedTrans && pron == _appliedPron &&
                 transVisible == _appliedTransVisible && pronVisible == _appliedPronVisible)
+            {
+                if (!_switchPending) UpdateTiming();
                 return;
+            }
 
             // 上一行有内容才做退场淡出（首行/从空到有直接淡入即可）
             bool fadeOutFirst = _appliedMain.Length > 0;
@@ -306,18 +364,25 @@ namespace WinUIMusicPlayer.DesktopLyrics
             _appliedTransVisible = transVisible;
             _appliedPronVisible = pronVisible;
 
+            _switchPending = true;
             _switchAnimator.Switch(() =>
             {
-                if (_mainPair is not { } pair) return;
+                if (_disposed || _mainPair is not { } pair || _appliedMain != main || _appliedTrans != trans || _appliedPron != pron)
+                    return;
+                _switchPending = false;
                 pair.Main.Text = main;
-                pair.Trans.Text = trans;
-                pair.Pron.Text = pron;
-                pair.Trans.Visibility = transVisible
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-                pair.Pron.Visibility = pronVisible
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
+                pair.Trans.Text = _taskbar is null ? trans : trans.ReplaceLineEndings(" ");
+                pair.Pron.Text = _taskbar is null ? pron : pron.ReplaceLineEndings(" ");
+                if (_taskbar is not null)
+                {
+                    _taskbar.SetTracks(main, pronVisible, transVisible);
+                    UpdateTiming();
+                }
+                else
+                {
+                    pair.Trans.Visibility = transVisible ? Visibility.Visible : Visibility.Collapsed;
+                    pair.Pron.Visibility = pronVisible ? Visibility.Visible : Visibility.Collapsed;
+                }
                 RefreshShadowMask();
             }, fadeOutFirst);
         }
@@ -326,9 +391,14 @@ namespace WinUIMusicPlayer.DesktopLyrics
         {
             if (_mainPair is not { } pair) return;
             var fontWeight = new FontWeight { Weight = (ushort)_fontWeight };
-            pair.Main.FontSize = _fontSize;
-            pair.Trans.FontSize = _fontSize * 0.75;
-            pair.Pron.FontSize = _fontSize * 0.6;
+            if (_taskbar is not null)
+                _taskbar.SetFont(_fontSize);
+            else
+            {
+                pair.Main.FontSize = _fontSize;
+                pair.Trans.FontSize = _fontSize * 0.75;
+                pair.Pron.FontSize = _fontSize * 0.6;
+            }
             pair.Main.FontWeight = fontWeight;
             pair.Trans.FontWeight = fontWeight;
             pair.Pron.FontWeight = fontWeight;

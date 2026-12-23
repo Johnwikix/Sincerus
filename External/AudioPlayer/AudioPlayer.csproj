@@ -36,4 +36,12 @@
     <ProjectReference Include="..\BassPlayerIpc.Shared\BassPlayerIpc.Shared.csproj" />
   </ItemGroup>
 
+  <!-- 软件 Core 随正式版编译。只有独立测试构建允许指定载体、端点和采集路径。 -->
+  <PropertyGroup Condition="'$(EnableExperimentalMqaCore)' == 'true'">
+    <DefineConstants>$(DefineConstants);EXPERIMENTAL_MQA_CORE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="Decode/MqaCore/LICENSE.txt" Link="Licenses/MqaCore.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

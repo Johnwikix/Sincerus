@@ -13,5 +13,6 @@ public sealed class DesktopLyricsState : ObservableObject
     public bool AutoHideTaskbarOnPlayingDetail { get; set => SetProperty(ref field, value); }
     public DesktopLyricsMode Mode { get; set => SetProperty(ref field, value); } = DesktopLyricsMode.Floating;
     public bool IsMainWindowShown { get; set => SetProperty(ref field, value); }
+    public bool IsMainWindowMinimized { get; set => SetProperty(ref field, value); }
     public bool IsPlayingDetailVisible { get; set => SetProperty(ref field, value); }
 }

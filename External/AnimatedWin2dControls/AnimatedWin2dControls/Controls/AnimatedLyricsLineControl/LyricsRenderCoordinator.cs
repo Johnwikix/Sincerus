@@ -36,8 +36,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         private void InvalidateHost()
         {
-            // The transparent image is redrawn directly by its composition clock.
             if (TransparentInput is null) Canvas?.Invalidate();
+            else _transparentIdle = false;
         }
 
         /// <summary>
@@ -162,6 +162,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         private double _cachedOffsetMs;
         private bool _cachedIsPlaying;
         private double _cachedLyricsBlurAmount = 4.0;
+        private PlaybackHdrColor _frameHdr;
         private double _cachedGlowAmount;
         private double _cachedCharFloatAmount;
         private double _cachedCharScaleAmount;
@@ -265,6 +266,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             {
                 if (_shutdown) return;
                 DiscardMeasurement();
+                _layoutCursor = 0;
+                _preparedLayout = null;
                 ResetEdgeFadeMask();
                 ReleaseLyricsPerspective();
                 _layoutDirty = true;
@@ -345,7 +348,11 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         // ── Bus Handlers ──────────────────────────────────────────────────────
 
         private void OnCurrentPlayingTimeChanged(long totalMs) => _cachedCurrentPlayingTimeMs = totalMs;
-        private void OnIsPlayingChanged(bool value) => _cachedIsPlaying = value;
+        private void OnIsPlayingChanged(bool value)
+        {
+            if (_cachedIsPlaying != value) _transparentIdle = false;
+            _cachedIsPlaying = value;
+        }
         private void OnOffsetMsChanged(double value) => _cachedOffsetMs = value;
 
         private void OnLyricsFontSizeChanged(double value)
@@ -466,7 +473,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             }
             if (next is null) return;
             var layout = CurrentLayout();
-            if (layout != _measurement)
+            if (_measuredCount == 0 || (TransparentInput is null && layout != _measurement))
             {
                 _measurement = layout;
                 _measuredCount = 0;
@@ -476,7 +483,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             double frameMs = 1000 / Math.Max(1, _cachedTargetFrameRate);
             double share = _renderLines.Count > 0 && _lyricsOpacity > 0 ? 0.12 : 0.22;
             double budgetMs = Math.Clamp(frameMs * share, 0.75, 4);
-            _measuredCount = layout.Measure(sender, next, _measuredCount, budgetMs);
+            _measuredCount = _measurement.Measure(sender, next, _measuredCount, budgetMs);
         }
 
         private void DiscardMeasurement()
@@ -521,6 +528,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
             var previous = _renderLines;
             _renderLines = next;
+            ClearTransparentFrame();
+            _layoutCursor = 0;
+            _preparedLayout = null;
             if (ReferenceEquals(next, _measuringLines) && _measuredCount == next.Count)
             {
                 _measuringLines = null;
@@ -572,26 +582,44 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         private double _lastLayoutHeight;
         private LyricsLayoutManager.TextLayout? _preparedLayout;
 
-        private void EnsureLayout(ICanvasResourceCreator resourceCreator)
+        private int _layoutCursor;
+        private LyricsLayoutManager.TextLayout _layoutPass;
+
+        private bool EnsureLayout(ICanvasResourceCreator resourceCreator)
         {
-            if (_renderLines.Count == 0) return;
+            if (_renderLines.Count == 0) return true;
             var layoutLines = _renderLines;
 
             double regionW = RegionW;
             double regionH = RegionH;
 
             if (!_layoutDirty && Math.Abs(regionW - _lastLayoutWidth) < 0.5 && Math.Abs(regionH - _lastLayoutHeight) < 0.5)
-                return;
-
-            _lastLayoutWidth = regionW;
-            _lastLayoutHeight = regionH;
+                return true;
 
             try
             {
-                var layout = CurrentLayout();
+                // Finish a consistent pass even during continuous resize. The image keeps the
+                // last completed pixels while these native layouts are replaced in place.
+                bool transparent = TransparentInput is not null;
+                if (!transparent || _layoutCursor == 0)
+                    _layoutPass = transparent && _preparedLayout.HasValue ? _preparedLayout.Value : CurrentLayout();
+                var layout = _layoutPass;
                 if (_preparedLayout != layout)
-                    layout.Measure(resourceCreator, layoutLines);
+                {
+                    double frameMs = 1000 / Math.Max(1, _cachedTargetFrameRate);
+                    double budgetMs = transparent ? Math.Clamp(frameMs * 0.22, 0.75, 4) : 0;
+                    int measured = layout.Measure(resourceCreator, layoutLines, transparent ? _layoutCursor : 0, budgetMs);
+                    if (measured < layoutLines.Count)
+                    {
+                        _layoutCursor = measured;
+                        _layoutDirty = true;
+                        return false;
+                    }
+                }
+                _layoutCursor = 0;
                 _preparedLayout = null;
+                _lastLayoutWidth = layout.Width;
+                _lastLayoutHeight = layout.Height;
                 LyricsLayoutManager.ArrangeCurrentHeights(layoutLines, layout.FontSize, layout.Alignment, layout.Width);
 
                 if (_currentLineIndex >= 0)
@@ -600,8 +628,12 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                     if (targetScroll.HasValue)
                     {
                         _canvasYScrollTransition.JumpTo(targetScroll.Value);
-                        _mouseYScrollTransition.JumpTo(0);
-                        _pendingMouseScrollY = 0;
+                        // A wheel gesture can start while a retained image is being remeasured.
+                        if (!_userScrolling)
+                        {
+                            _mouseYScrollTransition.JumpTo(0);
+                            _pendingMouseScrollY = 0;
+                        }
                         _targetScrollY = targetScroll.Value;
                         _smoothedScrollY = targetScroll.Value;
                         _lastTargetScrollY = targetScroll.Value;
@@ -612,7 +644,55 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             {
                 DisposeRenderLineCaches();
                 _layoutDirty = true;
+                _layoutCursor = 0;
+                return false;
             }
+            return true;
+        }
+
+        // The transparent host owns both Update and Draw on the UI thread. Keep polling the
+        // cheap clock so paused seeks and navigation can wake it without another subscription.
+        private bool _transparentIdle;
+
+        internal bool NeedsTransparentFrame()
+        {
+            if (Volatile.Read(ref _pendingLines) is not null || _fadingOut || _preparingEntrance || _lyricsOpacity < 1)
+                return true;
+            if (_renderLines.Count == 0) return false;
+            if (!_transparentIdle || _cachedIsPlaying || _layoutDirty || _hoverDirty || IsMeasuringLayout)
+                return true;
+            var projection = GetPlaybackSpatialProjection();
+            if (projection.HasValue != _usedPlaybackSpatialProjection || (projection.HasValue && projection.Value != _lyricsProjection))
+                return true;
+            double time = TimeProgressBus.TryReadClock(out long clockMs) ? clockMs : _cachedCurrentPlayingTimeMs;
+            return time - _cachedOffsetMs != _lastScrollPositionMs;
+        }
+
+        internal bool IsMeasuringLayout { get; private set; }
+        internal bool HasArrangedLyrics => _transparentFrame.Layout.Width > 0;
+        internal float LyricsOpacity => _lyricsOpacity;
+
+        private bool HasVisibleMotion(int first, int last)
+        {
+            for (int i = first; i <= last; i++)
+            {
+                var line = _renderLines[i];
+                if ((UsesLineScroll && line.ScrollMotion.IsMoving) || line.YOffsetTransition.IsTransitioning
+                    || line.ScaleTransition.IsTransitioning || line.BlurAmountTransition.IsTransitioning
+                    || line.PlayedPrimaryOpacityTransition.IsTransitioning || line.UnplayedPrimaryOpacityTransition.IsTransitioning
+                    || line.SecondaryOpacityTransition.IsTransitioning || line.EntryGlowTransition is { IsTransitioning: true }
+                    || line.IsWordEffectsRetiring)
+                    return true;
+                if (!line.WasWordAnimationEnabled) continue;
+                foreach (var character in line.PrimaryRenderChars)
+                {
+                    if (character.ScaleTransition.IsTransitioning || character.GlowTransition.IsTransitioning
+                        || (character.FloatTransition.IsTransitioning
+                            && Math.Abs(character.FloatTransition.Value - character.FloatTransition.TargetValue) > 0.01))
+                        return true;
+                }
+            }
+            return false;
         }
 
         // ── Update ──────────────────────────────────────────────────────────────
@@ -622,19 +702,27 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         /// <summary>消费帧时间值；原始 ABI 宿主不需要构造托管 Update 事件参数。</summary>
         public void OnUpdate(ICanvasResourceCreator sender, TimeSpan elapsedTime)
+            => OnUpdate(sender, elapsedTime, default);
+
+        public void OnUpdate(ICanvasResourceCreator sender, TimeSpan elapsedTime, PlaybackHdrColor hdr)
         {
             lock (_renderGate)
             {
                 if (_shutdown || _presentationDetached) return;
                 MeasureIncomingLyrics(sender);
                 AdvanceLyricsTransition(elapsedTime);
-                if (!_fadingOut) UpdateCore(sender, elapsedTime);
+                if (!_fadingOut)
+                {
+                    _frameHdr = hdr;
+                    UpdateCore(sender, elapsedTime);
+                }
             }
         }
 
         private void UpdateCore(ICanvasResourceCreator sender, TimeSpan elapsedTime)
         {
-            EnsureLayout(sender);
+            IsMeasuringLayout = !EnsureLayout(sender);
+            if (IsMeasuringLayout) return;
             var lines = _renderLines;
             if (lines.Count == 0) return;
 
@@ -712,8 +800,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 && Math.Abs(currentTimeMs - _lastScrollPositionMs - (_cachedIsPlaying ? dt * 1000 : 0)) > SyncThresholdMs;
             _lastScrollPositionMs = currentTimeMs;
 
-            if (!_userScrolling && (_cachedIsPlaying || UsesLineScroll || isSecondaryLayoutAnimating)
-                && _currentLineIndex >= 0 && _currentLineIndex < lines.Count)
+            // A paused seek can change the target in every easing mode. Respect the wheel
+            // override until its cooldown ends, then pick up the latest playback position.
+            if (!_userScrolling && _currentLineIndex >= 0 && _currentLineIndex < lines.Count)
             {
                 var targetScroll = LyricsLayoutManager.CalculateTargetScrollOffset(lines, _currentLineIndex);
                 if (targetScroll.HasValue)
@@ -730,7 +819,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                         _targetScrollY = targetScroll.Value;
                         _smoothedScrollY = targetScroll.Value;
                     }
-                    else if (_cachedScrollEasingMode == EaseMode.Continuous && !UsesLineScroll)
+                    else if (_cachedIsPlaying && _cachedScrollEasingMode == EaseMode.Continuous && !UsesLineScroll)
                     {
                         _canvasYScrollTransition.SetDurationMs(300);
                         _canvasYScrollTransition.Start(targetScroll.Value);
@@ -744,6 +833,7 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 }
             }
 
+            _hoverDirty |= _layoutDirty || _canvasYScrollTransition.IsTransitioning || _mouseYScrollTransition.IsTransitioning;
             _canvasYScrollTransition.Update(elapsedTime);
             _mouseYScrollTransition.Update(elapsedTime);
 
@@ -831,7 +921,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 _cachedScrollEasingMode == EaseMode.FlowWave && !_userScrolling,
                 isSecondaryLayoutAnimating,
                 wordByWordEffectMode: _cachedWordByWordEffectMode,
-                animateLineGlow: _cachedIsPlaying);
+                animateLineGlow: _cachedIsPlaying,
+                hdr: _frameHdr,
+                playedColor: _playedColor);
 
             if (_cachedIsFanLyricsEnabled)
             {
@@ -839,11 +931,16 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                     elapsedTime, isScrollSeek || _layoutDirty || isSecondaryLayoutAnimating);
             }
 
-            _layoutDirty = false;
+            // Coalesce geometry/style changes received mid-pass into one follow-up pass.
+            _layoutDirty = _layoutDirty && TransparentInput is not null && _layoutPass != CurrentLayout();
             _isUserScrollingChanged = false;
 
             _hoverDirty |= projectionChanged || HasTransformedLyrics;
             HandleHoverUpdates(combinedScroll, canvasHeight, playingLineTopOffsetFactor);
+            if (TransparentInput is not null)
+                _transparentIdle = !_cachedIsPlaying && !isSecondaryLayoutAnimating && !HasTransformedLyrics
+                    && !_userScrolling && !_mouseYScrollTransition.IsTransitioning && !_canvasYScrollTransition.IsTransitioning
+                    && !HasVisibleMotion(first, last);
         }
 
         private LyricScrollTiming UpdateLineScrolls(
@@ -952,7 +1049,12 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             {
                 if (_shutdown || _presentationDetached) return;
                 // Invalidate may request a draw while the animation is paused, without Update.
-                if (consumePendingLyrics && AdvanceLyricsTransition(TimeSpan.Zero)) UpdateCore(sender, TimeSpan.Zero);
+                if (consumePendingLyrics && AdvanceLyricsTransition(TimeSpan.Zero))
+                {
+                    _frameHdr = hdr;
+                    UpdateCore(sender, TimeSpan.Zero);
+                }
+                if (IsMeasuringLayout) return;
                 bool projectionChanged = playbackProjection is { } projection
                     ? SetLyricsProjection(projection)
                     : _usedPlaybackSpatialProjection && UpdateLyricsProjection(TimeSpan.Zero);
@@ -1068,7 +1170,13 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
             var layout = new Rect(RegionX, RegionY, rw, rh);
             var viewport = GetLyricsPaintBounds(layout);
             var sourceBounds = GetLyricsSourceBounds(layout, viewport);
-            using var clip = ds.CreateLayer(_lyricsOpacity, _lyricsProjection.IsIdentity ? sourceBounds : viewport);
+            if (TransparentInput is not null)
+                _transparentFrame = GetHitTestFrame(layout, viewport, sourceBounds, _cachedPlayingLineTopOffset,
+                    _smoothedScrollY + _mouseYScrollTransition.Value);
+            // The transparent host fades its Image, including the last completed frame
+            // retained during a layout pass. Other hosts composite the fade here.
+            using var clip = ds.CreateLayer(TransparentInput is null ? _lyricsOpacity : 1,
+                _lyricsProjection.IsIdentity ? sourceBounds : viewport);
             if (_lyricsProjection.IsIdentity)
             {
                 DrawFeatheredLyrics(sender, ds, layout, sourceBounds, hdr);
@@ -1288,6 +1396,9 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
         private void DisposeRenderLines()
         {
             DiscardMeasurement();
+            _layoutCursor = 0;
+            _preparedLayout = null;
+            IsMeasuringLayout = false;
             ClearDrawTracking();
             DisposeLineList(_renderLines);
         }
@@ -1326,29 +1437,42 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         public void OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
         {
+            if (_shutdown || InputElement is not { } input) return;
+            using var point = PointerPointScope.GetCurrentPoint(e, input);
+            if (TryScrollAt(point.Position, point.MouseWheelDelta)) e.Handled = true;
+        }
+
+        private bool TryScrollAt(Point position, int wheelDelta)
+        {
             lock (_renderGate)
             {
-                if (_shutdown) return;
-                OnPointerWheelChangedCore(e);
+                if (_shutdown || _renderLines.Count == 0) return false;
+                if (TransparentInput is not null)
+                {
+                    if (_fadingOut || Volatile.Read(ref _pendingLines) is not null || !TryMapTransparentPoint(ref position))
+                        return false;
+                    if (!Contains(_transparentFrame.Layout, position) && FindVisibleLine(position, _transparentFrame) < 0)
+                        return false;
+                }
+                else if (IsMeasuringLayout || !IsPointerInLyricsRegion(position)
+                    && (!HasTransformedLyrics || FindHoveredLyricsLine(position, _smoothedScrollY + _mouseYScrollTransition.Value,
+                        RegionH, _cachedPlayingLineTopOffset) < 0)) return false;
+
+                SetWheelTarget(_pendingMouseScrollY + wheelDelta * WheelScrollPixels * _cachedScrollSensitivity / 120.0);
+                _isUserScrollingChanged |= !_userScrolling;
+                _userScrolling = true;
+                _userScrollCooldownSec = UserScrollCooldown;
+                InvalidateHost();
+                return true;
             }
         }
 
-        private void OnPointerWheelChangedCore(PointerRoutedEventArgs e)
+        private void SetWheelTarget(double offset)
         {
-            if (_renderLines.Count == 0) return;
-            // 同一事件使用一个有作用域的原生快照，避免 PointerPoint/Properties 投影。
-            using var point = PointerPointScope.GetCurrentPoint(e, InputElement);
-            if (!IsPointerInLyricsRegion(point.Position)
-                && (!HasTransformedLyrics || FindHoveredLyricsLine(point.Position, _smoothedScrollY + _mouseYScrollTransition.Value,
-                    RegionH, _cachedPlayingLineTopOffset) < 0)) return;
-            double delta = point.MouseWheelDelta * WheelScrollPixels * _cachedScrollSensitivity / 120.0;
-            _pendingMouseScrollY += delta;
-            _mouseYScrollTransition.Start(_pendingMouseScrollY);
-            _isUserScrollingChanged = !_userScrolling;
-            _userScrolling = true;
-            _userScrollCooldownSec = UserScrollCooldown;
-            InvalidateHost();
-            e.Handled = true;
+            // Opposite deltas or a tap can cancel a pending tween before its first tick.
+            _pendingMouseScrollY = offset;
+            if (_mouseYScrollTransition.Value == offset) _mouseYScrollTransition.JumpTo(offset);
+            else _mouseYScrollTransition.Start(offset);
         }
 
         public void OnPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -1382,24 +1506,37 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
 
         public void OnTapped(object sender, TappedRoutedEventArgs e)
         {
+            if (!_shutdown && InputElement is { } input) TapAt(e.GetPosition(input));
+        }
+
+        private void TapAt(Point position)
+        {
             TimeSpan? seekTime;
             lock (_renderGate)
             {
                 if (_shutdown) return;
-                seekTime = GetTappedTime(e);
+                seekTime = GetTappedTime(position);
             }
             // Host callbacks can trigger playback/UI work; never invoke them under the render lock.
             if (seekTime is { } time) LyricLineClicked?.Invoke(this, time);
         }
 
-        private TimeSpan? GetTappedTime(TappedRoutedEventArgs e)
+        private TimeSpan? GetTappedTime(Point tapPosition)
         {
             if (_renderLines.Count == 0 || _fadingOut || Volatile.Read(ref _pendingLines) is not null) return null;
 
-            double playingLineTopOffsetFactor = _cachedPlayingLineTopOffset;
-            double combinedScroll = _smoothedScrollY + _mouseYScrollTransition.Value;
-            var tapPosition = e.GetPosition(InputElement);
-            int hovered = FindHoveredLyricsLine(tapPosition, combinedScroll, RegionH, playingLineTopOffsetFactor);
+            int hovered;
+            if (TransparentInput is not null)
+            {
+                if (!TryMapTransparentPoint(ref tapPosition)) return null;
+                hovered = FindVisibleLine(tapPosition, _transparentFrame);
+            }
+            else
+            {
+                if (IsMeasuringLayout) return null;
+                hovered = FindHoveredLyricsLine(tapPosition, _smoothedScrollY + _mouseYScrollTransition.Value,
+                    RegionH, _cachedPlayingLineTopOffset);
+            }
 
             if (hovered >= 0 && hovered < _renderLines.Count)
             {
@@ -1409,8 +1546,8 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl
                 // auto-scroll 把新播放行平滑拉到中央，避免双 source of truth。
                 // 但仍要清掉用户滚动态：否则 OnUpdate 的 auto-scroll 守卫
                 // (if (!_userScrolling && ...)) 会卡住直到 cooldown 过期。
-                _mouseYScrollTransition.Start(0);
-                _pendingMouseScrollY = 0;
+                SetWheelTarget(0);
+                _isUserScrollingChanged |= _userScrolling;
                 _userScrolling = false;
                 _userScrollCooldownSec = 0;
 

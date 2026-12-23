@@ -39,9 +39,12 @@ namespace WinUIMusicPlayer.Utils
     internal static partial class ToolUtils
     {
         internal static string GetDisplayCoverCachePath(string path) => PlaybackCoverImage.GetCachePath(path);
+        internal static Task? RawCoverGate { get; set; }
         internal static int RawCoverLookups { get; private set; }
         internal static string FindRawCachePath(string hash)
         {
+            // Only the background decoders wait. The UI can still reveal or dismiss the page.
+            if (Thread.CurrentThread.IsThreadPoolThread) RawCoverGate?.Wait(TimeSpan.FromSeconds(5));
             RawCoverLookups++;
             return hash;
         }
@@ -148,6 +151,8 @@ namespace WinUIMusicPlayer.View
 
         public PlayingDetailViewModel ViewModel { get; }
         internal ImageSwitcher Cover => DetailCoverSwitcher;
+        internal Grid HeaderPanel => LeftControlPanel;
+        internal Grid CoverFrame => CoverContainer;
         internal AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.AdvanceLyricsCanvasControl StandaloneLyrics => LyricsView;
         internal Rect LyricsPane => LyricsRegionHost.TransformToVisual(this).TransformBounds(
             new Rect(0, 0, LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight));
@@ -213,17 +218,32 @@ namespace WinUIMusicPlayer.View
 
         public void PauseCanvasRendering()
         {
+            _spatialPagePaused = true;
+            RefreshSpatialProjection();
             if (ProbeTitle is { } title) title.IsActive = false;
             NowPlaying?.PauseRendering();
+            LyricsView?.PauseRendering();
             SetTitleScenePreparation(false);
             StopSceneCoverRendering();
+            Bindings.StopTracking();
         }
 
         public void ResumeCanvasRendering(bool prepareHdr = false)
         {
+            if (_spatialPagePaused)
+            {
+                _spatialPagePaused = false;
+                ViewModel.RefreshPresentation();
+                Bindings.Initialize();
+                UpdateSceneCoverBounds();
+                RefreshSceneCover();
+                ScheduleLyricsRegionUpdate();
+            }
+            RefreshSpatialProjection();
             SetTitleScenePreparation(prepareHdr);
             if (ProbeTitle is { } title) title.IsActive = true;
             NowPlaying?.ResumeRendering();
+            LyricsView?.ResumeRendering();
         }
 
         private void SetTitleScenePreparation(bool preparing) => ProbeTitle?.PrepareScenePresentation(preparing);
@@ -243,13 +263,14 @@ namespace WinUIMusicPlayer.View
         private void RefreshPresentation(object? sender, PropertyChangedEventArgs e)
         {
             ViewModel.RefreshPresentation();
+            if (e.PropertyName == nameof(AppViewModel.LyricsMargin)) ScheduleLyricsRegionUpdate();
             RefreshSpatialProjection();
         }
 
         private void UpdatePresentation(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(PlayingDetailViewModel.UseHdrPresentation)) UpdateHdrPresentation();
-            else if (e.PropertyName == nameof(PlayingDetailViewModel.UseAcrylicLyricsPresentation)) ScheduleLyricsRegionUpdate();
+            else if (e.PropertyName == nameof(PlayingDetailViewModel.IsLyricsActive)) ScheduleLyricsRegionUpdate();
         }
 
         private void ScheduleLyricsRegionUpdate()
@@ -257,8 +278,10 @@ namespace WinUIMusicPlayer.View
             {
                 UpdateStandaloneLyricsRegion();
                 if (NowPlaying is { } canvas && LyricsRegionHost.ActualWidth > 0)
-                    canvas.LyricsRegion = LyricsRegionHost.TransformToVisual(canvas).TransformBounds(
-                        new Rect(0, 0, LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight));
+                    canvas.LyricsRegion = PlaybackLyricsLayout.TextRegion(
+                        LyricsRegionHost.TransformToVisual(canvas).TransformBounds(
+                            new Rect(0, 0, LyricsRegionHost.ActualWidth, LyricsRegionHost.ActualHeight)),
+                        ViewModel.AppViewModel.LyricsMargin);
                 UpdateSpatialLayout(force: true);
             });
         private void LyricsRegionHost_SizeChanged(object sender, SizeChangedEventArgs args) => ScheduleLyricsRegionUpdate();

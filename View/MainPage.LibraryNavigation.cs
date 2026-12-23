@@ -10,14 +10,21 @@ namespace WinUIMusicPlayer.View;
 public sealed partial class MainPage
 {
     private MusicDetailsRequest? _pendingMusicDetails;
+    private bool _reopenPlayback;
     private bool _returnPlayingAfterDetails;
     private bool _backBeforeMusicDetails;
     private readonly MusicDetailsPresenter _detailsPresenter;
 
-    private void PrepareForBrowseNavigation()
+    private void ClearPendingNavigation()
     {
+        _reopenPlayback = false;
         _pendingMusicDetails = null;
         _returnPlayingAfterDetails = false;
+    }
+
+    private void PrepareForBrowseNavigation()
+    {
+        ClearPendingNavigation();
         if (_playingNavigation.IsPreparingShow)
             NavigatebackToMusicBrowsePage();
         if (!_detailsPresenter.IsOpen) return;
@@ -76,6 +83,7 @@ public sealed partial class MainPage
         CloseQueue();
         if (_isPageTransitioning)
         {
+            _reopenPlayback = false;
             _pendingMusicDetails = request;
             if (_playingNavigation.IsPreparingShow)
                 NavigatebackToMusicBrowsePage();

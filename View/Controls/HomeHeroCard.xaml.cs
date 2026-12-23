@@ -101,11 +101,11 @@ public sealed partial class HomeHeroCard : UserControl
         {
             double width = availableSize.Width;
             double height = availableSize.Height;
-            bool compact = width < 360 || height < 220;
-            double margin = compact ? 12 : 40;
-            ActionPanel.Margin = compact ? new Thickness(12) : new Thickness(40, 24, 24, 24);
-            ActionPanel.MaxWidth = System.Math.Min(300, System.Math.Max(0, width - margin - (compact ? 12 : 24)));
-            TitleText.FontSize = compact ? 20 : 28;
+            bool compact = width < 500 || height < 250;
+            double margin = compact ? 16 : 40;
+            ActionPanel.Margin = compact ? new Thickness(16) : new Thickness(40, 24, 24, 24);
+            ActionPanel.MaxWidth = System.Math.Min(300, System.Math.Max(0, width - margin - (compact ? 16 : 24)));
+            TitleText.FontSize = compact ? 22 : 28;
             TitleText.MaxLines = height < 170 ? 1 : 2;
             DescriptionText.Visibility = height < 260 ? Visibility.Collapsed : Visibility.Visible;
             PlayButton.MinWidth = System.Math.Min(120, ActionPanel.MaxWidth);

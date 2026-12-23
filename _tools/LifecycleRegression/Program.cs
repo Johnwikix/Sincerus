@@ -11,6 +11,11 @@ foreach (bool ready in new[] { false, true })
     if (ready) { lifecycle.TransitionTo(AppPhase.Initializing); lifecycle.TransitionTo(AppPhase.Ready); }
     var order = new List<string>();
     var shutdown = new ShutdownCoordinator(lifecycle, NullLogger<ShutdownCoordinator>.Instance);
+    shutdown.RegisterLibraryClose(drained =>
+    {
+        order.Add(drained ? "released" : "retained");
+        return Task.CompletedTask;
+    });
     shutdown.RegisterCleanup(() => order.Add("window"));
     shutdown.RegisterCleanup(() => { order.Add("audio"); throw new IOException("cleanup failure"); });
     shutdown.RegisterSave(() => { order.Add("save"); return Task.CompletedTask; });
@@ -21,7 +26,7 @@ foreach (bool ready in new[] { false, true })
     hold.SetResult();
     Check(await exiting, "First caller owns shutdown");
     Check(lifecycle.StoppingToken.IsCancellationRequested, "Exit must cancel in-flight startup waits");
-    Check(string.Join(',', order) == (ready ? "save,host,audio,window" : "audio,window"), "Shutdown ordering or early persistence is wrong");
+    Check(string.Join(',', order) == (ready ? "save,host,audio,window,retained" : "audio,window,retained"), "Shutdown ordering or early persistence is wrong");
     try { lifecycle.TransitionTo(AppPhase.Ready); throw new Exception("Shutdown resurrected"); }
     catch (OperationCanceledException) { }
     bool lateDisposed = false;
@@ -29,6 +34,37 @@ foreach (bool ready in new[] { false, true })
     Check(lateDisposed, "Late-created resource leaked after shutdown drained");
 }
 Console.WriteLine("PASS: early exit skips persistence/host; ready exit saves once; failure does not skip cleanup; stopping cannot become ready.");
+
+foreach (bool ready in new[] { false, true })
+{
+    var lifecycle = new AppLifecycle();
+    lifecycle.TransitionTo(AppPhase.Initializing);
+    if (ready) lifecycle.TransitionTo(AppPhase.Ready);
+    var shutdown = new ShutdownCoordinator(lifecycle, NullLogger<ShutdownCoordinator>.Instance);
+    var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var order = new List<string>();
+    shutdown.RegisterLibraryClose(clean =>
+    {
+        order.Add(clean ? "release" : "retain");
+        return Task.CompletedTask;
+    });
+    shutdown.RegisterStop(() => { order.Add("stop"); return Task.CompletedTask; });
+    shutdown.RegisterSave(() => { order.Add("save"); return Task.CompletedTask; });
+    if (ready) shutdown.HostStarted(() => { order.Add("host"); return Task.CompletedTask; });
+    shutdown.RegisterCleanup(async () =>
+    {
+        await drained.Task;
+        order.Add("drained");
+    });
+    var exit = shutdown.ShutdownAsync();
+    Check(!exit.IsCompleted && !order.Contains("release"), "Library released while cleanup was in flight");
+    drained.SetResult();
+    Check(await exit, "Library shutdown did not complete");
+    Check(!await shutdown.ShutdownAsync(), "Library closed twice");
+    Check(string.Join(',', order) == (ready ? "stop,save,host,drained,release" : "stop,drained,release"),
+        "Library must close after all producers, final saves and cleanup");
+}
+Console.WriteLine("PASS: normal and early exit release the library once after cleanup drains.");
 
 foreach (bool failCancellation in new[] { true, false })
 {
@@ -66,9 +102,9 @@ WinUIMusicPlayer.App.Services = services;
 using var commands = new PlaybackCommands(life, state, services);
 using var tray = new TrayViewModel(life, state, new WinUIMusicPlayer.DesktopLyrics.DesktopLyricsViewModel(), commands,
     services.GetRequiredService<ShellService>());
-Check(!tray.OpenSettingsCommand.CanExecute(null) && !tray.ToggleDesktopLyricsCommand.CanExecute(null), "Tray bypassed startup availability");
-tray.OpenSettingsCommand.Execute(null); tray.ToggleDesktopLyricsCommand.Execute(null);
-Check(!tray.DesktopLyrics.IsEnabled, "Disabled tray action mutated state");
+Check(!tray.OpenSettingsCommand.CanExecute(null) && !tray.ToggleDesktopLyricsCommand.CanExecute(null) && !tray.ToggleFavoriteCommand.CanExecute(null), "Tray bypassed startup availability");
+tray.OpenSettingsCommand.Execute(null); tray.ToggleDesktopLyricsCommand.Execute(null); tray.ToggleFavoriteCommand.Execute(null);
+Check(!tray.DesktopLyrics.IsEnabled && !state.CurrentPlayingMusic!.IsFavorite, "Disabled tray action mutated state");
 tray.ShowWindowCommand.Execute(null); await tray.ExitCommand.ExecuteAsync(null);
 Check(WinUIMusicPlayer.App.MainWindow.Visible && WinUIMusicPlayer.App.Exits == 1, "Show/exit must be usable before readiness");
 Check(created == 0, "Constructing command surface must not resolve playback backend");
@@ -77,7 +113,29 @@ Check(created == 0 && !commands.ToggleCommand.CanExecute(null), "Commands bypass
 life.TransitionTo(AppPhase.Initializing); life.TransitionTo(AppPhase.Ready);
 // 引擎轨完成（IPC 连接 + 首曲推送）：模拟 StartupCoordinator.UpdatePlaybackEngineReady 置位。
 state.IsPlaybackEngineReady = true;
-Check(tray.IsReady && tray.OpenSettingsCommand.CanExecute(null), "Ready transition did not enable tray");
+Check(tray.IsReady && tray.OpenSettingsCommand.CanExecute(null) && tray.ToggleFavoriteCommand.CanExecute(null), "Ready transition did not enable tray");
+int favChanges = 0, favCanExecChanges = 0;
+tray.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(TrayViewModel.IsCurrentFavorite)) favChanges++; };
+tray.ToggleFavoriteCommand.CanExecuteChanged += (_, _) => favCanExecChanges++;
+tray.ToggleFavoriteCommand.Execute(null);
+Check(state.CurrentPlayingMusic.IsFavorite && tray.IsCurrentFavorite && favChanges > 0, "Tray favorite did not toggle current track on");
+tray.ToggleFavoriteCommand.Execute(null);
+Check(!state.CurrentPlayingMusic.IsFavorite && !tray.IsCurrentFavorite, "Tray favorite did not toggle current track off");
+var prevTrack = state.CurrentPlayingMusic;
+var previewTrack = new WinUIMusicPlayer.Model.Music(99) { IsFavorite = true };
+state.TransitionMusic = previewTrack;
+Check(tray.IsCurrentFavorite && tray.ToggleFavoriteCommand.CanExecute(null), "Tray did not reflect preview track favorite state");
+var missingUnsaved = new WinUIMusicPlayer.Model.Music(0) { IsMissing = true };
+state.TransitionMusic = missingUnsaved;
+Check(!tray.IsCurrentFavorite && !tray.ToggleFavoriteCommand.CanExecute(null) && favCanExecChanges > 0, "Tray allowed favoriting missing unpersisted track");
+missingUnsaved.IsMissing = false;
+Check(tray.ToggleFavoriteCommand.CanExecute(null), "Tray did not refresh favorite availability on IsMissing change");
+state.TransitionMusic = null;
+Check(!tray.IsCurrentFavorite && ReferenceEquals(state.DisplayedPlaybackMusic, prevTrack), "Tray did not restore track after clearing preview");
+state.CurrentPlayingMusic = null;
+Check(!tray.IsCurrentFavorite && !tray.ToggleFavoriteCommand.CanExecute(null), "Tray favorite stayed enabled/favorited when track became null");
+state.CurrentPlayingMusic = prevTrack;
+Check(tray.ToggleFavoriteCommand.CanExecute(null), "Tray favorite did not re-enable after restoring track");
 tray.OpenSettingsCommand.Execute(null);
 Check(services.GetRequiredService<WinUIMusicPlayer.View.MainPage>().SettingsOpened == 1, "Tray settings executed before ready or failed afterwards");
 await commands.PlayCommand.ExecuteAsync(null);
@@ -106,7 +164,18 @@ state.CurrentPlayingList.Clear();
 Check(!commands.NextCommand.CanExecute(null) && availabilityChanges > 0, "Collection edits did not update command availability");
 state.CurrentPlayingList.Add(new(1));
 life.TryBeginExit(out _); commands.NextCommand.Execute(null); await commands.ToggleCommand.ExecuteAsync(null);
-Check(!tray.IsReady && !tray.OpenSettingsCommand.CanExecute(null), "Tray did not disable during exit");
+Check(!tray.IsReady && !tray.OpenSettingsCommand.CanExecute(null) && !tray.ToggleFavoriteCommand.CanExecute(null), "Tray did not disable during exit");
+bool favBeforeExit = state.CurrentPlayingMusic!.IsFavorite;
+tray.ToggleFavoriteCommand.Execute(null);
+Check(state.CurrentPlayingMusic.IsFavorite == favBeforeExit, "Tray favorite mutated state during exit");
+int favChangesBeforeDispose = favChanges;
+tray.Dispose();
+tray.Dispose();
+state.CurrentPlayingMusic.IsFavorite = !favBeforeExit;
+state.TransitionMusic = new WinUIMusicPlayer.Model.Music(100) { IsFavorite = true };
+state.TransitionMusic = null;
+state.CurrentPlayingMusic.IsFavorite = favBeforeExit;
+Check(favChanges == favChangesBeforeDispose, "Disposed TrayViewModel still raised IsCurrentFavorite notifications");
 Check(player.NextCalls == 0 && player.Toggles == 3, "Commands reached backend after shutdown");
 Console.WriteLine("PASS: lazy backend, shared startup/shutdown gate, explicit Play/Pause, concurrent inputs and previous-track wrap.");
 

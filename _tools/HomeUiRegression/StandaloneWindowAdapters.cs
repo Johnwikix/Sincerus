@@ -18,6 +18,7 @@ namespace WinUIMusicPlayer.Model
     public static class AppData
     {
         public static Type? CurrentPage { get; set; }
+        public static string SystemLanguage { get; set; } = "zh-CN";
     }
 }
 

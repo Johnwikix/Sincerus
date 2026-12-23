@@ -103,7 +103,9 @@ namespace WinUIMusicPlayer.Services
             try
             {
                 var document = await App.Services.GetRequiredService<MusicDatabaseService>().GetLyricsDocumentAsync(music);
-                lyrics = new WinUIMusicPlayer.Services.Lyrics.LyricsParser().ExportLrc(document);
+                lyrics = string.IsNullOrWhiteSpace(document.Original.Content)
+                    ? null
+                    : new WinUIMusicPlayer.Services.Lyrics.LyricsParser().ExportLrc(document);
             }
             catch (Exception ex)
             {

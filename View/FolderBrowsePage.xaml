@@ -13,8 +13,9 @@
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Stretch"
             IsTabStop="False">
-            <Grid Margin="16,12,16,0" RowDefinitions="Auto,*">
+            <Grid Margin="16,4,0,0" RowDefinitions="Auto,*">
                 <InfoBar
+                    Margin="0,0,16,0"
                     Title="{x:Bind ViewModel.AppViewModel.InfoBarTitle, Mode=OneWay}"
                     IsOpen="{x:Bind ViewModel.AppViewModel.InfoBarIsOpen, Mode=TwoWay}"
                     Message="{x:Bind ViewModel.AppViewModel.InfoBarMessage, Mode=OneWay}" />
@@ -23,9 +24,9 @@
                     Grid.Row="1"
                     Visibility="{x:Bind tools:BindUtils.VisiblilityToVisibilityConverter(EmptyLibraryGrid.Visibility), Mode=OneWay}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="{x:Bind ViewModel.FolderColumnWidth, Mode=TwoWay}" MinWidth="170" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="{x:Bind ViewModel.SongsColumnWidth, Mode=TwoWay}" MinWidth="280" />
+                        <ColumnDefinition x:Name="FolderColumnDef" Width="1*" />
+                        <ColumnDefinition x:Name="SplitterColumnDef" Width="12" />
+                        <ColumnDefinition x:Name="SongsColumnDef" Width="3*" />
                     </Grid.ColumnDefinitions>
                     <Grid
                         x:Name="TreePane"
@@ -44,7 +45,7 @@
                         </Grid.Resources>
                         <TextBlock
                             Margin="8,0,0,0"
-                            FontSize="22"
+                            FontSize="28"
                             FontWeight="SemiBold"
                             Text="{x:Bind ViewModel.PageTitle}" />
                         <ComboBox
@@ -62,10 +63,13 @@
                             Grid.Row="2"
                             CanDragItems="False"
                             CanReorderItems="False"
+                            IsItemClickEnabled="True"
+                            ItemClick="FolderTree_ItemClick"
                             ItemsSource="{x:Bind ViewModel.VisibleNodes}"
                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                             ScrollViewer.HorizontalScrollMode="Disabled"
                             SelectedItem="{x:Bind ViewModel.SelectedNode, Mode=OneWay}"
+                            PreviewKeyDown="FolderTree_PreviewKeyDown"
                             KeyDown="FolderTree_KeyDown"
                             SelectionChanged="FolderTree_SelectionChanged"
                             SelectionMode="Single">
@@ -129,13 +133,16 @@
                             Grid.Row="2"
                             IsHitTestVisible="False" />
                     </Grid>
-                    <toolkit:GridSplitter
+                    <controls:BoundedGridSplitter
                         x:Name="PaneSplitter"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"
                         AutomationProperties.Name="{x:Bind ViewModel.ResizePanesLabel}"
                         Background="Transparent"
+                        ColumnsResized="PaneSplitter_ColumnsResized"
+                        MinNextWidth="280"
+                        MinPreviousWidth="170"
                         ResizeBehavior="PreviousAndNext"
                         ResizeDirection="Columns"
                         ToolTipService.ToolTip="{x:Bind ViewModel.ResizePanesLabel}" />
@@ -145,35 +152,61 @@
                         Margin="12,0,0,0"
                         RowDefinitions="Auto,*"
                         RowSpacing="16">
-                        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Grid x:Name="SongsHeader" Margin="0,0,16,0" RowDefinitions="Auto,Auto" RowSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                                <Button
+                                    x:Name="ShowFoldersButton"
+                                    Grid.Row="0"
+                                    Grid.RowSpan="2"
+                                    Grid.Column="0"
+                                    Width="48"
+                                    Margin="0,0,12,0"
+                                    Padding="0"
+                                    VerticalAlignment="Stretch"
+                                    AutomationProperties.Name="{x:Bind ViewModel.PageTitle}"
+                                    Click="ShowFoldersButton_Click"
+                                    Style="{StaticResource MenuButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.PageTitle}"
+                                    Visibility="Collapsed">
+                                    <FontIcon FontSize="20" Glyph="&#xE8B7;" />
+                                </Button>
                                 <TextBlock
+                                    x:Name="FolderTitleText"
+                                    Grid.Row="0"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
                                     FontSize="24"
                                     FontWeight="SemiBold"
                                     Text="{x:Bind ViewModel.Title, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                                 <TextBlock
-                                    Grid.Column="1"
+                                    Grid.Row="0"
+                                    Grid.Column="2"
+                                    Margin="8,0,0,0"
                                     VerticalAlignment="Center"
                                     FontSize="12"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                                <TextBlock
+                                    x:Name="CurrentPathText"
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Grid.ColumnSpan="2"
+                                    Margin="0,4,0,0"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
                             </Grid>
-                            <TextBlock
+                            <toolkit:WrapPanel
                                 Grid.Row="1"
-                                FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                IsTextSelectionEnabled="True"
-                                Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" />
-                            <Grid
-                                Grid.Row="2"
-                                Margin="0,6,0,0"
-                                ColumnDefinitions="*,Auto"
-                                ColumnSpacing="8">
+                                HorizontalSpacing="8"
+                                VerticalSpacing="8">
                                 <ComboBox
-                                    Width="140"
+                                    MinWidth="120"
+                                    MaxWidth="220"
                                     HorizontalAlignment="Left"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
@@ -182,12 +215,14 @@
                                     SelectedItem="{x:Bind ViewModel.AppViewModel.SelectedSortOption, Mode=TwoWay}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="model:SortOption">
-                                            <TextBlock Text="{x:Bind DisplayText, Mode=OneWay}" />
+                                            <TextBlock
+                                                Text="{x:Bind DisplayText, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind DisplayText, Mode=OneWay}" />
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <Button
-                                    Grid.Column="1"
                                     Command="{x:Bind DetailView.ViewModel.PlayAllCommand}"
                                     IsEnabled="{x:Bind ViewModel.HasSongs, Mode=OneWay}"
                                     Style="{StaticResource FluentAccentButtonStyle}">
@@ -196,7 +231,7 @@
                                         <TextBlock x:Uid="PlayAll" />
                                     </StackPanel>
                                 </Button>
-                            </Grid>
+                            </toolkit:WrapPanel>
                         </Grid>
                         <controls:MusicGroupDetailControl
                             x:Name="DetailView"
@@ -220,7 +255,8 @@
                             <TextBlock
                                 FontSize="18"
                                 Text="{x:Bind ViewModel.EmptyTitle}"
-                                TextAlignment="Center" />
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="{x:Bind ViewModel.EmptyHint}"
@@ -240,6 +276,7 @@
                             IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
                         <InfoBar
                             Grid.Row="1"
+                            Margin="0,0,16,0"
                             VerticalAlignment="Top"
                             IsClosable="False"
                             IsOpen="{x:Bind HasText(ViewModel.Error), Mode=OneWay}"
@@ -256,6 +293,7 @@
                 <controls:EmptyLibraryControl
                     x:Name="EmptyLibraryGrid"
                     Grid.Row="1"
+                    Margin="0,0,16,0"
                     Visibility="{x:Bind tools:BindUtils.BoolAndVisibilityToVisibilityConverter(ViewModel.IsEmpty, ViewModel.AppViewModel.LibraryEmptyVisibility), Mode=OneWay}" />
             </Grid>
         </ContentControl>

@@ -38,22 +38,32 @@ namespace WinUIMusicPlayer.ViewModel
             set => PaletteAlgorithm = (AnimatedWin2dControls.Impressionist.PaletteAlgorithm)value;
         }
         public AnimatedWin2dControls.BackgroundShaderMode BackgroundShader { get => State.Preferences.BackgroundShader; set => State.Preferences.BackgroundShader = value; }
+        public string BackgroundShaderId { get => State.Preferences.BackgroundShaderId; set => State.Preferences.BackgroundShaderId = value; }
+        public int BackgroundShaderParamsVersion => State.Preferences.BackgroundShaderParamsVersion;
+        public IReadOnlyDictionary<string, double>? GetActiveShaderParameters()
+            => State.Preferences.Appearance.GetShaderParamsSnapshot(BackgroundShaderId);
+        public IReadOnlyDictionary<string, double>? ResolveShaderParameters(string? shaderId, int paramsVersion)
+            => State.Preferences.Appearance.GetShaderParamsSnapshot(shaderId ?? string.Empty);
         public int BackgroundShaderIndex
         {
-            // 历史保存值可能越界（枚举成员增删/实验构建残留），越界索引直塞
-            // SelectedIndex 会抛 E_INVALIDARG 并在 x:Bind 初始化时崩掉整个对话框
-            get => Math.Clamp((int)BackgroundShader, 0, MaxBackgroundShaderIndex);
-            set => BackgroundShader = (AnimatedWin2dControls.BackgroundShaderMode)Math.Clamp(value, 0, MaxBackgroundShaderIndex);
+            // 历史保存值可能越界或已被移出内置（4=GradientFlow, 6=ChromaticResonance），回退到 0 (Fluid)。
+            get => Enum.IsDefined(BackgroundShader) ? (int)BackgroundShader : 0;
+            set
+            {
+                var mode = value is >= 0 and <= byte.MaxValue &&
+                           Enum.IsDefined((AnimatedWin2dControls.BackgroundShaderMode)(byte)value)
+                    ? (AnimatedWin2dControls.BackgroundShaderMode)(byte)value
+                    : AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+                BackgroundShader = mode;
+            }
         }
-
-        private static readonly int MaxBackgroundShaderIndex =
-            (int)AnimatedWin2dControls.BackgroundShaderMode.ChromaticResonance; // 枚举尾成员=最大合法索引
         public int CoverSize { get => State.Preferences.CoverSize; set => State.Preferences.CoverSize = value; }
 
         public int DsdGain { get => State.Preferences.DsdGain; set => State.Preferences.DsdGain = value; }
 
         public bool IsAutoLyricsEnabled { get => State.Preferences.IsAutoLyricsEnabled; set => State.Preferences.IsAutoLyricsEnabled = value; }
 
+        public bool AutoSeparateLyricTranslation { get => State.Preferences.AutoSeparateLyricTranslation; set => State.Preferences.AutoSeparateLyricTranslation = value; }
         public bool IsLyricsTranslationEnabled { get => State.Preferences.IsLyricsTranslationEnabled; set => State.Preferences.IsLyricsTranslationEnabled = value; }
 
         public bool IsLyricsPronunciationEnabled { get => State.Preferences.IsLyricsPronunciationEnabled; set => State.Preferences.IsLyricsPronunciationEnabled = value; }

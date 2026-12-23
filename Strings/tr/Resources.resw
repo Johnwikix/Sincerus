@@ -493,6 +493,9 @@
   <data name="FlyoutFavorite" xml:space="preserve">
     <value>Favorilere ekle</value>
   </data>
+  <data name="CancelFavorite" xml:space="preserve">
+    <value>Favorilerden kaldır</value>
+  </data>
   <data name="AddToFavourite" xml:space="preserve">
     <value>Favorilere ekle</value>
   </data>
@@ -667,6 +670,9 @@
   <data name="IconListLoop" xml:space="preserve">
     <value>Liste döngüsü</value>
   </data>
+  <data name="IconNoRepeat" xml:space="preserve">
+    <value>Tekrar yok</value>
+  </data>
   <data name="IconRandomLoop" xml:space="preserve">
     <value>Rastgele döngü</value>
   </data>
@@ -684,6 +690,9 @@
   </data>
   <data name="IconListLoopValue.Text" xml:space="preserve">
     <value>Liste döngüsü</value>
+  </data>
+  <data name="IconNoRepeatValue.Text" xml:space="preserve">
+    <value>Tekrar yok</value>
   </data>
   <data name="IconSingleTuneCirculationValue.Text" xml:space="preserve">
     <value>Tek parça döngüsü</value>
@@ -955,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>Gradyan akışı</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>Dalgalı arka plan</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>Renk şeritleri</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>Sıvı akışı</value>
@@ -1571,6 +1574,9 @@
   <data name="DesktopLyricsModeMenu.Text" xml:space="preserve">
     <value>Masaüstü şarkı sözü modu</value>
   </data>
+  <data name="DesktopLyricsModeLabel" xml:space="preserve">
+    <value>Masaüstü şarkı sözü modu</value>
+  </data>
   <data name="DesktopLyricsModeFloating" xml:space="preserve">
     <value>Yüzen pencere</value>
   </data>
@@ -1626,7 +1632,7 @@
     <value>Özel renk geçersiz kılma</value>
   </data>
   <data name="DesktopLyricsTranslation.Text" xml:space="preserve">
-    <value>Masaüstü şarkı sözleri çevirisi</value>
+    <value>Masaüstünde ve görev çubuğunda çevirileri göster</value>
   </data>
   <data name="DesktopLyricsPronunciation.Text" xml:space="preserve">
     <value>Masaüstü sözlerinde telaffuzu göster</value>
@@ -1692,7 +1698,7 @@
     <value>Kısayollar</value>
   </data>
   <data name="SettingsSectionCoverBackground.Text" xml:space="preserve">
-    <value>Kapak ve arka plan</value>
+    <value>Görsel</value>
   </data>
   <data name="SettingsSectionLyrics.Text" xml:space="preserve">
     <value>Şarkı sözleri</value>
@@ -2504,8 +2510,11 @@ SHA-256: {5}
   <data name="LlmManualTranslationFailed" xml:space="preserve"><value>Yapay zekâ ile şarkı sözü çevirisi başarısız. Yapılandırmayı ve günlükleri kontrol edin.</value></data>
   <data name="LlmManualTranslationCompleted" xml:space="preserve"><value>Yapay zekâ çevirisi oluşturuldu. Dosyaya veya veritabanına yazmak için sözleri kaydedin.</value></data>
   <data name="LyricsPronunciationTab.Text" xml:space="preserve"><value>Telaffuz</value></data>
-  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Şarkı sözü çevirisini göster</value></data>
+  <data name="AutoSeparateLyricTranslation.Header" xml:space="preserve"><value>Şarkı sözü çevirilerini otomatik olarak ayır</value></data>
+  <data name="AutoSeparateLyricTranslation.Description" xml:space="preserve"><value>Elle girilen şarkı sözlerinde ve şarkı sözü dosyalarında çeviriyi özgün metinden ayırmayı dener.</value></data>
+  <data name="LyricsShowTranslation.Header" xml:space="preserve"><value>Çalma ekranında çevirileri göster</value></data>
   <data name="LyricsShowTranslation.Description" xml:space="preserve"><value>Çeviri varsa çeviri parçasını göster.</value></data>
+  <data name="LyricsDisplaySettings.Text" xml:space="preserve"><value>Şarkı sözlerinin görünümü</value></data>
   <data name="LyricsShowPronunciation.Header" xml:space="preserve"><value>Şarkı sözü telaffuzunu göster</value></data>
   <data name="LyricsShowPronunciation.Description" xml:space="preserve"><value>Telaffuz varsa telaffuz parçasını göster.</value></data>
   <data name="LyricsPronunciationLanguages.Header" xml:space="preserve"><value>Telaffuz dilleri</value></data>
@@ -2921,8 +2930,11 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
   <data name="PlaybackLyricsTiltDepth.Text" xml:space="preserve">
     <value>Perspektif derinliği</value>
   </data>
-  <data name="PlaybackSettingsSectionSpatial.Text" xml:space="preserve">
-    <value>Uzamsal efektler</value>
+  <data name="PlaybackSettingsSectionEffects.Text" xml:space="preserve">
+    <value>Efektler</value>
+  </data>
+  <data name="PlaybackSettingsSectionSpectrum.Text" xml:space="preserve">
+    <value>Spektrum</value>
   </data>
   <data name="SongListPreparing.Text" xml:space="preserve">
     <value>Şarkılar hazırlanıyor…</value>
@@ -3624,4 +3636,263 @@ Sunucu: {1}</value>
   <data name="TonePresets.Text" xml:space="preserve"><value>Eğri ön ayarları ve cihaz eşleştirme</value></data>
   <data name="EqCorrectionTab" xml:space="preserve"><value>Kulaklık düzeltmesi</value></data>
   <data name="EqPointHint.Text" xml:space="preserve"><value>Nokta eklemek için çizgiye tıklayın. Frekans ve kazanç için sürükleyin. Yüksek Q bandı daraltır.</value></data>
+  <data name="MqaCoreTitle" xml:space="preserve"><value>MQA Core (deneysel)</value></data>
+  <data name="MqaCoreDescription" xml:space="preserve"><value>Parça tekrar açıldığında uygulanır. Yerel 24 bit stereo MQA FLAC/WAV dosyalarını (44,1 veya 48 kHz, CUE hariç) 88,2 veya 96 kHz PCM olarak çözer. Aygıtın örnekleme hızını çıkış ayarları belirler.</value></data>
+  <data name="OutputMqaCore" xml:space="preserve"><value>MQA {0} kHz → Core {1} kHz</value></data>
+  <data name="OutputMqaPlain" xml:space="preserve"><value>MQA açılmadan PCM olarak oynatılıyor</value></data>
+  <data name="OutputMqaFailed" xml:space="preserve"><value>MQA Core hatası nedeniyle oynatma durdu</value></data>
+  <data name="MqaCoreFailed" xml:space="preserve"><value>MQA Core kod çözme hatası nedeniyle oynatma durdu. MQA Core özelliğini kapatıp parçayı yeniden açın.</value></data>
+  <data name="PlaybackQueue" xml:space="preserve"><value>Çalma kuyruğu</value></data>
+  <data name="PlaybackFastBackward" xml:space="preserve"><value>10 sn geri sar</value></data>
+  <data name="AlbumCardSongCount" xml:space="preserve"><value>{0} şarkı</value></data>
+  <data name="PlaybackFastForward" xml:space="preserve"><value>30 sn ileri sar</value></data>
+  <data name="PlaybackStop" xml:space="preserve"><value>Durdur</value></data>
+  <data name="PlaybackLyricsOffset" xml:space="preserve"><value>Şarkı sözü zaman kaydırması</value></data>
+  <data name="PlaybackSettings" xml:space="preserve"><value>Oynatma ayarları</value></data>
+  <data name="StatsHoursUnit" xml:space="preserve"><value>sa</value></data>
+  <data name="NavigationBack" xml:space="preserve"><value>Geri</value></data>
+  <data name="NavigationTogglePane" xml:space="preserve"><value>Gezinmeyi aç/kapat</value></data>
+  <data name="LlmSettingsTitle" xml:space="preserve"><value>Yapay Zekâ Şarkı Sözü Çevirisi Ayarları</value></data>
+  <data name="LlmCardHeader" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi</value></data>
+  <data name="LlmCardDescription" xml:space="preserve"><value>Şarkı sözlerini çevrim içi veya yerel bir modelle elle ya da otomatik olarak çevirin.</value></data>
+  <data name="LlmConfigureButton" xml:space="preserve"><value>Yapılandır</value></data>
+  <data name="LlmCardEnabledSwitchName" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisini etkinleştir</value></data>
+  <data name="LlmStatusNotConfigured" xml:space="preserve"><value>Henüz yapılandırılmadı. Uç nokta ve model eklemek için Yapılandır'a tıklayın.</value></data>
+  <data name="LlmStatusDisabled" xml:space="preserve"><value>Yapılandırıldı ({0}) · Kapalı</value></data>
+  <data name="LlmStatusEnabled" xml:space="preserve"><value>Açık (otomatik + elle) · {0} · {1}</value></data>
+  <data name="LlmStatusBlocked" xml:space="preserve"><value>Otomatik çeviri duraklatıldı ({0}). Elle çevirmeyi deneyebilirsiniz. {1}</value></data>
+  <data name="LlmProfileLabel" xml:space="preserve"><value>Profil</value></data>
+  <data name="LlmAddProfile" xml:space="preserve"><value>Ekle</value></data>
+  <data name="LlmDeleteProfile" xml:space="preserve"><value>Sil</value></data>
+  <data name="LlmPresetLabel" xml:space="preserve"><value>Hızlı ön ayar</value></data>
+  <data name="LlmProtocolLabel" xml:space="preserve"><value>API protokolü</value></data>
+  <data name="LlmProtocolOpenAiChat" xml:space="preserve"><value>OpenAI Chat Completions (Uyumlu)</value></data>
+  <data name="LlmProtocolAnthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="LlmProtocolOpenAiResponses" xml:space="preserve"><value>OpenAI Responses API</value></data>
+  <data name="LlmProtocolGoogleGemini" xml:space="preserve"><value>Google Gemini</value></data>
+  <data name="LlmProtocolAzureOpenAi" xml:space="preserve"><value>Azure OpenAI</value></data>
+  <data name="LlmBaseUrlLabel" xml:space="preserve"><value>API temel URL'si</value></data>
+  <data name="LlmBaseUrlHelp" xml:space="preserve"><value>Temel URL veya tam uç nokta girin; yol tamamlama olmadan tam URL kullanmak için sonuna # ekleyin.</value></data>
+  <data name="LlmAzureApiVersionLabel" xml:space="preserve"><value>Azure API sürümü</value></data>
+  <data name="LlmAllowInsecureHttp" xml:space="preserve"><value>Yerel olmayan adresler için şifresiz HTTP'ye izin ver</value></data>
+  <data name="LlmAnthropicBearerAuth" xml:space="preserve"><value>x-api-key yerine Bearer yetkilendirme başlığı kullan</value></data>
+  <data name="LlmApiKeyLabel" xml:space="preserve"><value>API anahtarı (Windows Kimlik Bilgisi Yöneticisi)</value></data>
+  <data name="LlmApiKeyPlaceholder" xml:space="preserve"><value>API anahtarı girin (kayıtlı anahtarı korumak için boş bırakın)</value></data>
+  <data name="LlmClearKeyButton" xml:space="preserve"><value>Anahtarı sil</value></data>
+  <data name="LlmModelLabel" xml:space="preserve"><value>Model</value></data>
+  <data name="LlmFetchModelsButton" xml:space="preserve"><value>Modelleri al</value></data>
+  <data name="LlmFetchedModelsLabel" xml:space="preserve"><value>Alınan modeller</value></data>
+  <data name="LlmTargetLanguageLabel" xml:space="preserve"><value>Hedef dil</value></data>
+  <data name="LlmLanguagePresets" xml:space="preserve"><value>Ön ayarlar</value></data>
+  <data name="LlmThinkingLevelLabel" xml:space="preserve"><value>Düşünme düzeyi</value></data>
+  <data name="LlmThinkingOff" xml:space="preserve"><value>Destekleniyorsa kapalı (Önerilen)</value></data>
+  <data name="LlmThinkingLow" xml:space="preserve"><value>Düşük</value></data>
+  <data name="LlmThinkingMedium" xml:space="preserve"><value>Orta</value></data>
+  <data name="LlmThinkingHigh" xml:space="preserve"><value>Yüksek</value></data>
+  <data name="LlmMaxTokensLabel" xml:space="preserve"><value>Maksimum çıkış token sayısı (max_tokens)</value></data>
+  <data name="LlmEnableAutoTranslate" xml:space="preserve"><value>Bu profilde çalma sırasında görünen ve çevirisi olmayan sözleri otomatik çevir</value></data>
+  <data name="LlmDwellSecondsLabel" xml:space="preserve"><value>Parça bekleme gecikmesi (saniye)</value></data>
+  <data name="LlmDailyLimitLabel" xml:space="preserve"><value>Günlük otomatik çeviri sınırı (0 = sınırsız)</value></data>
+  <data name="LlmSaveSidecarOption" xml:space="preserve"><value>Yerel şarkı sözleri için mevcut dosyaların üzerine yazmadan _Translated.lrc oluştur.</value></data>
+  <data name="LlmTestConnectionButton" xml:space="preserve"><value>Bağlantıyı sına</value></data>
+  <data name="LlmClearCacheButton" xml:space="preserve"><value>Çeviri önbelleğini temizle</value></data>
+  <data name="LlmCacheStatsFormat" xml:space="preserve"><value>Çeviri önbelleği: {0} parça ({1})</value></data>
+  <data name="LlmResetBreakerButton" xml:space="preserve"><value>Sıfırla</value></data>
+  <data name="LlmTestSuccessFormat" xml:space="preserve"><value>Bağlandı ({0} ms): {1}</value></data>
+  <data name="LlmTestFailedFormat" xml:space="preserve"><value>Bağlantı başarısız ({0} ms): {1}</value></data>
+  <data name="LlmModelsFetchedFormat" xml:space="preserve"><value>{0} model yüklendi.</value></data>
+  <data name="LlmModelsFetchFailedFormat" xml:space="preserve"><value>Modeller alınamadı: {0}</value></data>
+  <data name="LlmModelsUnsupportedWithPresetsFormat" xml:space="preserve"><value>Bu uç nokta model listesi API'si sunmuyor (HTTP {0}). {1} ön ayar modeli yüklendi veya el ile girip test edebilirsiniz.</value></data>
+  <data name="LlmModelsUnsupportedFormat" xml:space="preserve"><value>Bu uç nokta model listesi API'si sunmuyor (HTTP {0}). Model adını el ile girip bağlantıyı sınayın.</value></data>
+  <data name="LlmModelsAuthRequiredWithPresetsFormat" xml:space="preserve"><value>Modelleri almak için API anahtarı gerekiyor (HTTP {0}). {1} ön ayar modeli yüklendi; sınamadan önce API anahtarını girin.</value></data>
+  <data name="LlmModelsAuthRequiredFormat" xml:space="preserve"><value>Modelleri almak için API anahtarı gerekiyor (HTTP {0}). Önce API anahtarı girin veya model adını el ile yazın.</value></data>
+  <data name="LlmCacheCleared" xml:space="preserve"><value>Yapay zekâ çeviri önbelleği temizlendi.</value></data>
+  <data name="LlmTranslateLyricsMenuItem" xml:space="preserve"><value>Şarkı sözlerini yapay zekâyla çevir</value></data>
+  <data name="LlmApiKeyPendingReplace" xml:space="preserve"><value>Yeni anahtar, profil kaydedildiğinde geçerli olur.</value></data>
+  <data name="LlmApiKeyDraftOriginChanged" xml:space="preserve"><value>Hizmet adresi değişti. Yeni adres için bir anahtar girin.</value></data>
+  <data name="LlmApiKeyPendingClear" xml:space="preserve"><value>API anahtarı silinmek üzere işaretlendi (Kaydet'e basıldığında uygulanır).</value></data>
+  <data name="LlmFailureAuth" xml:space="preserve"><value>Kimlik doğrulama veya hesap hatası</value></data>
+  <data name="LlmFailureConfig" xml:space="preserve"><value>Yapılandırma hatası</value></data>
+  <data name="LlmFailureRateLimit" xml:space="preserve"><value>Hız veya kota sınırı</value></data>
+  <data name="LlmFailureUnsupportedParam" xml:space="preserve"><value>Desteklenmeyen parametre</value></data>
+  <data name="LlmFailureTransient" xml:space="preserve"><value>Geçici ağ veya hizmet hatası</value></data>
+  <data name="LlmFailureContent" xml:space="preserve"><value>Çeviri içeriği veya biçim hatası</value></data>
+  <data name="LlmApiKeyOriginChanged" xml:space="preserve"><value>Sunucu adresi değişti; önceki kayıtlı anahtar yeni adrese gönderilmeyecek (Kaydet ile silinir veya yeni anahtar girin).</value></data>
+  <data name="LlmApiKeyReadFailed" xml:space="preserve"><value>Windows Kimlik Bilgisi Yöneticisi'nden API anahtarı durumu okunamadı.</value></data>
+  <data name="LlmSettingsOversizedWarning" xml:space="preserve"><value>LLM ayar dosyası 256 KiB sınırını aştığı için varsayılan ayarlara dönüldü.</value></data>
+  <data name="LlmErrModelRequired" xml:space="preserve"><value>Model veya dağıtım adı gereklidir.</value></data>
+  <data name="LlmErrInvalidBaseUrl" xml:space="preserve"><value>API adresi geçerli bir http:// veya https:// URL'si olmalıdır.</value></data>
+  <data name="LlmErrInsecureHttp" xml:space="preserve"><value>Şifresiz HTTP açıkça etkinleştirilmedikçe yerel olmayan uç noktalar HTTPS gerektirir.</value></data>
+  <data name="LlmErrUnsupportedProtocol" xml:space="preserve"><value>Desteklenmeyen LLM API protokolü.</value></data>
+  <data name="LlmErrNoTranslatableLyrics" xml:space="preserve"><value>Çevrilebilecek geçerli şarkı sözü satırı yok.</value></data>
+  <data name="LlmErrLyricsTooLong" xml:space="preserve"><value>Şarkı, {0} benzersiz çevrilebilir satır sınırını aşıyor.</value></data>
+  <data name="LlmErrTranslationTooLong" xml:space="preserve"><value>Zaman damgaları genişletildiğinde çeviri şarkı sözü uzunluk sınırını aştığı için kaydedilmedi.</value></data>
+  <data name="LlmErrDailyLimitFormat" xml:space="preserve"><value>Günlük otomatik çeviri sınırına ulaşıldı ({0}/{1}).</value></data>
+  <data name="LlmErrDuplicateProfileId" xml:space="preserve"><value>Yinelenen LLM profil kimliği algılandı.</value></data>
+  <data name="LlmErrSettingsTooLarge" xml:space="preserve"><value>LLM ayarları 256 KiB dosya boyutu sınırını aştığından kaydedilemiyor.</value></data>
+  <data name="LlmErrRedirectBlocked" xml:space="preserve"><value>Kimlik bilgilerini korumak için HTTP {0} yönlendirmesi engellendi.</value></data>
+  <data name="LlmErrRequestTimedOut" xml:space="preserve"><value>LLM isteği zaman aşımına uğradı.</value></data>
+  <data name="LlmErrModelListTimedOut" xml:space="preserve"><value>Model listesi alınırken zaman aşımına uğradı.</value></data>
+  <data name="LlmErrResponseTooLarge" xml:space="preserve"><value>LLM yanıtı 4 MiB boyut sınırını aştı.</value></data>
+  <data name="LlmErrVaultAccessFailed" xml:space="preserve"><value>Windows Kimlik Bilgisi Yöneticisi'ne erişilemedi.</value></data>
+  <data name="LlmFeatureDisabledHint" xml:space="preserve"><value>Yapay zekâ çevirisi kapalı. Profili kaydetmek çeviriyi açmaz. Bağlantıyı sınamak ve modelleri almak yine de istek gönderir.</value></data>
+  <data name="LlmErrApiKeyRequired" xml:space="preserve"><value>Bu hizmet bir API anahtarı gerektirir. Anahtarı yapay zekâ ile şarkı sözü çevirisi ayarlarına girip kaydedin.</value></data>
+  <data name="LlmErrSettingsChanged" xml:space="preserve"><value>Çeviri ayarları değişti. Görev durduruldu.</value></data>
+  <data name="LlmBatchCacheFailuresFormat" xml:space="preserve"><value>{0} şarkının elle yapılan çevirileri önbelleğe kaydedilemedi. Yeniden yüklendiğinde görünmeyebilir.</value></data>
+  <data name="LlmBatchFilesFormat" xml:space="preserve"><value>Oluşturulan çeviri dosyası: {0}. Korunan mevcut dosya: {1}. Başarısız yazma: {2}.</value></data>
+  <data name="LlmBatchFilesSkippedFormat" xml:space="preserve"><value>Ayarlar değişti. {0} çeviri dosyasının yazılması atlandı.</value></data>
+  <data name="LlmSettingsUpdateFailed" xml:space="preserve"><value>Yapay zekâ çevirisi ayarları güncellenemedi. Yeniden deneyin.</value></data>
+  <data name="LlmThinkingAuto" xml:space="preserve"><value>Model varsayılanı (devre dışı bırakma parametresi gönderme)</value></data>
+  <data name="LlmStatusManualOnly" xml:space="preserve"><value>Açık (yalnızca elle) · {0} · {1}</value></data>
+  <data name="LlmErrFeatureDisabled" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi devre dışı. Önce Şarkı Sözleri ayarlarından etkinleştirin.</value></data>
+  <data name="ProgressAiTranslating" xml:space="preserve"><value>Şarkı sözleri yapay zekâ ile çevriliyor</value></data>
+  <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} parça için şarkı sözleri yapay zekâ ile çevrildi.</value></data>
+  <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırından kitaplık erişimi</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan: salt okunur; seviye 2: VT; seviye 3: etiket ve .lrc (.bak). Skill, MCP ve örnekler için genişletin.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dosya yazmaya izin ver</value></data>
+  <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Veritabanı salt okunur</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Veritabanı okuma ve yazma</value></data>
+  <data name="LibraryAccessError" xml:space="preserve"><value>Erişim değiştirilemedi. Kitaplık konumunu ve dosya izinlerini kontrol edin.</value></data>
+  <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruplama {0}, kaynak {1}, hedef {2} (0 yeni grup). Sürümler {3}. Taşınan liste öğeleri {4}/{5}, ayrı sözler {6}, otomatik eşleştirme kapalı {7}, favorileri birleştir {8}.</value></data>
+  <data name="LibraryFieldTitle" xml:space="preserve"><value>Başlık</value></data>
+  <data name="LibraryFieldArtist" xml:space="preserve"><value>Sanatçı</value></data>
+  <data name="LibraryFieldAlbum" xml:space="preserve"><value>Albüm</value></data>
+  <data name="LibraryFieldAlbumArtist" xml:space="preserve"><value>Albüm sanatçısı</value></data>
+  <data name="LibraryFieldYear" xml:space="preserve"><value>Yıl</value></data>
+  <data name="LibraryFieldTrackNumber" xml:space="preserve"><value>Parça numarası</value></data>
+  <data name="LibraryFieldDiskNumber" xml:space="preserve"><value>Disk numarası</value></data>
+  <data name="LibraryFieldGenre" xml:space="preserve"><value>Tür</value></data>
+  <data name="LibraryFieldComposer" xml:space="preserve"><value>Besteci</value></data>
+  <data name="LibraryFieldLyricist" xml:space="preserve"><value>Söz yazarı</value></data>
+  <data name="LibraryFieldConductor" xml:space="preserve"><value>Orkestra şefi</value></data>
+  <data name="LibraryFieldCatalogNumber" xml:space="preserve"><value>Katalog numarası</value></data>
+  <data name="LibraryGroupRename" xml:space="preserve"><value>Grubu yeniden adlandır</value></data>
+  <data name="LibraryGroupMove" xml:space="preserve"><value>Sürümü taşı</value></data>
+  <data name="LibraryGroupSplit" xml:space="preserve"><value>Grubu ayır</value></data>
+  <data name="LibraryGroupMerge" xml:space="preserve"><value>Şarkıları birleştir</value></data>
+  <data name="LibraryUndoGroupImpact" xml:space="preserve"><value>“{0}” işlemini geri al, grup {1} → özgün grup {2}. Sürümler {3}. {4}/{5} çalma listesi kaydını, favorileri ve otomatik eşleştirme ayarlarını geri yükle. Oluşturulan grubu kaldır {6}. Sürüme eklenen şarkı sözlerini kaldır {7}.</value></data>
+  <data name="LibraryCliEnvHeader.Text" xml:space="preserve"><value>CLI ortamı</value></data>
+  <data name="LibraryOpenAliases.Content" xml:space="preserve"><value>Yürütme diğer adları</value></data>
+  <data name="LibraryOpenSkillFolder.Content" xml:space="preserve"><value>Skill klasörünü aç</value></data>
+  <data name="LibraryMcpHeader.Text" xml:space="preserve"><value>Ajan bağla (Skill ve MCP)</value></data>
+  <data name="LibraryCopyMcp.Content" xml:space="preserve"><value>MCP kopyala</value></data>
+  <data name="LibraryPromptHeader.Text" xml:space="preserve"><value>Örnek istemler</value></data>
+  <data name="LibraryPromptHint.Text" xml:space="preserve"><value>Kopyalayıp Skill veya MCP yapılandırılmış bir ajana doğrudan gönderin.</value></data>
+  <data name="LibraryCopyPromptBtn.Content" xml:space="preserve"><value>Kopyala</value></data>
+  <data name="LibraryPromptSelectName" xml:space="preserve"><value>Örnek istem seç</value></data>
+  <data name="LibraryPromptTitleAudit" xml:space="preserve"><value>Kitaplık denetimi (salt okunur)</value></data>
+  <data name="LibraryPromptTitleFill" xml:space="preserve"><value>Eksik etiketleri doldur</value></data>
+  <data name="LibraryPromptTitleLyrics" xml:space="preserve"><value>Eksik çevirileri doldur</value></data>
+  <data name="LibraryPromptTitleAudioLyrics" xml:space="preserve"><value>Sesten söz ve enstrümantal</value></data>
+  <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Düzeltme, grup ve dosya</value></data>
+  <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Toplu iş devam ve geri al</value></data>
+  <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>VT kontrol ve sıkıştırma</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Oynatıcı ayarları (çevrimiçi)</value></data>
+  <data name="LibraryPromptTitleShader" xml:space="preserve"><value>Arka plan gölgelendirici yaz</value></data>
+  <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe diğer adı hazır</value></data>
+  <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe bulunamadı. Windows Ayarları’ndan etkinleştirin.</value></data>
+  <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Paketlenmiş Skill dosyaları bulunamadı</value></data>
+  <data name="LibraryCopiedMcp" xml:space="preserve"><value>MCP yapılandırma JSON kopyalandı</value></data>
+  <data name="LibraryCopiedPrompt" xml:space="preserve"><value>Örnek istem kopyalandı</value></data>
+  <data name="LibraryPromptAudit" xml:space="preserve"><value>sincerus-cli veya MCP ile önce library status ve erişim düzeyini kontrol et. Ardından etiketi eksik (yıl, besteci, tür vb.), özgün sözü eksik (lyrics original-missing) ve hedef dilimde çevirisi eksik (lyrics missing) parçaları sayıp her birinden ilk 10 tanesini listele. Yalnızca okuma yap, değişiklik yapma.</value></data>
+  <data name="LibraryPromptLyrics" xml:space="preserve"><value>sincerus-cli veya MCP ile lyrics missing kullanarak hedef dilimde çevirisi eksik ilk 20 parçayı bul. lyrics export ile özgün sözleri alıp satır satır doğal çeviriler hazırla; enstrümantal yer tutucuları ve uyumsuz sözleri atla. Önce batch preview çalıştırıp VT’ye yazmadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptFill" xml:space="preserve"><value>sincerus-cli veya MCP ile "&lt;albüm veya anahtar kelime&gt;" ara ve eksik etiketleri bul (tracks list --missing ile). Kaynakları ve baskıyı doğrulayıp kanıtlarla batch preview çalıştır; temel etiketler eksikse readTags’i ayrı belirt ve yazmadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptAudioLyrics" xml:space="preserve"><value>sincerus-cli veya MCP ile lyrics original-missing kullanarak sözsüz parçaları bul ve gerektiğinde lyrics audio-export ile hazırlanmış ses ve telaffuz ayarlarını al. Vokalli parçalar için zaman damgalı özgün söz ve çeviri üret; pronunciation’ı yalnızca ilgili dil açıksa ekle. Şüpheli enstrümantalleri dinleyerek doğrula ve batch preview sonrası onayımı bekle.</value></data>
+  <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>sincerus-cli veya MCP ile "&lt;parça veya albüm&gt;" bulup düzeltme (intent: "correct") veya gruplama (intent: "regroup") hazırla. batch preview sonrası grup, çalma listesi, favori ve söz etkilerini açıkla. Ses etiketi veya .lrc yazmak (writeFile: true) için 3. düzeyi ve .bak yedeklerini doğrula. Uygulamadan önce onayımı bekle.</value></data>
+  <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>sincerus-cli veya MCP ile batch list kullanarak son toplu işleri gör (veya batch status / batch show). Tamamlanmamış işlerde ilerleme ve devam adımlarını açıkla; geri almak için önce batch undo-plan (gerekirse onlyMusicId / onlyFields) çalıştırıp batch resume veya batch undo öncesinde onayımı bekle.</value></data>
+  <data name="LibraryPromptCompact" xml:space="preserve"><value>sincerus-cli veya MCP ile önce salt okunur dryRun modunda library compact çalıştırıp süresi dolmuş işleri, yetim satırları ve VT boyutunu kontrol et. Etkiyi açıkladıktan sonra archiveExpired, pruneOrphans veya vacuum öncesinde onayımı bekle.</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Sincerus’un çalıştığını doğrula ve sincerus-cli veya MCP settings list / settings get ile ayarları (appearance, lyrics, desktopLyrics, audio, dsp) incele. "&lt;ayar veya hedef&gt;" değişikliği veya kategori sıfırlaması için önce dryRun ile before/after göster, restartRequired veya lisans sınırlarını bildir ve onayımı bekle.</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Sincerus için "{0}\&lt;eklenti-klasoru&gt;\" altında bir topluluk HLSL arka plan gölgelendirici eklentisi oluştur. İstenen efekt: "&lt;görsel stil, hareket veya atmosfer&gt;". manifest.json ve shader.hlsl dosyalarını ekle (isteğe bağlı yerel .hlsli dosyaları ve en fazla 4 adet ≤2048×2048 / 4 MB statik doku). manifest.json içinde schemaVersion: 1, benzersiz küçük harfli id (builtin: ile başlamayan), version, minHostVersion: "1.4.3", yerelleştirilmiş name (en az default), entry: "shader.hlsl" ile isteğe bağlı render (hdrMode: "auto-sdr" veya "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (en fazla 16 slider / toggle / choice) ve textures (en fazla 4) kullan. shader.hlsl dosyasını ps_4_0 için UTF-8 olarak (≤256 KB) yazıp float4 RenderBackground(float2 fragCoord, float2 resolution) işlevini uygula; yerleşik uniform’ları (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) veya yardımcı işlevleri (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground) yeniden tanımlama. Yazmadan önce tasarımı, parametreleri ve dosyaları kısaca özetle; yazdıktan sonra Ayarlar → Kapak ve arka plan bölümünden seçmemi hatırlat (kayıttan ~300 ms sonra otomatik yeniden yüklenir, hatalar satır numarasıyla görünür).</value></data>
+  <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Kurulum istemini kopyala</value></data>
+  <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Lütfen "{0}" konumundaki sincerus-library becerisini skills dizinine kur ve SKILL.md dosyasını oku. Ardından sincerus-cli.exe library status çalıştırarak bağlantıyı doğrula (MCP için sincerus-cli.exe mcp --access {1}).</value></data>
+  <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill kurulum istemi kopyalandı</value></data>
+  <data name="MusicDetailCliBoth" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, çeviri ({1}) · oynatma sırasında birleştirilir</value></data>
+  <data name="MusicDetailCliFieldsOnly" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket</value></data>
+  <data name="MusicDetailCliLyricsOnly" xml:space="preserve"><value>CLI ile tamamlandı: çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
+  <data name="MusicDetailCliOriginalOnly" xml:space="preserve"><value>CLI ile tamamlandı: özgün sözler · oynatmada yedek kaynak</value></data>
+  <data name="MusicDetailCliOriginalAndFields" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, özgün sözler</value></data>
+  <data name="MusicDetailCliOriginalAndTranslation" xml:space="preserve"><value>CLI ile tamamlandı: özgün sözler, çeviri ({0}) · oynatma sırasında birleştirilir</value></data>
+  <data name="MusicDetailCliAll" xml:space="preserve"><value>CLI ile tamamlandı: {0} etiket, özgün sözler, çeviri ({1}) · oynatma sırasında birleştirilir</value></data>
+  <data name="LyricsTranslationSourceNone" xml:space="preserve"><value>Çeviri kaynağı: Yok</value></data>
+  <data name="LyricsTranslationSourceDatabase" xml:space="preserve"><value>Çeviri kaynağı: Kaydedildi (kitaplık sözleri)</value></data>
+  <data name="LyricsTranslationSourceEmbedded" xml:space="preserve"><value>Çeviri kaynağı: Gömülü ses sözleri</value></data>
+  <data name="LyricsTranslationSourceOnlineCache" xml:space="preserve"><value>Çeviri kaynağı: Çevrimiçi eşleşme önbelleği</value></data>
+  <data name="LyricsTranslationSourceCli" xml:space="preserve"><value>Çeviri kaynağı: CLI tamamlama ({0}) · kaydedildiğinde kitaplık sözlerine yazılır</value></data>
+  <data name="LyricsTranslationSourceLlmCache" xml:space="preserve"><value>Çeviri kaynağı: Yapay zekâ çeviri önbelleği ({0}) · kaydedildiğinde kitaplık sözlerine yazılır</value></data>
+  <data name="LyricsTranslationSourceManualEdit" xml:space="preserve"><value>Çeviri kaynağı: Elle düzenleme (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceLlmManual" xml:space="preserve"><value>Çeviri kaynağı: Elle yapay zekâ çevirisi (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceOnlineRefresh" xml:space="preserve"><value>Çeviri kaynağı: Çevrimiçi yenileme (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceEmbeddedRead" xml:space="preserve"><value>Çeviri kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceLegacyRestore" xml:space="preserve"><value>Çeviri kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceCliFileMismatch" xml:space="preserve"><value>Çeviri kaynağı: CLI çevirisi var ({0}), ancak mevcut özgün sözlerle eşleşmiyor</value></data>
+  <data name="LyricsOriginalSourceNone" xml:space="preserve"><value>Söz kaynağı: Yok</value></data>
+  <data name="LyricsOriginalSourceLocalFile" xml:space="preserve"><value>Söz kaynağı: Aynı klasördeki yerel dosya ({0})</value></data>
+  <data name="LyricsOriginalSourceDatabase" xml:space="preserve"><value>Söz kaynağı: Kaydedildi (kitaplık sözleri)</value></data>
+  <data name="LyricsOriginalSourceEmbedded" xml:space="preserve"><value>Söz kaynağı: Gömülü ses sözleri</value></data>
+  <data name="LyricsOriginalSourceOnlineCache" xml:space="preserve"><value>Söz kaynağı: Çevrimiçi eşleşme önbelleği</value></data>
+  <data name="LyricsOriginalSourceFeiNiuCache" xml:space="preserve"><value>Söz kaynağı: FeiNiu sunucu önbelleği</value></data>
+  <data name="LyricsOriginalSourceCli" xml:space="preserve"><value>Söz kaynağı: CLI tamamlama</value></data>
+  <data name="LyricsOriginalSourceCleared" xml:space="preserve"><value>Söz kaynağı: Elle temizlendi</value></data>
+  <data name="LyricsOriginalSourceInstrumental" xml:space="preserve"><value>Söz kaynağı: Enstrümantal olarak işaretlendi</value></data>
+  <data name="LyricsOriginalSourceManualEdit" xml:space="preserve"><value>Söz kaynağı: Elle düzenleme (kaydedilmedi)</value></data>
+  <data name="LyricsOriginalSourceOnlineRefresh" xml:space="preserve"><value>Söz kaynağı: Çevrimiçi yenileme (kaydedilmedi)</value></data>
+  <data name="LyricsOriginalSourceEmbeddedRead" xml:space="preserve"><value>Söz kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
+  <data name="LyricsOriginalSourceLegacyRestore" xml:space="preserve"><value>Söz kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
+  <data name="LyricsTranslationSourceLocalFile" xml:space="preserve"><value>Çeviri kaynağı: Aynı klasördeki yerel dosya ({0})</value></data>
+  <data name="LyricsTranslationSourceFeiNiuCache" xml:space="preserve"><value>Çeviri kaynağı: FeiNiu sunucu önbelleği</value></data>
+  <data name="LyricsPronunciationSourceNone" xml:space="preserve"><value>Telaffuz kaynağı: Yok</value></data>
+  <data name="LyricsPronunciationSourceLocalFile" xml:space="preserve"><value>Telaffuz kaynağı: Aynı klasördeki yerel dosya ({0})</value></data>
+  <data name="LyricsPronunciationSourceDatabase" xml:space="preserve"><value>Telaffuz kaynağı: Kaydedildi (kitaplık sözleri)</value></data>
+  <data name="LyricsPronunciationSourceEmbedded" xml:space="preserve"><value>Telaffuz kaynağı: Gömülü ses sözleri</value></data>
+  <data name="LyricsPronunciationSourceOnlineCache" xml:space="preserve"><value>Telaffuz kaynağı: Çevrimiçi eşleşme önbelleği</value></data>
+  <data name="LyricsPronunciationSourceFeiNiuCache" xml:space="preserve"><value>Telaffuz kaynağı: FeiNiu sunucu önbelleği</value></data>
+  <data name="LyricsPronunciationSourceCli" xml:space="preserve"><value>Telaffuz kaynağı: CLI tamamlama</value></data>
+  <data name="LyricsPronunciationSourceLocalGenerated" xml:space="preserve"><value>Telaffuz kaynağı: Yerel olarak oluşturuldu (yalnızca önizleme)</value></data>
+  <data name="LyricsPronunciationSourceManualEdit" xml:space="preserve"><value>Telaffuz kaynağı: Elle düzenleme (kaydedilmedi)</value></data>
+  <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Telaffuz kaynağı: Çevrimiçi yenileme (kaydedilmedi)</value></data>
+  <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Telaffuz kaynağı: Ses dosyasından yeniden okundu (kaydedilmedi)</value></data>
+  <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Telaffuz kaynağı: Eski kayıttan geri yüklendi (kaydedilmedi)</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>Akışkan</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>Dönen örgü</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>Sıvı akışı</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>Dalgalı arka plan</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>Seçilen gölgelendirici klasörü bulunamadı. Geçici olarak Akışkan kullanılıyor.</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>Klasörü aç</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>Bu gölgelendirici eklentisi bir oluşturma hatası veya GPU sıfırlaması sonrası otomatik olarak devre dışı bırakıldı.</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>Gölgelendirici klasörünü aç</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>Gölgelendirici listesini yenile</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>Yinelenen</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>Hata</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>Devre dışı</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>Uyumsuz</value>
+  </data>
 </root>

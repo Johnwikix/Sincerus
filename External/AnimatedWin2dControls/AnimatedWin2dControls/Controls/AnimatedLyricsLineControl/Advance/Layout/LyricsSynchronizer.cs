@@ -12,6 +12,13 @@ namespace AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance
         {
             if (lines == null || lines.Count == 0) return 0;
 
+            // Seeking into the intro must not retain a later line from the previous position.
+            if (currentTimeMs < lines[0].StartMs)
+            {
+                _lastFoundIndex = 0;
+                return 0;
+            }
+
             if (_lastFoundIndex >= 0 && _lastFoundIndex < lines.Count)
             {
                 if (IsTimeInLine(currentTimeMs, lines, _lastFoundIndex))

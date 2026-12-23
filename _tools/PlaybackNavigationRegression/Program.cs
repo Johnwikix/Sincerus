@@ -62,6 +62,87 @@ internal static partial class Regression
         Check(confirmations == 2, "explicit restart publishes a fresh Last.fm occurrence");
     }
 
+    private static async Task RestoredMqaCoreAsync()
+    {
+        using var test = new Scenario();
+        var music = new Music(85);
+        var vm = test.State;
+        var playback = vm.State.Playback;
+        playback.IsPlaybackEngineReady = true;
+        vm.CurrentPlayingList = [music];
+        vm.CurrentPlayingMusic = music;
+        vm.ProgressSlider = 1234;
+        await test.Coordinator.PrepareRestoredLocalAsync(new Music(86, 1));
+        await test.Coordinator.PrepareRestoredLocalAsync(new Music(87) { IsCueTrack = true });
+        Check(test.Ipc.PreparedOccurrences.Count == 0, "remote and CUE startup keep their original input paths");
+        await test.Coordinator.PrepareRestoredLocalAsync(music);
+        long id = playback.LocalPlaybackId;
+        Check(id > 0 && test.Ipc.PreparedOccurrences.Single() == (music.Path, id)
+            && !vm.IsPlaying && vm.ProgressSlider == 1234 && test.Player.Played.Count == 0,
+            "restored local input has an occurrence before play without resetting progress or starting audio");
+        vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Active, 88200));
+        Check(await test.Coordinator.PrepareCoreRetryAsync() && test.Ipc.PreparedOccurrences.Count == 1
+            && music.PlaybackMqa && playback.LocalPlaybackId == id,
+            "ordinary pause and resume retain the prepared Core occurrence");
+        foreach (bool unfold in new[] { true, false })
+        {
+            vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Failed));
+            Check(test.Coordinator.MqaCoreFailed(id), "failure is reported for the active restored occurrence");
+            Check(await test.Coordinator.PrepareCoreRetryAsync() && playback.LocalPlaybackId > id
+                && test.Ipc.PreparedOccurrences.Last() == (music.Path, playback.LocalPlaybackId)
+                && !test.Coordinator.MqaCoreFailed(id) && !vm.IsPlaying,
+                "retry prepares the same local file with a new ID and ignores late failure");
+            id = playback.LocalPlaybackId;
+            vm.ApplyMqaState(unfold ? new(id, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 88200)
+                : new(id, MqaEvidence.ControlPacket, 352800));
+            Check(music.PlaybackMqa, "the same MQA source badge is restored for Core and plain PCM");
+        }
+        Check(test.Coordinator.MqaCoreFailed(id), "retry interruption fixture failed to mark playback");
+        var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        test.Ipc.PrepareOccurrenceReply = () => ack.Task;
+        var retry = test.Coordinator.PrepareCoreRetryAsync();
+        test.Coordinator.StopPendingSelection();
+        ack.SetResult();
+        Check(!await retry && playback.LocalPlaybackId == id && !vm.IsPlaying,
+            "explicit stop during retry preparation suppresses the late PlayButton");
+    }
+
+    private static async Task MqaCoreFailuresAsync()
+    {
+        using var test = new Scenario();
+        var current = new Music(83);
+        var next = new Music(84);
+        var vm = test.State;
+        var playback = vm.State.Playback;
+        playback.IsPlaybackEngineReady = true;
+        vm.CurrentPlayingList = [current, next];
+        await test.Coordinator.PlayAsync(current);
+        long id = test.Player.LastPlaybackId;
+        vm.ApplyMqaState(new(id, MqaEvidence.ControlPacket, 352800));
+        Check(current.PlaybackMqa, "verified control packets identify the source");
+        vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Active, 88200));
+        Check(current.PlaybackMqa, "active decoding independently identifies the current source");
+        playback.TransitionPresentation = new(next, 2);
+        Check(!current.PlaybackMqa && !next.PlaybackMqa, "uncommitted preview clears Core");
+        playback.TransitionPresentation = null;
+        Check(current.PlaybackMqa, "cancelled preview restores matching Core state");
+        vm.IsPlaying = true;
+        vm.ApplyMqaState(new(id, MqaEvidence.None, 0, MqaCoreStatus.Failed));
+        Check(test.Coordinator.MqaCoreFailed(id) && !test.Coordinator.MqaCoreFailed(id)
+            && !vm.IsPlaying && !current.PlaybackMqa && vm.MqaCoreDescription == "MqaCoreFailed",
+            "Core failure before start confirmation stops once and retains the failure explanation");
+        test.Ipc.Progress = new(1, 1, 80, 10000, System.Diagnostics.Stopwatch.GetTimestamp(), true, PlaybackId: id);
+        await Task.Delay(120);
+        Check(test.Player.Played.SequenceEqual([current]) && test.Statistics.Starts == 0,
+            "late progress after Core failure cannot confirm playback or advance the queue");
+        await test.Coordinator.PlayAsync(current);
+        vm.IsPlaying = true;
+        Check(!test.Coordinator.MqaCoreFailed(id) && vm.IsPlaying && vm.MqaCoreDescription == "MqaCoreDescription",
+            "same-track retry ignores the previous Core error");
+        vm.ApplyMqaState(new(id, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 96000));
+        Check(!current.PlaybackMqa, "stale Core update cannot mark a new occurrence");
+    }
+
     public static async Task RunAsync()
     {
 #if !REAL_REMOTE
@@ -69,11 +150,14 @@ internal static partial class Regression
 #endif
         await SongVersionsAsync();
         await ConfirmedStartsAsync();
+        await MqaCoreFailuresAsync();
+        await RestoredMqaCoreAsync();
         await CueRangesAsync();
         await CheckCueTransitionsAsync();
         await CheckHandoffOrderingAsync();
         await CacheSizeRegression.RunAsync();
         await SingleEntryLoopAsync();
+        await NoRepeatModeAsync();
         using var test = new Scenario();
         var current = new Music(1);
         var offline = new Music(2, 10);
@@ -888,6 +972,160 @@ internal static partial class Regression
         }
     }
 
+    private static async Task NoRepeatModeAsync()
+    {
+        // Multi-track queue: advances sequentially through the end and stops without wrapping.
+        using (var test = new Scenario())
+        {
+            var first = new Music(1101);
+            var second = new Music(1102);
+            var third = new Music(1103);
+            test.State.CurrentPlayingList = [first, second, third];
+            test.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+            test.Ipc.Progress = new(1, 10, 0, 3000, 0, true);
+            await test.Coordinator.PlayAtAsync(0);
+            test.State.IsPlaying = true;
+            await WaitAsync(() => test.Ipc.Queued.Count > 0 && test.Ipc.Queued.Last().Path == second.Path);
+            Check(test.Ipc.Queued.Last().Path == second.Path, "NoRepeat: gapless preloads second track from first");
+
+            test.State.IsPlaying = false;
+            await test.Coordinator.AdvanceAfterEndAsync();
+            Check(test.State.CurrentPlayingMusic == second && test.Player.Ends == 0,
+                "NoRepeat: natural end of first advances to second");
+
+            test.State.IsPlaying = true;
+            await WaitAsync(() => test.Ipc.Queued.Last().Path == third.Path);
+            Check(test.Ipc.Queued.Last().Path == third.Path, "NoRepeat: gapless preloads third track from second");
+
+            test.State.IsPlaying = false;
+            await test.Coordinator.AdvanceAfterEndAsync();
+            Check(test.State.CurrentPlayingMusic == third && test.Player.Ends == 0,
+                "NoRepeat: natural end of second advances to third");
+
+            int queuedBeforeLast = test.Ipc.Queued.Count;
+            test.State.IsPlaying = true;
+            await Task.Delay(60);
+            Check(test.Ipc.Queued.Count == queuedBeforeLast || test.Ipc.Queued.Last().Path.Length == 0,
+                "NoRepeat: last track does not preload the first track");
+            Check(PlaybackCommands.FindCandidateIndex(test.State, test.State.GetCurrentIndex(), 1) == 0,
+                "NoRepeat: manual Next navigation still wraps around from the last track");
+
+            test.State.IsPlaying = false;
+            await test.Coordinator.AdvanceAfterEndAsync();
+            Check(test.Player.Played.SequenceEqual([first, second, third]) && test.Player.Ends == 1,
+                "NoRepeat: natural end of last track stops playback without wrapping");
+        }
+
+        // RepeatOff stops immediately after the current track even when more tracks follow.
+        using (var repeatOff = new Scenario())
+        {
+            var first = new Music(1104);
+            var second = new Music(1105);
+            repeatOff.State.CurrentPlayingList = [first, second];
+            repeatOff.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RepeatOff;
+            await repeatOff.Coordinator.PlayAtAsync(0);
+            await repeatOff.Coordinator.AdvanceAfterEndAsync();
+            Check(repeatOff.Player.Played.SequenceEqual([first]) && repeatOff.Player.Ends == 1,
+                "RepeatOff: still stops after a single track in a multi-track queue");
+        }
+
+        // Single-entry queue in NoRepeat: no preload, stops at end.
+        using (var single = new Scenario())
+        {
+            var only = new Music(1106);
+            single.State.CurrentPlayingList = [only];
+            single.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+            single.Ipc.Progress = new(1, 20, 0, 3000, 0, true);
+            await single.Coordinator.PlayAtAsync(0);
+            single.State.IsPlaying = true;
+            await Task.Delay(60);
+            Check(single.Ipc.Queued.Count == 0, "NoRepeat: single-entry queue does not preload itself");
+            single.State.IsPlaying = false;
+            await single.Coordinator.AdvanceAfterEndAsync();
+            Check(single.Player.Played.SequenceEqual([only]) && single.Player.Ends == 1,
+                "NoRepeat: single-entry queue stops after ending once");
+        }
+
+        // Switching to NoRepeat on the last track cancels loop preload; inserting a track after it preloads the new track.
+        using (var modeSwitch = new Scenario())
+        {
+            var first = new Music(1107);
+            var second = new Music(1108);
+            var added = new Music(1109);
+            modeSwitch.State.CurrentPlayingList = [first, second];
+            modeSwitch.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.ListLoop;
+            modeSwitch.Ipc.Progress = new(1, 30, 0, 3000, 0, true);
+            await modeSwitch.Coordinator.PlayAtAsync(1);
+            modeSwitch.State.IsPlaying = true;
+            await WaitAsync(() => modeSwitch.Ipc.Queued.Count > 0 && modeSwitch.Ipc.Queued.Last().Path == first.Path);
+
+            modeSwitch.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+            await WaitAsync(() => modeSwitch.Ipc.Queued.Last().Path.Length == 0);
+            Check(modeSwitch.Ipc.Queued.Last().Path.Length == 0,
+                "NoRepeat: switching from ListLoop on the last track cancels wrap-around preload");
+
+            modeSwitch.State.State.Queue.InsertNext(second, [added]);
+            await WaitAsync(() => modeSwitch.Ipc.Queued.Last().Path == added.Path);
+            Check(modeSwitch.Ipc.Queued.Last().Path == added.Path,
+                "NoRepeat: inserting a track after the last track preloads the newly appended track");
+        }
+
+        // Unplayable middle entry is skipped; trailing unavailable remote entry stops without wrapping.
+        using (var skipAndStop = new Scenario())
+        {
+            var first = new Music(1110);
+            var detached = new Music(1111) { IsDetached = true };
+            var third = new Music(1112);
+            var failingRemote = new Music(1113, 10);
+            skipAndStop.Library.Probe = (_, _) => Task.FromResult(false);
+            skipAndStop.State.CurrentPlayingList = [first, detached, third, failingRemote];
+            skipAndStop.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+            await skipAndStop.Coordinator.PlayAtAsync(0);
+            await skipAndStop.Coordinator.AdvanceAfterEndAsync();
+            Check(skipAndStop.State.CurrentPlayingMusic == third,
+                "NoRepeat: unplayable middle entry is skipped to play third");
+
+            await skipAndStop.Coordinator.AdvanceAfterEndAsync();
+            Check(skipAndStop.Player.Played.SequenceEqual([first, third]) && skipAndStop.Remote.Played.Count == 0
+                  && skipAndStop.Player.Ends == 1 && skipAndStop.Library.Probes.Count == 1,
+                "NoRepeat: unavailable trailing entry stops playback without wrapping to first");
+        }
+
+        // Version failure on the last track stops without wrapping.
+        using (var lastFailure = new Scenario())
+        {
+            var first = new Music(1114);
+            var lastRemote = new Music(1115, 10);
+            lastFailure.State.CurrentPlayingList = [first, lastRemote];
+            lastFailure.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+            await lastFailure.Coordinator.PlayAtAsync(1);
+            lastFailure.Remote.Fail(lastRemote);
+            await WaitAsync(() => lastFailure.Player.Ends == 1);
+            Check(lastFailure.Player.Played.Count == 0 && lastFailure.Player.Ends == 1,
+                "NoRepeat: failure on the last track stops without wrapping to first");
+        }
+
+        // Duplicate song instances in queue advance by entry position and stop after the second occurrence.
+        using (var dup = new Scenario())
+        {
+            var songA = new Music(1116);
+            var songB = new Music(1117);
+            dup.State.CurrentPlayingList = [songA, songB, songA];
+            dup.State.CurrentPlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+            await dup.Coordinator.PlayAtAsync(0);
+            long firstEntry = dup.State.State.Queue.CurrentEntryId;
+            await dup.Coordinator.AdvanceAfterEndAsync();
+            Check(dup.State.CurrentPlayingMusic == songB, "NoRepeat: duplicate queue advances from first occurrence to B");
+            await dup.Coordinator.AdvanceAfterEndAsync();
+            long secondOccurrenceEntry = dup.State.State.Queue.CurrentEntryId;
+            Check(dup.State.CurrentPlayingMusic == songA && secondOccurrenceEntry != firstEntry,
+                "NoRepeat: duplicate queue advances from B to second occurrence of A");
+            await dup.Coordinator.AdvanceAfterEndAsync();
+            Check(dup.Player.Played.SequenceEqual([songA, songB, songA]) && dup.Player.Ends == 1,
+                "NoRepeat: duplicate queue stops after the last occurrence");
+        }
+    }
+
     private static async Task SmartTransitionsAsync()
     {
         var savedSettings = AppSettings.Dsp;
@@ -1598,8 +1836,9 @@ internal static partial class Regression
                     $"{style}: failed explicit selection resumes deferred natural advance to the actual next entry exactly once");
             }
 
-            foreach (var mode in new[] { WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RepeatOff, WinUIMusicPlayer.Utils.ToolUtils.PlayMode.SingleLoop,
-                         WinUIMusicPlayer.Utils.ToolUtils.PlayMode.ListLoop, WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RandomLoop })
+            foreach (var mode in new[] { WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RepeatOff, WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat,
+                         WinUIMusicPlayer.Utils.ToolUtils.PlayMode.SingleLoop, WinUIMusicPlayer.Utils.ToolUtils.PlayMode.ListLoop,
+                         WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RandomLoop })
             {
                 using var last = new Scenario();
                 var only = new Music(224, 39) { IsRemoteCached = true };
@@ -1608,7 +1847,7 @@ internal static partial class Regression
                 await BeginAsync(last, 0);
                 long entry = last.State.State.Queue.CurrentEntryId;
                 await ReportEndedAsync(last);
-                bool stop = mode == WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RepeatOff;
+                bool stop = mode is WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RepeatOff or WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
                 Check(last.Player.Ends == (stop ? 1 : 0) && last.Remote.Played.Count == (stop ? 1 : 2)
                       && last.State.State.Queue.CurrentEntryId == entry && last.Ipc.Queued.Count == 0,
                     $"{style} {mode}: last cached WebDAV entry follows stop or loop mode without a local transition");

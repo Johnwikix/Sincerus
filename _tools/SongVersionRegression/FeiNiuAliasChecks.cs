@@ -52,6 +52,21 @@ internal static class FeiNiuAliasChecks
                 """, recording.Id) == 1 && await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic WHERE PlayListId=1") == 2,
                 "FeiNiu local playlist members resolve by existing SongId without losing other entries");
 
+            // 旧库初始化没有自动化表。以下模拟升级后的批次归属，异名署名阻止普通歌曲合并。
+            await db.ExecuteAsync("CREATE TABLE AutomationFieldState(MusicId INTEGER, FieldKey TEXT, CurrentChangeId INTEGER)");
+            var discUnknown = await AddAsync("Disc", "Local A", 0);
+            var discOne = await AddAsync("Disc", "Local B", 0, disc: 1);
+            var server = await AddAsync("Disc", "Remote", 9, disc: 1);
+            await store.ApplyAutomaticLinksAsync(lyrics);
+            await db.RunInTransactionAsync(sql =>
+            {
+                sql.Execute("UPDATE Music SET DiskNumber=2 WHERE Id=?", discUnknown.Id);
+                sql.Execute("INSERT INTO AutomationFieldState VALUES(?,'diskNumber',1)", discUnknown.Id);
+            });
+            await store.ApplyAutomaticLinksAsync(lyrics);
+            check(await SongIdAsync(discUnknown) == discUnknown.SongId && await SongIdAsync(discOne) == discOne.SongId &&
+                await SongIdAsync(server) == server.SongId, "FeiNiu disc fill cannot turn an ambiguous alias into another pair's merge");
+
             async Task<Music> AddAsync(string title, string artist, int sourceId, int length = 96, int disc = 0, string album = "Album")
             {
                 var music = new Music

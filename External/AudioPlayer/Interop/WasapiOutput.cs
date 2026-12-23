@@ -46,6 +46,9 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
     private uint _bufferFrames;
     private int _pipelineFrames;
     private uint _channels;
+#if EXPERIMENTAL_MQA_CORE
+    private Diagnostics.MqaCapture? _capture;
+#endif
     private int _endpointKind; // 端点格式类别
     private OutputStreamFormat _streamFormat;
     private OutputStreamFormat _mixFormat;
@@ -101,6 +104,8 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
             if (_devicePtr == IntPtr.Zero) { LastError = WasapiTypes.AudclntEDeviceInvalidated; Console.WriteLine("[wasapi] ResolveDevice failed"); return false; }
             FollowsDefaultDevice = isDefault;
             DeviceId = WasapiDeviceList.GetDeviceIdRaw(_devicePtr);
+            if (source is Session { IsPinnedCore: true }
+                && (!_exclusive || isDefault || !Decode.MqaExperiment.Allows(DeviceId))) return false;
             prepareSource?.Invoke(DeviceId);
             _clientPtr = WasapiDeviceList.ActivateAudioClient(_devicePtr);
             if (_clientPtr == IntPtr.Zero) return false;
@@ -151,6 +156,20 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
 
             if (!_pushMode && _client.SetEventHandle(_renderEvent) != 0) return false;
 
+#if EXPERIMENTAL_MQA_CORE
+            if (source is Session { IsPinnedCore: true } core && Decode.MqaExperiment.CaptureDirectory is { } directory)
+            {
+                string format = _endpointKind switch
+                {
+                    FormatKind.Float32 => "Float32",
+                    FormatKind.Pcm24In32 => "Pcm24In32",
+                    FormatKind.Pcm24Packed => "Pcm24Packed",
+                    FormatKind.Pcm32 => "Pcm32",
+                    _ => throw new InvalidOperationException("Unsupported Core output")
+                };
+                core.Capture = _capture = new(directory, source.SampleRate, format, 2 * BytesPerSample(_endpointKind));
+            }
+#endif
             // 预置静音整块缓冲
             if (_render.GetBuffer(_bufferFrames, out byte* pre) == 0)
             {
@@ -388,7 +407,9 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
     private bool InitializeExclusive(IRenderSource source, int requestedBufferFrames)
     {
         if (source.Kind == RenderKind.Eac3) return InitializeEac3(source, requestedBufferFrames);
-        int[] kinds = source.Kind == RenderKind.Dop
+        int[] kinds = source is Session { IsPinnedCore: true }
+            ? new[] { FormatKind.Pcm24In32, FormatKind.Pcm32, FormatKind.Pcm24Packed, FormatKind.Float32 }
+            : source.Kind == RenderKind.Dop
             ? new[] { FormatKind.Pcm24Packed, FormatKind.Pcm24In32, FormatKind.Pcm32 }
             : new[] { FormatKind.Float32, FormatKind.Pcm24In32, FormatKind.Pcm16, FormatKind.Pcm32 };
 
@@ -623,6 +644,9 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
                 try
                 {
                     FillEndpoint(dst, frames);
+#if EXPERIMENTAL_MQA_CORE
+                    _capture?.Stage(dst);
+#endif
                     if (Diagnostics.BufferDump.Enabled)
                         Diagnostics.BufferDump.Write(dst, (int)(frames * _channels * BytesPerSample(_endpointKind)));
                 }
@@ -636,6 +660,9 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
 
                 int released = _render.ReleaseBuffer(frames, 0);
                 if (released != 0) { Fail("ReleaseBuffer", released); break; }
+#if EXPERIMENTAL_MQA_CORE
+                _capture?.Commit((int)frames);
+#endif
                 Volatile.Write(ref _lastRenderTick, Environment.TickCount64);
                 Interlocked.Increment(ref _renderCycles); // 成功写满一块 = 设备侧在消费/驱动事件在推进
             }
@@ -796,5 +823,13 @@ internal sealed unsafe class WasapiOutput : IAudioOutput, IDisposable
         if (_retainedFormat != IntPtr.Zero) { Win32.CoTaskMemFree(_retainedFormat); _retainedFormat = IntPtr.Zero; }
         if (_renderEvent != IntPtr.Zero) { Win32.CloseHandle(_renderEvent); _renderEvent = IntPtr.Zero; }
         if (_stopEvent != IntPtr.Zero) { Win32.CloseHandle(_stopEvent); _stopEvent = IntPtr.Zero; }
+#if EXPERIMENTAL_MQA_CORE
+        if (_capture != null && _source is Session session)
+        {
+            session.Capture = null;
+            _capture.Save(IsFailed || session.DecodeFailure != null);
+            _capture = null;
+        }
+#endif
     }
 }

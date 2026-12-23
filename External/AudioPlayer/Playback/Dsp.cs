@@ -9,7 +9,22 @@ internal sealed class Equalizer
 {
     internal event Action<PeakCoefficients[]>? ResponseChanged;
 
-    private readonly record struct Band(float Frequency, PeakCoefficients Coefficients, bool Active, int Rate);
+    private readonly record struct Band(EqPoint Point, PeakCoefficients Coefficients, bool Active, int Rate)
+    {
+        public float Frequency => Point.FrequencyHz;
+
+        public bool TryUpdate(EqPoint point, bool active, int rate, out Band updated)
+        {
+            updated = this;
+            bool sameBand = Rate == rate && Active == active && Frequency.Equals(point.FrequencyHz);
+            if (sameBand && (!active || Point.GainDb.Equals(point.GainDb) && Point.Q.Equals(point.Q))) return false;
+            var coefficients = active ? point.Coefficients(rate) : default;
+            // 不同输入可能归一化为同一组系数，仍按实际响应去重。
+            if (sameBand && Coefficients == coefficients) return false;
+            updated = new(point, coefficients, active, rate);
+            return true;
+        }
+    }
 
     private struct History
     {
@@ -34,22 +49,35 @@ internal sealed class Equalizer
         _renderSnapshot = previous._renderSnapshot;
     }
 
-    public void Configure(int sampleRate, bool enabled, ReadOnlySpan<float> gainsDb, ReadOnlySpan<float> qValues = default) =>
-        ConfigurePoints(sampleRate, enabled, EqPoint.FromLegacy(gainsDb, qValues));
+    public void Configure(int sampleRate, bool enabled, ReadOnlySpan<float> gainsDb, ReadOnlySpan<float> qValues = default)
+    {
+        Span<EqPoint> points = stackalloc EqPoint[EqParameters.LegacyFrequencies.Length];
+        EqPoint.WriteLegacy(gainsDb, qValues, points);
+        ConfigurePoints(sampleRate, enabled, points);
+    }
 
     public void ConfigurePoints(int sampleRate, bool enabled, ReadOnlySpan<EqPoint> points)
     {
         if (points.Length > EqParameters.MaxPoints) throw new ArgumentOutOfRangeException(nameof(points));
-        var bands = new Band[points.Length];
-        for (int i = 0; i < bands.Length; i++)
+        var previous = _snapshot;
+        bool sameLength = previous.Length == points.Length;
+        Band[]? snapshot = sameLength ? null : new Band[points.Length];
+        for (int i = 0; i < points.Length; i++)
         {
             var point = points[i];
             bool active = enabled && Math.Abs(point.GainDb) >= 0.01f && sampleRate > 0 && point.FrequencyHz < sampleRate * 0.5;
-            bands[i] = new(point.FrequencyHz, active ? point.Coefficients(sampleRate) : default, active, sampleRate);
+            if (!sameLength)
+            {
+                snapshot![i] = new(point, active ? point.Coefficients(sampleRate) : default, active, sampleRate);
+                continue;
+            }
+            if (!previous[i].TryUpdate(point, active, sampleRate, out var updated)) continue;
+            snapshot ??= (Band[])previous.Clone();
+            snapshot[i] = updated;
         }
-        if (bands.AsSpan().SequenceEqual(_snapshot)) return;
-        _snapshot = bands;
-        ResponseChanged?.Invoke(bands.Where(b => b.Active).Select(b => b.Coefficients).ToArray());
+        if (snapshot == null) return;
+        _snapshot = snapshot;
+        ResponseChanged?.Invoke(snapshot.Where(b => b.Active).Select(b => b.Coefficients).ToArray());
     }
 
     /// <summary>

@@ -1,10 +1,9 @@
-using System.Buffers;
 using BassPlayerIpc.Shared;
 
 namespace AudioPlayer.Playback;
 
 /// <summary>
-/// 将渲染回调中的立体声 PCM 写入有界单生产者单消费者队列，
+/// 将渲染回调中的立体声 PCM 写入仅保留最新窗口的环形缓冲，
 /// 并在音频线程之外计算分析窗口；渲染回调不等待此工作线程。
 /// </summary>
 internal sealed class FftAnalyzer : IDisposable
@@ -13,7 +12,9 @@ internal sealed class FftAnalyzer : IDisposable
     internal const int HopSize = 512;
     internal const int BinCount = FftSize / 2 + 1;
 
-    private const int QueueCapacity = FftSize * 8;
+    private const int PlaybackHz = 120;
+    private const int TaskbarHz = 30;
+    private readonly object _publishGate = new();
     private readonly Action<FftSnapshot> _publish;
     // 仅在功能启用时分配 FFT 存储。分析器对象与播放器同生命周期，
     // 若提前分配缓冲区，会让每次播放会话都承担额外开销。
@@ -24,8 +25,13 @@ internal sealed class FftAnalyzer : IDisposable
     private float[]? _window;
     private AutoResetEvent? _wake;
     private readonly object _lifecycleGate = new();
-    private long _write;
-    private long _read;
+    // 仅 Capture 写入，偶数版本表示窗口完整。工作线程复制后复核版本。
+    private int _capturing;
+    private int _version;
+    private int _refreshHz = PlaybackHz;
+    private long _capturedGeneration;
+    private long _frames;
+    private long _nextFrame;
     private long _epoch;
     private long _generation;
     private long _sequence;
@@ -44,74 +50,95 @@ internal sealed class FftAnalyzer : IDisposable
     internal bool IsEnabled => Volatile.Read(ref _enabled) != 0;
     internal long DroppedSamples => Interlocked.Read(ref _droppedSamples);
 
-    internal void SetEnabled(bool enabled)
+    internal void SetEnabled(bool enabled, bool taskbarOnly = false)
     {
         lock (_lifecycleGate)
         {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            Volatile.Write(ref _refreshHz, taskbarOnly ? TaskbarHz : PlaybackHz);
+            if (IsEnabled == enabled) return;
             if (enabled)
             {
-                if (Volatile.Read(ref _enabled) != 0) return;
                 EnsureBuffersLocked();
-                Volatile.Write(ref _enabled, 1);
                 Interlocked.Increment(ref _generation);
-                long write = Interlocked.Read(ref _write);
-                Volatile.Write(ref _read, write);
                 Volatile.Write(ref _stopWorker, 0);
-                _worker = new Thread(WorkerLoop)
-                {
-                    IsBackground = true,
-                    Name = "fft-analyzer",
-                };
+                _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "fft-analyzer" };
                 _worker.Start();
                 PublishUnavailable(discontinuity: true);
+                Volatile.Write(ref _enabled, 1);
                 return;
             }
 
-            if (Interlocked.Exchange(ref _enabled, 0) == 0) return;
             StopWorkerLocked();
             ReleaseBuffersLocked();
-            Interlocked.Increment(ref _generation);
-            long current = Interlocked.Read(ref _write);
-            Volatile.Write(ref _read, current);
             PublishUnavailable(discontinuity: true);
         }
     }
 
     internal void Reset(long epoch, int sampleRate)
     {
-        Volatile.Write(ref _epoch, Math.Max(0, epoch));
-        Volatile.Write(ref _sampleRate, Math.Max(0, sampleRate));
-        Interlocked.Increment(ref _generation);
-        long write = Interlocked.Read(ref _write);
-        Volatile.Write(ref _read, write);
-        if (IsEnabled) PublishUnavailable(discontinuity: true);
-        try { Volatile.Read(ref _wake)?.Set(); }
-        catch (ObjectDisposedException) { }
+        lock (_lifecycleGate)
+        lock (_publishGate)
+        {
+            Interlocked.Increment(ref _generation);
+            Volatile.Write(ref _epoch, Math.Max(0, epoch));
+            Volatile.Write(ref _sampleRate, Math.Max(0, sampleRate));
+            Interlocked.Increment(ref _generation);
+            if (IsEnabled) PublishUnavailable(discontinuity: true);
+        }
     }
 
-    /// <summary>由当前 PCM 渲染回调调用，必须保持非阻塞。</summary>
-    internal void Capture(ReadOnlySpan<double> interleaved, int frames, int channels, uint channelMask, int sampleRate)
+    // 旧输出迟到的回调不允许写入新时间线。回调之间也不相互等待。
+    internal void Capture(ReadOnlySpan<double> interleaved, int frames, int channels, uint channelMask,
+        int sampleRate, long? epoch = null)
     {
-        if (Volatile.Read(ref _enabled) == 0 || frames <= 0 || channels <= 0) return;
-        float[]? leftQueue = Volatile.Read(ref _leftQueue);
-        float[]? rightQueue = Volatile.Read(ref _rightQueue);
-        if (leftQueue is null || rightQueue is null) return;
-        _ = channelMask; // 下方将声道顺序统一为固定的立体声声道对。
-        if (sampleRate > 0 && Volatile.Read(ref _sampleRate) != sampleRate)
-            Volatile.Write(ref _sampleRate, sampleRate);
-
-        int take = Math.Min(frames, QueueCapacity);
-        long write = Interlocked.Read(ref _write);
-        long read = Volatile.Read(ref _read);
-        long used = write - read;
-        if (used < 0 || used > QueueCapacity || take > QueueCapacity - used)
+        if (!IsEnabled || frames <= 0 || channels <= 0 || frames > interleaved.Length / channels) return;
+        if (Interlocked.CompareExchange(ref _capturing, 1, 0) != 0)
         {
+            // 同一时间线若确有并发写入，下一次从空窗开始，不能拼接缺失的音频。
+            if (!epoch.HasValue || epoch.Value == Volatile.Read(ref _epoch))
+                Interlocked.Increment(ref _generation);
             Interlocked.Add(ref _droppedSamples, frames);
             return;
         }
 
+        try
+        {
+            long generation = Volatile.Read(ref _generation);
+            if (!IsEnabled || (epoch.HasValue && epoch.Value != Volatile.Read(ref _epoch))
+                || sampleRate != Volatile.Read(ref _sampleRate)) return;
+            Interlocked.Increment(ref _version);
+            if (_capturedGeneration != generation)
+            {
+                _capturedGeneration = generation;
+                _frames = 0;
+                _nextFrame = FftSize;
+            }
+            Append(interleaved, frames, channels);
+            _frames += frames;
+            bool ready = _frames >= _nextFrame;
+            if (ready)
+            {
+                int period = Math.Max(HopSize, sampleRate / Volatile.Read(ref _refreshHz));
+                // 保留不足一个周期的余数，非整倍数块不会逐次累积延迟。
+                _nextFrame += ((_frames - _nextFrame) / period + 1) * period;
+            }
+            Volatile.Write(ref _version, _version + 1);
+            if (ready) _wake!.Set();
+        }
+        finally
+        {
+            Volatile.Write(ref _capturing, 0);
+        }
+    }
+
+    private void Append(ReadOnlySpan<double> interleaved, int frames, int channels)
+    {
+        int take = Math.Min(frames, FftSize);
         int sourceOffset = frames - take;
+        long write = _frames + sourceOffset;
+        float[] leftQueue = _leftQueue!;
+        float[] rightQueue = _rightQueue!;
         for (int i = 0; i < take; i++)
         {
             int source = (sourceOffset + i) * channels;
@@ -135,94 +162,84 @@ internal sealed class FftAnalyzer : IDisposable
                     else right += surround;
                 }
             }
-            int target = (int)((write + i) % QueueCapacity);
+            int target = (int)(write + i) & (FftSize - 1);
             leftQueue[target] = double.IsFinite(left) ? (float)left : 0;
             rightQueue[target] = double.IsFinite(right) ? (float)right : 0;
-        }
-
-        // 所有样本对工作线程可见后，才发布写游标。
-        Volatile.Write(ref _write, write + take);
-        // 仅在队列由空变为非空时唤醒；其他情况下工作线程轮询
-        // 已经活动的队列，避免渲染回调重复调用内核。
-        if (used == 0)
-        {
-            try { Volatile.Read(ref _wake)?.Set(); }
-            catch (ObjectDisposedException) { }
         }
     }
 
     private void WorkerLoop()
     {
+        // 发布方同步序列化，两个数组只在本线程发布回调期间借出。
+        var left = new float[BinCount];
+        var right = new float[BinCount];
+        long previousGeneration = -1;
+        long previousEnd = 0;
         while (Volatile.Read(ref _stopWorker) == 0)
         {
-            if (Volatile.Read(ref _enabled) == 0) break;
-            if (!TryReadWindow(out long generation, out long epoch, out int sampleRate))
+            _wake!.WaitOne();
+            if (Volatile.Read(ref _stopWorker) != 0) return;
+            if (!TryReadWindow(out long generation, out long end)) continue;
+            if (previousGeneration != generation) previousEnd = 0;
+            if (end <= previousEnd) continue;
+            long gap = end - previousEnd - FftSize;
+            if (gap > 0) Interlocked.Add(ref _droppedSamples, gap);
+            previousEnd = end;
+            previousGeneration = generation;
+            ComputeSpectrum(_leftWork!, _rightWork!, left, right);
+            lock (_publishGate)
             {
-                try { Volatile.Read(ref _wake)?.WaitOne(20); }
-                catch (ObjectDisposedException) { return; }
-                continue;
-            }
-
-            ComputeSpectrum(_leftWork!, out float[] left);
-            ComputeSpectrum(_rightWork!, out float[] right);
-            if (generation != Volatile.Read(ref _generation) || Volatile.Read(ref _enabled) == 0)
-            {
-                ArrayPool<float>.Shared.Return(left);
-                ArrayPool<float>.Shared.Return(right);
-                continue;
-            }
-
-            var snapshot = new FftSnapshot(
-                Interlocked.Increment(ref _sequence), epoch, sampleRate, FftSize, HopSize,
-                FftFrameFlags.Available, left, right);
-            try { _publish(snapshot); }
-            catch (Exception ex) { Console.WriteLine($"[fft] publish failed: {ex.Message}"); }
-            finally
-            {
-                ArrayPool<float>.Shared.Return(left);
-                ArrayPool<float>.Shared.Return(right);
+                if (generation != Volatile.Read(ref _generation) || !IsEnabled) continue;
+                var snapshot = new FftSnapshot(Interlocked.Increment(ref _sequence), _epoch, _sampleRate,
+                    FftSize, HopSize, FftFrameFlags.Available, left, right);
+                try { _publish(snapshot); }
+                catch (Exception ex) { Console.WriteLine($"[fft] publish failed: {ex.Message}"); }
             }
         }
     }
 
-    private bool TryReadWindow(out long generation, out long epoch, out int sampleRate)
+    private bool TryReadWindow(out long generation, out long end)
     {
-        generation = Volatile.Read(ref _generation);
-        epoch = Volatile.Read(ref _epoch);
-        sampleRate = Volatile.Read(ref _sampleRate);
-        long read = Volatile.Read(ref _read);
-        long write = Interlocked.Read(ref _write);
-        if (write - read < FftSize) return false;
-
-        float[]? leftQueue = Volatile.Read(ref _leftQueue);
-        float[]? rightQueue = Volatile.Read(ref _rightQueue);
-        double[]? leftWork = Volatile.Read(ref _leftWork);
-        double[]? rightWork = Volatile.Read(ref _rightWork);
-        float[]? window = Volatile.Read(ref _window);
-        if (leftQueue is null || rightQueue is null || leftWork is null || rightWork is null || window is null)
-            return false;
-
-        for (int i = 0; i < FftSize; i++)
+        var spin = new SpinWait();
+        while (true)
         {
-            int index = (int)((read + i) % QueueCapacity);
-            leftWork[i] = leftQueue[index] * window[i];
-            rightWork[i] = rightQueue[index] * window[i];
+            int version = Volatile.Read(ref _version);
+            generation = _capturedGeneration;
+            end = _frames;
+            if (Volatile.Read(ref _stopWorker) != 0) return false;
+            if ((version & 1) == 0)
+            {
+                if (end < FftSize || generation != Volatile.Read(ref _generation)) return false;
+                for (int i = 0; i < FftSize; i++)
+                {
+                    int index = (int)(end + i) & (FftSize - 1);
+                    _leftWork![i] = _leftQueue![index] * _window![i];
+                    _rightWork![i] = _rightQueue![index] * _window[i];
+                }
+                // 禁止样本读越过第二次版本检查。若被覆盖，只重试最新窗口。
+                Thread.MemoryBarrier();
+                if (version == Volatile.Read(ref _version)) return true;
+            }
+            spin.SpinOnce();
         }
-        Volatile.Write(ref _read, read + HopSize);
-        return true;
     }
 
-    private static void ComputeSpectrum(double[] values, out float[] result)
+    private static void ComputeSpectrum(double[] real, double[] imaginary, float[] left, float[] right)
     {
-        result = ArrayPool<float>.Shared.Rent(BinCount);
-        Span<double> imaginary = stackalloc double[FftSize];
-        Fft(values, imaginary);
-        const double scale = 2.0 / FftSize;
+        // L + iR 一次复 FFT。利用两个实信号的共轭对称性分离左右频谱。
+        Fft(real, imaginary);
         for (int i = 0; i < BinCount; i++)
         {
-            double magnitude = Math.Sqrt(values[i] * values[i] + imaginary[i] * imaginary[i]) * scale;
-            if (i is 0 or FftSize / 2) magnitude *= 0.5;
-            result[i] = double.IsFinite(magnitude) ? (float)Math.Max(0, magnitude) : 0;
+            int mirror = (FftSize - i) & (FftSize - 1);
+            double scale = i is 0 or FftSize / 2 ? 0.5 / FftSize : 1.0 / FftSize;
+            left[i] = Magnitude(real[i] + real[mirror], imaginary[i] - imaginary[mirror], scale);
+            right[i] = Magnitude(imaginary[i] + imaginary[mirror], real[i] - real[mirror], scale);
+        }
+
+        static float Magnitude(double x, double y, double scale)
+        {
+            float value = (float)(Math.Sqrt(x * x + y * y) * scale);
+            return float.IsFinite(value) ? value : 0;
         }
     }
 
@@ -279,9 +296,11 @@ internal sealed class FftAnalyzer : IDisposable
 
     private void StopWorkerLocked()
     {
+        Interlocked.Exchange(ref _enabled, 0);
         Volatile.Write(ref _stopWorker, 1);
-        try { Volatile.Read(ref _wake)?.Set(); }
-        catch (ObjectDisposedException) { }
+        var spin = new SpinWait();
+        while (Volatile.Read(ref _capturing) != 0) spin.SpinOnce();
+        _wake?.Set();
         var worker = _worker;
         // 发布方可能仍在使用工作数组，必须等它返回后才能释放。
         // 完成线程汇合后，才算到达功能禁用的生命周期边界。
@@ -293,8 +312,8 @@ internal sealed class FftAnalyzer : IDisposable
     private void EnsureBuffersLocked()
     {
         if (_leftQueue is not null) return;
-        var leftQueue = new float[QueueCapacity];
-        var rightQueue = new float[QueueCapacity];
+        var leftQueue = new float[FftSize];
+        var rightQueue = new float[FftSize];
         var leftWork = new double[FftSize];
         var rightWork = new double[FftSize];
         var window = new float[FftSize];
@@ -325,7 +344,6 @@ internal sealed class FftAnalyzer : IDisposable
         lock (_lifecycleGate)
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            Interlocked.Exchange(ref _enabled, 0);
             StopWorkerLocked();
             ReleaseBuffersLocked();
         }

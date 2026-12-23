@@ -9,9 +9,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/IPlaybackSpectrumSource.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/PlaybackSpectrumOptions.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Renderer/PlaybackSpectrumSignal.cs" />
     <Compile Include="../../Reader/AudioCoverReader.cs" />
     <Compile Include="../../Services/WebDav/WebDavTransport.cs;../../Services/WebDav/WebDavCertificates.cs;../../Services/WebDav/HttpRangeReadStream.cs;../../Services/WebDav/WebDavReadFailure.cs;../../Services/WebDav/RemoteReadSession.cs;../../Services/WebDav/RemoteResourceVersion.cs;../../Services/WebDav/RemoteAudioCache.cs;../../Services/WebDav/WebDavCachePaths.cs;../../Services/WebDav/WebDavPlaybackBridge.cs" />
-    <Compile Include="../../AudioConverters/FFmpegAudioConverter.cs" />
+    <Compile Include="../../AudioConverters/FFmpegAudioConverter.cs;../../AudioConverters/MqaFileProbe.cs" />
     <Compile Include="../../Model/ConversionMetadata.cs" />
     <Compile Include="../../External/AudioAnalysisWorker/AudioDecoder.cs;../../External/AudioAnalysisWorker/SpectrogramDecoder.cs" />
     <Compile Include="../../Services/AudioAnalysis/Core/SpectrogramAccumulator.cs;../../Services/AudioAnalysis/Core/SpectrogramData.cs" />
@@ -34,4 +37,12 @@
     <None Include="../../Libraries/WavPack/LICENSE.txt" Link="Licenses/WavPack.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><EmbeddedResource Include="../../External/AudioPlayer/AudioEnhancement/Coefficients/Assets/dsp-tables.bin" LogicalName="AudioPlayer.AudioEnhancement.Coefficients.dsp-tables.bin" /></ItemGroup>
+  <PropertyGroup Condition="'$(EnableExperimentalMqaCore)' == 'true'">
+    <DefineConstants>$(DefineConstants);EXPERIMENTAL_MQA_CORE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../MqaVerification/Fixtures/carrier*.wav" Link="MqaFixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../External/AudioPlayer/Decode/MqaCore/LICENSE.txt" Link="Licenses/MqaCore.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

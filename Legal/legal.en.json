@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-06.1",
+  "version": "2026-12-19.3",
   "language": "en",
   "documents": [
     {
@@ -78,7 +78,8 @@
           "paragraphs": [
             "The app reads music folders and files you select to build your library, play audio and display metadata. File paths, tags, playlists, playback history and statistics, device preferences, effects settings, lyrics and artwork caches are stored locally.",
             "Editing tags, converting or saving content writes to the destination for that operation. This policy does not describe those local operations as uploading files to the developer.",
-            "Local audio files, the library database and playback history are not automatically uploaded. Online matching sends only the track search information needed for that operation."
+            "Local audio files, the library database and playback history are not automatically uploaded. Online matching sends only the track search information needed for that operation.",
+            "Command-line library access is off by default. When enabled, local tools can query track details and identify missing lyric translations even when the player is closed. Exporting original lyrics requires the export permission. The player does not upload these results. External tools may send query results or lyrics to third parties. Timed access permits up to 500 changes and 500 reversals in 24 hours. By default, tools can only fill missing tags and translations in the library. Corrections, changes to song groups, full tag imports and their reversals require per-batch approval in the player. Grouping can affect playlist membership, favorites and lyrics. Replacing audio files requires additional confirmation. Original files are kept in the same folder as .bak files for undo. Backups contain the full recording and tags. Protect them and retain them if you want to undo the replacement. Local tools may continue approved operations until access expires, even with the player closed. The library retains proposals, source notes, translations, prior and new values and receipts for resuming or undoing work. Completed batch history is retained for at least 30 days. Query and export permissions remain after the write grant expires. Turning access off does not delete history. Use trusted tools and turn access off after use."
           ]
         },
         {

@@ -8,31 +8,83 @@ using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.Services.Lyrics;
 
+internal enum TranslationFileStatus { Created, Preserved, Skipped }
+
 public static class LyricsExporter
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    /// <summary>只写翻译侧车文件，避免自动翻译重新覆盖用户原始歌词文件。</summary>
-    public static async Task<string> SaveTranslationFileAsync(string musicPath, string translationLrc, CancellationToken token)
+    /// <summary>仅新建翻译侧车，保留已有译文及翻译期间的用户编辑。</summary>
+    public static async Task<string?> TryCreateTranslationFileIfAbsentAsync(
+        string musicPath,
+        string translationLrc,
+        string? formatOrder,
+        CancellationToken token)
+    {
+        var result = await TryCreateTranslationFileIfAbsentAsync(
+            musicPath, translationLrc, formatOrder, token, static () => true).ConfigureAwait(false);
+        return result.Path;
+    }
+
+    internal static async Task<(TranslationFileStatus Status, string? Path)> TryCreateTranslationFileIfAbsentAsync(
+        string musicPath,
+        string translationLrc,
+        string? formatOrder,
+        CancellationToken token,
+        Func<bool> canCommit,
+        Func<CancellationToken, Task<FileStream?>>? openMatchingSource = null)
     {
         if (string.IsNullOrWhiteSpace(musicPath)) throw new ArgumentException("Music path is required.", nameof(musicPath));
         if (string.IsNullOrWhiteSpace(translationLrc)) throw new ArgumentException("Translation is empty.", nameof(translationLrc));
+        // 独立歌词文件的读取限制按字节计，缓存和解析器按字符计。
+        if (Encoding.UTF8.GetByteCount(translationLrc) > LyricsParser.MaxContentLength)
+            return (TranslationFileStatus.Skipped, null);
         string? folder = Path.GetDirectoryName(musicPath);
         if (folder is null) throw new IOException("The music file has no parent directory.");
-        string target = Path.Combine(folder, Path.GetFileNameWithoutExtension(musicPath) + "_Translated.lrc");
+        string stem = Path.GetFileNameWithoutExtension(musicPath);
+        string target = Path.Combine(folder, stem + "_Translated.lrc");
+        string? temporary = null;
         await Gate.WaitAsync(token).ConfigureAwait(false);
-        string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            if (!canCommit()) return (TranslationFileStatus.Skipped, null);
+            if (HasTranslation()) return (TranslationFileStatus.Preserved, null);
+            temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             await File.WriteAllTextAsync(temporary, translationLrc, new UTF8Encoding(false), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            File.Move(temporary, target, true);
-            return target;
+            // 仅在最终提交窗口持有原词只读句柄，避免核对通过后被改写或替换。
+            using var source = openMatchingSource is null ? null : await openMatchingSource(token).ConfigureAwait(false);
+            if (openMatchingSource is not null && source is null) return (TranslationFileStatus.Skipped, null);
+            if (!canCommit()) return (TranslationFileStatus.Skipped, null);
+            if (HasTranslation()) return (TranslationFileStatus.Preserved, null);
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(temporary, target, overwrite: false);
+            }
+            // Windows 的 ERROR_FILE_EXISTS / ERROR_ALREADY_EXISTS。目录同名、无权限等仍报告写入失败。
+            catch (IOException ex) when ((ex.HResult & 0xffff) is 80 or 183 && File.Exists(target))
+            {
+                return (TranslationFileStatus.Preserved, null);
+            }
+            temporary = null;
+            return (TranslationFileStatus.Created, target);
+
+            bool HasTranslation()
+            {
+                foreach (string name in LyricsFilePolicy.TranslationNames(stem, Path.GetExtension(musicPath), formatOrder ?? LyricsFilePolicy.DefaultOrder))
+                    if (File.Exists(Path.Combine(folder, name))) return true;
+                return false;
+            }
         }
         finally
         {
-            try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
             Gate.Release();
+            if (temporary is not null)
+            {
+                try { File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
     }
 

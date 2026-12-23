@@ -29,6 +29,7 @@ public sealed partial class AdvanceLyricsCanvasControl
     private CanvasDevice? _transparentDevice;
     private Size _transparentSize;
     private float _transparentDpi;
+    private float _transparentOpacity = 1;
     private volatile bool _useTransparentPresentation;
     private FrameEventSubscription? _transparentClock;
     private PresentationFrameClock _transparentFrameClock;
@@ -38,6 +39,8 @@ public sealed partial class AdvanceLyricsCanvasControl
     private static void OnTransparentPresentationChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var control = (AdvanceLyricsCanvasControl)sender;
+        if (control._canvas is not null)
+            control._navigationFrames.Stop();
         control._useTransparentPresentation = (bool)args.NewValue;
         control.ApplyPresentationMode();
     }
@@ -89,8 +92,20 @@ public sealed partial class AdvanceLyricsCanvasControl
 
     private void ResetTransparentSurface()
     {
-        if (_transparentCanvas is { } image) image.Source = null;
+        _coordinator.ClearTransparentFrame();
+        if (_transparentCanvas is { } image)
+        {
+            image.Source = null;
+            SetTransparentOpacity(image, 1);
+        }
         _transparentSource = null;
+    }
+
+    private void SetTransparentOpacity(Image image, float opacity)
+    {
+        if (_transparentOpacity == opacity) return;
+        image.Opacity = opacity;
+        _transparentOpacity = opacity;
     }
 
     private void DrawTransparentFrame()
@@ -105,13 +120,32 @@ public sealed partial class AdvanceLyricsCanvasControl
             var size = new Size(ActualWidth, ActualHeight);
             float dpi = (float)(96 * root.RasterizationScale);
             if (size.Width * dpi < 96 || size.Height * dpi < 96) return;
-            var device = _transparentDevice ??= CanvasDevice.GetSharedDevice();
+            var navigation = _navigationFrames.Pending;
             bool replace = _transparentSource is null || size != _transparentSize || dpi != _transparentDpi;
+            if (!replace && navigation is null && !_coordinator.NeedsTransparentFrame()) return;
+
+            // Resizing the image does not replace the device. SizeChanged invalidates the
+            // layout; resetting all resources here would restart each unfinished batch.
+            if (_transparentDevice is null)
+            {
+                _transparentDevice = CanvasDevice.GetSharedDevice();
+                _coordinator.OnCreateResources();
+            }
+            var device = _transparentDevice;
+            _coordinator.OnUpdate(device, elapsed > TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : elapsed);
+            SetTransparentOpacity(image, _coordinator.LyricsOpacity);
+            if (_coordinator.IsMeasuringLayout)
+            {
+                // During a resize the old image remains valid. Never show a previous track
+                // while building a newly installed snapshot or signal a navigation frame yet.
+                if (_transparentSource is not null && !_coordinator.HasArrangedLyrics)
+                    ResetTransparentSurface();
+                return;
+            }
+
             var surface = replace
                 ? new CanvasImageSource(device, (float)size.Width, (float)size.Height, dpi, CanvasAlphaMode.Premultiplied)
                 : _transparentSource!;
-            if (replace) _coordinator.OnCreateResources();
-            _coordinator.OnUpdate(device, elapsed > TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : elapsed);
             using (var drawing = surface.CreateDrawingSession(Colors.Transparent))
             using (var session = CanvasDrawingSessionScope.Borrow(drawing))
                 _coordinator.OnDraw(device, session.Context, consumePendingLyrics: false);
@@ -122,6 +156,8 @@ public sealed partial class AdvanceLyricsCanvasControl
                 _transparentSize = size;
                 _transparentDpi = dpi;
             }
+            navigation?.Updated();
+            navigation?.Drawn();
         }
         catch (Exception ex) when (_transparentDevice?.IsDeviceLost(ex.HResult) == true)
         {
@@ -129,7 +165,11 @@ public sealed partial class AdvanceLyricsCanvasControl
             _transparentDevice = null;
             _coordinator.ResetDeviceResources();
         }
-        catch (Exception ex) { _coordinator.RaiseRenderError(ex); }
+        catch (Exception ex)
+        {
+            ResetTransparentSurface();
+            _coordinator.RaiseRenderError(ex);
+        }
     }
 
     private void ReleaseTransparentCanvas()

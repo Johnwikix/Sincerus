@@ -142,7 +142,8 @@ public partial class WebDavBrowserViewModel : ObservableObject, IDisposable
             if (_disposed || !_app.CanStartPlayback) return;
             if (songs.Count == 0) { Status = ToolUtils.GetString("WebDavIndexFirst"); return; }
             // 用户显式指定的顺序构成独立队列，后续“下一首”沿这条队列播放。
-            _app.CurrentPlayMode = ToolUtils.PlayMode.ListLoop;
+            if (_app.CurrentPlayMode != ToolUtils.PlayMode.NoRepeat)
+                _app.CurrentPlayMode = ToolUtils.PlayMode.ListLoop;
             _app.SetBrowseQueue(new(songs), exactFiles: true, sourceScope: _source.Id);
             await _playback.PlayAtAsync(0);
             if (!_disposed && songs.Count != selection.Length) Status = ToolUtils.GetString("WebDavIndexFirst");

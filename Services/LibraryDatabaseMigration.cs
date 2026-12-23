@@ -14,9 +14,9 @@ namespace WinUIMusicPlayer.Services;
 internal static partial class LibraryDatabaseMigration
 {
     // 已使用过 v16 的曲库仍受支持，早期版本留下的徽标列由 SQLite 原样保留。
-    internal const int CurrentVersion = 22;
-    internal const string ActiveFile = "MusicDatabase.song-v1.db";
-    internal const string LegacyFile = "MusicDatabase.db";
+    internal const int CurrentVersion = 28;
+    internal const string ActiveFile = LibraryLocation.ActiveFile;
+    internal const string LegacyFile = LibraryLocation.LegacyFile;
     private const string CheckpointTable = "LibraryMigrationCheckpoint";
 
     private const int BackupLimit = 5;
@@ -44,24 +44,27 @@ internal static partial class LibraryDatabaseMigration
 
     internal static Task<SQLiteAsyncConnection> OpenAsync(string? documentsDirectory, string localDirectory, Action<string> backupReady,
         Func<SQLiteAsyncConnection, DatabaseVersion, Task> initializeSchema, Action<Exception>? cleanupWarning = null,
-        Action<Exception>? compactionWarning = null) => OpenAsync(documentsDirectory, localDirectory, CurrentVersion, StorageMigrations,
-            initializeSchema, backupReady, cleanupWarning, compactionWarning);
+        Action<Exception>? compactionWarning = null, string? requiredActivePath = null) =>
+            OpenAsync(documentsDirectory, localDirectory, CurrentVersion, StorageMigrations,
+                initializeSchema, backupReady, cleanupWarning, compactionWarning, requiredActivePath);
 
     internal static async Task<SQLiteAsyncConnection> OpenAsync(string? documentsDirectory, string localDirectory,
         int targetVersion, IReadOnlyList<StorageMigration> migrations, Func<SQLiteAsyncConnection, DatabaseVersion, Task> initializeSchema,
         Action<string> backupReady, Action<Exception>? cleanupWarning = null,
-        Action<Exception>? compactionWarning = null)
+        Action<Exception>? compactionWarning = null, string? requiredActivePath = null)
     {
         // 启动方在 UI 线程。定位、SQLite 在线备份和完整性检查全部在工作线程完成。
         var prepared = await Task.Run(() =>
         {
-            var result = Prepare(documentsDirectory, localDirectory, targetVersion, backupReady);
+            var result = Prepare(documentsDirectory, localDirectory, targetVersion, backupReady, requiredActivePath);
             PruneBackups(result.Path, result.Backup, cleanupWarning);
             return result;
         }).ConfigureAwait(false);
         var database = new SQLiteAsyncConnection(prepared.Path);
         try
         {
+            if (prepared.Version.Includes(28))
+                await database.RunInTransactionAsync(NeutralizeLegacyLyricsTriggers).ConfigureAwait(false);
             await initializeSchema(database, prepared.Version).ConfigureAwait(false);
             if (prepared.Version.Upgrading)
             {
@@ -73,6 +76,18 @@ internal static partial class LibraryDatabaseMigration
                 }
                 await database.RunInTransactionAsync(db =>
                 {
+                    if (targetVersion >= 23 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(23)))
+                        CreateAutomationLibrary(db);
+                    if (targetVersion >= 24 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(24)))
+                        CreateAutomationBatches(db);
+                    if (targetVersion >= 25 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(25)))
+                        CreateAutomationEdits(db);
+                    if (targetVersion >= 26 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(26)))
+                        UpgradeAutomationGuards(db);
+                    if (targetVersion >= 27 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(27)))
+                        CreateAutomationLyrics(db);
+                    if (targetVersion >= 28 && (prepared.Version.SourceVersion is null || prepared.Version.Includes(28)))
+                        UpgradeUnifiedLyricsV28(db);
                     CheckIntegrity(db);
                     db.Execute($"PRAGMA main.user_version={prepared.Version.TargetVersion}");
                     if (HasTable(db, CheckpointTable)) db.Execute("DELETE FROM LibraryMigrationCheckpoint");
@@ -80,17 +95,23 @@ internal static partial class LibraryDatabaseMigration
             }
             return database;
         }
-        catch
+        catch (Exception opening)
         {
-            await database.CloseAsync().ConfigureAwait(false);
+            try { await database.CloseAsync().ConfigureAwait(false); }
+            catch (Exception closing) { throw new CloseFailure(opening, closing); }
             throw;
         }
     }
 
+    internal sealed class CloseFailure(Exception opening, Exception closing)
+        : AggregateException("曲库初始化失败且连接未能正常关闭。", opening, closing);
+
     private static (string Path, DatabaseVersion Version, string? Backup) Prepare(string? documentsDirectory, string localDirectory,
-        int targetVersion, Action<string> backupReady)
+        int targetVersion, Action<string> backupReady, string? requiredActivePath)
     {
-        var (active, source) = LocateDatabase(documentsDirectory, localDirectory);
+        var (active, source) = new LibraryLocation(documentsDirectory, localDirectory).SelectForPlayer();
+        if (requiredActivePath is not null && !string.Equals(active, requiredActivePath, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("等待期间曲库位置发生变化，请重新启动播放器。");
         if (source is null) return (active, new DatabaseVersion(null, targetVersion), null);
         bool importing = !string.Equals(source, active, StringComparison.OrdinalIgnoreCase);
         // 打开已有活动库时允许 SQLite 回滚上次崩溃留下的热日志。旧库始终只读。
@@ -99,17 +120,17 @@ internal static partial class LibraryDatabaseMigration
         int pendingTarget = HasTable(original, CheckpointTable)
             ? original.ExecuteScalar<int>("SELECT COALESCE(MAX(TargetVersion),0) FROM LibraryMigrationCheckpoint WHERE TargetVersion>?", previous)
             : 0;
-        if (previous < 0 || previous > targetVersion || pendingTarget > targetVersion ||
-            (HasTable(original, "SongVersionSchema") &&
-             original.ExecuteScalar<int>("SELECT Version FROM SongVersionSchema WHERE Id=1") > SongVersionSchemaRecord.CurrentVersion))
+        int songVersion = HasTable(original, "SongVersionSchema")
+            ? original.ExecuteScalar<int>("SELECT Version FROM SongVersionSchema WHERE Id=1") : 0;
+        if (new LibraryVersions(previous, songVersion, pendingTarget).RequiresNewerPlayer(targetVersion, SongVersionSchemaRecord.CurrentVersion))
             throw new InvalidDataException($"此曲库需要更新版本的播放器：{source}");
         DatabaseVersion version = new(previous, targetVersion);
         if (!version.Upgrading && !importing) return (active, version, null);
 
         if (original.ExecuteScalar<int>("PRAGMA main.page_count") == 0)
         {
-            if (!importing && (Exists(Path.Combine(Path.GetDirectoryName(active)!, LegacyFile)) ||
-                Exists(Path.Combine(localDirectory, LegacyFile))))
+            if (!importing && (LibraryLocation.Exists(Path.Combine(Path.GetDirectoryName(active)!, LegacyFile)) ||
+                LibraryLocation.Exists(Path.Combine(localDirectory, LegacyFile))))
                 throw new InvalidDataException($"活动曲库为空，旧曲库仍在。请先移走空库再重试：{active}");
             return (active, new DatabaseVersion(null, targetVersion), null);
         }
@@ -193,26 +214,6 @@ internal static partial class LibraryDatabaseMigration
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { cleanupWarning?.Invoke(ex); }
     }
 
-    private static (string Active, string? Source) LocateDatabase(string? documentsDirectory, string localDirectory)
-    {
-        string directory = documentsDirectory ?? localDirectory;
-        string active = Path.Combine(directory, ActiveFile);
-        if (Exists(active)) return (active, active);
-        string localActive = Path.Combine(localDirectory, ActiveFile);
-        if (Exists(localActive)) return (localActive, localActive);
-
-        string legacy = Path.Combine(directory, LegacyFile);
-        if (!Exists(legacy)) legacy = Path.Combine(localDirectory, LegacyFile);
-        try { Directory.CreateDirectory(directory); }
-        catch (Exception ex) when (directory != localDirectory && (ex is IOException or UnauthorizedAccessException))
-        {
-            active = localActive;
-        }
-        if (Exists(active + "-wal") || Exists(active + "-shm") || Exists(active + "-journal"))
-            throw new IOException($"曲库主文件缺失，请先恢复数据库：{active}");
-        return (active, Exists(legacy) ? legacy : null);
-    }
-
     private static string CreateSnapshot(SQLiteConnection source, string prefix, int version)
     {
         string temporary = prefix + Guid.NewGuid().ToString("N") + ".tmp";
@@ -234,7 +235,7 @@ internal static partial class LibraryDatabaseMigration
             }
             string digest = FileDigest(temporary);
             string destination = prefix + digest + ".db";
-            if (Exists(destination)) VerifyDigest(destination, digest);
+            if (LibraryLocation.Exists(destination)) VerifyDigest(destination, digest);
             else File.Move(temporary, destination);
             return digest;
         }
@@ -268,12 +269,4 @@ internal static partial class LibraryDatabaseMigration
 
     private static bool HasTable(SQLiteConnection db, string name) =>
         db.ExecuteScalar<int>("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)", name) != 0;
-
-    // File.Exists 将拒绝访问也当作不存在，此处不能因此改选旧库或创建空库。
-    private static bool Exists(string path)
-    {
-        try { File.GetAttributes(path); return true; }
-        catch (FileNotFoundException) { return false; }
-        catch (DirectoryNotFoundException) { return false; }
-    }
 }

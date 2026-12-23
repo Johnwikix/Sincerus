@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Source', 'RepeatScan', 'Publish')]
@@ -89,6 +89,27 @@ function Run-PublishedMigration {
         --artifacts-path $build -o $publish @buildOptions @restore
 
     $application = Join-Path $publish 'Sincerus.dll'
+    $packagedCli = Join-Path $publish 'Sincerus.Cli.exe'
+    if (-not (Test-Path -LiteralPath $packagedCli) -or -not (Test-Path -LiteralPath (Join-Path $publish 'e_sqlite3.dll'))) {
+        throw 'Release package is missing the NativeAOT CLI or its native SQLite library.'
+    }
+    foreach ($file in 'SKILL.md','agents/openai.yaml','references/commands.md') {
+        $relative = "skills/sincerus-library/$file"
+        if ((Get-FileHash -LiteralPath (Join-Path $repo $relative)).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $publish $relative)).Hash) { throw "Stale skill file $relative" }
+    }
+    Write-Host 'PASS packaged Sincerus library skill'
+    foreach ($icon in 'icon.ico','last.ico','next.ico','play.ico','stop.ico') {
+        $relative = "Assets/$icon"
+        if ((Get-FileHash -LiteralPath (Join-Path $repo $relative)).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $publish $relative)).Hash) { throw "Missing or stale shell icon $icon" }
+    }
+    Write-Host 'PASS packaged tray and taskbar icons'
+    $outside = & $packagedCli library status --mode offline --json
+    if ($LASTEXITCODE -ne 3 -or ($outside | ConvertFrom-Json).code -ne 'package_required') {
+        throw 'The normal CLI must reject an unpackaged process before opening a library.'
+    }
+    Write-Host 'PASS packaged CLI payload, rejects missing package identity'
     $fingerprint = Get-FileHash -LiteralPath $application -Algorithm SHA256
     Write-Host "Published DLL $($fingerprint.Path) (SHA256 $($fingerprint.Hash))"
     $stream = [IO.File]::OpenRead($application)
@@ -98,6 +119,39 @@ function Run-PublishedMigration {
             if ($pe.PEHeaders.CorHeader.ManagedNativeHeaderDirectory.Size -eq 0) {
                 throw 'Expected a ReadyToRun image for the published product.'
             }
+            # 真实对话框由隔离 MSIX 加载。这里另核对正式剪裁产物的绑定、授权与文件恢复入口。
+            $reader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+            $required = @{
+                LibraryAccessViewModel = @('get_AccessIndex','set_AccessIndex','get_CanChange','get_HasError','get_Error','Start','GrantExpired','StopAsync',
+                    'InitializeOnboarding','RefreshOnboardingStatus','CopyInstallSkillPrompt','CopyMcpConfig','CopyPrompt')
+                GeneralSettingsControl = @('get_LibraryAccess','OpenAliases_Click',
+                    'OpenSkillFolder_Click','CopyInstallPrompt_Click','CopyMcp_Click','CopyPrompt_Click')
+                LibraryCompact = @('Inspect','ArchiveExpired','PruneOrphans','Vacuum')
+                AutomationFiles = @('Prepare','PrepareLyrics','Swap','Recover','RetryCleanup')
+                PendingMetadataWrite = @('get_PreserveFileFields','set_PreserveFileFields')
+                MusicDatabaseService = @('RestoreFileTags','SaveDetailsFieldsAsync','CommitDetailsCoreAsync','QueueMetadataWriteAsync','WritePendingMetadataAsync')
+                MusicMetadataEditorViewModel = @('AcceptSaved','ApplyReloaded')
+                MusicDetailsEditorViewModel = @('get_CliEnrichmentNotice','get_HasCliEnrichmentNotice')
+                LyricsEditorViewModel = @('get_OriginalSourceNotice','get_TranslationSourceNotice','get_PronunciationSourceNotice','ShareDraftWith')
+                LyricsEditorCoordinator = @('ResolveLoadAsync','ClassifyDraftChanges','BuildSaveDocument')
+                LibraryEnrichmentReader = @('ReadSummaryAsync')
+                LyricsRefreshService = @('ResolveAcceptedTranslationAsync')
+                AlbumDetailsViewModel = @('MembersCurrent')
+                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync','RunSettingsAsync')
+            }
+            foreach ($handle in $reader.TypeDefinitions) {
+                $type = $reader.GetTypeDefinition($handle)
+                $name = $reader.GetString($type.Name)
+                if ($name -in 'LibraryMsixHost','LibraryScaleFixture') { throw "Test driver included in normal package $name" }
+                if (-not $required.ContainsKey($name)) { continue }
+                $methods = @($type.GetMethods() | ForEach-Object { $reader.GetString($reader.GetMethodDefinition($_).Name) })
+                foreach ($method in $required[$name]) {
+                    if ($methods -notcontains $method) { throw "Missing trimmed method $name.$method" }
+                }
+                $required.Remove($name)
+            }
+            if ($required.Count) { throw "Missing trimmed types $($required.Keys)" }
+            Write-Host 'PASS trimmed library access bindings, grant expiry and batch host'
         }
         finally { $pe.Dispose() }
     }
@@ -126,6 +180,12 @@ function Run-PublishedMigration {
     $generation = $Matches[1]
     Invoke-DotNet exec --runtimeconfig (Join-Path $publish 'Sincerus.runtimeconfig.json') `
         --depsfile (Join-Path $publish 'Sincerus.deps.json') $probe (Join-Path $scratch 'fixture') $generation
+
+    $cli = Join-Path $scratch 'native-cli'
+    Invoke-DotNet publish (Join-Path $repo 'External/Sincerus.Cli/Sincerus.Cli.csproj') -c Release -r win-x64 `
+        '-p:LibraryProbeHarness=true' --artifacts-path (Join-Path $scratch 'probe-build') -o $cli @buildOptions @restore
+    & (Join-Path $PSScriptRoot 'Handoff.ps1') -Fixture (Join-Path $scratch 'fixture') -Publish $publish `
+        -Cli (Join-Path $cli 'Sincerus.Cli.exe') -Generation $generation
 }
 
 Push-Location -LiteralPath $scratch

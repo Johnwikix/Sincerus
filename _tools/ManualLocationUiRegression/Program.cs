@@ -56,6 +56,7 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/FloatingCommandStyle.xaml") });
 #if LIBRARY_COVER_CHECK
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/BtnStyle.xaml") });
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Style/ColorStyle.xaml") });
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Generic.xaml") });
         Resources["CollectionViewGroupsConverter"] = new WinUIMusicPlayer.Converters.CollectionViewGroupsConverter();
         Resources["NoBorderGridViewHeaderItemStyle"] = new Style(typeof(GridViewHeaderItem));
@@ -70,6 +71,18 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
         {
             string result = Path.Combine(Program.Output, "library-header.txt");
             try { await LibraryHeaderChecks.RunAsync(result); }
+            catch (Exception error)
+            {
+                File.AppendAllText(result, "FAIL " + error + Environment.NewLine);
+                Environment.ExitCode = 1;
+            }
+            finally { Exit(); }
+            return;
+        }
+        if (Environment.GetCommandLineArgs().Contains("--responsive-layout"))
+        {
+            string result = Path.Combine(Program.Output, "responsive-layout.txt");
+            try { await ResponsiveLayoutChecks.RunAsync(result); }
             catch (Exception error)
             {
                 File.AppendAllText(result, "FAIL " + error + Environment.NewLine);
@@ -326,7 +339,8 @@ internal sealed partial class TestWindow : Window
     }
     private async Task PrepareSongs()
     {
-        var page = _songPage!;
+        _songPage = (SongListPage)await Open("song");
+        var page = _songPage;
         CheckFloatingButton(page, "songs");
         var disabled = Locate(page);
         Check(!disabled.IsEnabled, "the absent playing track leaves the actual floating button disabled");

@@ -327,7 +327,7 @@ public sealed partial class NowPlayingCanvas
             if (!_rendererResourcesLoaded)
                 LoadActiveResources();
             PrepareSceneResources(frame.Device);
-            UpdateScene(frame.Device, elapsed);
+            UpdateScene(frame.Device, elapsed, frame.Hdr);
             using var scope = CanvasDrawingSessionScope.Borrow(session);
             return DrawPlaybackScene(frame, scope.Context, projection);
         }

@@ -28,6 +28,7 @@ internal static class AlbumDetailsChecks
         {
             await CheckSessionAsync();
             await CheckCloseDrainAsync();
+            await CheckStaleWindowAsync();
             var remoteSession = new AlbumDetailsViewModel(remote, app, database, sessions, host, NullLogger<AlbumDetailsViewModel>.Instance);
             check(!remoteSession.CanEditTags && !remoteSession.CanSaveFile && !remoteSession.CanSaveDatabase && !remoteSession.FindCoverCommand.CanExecute(null),
                 "remote albums stay read-only with both save entries and online cover disabled");
@@ -38,6 +39,28 @@ internal static class AlbumDetailsChecks
             songs.RemoveAll(m => m.Id is 990111 or 990112 or 990113 or 990115);
         }
         return;
+
+        async Task CheckStaleWindowAsync()
+        {
+            var a = new AlbumDetailsViewModel(first, app, database, sessions, host, NullLogger<AlbumDetailsViewModel>.Instance);
+            var b = new AlbumDetailsViewModel(first, app, database, sessions, host, NullLogger<AlbumDetailsViewModel>.Instance);
+            try
+            {
+                b.Draft.Year = 2002;
+                a.Draft.Year = 2001;
+                await a.SaveDatabaseCommand.ExecuteAsync(null);
+                int writes = database.AlbumWriteStarted;
+                await b.SaveFileCommand.ExecuteAsync(null);
+                await b.SaveDatabaseCommand.ExecuteAsync(null);
+                check(first.Year == 2001 && second.Year == 2001 && third.Year == 2001 && database.AlbumWriteStarted == writes &&
+                    !b.CanSaveDatabase && !b.CanSaveFile, "an older album window cannot borrow in-place member revisions");
+            }
+            finally
+            {
+                await a.StopAsync();
+                await b.StopAsync();
+            }
+        }
 
         async Task CheckSessionAsync()
         {

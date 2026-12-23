@@ -43,6 +43,7 @@ namespace WinUIMusicPlayer
             string result;
             try
             {
+                await VerifyBitmapLifetimeAsync(window.DispatcherQueue);
                 var probe = await ImageHelper.DecodeFileToBitmapAsync(
                     Utils.ToolUtils.FindRawCachePath("large"),
                     CancellationToken.None,
@@ -148,7 +149,7 @@ namespace WinUIMusicPlayer
                 await WaitAsync(() => !control.IsLoaded && Current(control) is null);
                 await AssertSourceCollectedAsync(unloadedWeak, "卸载后的当前封面");
                 await CoverPipelineRegression.RunAsync();
-                result = "PASS: taskbar cover ownership across pending, failed, superseded, rolled-back, and same-hash tracks.  真实 ImageSwitcher 与 CoverPresentation/SMTC，远程匹配开关刷新、同曲封面标识更新、缓存失败兜底、限尺寸解码、连续切歌、取消、退出与句柄释放";
+                result = "PASS: bitmap re-upload, cancellation and independent preview pixels. Taskbar cover ownership across pending, failed, superseded, rolled-back, and same-hash tracks.  真实 ImageSwitcher 与 CoverPresentation/SMTC，远程匹配开关刷新、同曲封面标识更新、缓存失败兜底、限尺寸解码、连续切歌、取消、退出与句柄释放";
             }
             catch (Exception ex) { result = "FAIL: " + ex; }
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "result.txt"), result);
@@ -197,6 +198,77 @@ namespace WinUIMusicPlayer
 
         private static bool IsSoftwareSource(ImageSource? source)
             => source is SoftwareBitmapSource;
+
+        private static async Task VerifyBitmapLifetimeAsync(DispatcherQueue dispatcher)
+        {
+            // WinUI retains the input for future surface uploads, even after SetBitmapAsync completes.
+            foreach (int size in new[] { 150, 1280 })
+            {
+                var bitmap = CreateBitmap(size);
+                var result = size == 150
+                    ? await ImageHelper.CreateSoftwareBitmapSourceAsync(bitmap, dispatcher, default)
+                    : await Task.Run(() => ImageHelper.CreateSoftwareBitmapSourceAsync(bitmap, dispatcher, default));
+                if (result is not SoftwareBitmapSource source) throw new Exception("No cover source was published.");
+                using (source)
+                {
+                    await Task.Run(() =>
+                    {
+                        using var pixels = bitmap.LockBuffer(BitmapBufferAccessMode.Read);
+                        if (bitmap.PixelWidth != size || bitmap.PixelHeight != size || pixels.GetPlaneCount() != 1)
+                            throw new Exception("Published cover pixels were unavailable for a second upload.");
+                    });
+                }
+                AssertClosed(bitmap);
+            }
+
+            var cancelled = CreateBitmap(16);
+            var token = new CancellationToken(canceled: true);
+            try
+            {
+                await ImageHelper.CreateSoftwareBitmapSourceAsync(cancelled, dispatcher, token);
+                throw new Exception("Expected cancellation before ownership transfer.");
+            }
+            catch (OperationCanceledException ex) when (ex.CancellationToken == token) { }
+            AssertClosed(cancelled);
+
+            using var pending = new CancellationTokenSource();
+            var uploading = CreateBitmap(1280);
+            var upload = ImageHelper.CreateSoftwareBitmapSourceAsync(uploading, dispatcher, pending.Token);
+            pending.Cancel();
+            try
+            {
+                // A synchronous completion can win the race. Dispose any result we received.
+                using var published = await upload as SoftwareBitmapSource;
+            }
+            catch (OperationCanceledException ex) when (ex.CancellationToken == pending.Token) { }
+            await WaitAsync(() => uploading.PixelWidth == 0);
+            AssertClosed(uploading);
+
+            // Report previews must remain readable independently of their export or shader input.
+            WriteableBitmap preview;
+            using (var original = CreateBitmap(1))
+            {
+                original.CopyFromBuffer(new byte[] { 1, 2, 3, 255 }.AsBuffer());
+                preview = ImageHelper.CopyToImageSource(original);
+                using var export = SoftwareBitmap.Copy(original);
+                if (export.PixelWidth != 1) throw new Exception("Preview closed the export input.");
+            }
+            if (!preview.PixelBuffer.ToArray().AsSpan().SequenceEqual(new byte[] { 1, 2, 3, 255 }))
+                throw new Exception("Preview lost its own pixels after the export input was closed.");
+
+            static SoftwareBitmap CreateBitmap(int size) =>
+                new(BitmapPixelFormat.Bgra8, size, size, BitmapAlphaMode.Premultiplied);
+
+            static void AssertClosed(SoftwareBitmap bitmap)
+            {
+                try
+                {
+                    using var pixels = bitmap.LockBuffer(BitmapBufferAccessMode.Read);
+                    throw new Exception("Cover input stayed open after cleanup.");
+                }
+                catch (ObjectDisposedException ex) when (ex.HResult == unchecked((int)0x80000013)) { }
+            }
+        }
 
         private static async Task VerifyCacheFallbackAsync(ImageSwitcher control, string source, int width, int height)
         {

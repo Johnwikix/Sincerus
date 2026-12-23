@@ -17,7 +17,7 @@ internal static class PlaybackTimingChecks
     private static readonly FieldInfo Lines = typeof(LyricsRenderCoordinator).GetField("_renderLines", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly FieldInfo Focus = typeof(LyricsRenderCoordinator).GetField("_currentLineIndex", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-    internal static async Task<List<LyricLine>> LoadAsync(string? content = null)
+    internal static async Task<List<LyricLine>> LoadAsync(string? content = null, int durationSeconds = 265)
     {
         string directory = Path.Combine(Path.GetTempPath(), "lyrics-word-effects-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -29,7 +29,7 @@ internal static class PlaybackTimingChecks
             else
                 await File.WriteAllTextAsync(Path.ChangeExtension(path, ".qrc"), content);
             var resolver = new LyricsRefreshService(new(), new(), new(), new(), NullLogger<LyricsRefreshService>.Instance);
-            return await resolver.SetLyrics(new() { Path = path, Duration = TimeSpan.FromSeconds(265) }, default);
+            return await resolver.SetLyrics(new() { Path = path, Duration = TimeSpan.FromSeconds(durationSeconds) }, default);
         }
         finally { File.Delete(Path.ChangeExtension(path, ".qrc")); Directory.Delete(directory); }
     }

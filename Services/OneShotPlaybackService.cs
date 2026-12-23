@@ -179,7 +179,9 @@ public sealed class OneShotPlaybackService : IDisposable
         try
         {
             var snapshot = await _databaseService.Lyrics.GetAsync(imported.Id).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(snapshot.Document.Original.Content) || snapshot.SourceKind == "User") return;
+            var state = WinUIMusicPlayer.Services.Lyrics.LyricsDocumentPolicy.Classify(snapshot);
+            if (state == WinUIMusicPlayer.Services.Lyrics.LyricsSemanticState.Present ||
+                WinUIMusicPlayer.Services.Lyrics.LyricsDocumentPolicy.SuppressesAutomaticLyrics(state)) return;
             var cached = OneShotLyricsCache.Load(imported.LocalTrackKey);
             if (cached is null || (string.IsNullOrWhiteSpace(cached.Document.Original.Content) && cached.SourceKind != "User")) return;
             await _databaseService.Lyrics.SaveAsync(imported.Id, cached.Document, snapshot.Revision,

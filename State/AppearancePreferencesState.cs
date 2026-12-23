@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using System;
+using System.Collections.Generic;
 using Windows.UI;
+using AnimatedWin2dControls.Background;
 using AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance;
 using Microsoft.UI.Xaml;
 using WinUIMusicPlayer.Model;
@@ -54,7 +56,108 @@ public sealed class AppearancePreferencesState : ObservableObject
     public EffectComboBoxItem Win2dTextEffectType { get; set => SetProperty(ref field, value); } = new EffectComboBoxItem { DisplayName = ToolUtils.GetString("TextDefaultEffect"), Value = AnimatedTextEffect.TextDefaultEffect };
     public bool IsMusicInfoVisible { get; set => SetProperty(ref field, value); } = true;
     public AnimatedWin2dControls.Impressionist.PaletteAlgorithm PaletteAlgorithm { get; set => SetProperty(ref field, value); } = AnimatedWin2dControls.Impressionist.PaletteAlgorithm.KMeansPP;
-    public AnimatedWin2dControls.BackgroundShaderMode BackgroundShader { get; set => SetProperty(ref field, value); } = AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+    private AnimatedWin2dControls.BackgroundShaderMode _backgroundShader = AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+    private string _backgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.Fluid;
+
+    public AnimatedWin2dControls.BackgroundShaderMode BackgroundShader
+    {
+        get => _backgroundShader;
+        set
+        {
+            var normalizedMode = Enum.IsDefined(value)
+                ? value
+                : AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+            SetProperty(ref _backgroundShader, normalizedMode);
+            string mapped = AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode(normalizedMode);
+            if (!string.Equals(_backgroundShaderId, mapped, StringComparison.OrdinalIgnoreCase))
+            {
+                _backgroundShaderId = mapped;
+                OnPropertyChanged(nameof(BackgroundShaderId));
+            }
+        }
+    }
+
+    public string BackgroundShaderId
+    {
+        get => _backgroundShaderId;
+        set
+        {
+            string normalized = AnimatedWin2dControls.Background.BackgroundShaderId.Normalize(value);
+            if (!SetProperty(ref _backgroundShaderId, normalized))
+                return;
+            if (AnimatedWin2dControls.Background.BackgroundShaderId.TryToLegacyMode(normalized, out var legacy) &&
+                _backgroundShader != legacy)
+            {
+                _backgroundShader = legacy;
+                OnPropertyChanged(nameof(BackgroundShader));
+            }
+        }
+    }
+
+    public Dictionary<string, Dictionary<string, double>> BackgroundShaderParams { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public int BackgroundShaderParamsVersion { get; private set; }
+
+    public double GetShaderParam(string shaderId, string key, double fallback)
+    {
+        if (BackgroundShaderParams.TryGetValue(shaderId, out var map) &&
+            map.TryGetValue(key, out double val) &&
+            double.IsFinite(val))
+            return val;
+        return fallback;
+    }
+
+    public void SetShaderParam(string shaderId, string key, double value)
+    {
+        if (string.IsNullOrWhiteSpace(shaderId) || string.IsNullOrWhiteSpace(key) || !double.IsFinite(value))
+            return;
+        if (!BackgroundShaderParams.TryGetValue(shaderId, out var map))
+        {
+            map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            BackgroundShaderParams[shaderId] = map;
+        }
+        if (map.TryGetValue(key, out double existing) && Math.Abs(existing - value) < 1e-9)
+            return;
+        map[key] = value;
+        BackgroundShaderParamsVersion++;
+        OnPropertyChanged(nameof(BackgroundShaderParamsVersion));
+    }
+
+    public IReadOnlyDictionary<string, double>? GetShaderParamsSnapshot(string shaderId)
+    {
+        if (string.IsNullOrWhiteSpace(shaderId) || !BackgroundShaderParams.TryGetValue(shaderId, out var map) || map.Count == 0)
+            return null;
+        return new Dictionary<string, double>(map, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public void LoadShaderParams(Dictionary<string, Dictionary<string, double>>? source)
+    {
+        BackgroundShaderParams.Clear();
+        if (source is not null)
+        {
+            foreach (var (shaderId, map) in source)
+            {
+                if (string.IsNullOrWhiteSpace(shaderId) || map is null || map.Count == 0)
+                    continue;
+                BackgroundShaderParams[shaderId] = new Dictionary<string, double>(map, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        BackgroundShaderParamsVersion++;
+        OnPropertyChanged(nameof(BackgroundShaderParamsVersion));
+    }
+
+    public Dictionary<string, Dictionary<string, double>>? CloneShaderParams()
+    {
+        if (BackgroundShaderParams.Count == 0)
+            return null;
+        var clone = new Dictionary<string, Dictionary<string, double>>(BackgroundShaderParams.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var (shaderId, map) in BackgroundShaderParams)
+        {
+            if (map.Count > 0)
+                clone[shaderId] = new Dictionary<string, double>(map, StringComparer.OrdinalIgnoreCase);
+        }
+        return clone.Count == 0 ? null : clone;
+    }
     public int CoverSize { get; set => SetProperty(ref field, value); } = 0;
     public bool IsCustomAppSize { get; set => SetProperty(ref field, value); } = false;
     public int AppWidth { get; set => SetProperty(ref field, value); } = 1440;

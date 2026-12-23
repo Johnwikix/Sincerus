@@ -1,3 +1,452 @@
+## 2026-12-23 新增背景着色器预设提示词、更名缺译提示词并更新 README
+
+- `ViewModel/LibraryOnboardingViewModel.cs` 与 7 语种 `Strings/*/Resources.resw`：在示例提示词下拉菜单末尾新增第 9 项「编写背景着色器」（`LibraryPromptShader` / `LibraryPromptTitleShader`），复制时自动填入当前用户的实际插件目录（`BackgroundShaderPluginService.GetDefaultRootDirectory()`）及完整 `manifest.json` / `ps_4_0` HLSL 契约说明；将 `LibraryPromptTitleLyrics` 文案由「翻译缺失歌词」统一调整为「补充缺失的翻译」（7 语种同步更新）。
+- `skills/sincerus-library/SKILL.md`、`README.md`、`README.en.md`：同步将 `SKILL.md` 描述中的「翻译缺失歌词」改为「补充缺失的翻译」；更新中英文 README 的动态着色器背景说明（5 种内置 + 目录式社区 HLSL/CSO 热重载插件及文档/示例链接，注明原渐变流动与色彩共振已迁出为预编译示例）、Agent/CLI 提示词列表（9 类）与 `LyricsTranslation` 表名，并补充社区着色器插件数据目录。
+
+## 2026-12-23 修复着色器插件系统审查发现的时序、TDR 探针、哈希校验与回归问题
+
+- `External/AnimatedWin2dControls/AnimatedWin2dControls/Background/Hlsl/{D2DShaderCompiler,HlslPluginBackgroundRenderer}.cs`、`Controls/NowPlayingCanvas.cs`、`View/PlayingDetailControl.xaml(.cs)`、`ViewModel/AppViewModel.Settings.cs`：`BackgroundShaderParameters` 改为 `DependencyProperty` 并通过 `x:Bind` 与 `BackgroundShaderId` 同步传入（消除首次打开参数未生效与修改滞后一拍），增加 `EnsureActivePluginLoaded` 闭合启动竞态；分离 `_paramGate` 锁并增加 uniform 脏检查（异常回退同步复位 `_seedUploaded`/`_paramsDirty`）；`AutoSdr` 模式向着色器注入 `uHdrWhite = 0` 避免双重 HDR 变换；`LoadResources` 捕获损坏字节码异常转为熔断回调，渲染器释放 `_gate` 后再派发失败/健康回调，仅在真实 `Draw + Flush` 成功后计数健康帧；SDR↔HDR 设备切换时重新布防 TDR 探针；`PlayingDetailControl.OnShaderPluginsReloaded` 在 UI 线程复核 `ids.Contains(currentId)`；`D2DShaderCompiler` 按入口文件子目录解析 `#include`、传递共享锁重试标志、在 `finally` 兜底释放未关闭原生缓冲并修正 `ps_4_0` 注释。
+- `Services/Shaders/{ShaderPluginManifest,ShaderQuarantineStore,ShaderDirectoryScanner,BackgroundShaderPluginService}.cs`、`Services/StartupCoordinator.cs`：`sourceCompileHash` 改为剥离 BOM 并归一化 LF（修复 CRLF 示例包 `precompiledHash` 失配）；增加 DXBC 容器、块表边界与 `SHDR`/`SHEX` 最小长度校验；重复 ID 落败项保留原始编译结果与 `NewestWriteUtc`（删除胜出者后立即升格，顶层 `IOException` 回退不翻转胜出者）；诊断目录加入指纹去重；嵌套目录遍历改为有界栈遍历（`MaxDirsPerPlugin = 64`）并拦截子目录联接点；拦截畸形 JSON `[null]` 元素并隔离单目录异常；修复顶层 `IOException` 清空插件表、`.hlsli` 共享锁被吞及单头文件异常漏算后续头文件；`ShaderQuarantineStore` 增加按 `(LastWriteTimeUtc.Ticks, Length)` 缓存并过滤 `null` 项；`GetCurrentHostVersion` 优先读取 `Package.Current.Id.Version` 并规整 4 段版本号比较；`ReportRenderHealthy`/`ReportRenderFailure` 经 `_stateLock` 串行化单读者后台队列并修复退出丢隔离竞态，`IsStatePath` 增加目录边界分隔符，`RefreshAsync` 保留重试信号，`RunScanCoreAsync` 取消后放弃发布，`ShutdownAsync` 等待在途刷新与状态队列并清除探针；启动崩溃记录通过 `StartupQuarantinedEntry` 在设置恢复后回退 `builtin:fluid`。
+- `State/AppearancePreferencesState.cs`、`Services/SettingsCoordinator.cs`、`Model/BackgroundShaderUiModels.cs`、`ViewModel/{Pages/SettingsViewModel.Shaders,ListeningReportViewModel}.cs`、`View/SubView/Settings/CoverBackgroundSettingsControl.xaml`、`View/SubView/SettingsDialog.xaml`、`View/SettingsPage.xaml(.cs)`、`docs/ShaderBackgroundPluginGuide.md`：修复旧枚举同值切回内置着色器无效、参数滑块无防抖写盘、`SettingsPage`/`SettingsDialog` 双入口不同步及缺失插件无法直接点选流体；抽取 `BackgroundShaderOptionFactory` 并在无关目录更新时保留活动参数控件；ComboBox 模板改为 `Grid` 修复省略号与徽章裁切；设置页宽屏标题与分类栏改为外层统一 `Margin="0,4,0,6"` 对齐垂直中线；指南示例 `minHostVersion` 改为 `1.4.3`。
+- `_tools/StatsCoverUiRegression/{StatsCoverUiRegression.csproj,Program.cs,ListeningReportChecks.cs}`：适配 `ListeningReportViewModel` 新构造函数、`BackgroundShaderOptionItem`、`SelectedShaderOption` 与按 ID 查索引，恢复回归工程编译。
+- 验证：`AnimatedWin2dControls`、`DrawPathProbe`、`StatsCoverUiRegression` Release/x64 构建 0 错误；`ShaderFixesVerifier` 23/23 通过（含并发 `ReportRenderFailure` 单读者排水、`quarantine.json` `[null]` 容错与超限 `.hlsli` 不漏算后续头文件）；经独立代码审查子代理复审并修复全部高/中/低优先级问题；全新目录 `WinUIMusicPlayer` Release/x64 剪裁及 ReadyToRun 发布 0 错误且符号核验通过；静态检查 25 个修改文件全 CRLF、XAML 零 `{Binding}`、`GetString` 无属性后缀键。未执行：GUI 实机播放页/设置页交互及真实显卡 TDR 触发测试。
+
+## 2026-12-23 修复着色器热重载/刷新栈溢出冻结，并迁出渐变流动与色彩光带为预编译示例插件
+
+- `ViewModel/Pages/SettingsViewModel.Shaders.cs`、`ViewModel/ListeningReportViewModel.cs`：修复 `SelectedBackgroundShaderOption`（及 `SelectedShaderOption`）无后备字段且在 setter 中无条件触发 `OnPropertyChanged()`，导致列表刷新时与 WinUI 3 `ComboBox.SelectedItem` 双向绑定同步重入引发 `0xc00000fd` 栈溢出冻结/闪退；新增后备字段与全程 `_updatingShaderSelection` 重入守卫，移除手动刷新后的重复 UI 刷新，并安全延迟获取 UI `DispatcherQueue`。
+- `Services/Shaders/{BackgroundShaderPluginService,ShaderDirectoryScanner}.cs`、`External/AnimatedWin2dControls/AnimatedWin2dControls/Background/{BackgroundShaderModels,Hlsl/HlslPluginBackgroundRenderer}.cs`：`RefreshAsync` 强制移至后台线程扫描，且仅在目录变化/首扫/显式刷新时发布 `ReplacePlugins`；静态纹理改为在扫描后台线程经 `BitmapDecoder` 解码为预乘 RGBA8 像素，渲染线程同步 `CreateFromBytes` 上传，消除 UI 线程 `.GetAwaiter().GetResult()` 阻塞风险。
+- 删除内置 `GradientFlowEffect.cs`、`GradientFlowBackgroundRenderer.cs`、`ChromaticResonanceEffect.cs`、`ChromaticResonanceBackgroundRenderer.cs`；更新 `BackgroundShaderMode`（保留 `WavyBackground = 5` 原编号）、`BackgroundShaderId`、`BackgroundShaderRegistry`、`BackgroundShaderRenderer`、`NowPlayingCanvas`、`AppearancePreferencesState`、`MusicDatabaseService`、`AppViewModel.Settings`、`SettingsAutomationService`、`SettingsDialog.xaml(.cs)`（同步改为编译期 `x:Bind` 动态列表）及 7 语种 `Resources.resw` 与 3 个 `_tools` 回归用例；旧配置中的 `4`/`6` 及 `"builtin:gradient-flow"`/`"builtin:chromatic-resonance"` 统一回退到 `FluidBackground`（`builtin:fluid`）。
+- `Services/Shaders/{ShaderPluginManifest,ShaderDirectoryScanner}.cs`、`docs/ShaderPluginSamples/{gradient-flow,chromatic-resonance}/` 与 `docs/ShaderBackgroundPluginGuide.md`：支持 `entry: "*.cso"` 与可选 `precompiled` + `precompiledHash`（匹配时免编译秒开，修改源码自动失效重编译），将原渐变流动与色彩光带 1:1 移植为 HLSL 并预编译 `ps_4_0` `shader.cso` 放入 `docs/ShaderPluginSamples/`。
+- 验证：`CompileAndVerify` 通过旧值回退断言、5 个示例包（含 2 个预编译 `.cso` 免编译快路径）SDR/HDR/96&144 DPI/海报导出、后台 RGBA8 纹理零文件锁与 `precompiledHash` 失效重编译；静态校验 29 个文件全 CRLF、4 个 XAML 零 `{Binding}`、7 语种键完整无残留。
+
+## 2026-12-23 播放页背景着色器支持目录式社区 HLSL 插件热加载
+
+- `External/AnimatedWin2dControls/AnimatedWin2dControls/Background/*`（`BackgroundShaderId.cs`、`BackgroundShaderModels.cs`、`BackgroundShaderRegistry.cs`、`Hlsl/D2DShaderCompiler.cs`、`Hlsl/ShaderBytecodeCache.cs`、`Hlsl/HlslPluginBackgroundRenderer.cs`）：新增统一着色器注册表（内置 7 项 + 动态插件）与系统 `d3dcompiler_47.dll` 编译管线（`ps_4_0`、零反射 `UnmanagedCallersOnly` `ID3DInclude` 沙箱、`#line 1` 精确行号报错、`.cso` 内容哈希缓存），并基于 Win2D `PixelShaderEffect` 实现单 CLSID 复用的插件渲染器（托管双槽封面交叉淡化、内存解码静态纹理 `frac`/`saturate` 采样、FP16 降采样与后模糊、SDR→HDR `ScRgbPlaybackEffect` 自动包装及失败熔断回调）。
+- `External/AnimatedWin2dControls/AnimatedWin2dControls/Renderer/Background/{BaseBackgroundRenderer,ChromaticResonanceBackgroundRenderer,BackgroundShaderRenderer}.cs` 与 `Controls/NowPlayingCanvas*.cs`：新增 `SetAudioBands` / `ApplyParameters` / `InheritStateFrom`（热重载继承 `Time` 保持动画连续），`NowPlayingCanvas` 支持 `BackgroundShaderId`、声明式参数快照、10 帧稳定探针与四频段零分配音频能量驱动；`BackgroundShaderRenderer.RenderCoverStillAsync` 改为按 ID/参数/预览时间渲染并在插件异常时回退内置流体。
+- `Services/Shaders/{ShaderPluginManifest,ShaderQuarantineStore,ShaderDirectoryScanner,BackgroundShaderPluginService}.cs`、`App.xaml.cs`、`Services/StartupCoordinator.cs`：新增社区插件目录（`Documents\OriginalSoundPlayer\ShaderBackgrounds\`）扫描与热重载服务，支持 1 层解压防套娃识别、隐藏/系统目录忽略、UTF-8 BOM 兼容、路径穿越与符号链接拦截、文件数/体积/纹理尺寸限额、零文件句柄占用内存读取、写入锁退避重试、增量指纹复用、重复 ID 裁决、删除检测及 `.state\active-probe.json` / `quarantine.json` TDR 自动熔断隔离（源码内容哈希变化自动解除）。
+- `Model/SaveSettings.cs`、`State/{AppearancePreferencesState,PreferencesState}.cs`、`Services/{MusicDatabaseService,SettingsSnapshotFactory,SettingsCoordinator,CoverPresentationService}.cs`、`Utils/BindUtils.cs`、`Model/BackgroundShaderUiModels.cs`、`ViewModel/{AppViewModel*,Pages/SettingsViewModel*,ListeningReportViewModel}.cs`、`View/{PlayingDetailControl,SubView/Settings/CoverBackgroundSettingsControl,ListeningReportPreviewDialog}.xaml(.cs)` 与 7 语种 `Strings/*/Resources.resw`：新增 `BackgroundShaderId`/`BackgroundShaderParams` 持久化（兼容并同步旧整型 `BackgroundShader`），封面解码改为按 `NeedsArtwork` 能力驱动，设置页采用极简入口（动态 `ComboBox` + 打开目录/刷新按钮 + 就地错误 `InfoBar` + 动态 `ItemsRepeater` 参数表单，全部使用 `x:Bind` 与无属性后缀独立本地化键 `BackgroundShaderName_*`/`ShaderPlugin*`），并在 `docs/ShaderBackgroundPluginGuide.md` 与 `docs/ShaderPluginSamples/` 附带编写指南与 3 个示例插件。
+- 验证：实机 Win2D 1.4.0 通过 `Win2dShaderSmoke` / `ShaderPluginTests`（3 个示例插件 SDR/HDR/96&144 DPI/海报导出、防套娃、安全限额、重复 ID、删除通知、共享冲突重试、零文件锁删除、TDR 隔离与哈希变更自动解除、UTF-8 BOM、wrap/clamp 采样）；静态校验零 `{Binding}`、7 语种 16 个新键无冲突且全覆盖、42 个文件均为 CRLF；Release/x64 剪裁发布通过（0 错误），并修复 `ShaderParameterTemplateSelector` 的 `CsWinRT1028` 提示。未执行：GUI 实机端到端打开播放页/设置页手动拖拽与真实显卡 TDR 触发测试。
+
+## 2026-12-23 设置页顶部分类栏下外边距对齐音乐库
+
+- `View/SettingsPage.xaml`、`View/SettingsPage.xaml.cs`：将 `SettingsNavScroll`（承载 `SectionSelector`）的下外边距由宽屏 `0` / 窄屏 `4` 统一改为 `6`，与音乐库 `WrapPanel` 的下外边距（6）一致，其余间距不变。
+
+## 2026-12-22 托盘菜单固定宽度为 200 并启用超长文字省略号
+
+- `Controls/NotifyIconControl.xaml`、`Style/ComboBoxNMenuFlyoutStyle.xaml`：移除无效的 `MenuFlyoutPresenterStyle` 覆盖（含 `Border.Resources` 局部 `MenuFlyoutItemTextTrimming`——`H.NotifyIcon` 的 `SecondWindow` 模式不会应用该 presenter 资源作用域），保留首项 `MenuFlyoutItem` 上的 `Width="200"`，并在 `MenuFlyoutItem`/`ToggleMenuFlyoutItem`/`RadioMenuFlyoutItem`/`MenuFlyoutSubItem` 模板的 `TextBlock` 上直接设置 `TextTrimming="CharacterEllipsis"`（替代默认值为 `Clip` 的 `MenuFlyoutItemTextTrimming`）。
+
+## 2026-12-22 扩展设置页曲库命令行预设提示词并改为下拉选择
+
+- `ViewModel/LibraryOnboardingViewModel.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml` / `.xaml.cs` 与 7 语种 `Strings/*/Resources.resw`：将「示例提示词」从 3 个固定按钮改为 `ComboBox` 下拉选择 + 单个「复制」按钮（卡片描述保持简洁，不额外展开提示词全文预览），并简写 `LibraryAccessHint.Text` 三档权限说明；融合并补齐 8 条覆盖全部主要功能的提示词（只读曲库体检、补全缺失标签、翻译缺失歌词、音频识词与纯音乐、纠正/分组与写文件、批次续做与撤销、数据库检查与压缩、在线查询与调整设置），保留 `CopyPrompt` 兼容门禁符号检查并清理 3 个旧按钮资源键。
+
+## 2026-12-22 修复代码审查高/中优先级缺陷、拆解歌词编辑协调器并优化批量查询与迁移内存
+
+- `Services/LibraryDatabaseMigration.UnifiedLyrics.cs`、`TrimmerRoots.xml`、`Services/Lyrics/LyricsRepository.cs`：为 v27→v28 迁移私有 DTO 添加 `[DynamicDependency]` 并在 `TrimmerRoots.xml` 显式保活 `LyricsTranslationRecord` / `LyricsMigrationConflictRecord`；`LyricsGuard_Translation_UPDATE`/`DELETE` 同步失效物理文件键 `file:<pathHash>`；v27 `storage='file'` 含正文记录保留为数据库回退、无正文但侧车存在时校验并写入文件哈希、缺失时记录 `LyricsMigrationConflict`；JSON `ownerId`/`revision` 校验数字类型防止脏数据中断迁移；`promotedOriginals` 仅保留哈希且按 256 行分批分页读取；移除未调用的 `HasVersionTranslationAsync` / `CacheLanguageKey`。
+- `Services/Lyrics/LyricsTranslationRebind.cs`、`Services/Automation/GroupEdits.cs`、`Services/SongVersionStore.cs`、`Services/SongVersionStore.Automatic.cs`：补齐 SQLitePCL 全部 `prepare`/`bind`/`step` 返回码校验，防止 INSERT 失败后提交孤立 DELETE；修复合组撤销硬编码 `before.Songs[0].Id` 导致 `sourceSongId > targetSongId` 时译文错绑目标歌及修订号硬编码问题；手动/自动合并原词相同的歌曲时同样重绑非目标歌未覆盖成员的 `LyricsTranslation`。
+- 新增 `Services/Lyrics/LyricsEditorCoordinator.cs` 并瘦身 `ViewModel/Controls/LyricsEditorViewModel.cs`、`ViewModel/Controls/MusicDetailsViewModel.cs`、`Services/MusicDatabaseService.Metadata.cs`：将来源解析、侧车哈希校验、变更分类与保存文档构建下沉至后台协调器，UI 线程仅提交结果；`QueueMetadataWriteAsync` 支持字段级歌词与语言译文单事务提交（修复“保存到文件”同时改原词+译文漏写译文及两事务部分提交）；`LyricsRepository.SaveAsync`/`SaveFieldsAsync` 将 `LyricsEditConflict` 捕获移出事务避免部分提交；保存后按实际提交字段回写基线与来源，避免破坏叠加译文或本地侧车原词；修复仅改发音将叠加译文写入共享 `SongLyrics.TranslatedLyrics`；补齐 `LyricsTranslation` 并发修订与原词存在性校验；修复 `ShareDraftWith` 过早跳过未加载版本侧车、KRC/TTML `LocatorHash` 改用导入前哈希、空行列表仍构建默认绑定、多语种目标语稳定优先、混排分离重绑及 `ownerId == 0` 保护；更新 `HomeUiRegression` / `LyricsUiRegression` 工程与适配器。
+- `Services/Automation/LyricTasks.cs`、`BatchChanges.cs`、`BatchEngine.cs`、`LibraryReader.cs`、`Services/AutomationHost/LibraryAutomationHost.cs`、`AutomationRecovery.cs`、`Services/LibraryDatabaseMigration.Player.cs`、`Services/MusicDatabaseService.cs`、`Services/LyricsRefreshService.cs`：`fill` 写文件保护已有 `_Pronunciation.lrc`（返回 `pronunciation_present`）并校验对齐；文件译文撤销前核验绑定仍为 `file`/`Automation`；修复已有纯音乐行 `correct` 的 `PreviousLyrics` 冲突；`TaskId` 同时纳入 DB/文件两份代次支持二次纠正；`Suppressed=1` 返回 `cleared`；数据库优先缺失时回退本地侧车；历史 v1 纯元数据撤销子批次置 `PlanVersion=2` 支持多块 `resume`；被动重配保留有效有限 `WriteUntil`；启动归档捕获 `InvalidDataException`；延迟自动分组纳入 `PlayerLibrarySession.OpenAsync` 退出屏障并透传取消令牌（单签名尾部可选 `afterOpen = null`，兼容 6 参数调用方与发布探针）；`LibraryReader.Capture` 批量读取译文与状态消除 N+1 并计入字节预算；显式发音轨在仅开粤语时正常投影展示。
+- 统一修复 6 个 LF 文件及新增文件的 CRLF 行尾，清理 `docs/Agent曲库自动化接口设计.md` 与 3 处过时审批注释，并在 `SongVersionRegression`、`LyricsUiRegression`、`LyricsUnificationRegression` 与 `PublishedLibraryMigration.cs`（含非空 v27 剪裁升级）补充对应回归测试。
+
+## 2026-12-22 统一归档与译文重绑、修复分组空覆写、移除闲置文件批次审批体系
+
+- `Services/Automation/LibraryCompact.cs` 与 `Services/AutomationHost/AutomationRecovery.cs`：启动自动归档改为直接复用 `LibraryCompact.ArchiveExpired(..., maxCount: 1)`，统一清理 `LyricsMutationState.CurrentChangeId`，消除 30 天归档后改组长期误报 `lyrics_in_use`/`translation_in_use` 的隐患。
+- 新增零依赖（仅 `SQLitePCL`）共享助手 `Services/Lyrics/LyricsTranslationRebind.cs`，由 `Services/SongVersionStore.cs` 与 `Services/Automation/GroupEdits.cs` 共同调用（同步链接至 `Sincerus.Cli.csproj` 及 7 个回归工程）；修正 `GroupPlan.cs`/`GroupEdits.cs`，源曲无有效歌词时不再插入空的 `VersionLyricsOverride` 占位行。
+- `Services/Automation/BatchChanges.cs`：清理 `MatchesOwner` 中 v27 遗留的 `"lyrics"`/`"translation"` JSON 反序列化死分支。
+- 移除已闲置的文件批次审批体系（`BatchApproval.cs`、`LibraryApprovalService.cs`、`LibraryReviewViewModel.cs`、`LibraryReviewDialog.xaml/.cs`、`LibraryReviewFixture.cs`、设置页「待审批的文件批次」卡片、29 条 7 语种本地化键、技能说明及门禁旧审批断言）；保留 `ReadPolicy.RequireFileApproval` / `BatchHeader.RequiresApproval` / `BatchResult.Approval` / `EditPreview.RequiresApproval` 为可空兼容字段（`WhenWritingNull`），零升库、兼容现有 `access.json` 与历史回执。
+- 修复 `ViewModel/Controls/LyricsEditorViewModel.cs` 中 `LoadCoreAsync` 4 处 `.ConfigureAwait(false)` 导致的 WinUI 跨线程异常 `0x8001010E`，并补充 UI 线程亲和性回归测试。
+
+## 2026-12-22 统一本地侧车读取、补齐歌词/发音来源显示并接入 CLI 发音字段
+
+- 新增共享 `Services/Lyrics/LyricsSidecarReader.cs`，将 `Services/LyricsRefreshService.cs` 与 `ViewModel/Controls/LyricsEditorViewModel.cs` 的本地同目录侧车读取合并为单一入口（支持 `.krc`/`.qrc`/`.lrc`/`.ttml` 及 `_Translated.*`/`_Pronunciation.*` 精确文件名记录）；同步更新 4 个链接相关 `_tools/*.csproj` 测试工程。
+- `ViewModel/Controls/LyricsEditorViewModel.cs`、`Services/MusicDetailsEditorFactory.cs`、`View/Controls/MusicDetailControl.xaml` 与 7 语种 `Strings/*/Resources.resw` 新增原词（`OriginalSourceNotice`）与发音（`PronunciationSourceNotice`）来源显示，并为译文来源补充 `LocalFile` 与 `FeiNiuCache`；详情编辑器按 `LyricsSourceOrder` 读取本地同目录文件并展示文件名，支持 `LyricsRomanizer` 本地预览发音（仅预览不误落库），对 `LocalFile` 隔离跨版本草稿且元信息保存不覆盖曲库原词。
+- `Services/Lyrics/LyricsDocumentPolicy.cs`、`LyricsLanguagePolicy.cs`、`ViewModel/LibraryAccessViewModel.cs`、`Services/Automation/*.cs` 与 `Services/LibraryDatabaseMigration.UnifiedLyrics.cs` 将 `pronunciation` 接入 CLI / MCP 自动化链路：`ReadPolicy`（字符串字段保证记录值相等）与 `AudioTask` 暴露发音开关及语种清单，仅在对应语种开启时接受对齐的 `pronunciation` LRC（否则返回 `pronunciation_not_needed` / `pronunciation_misaligned`），写库至 `VersionLyricsOverride.PronunciationLyrics` 或三档导出 `<stem>_Pronunciation.lrc` 并支持完整撤销与触发器守卫；同步修复 `BatchChanges.cs` 中 `PhysicalFileKeys[^1]` 对多文件键顺序的假设。
+- `External/Sincerus.Cli/Program.cs`、`McpTools.cs` 与 `skills/sincerus-library/{SKILL.md,references/commands.md}` 更新 `--help`、MCP Schema 与技能文档（同步至本地已安装技能与发布包）。
+
+## 2026-12-22 统一歌词与多语言译文存储架构（v28）并修复管道瞬态断连误报
+
+- `Services/LibraryDatabaseMigration.UnifiedLyrics.cs`、`LibraryDatabaseMigration.cs`、`MusicDatabaseService.cs`、`Services/Lyrics/LyricsDocumentPolicy.cs` 与 `Model/MusicLyricsRecord.cs` 升至 v28：废弃 `AutomationLyrics` / `AutomationTranslation` 覆盖表及 14 个会清空歌词的旧触发器，改为 `VersionLyricsOverride`（版本原词与 `Instrumental`）、`LyricsTranslation`（主键 `(MusicId, LanguageKey, OriginalBindingKey)`，支持库内与侧车文件双来源）、`LyricsMutationState`（代际与所有权）三表正交结构并新增 `LyricsMigrationConflict` 留档迁移冲突；仅安装元数据级 `UPDATE`/`DELETE` 守卫（零 `INSERT` 触发器），在升级初始化前解除旧触发器并推迟自动分组，彻底根治惰性写入空 `LegacyUnknown` 行抹掉原词/译文的问题。
+- `Services/Lyrics/LyricsRepository.cs`、`Services/LyricsRefreshService.cs`、`ViewModel/Controls/LyricsEditorViewModel.cs`、`Services/MusicDatabaseService.Metadata.cs`、`Services/SongVersionStore*.cs` 与 `Services/AutomationHost/LibraryEnrichmentReader.cs`（移除 `AcceptedLyrics.cs`）统一 6 级译文解析与侧车哈希校验，实现字段级编辑保存（`SaveDetailsFieldsAsync`、`Suppressed=1` 显式清除、仅译文保存不递增原文修订号）、同组版本草稿隔离，并确保仅保存标签排队写入时保留已有显式歌词写回请求。
+- `Services/Automation/*.cs`、`Services/AutomationHost/LibraryAutomationHost.cs`、`External/Sincerus.Cli/Commands.cs` 与 `skills/sincerus-library/*` 同步升级至 `Wire.SupportedMain = 28` 与 `PlanVersion = 2`（升级前未执行计划与旧歌词/分组撤销安全返回 `schema_upgraded`，保留已迁移内容），`access.json` 升级重签时保留有限授权，`LibraryCompact` 补充新表孤儿清理与归档退役；同时将 `AutomationPipe.SendAsync` 合并为单次池化写帧，并为 `Commands.RequestAsync` 握手前与只读查询的命名管道瞬态 `IOException`/`EndOfStreamException` 增加一次短退避重试与 `not_ready` 归类，避免误报 `storage_error`（退出码 `8`）。
+- `_tools/SongVersionRegression`、`_tools/LyricsUnificationRegression`、`_tools/LyricsUiRegression`、`_tools/HomeUiRegression` 与 `_tools/LibraryMigrationGate` 补充 v27→v28 升级与 `musicId=63` 场景回归，更新裁剪入口断言（`SaveDetailsFieldsAsync` / `CommitDetailsCoreAsync`）、`v25-split` 旧摘要 `schema_upgraded` 校验与 `PublishedLibraryMigration.cs` 模拟源库触发器清理，并同步更新随包与已安装的 `skills/sincerus-library`。
+
+## 2026-12-22 歌曲详情歌词编辑页直接展示 CLI / 缓存译文及来源说明
+
+- `Services/Lyrics/LyricsRepository.cs` 在 `GetForEditingAsync` 回退至 `AutomaticLyrics` 时保留 `Revision`/`OwnerId` 并返回准确的 `SourceKind`。
+- `Services/AutomationHost/AcceptedLyrics.cs`、`App.xaml.cs`、`Services/MusicDetailsEditorFactory.cs` 新增并注册 `LyricsAutomationReader`（实现 `ILyricsAutomationReader`），按版本读取并校验 `AutomationLyrics`、`AutomationTranslation` 及匹配的本地侧车原词。
+- `ViewModel/Controls/LyricsEditorViewModel.cs` 分离 `PersistedDocument` 与 `BaselineDocument`，在编辑页加载时自动回填 CLI / AI 缓存译文而不污染未修改的保存，隔离同组多版本草稿共享，并暴露 `TranslationSourceKind` 与 `TranslationSourceNotice`。
+- `ViewModel/Controls/MusicDetailsEditorViewModel.cs`、`View/Controls/MusicDetailControl.xaml`、`Strings/*/Resources.resw` 移除歌词页 `InfoBar`（`CliTranslationNotice`）及已废弃文案，改为在「译文」页签文本框上方用 `TextBlock`（`x:Bind`）显示当前译文来源（同步全部 7 种语言资源）。
+- `_tools/HomeUiRegression/EditorAdapters.cs` 与 `_tools/LyricsUiRegression/EditorRecoveryChecks.cs` 修正桩签名并补充 CLI 叠加、元信息保存隔离、来源切换与跨版本共享隔离回归。
+
+## 2026-12-21 修复 CLI / MCP 歌词撤销、音频导出和在线设置同步
+
+- `Services/Automation/Batch*.cs`、`LibraryReader.cs`、`LyricTasks.cs` 与 `Services/Lyrics/LyricsParser.cs` 校验译文时间，阻止原词改写误删其他译轨，修复连续纠正后无法逐层撤销的问题并兼容旧批次。
+- `Services/Automation/AutomationAudioCache.cs` 与 `AutomationAudioTranscoder.cs` 合并同进程同曲转码，减少缓存命中时的目录遍历，处理坏帧、空输出、取消与编码器资源释放。
+- `External/Sincerus.Cli` 与 `skills/sincerus-library` 为音频导出补齐目标语言参数，修正设置参数校验，并说明离线路由、文件备份和撤销限制。
+- `Services/AutomationHost/SettingsAutomationService.cs` 与 `ViewModel/Controls/DspSettingsViewModel.cs` 按需初始化设置表，跳过未变化的设置写入，避免 DSP 面板用旧值覆盖在线修改。
+- `WinUIMusicPlayer.csproj` 与 `_tools/LibraryMigrationGate` 补齐独立发布目录的托盘图标，校验图标并扩充 CLI / MCP 集成回归。
+
+## 2026-12-21 新增 CLI / MCP 在线程序设置读写（含音频与 DSP 安全子集）
+
+- `Services/Automation/SettingsProtocol.cs` 与 `Protocol.cs` 新增 `settings` 协议消息（`list`/`get`/`set`/`reset`）与源生成 JSON 类型（无反射、兼容剪裁与 NativeAOT）。
+- `Services/AutomationHost/SettingsAutomationService.cs`、`Model/AppSettings.AudioResponse.cs`、`ViewModel/Controls/DspSettingsViewModel.cs` 与 `App.xaml.cs` 注册并实现 `general`、`appearance`（含 `appearance.spectrum.*`）、`lyrics`、`desktopLyrics`、`audio`（安全子集）与 `dsp`（安全子集）静态白名单，在 UI 线程全量校验后原子应用、同步 IPC/桌面歌词/打开中的 DSP 视图并立即刷盘；排除命令行权限、凭据、任意文件路径与原始音频端点，动态检查许可限制（`license_required`）。
+- `Services/AutomationHost/LibraryAutomationHost.cs`、`ViewModel/LibraryAccessViewModel.cs` 与 `_tools/LibraryMigrationGate/Run.ps1` 接入 `RunSettingsAsync`（写入沿用二档及以上 `RequireWriteGrant`，默认允许、无新增 UI 开关，经 `_writeGate` 串行）并在策略变更重启管道前等待在途设置写入回包完成；新增剪裁符号断言 `RunSettingsAsync`。
+- `External/Sincerus.Cli/Commands.cs`、`McpTools.cs`、`Program.cs` 与 `skills/sincerus-library` 文档新增 `settings list|get|set|reset` 及 `settings_list|settings_get|settings_set|settings_reset`（全部仅在线模式，离线返回 `online_required` 退出码 `4`，未知键返回 `unknown_setting` 退出码 `2`，许可受限返回 `license_required` 退出码 `3`），支持 `--dry-run` 预览 `before`/`after`。
+
+## 2026-12-21 曲库自动化管道升级为有界多实例并发并限制并发转码
+
+- `Services/AutomationHost/LibraryAutomationHost.cs` 将命名管道从单连接串行改为 16 实例并发监听（首实例保留 `PipeOptions.FirstPipeInstance` 排他校验），只读查询与 `audio_export` 转码可并发执行，变更操作（`compact` 写入与 `batch` 写入）经 `_writeGate` 串行执行避免并发触发 `editor_busy`；停止时等待全部 worker 退出并释放全部管道句柄。
+- `Services/Automation/AutomationAudioCache.cs` 与 `LyricTasks.cs` 新增异步 `PrepareAsync` 与 `TranscodeGate`（上限 `Math.Clamp(ProcessorCount / 2, 2, 4)`），命中缓存与透传路径跳过门闩，冷转码排队不占用线程池并在入闩后二次检查复用同曲并发转码结果。
+
+## 2026-12-21 修复 CLI 转码/缓存审查问题并支持纯音乐标记
+
+- `Services/Automation/AutomationAudioTranscoder.cs` 抽出 `NormalizeChannelLayout` 并在解码帧比对前归一化 `AV_CHANNEL_ORDER_UNSPEC`；`RebuildSwr` 切换重采样器前冲刷旧残留样本；编码端 `avcodec_receive_packet` 循环结束校验返回码（非 `EAGAIN`/`EOF` 抛 `transcode_failed`）；`FrameChunker` 仅在 `_capacity > 0` 时分配帧且 `Flush` 移除多余 `ReallocFrame()`。
+- `Services/Automation/AutomationAudioCache.Store.cs`（拆分自 `AutomationAudioCache.cs`）、`Helper/DiskCacheMaintenance.cs`、`ViewModel/Pages/WebDavSourcesViewModel.cs`、`Services/Automation/LyricTasks.cs`、`Services/AutomationHost/LibraryAutomationHost.cs` 与 `_tools/SmtcCoverRegression`/`PlaybackNavigationRegression` 回归工程：拆分零依赖存储层修复回归工程编译；`PruneIfExists`/`Prune` 返回是否实际删文件并并入 `DiskCacheMaintenance` 的 `trimmed` 通知；`ClearCacheAsync` 同步清空 `CliAudio`；缓存覆盖被占锁（含 `UnauthorizedAccessException`）时优先复用并避免误报 `access_denied`；FFmpeg 加载异常（`EntryPointNotFoundException`/`BadImageFormatException`/`NotSupportedException`/对应 `TypeInitializationException`）统一映射 `transcode_failed`；管道单请求超时改用 2s 回复预算回传 `timeout` JSON。
+- `Services/Automation/Protocol.cs`、`BatchProtocol.cs`、`LyricTasks.cs`、`LibraryReader.cs`、`BatchEngine.cs`、`BatchChanges.cs`、`Services/AutomationHost/AcceptedLyrics.cs`、`External/Sincerus.Cli/McpTools.cs` 与 `skills/sincerus-library` 文档：在保持 v27 表结构零迁移的前提下，复用 `AutomationLyrics`（`Lyrics = NULL` + `Source.instrumental = true`）支持受控 `instrumental: true` 纯音乐提案（预演返回 `would_mark_instrumental`，禁止同时传 `lyrics`/`translation`/`writeFile`），`lyrics_original_missing` 自动过滤、`lyrics_audio_export` 返回 `state="instrumental"`、播放回退与详情摘要忽略纯音乐标记；显式 `intent: "correct"` 可覆盖为真实原词且支持完整撤销链（`onlyFields: "lyrics"`）与 `SongLyrics`/`VersionLyricsOverride` 自动失效。
+
+## 2026-12-21 CLI / MCP 音频识词接入自带 FFmpeg 自动轻量转码与缓存清理
+
+- `Services/Automation/AutomationAudioTranscoder.cs`、`External/Sincerus.Cli/Sincerus.Cli.csproj` 新增按需懒加载同目录 FFmpeg 9.0.1 DLL 的轻量转码器（`mp3` 单声道 24 kHz 64 kbps、剥离封面与元数据、禁用 FFmpeg 日志避免污染 JSON/MCP 输出、支持中途输入格式变化与取消）。
+- `Services/Automation/AutomationAudioCache.cs`、`Protocol.cs`、`LyricTasks.cs`、`LibraryReader.cs`、`ViewModel/LibraryAccessViewModel.cs`、`Services/AutomationHost/LibraryAutomationHost.cs`、`External/Sincerus.Cli/Commands.cs`、`McpTools.cs`、`Program.cs` 为 `lyrics audio-export` / `lyrics_audio_export` 新增 `--prepare auto|always|none`（默认 `auto`：非 MP3 或 >12 MiB MP3 自动转码，小 MP3 透传），在保持 `audioPath`/`taskId` 语义不变的前提下返回 `preparedAudioPath`/`preparedFormat`/`preparedSizeBytes`/`transcoded`；在线/离线超时分别放宽至 60s/65s。
+- 缓存写入设置中通用缓存目录（`ReadPolicy.CacheRoot` 同步自 `MusicCoverCache`）的 `CliAudio` 子目录，单次准备与主程序后台维护均自动执行 24 小时 TTL 与 256 MiB LRU 清理（严格校验哈希命名与重解析点）；`Helper/CacheSizeCalculator.cs`、`Helper/DiskCacheMaintenance.cs` 与 `_tools/PlaybackNavigationRegression/CacheSizeRegression.cs` 接入缓存统计与配额管理，同步更新 `skills/sincerus-library/SKILL.md` 与 `references/commands.md`。
+
+## 2026-12-21 支持 CLI / MCP 音频识词生成原词与译文（存库或导出 .lrc）
+
+- `Services/LibraryDatabaseMigration.cs`、`LibraryDatabaseMigration.Batches.cs`、`LibraryDatabaseMigration.Edits.cs` 与 `Services/Automation/Protocol.cs` 升至 v27（`Wire.SupportedMain = 27`），新增 `AutomationLyrics` 表、索引与 `SongLyrics`/`VersionLyricsOverride`/`Music`/`AutomationTranslation` 联动失效触发器；归档（`AutomationRecovery.cs`、`LibraryCompact.cs`）排除 `'lyrics'` 字段 `AfterValue`。
+- `Services/Automation/Protocol.cs`、`BatchProtocol.cs`、`External/Sincerus.Cli/Commands.cs`、`Program.cs`、`McpTools.cs` 新增 `lyrics original-missing` / `lyrics_original_missing`（一档只读，不暴露路径）与 `lyrics audio-export` / `lyrics_audio_export`（二档及以上返回经校验的本机音频绝对路径、格式、时长、大小与基线 `taskId`）；扩展 `Proposal` 支持 `lyrics` + 可选 `translation`，并为原词和译文提案开放 `intent: "fill" | "correct"` 与三档 `writeFile: true`。
+- `Services/Automation/LibraryReader.cs`、`LyricTasks.cs`、`AutomationFiles.cs`、`BatchEngine.cs`、`BatchChanges.cs`、`GroupPlan.cs` 与 `Services/AutomationHost/LibraryApprovalService.cs` 实现原词/译文存库与同目录 `<stem>.lrc` / `<stem>_Translated.lrc` 安全写盘（覆盖保留 `.bak`、新建撤销校验哈希删除、支持崩溃恢复与高优先级非 `.lrc` 侧车拦截），支持分层覆盖与 `onlyFields: lyrics`。
+- `Services/LyricsRefreshService.cs`、`Services/AutomationHost/AcceptedLyrics.cs`、`ViewModel/Controls/MusicDetailsEditorViewModel.cs` 与 7 语种 `Strings/*/Resources.resw` 接入 `AutomationLyrics` 回退加载、DB 译文覆盖展示与 CLI 原词补全提示，更新 `LibraryAccessHint.Text` 与 `skills/sincerus-library`、`docs/Agent曲库自动化接口设计.md`。
+
+## 2026-12-20 修复曲库自动化、压缩维护、设置交互与门禁审查问题
+
+- `Services/Automation/BatchChanges.cs` 修复 v26 `Automation_Rebind` 保留 `CurrentChangeId` 后经二次 `correct + undo` 通过 `RestoresChangeId` 复活禁撤旧批次的问题（`Protected=true` 的原始归属不再写入 `RestoresChangeId`）。
+- `Services/Automation/LibraryCompact.cs`、`BatchSql.cs`、`Services/AutomationHost/LibraryAutomationHost.cs` 与 `External/Sincerus.Cli/Commands.cs` 为在线/离线 `library compact` 接入 `CancellationToken` 与 `sqlite3_progress_handler` 取消支持、将 `wal_checkpoint(TRUNCATE)` 移出事务外、统一只读/损坏库映射为 `recovery_required`、在已提交归档/孤儿清理后保留后续 `VACUUM`/checkpoint 告警（`CompactReport.Vacuumed`/`Warning`）、修复离线 `sqlite3_open_v2` 失败句柄泄漏、在线写入断连/超时返回 `outcome_unknown` 并消除 `ArchiveExpired` 循环内重复 `sqlite_master` 查询与 O(N²) 扫描。
+- `Services/Automation/BatchEngine.cs`、`Protocol.cs`、`LyricTasks.cs`、`External/Sincerus.Cli/Commands.cs`、`McpTools.cs` 与 `skills/sincerus-library/SKILL.md` 将 `stage` 阶段 `AllowFileWrites` 拦截前置至文件读取前、将 `file_write_disabled` 归入退出码 `3`、统一拒绝纯空白 `search` 参数并注明 ASCII 大小写折叠、修正 `LyricTasks` 过期时间比较；`LibraryAutomationHost.ConfigureAsync` 将存量有效写授权升级至持续有效并清理死代码。
+- `Services/MusicDatabaseService.Album.cs` 与 `Services/Llm/AutoLyricsTranslationCoordinator.cs` 修复专辑仅存库保存对未补读可选标签曲目误设 `Protected=1` 阻断后续 `readTags` 补读，以及自动译文 `jobKey` 缺少 `MusicId` 导致同词多版本切歌 `CommitVersion` 校验错位的问题。
+- `ViewModel/LibraryAccessViewModel.cs`、`LibraryReviewViewModel.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml` / `.xaml.cs`、`LibraryReviewDialog.xaml` 与 7 语种 `Resources.resw` 修复审批卡片无刷新入口/报错自隐藏/并发切档旧快照覆盖、授权失败态下拉框误显且不可重试、开启 CLI 执行别名后切回应用不刷新、窄窗/长译文按钮行裁切与审阅弹窗最小宽度超主窗、持续有效授权文案语病（新增 `LibraryApplyScopePersistent` / `LibraryUndoScopePersistent`）及复制提示错位，并将待审批批次刷新纳入 `StopAsync` 排空。
+- `_tools/LibraryMigrationGate/Run.ps1`、`Msix.ps1`、`Mcp.ps1`、`Edits.ps1`、`Consistency.ps1`、`Scale.ps1`、`LibraryMsixHost.cs`、`LibraryConsistencyFixture.cs` 与 `LibraryReviewFixture.cs` 同步适配三档权限、新剪裁符号清单、审阅弹窗 `Border` 结构，并补充 `--search`、`library compact`、二档 `file_write_disabled`、v26 重绑定防复活与未读专辑保护回归。
+
+## 2026-12-20 消除主页面 SelectorBarItem 顶部额外留白
+
+- `View/MusicBrowsePage/MusicBrowsePage.xaml` 与 `View/SettingsPage.xaml` 为所有 `SelectorBarItem` 显式设置 `Padding="12,4,12,4"`（覆盖 WinUI 默认 `12,10,12,7`），消除分栏顶部额外留白，避免音乐库 `SelectorBar` 撑高页头并将标题向下挤压。
+- `View/PlayListPage.xaml` 将关闭态 `InfoBar` 的顶边距由 `8` 调整为 `0`（`Margin="16,0,16,0"`），消除歌单页顶部隐形留白。
+
+## 2026-12-20 紧凑化页面标题顶部间距、统一文件夹页标题字号并缩短设置分栏标签
+
+- `View/HomePage.xaml`、`AddFolderPage.xaml`、`MusicBrowsePage/MusicBrowsePage.xaml`、`FolderBrowsePage.xaml`、`PlayListPage.xaml`、`StatsPage.xaml`、`ListeningReportPage.xaml`、`SettingsPage.xaml` 与 `SettingsPage.xaml.cs` 将各主页面标题顶部外边距统一收紧至 `4`（同步收紧底部间距，含设置页窄窗堆叠布局），使页面标题更贴近顶部标题栏。
+- `View/FolderBrowsePage.xaml` 将左侧页面标题 `ViewModel.PageTitle` 的字号由 `22` 调整为 `28`，与其他主页面保持一致。
+- `Strings/*/Resources.resw`（7 种语言）将设置页 `SelectorBar` 的 `SettingsSectionCoverBackground.Text` 缩短以降低分栏总宽度（`zh-CN`: `视觉`、`en`: `Visuals`、`ja`: `視覚効果`、`de`: `Visuell`、`es`: `Visual`、`ru`: `Визуал`、`tr`: `Görsel`），避免与“常规”页内的“外观”/“界面”分组重名。
+
+## 2026-12-20 三档权限、检索、引导面板、CLI 补全提示与数据库压缩
+
+- `Services/Automation/LibraryCompact.cs`、`Protocol.cs`、`LibraryAutomationHost.cs`、`External/Sincerus.Cli/Commands.cs`、`McpTools.cs` 与 `Program.cs` 新增安全可控的 `library compact` / `library_compact` 命令：默认 `--dry-run` 只读报告库大小（含 `-wal`）、空闲页、过期 CLI 批次与孤立派生行（保护 `MergedIntoSongId`、`PlayListMusic` 以及被 `Song.LyricsSourceMusicId` / `RemoteTrack.MusicId` 引用的旧歌词行）；写选项在 MCP 仅对 `--access write` 开放且禁止与 `dryRun` 混用；离线写路径校验 `LibraryVersions`，`VACUUM` 后再执行 `wal_checkpoint(TRUNCATE)` 并正确映射 SQLite 忙碌/满盘/只读错误码。
+- `Services/Automation/Protocol.cs`、`LibraryReader.cs`、`BatchEngine.cs`、`BatchChanges.cs`、`MetadataEdits.cs`、`LibraryAutomationHost.cs` 与 `LibraryApprovalService.cs` 将命令行权限收敛为持续有效的三档（`数据库只读` / `数据库读写操作` / `允许写入文件`，单次配额 50,000 项 / 256 MiB），在 `Page` 返回 `allowFileWrites`，拦截二档 `writeFile: true`（`file_write_disabled`）及遗留文件批审批，并修复 `BatchEngine.ReadWork` 对直通批次误报 `plan_changed` 的校验；旧版本升级时仍仅对匹配登记保留写权限。
+- `Services/AutomationHost/AcceptedLyrics.cs`、`ViewModel/Controls/MusicDetailsEditorViewModel.cs`、`View/Controls/MusicDetailControl.xaml` 在歌曲信息与歌词页展示「已通过 CLI 补全」提示条，说明独立保存于 `AutomationTranslation` 的译文会在播放时自动合成显示。
+- `External/Sincerus.Cli/Program.cs`、`Commands.cs`、`McpTools.cs` 新增 `sincerus-cli.exe` `--help` / 无参数用法、`tracks list --search` / `search` 检索（按标题/艺术家/专辑/路径字面转义匹配）并同步更新 MCP 工具说明。
+- `ViewModel/LibraryAccessViewModel.cs`、`LibraryOnboardingViewModel.cs`、`LibraryReviewViewModel.cs`、`GeneralSettingsControl.xaml` / `.xaml.cs`、`LibraryReviewDialog.xaml`、`UpdateNotes.json` 与 7 种语言 `Resources.resw` 将「曲库命令行访问」升级为 `SettingsExpander`，移除手输批次 ID、逐页强制点击、硬编码 Skill 目标和冗余审批开关，提供 CLI 别名检测、打开 Skill 目录、复制 Skill 安装提示词、复制 MCP 配置及 3 条示例提示词，并清理废弃资源键。
+- `README.md`、`README.en.md`、`skills/sincerus-library/SKILL.md` 与 `references/commands.md` 同步更新三档权限、`--search`、`library compact`、`data.allowFileWrites` 与 MCP 工具数（`5 / 6 / 18`）。兼容说明：从 `033a3605` 升级时，原有效写授权若无 `AllowFileWrites` 会平滑映射至二档「数据库读写操作」。
+
+## 2026-12-20 修正曲库批次的文件保护、分组和撤销边界
+
+- `LibraryDatabaseMigration.Batches.cs` 升至 v26，按歌词来源保护译文，人工改组后保留文件基线，增加合并关系索引，保留待写任务的字段范围。升级后须重新开启限时写入。
+- `LibraryApprovalService.cs`、`LibraryReviewDialog.xaml.cs`、`LibraryReviewViewModel.cs` 和七种语言资源在显示前绑定审批内容及按钮，显示实际撤销方向和组号，允许排除失效曲目并撤回批准。
+- `Services/Automation`、`LibraryAutomationHost.cs`、`External/Sincerus.Cli` 统一预检，保护准备中的原件，取消断线请求，允许清理故障后查询已提交的回执。
+- `MetadataOwnership.cs`、`SongVersionStore.Automatic.cs`、`AppViewModel.cs`、`AutoLyricsTranslationCoordinator.cs` 保护重扫和人工接管，避免补曲序后误合并，同步播放信息与目标语言。
+- `MusicDatabaseService.Metadata.cs`、`AlbumDetailsViewModel.cs` 与 `MusicMetadataEditorViewModel.cs` 防止延迟写回、其他窗口的旧草稿和迟到回调覆盖后续修改。
+- `_tools/LibraryMigrationGate`、`_tools/SongVersionRegression` 和 `_tools/LlmTranslationRegression` 新增跨进程取消、文件恢复、迁移、自动关联和译文时序回归，`-Scale` 可复验大库并发负载。
+
+## 2026-12-19 支持逐批审批曲库纠正、歌曲改组和音频文件写回
+
+- `Services/Automation`、`External/Sincerus.Cli`、`skills/sincerus-library` 支持纠正、完整标签补读、改组预演、批次历史、限定范围撤销及同一套 MCP 命令。
+- `LibraryReviewDialog.xaml`、`LibraryAccessViewModel.cs`、`Services/AutomationHost` 和七种语言资源增加正向及撤销审批。文件替换需另行确认，原件以同目录 .bak 保留。
+- `LibraryDatabaseMigration.Edits.cs` 升至 v25，新增审批、文件恢复凭据及分组快照。升级需重新开启限时写权限，协议更新至 2026-12-19.3。
+- `_tools/LibraryMigrationGate/Edits.ps1` 增加真实音频、跨模式提交、崩溃恢复、分组及人工修改保护回归。[命令与边界](Agent曲库自动化接口设计.md#15-纠正改组与音频文件写回)
+
+## 2026-12-19 发布溯音曲库官方 Agent Skill 和可选 MCP 接口
+
+- `skills/sincerus-library`、`WinUIMusicPlayer.csproj` 随安装包提供查询、标签补缺、歌词翻译、续做和撤销的操作指引。
+- `External/Sincerus.Cli` 增加 `sincerus-cli.exe mcp`，通过标准输入输出提供工具。默认仅查询和元数据预览，导出与写入需显式配置并受播放器授权限制。
+- `_tools/LibraryMigrationGate` 验证随包 Skill、隔离 Agent 会话、MCP 权限、跨模式提交及撤销。[接入说明](Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp)
+
+## 2026-12-19 支持在线与离线接续的曲库批量补全及撤销
+
+- `LibraryDatabaseMigration.Batches.cs` 升至 v24，升级前备份。保存批次进度、归属、译文、变更日志和幂等回执。
+- `External/Sincerus.Cli`、`Services/Automation` 新增分帧暂存、封存、分块执行、暂停、取消、续做及逆序撤销。支持原子提交和显式跳过冲突。
+- `Services/AutomationHost`、`MusicDatabaseService.*`、`EditorSessions.cs` 保护人工修改、扫描和文件队列，未采纳的补全仅保存在曲库中。
+- `LyricsRefreshService.cs`、`Services/Llm` 按版本和语言展示独立译文，协调迟到的自动翻译与批量提交。
+- `GeneralSettingsControl.xaml`、`LibraryAccessViewModel.cs`、`Strings` 增加独立的 24 小时写授权，每次最多补全及撤销各 500 项。已有授权不会自动升级。隐私政策与应用内协议更新至 2026-12-19.2，需要重新确认。
+- `_tools/LibraryMigrationGate/Msix.ps1` 增加跨模式批量写入、故障回滚、人工接管与部分撤销回归。[命令及验证记录](Agent曲库自动化接口设计.md#13-阶段-c-批量补全与撤销)
+
+## 2026-12-19 开放可选的曲库只读查询与歌词翻译任务导出
+
+- `Package.appxmanifest`、`WinUIMusicPlayer.csproj`、`External/Sincerus.Cli` 随 x64 安装包发布 `sincerus-cli.exe` 执行别名，自动选择播放器管道或独立只读访问。
+- `LibraryDatabaseMigration*.cs` 升至 v23，升级前备份。新增曲库身份和授权记录，所有库默认关闭命令行访问。
+- `GeneralSettingsControl.xaml`、`LibraryAccessViewModel.cs`、`Strings/*/Resources.resw` 增加仅查询、允许原词导出及关闭选项。同步更新 `policy.md`、应用内隐私政策和协议版本，存量用户需重新确认。
+- `Services/Automation*`、`Services/Llm` 共用分页查询、歌词来源判定、翻译任务导出和建议预览，支持设置变更及退出时停用管道。当前没有歌曲写入或撤销命令。
+- `_tools/LibraryMigrationGate/Msix.ps1` 增加独立包身份下的文档目录、LocalState 回退、授权失效及在线离线结果对照。命令和复现步骤见 [阶段 B](Agent曲库自动化接口设计.md#12-阶段-b-实现与验证)。
+
+## 2026-12-19 播放器与 NativeAOT 曲库探测程序交接
+
+- `LibraryAccess/*.cs`、`LibraryDatabaseMigration.Player.cs`、`StartupCoordinator.cs`、`ShutdownCoordinator.cs` 在打开曲库前取得独占访问权，退出时等在途任务和连接关闭后再交还。
+- `External/Sincerus.Cli`、`_tools/LibraryMigrationGate` 增加独立只读诊断和跨进程交接回归，覆盖干净 WAL 曲库、迁移中断和异常退出。当前不发布曲库编辑命令，数据库版本保持 22。
+
+## 2026-12-19 修复歌词翻译、暂停显示和设置弹窗布局问题
+
+- `LibraryTrackActions.cs` 将排队的手动翻译绑定到提交时的服务配置，请求配置变更后停止旧任务并提示用户。
+- `LyricsTranslationPipeline.cs`、`LyricsParser.cs`、`LlmErrors.cs`、`Strings/*/Resources.resw` 按时间戳展开后的实际长度限制译文，拒绝无效 LRC，遇到 429 转串行重试前清除未完成分块的部分译文。
+- `LlmTranslationCache.cs`、`LlmTranslationService.cs` 按 UTF-8 序列化大小检查缓存，超过 2 MiB 时保留旧文件，临时显示自动译文并暂停该曲的自动重试。
+- `LyricsRefreshService.cs`、`LyricsFilePolicy.cs`、`LyricsExporter.cs`、`AutoLyricsTranslationCoordinator.cs` 在手动和自动另存前复核本地原词来源与内容，跳过已变更的来源并保留已有译文文件。
+- `AdvanceLyricsCanvasControl.Transparent.cs`、`LyricsRenderCoordinator*.cs`、`LyricsSynchronizer.cs` 分帧测量透明歌词，同曲重排时按屏幕上的歌词响应点击并保留滚轮输入，换曲时保留淡入淡出。普通模式暂停稳定后跳过重绘，拖动进度仍能定位歌词，回到前奏时清除旧高亮。
+- `LlmTranslationService.cs`、`LlmTranslationCardViewModel.cs` 区分密钥缺失和读取失败，凭据恢复可用后允许继续翻译。
+- `MainWindow.xaml.cs`、`MainWindowPresentation.cs` 在快速还原窗口时同步最小化状态，更新桌面歌词和曲目列表布局。
+- `LyricsParser.MixedTranslation.cs` 按显式译文标注判断混排歌词的原译方向，兼顾同行和跨行配对。
+- `LlmUrlHelper.cs`、`LlmTranslationService.cs` 拒绝无法规范化的国际化域名，避免修正地址后沿用来源不明的旧密钥。
+- `LyricsParser.cs`、`LyricsTranslationPipeline.cs`、`LlmTranslationCache.cs` 复用原词解析结果，已有独立译轨时仅查找手动覆盖缓存，跳过无关译文的反序列化。
+- `LlmSettingsViewModel.cs`、`LlmTranslationService.cs` 在配置锁外异步查询密钥状态，编辑服务地址时不再逐字读取凭据，切换方案后忽略过期结果。
+- `StartupCoordinator.cs`、`LlmTranslationService.cs` 在后台预热翻译配置，复用首次读取任务，首窗无需等待凭据查询。
+- `PlaybackCoverCache.cs` 让缓存淘汰跳过正在写入或校验复用的封面，删除前复核文件状态。取得写锁后优先响应排队期间的取消请求。
+- `LyricsRefreshService.cs`、`LyricLine.cs`、`DesktopLyricsWindow.xaml.cs`、`TextBlockLyricsRenderer.cs` 让任务栏歌词中未标明结束时间的普通末句随实际曲长更新。
+- `ContentDialogLayout.cs`、`SettingsDialog.xaml` 仅在弹窗模板内调整布局和按钮圆角，设置弹窗恢复原三列宽度上限，窄窗两侧保留边距。
+
+## 2026-12-19 统一播放页封面展开和收回动画
+
+- `PlaybackOverlay*.cs`、`PlayingDetailControl.HdrEntrance.cs`、`PlaybackSceneCoverPresenter.cs` 让透明、着色器和自定义图片背景都从底栏封面展开并收回。切换背景后等待当前画布就绪，窗口尺寸、显示缩放和 3D 投影变化时按实际画面定位封面。
+- `MainPage.xaml*`、`FadeImageBehavior.cs`、`ImageSwitcher.xaml.cs`、`PlayingDetailControl.HdrCover.cs` 在大图加载期间借用当前歌曲的底栏缩略图，即使动画已结束也保留到大图接管，换歌或退出时释放引用。
+- `PlayingDetailControl.xaml`、`PlayingDetailViewModel.Presentation.cs` 让独立歌词始终使用透明绘制，修复横屏过渡中歌词区域遮断浏览页的问题。
+
+## 2026-12-19 播放页从底栏封面展开，进退场保持实时绘制
+
+- `PlaybackOverlay*.cs`、`PlayingDetailControl.HdrEntrance.cs` 根据实际封面位置展开和收回播放页，途中返回可从当前位置收回。封面未就绪时从底边展开，关闭系统动画时直接切换。
+- `NavigationFrameGate.cs`、`NowPlayingCanvas.cs`、`AdvanceLyricsCanvasControl*.cs` 等待 SDR 背景或独立歌词恢复绘制后再开始动画，等待超时则跳过动画，避免旧画面随页面移动。
+- `PlayingDetailControl.HdrCover.cs` 在播放页原有的 2.5 秒保留期内，仅当歌曲、封面标识和解码尺寸相同时复用封面像素，离场时仍释放 GPU 纹理。
+- `MainPage*.cs`、`HotKeyService.cs` 在退场期间按最后一次请求处理播放页、歌曲详情和返回操作。
+
+## 2026-12-19 任务栏歌词悬浮按钮不再挤压歌词
+
+- `DesktopLyricsWindow.xaml.cs` 右上角按钮覆盖在歌词上方，显隐和解锁时保持歌词的可用宽度、字号与位置不变。
+
+## 2026-12-19 任务栏歌词按实际内容调整字号
+
+- `DesktopLyricsWindow.xaml.cs`、`TextBlockLyricsRenderer.cs`、`TaskbarLyricsLayout.cs` 在设定字号内，按当前歌词、译文和发音实测布局。空行不占位，空间不足时优先显示原文，过长的原句随播放进度横移。
+
+## 2026-12-19 复用内容相同的播放封面
+
+- `PlaybackCoverCache.cs` 保留相同原图的写入时间，避免重复生成展示图。内容变更时即使文件长度相同也会原子替换。
+
+## 2026-12-19 明确 AI 歌词翻译开关与请求范围
+
+- `LyricsSettingsControl.xaml`、`LlmSettingsDialog.xaml`、`LlmTranslationCardViewModel.cs`、`LlmSettingsViewModel.cs` 只在歌词设置页保留 AI 总开关，关闭时也能预设各方案的自动翻译和限额，保存方案不改变总开关。服务来源变化时清除未保存的密钥输入，避免向新服务发送旧密钥。
+- `LlmTranslationService.cs`、`LlmAuthentication.cs`、`AutoLyricsTranslationCoordinator.cs` 检查云服务所需密钥，设置变化时取消不再适用的请求，保留本地免密服务支持。
+- `LlmTranslationCache.cs`、`LyricsRefreshService.cs`、`LyricsEditorViewModel.cs` 区分手动覆盖与自动缓存，保护已有译文和编辑中的草稿。
+- `LibraryTrackActions.cs`、`LyricsExporter.cs`、`Strings/*/Resources.resw` 只新建译文文件，保留已有文件，批量翻译后分别报告生成、缓存失败和文件写入结果。
+
+## 2026-12-19 歌词设置中的翻译选项单独分组
+
+- `LyricsSettingsControl.xaml`、`Strings/*/Resources.resw` 将播放详情页与桌面及任务栏的译文显示、自动分离和 AI 歌词翻译集中到“翻译”组，保留原有开关行为。
+
+## 2026-12-19 自动分离混排歌词中的译文
+
+- `LyricsSettingsControl.xaml`、`SettingsCoordinator.cs` 新增“自动分离歌词翻译”开关，新老用户默认开启，切换后重新加载当前歌曲的歌词。
+- `LyricsParser.MixedTranslation.cs`、`LyricsRefreshService.cs` 在播放时尝试分离手动输入和歌词文件中混排的 LRC 原文与译文，优先使用已有独立译文，保留编辑原稿、文件及缓存。
+
+## 2026-12-19 恢复窗口时校验歌曲列表列布局
+
+- `MainWindow.xaml.cs`、`View/Controls/TrackListAdaptiveColumns.cs` 在切回前台、从托盘显示或从最小化还原后，按列表实际宽度校验已实现的行，仅修正不一致的列布局。同宽恢复保留原来的宽窄切换迟滞。
+- `_tools/ManualLocationUiRegression/Run-LibraryCover.ps1 -TrackListRestore` 验证隐藏和最小化还原、模拟重新激活后的整表与单行错档修正，以及临界宽度的迟滞行为。
+
+## 2026-12-19 统一 HDR 流波歌词末字辉光衰减，优化播放页频谱和伪星空背景
+
+- `NowPlayingCanvas*.cs`、`LyricsRenderCoordinator.cs`、`LyricsAnimator.cs`、`HdrWordGlowExit.cs` 让流波切行时的 HDR 余亮按同一速率衰减，亮度更高的字稍晚退完，快速连唱时沿用相同速率，额外时长最多 650 毫秒。
+- `RenderLyricsLine.cs`、`RenderLyricsGlyphCluster.Drawing.cs`、`LyricsLineRenderer.cs` 让字芯和光晕共用余亮进度，字芯降到纸白后接续普通字的透明度和散焦过渡。
+- `PlaybackSpectrumRenderer.cs`、`CanvasDrawContext.cs` 复用频谱曲线进行填充与直接描边，缩小顶部和底部频谱的辉光纹理。
+- `PS3XMBEffect.cs` 跳过光带外的灰尘采样和不可见星点的闪烁计算。
+- `_tools/DrawPathProbe` 对比同一行不同余亮的 HDR 字形像素和退场时序，并检查频谱辉光纹理尺寸及关闭后的释放。
+
+## 2026-12-19 统一全部 ContentDialog 及底部按钮圆角
+
+- `App.xaml`：新增 `ContentDialogButtonStyle`（基于 `DefaultButtonStyle`，`CornerRadius="4"`）与隐式 `ContentDialog` 样式（基于 `DefaultContentDialogStyle`，`CornerRadius="10"`，并绑定 `PrimaryButtonStyle`/`SecondaryButtonStyle`/`CloseButtonStyle`），覆盖所有 XAML 与代码创建的对话框。
+- `Helper/ContentDialogLayout.cs`：将外层 `BackgroundElement` 与 `DialogSpace` 统一设为 `10` DIP 圆角，优先匹配当前对话框对应的 Popup；底部按钮圆角查找限定在 `CommandSpace` 内（避免误改 `EqualizerDialog`/`SettingsDialog` 内容区标题栏同名的 `CloseButton`），并将 `PrimaryButton`、`SecondaryButton`、`CloseButton` 均显式设为 `4` DIP 圆角（在 `DefaultButtonStates` 切换 `AccentButtonStyle` 或资源解析异常时仍保持圆角）。
+- `View/ListeningReportPreviewDialog.xaml`、`View/SubView/LlmSettingsDialog.xaml`、`View/SubView/UserAgreementDialog.xaml`、`View/SubView/WebDavBrowserDialog.xaml`、`View/SubView/WebDavConnectionDialog.xaml`：补齐显式 `CornerRadius="10"`，与既有 5 个对话框保持一致（含独立回归宿主场景）。
+
+## 2026-12-19 新增 AI 翻译总开关、歌曲列表右键 AI 翻译入口与不可关思考模型兼容加固
+
+- `Model/LlmSettings.cs`、`Services/LlmTranslationService.cs`、`Services/Llm/AutoLyricsTranslationCoordinator.cs`、`Services/StartupCoordinator.cs`：将总开关与自动翻译拆分为两级——`LlmSettingsFile.FeatureEnabled`（控制右键菜单与手动翻译，默认关闭，`SchemaVersion` 升至 `3`）与 `LlmProviderProfile.Enabled`（控制播放且歌词可见时自动补译）；V2→V3 迁移时仅当活动配置原 `Enabled=true` 自动开启 `FeatureEnabled`；启动阶段并发预热 `GetSettingsAsync` 以便冷启动立即可用右键菜单；`SetFeatureEnabledQuickAsync` 替代原 `SetAutoEnabledQuickAsync`，关闭总开关立即取消在途及宽限任务。
+- `Services/Llm/LlmErrors.cs`、`Services/Llm/LyricsTranslationPipeline.cs`、`Services/Llm/LlmProtocolClient.cs`：思考强度新增 `auto`（跟随模型默认、不发送任何禁用或思考参数）；扩展 `IsReasoningParameterMessage` 并新增 `IsModelOrEndpointNotFoundMessage`；对携带推理/禁用参数却返回非模型缺失 HTTP `400`/`422` 的端点增加一次性启发式剥离 `StripReasoning` 重试（仅重试成功后写入降级缓存）；`TestConnectionAsync` 在 `ThinkingLevel="auto"` 时不再强行关闭思考，并在 `256` token 因 `length`/`MAX_TOKENS` 耗尽导致空文本时自动以 `2048`–`4096` 预算重试一次。
+- `Services/Llm/LlmTranslationCache.cs`、`Services/LyricsRefreshService.cs`、`Services/LibraryTrackActions.cs`、`ViewModel/ProgressCenter.cs`、`ViewModel/AppViewModel.cs`、`Utils/ToolUtils.cs`、`Utils/LlmLocalizedErrors.cs`：缓存条目新增 `IsManualOverride`（默认 `false`，兼容旧 SchemaVersion 1），使右键显式翻译可在展示层覆盖权威译文而不改写原文；从 `LyricsRefreshService` 抽出 `ResolveSourceDocumentAsync`；新增带去重、单飞锁、致命错误短路、进度汇报、可选 `_Translated.lrc` 写入与当前播放曲目立即刷新的批量 `LibraryTrackActions.TranslateLyricsAsync`；`ToolUtils.UpdateMusicMenuAvailability` 以 `IsFeatureReady` 门控 `AiTranslateLyrics` 菜单可用态。
+- `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml`、`View/SubView/Settings/LyricsSettingsControl.xaml`、`View/SubView/Settings/LyricsSettingsControl.xaml.cs`、`ViewModel/Controls/LyricsEditorViewModel.cs`、`ViewModel/Pages/SongListViewModel.cs`、`ViewModel/Pages/FavouritePlayListViewModel.cs`、`ViewModel/Controls/MusicGroupDetailViewModel.cs`、`ViewModel/Controls/PlaylistDetailViewModel.cs`、`Strings/{de,en,es,ja,ru,tr,zh-CN}/Resources.resw`：设置卡片与弹窗拆分为总开关 + 自动翻译开关 + 静置/限额联动禁用，新增“仅手动”状态文案与 `LlmThinkingAuto` 选项；歌词编辑器订阅 `SettingsChanged` 并按 `IsFeatureReady` 更新命令可用态；全部 6 个歌曲列表视图（经 4 个 ListView ViewModel）右键菜单统一新增“使用 AI 翻译歌词”；补全 7 语种 7 个新增独立键并更新 4 个现有键文案。
+- `_tools/LlmTranslationRegression/Program.cs`、`_tools/HomeUiRegression/EditorAdapters.cs`、`_tools/ManualLocationUiRegression/Adapters.cs`：新增 V2→V3 迁移、两级开关门控、总开关即时取消、手动覆盖缓存、`auto` 省略参数、启发式 `400` 降级与失败不污染缓存、模型不存在不重试及 `TestConnection` 扩预算重试回归（`247` 项全部通过）；`HomeUiRegression`、`LyricsUiRegression`、`LyricsUnificationRegression`、`LyricsRenderRegression`、`ManualLocationUiRegression` 5 个工程 Release 构建通过；静态检查（CRLF / 0 `{Binding}` / 7 语种 `131` 键 0 缺失）与 `git diff --check` 通过；全新目录 Release/x64 剪裁及 ReadyToRun 发布成功产出 `Sincerus.exe`、`Sincerus.dll`、`resources.pri`（本次修改代码无新增告警）。未执行：实际桌面 WinUI 界面点检与真实强制思考模型在线联调。
+
+## 2026-12-19 优化 LLM 歌词翻译速度（单次全曲上限提至 90 行 + 均衡并发 + 关闭思考显式传参）
+
+- `Services/Llm/LyricsTranslationPipeline.cs`：将 `SingleRequestLineLimit` 从 `35` 提升至 `90`（常见歌曲一次请求完成并保留全曲上下文、节省往返与 RPM），超长歌曲按 `ChunkLineLimit = 50` 均衡分块并以最多 `3` 路并发执行；遇无长 `Retry-After`（`<= 2s`）的 HTTP `429` 时仅对未完成分块回退串行，遇认证/配置等致命错误立即取消同批兄弟请求；将长度耗尽递归二分深度放宽至 `3` 层（支持 `90` 行向下拆分至 `<= 23` 行）。
+- `Model/LlmSettings.cs`、`Services/Llm/LlmUrlHelper.cs`、`Services/Llm/LlmErrors.cs`、`Services/Llm/LlmProtocolClient.cs`：新增源生成 `LlmChatTemplateKwargs` 与 `IsLoopbackOrPrivateNetwork` 判断；当 `ThinkingLevel = "off"` 时，对 OpenAI Chat/Responses/Azure 的 `gpt-5*` 系列显式发送 `reasoning_effort`/`reasoning.effort: "minimal"`，对本地/私网 OpenAI 兼容端点（如 vLLM）显式发送 `chat_template_kwargs: { enable_thinking: false }`（公网非 `gpt-5` 不附加该字段），并将 `chat_template_kwargs`/`enable_thinking`/`extra_forbidden`/`unknown field` 纳入 HTTP `400` 自动剥离与端点降级缓存。
+- `_tools/LlmTranslationRegression/Program.cs`：同步更新 `75` 行单请求与 `100` 行跨块重编号断言，新增 `130` 行均衡并发（`44+43+43`）、短 `429` 串行回退、长 `Retry-After` 不重试、`401` 取消兄弟请求、`90` 行二分恢复及 `chat_template_kwargs`/`minimal` 传参与 `400` 降级缓存回归（共 `222` 项全部通过）；Release/x64 剪裁及 ReadyToRun 发布验证通过。
+
+## 2026-12-19 延迟清除 API 密钥、接入本地无密钥 vLLM 并完成 Codex 审查全部修复
+
+- `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml`、`View/SubView/Settings/LyricsSettingsControl.xaml.cs`、`App.xaml.cs`：将“清除密钥”改为先在草稿中暂存清除标记（`Replace`/`Clear`/未改动三态分离），仅在点击“保存”后原子写入 `PasswordVault`，取消或直接关闭保留原有凭据，且暂存清除/清空输入框期间点击“测试连接”或“拉取模型”按无密钥探测；在地址或预设变更且与已绑定来源 `ApiKeyBoundOrigin` 不一致时，拦截旧密钥跨服外发并提示来源变更；请求期间锁定设置控件并校对 `_providerEditGeneration` 防止响应串写到切换后的配置；改由弹窗调用方直接持有并 `Dispose` `LlmSettingsViewModel`；将操作按钮容器替换为 `CommunityToolkit.WinUI.Controls.WrapPanel` 避免长译文/大字号换行溢出；异步化缓存统计、清理与熔断读取，并在加载超限配置文件时显示警告。
+- `Model/LlmSettings.cs`、`Services/Llm/LlmErrors.cs`、`Services/Llm/LlmUrlHelper.cs`、`Services/Llm/LlmProtocolClient.cs`：新增 `vLLM (Local)` 预设（默认 `http://127.0.0.1:8000/v1`、自动允许未加密 HTTP、无密钥跳过认证头），识别并自动降级 vLLM 上下文长度超限 HTTP 400 的 `max_tokens` 参数，将模型拉取与测试连接超时放宽至 `30s`；禁用默认 `SocketsHttpHandler` 自动重定向并将 3xx 拦截为 `ConfigurationFatal`（`RedirectBlocked`）；为 Gemini（`nextPageToken`）与 Anthropic（`has_more`/`last_id`）模型拉取补充有界去重分页；改用 `ArrayPool<byte>` 按解压后 UTF-8 字节严格限制 4 MiB 响应上限；新增结构化 `LlmErrorCode` 并完善 7 语种独立错误与状态资源键。
+- `Services/LlmTranslationService.cs`、`Services/Llm/LlmCircuitBreaker.cs`、`Services/Llm/LlmTranslationCache.cs`、`Services/Llm/LyricsTranslationPipeline.cs`、`Services/Lyrics/LyricsExporter.cs`、`Services/LyricsRefreshService.cs`、`Utils/LlmLocalizedErrors.cs`、`ViewModel/Controls/LyricsEditorViewModel.cs`：加载配置保留无效 `BaseUrl` 供用户编辑并在读取凭据或联网前执行严格校验；仅将 `0x80070490` 视为凭据不存在并向上传递真实 `PasswordVault` 错误（离线程卸载执行）；保存前校验 256 KiB UTF-8 字节上限与重复方案 ID，并实现“先写临时配置 -> 快照旧密钥 -> 写入凭据（失败自动回滚）-> 替换正式配置”的事务提交；持久化每日自动翻译配额至 `LlmQuota.json`（不改变既有单参测试默认行为，重启按本地日期延续并在跨日清零）；移除 `400` 行静默截断改为完整分块（超出 `1000` 唯一行显式报错），严格校验或按连续 `1..N` 序列重映射跨块编号；将缓存目录创建纳入尽力而为异常处理；新增 `LyricsExporter.TryCreateTranslationFileIfAbsentAsync` 避免自动译文覆盖用户新建或更新的 `_Translated.lrc`。
+- `Services/Llm/AutoLyricsTranslationCoordinator.cs`、`State/DesktopLyricsState.cs`、`MainWindow.xaml.cs`、`Services/StartupCoordinator.cs`、`Strings/{de,en,es,ja,ru,tr,zh-CN}/Resources.resw`：新增 `IsMainWindowMinimized` 独立门控，避免主窗口最小化到任务栏期间继续后台自动翻译；用 `_jobsLock`、`IsCancellationRequested` 终态标志与 `GraceEpoch` 修复取消任务误复接与过期宽限误杀新宽限竞态；在关闭自动翻译或切换方案时立即取消在途/宽限任务并在发布与写侧车前二次校对开关与目标语言；切换目标语言为歌曲原语种时先还原原文投影，清除残留旧译文。
+- `_tools/LlmTranslationRegression/Program.cs`、`_tools/HomeUiRegression/EditorAdapters.cs`：回归测试扩充至 `207` 项（含真实本地环回 307 重定向拦截、多配置凭据回滚、无密钥 vLLM、并发宽限与停机排空）全部通过；`FolderBrowserUiRegression` `151` 项全部通过（0 失败）；`HomeUiRegression`、`LyricsUiRegression`、`LyricsUnificationRegression`、`SharedStateRegression` Release 构建均通过；`FontUiRegression` 因既有提交 `984521daf` 中 `State\LyricsPreferencesState.cs` 缺少 `LyricsSourcePriority` 引用而编译失败（与本次修改无关）；7 语种资源（89 个 LLM 键）/CRLF/`x:Bind` 静态检查与 `git diff --check` 通过；主工程 Release/x64 剪裁及 ReadyToRun 发布成功生成 `Sincerus.exe`、`Sincerus.dll` 与 `resources.pri`（无 LLM 裁剪或 XAML 告警）。未执行：实际桌面 WinUI 界面交互点检与真实本地 vLLM 服务联调。
+
+## 2026-12-18 修复 AI 歌词翻译设置弹窗初始左偏问题
+
+- `View/SubView/LlmSettingsDialog.xaml`、`View/SubView/LlmSettingsDialog.xaml.cs`、`View/SubView/Settings/LyricsSettingsControl.xaml.cs`：移除对 `ContentDialog.Width` 的直接赋值（保留 `Width` 为 `double.NaN` 使弹窗模板根节点始终铺满视口居中），改由 `UpdateResponsiveBounds` 仅约束内部 `DialogBody.Width`（内边距预留 `50` DIP）与命名滚动区 `DialogScrollViewer.MaxHeight`（上限 `480`、下限 `160`），并在 `OpenLlmSettingsDialogAsync` 调用 `ShowThemedAsync` 前预计算响应式尺寸。
+- 实机离屏 WinUI 3 窗口（`1008×720`、`444×520`、`1084×760`）实测初始打开、触发测试连接展开底部 `InfoBar`、缩放至窄矮窗口及恢复宽屏均保持水平/垂直居中且无水平漂移，并通过 152 项回归及 Release/x64 剪裁发布验证；实际主程序完整桌面流程未手动点检。
+
+## 2026-12-18 开放 LLM max_tokens 配置并将默认输出上限提升至 32K
+
+- `Model/LlmSettings.cs`、`Services/Llm/LlmErrors.cs`、`Services/Llm/LlmProtocolClient.cs`、`Services/LlmTranslationService.cs`：新增可配置的 `MaxOutputTokens`（范围 `1024`–`131072`，默认 `32768`）并贯穿五类协议发送；补充 Gemini `maxOutputTokens` 400 参数识别与 Anthropic 阶梯回退（`32768` → `16384` → `8192`，非 Anthropic 协议回退剔除），在保存设置或重置状态时清空协议降级缓存。存量配置缺少 `MaxOutputTokens` 或值为 `0` 时自动归一化为 `32768`。
+- `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml`、`Strings/{de,en,es,ja,ru,tr,zh-CN}/Resources.resw`：在弹窗中以 `x:Bind` 双向绑定暴露 `NumberBox` 输入框，并补全 7 语种 `LlmMaxTokensLabel` 独立资源键。
+- `_tools/LlmTranslationRegression/Program.cs`：扩充默认值、边界归一化、阶梯/按参数 400 降级及保存刷新降级缓存回归测试（共 152 项通过），并通过 Release/x64 剪裁发布验证；实际桌面 UI 交互与各厂商在线限额实测未执行。
+
+## 2026-12-18 接入自定义在线 LLM 歌词翻译与快速切歌调度
+
+- `Model/LlmSettings.cs`、`Services/Llm/*`、`Services/LlmTranslationService.cs`：开启并重构在线 LLM 歌词翻译服务，通过源生成 JSON 适配器零反射支持 OpenAI Chat、OpenAI Responses、Anthropic Messages、Google Gemini 与 Azure OpenAI 五类协议，内置 OpenAI/DeepSeek/Gemini/Anthropic/OpenRouter/硅基流动/Azure/Ollama 及 MiniMax CN（`MiniMax-M4`）、Kimi（`kimi-for-coding`、`kimi-k3.1-pro-highspeed`，默认启用 Bearer 认证）、GLM（`glm-4.7`）Token Plan 预设并附带推荐模型清单；修复五类协议非版本化子路径 `/v1` 补全、版本段识别（`/v1beta/openai`、`/paas/v4`）、重复 `/models` 与重复 `api-version` 拼接问题；放开 `ListModelsAsync` 本地空密钥限制；引入按参数隔离的 HTTP 400 降级标记 `LlmDowngradeFlags` / `DowngradeHint`（如剥离 `temperature` 时保留 `reasoning_effort`、Anthropic 默认 `max_tokens` 提至 `16384` 并支持回退 `8192`、`RequestTimeout` 延至 `90s`），连接测试上限调至 `256` tokens 且空文本输出按 `ContentOrFormatFailure` 如实报错；缩小单块行数（`SingleRequestLineLimit = 35`、`ChunkLineLimit = 30`）并新增耗尽长度/思考额度时的递归二分重译与 Anthropic `refusal` 拦截；补齐 `http://` 仅本地环回默认放行、熔断/Retry-After/每日限额及 `LocalFolder\LlmTranslationCache` 独立缓存（默认 `SaveTranslationFile = false`）。
+- `Services/Llm/AutoLyricsTranslationCoordinator.cs`、`Services/LyricsLoader.cs`、`Services/LyricsRefreshService.cs`、`Services/Lyrics/LyricsLanguagePolicy.cs`、`Services/Lyrics/LyricsParser.cs`、`App.xaml.cs`、`Services/StartupCoordinator.cs`：新增严格播放态与译文可见性门控及静置防抖（默认 3 秒），实现快速切歌 `< 1.5s` 立即取消与 `>= 1.5s` 单槽 5 秒宽限落盘/复接、中途切换 `TargetLanguage` 重译、同语种自动跳过、重复时间戳等量逐行配对，以及应用退出时的 UI 调度安全取消与排空。
+- `ViewModel/LlmSettingsViewModel.cs`、`View/SubView/LlmSettingsDialog.xaml(.cs)`、`View/SubView/Settings/LyricsSettingsControl.xaml(.cs)`、`View/Controls/MusicDetailControl.xaml`、`ViewModel/Controls/LyricsEditorViewModel.cs`、`Strings/{de,en,es,ja,ru,tr,zh-CN}/Resources.resw`：提供基于 `x:Bind` 的多配置设置弹窗（服务商预设、基于预设/主机名与模型自动推导方案显示名并移除手动方案名称输入框、拉取模型失败时针对 `404`/`405` 或无密钥 `401`/`403` 自动回填预设推荐模型并给出提示、测试连接、`PasswordVault` 凭据存储、熔断与缓存管理）、歌词设置开关卡片、歌曲详情“翻译歌词”入口与手动错误反馈，并补全 7 语种独立本地化资源键。
+- `_tools/LlmTranslationRegression`、`_tools/HomeUiRegression/EditorAdapters.cs`：新增 126 项协议与路径、预设、流水线、自适应二分、按参数降级、熔断配额、协调器状态机与缓存回归测试，并通过 `--live-probe` 实测 `api.kimi.com/coding` 的 Anthropic（`ThinkingLevel=off`）与 OpenAI Chat（`ThinkingLevel=low`）端到端 50 行歌词翻译全部完成（`50/50`）；其余厂商接口及桌面界面交互未实测。
+
+## 2026-12-18 修复窄屏下文件夹双栏布局右侧歌单溢出裁剪
+
+- `View/Controls/BoundedGridSplitter.cs`：新增带最小栏宽约束与拖拽完成通知的 `BoundedGridSplitter`，在不为 `ColumnDefinition` 设置 `MinWidth` 的前提下于拖拽与键盘调节时限制两侧最小宽度。
+- `View/FolderBrowsePage.xaml`、`View/FolderBrowsePage.xaml.cs`：移除文件夹/歌曲双 `Star` 列的 `ColumnDefinition.MinWidth` 与双向列宽绑定（规避 WinUI `Grid` `Star`+`MinWidth` 溢出缺陷），改为按当前可用宽度夹紧实际 `Star` 比例并保留 `FolderViewModel` 中的原始偏好比例。
+- `_tools/FolderBrowserUiRegression/Program.cs`、`FolderBrowserUiRegression.csproj`、`_tools/ManualLocationUiRegression/LibraryCoverChecks.cs`、`ManualLocationUiRegression.csproj`：补充 `604` DIP 与 `760` DIP 窄双栏及非对称分栏拖拽回归断言，并将缓存导航回归中恢复窗口内容的写法改为保存并还原 `Window.Content`。
+
+## 2026-12-18 播放栏溢出菜单中的最爱图标统一为红色
+
+- `Controls/PlaybackMoreButton.xaml.cs`：为主栏与播放详情底栏共用的溢出“最爱”菜单项图标设置 `Colors.Red` 前景色，与播放栏、歌词列表及托盘菜单保持一致。
+- `_tools/FavoriteM3u8UiRegression/Program.cs`：在 `500` DIP `--overflow` 回归（覆盖 `MainToolbar` 与 `DetailToolbar`）中补充最爱菜单图标红色前景断言。
+
+## 2026-12-18 将歌词文件与歌词来源优先级重构为 SettingsExpander 分项设置
+
+- `View/SubView/Settings/LyricsSettingsControl.xaml(.cs)`：回退 `SettingsCard` 运行时 `ContentAlignment` 切换方案，将 `LyricsFilePriorityExpander` 与 `LyricsSourcePriorityExpander` 重构为 `SettingsExpander`，在 `Items` 中分别以四张带 `LyricsPriorityFirst`–`LyricsPriorityFourth` 标题的 `SettingsCard` 承载对应的格式/来源 `ComboBox`（`MinWidth="140"`、`MaxWidth="220"`），原生适配窄窗堆叠与恢复宽屏后的左右对齐。
+- `_tools/LyricsUiRegression`：更新 `TestPanel.xaml(.cs)` 与 `Program.cs`，验证两张 `SettingsExpander` 的四项子卡片结构、窄窗展开不裁切与多语言长标签适配，以及恢复宽屏后选项回到右侧对齐。
+
+## 2026-12-18 音乐详情页窄模式下增大封面以对齐操作按钮底边
+
+- `View/Controls/MusicDetailControl.xaml.cs`：移除极窄（`< 560` DIP）下的 `84` DIP 封面缩档，在堆叠布局下将 `HeroText.VerticalAlignment` 设为 `Top` 并以 `HeroText` 实际高度（限制在 `112–156` DIP）同步方形封面尺寸，使窄窗下封面底边与操作按钮底边齐平。
+- `_tools/HomeUiRegression/Program.cs`：将窄窗音乐详情断言更新为校验方形封面尺寸（`>= 112` DIP）及其底边与 `Actions` 底边对齐。
+
+## 2026-12-18 主窗口与播放详情底栏常驻保留当前播放列表按钮并统一播放栏对称布局
+
+- `View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：将 `CurrentPlayListButton` 与 `CurrentPlayListButtonPlayingDetail` 设为 `OverflowPriority="0"` 并移除 `OverflowItem="Queue"`，溢出菜单不再重复挂载队列项；主栏 `PlayPauseButton` 图标尺寸统一为 `32×32`（`FontSize="26"`）、右侧按钮顺序对齐为 `CurrentPlayListButton` → `VolumeButton`（`Margin="5"`）→ `DesktopLyricsButton` → `PlayModeButton` → `MainPlaybackMoreButton`，并将 `PlaybackBarLayout.CompactMinLeftWidth` 调整为 `150`；播放详情页将 `LyricsTranslationButton` 调整为 `OverflowPriority="3"`，使最窄宽度下左右两侧保持 `3 vs 3` 对称。
+- `_tools/ManualLocationUiRegression/ResponsiveLayoutChecks.cs`：补充主栏 `464/500 DIP`（队列→音量→更多）及播放详情底栏 `452/500 DIP` 左右 `3 vs 3` 对称居中回归断言。
+
+## 2026-12-17 修复统计页间距、窄行标题间隔、竖屏歌词高度与详情页头对齐
+
+- `View/StatsPage.xaml(.cs)`：移除 `StatsScroll` 内部 `Grid`、`AutoHeightUniformPanel` 与 `TopStatsGrid` 的 `12` DIP 间距，恢复全页 0 DIP 紧贴排版。
+- `View/Controls/MusicListRowControl.xaml(.cs)`：仅在 `Narrow` 档位下收紧 `MusicTitleButton` 的 `MinHeight`（`0`）、`Margin`（`6,0`）与 `Padding`（`6,2`），并将 `NarrowAuthorText` 下边距收紧至 `2` DIP，保留非窄档位单行按钮命中高度。
+- `View/PlayingDetailControl.Layout.cs`：竖屏改回单行 `1*` 全高布局，移除 `PortraitBottomSafeHeight = 100`，使竖屏歌词上下边缘与横屏一致且封面标题栏、底栏悬浮其上；并将 `LeftControlPanel` 的外边距改为内边距且自顶部全宽铺满至 `topHeight + topMargin + 8`，消除标题栏与封面信息面板之间及两侧的鼠标穿透间隙。
+- `View/FolderBrowsePage.xaml(.cs)`：移除页面外层右侧 `16` DIP 边距使文件夹歌曲列表 `DetailView` 与窗口右边缘对齐（与其他页面一致），同时在顶部/错误 `InfoBar`、`SongsHeader`、空库占位及单栏树视图保持 `16` DIP 右侧内嵌边距。
+- `View/Controls/MusicGroupDetailControl.xaml(.cs)`、`View/Controls/PlaylistDetailControl.xaml(.cs)`：宽窗取消封面 `RowSpan="2"` 并保留 `DetailTextGrid` 的 `Auto,*,*,Auto` 行分布，将 `DetailActionButtons` 放回 `DetailTextGrid` 末行以对齐 `150` DIP 封面底边；仅窄窗（`< 540` DIP）移至页头第二行跨列显示。
+- `_tools/StatsCoverUiRegression`、`_tools/ManualLocationUiRegression`、`_tools/PlaylistCoverRegression`、`_tools/PlaybackHdrProbe`：补充统计页 0 间距、窄行标题/歌手间距、竖屏全高歌词及顶栏防穿透、文件夹列表右对齐及详情页头对齐回归断言。
+
+## 2026-12-17 修复窄窗布局、文字缩放与播放栏交互
+
+- `View/PlaybackLyricsLayout.cs`、`View/PlayingDetailControl.Layout.cs`、`View/PlayingDetailControl.xaml.cs`：独立歌词与歌词容器使用同一网格行，统一计算文字区域，修复竖屏歌词高度归零。
+- `Controls/PlaybackMoreButton.xaml.cs`、`Controls/PlaybackBarOverflowMenuBuilder.cs`：打开“更多操作”后切歌，收藏命令、图标和文案同步到当前歌曲。
+- `View/FolderBrowsePage.xaml(.cs)`：单栏目录树恢复选中项时保留目录视图，用户主动打开文件夹时才进入歌曲列表。
+- `View/MainPage.xaml(.cs)`、`Utils/BindUtils.cs`：左下角歌曲信息关闭系统文字缩放，封面固定为 80 DIP，默认图标固定为 40 DIP。
+- `View/Controls/MusicListRowControl.xaml(.cs)`：系统文字缩放变化时重新测量曲序、音质徽标和时长列的最小宽度。
+- `Controls/Charts/HourlyBarChartControl.xaml.cs`：按实际文字尺寸计算小时刻度间隔和位置，避免窄窗及大字下刻度裁切。
+- `View/Controls/MusicRowPanel.cs`、`Controls/PlaybackBarPanel.cs`：复用测量阶段的子项和优先级信息，减少布局时重复读取控件属性，卸载时清空分组引用。
+- `_tools/PlaybackHdrProbe`、`FavoriteM3u8UiRegression`、`FolderBrowserUiRegression`、`LocalControlsUiRegression`、`ManualLocationUiRegression`、`StatsCoverUiRegression`：更新歌词布局探针，补充切歌收藏、目录还原、文字缩放、刻度边界与布局缓存回归。
+
+## 2026-12-17 自适应播放栏、歌曲列表分级列与多语言窄窗布局优化
+
+- `Controls/PlaybackBarPanel.cs`、`Controls/PlaybackBarOverflow.cs`、`Controls/PlaybackBarOverflowMenuBuilder.cs`、`Controls/PlaybackMoreButton.xaml(.cs)`、`View/MainPage.xaml(.cs)`、`View/PlayingDetailControl.xaml(.cs)`：实现主播放栏与播放详情底栏三段式自适应布局，按优先级（P1 快进/快退/停止、P2 最爱/桌面歌词/歌词译音/播放模式、P3 队列/设置/歌词偏移）在宽度不足时渐进隐藏次要按钮，加 12 DIP 迟滞防抖并自动收入“更多操作”顶部溢出菜单；极窄态切换为紧凑左侧排布。
+- `View/Controls/TrackListAdaptiveColumns.cs`、`View/Controls/MusicRowPanel.cs`、`View/Controls/MusicListRowControl.xaml(.cs)`、`View/SongListPage.xaml`、`View/FavouritePlayListPage.xaml`、`View/Controls/PlaylistDetailControl.xaml(.cs)`、`View/Controls/MusicGroupDetailControl.xaml(.cs)`：在四处歌曲列表 `ListView` 引入零 INPC 广播的 `Full/Medium/Compact/Narrow` 四档列自适应与 20 DIP 迟滞，`x:Load` 按档位卸载非可见列控件，单遍线性面板 `MusicRowPanel` 跳过已折叠节点；以线程静态缓存的 `DurationText.MinWidth` 替代每行隐藏测量控件；`Style/ColorStyle.xaml` 抽取全局音质徽标画刷并与 `TrackBadges` / `MusicCoverControl` 联动，仅在可见且加载态订阅 `MqaBadgeService.Track`。
+- `MainWindow.xaml`、`View/Controls/AutoHeightUniformPanel.cs`、`Controls/Charts/HourlyBarChartControl.xaml.cs`、`View/StatsPage.xaml(.cs)`、`View/ListeningReportPage.xaml(.cs)`、`View/ListeningReportPreviewDialog.xaml`、`View/PlayListPage.xaml`、`View/Controls/FeaturedCarousel.xaml(.cs)`、`View/FolderBrowsePage.xaml(.cs)`、`View/PlayingDetailControl.xaml`、`View/PlayingDetailControl.Layout.cs`、`View/PlaybackLyricsLayout.cs`、`View/SettingsPage.xaml(.cs)`、`View/SubView/SettingsDialog.xaml(.cs)`、`View/SubView/Settings/*.xaml` 及各详情/空状态/弹窗：将主窗口最小尺寸调整至 `500×540`，修复多语言文本裁切、表头挤压、图例与轴标签拥挤及窄窗布局溢出（`AutoHeightUniformPanel`、`HourlyBarChartControl` 24 根柱条池化、`<640` 轮播单排条形图与动态网格行列、`<580/610` 文件夹单栏切换、播放详情宽矮横屏维持双栏及窄竖屏收紧封面内边距、设置页响应式换行）；本地化七种语言资源 `Strings/*/Resources.resw` 修复字面量转义/错译并补充 8 个无属性后缀资源键。
+- `_tools/ManualLocationUiRegression`、`_tools/HomeUiRegression`、`_tools/StatsCoverUiRegression`、`_tools/PlaylistCoverRegression`、`_tools/FavoriteM3u8UiRegression`、`_tools/FolderBrowserUiRegression`、`_tools/AppearanceUiRegression`、`_tools/LastFmUiRegression`：补充自适应播放栏、分级列迟滞、`AutoHeightUniformPanel`、`FeaturedCarousel` `<640` 堆叠与 `500 DIP` 详情页回归断言，适配无水平列视口的歌曲行验证、`Playlist`/`Generic.xaml`/`WrapPanel` 元数据与 LVT 回归脚本。
+- `Controls/PlaybackBarPanel.cs`：新增 `CompactMinLeftWidth` 与三段式居中求解（宽窗优先对称、中窄窗收缩左侧最小宽度保持严格居中、极窄态按最小边界夹紧而非紧贴右侧）。
+- `View/MainPage.xaml(.cs)`、`Style/NavigationViewStyle.xaml`、`View/PlayingDetailControl.xaml`、`Controls/PlaybackBarOverflowMenuBuilder.cs`、`Strings/*/Resources.resw`：标题栏返回键改用透明禁用背景并取消灰底盒；仅在 `Minimal`（窄窗）显示标题栏导航折叠键，宽窗/紧凑态将其恢复至左侧导航栏内；左下播放信息紧凑态保留全部四行并收紧水平边距；将 `StopButton` 调整为 P2 使中段按钮（最爱 + 停止）各档对称，并为溢出菜单中的“歌词翻译 / 歌词发音”补齐 `\uE8C1` / `\uEFA9` 图标。
+- `View/Controls/MusicLibraryHeaderPanel.cs`、`View/Controls/MusicListRowControl.xaml(.cs)`、`View/Controls/MusicRowPanel.cs`、`Themes/Generic.xaml`、`View/FolderBrowsePage.xaml(.cs)`：页头筛选栏/按钮组换行左对齐；为 `RowTrackBadges` 与 `TrackNumberText` 缓存固定最小槽宽、`DurationText` 右对齐、`MusicRowPanel.ArrangeOverride` 按最终宽度重算星形列；文件夹页支持单栏下再次点击已选中文件夹重进歌曲列表，`ShowFoldersButton` 跨标题+路径两行齐高，且路径与标题左边缘对齐。
+
+## 2026-12-16 首页推荐栏翻页矢量路径图标替换为系统 TTF FontIcon
+
+- `View/Controls/RecommendationShelf.xaml`：将 `PreviousButton`/`NextButton` 内手写的 `<Path>` 三角矢量图标替换为系统内置图标字体的 `<FontIcon FontSize="8" Glyph="&#xEDD9;" />` 与 `&#xEDDA;`，消除仅存的静态路径矢量图标并自然继承模板各交互状态前景色。
+
+## 2026-12-16 托盘菜单支持收藏/取消收藏当前播放歌曲
+
+- `Controls/NotifyIconControl.xaml`：在托盘菜单顶部当前曲目项下方（首条分隔线之前）新增基于 `x:Bind` 的“添加到最爱 / 取消最爱”菜单项，复用主题前景色与心形状态图标。
+- `ViewModel/TrayViewModel.cs`：新增 `IsCurrentFavorite` 与 `ToggleFavoriteCommand`，监听生命周期、`DisplayedPlaybackMusic` 切换及当前曲目 `IsFavorite`/`IsMissing` 变化，复用 `Music.UpdateFavouriteCommand` 并在 `Dispose` 中解绑订阅；在无曲目、启动/退出阶段及未入库缺失曲目时自动置灰拦截。
+- `Utils/BindUtils.cs`、`Strings/*/Resources.resw`：新增独立资源键 `CancelFavorite`（七种语言）及 `FavouriteStatusToTextConverter`。
+- `_tools/LifecycleRegression`、`_tools/SingleInstanceRegression`：补齐桩定义并补充托盘收藏状态同步、生命周期门控与资源释放回归断言。
+
+## 2026-12-16 播放模式新增“不重复”
+
+- `Utils/ToolUtils.cs`、`Utils/BindUtils.cs`、`Assets/Fonts/PlayModeIcons.ttf`、`App.xaml`、`WinUIMusicPlayer.csproj`、`ViewModel/AppViewModel.cs`、`Services/MusicDatabaseService.cs`：新增 `PlayMode.NoRepeat`（值 4，保留 `RepeatOff` 为“单曲播放”及旧存档数值 0–3 兼容）；`NoRepeat` 使用 `\uF5E7`，`RepeatOff` 使用独立单字形字体 `PlayModeIcons.ttf`（`\uE001`，带斜杠循环 + `1` 徽章）并通过 `PlayModeFontFamily` 与 `PlayModeToFontFamilyConverter` 按模式切换字体，补充文本与枚举恢复校验。
+- `Services/PlaybackCommands.cs`、`Services/PlaybackCoordinator.cs`、`Services/PlaybackCoordinator.Gapless.cs`、`ViewModel/Pages/WebDavBrowserViewModel.cs`：`NoRepeat` 在队列内按顺序播放、非末曲支持无缝/交叉淡化预载，末曲自然结束或末尾版本失败后停止播放不回绕；手动上下曲与 WebDAV 队列保持兼容。
+- `ViewModel/Pages/MusicBrowseViewModel.cs`、`Controls/NotifyIconControl.xaml`、`View/MainPage.xaml`、`View/PlayingDetailControl.xaml`、`Strings/*/Resources.resw`：在模式循环、托盘菜单与七种语言资源中加入“不重复”，主播放栏、播放详情页及托盘菜单保持单 `FontIcon` 渲染，并补充工具提示与无障碍名称。
+- `_tools/PlaybackNavigationRegression`、`_tools/PlaybackCheckpointRegression` 及回归桩：补充 `NoRepeat` 顺序播放、末曲停止、模式切换取消预载、故障不回绕及存档读写回归。
+
+## 2026-12-14 设置页保持 MQA 实际输出单行并统一右侧输入宽度为 220
+
+- `GeneralSettingsControl.xaml` 移除实际输出区的 MQA 多行切换文本块，统一沿用 `Heading` + `InlineDetails` 单行截断与悬停提示。
+- `GeneralSettingsControl.xaml`、`CoverBackgroundSettingsControl.xaml`、`PlaybackSpectrumSettingsControl.xaml`、`LyricsSettingsControl.xaml`、`LyricsEffectsSettingsControl.xaml`、`RemoteSyncSettingsControl.xaml`、`LastFmSettingsControl.xaml`、`AboutSettingsControl.xaml` 将右侧输入控件及复合控件组的最大总宽度收紧至 220 DIP（跳过快捷键与 DSP 页）。
+
+## 2026-12-14 设置弹窗将频谱拆分为独立页签并三列平铺
+
+- `SettingsDialog.xaml`、`Strings/*/Resources.resw`、`Utils/BindUtils.cs` 新增“频谱”`SelectorBarItem`，将原效果页中的频谱叠加层 `SettingsExpander` 拆出并按 250×3 网格三列平铺展示。
+
+## 2026-12-14 修复 MQA Core 定位和末尾失真，减少频谱与均衡器开销
+
+- `PcmDecoder.MqaCore`、`MqaCoreStream` 仅对本地固定盘和可移动盘启用 Core，向前定位时复用解码状态，回退时保留可复用的已校验样本。
+- `OutputStage` 在校验后限制末尾滤波样本的幅度，避免超出 24 位范围时正负翻转。
+- `PlaybackEngine` 在暂停换曲和输出回退时保留新 Core 会话的起始预读，显式定位和非零进度恢复仍生效。
+- `FftAnalyzer`、`Session`、`GaplessSource` 丢弃定位和切歌前的旧频谱，只显示任务栏频谱时将分析频率上限降至 30 Hz。
+- `BassPlayerIpc.Shared`、`IpcService`、`PlaybackSpectrumSignal`、`DesktopLyricsWindow` 复用频谱缓冲区，按帧接收时间处理延迟和超时。主程序与播放进程需同步更新。
+- `Dsp`、`EqParameters` 对相同的均衡器设置复用频段和滤波系数，避免重复分配快照。
+- `PlaybackSwitchRegression` 增加 Core 中断与定位、频谱传输与显示、均衡器分配回归。
+
+## 2026-12-14 播放前识别 MQA，实际输出区显示处理流程
+
+- `TrackBadges`、`MqaFileProbe` 在本地 FLAC/WAV 行加载后异步核验控制包，列表、播放栏与详情的音质徽标统一显示“MQA”。
+- `MqaBadgeService`、`MqaBadgeCache` 在应用本地缓存最多 4096 条正负结果，重启后核对文件属性即可复用，文件变化、检测版本升级或缓存损坏时重新检测。缓存可删除重建，无需升级曲库。
+- `OutputDeviceText`、`OutputDeviceService` 在实际输出区显示原率 PCM、Core 展开前后采样率或失败状态。开关仍位于“设置 → 常规 → 输出设置 → MQA Core 软件展开（实验性）”。
+
+## 2026-12-14 在播放器中启用可选的软件 MQA Core 展开
+
+- `GeneralSettingsControl.xaml`、`AudioPreferences` 增加“MQA Core 软件展开（实验性）”，默认关闭，下次打开曲目生效。
+- `AudioPlayer/Decode`、`Playback` 对本地 24 位双声道 FLAC/WAV 的有效控制包自动展开至 88.2 或 96 kHz，再走普通 PCM 输出。校验失败停止播放，关闭开关后可重新打开。
+- `BassPlayerIpc.Shared`、`PlaybackCoordinator`、`TrackBadges` 按播放编号同步展开率与失败状态。管道 v6 和 DSP 状态 v12 需随主程序与播放进程一起更新。
+- `PlaybackSwitchRegression` 覆盖普通音频回放、重采样、定位、重试和末块错误。[软件 Core 验证记录](MqaDecodingPlan.md#当前播放器的软件-core)区分本次无声回归与上一轮设备短测。
+
+## 2026-12-14 在独立实验播放器接入纯 C# MQA Core
+
+- `External/AudioPlayer`、`_tools/MqaVerification/Core/MqaCoreStream.cs` 为指定本地 24 位载体提供两倍采样率 PCM 播放，支持定位和末尾校验，独占输出失败即停止。普通发布仍只识别 MQA。
+- `_tools/PlaybackSwitchRegression`、`_tools/AudioPlayerSmokeTest` 增加解码与双声道提交点回归。[KA13 实测](MqaDecodingPlan.md#2026-12-14-实验播放器与-ka13)覆盖 WASAPI 独占 Event 和 Push，限普通 PCM。
+
+## 2026-12-14 用 FiiO 商业库验证 MQA 首次展开
+
+- `_tools/MqaVerification/Core` 修正残差解码末组和长核排空，完整输出的帧数为输入两倍。校验失败仍拒绝导出。
+- `FiioReference.py`、`CoreWave.Compare.cs` 分别采集并比对 FiiO 重建和 JNI 输出。五首曲目的差异与校验记录见 [FiioResults.json](../_tools/MqaVerification/FiioResults.json)。[换机续接](MqaDecodingPlan.md#换机续接)列出设备角色、缺少的采集和复核步骤。
+
+## 2026-12-14 离线验证 MQA 首次展开
+
+- `_tools/MqaVerification` 新增纯 C# 首次展开、FiiO 静态表核对和合成载体回归。仅用于离线实验，播放器仍只识别 MQA。
+- `docs/MqaDecodingPlan.md` 记录 ARM64 证据与数字比对范围，后续商业对照见第 4.5 节，异机 DAC 仍待验证。
+
+## 2026-12-14 播放时识别 MQA 音源
+
+- `AudioPlayer/Decode/MqaProbe.cs`、`PcmDecoder.cs` 在本地双声道 FLAC、整数 WAV 的原始样本中检查 MQA 控制包，仅有编码器标签时保留原音质徽标。沿用原 PCM 播放，不展开或认证。
+- `AppViewModel.Mqa.cs`、`Music.cs`、`TrackBadges.xaml` 在原音质徽标位置显示 MQA，保留音源文字且不新增悬浮提示。
+- `BassPlayerIpc.Shared` 的管道协议升至 v5，DSP 状态升至 v11，按播放编号关联音源。主程序与 `Player/AudioPlayer.exe` 需同步更新。
+
+## 2026-12-13 更新桌面歌词、播放效果和 DSD 输出设置
+
+- `DesktopLyricsWindow.xaml`、`.xaml.cs` 将音量滑块从 72 缩至 43.2 DIP，新增最爱按钮和与托盘共用的悬浮窗口、任务栏模式菜单，随锁定按钮显隐。
+- `SettingsDialog.xaml`、`CoverBackgroundSettingsControl.xaml`、`PlaybackSpectrumSettingsControl` 和 `Strings/*/Resources.resw` 将“空间效果”改为“效果”，与原设置页共用频谱叠加层设置。
+- `OutputDeviceText.cs`、`GeneralSettingsControl.xaml`、`SettingsDialog.xaml` 在实际输出为 DoP 或原生 DSD 时禁用 DSD 转 PCM 采样率和增益设置。
+
+## 2026-12-13 修复封面重绘闪退，兼容旧版 CUE 清单
+
+- `ImageHelper` 让 WinUI 图像源持有输入位图直至关闭，避免重建显示资源时读取已释放的像素。
+- `ListeningReportViewModel` 让预览图使用独立像素，避免关闭或切换预览时提前释放渲染和导出需要的原图。
+- `CueSheetReader` 通过同目录实际文件名辨别旧编码，兼容跨文件间隙和每个独立文件从 01 重新编号的清单，继续拒绝越界及歧义映射。
+- `CueValidationLog`、`AddFolderService`、`MusicDatabaseService.Cue` 按天合并同一清单的相同验证警告，保留具体失败原因，每次扫描仍会重试。
+
 ## 2026-12-13 优化播放页标题滚动与频谱换色
 
 - `AnimatedTextBlock.Layout`、`AnimatedTextBlock.Document` 在 Win2D 标题滚动时羽化左右边缘，扩大循环滚动时首尾之间的间距。

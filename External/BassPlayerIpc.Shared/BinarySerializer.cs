@@ -16,7 +16,9 @@ public static class BinarySerializer
     public const int SetMusicUrlRequestSize = StringHeaderSize + MaxStringBytes;
     public const int ChangePositionRequestSize = 16;
     public const int ChangeVolumeRequestSize = 8;
-    public const int IpcSettingSize = 3 * (StringHeaderSize + MaxStringBytes) + 4 + 4 + 4 + 1 + 4 + 4 + 1 + 4 + 1 + 1 + 3;
+    // The Core extension follows a length-prefixed cache root, even if the path is absent.
+    public const int IpcSettingSize = LegacySettingSize + sizeof(int) + sizeof(byte);
+    private const int LegacySettingSize = 3 * (StringHeaderSize + MaxStringBytes) + 4 + 4 + 4 + 1 + 4 + 4 + 1 + 4 + 1 + 1 + 3;
     public const int UpdateEqRequestSize = 1 + 40 + 40; // IsEnabled + 10 gains + 10 Q values (legacy payload: 41 bytes)
     public const int FailedResponseSize = 2;
     public const int PlayStateResponseSize = 1;
@@ -103,16 +105,18 @@ public static class BinarySerializer
         return new() { Volume = BinaryPrimitives.ReadDoubleLittleEndian(src) };
     }
 
-    public static int WriteFftEnabled(Span<byte> dest, bool enabled)
+    public const byte TaskbarFft = 2;
+
+    public static int WriteFftEnabled(Span<byte> dest, bool enabled, bool taskbarOnly = false)
     {
         if (dest.Length < FftEnabledSize) throw new ArgumentException("Destination is too small.", nameof(dest));
-        dest[0] = enabled ? (byte)1 : (byte)0;
+        dest[0] = !enabled ? (byte)0 : taskbarOnly ? TaskbarFft : (byte)1;
         return FftEnabledSize;
     }
 
     public static bool ReadFftEnabled(ReadOnlySpan<byte> src)
     {
-        if (src.Length != FftEnabledSize || src[0] > 1) throw new ArgumentException("Invalid FFT setting payload.", nameof(src));
+        if (src.Length != FftEnabledSize || src[0] > TaskbarFft) throw new ArgumentException("Invalid FFT setting payload.", nameof(src));
         return src[0] != 0;
     }
 
@@ -136,13 +140,14 @@ public static class BinarySerializer
         dest[offset++] = s.ExperimentalAtmosPassthrough ? (byte)1 : (byte)0;
         offset += WriteString(dest[offset..], s.AtmosEndpointId);
         dest[offset++] = (byte)s.SpectralEnhancement;
-        if (s.CacheRoot is not null)
+        if (s.CacheRoot is not null || s.MqaCoreEnabled)
         {
-            int length = Encoding.UTF8.GetByteCount(s.CacheRoot);
-            if (length > IpcConstants.MaxPayloadSize - IpcSettingSize - 4) throw new ArgumentException("Cache path exceeds IPC capacity.");
+            int length = s.CacheRoot is null ? -1 : Encoding.UTF8.GetByteCount(s.CacheRoot);
+            if (length > IpcConstants.MaxPayloadSize - LegacySettingSize - sizeof(int) - (s.MqaCoreEnabled ? 1 : 0)) throw new ArgumentException("Cache path exceeds IPC capacity.");
             BinaryPrimitives.WriteInt32LittleEndian(dest[offset..], length);
             offset += 4;
-            offset += Encoding.UTF8.GetBytes(s.CacheRoot.AsSpan(), dest[offset..]);
+            if (length > 0) offset += Encoding.UTF8.GetBytes(s.CacheRoot.AsSpan(), dest[offset..]);
+            if (s.MqaCoreEnabled) dest[offset++] = 1;
         }
         return offset;
     }
@@ -184,8 +189,15 @@ public static class BinarySerializer
             if (src.Length - offset < 4) throw new ArgumentException("Truncated cache root.");
             int length = BinaryPrimitives.ReadInt32LittleEndian(src[offset..]);
             offset += 4;
-            if (length < 0 || length != src.Length - offset) throw new ArgumentException("Invalid cache root length.");
-            s.CacheRoot = Encoding.UTF8.GetString(src.Slice(offset, length));
+
+            int remaining = src.Length - offset;
+            if (length < -1 || length > remaining) throw new ArgumentException("Invalid cache root length.");
+            int extension = remaining - Math.Max(0, length);
+            if (extension == 1 && src[^1] == 1)
+                s.MqaCoreEnabled = true;
+            else if (extension != 0 || length == -1)
+                throw new ArgumentException("Invalid cache root or Core extension.");
+            if (length >= 0) s.CacheRoot = Encoding.UTF8.GetString(src.Slice(offset, length));
         }
         return s;
     }

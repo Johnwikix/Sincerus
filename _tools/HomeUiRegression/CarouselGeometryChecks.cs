@@ -31,14 +31,21 @@ internal sealed partial class HomePolishWindow
                 carousel.ThumbnailItemsSource = Enumerable.Range(1, count).Cast<object>().ToArray();
                 foreach (double width in new[] { 320d, 600d, 900d, 1280d, 1820d, 2460d })
                 {
+                    bool stacked = count > 0 && width < 640;
                     double scale = _root.XamlRoot.RasterizationScale;
-                    AppWindow.Resize(new SizeInt32((int)((width + 96) * scale), (int)((width * 9 / 16 + 200) * scale)));
+                    double viewportHeight = stacked
+                        ? width * 9 / 16 + 24 + 30 + (width / count) * 9 / 16 + 48
+                        : width * 9 / 16 + 48;
+                    AppWindow.Resize(new SizeInt32((int)((width + 96) * scale), (int)((viewportHeight + 160) * scale)));
                     viewport.Width = width + 48;
-                    viewport.Height = width * 9 / 16 + 48;
+                    viewport.Height = viewportHeight;
                     viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, viewport.Width, viewport.Height) };
                     await Wait(() => carousel.IsLoaded && Math.Abs(((Grid)carousel.FindName("LayoutGrid")).ActualWidth - width) < 1);
                     viewport.UpdateLayout();
-                    await Task.Delay(50);
+                    await WaitRenderTickAsync();
+                    await Task.Delay(60);
+                    viewport.UpdateLayout();
+                    await WaitRenderTickAsync();
                     carousel.Clip = new RectangleGeometry { Rect = new Rect(0, 0, carousel.ActualWidth, carousel.ActualHeight) };
                     typeof(FeaturedCarousel).GetMethod("Carousel_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!
                         .Invoke(carousel, [null, null]);
@@ -55,6 +62,19 @@ internal sealed partial class HomePolishWindow
                         $"outer gutters and outward arrow positions remain intact at {width} DIP, count={count}");
                     if (count == 0)
                         Assert(Math.Abs(slider.ActualWidth - width) < 1.25, "no-thumbnail layout uses the full width at " + width);
+                    else if (stacked)
+                    {
+                        var primary = (ContentPresenter)carousel.FindName("PrimaryThumbnail");
+                        var secondary = (ContentPresenter)carousel.FindName("SecondaryThumbnail");
+                        var tertiary = (ContentPresenter)carousel.FindName("TertiaryThumbnail");
+                        CheckRatio(primary, "stacked primary at " + width);
+                        if (count >= 2) CheckRatio(secondary, "stacked secondary at " + width);
+                        if (count >= 3) CheckRatio(tertiary, "stacked tertiary at " + width);
+                        Assert(collage.TransformToVisual(slider).TransformPoint(default).Y >= slider.ActualHeight - 1
+                            && Math.Abs(slider.ActualWidth - width) < 1.25
+                            && Math.Abs(collage.ActualWidth - width) < 1.25,
+                            $"stacked narrow strip stacks cleanly below main hero at {width} DIP, count={count}");
+                    }
                     else
                     {
                         var primary = (ContentPresenter)carousel.FindName("PrimaryThumbnail");
@@ -67,8 +87,10 @@ internal sealed partial class HomePolishWindow
                             && Math.Abs(slider.ActualWidth + collage.ActualWidth + 15 - width) < 1.25,
                             "all visible cards align as a single band at " + width);
                         var last = count == 1 ? primary : secondary;
-                        double bottom = last.TransformToVisual(collage).TransformPoint(new Point()).Y + last.ActualHeight;
-                        Assert(Math.Abs(bottom - slider.ActualHeight) < 1.25, "collage bottom aligns with the main image at " + width);
+                        double secY = last.TransformToVisual(collage).TransformPoint(new Point()).Y;
+                        double bottom = secY + last.ActualHeight;
+                        Assert(Math.Abs(bottom - slider.ActualHeight) < 1.25,
+                            $"collage bottom aligns with the main image at {width} (bottom={bottom:F2}, secY={secY:F2}, secH={last.ActualHeight:F2}, sliderH={slider.ActualHeight:F2}, collageH={collage.ActualHeight:F2})");
                     }
                     measurements.Add(new { Width = width, Count = count, MainWidth = slider.ActualWidth,
                         MainHeight = slider.ActualHeight, CollageWidth = collage.ActualWidth, CollageHeight = collage.ActualHeight });
@@ -132,4 +154,19 @@ internal sealed partial class HomePolishWindow
         => Assert(element.ActualWidth > 0 && element.ActualHeight > 0
             && Math.Abs(element.ActualHeight - element.ActualWidth * 9 / 16) < 1.25,
             $"16:9 artwork {label}: {element.ActualWidth:F1}x{element.ActualHeight:F1}");
+
+    private static async Task WaitRenderTickAsync()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnRendered(object? sender, object args) => tcs.TrySetResult();
+        CompositionTarget.Rendered += OnRendered;
+        try
+        {
+            await Task.WhenAny(tcs.Task, Task.Delay(120));
+        }
+        finally
+        {
+            CompositionTarget.Rendered -= OnRendered;
+        }
+    }
 }

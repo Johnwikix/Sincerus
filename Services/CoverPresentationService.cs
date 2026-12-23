@@ -47,6 +47,25 @@ public sealed class CoverPresentationService(AppState state, ApplicationTasks ta
         _started = true;
         state.Preferences.PropertyChanged += OnCoverSettingsChanged;
         state.Playback.PropertyChanged += OnPlaybackChanged;
+        AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.CatalogChanged += OnShaderCatalogChanged;
+    }
+
+    private void OnShaderCatalogChanged()
+    {
+        if (_disposed || state.Lifecycle.Phase == AppPhase.Stopping)
+            return;
+        App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_disposed || state.Lifecycle.Phase == AppPhase.Stopping)
+                return;
+            if (AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.NeedsArtwork(state.Preferences.BackgroundShaderId) &&
+                state.Presentation.LyricPageBackdrop.Artwork is null &&
+                state.Playback.DisplayedPlaybackMusic is { } music)
+            {
+                _artworkMusic = null;
+                _ = UpdatePlayBar(music, publishMedia: false);
+            }
+        });
     }
 
     private void OnPlaybackChanged(object? sender, PropertyChangedEventArgs args)
@@ -189,11 +208,10 @@ public sealed class CoverPresentationService(AppState state, ApplicationTasks ta
                                 .ExtractFromImageBytesAsync(picData, state.Preferences.PaletteAlgorithm, ct: token), token);
                 }
 
-                // 封面像素：仅供 RotatingMesh 背景着色器旋转层使用，其它着色器只取色、
-                // 不做封面解码（非 RotatingMesh 模式零新增开销）。无封面时为 null，
-                // 着色器回退到调色板渐变。
+                // 封面像素：供声明 needsArtwork 的着色器（如 RotatingMesh 或社区封面插件）使用，
+                // 其它着色器只取色、不做封面解码。无封面时为 null，着色器回退到调色板渐变。
                 AnimatedWin2dControls.Impressionist.ArtworkPixelData? artwork = null;
-                if (state.Preferences.BackgroundShader == AnimatedWin2dControls.BackgroundShaderMode.RotatingMesh)
+                if (AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.NeedsArtwork(state.Preferences.BackgroundShaderId))
                 {
                     // 优先读缩略图 BMP 缓存（90KB，最快）；
                     // 缓存缺失（首次播放/被清理）时直接用已读取的大图数据兜底。
@@ -398,6 +416,14 @@ public sealed class CoverPresentationService(AppState state, ApplicationTasks ta
             _artworkMusic = null;
             _ = UpdatePlayBar(remoteMusic, publishMedia: state.Playback.TransitionPresentation is not { IsCommitted: false });
         }
+        else if (e.PropertyName == nameof(state.Preferences.BackgroundShaderId) &&
+            AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.NeedsArtwork(state.Preferences.BackgroundShaderId) &&
+            state.Presentation.LyricPageBackdrop.Artwork is null &&
+            state.Playback.DisplayedPlaybackMusic is { } currentMusic)
+        {
+            _artworkMusic = null;
+            _ = UpdatePlayBar(currentMusic, publishMedia: false);
+        }
     }
 
     // UI 线程捕获状态；解码在后台，发布前再次核对，避免旧主题/旧歌曲覆盖当前结果。
@@ -436,6 +462,7 @@ public sealed class CoverPresentationService(AppState state, ApplicationTasks ta
         _defaultPaletteVersion++;
         state.Preferences.PropertyChanged -= OnCoverSettingsChanged;
         state.Playback.PropertyChanged -= OnPlaybackChanged;
+        AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.CatalogChanged -= OnShaderCatalogChanged;
         _coverPreview = null;
         if (_displayMusic is not null) _displayMusic.PropertyChanged -= DisplayCoverChanged;
         _displayMusic = _artworkMusic = null;

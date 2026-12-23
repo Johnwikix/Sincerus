@@ -1,4 +1,5 @@
 using AnimatedWin2dControls;
+using AnimatedWin2dControls.Background;
 using AnimatedWin2dControls.Impressionist;
 using AnimatedWin2dControls.Renderer.Background;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,13 +7,16 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
 using WinUIMusicPlayer.Helper;
+using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Model.Stats;
 using WinUIMusicPlayer.Services;
 using static WinUIMusicPlayer.Utils.ToolUtils;
@@ -41,13 +45,19 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     private readonly Func<string, CancellationToken, Task<string?>> _pickPath;
     private ImageSource? _cover;
     private ImageSource? _background;
-    private readonly Func<(BackgroundShaderMode Shader, PaletteAlgorithm Palette)> _getShaderSettings;
+    private readonly Func<(string ShaderId, PaletteAlgorithm Palette)> _getShaderSettings;
+    private readonly Func<string, IReadOnlyDictionary<string, double>?> _getShaderParams;
     private PreviewSession? _preview;
     private PreviewSession? _renderingSession;
     private Task _previewTask = Task.CompletedTask;
     private CancellationTokenSource? _shaderCancellation;
     private int _shaderRevision;
-    private int _selectedShaderIndex;
+    private string _selectedShaderId = BackgroundShaderId.Fluid;
+    private BackgroundShaderOptionItem? _selectedShaderOption;
+    private IReadOnlyDictionary<string, double>? _selectedShaderParameters;
+    private bool _updatingShaderItems;
+
+    public ObservableCollection<BackgroundShaderOptionItem> ShaderOptions { get; } = [];
 
     private sealed class PreviewSession(string? coverHash, PaletteAlgorithm palette) : IDisposable
     {
@@ -69,12 +79,15 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     }
 
     internal ListeningReportViewModel(ListeningReportQuery query, ILogger<ListeningReportViewModel> logger,
-        ShutdownCoordinator shutdown, Func<(BackgroundShaderMode Shader, PaletteAlgorithm Palette)> getShaderSettings,
+        ShutdownCoordinator shutdown,
+        Func<(string ShaderId, PaletteAlgorithm Palette)> getShaderSettings,
+        Func<string, IReadOnlyDictionary<string, double>?> getShaderParams,
         Func<string, CancellationToken, Task<string?>> pickPath)
     {
         _query = query;
         _logger = logger;
         _getShaderSettings = getShaderSettings;
+        _getShaderParams = getShaderParams;
         _pickPath = pickPath;
         shutdown.RegisterStop(StopAsync);
     }
@@ -126,13 +139,25 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     public bool IsPreviewBusy => IsPreparingPreview || IsSaving;
     public Visibility SaveStatusVisibility => Visible(SaveStatus.Length > 0);
 
-    public int SelectedShaderIndex
+    public BackgroundShaderOptionItem? SelectedShaderOption
     {
-        get => _selectedShaderIndex;
+        get => _selectedShaderOption;
         set
         {
-            if (!CanSelectShader || value is < 0 or > (int)BackgroundShaderMode.ChromaticResonance ||
-                !SetProperty(ref _selectedShaderIndex, value)) return;
+            if (_updatingShaderItems || !CanSelectShader || value is null || ReferenceEquals(value, _selectedShaderOption)) return;
+            _updatingShaderItems = true;
+            try
+            {
+                _selectedShaderOption = value;
+                OnPropertyChanged(nameof(SelectedShaderOption));
+            }
+            finally
+            {
+                _updatingShaderItems = false;
+            }
+            if (string.Equals(_selectedShaderId, value.Id, StringComparison.OrdinalIgnoreCase)) return;
+            _selectedShaderId = value.Id;
+            _selectedShaderParameters = _getShaderParams(value.Id);
             SaveStatus = "";
             RequestPreviewRender();
         }
@@ -165,21 +190,13 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     public ImageSource? PreviewCover
     {
         get => _cover;
-        private set
-        {
-            var previous = _cover;
-            if (SetProperty(ref _cover, value)) (previous as IDisposable)?.Dispose();
-        }
+        private set => SetProperty(ref _cover, value);
     }
 
     public ImageSource? PreviewBackground
     {
         get => _background;
-        private set
-        {
-            var previous = _background;
-            if (SetProperty(ref _background, value)) (previous as IDisposable)?.Dispose();
-        }
+        private set => SetProperty(ref _background, value);
     }
 
     internal void Activate()
@@ -351,13 +368,39 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     internal void BeginPreview(Func<CancellationToken, Task<SoftwareBitmap>> capture)
     {
         if (!CanPreview || _snapshot is not { } report) return;
-        var (shader, palette) = _getShaderSettings();
-        _selectedShaderIndex = Math.Clamp((int)shader, 0, (int)BackgroundShaderMode.ChromaticResonance);
+        var (shaderId, palette) = _getShaderSettings();
+        string normalized = BackgroundShaderId.Normalize(shaderId);
+        _selectedShaderId = normalized;
+        RebuildShaderOptions();
+        _selectedShaderId = _selectedShaderOption?.Id ?? BackgroundShaderId.Fluid;
+        _selectedShaderParameters = _getShaderParams(_selectedShaderId);
         string? hash = report.Songs.Length > 0 ? report.Songs[0].CoverHash : null;
         _capture = capture;
         _preview = new(hash, palette);
-        OnPropertyChanged(nameof(SelectedShaderIndex));
         RequestPreviewRender();
+    }
+
+    private void RebuildShaderOptions()
+    {
+        _updatingShaderItems = true;
+        try
+        {
+            string culture = CultureInfo.CurrentUICulture.Name;
+            ShaderOptions.Clear();
+            foreach (var desc in BackgroundShaderRegistry.Default.GetDescriptors())
+            {
+                if (desc.Status == BackgroundShaderStatus.Ready)
+                    ShaderOptions.Add(BackgroundShaderOptionFactory.CreateOptionItem(desc, culture));
+            }
+            _selectedShaderOption = ShaderOptions.FirstOrDefault(
+                o => string.Equals(o.Id, _selectedShaderId, StringComparison.OrdinalIgnoreCase))
+                ?? ShaderOptions.FirstOrDefault();
+            OnPropertyChanged(nameof(SelectedShaderOption));
+        }
+        finally
+        {
+            _updatingShaderItems = false;
+        }
     }
 
     internal void EndPreview()
@@ -421,7 +464,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
                     int revision = _shaderRevision;
                     using var cancellation = new CancellationTokenSource();
                     _shaderCancellation = cancellation;
-                    await RenderBackgroundAsync(session, revision, (BackgroundShaderMode)_selectedShaderIndex, cancellation.Token);
+                    await RenderBackgroundAsync(session, revision, _selectedShaderId, _selectedShaderParameters, cancellation.Token);
                     if (ReferenceEquals(_preview, session) && revision == _shaderRevision) break;
                 }
                 finally
@@ -441,16 +484,12 @@ public sealed partial class ListeningReportViewModel : ObservableObject
 
     private async Task LoadPreviewCoverAsync(PreviewSession session)
     {
-        SoftwareBitmapSource? source = null;
         try
         {
             session.Cover = await ListeningReportImages.DecodeCoverAsync(session.CoverHash, session.Lifetime.Token);
             if (session.Cover is not { } cover || session.Lifetime.IsCancellationRequested) return;
-            source = new();
-            await source.SetBitmapAsync(cover).AsTask();
-            if (session.Lifetime.IsCancellationRequested) return;
-            PreviewCover = source;
-            source = null;
+            // The session still needs the original pixels for rendering and export.
+            PreviewCover = ImageHelper.CopyToImageSource(cover);
         }
         catch (OperationCanceledException) when (session.Lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -461,29 +500,27 @@ public sealed partial class ListeningReportViewModel : ObservableObject
         }
         finally
         {
-            (source as IDisposable)?.Dispose();
             session.CoverLoaded = true;
         }
     }
 
-    private async Task RenderBackgroundAsync(PreviewSession session, int revision, BackgroundShaderMode mode, CancellationToken token)
+    private async Task RenderBackgroundAsync(PreviewSession session, int revision, string shaderId,
+        IReadOnlyDictionary<string, double>? parameters, CancellationToken token)
     {
-        SoftwareBitmapSource? source = null;
+        ImageSource? source = null;
         SoftwareBitmap? bitmap = null;
         try
         {
             if (session.Cover is { } cover)
             {
-                bitmap = await Task.Run(() => BackgroundShaderRenderer.RenderCoverStillAsync(cover, mode, session.Palette, token), token);
+                bitmap = await Task.Run(() => BackgroundShaderRenderer.RenderCoverStillAsync(cover, shaderId, session.Palette, parameters, token), token);
                 token.ThrowIfCancellationRequested();
-                source = new();
-                await source.SetBitmapAsync(bitmap).AsTask();
+                source = ImageHelper.CopyToImageSource(bitmap);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            (source as IDisposable)?.Dispose();
             source = null;
             bitmap?.Dispose();
             bitmap = null;
@@ -497,9 +534,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
                 session.Background = bitmap;
                 bitmap = null;
                 PreviewBackground = source;
-                source = null;
             }
-            (source as IDisposable)?.Dispose();
             bitmap?.Dispose();
         }
     }

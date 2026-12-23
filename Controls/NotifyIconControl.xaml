@@ -22,24 +22,21 @@
                 AreOpenCloseAnimationsEnabled="True"
                 LightDismissOverlayMode="On"
                 ShowMode="TransientWithDismissOnPointerMoveAway">
-                <MenuFlyout.MenuFlyoutPresenterStyle>
-                    <Style BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}" TargetType="MenuFlyoutPresenter">
-                        <Setter Property="MinWidth" Value="600" />
-                    </Style>
-                </MenuFlyout.MenuFlyoutPresenterStyle>
                 <MenuFlyoutItem
-                    MinWidth="200"
-                    MaxWidth="400"
+                    Width="200"
                     Command="{x:Bind ViewModel.ShowPlayingDetailCommand}"
                     Text="{x:Bind tools:BindUtils.MusicToTitleConverter(ViewModel.State.DisplayedPlaybackMusic), Mode=OneWay}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE8D6;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <MenuFlyoutItem Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Text="{x:Bind tools:BindUtils.FavouriteStatusToTextConverter(ViewModel.IsCurrentFavorite), Mode=OneWay}">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Foreground="Red" Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.IsCurrentFavorite), Mode=OneWay}" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem
-                    x:Uid="IconLastSong"
-                    Command="{x:Bind ViewModel.Playback.PreviousCommand}">
+                <MenuFlyoutItem x:Uid="IconLastSong" Command="{x:Bind ViewModel.Playback.PreviousCommand}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xF8AC;" />
                     </MenuFlyoutItem.Icon>
@@ -52,18 +49,17 @@
                         <FontIcon Glyph="{x:Bind tools:BindUtils.PlayStatusToGlyphConverter(ViewModel.State.IsPlaying), Mode=OneWay}" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem
-                    x:Uid="IconNextSong"
-                    Command="{x:Bind ViewModel.Playback.NextCommand}">
+                <MenuFlyoutItem x:Uid="IconNextSong" Command="{x:Bind ViewModel.Playback.NextCommand}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xF8AD;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutSubItem IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}"
+                <MenuFlyoutSubItem
                     x:Uid="IconListLoopValue"
+                    IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}"
                     Text="{x:Bind tools:BindUtils.PlayModeToTextConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}">
                     <MenuFlyoutSubItem.Icon>
-                        <FontIcon Glyph="{x:Bind tools:BindUtils.PlayModeToGlyphConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}" />
+                        <FontIcon FontFamily="{x:Bind tools:BindUtils.PlayModeToFontFamilyConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}" Glyph="{x:Bind tools:BindUtils.PlayModeToGlyphConverter(ViewModel.State.CurrentPlayMode), Mode=OneWay}" />
                     </MenuFlyoutSubItem.Icon>
                     <RadioMenuFlyoutItem
                         x:Uid="IconListLoopValue"
@@ -73,6 +69,16 @@
                         IsChecked="{x:Bind tools:BindUtils.PlayModeCheckerConverter(ViewModel.State.CurrentPlayMode,'ListLoop'),Mode=OneWay}">
                         <RadioMenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE8EE;" />
+                        </RadioMenuFlyoutItem.Icon>
+                    </RadioMenuFlyoutItem>
+                    <RadioMenuFlyoutItem
+                        x:Uid="IconNoRepeatValue"
+                        Command="{x:Bind ViewModel.State.SetPlayModeCommand}"
+                        CommandParameter="NoRepeat"
+                        GroupName="TrayPlayMode"
+                        IsChecked="{x:Bind tools:BindUtils.PlayModeCheckerConverter(ViewModel.State.CurrentPlayMode,'NoRepeat'),Mode=OneWay}">
+                        <RadioMenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xF5E7;" />
                         </RadioMenuFlyoutItem.Icon>
                     </RadioMenuFlyoutItem>
                     <RadioMenuFlyoutItem
@@ -92,7 +98,7 @@
                         GroupName="TrayPlayMode"
                         IsChecked="{x:Bind tools:BindUtils.PlayModeCheckerConverter(ViewModel.State.CurrentPlayMode,'RepeatOff'),Mode=OneWay}">
                         <RadioMenuFlyoutItem.Icon>
-                            <FontIcon Glyph="&#xF5E7;" />
+                            <FontIcon FontFamily="{StaticResource PlayModeFontFamily}" Glyph="&#xE001;" />
                         </RadioMenuFlyoutItem.Icon>
                     </RadioMenuFlyoutItem>
                     <RadioMenuFlyoutItem
@@ -107,39 +113,29 @@
                     </RadioMenuFlyoutItem>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutSubItem IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}" x:Uid="IconVolume">
+                <MenuFlyoutSubItem x:Uid="IconVolume" IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}">
                     <MenuFlyoutSubItem.Icon>
                         <FontIcon Glyph="{x:Bind tools:BindUtils.VolumeToGlyphConverter(ViewModel.State.Volume), Mode=OneWay}" />
                     </MenuFlyoutSubItem.Icon>
-                    <MenuFlyoutItem
-                        Command="{x:Bind ViewModel.State.VolumeUpCommand}"
-                        Text="+10" />
-                    <MenuFlyoutItem
-                        Command="{x:Bind ViewModel.State.VolumeDownCommand}"
-                        Text="-10" />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.State.VolumeUpCommand}" Text="+10" />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.State.VolumeDownCommand}" Text="-10" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutSubItem IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}" x:Uid="IconDesktopLyrics">
+                <MenuFlyoutSubItem x:Uid="IconDesktopLyrics" IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}">
                     <MenuFlyoutSubItem.Icon>
                         <FontIcon Glyph="{x:Bind tools:BindUtils.DesktopLyricsGlyphConverter(ViewModel.DesktopLyrics.IsEnabled), Mode=OneWay}" />
                     </MenuFlyoutSubItem.Icon>
-                    <MenuFlyoutItem
-                        Command="{x:Bind ViewModel.ToggleDesktopLyricsCommand}"
-                        Text="{x:Bind tools:BindUtils.DesktopLyricsTextConverter(ViewModel.DesktopLyrics.IsEnabled), Mode=OneWay}">
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ToggleDesktopLyricsCommand}" Text="{x:Bind tools:BindUtils.DesktopLyricsTextConverter(ViewModel.DesktopLyrics.IsEnabled), Mode=OneWay}">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="{x:Bind tools:BindUtils.DesktopLyricsGlyphConverter(ViewModel.DesktopLyrics.IsEnabled), Mode=OneWay}" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem
-                        Command="{x:Bind ViewModel.ToggleDesktopLyricsKaraokeCommand}"
-                        Text="{x:Bind tools:BindUtils.DesktopLyricsKaraokeTextConverter(ViewModel.DesktopLyrics.IsKaraokeEnabled), Mode=OneWay}">
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ToggleDesktopLyricsKaraokeCommand}" Text="{x:Bind tools:BindUtils.DesktopLyricsKaraokeTextConverter(ViewModel.DesktopLyrics.IsKaraokeEnabled), Mode=OneWay}">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="{x:Bind tools:BindUtils.KaraokeGlyphConverter(ViewModel.DesktopLyrics.IsKaraokeEnabled), Mode=OneWay}" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem
-                        Command="{x:Bind ViewModel.ToggleDesktopLyricsLockCommand}"
-                        Text="{x:Bind tools:BindUtils.LockDesktopLyricsTextConverter(ViewModel.DesktopLyrics.IsLocked), Mode=OneWay}">
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ToggleDesktopLyricsLockCommand}" Text="{x:Bind tools:BindUtils.LockDesktopLyricsTextConverter(ViewModel.DesktopLyrics.IsLocked), Mode=OneWay}">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="{x:Bind tools:BindUtils.LockGlyphConverter(ViewModel.DesktopLyrics.IsLocked), Mode=OneWay}" />
                         </MenuFlyoutItem.Icon>
@@ -161,26 +157,20 @@
                             IsChecked="{x:Bind tools:BindUtils.DesktopLyricsModeCheckerConverter(ViewModel.DesktopLyrics.ModeName,'Taskbar'), Mode=OneWay}"
                             Text="{x:Bind tools:BindUtils.DesktopLyricsModeTextConverter('Taskbar')}" />
                     </MenuFlyoutSubItem>
-                    <MenuFlyoutItem
-                        x:Uid="IconResetDesktopLyrics"
-                        Command="{x:Bind ViewModel.ResetDesktopLyricsBoundsCommand}">
+                    <MenuFlyoutItem x:Uid="IconResetDesktopLyrics" Command="{x:Bind ViewModel.ResetDesktopLyricsBoundsCommand}">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE7A7;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem
-                    x:Uid="IconSettings"
-                    Command="{x:Bind ViewModel.OpenSettingsCommand}">
+                <MenuFlyoutItem x:Uid="IconSettings" Command="{x:Bind ViewModel.OpenSettingsCommand}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE713;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem
-                    x:Uid="IconExit"
-                    Command="{x:Bind ViewModel.ExitCommand}">
+                <MenuFlyoutItem x:Uid="IconExit" Command="{x:Bind ViewModel.ExitCommand}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE89F;" />
                     </MenuFlyoutItem.Icon>

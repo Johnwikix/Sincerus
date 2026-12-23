@@ -14,9 +14,27 @@ internal sealed class Session : IRenderSource, IDisposable
     private readonly PlaybackEngine _engine;
     private readonly int _positionRate; // 环帧域的每秒帧数（用于 ms 换算）
     private static long _nextTimelineEpoch;
-    public long TimelineEpoch { get; private set; } = Interlocked.Increment(ref _nextTimelineEpoch);
+    private long _timelineEpoch = Interlocked.Increment(ref _nextTimelineEpoch);
+    public long TimelineEpoch => Volatile.Read(ref _timelineEpoch);
 
     private PcmDecoder? _pcm;
+#if EXPERIMENTAL_MQA_CORE
+    internal Diagnostics.MqaCapture? Capture { get; set; }
+#endif
+    private MqaProbe? _probe;
+    private int _coreSampleRate;
+    private volatile bool _coreStarted;
+    internal bool IsMqaCore => _coreSampleRate != 0;
+    internal bool IsPinnedCore { get; private init; }
+    private bool InterruptCoreRead() => _cancelled || Interlocked.Read(ref _pendingSeekMs) != _pendingSeekSentinel;
+
+    internal MqaInfo GetMqaInfo(long playbackId)
+    {
+        if (playbackId <= 0) return default;
+        var info = _probe?.Snapshot(playbackId) ?? default;
+        return !_coreStarted || DecodeFailure != null ? info
+            : info with { PlaybackId = playbackId, CoreStatus = MqaCoreStatus.Active, CoreSampleRate = _coreSampleRate };
+    }
     private TempoProcessor? _tempo;
     public double PlaybackRate { get; private init; } = 1;
     public bool CanSeek { get; private set; } = true;
@@ -168,7 +186,7 @@ internal sealed class Session : IRenderSource, IDisposable
         int? maxChannels = null, bool experimentalSurround51 = false, AtmosProbeCache? atmosProbeCache = null, PlaybackSource? source = null, CancellationToken cancellationToken = default, double playbackRate = 1,
         SpectralEnhancementMode enhancement = SpectralEnhancementMode.Off, int? enhancementDeviceRate = null,
         PcmResampleMode resampleMode = PcmResampleMode.Source, int resampleTargetRate = 192000, bool measureTransitionIntro = false,
-        Session? requiredPcmFormat = null, AudioSampleRange? sampleRange = null, int standbyMilliseconds = 0)
+        Session? requiredPcmFormat = null, AudioSampleRange? sampleRange = null, int standbyMilliseconds = 0, MqaCoreMode mqaCore = MqaCoreMode.Off)
     {
         Session? pending = null;
         IDisposable? input = null;
@@ -183,16 +201,17 @@ internal sealed class Session : IRenderSource, IDisposable
                     input = dec;
                     if (!dec.Open(path, dsdPcmFreq, dsdGainDb, forcedRate, forcedChannels, maxChannels, experimentalSurround51, source,
                         cancellationToken, enhancement, enhancementDeviceRate, resampleMode, resampleTargetRate, sampleRange,
-                        boundedNetworkProbe: standbyMilliseconds > 0)) { dec.Dispose(); return null; }
+                        boundedNetworkProbe: standbyMilliseconds > 0, mqaCore: mqaCore)) { dec.Dispose(); return null; }
                     // 不可定位的流在采样率变化后无法安全地从可听位置重建。
                     if (!dec.CanSeek) playbackRate = 1;
                     int rate = dec.SampleRate;
                     int channels = dec.Channels;
-                    if (requiredPcmFormat != null && (rate != requiredPcmFormat.SampleRate || channels != requiredPcmFormat.Channels
+                    if (requiredPcmFormat != null && (dec.IsMqaCore || rate != requiredPcmFormat.SampleRate || channels != requiredPcmFormat.Channels
                         || dec.ChannelMask != requiredPcmFormat.ChannelMask
                         || standbyMilliseconds > 0 && playbackRate != requiredPcmFormat.PlaybackRate)) { dec.Dispose(); return null; }
                     cancellationToken.ThrowIfCancellationRequested();
                     bool http = source?.Kind == PlaybackSourceKind.Http;
+                    if (source == null) dec.EnableMqaDetection();
                     const int standbyPcmByteLimit = 4 * 1024 * 1024;
                     int standbyFrames = (int)Math.Min((long)rate * standbyMilliseconds / 1000, standbyPcmByteLimit / (sizeof(double) * channels));
                     int ringFrames = http
@@ -206,6 +225,9 @@ internal sealed class Session : IRenderSource, IDisposable
                     var s = new Session(engine, kind, channels, rate, rate, dec.TotalMs, rate)
                     {
                         _pcm = dec,
+                        _probe = dec.Mqa,
+                        _coreSampleRate = dec.CoreSampleRate,
+                        IsPinnedCore = mqaCore == MqaCoreMode.Pinned,
                         _sampleRange = sampleRange,
                         EnhancementActive = dec.EnhancementActive,
                         PlaybackRate = playbackRate,
@@ -221,7 +243,8 @@ internal sealed class Session : IRenderSource, IDisposable
                         _activeResumeBufferFrames = activeResume,
                         StandbyOverlapFrames = standbyFrames - Math.Min(standbyFrames / 4, rate / 4)
                     };
-                    s.Effects!.SetFile(path, dsdPcmFreq, dsdGainDb, source, dec.AnalysisChannelMask, sampleRange);
+                    if (s.IsMqaCore) dec.InterruptPreroll = s.InterruptCoreRead;
+                    else s.Effects!.SetFile(path, dsdPcmFreq, dsdGainDb, source, dec.AnalysisChannelMask, sampleRange);
                     pending = s;
                     s.StartThread(measureTransitionIntro ? s.PcmDecodeWithIntroMeasurement : s.PcmDecodeProc);
                     return s;
@@ -346,8 +369,8 @@ internal sealed class Session : IRenderSource, IDisposable
             _dsdRing?.BeginSession();
             _iecRing?.BeginSession();
             Interlocked.Exchange(ref _pendingSeekMs, targetMs);
-            TimelineEpoch = Interlocked.Increment(ref _nextTimelineEpoch);
-            _engine.ResetFft(TimelineEpoch, Kind == RenderKind.Pcm ? SampleRate : 0);
+            Volatile.Write(ref _timelineEpoch, Interlocked.Increment(ref _nextTimelineEpoch));
+            _engine.ResetFft(this);
         }
         WakeProducer();
     }
@@ -431,6 +454,7 @@ internal sealed class Session : IRenderSource, IDisposable
     private void DecodePcm(bool measureTransitionIntro)
     {
         int introFramesRemaining = measureTransitionIntro ? SampleRate / 5 : 0;
+        var probe = _pcm!.Mqa;
         double introSum = 0;
         int introCount = 0;
         try
@@ -439,6 +463,16 @@ internal sealed class Session : IRenderSource, IDisposable
             {
                 HandleSeek();
                 int frames = _tempo?.Read(_pcm!, _decodeScratchF) ?? _pcm!.Read(_decodeScratchF);
+                if (IsMqaCore && !_coreStarted && frames > 0)
+                {
+                    _coreStarted = true;
+                    _engine.QueueDspState();
+                }
+                if (probe is { Detected: true })
+                {
+                    probe = null;
+                    _engine.QueueDspState();
+                }
                 if (frames <= 0)
                 {
                     if (introFramesRemaining > 0 && introCount > 0)
@@ -627,15 +661,24 @@ internal sealed class Session : IRenderSource, IDisposable
             _tailStarted = _hasRenderedPcm = false; _tailRemaining = _tailFramesRendered = 0;
             _renderDspResetVersion = reset;
         }
+        if (IsMqaCore && DecodeFailure != null)
+        {
+            buffer[..(frames * _channels)].Clear();
+            return 0;
+        }
         int audible = _pcmRing.Render(buffer, frames);
+#if EXPERIMENTAL_MQA_CORE
+        Capture?.BeforeDsp(buffer, audible);
+#endif
         if (audible > 0) _hasRenderedPcm = true;
         return audible;
     }
 
     internal int RenderPcm(Span<double> buffer, int frames, bool drainTail = true)
     {
+        long renderEpoch = TimelineEpoch;
         int audible = ReadPcm(buffer, frames);
-        if (drainTail && PcmInputDrained)
+        if (drainTail && PcmInputDrained && DecodeFailure == null)
         {
             bool enabled = Volatile.Read(ref _dspEnabled);
             if (!_tailStarted)
@@ -648,7 +691,7 @@ internal sealed class Session : IRenderSource, IDisposable
             audible += extra; _tailRemaining -= extra;
             _tailFramesRendered += extra;
         }
-        ProcessPcm(buffer, audible);
+        ProcessPcm(buffer, audible, renderEpoch);
         return audible;
     }
 
@@ -657,7 +700,7 @@ internal sealed class Session : IRenderSource, IDisposable
         if (Volatile.Read(ref _dspEnabled)) Effects?.ApplyInput(buffer, frames);
     }
 
-    internal void ProcessPcm(Span<double> buffer, int frames, bool inputGainApplied = false)
+    internal void ProcessPcm(Span<double> buffer, int frames, long renderEpoch, bool inputGainApplied = false)
     {
         if (frames <= 0) return; // 暂时欠载不推进处理历史。
         bool enabled = Volatile.Read(ref _dspEnabled);
@@ -673,7 +716,7 @@ internal sealed class Session : IRenderSource, IDisposable
         Gain?.Apply(buffer, frames, _channels);
         if (enabled) Effects?.ApplyFinal(buffer, frames);
         Interlocked.Add(ref _renderedFrames, frames);
-        _engine.CaptureFft(buffer, frames, _channels, ChannelMask, SampleRate);
+        _engine.CaptureFft(buffer, frames, _channels, ChannelMask, SampleRate, renderEpoch);
     }
 
     public void FillDop(Span<uint> buffer, int frames)

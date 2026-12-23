@@ -248,18 +248,39 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
             if (lyricsSongId != target.Id && lyricsSongId != other.Id) throw Conflict();
             var chosen = lyricsSongId == target.Id ? targetLyrics : otherLyrics;
             var notChosen = lyricsSongId == target.Id ? otherLyrics : targetLyrics;
-            bool different = chosen.Snapshot().Document != notChosen.Snapshot().Document;
+            bool different = chosen.Snapshot().Document != notChosen.Snapshot().Document ||
+                LyricsDocumentPolicy.Classify(chosen.Snapshot()) != LyricsDocumentPolicy.Classify(notChosen.Snapshot());
+            long sharedRevision = Math.Max(targetLyrics.Revision, otherLyrics.Revision) + 1;
             // 无法证明恒定偏移时保留原时间轴；用户可显式切换回共享歌词。
             if (different)
+            {
                 foreach (var music in db.Query<Music>("SELECT * FROM Music WHERE SongId=?", notChosen.SongId))
                     if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                    {
                         db.Insert(new VersionLyricsOverrideRecord { MusicId = music.Id, Lyrics = notChosen.Lyrics,
                             LyricsFormat = notChosen.LyricsFormat, TranslatedLyrics = notChosen.TranslatedLyrics,
                             PronunciationLyrics = notChosen.PronunciationLyrics, Revision = notChosen.Revision + 1,
                             SourceKind = notChosen.SourceKind, SourceKey = notChosen.SourceKey, Diagnostic = notChosen.Diagnostic });
+                        RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, notChosen.SongId,
+                            LyricsDocumentPolicy.OwnerVersion, music.Id, notChosen.Revision + 1);
+                    }
+                if (chosen.SongId != target.Id)
+                    foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", chosen.SongId))
+                        if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                            RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, chosen.SongId,
+                                LyricsDocumentPolicy.OwnerSong, target.Id, sharedRevision);
+            }
+            else
+            {
+                // 即使原词相同，未覆盖成员的归属仍从 other.Id 迁到 target.Id，必须重绑其独立译文。
+                foreach (var music in db.Query<Music>("SELECT Id FROM Music WHERE SongId=?", other.Id))
+                    if (db.Find<VersionLyricsOverrideRecord>(music.Id) is null)
+                        RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, other.Id,
+                            LyricsDocumentPolicy.OwnerSong, target.Id, sharedRevision);
+            }
             var shared = SongLyricsRecord.From(target.Id, chosen.Snapshot());
-            shared.Revision = Math.Max(targetLyrics.Revision, otherLyrics.Revision) + 1;
-            db.InsertOrReplace(shared);
+            shared.Revision = sharedRevision;
+            UpsertSongLyrics(db, shared);
             target.IsFavorite |= other.IsFavorite;
             target.FavoriteOrder = Math.Max(target.FavoriteOrder, other.FavoriteOrder);
             target.Revision++;
@@ -299,11 +320,32 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
             db.Insert(created);
             db.InsertOrReplace(new SongAutoLinkRecord { SongId = created.Id, IsExcluded = true });
             var own = db.Find<VersionLyricsOverrideRecord>(music.Id);
-            var document = own?.Snapshot() ?? db.Find<SongLyricsRecord>(originalId)!.Snapshot();
-            var copied = SongLyricsRecord.From(created.Id, document);
-            copied.Revision++;
-            db.Insert(copied);
-            db.Delete<VersionLyricsOverrideRecord>(music.Id);
+            bool keepVersionScoped = own is not null &&
+                own.SourceKind is LyricsDocumentPolicy.AutomationKind or LyricsDocumentPolicy.InstrumentalKind;
+            var originalShared = db.Find<SongLyricsRecord>(originalId)!;
+            if (keepVersionScoped)
+            {
+                var emptyShared = new SongLyricsRecord { SongId = created.Id, SourceKind = LyricsDocumentPolicy.LegacyUnknownKind, Revision = 1 };
+                db.Insert(emptyShared);
+            }
+            else
+            {
+                var document = own?.Snapshot() ?? originalShared.Snapshot();
+                var copied = SongLyricsRecord.From(created.Id, document);
+                copied.Revision++;
+                db.Insert(copied);
+                if (own is not null)
+                {
+                    RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerVersion, music.Id,
+                        LyricsDocumentPolicy.OwnerSong, created.Id, copied.Revision);
+                    db.Delete<VersionLyricsOverrideRecord>(music.Id);
+                }
+                else
+                {
+                    RebindTranslationsOwner(db, music.Id, LyricsDocumentPolicy.OwnerSong, originalId,
+                        LyricsDocumentPolicy.OwnerSong, created.Id, copied.Revision);
+                }
+            }
             db.Execute("UPDATE Music SET SongId=? WHERE Id=?", created.Id, music.Id);
             db.Execute("UPDATE PlayListMusic SET SongId=? WHERE RequestedMusicId=?", created.Id, music.Id);
             if (original.PreferredMusicId == musicId) original.PreferredMusicId = null;
@@ -334,6 +376,11 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
         for (int i = 0; i < songIds.Length; i++) songIds[i] = after.Songs[i].Id;
         if (Serialize(Capture(db, songIds)) != Serialize(after)) throw new InvalidOperationException("SongVersionsRecoveryConflict");
         foreach (var row in after.Playlists) db.Delete<PlayListMusic>(row.Id);
+        bool hasTranslations = HasLyricsTranslationTable(db);
+        if (hasTranslations)
+            foreach (var row in after.Translations)
+                db.Execute("DELETE FROM LyricsTranslation WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=?",
+                    row.MusicId, row.LanguageKey, row.OriginalBindingKey);
         foreach (var row in after.Overrides) db.Delete<VersionLyricsOverrideRecord>(row.MusicId);
         foreach (var row in after.Lyrics) db.Delete<SongLyricsRecord>(row.SongId);
         foreach (var row in after.Songs) db.Delete<SongRecord>(row.Id);
@@ -343,6 +390,26 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
         foreach (var row in before.Playlists) db.InsertOrReplace(row);
         foreach (var row in before.Lyrics) db.Insert(row);
         foreach (var row in before.Overrides) db.Insert(row);
+        if (hasTranslations)
+            foreach (var row in before.Translations)
+                db.Execute("""
+                    INSERT INTO LyricsTranslation(
+                        MusicId,LanguageKey,OriginalBindingKey,OriginalSource,OriginalOwnerKind,OriginalOwnerId,
+                        OriginalRevision,OriginalHash,SourceHash,LocatorHash,TranslationLrc,StorageKind,
+                        TranslationPathHash,TranslationFileHash,Provenance,Override,Suppressed,Revision)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(MusicId,LanguageKey,OriginalBindingKey) DO UPDATE SET
+                        OriginalSource=excluded.OriginalSource,OriginalOwnerKind=excluded.OriginalOwnerKind,
+                        OriginalOwnerId=excluded.OriginalOwnerId,OriginalRevision=excluded.OriginalRevision,
+                        OriginalHash=excluded.OriginalHash,SourceHash=excluded.SourceHash,LocatorHash=excluded.LocatorHash,
+                        TranslationLrc=excluded.TranslationLrc,StorageKind=excluded.StorageKind,
+                        TranslationPathHash=excluded.TranslationPathHash,TranslationFileHash=excluded.TranslationFileHash,
+                        Provenance=excluded.Provenance,Override=excluded.Override,Suppressed=excluded.Suppressed,
+                        Revision=excluded.Revision
+                    """, row.MusicId, row.LanguageKey, row.OriginalBindingKey, row.OriginalSource, row.OriginalOwnerKind,
+                    row.OriginalOwnerId, row.OriginalRevision, row.OriginalHash, row.SourceHash, row.LocatorHash,
+                    row.TranslationLrc, row.StorageKind, row.TranslationPathHash, row.TranslationFileHash,
+                    row.Provenance, row.Override, row.Suppressed, row.Revision);
         foreach (var row in after.Songs)
             if (!before.Songs.Exists(song => song.Id == row.Id)) db.Delete<SongAutoLinkRecord>(row.Id);
         foreach (var row in before.Songs)
@@ -375,6 +442,26 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
         });
     }
 
+    private static bool HasLyricsTranslationTable(SQLiteConnection db) =>
+        db.ExecuteScalar<int>("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='LyricsTranslation')") != 0;
+
+    // 禁止对归属跟踪表使用 INSERT OR REPLACE，避免 recursive_triggers=OFF 时跳过失效触发器。
+    private static void UpsertSongLyrics(SQLiteConnection db, SongLyricsRecord row) =>
+        db.Execute("""
+            INSERT INTO SongLyrics(SongId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,SourceKind,SourceKey,Revision,Diagnostic)
+            VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(SongId) DO UPDATE SET
+                Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
+                TranslatedLyrics=excluded.TranslatedLyrics,PronunciationLyrics=excluded.PronunciationLyrics,
+                SourceKind=excluded.SourceKind,SourceKey=excluded.SourceKey,
+                Revision=excluded.Revision,Diagnostic=excluded.Diagnostic
+            """, row.SongId, row.Lyrics, (int)row.LyricsFormat, row.TranslatedLyrics, row.PronunciationLyrics,
+            row.SourceKind, row.SourceKey, row.Revision, row.Diagnostic);
+
+    private static void RebindTranslationsOwner(SQLiteConnection db, int musicId,
+        string fromOwnerKind, int fromOwnerId, string toOwnerKind, int toOwnerId, long newRevision) =>
+        LyricsTranslationRebind.RebindOwner(db.Handle, musicId, fromOwnerKind, fromOwnerId, toOwnerKind, toOwnerId, newRevision);
+
     private static SongVersionSnapshot Capture(SQLiteConnection db, int[] ids)
     {
         Array.Sort(ids);
@@ -385,7 +472,10 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
             Versions = db.Query<SongVersionMembership>($"SELECT Id,SongId,IsFavorite,[Order],LyricsOffsetMs AS Offset,MetadataRevision,Path,IsMissing,IsDetached FROM Music WHERE SongId IN ({parameters}) ORDER BY Id"),
             Playlists = db.Query<PlayListMusic>($"SELECT * FROM PlayListMusic WHERE SongId IN ({parameters}) ORDER BY Id"),
             Lyrics = db.Query<SongLyricsRecord>($"SELECT * FROM SongLyrics WHERE SongId IN ({parameters}) ORDER BY SongId"),
-            Overrides = db.Query<VersionLyricsOverrideRecord>($"SELECT v.* FROM VersionLyricsOverride v JOIN Music m ON v.MusicId=m.Id WHERE m.SongId IN ({parameters}) ORDER BY v.MusicId")
+            Overrides = db.Query<VersionLyricsOverrideRecord>($"SELECT v.* FROM VersionLyricsOverride v JOIN Music m ON v.MusicId=m.Id WHERE m.SongId IN ({parameters}) ORDER BY v.MusicId"),
+            Translations = HasLyricsTranslationTable(db)
+                ? db.Query<LyricsTranslationRecord>($"SELECT t.* FROM LyricsTranslation t JOIN Music m ON t.MusicId=m.Id WHERE m.SongId IN ({parameters}) ORDER BY t.MusicId,t.LanguageKey,t.OriginalBindingKey")
+                : []
         };
     }
 
@@ -406,6 +496,8 @@ public sealed class SongVersionSnapshot
     public List<SongLyricsRecord> Lyrics { get; set; } = [];
     /// <summary>获取或设置独立歌词。</summary>
     public List<VersionLyricsOverrideRecord> Overrides { get; set; } = [];
+    /// <summary>获取或设置受影响的持久化多语言译文。</summary>
+    public List<LyricsTranslationRecord> Translations { get; set; } = [];
 }
 
 /// <summary>保存操作会改变的版本列及并发验证信息。</summary>

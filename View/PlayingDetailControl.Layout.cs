@@ -1,3 +1,4 @@
+using System;
 using AnimatedWin2dControls.Messages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,9 +11,9 @@ public sealed partial class PlayingDetailControl
     private Windows.Foundation.Size _playbackViewport;
     private bool _isPortraitLayout;
     private bool? _lastPublishedLyricsOverhang;
+    private Microsoft.UI.Xaml.Media.SolidColorBrush? _portraitPanelHitBrush;
     private const double PortraitEnterRatio = 1.15;
     private const double PortraitExitRatio = 1.10;
-    private const double PortraitTopVerticalMargin = 20;
     private const double PortraitTextScale = 1.6;
 
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize)
@@ -30,19 +31,28 @@ public sealed partial class PlayingDetailControl
 
     private void ApplyPlaybackLayout(Windows.Foundation.Size viewport)
     {
-        bool portrait = viewport.Height / viewport.Width > (_isPortraitLayout ? PortraitExitRatio : PortraitEnterRatio);
-        var (lyrics, title, artist, info, topHeight) = viewport.Width switch
+        bool portrait = (viewport.Width < (_isPortraitLayout ? 700 : 680)
+                && viewport.Height / viewport.Width >= (_isPortraitLayout ? 0.78 : 0.85))
+            || viewport.Height / viewport.Width > (_isPortraitLayout ? PortraitExitRatio : PortraitEnterRatio);
+        var (lyrics, title, artist, info) = viewport.Width switch
         {
-            <= 1024 => (32, 24, 20, 10, 260),
-            < 1280 => (36, 26, 22, 11, 280),
-            < 1600 => (42, 32, 24, 13, 300),
-            < 1920 => (48, 36, 30, 14, 320),
-            < 2560 => (56, 42, 34, 15, 340),
-            < 2880 => (64, 48, 38, 16, 360),
-            _ => (76, 56, 44, 18, 380)
+            <= 640 => (22, 18, 14, 10),
+            < 760 => (26, 20, 16, 10),
+            < 900 => (28, 22, 18, 10),
+            <= 1024 => (32, 24, 20, 10),
+            < 1280 => (36, 26, 22, 11),
+            < 1600 => (42, 32, 24, 13),
+            < 1920 => (48, 36, 30, 14),
+            < 2560 => (56, 42, 34, 15),
+            < 2880 => (64, 48, 38, 16),
+            _ => (76, 56, 44, 18)
         };
 
-        if (portrait)
+        double topHeight = portrait
+            ? Math.Clamp(Math.Min(viewport.Height * 0.24, viewport.Width * 0.28), 96, 280)
+            : 0;
+
+        if (portrait && viewport.Width >= 700)
         {
             lyrics = (int)(lyrics * AppViewModel.PortraitLyricsScale);
             title = (int)(title * PortraitTextScale);
@@ -54,7 +64,7 @@ public sealed partial class PlayingDetailControl
         ViewModel.ArtistAlbumFontSize = artist;
         ViewModel.InfoFontSize = info;
         ViewModel.AppViewModel.LyricsFontSize = lyrics;
-        ApplyAspectRatioLayout(portrait, topHeight);
+        ApplyAspectRatioLayout(portrait, topHeight, viewport);
     }
 
     private void UpdateHdrTitleRegion()
@@ -76,6 +86,8 @@ public sealed partial class PlayingDetailControl
         if (LyricsView is not { } lyrics || LyricsRegionHost.ActualWidth <= 0 || LyricsRegionHost.ActualHeight <= 0)
             return;
 
+        int row = Grid.GetRow(LyricsRegionHost);
+        if (Grid.GetRow(lyrics) != row) Grid.SetRow(lyrics, row);
         int span = _isPortraitLayout ? 1 : 2;
         if (Grid.GetColumnSpan(lyrics) != span) Grid.SetColumnSpan(lyrics, span);
         var origin = LyricsRegionHost.TransformToVisual(PlayingDetail).TransformPoint(default);
@@ -107,13 +119,22 @@ public sealed partial class PlayingDetailControl
             ScheduleLyricsRegionUpdate();
     }
 
-    private void ApplyAspectRatioLayout(bool portrait, double topHeight)
+    private void ApplyAspectRatioLayout(bool portrait, double topHeight, Windows.Foundation.Size viewport)
     {
+        CoverFramePadding.Padding = portrait && viewport.Width < 700 ? new Thickness(8) : new Thickness(20);
         if (portrait)
         {
-            LeftControlPanel.Height = topHeight;
+            double topMargin = viewport.Height < 620 ? 36 : 44;
+            LeftControlPanel.Height = topHeight + topMargin + 8;
+            LeftControlPanel.Margin = new Thickness(0);
+            LeftControlPanel.Padding = new Thickness(12, topMargin, 12, 8);
             if (_isPortraitLayout)
+            {
                 LeftControlPanel.ColumnDefinitions[0].Width = new GridLength(topHeight, GridUnitType.Pixel);
+                ScheduleLyricsRegionUpdate();
+                ViewModel.AppViewModel.IsPortraitLayout = portrait;
+                return;
+            }
         }
         ViewModel.AppViewModel.IsPortraitLayout = portrait;
         if (_isPortraitLayout == portrait) return;
@@ -126,13 +147,12 @@ public sealed partial class PlayingDetailControl
             PlayingDetail.ColumnDefinitions.Clear();
             PlayingDetail.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // LyricsRegionHost 占满全页
+            // 竖屏歌词区占满全页高（与横屏一致），顶部封面标题区和底部播放栏悬浮其上
             Grid.SetRow(LyricsRegionHost, 0);
             Grid.SetColumn(LyricsRegionHost, 0);
             Grid.SetRowSpan(LyricsRegionHost, 1);
             Grid.SetColumnSpan(LyricsRegionHost, 1);
 
-            // LeftControlPanel 固定在顶部，浮在 lyrics 之上
             LeftControlPanel.VerticalAlignment = VerticalAlignment.Top;
             Grid.SetRow(LeftControlPanel, 0);
             Grid.SetColumn(LeftControlPanel, 0);
@@ -140,8 +160,7 @@ public sealed partial class PlayingDetailControl
             Grid.SetColumnSpan(LeftControlPanel, 1);
 
             LeftControlPanel.ColumnDefinitions.Clear();
-            LeftControlPanel.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            LeftControlPanel.Margin = new Thickness(10, PortraitTopVerticalMargin, 10, 0);
+            LeftControlPanel.Background = _portraitPanelHitBrush ??= new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
             LeftControlPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(topHeight, GridUnitType.Pixel) });
             LeftControlPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             LeftControlPanel.RowDefinitions.Clear();
@@ -171,6 +190,7 @@ public sealed partial class PlayingDetailControl
             LeftControlPanel.ClearValue(FrameworkElement.HeightProperty);
             LeftControlPanel.ClearValue(FrameworkElement.VerticalAlignmentProperty);
             LeftControlPanel.ClearValue(FrameworkElement.MarginProperty);
+            LeftControlPanel.ClearValue(Grid.PaddingProperty);
             LeftControlPanel.Background = null;
 
             Grid.SetRow(LeftControlPanel, 0);

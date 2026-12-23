@@ -44,7 +44,7 @@ internal sealed partial class HomePolishWindow
             using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 try { await CoverThumbnail.WriteAsync(file, pixels, (source, target) => File.Move(source, target, true), CancellationToken.None); }
-                catch (IOException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
             byte[] afterFailure = await File.ReadAllBytesAsync(file);
             Assert(original.SequenceEqual(afterFailure)

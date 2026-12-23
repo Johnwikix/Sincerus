@@ -32,6 +32,7 @@ namespace AnimatedWin2dControls.Renderer.Background
         public double Opacity { get; set; } = 1.0;
 
         public float Time { get; protected set; }
+        protected Vector4 AudioBands { get; private set; }
 
         public abstract void LoadResources();
         public abstract void Update(TimeSpan deltaTime);
@@ -46,6 +47,24 @@ namespace AnimatedWin2dControls.Renderer.Background
 
         public abstract void Draw(PlaybackCanvasFrame control, CanvasDrawContext ds);
         public abstract void Dispose();
+
+        /// <summary>更新归一化音频四频段能量 (bass, mid, high, overall)。</summary>
+        public virtual void SetAudioBands(Vector4 bands)
+        {
+            AudioBands = bands;
+        }
+
+        /// <summary>应用当前着色器的声明式自定义参数快照。</summary>
+        public virtual void ApplyParameters(IReadOnlyDictionary<string, double>? parameters)
+        {
+        }
+
+        /// <summary>热重载时继承旧渲染器的时间状态以保持动画连续。</summary>
+        public virtual void InheritStateFrom(BaseBackgroundRenderer previous)
+        {
+            if (previous is not null)
+                Time = previous.Time;
+        }
 
         // ── 颜色入口 ─────────────────────────────────────────────────────
 

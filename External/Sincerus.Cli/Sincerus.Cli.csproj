@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <DefineConstants>$(DefineConstants);SINCERUS_CLI</DefineConstants>
+    <DefineConstants Condition="'$(LibraryMsixTest)' == 'true'">$(DefineConstants);LIBRARY_MSIX_TEST</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LibraryProbeHarness)' == 'true'">
+    <DefineConstants>$(DefineConstants);LIBRARY_PROBE_HARNESS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
+    <PackageReference Include="z440.atl.core" Version="7.20.1" />
+    <Compile Include="../../Services/SongVersionPolicy.cs" />
+    <Compile Include="../../Utils/MusicFileTypes.cs" />
+    <PackageReference Include="SQLitePCLRaw.core" Version="3.0.3" />
+    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="3.0.3" />
+    <PackageReference Include="SourceGear.sqlite3" Version="3.53.3" />
+    <Compile Include="../../Services/LibraryAccess/*.cs" />
+    <Compile Include="../../Services/Automation/*.cs" />
+    <Compile Include="../../Model/LyricsDocument.cs;../../Model/LyricsSourcePriority.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs" />
+    <Compile Include="../../Services/Llm/LyricsTranslationPipeline.Preparation.cs;../../Services/Llm/LlmTranslationException.cs" />
+    <ProjectReference Include="../Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+  </ItemGroup>
+</Project>

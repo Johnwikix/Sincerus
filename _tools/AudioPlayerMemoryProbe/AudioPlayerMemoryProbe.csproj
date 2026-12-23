@@ -13,6 +13,8 @@
   <ItemGroup>
     <Compile Include="../../External/AudioPlayer/**/*.cs"
              Exclude="../../External/AudioPlayer/Program.cs;../../External/AudioPlayer/obj/**/*.cs;../../External/AudioPlayer/bin/**/*.cs" />
+    <None Include="../../External/AudioPlayer/Decode/MqaCore/LICENSE.txt" Link="Licenses/MqaCore.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
     <None Include="../../Libraries/FFmpeg/x64/*.dll;../../Libraries/WavPack/x64/wavpackdll.dll"

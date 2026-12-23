@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System;
 using WinUIMusicPlayer.Model;
 
@@ -8,11 +8,19 @@ namespace WinUIMusicPlayer.State;
 public sealed class PlaybackState : ObservableObject
 {
     public PlaybackSelection? PendingSelection { get; internal set => SetProperty(ref field, value); }
+    /// <summary>已提交到展示层的本地播放编号。预选、远端和未播放的曲目不能继承旧编号。</summary>
+    public long LocalPlaybackId { get; internal set => SetProperty(ref field, value); }
+    // DSP 状态和当前曲目的提交顺序不固定。预览下一首时不要沿用上一首的处理信息。
+    internal bool MatchesLocalPresentation(long playbackId) =>
+        playbackId > 0 && LocalPlaybackId == playbackId && IsPlaybackEngineReady
+        && TransitionPresentation is not { IsCommitted: false } && CurrentPlayingMusic is { IsRemote: false };
+
     public Music? CurrentPlayingMusic
     {
         get => field;
         internal set
         {
+            if (!ReferenceEquals(field, value)) LocalPlaybackId = 0;
             var previous = DisplayedPlaybackMusic;
             if (SetProperty(ref field, value) && !ReferenceEquals(previous, DisplayedPlaybackMusic))
                 OnPropertyChanged(nameof(DisplayedPlaybackMusic));

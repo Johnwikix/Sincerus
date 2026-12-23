@@ -1,11 +1,9 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using System;
-using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.ViewManagement;
@@ -14,10 +12,12 @@ using WinUIMusicPlayer.View;
 namespace WinUIMusicPlayer.Services.NavigationService;
 
 /// <summary>Owns one lazy playback control and all motion on its host. UI thread only.</summary>
-internal sealed class PlaybackOverlay : IDisposable
+internal sealed partial class PlaybackOverlay : IDisposable
 {
     private readonly ContentControl _host;
     private readonly UIElement? _underlay;
+    private readonly FrameworkElement? _cover;
+    private readonly Func<Image?>? _getThumbnail;
     private readonly Func<PlayingDetailControl> _create;
     private readonly ILogger<PlaybackOverlay> _logger;
     private readonly UISettings _settings = new();
@@ -29,10 +29,13 @@ internal sealed class PlaybackOverlay : IDisposable
     internal bool IsMoving { get; private set; }
 
     internal PlaybackOverlay(ContentControl host, Func<PlayingDetailControl> create,
-        ILogger<PlaybackOverlay> logger, UIElement? underlay = null)
+        ILogger<PlaybackOverlay> logger, UIElement? underlay = null, FrameworkElement? cover = null,
+        Func<Image?>? getThumbnail = null)
     {
         _host = host;
         _underlay = underlay;
+        _cover = cover;
+        _getThumbnail = getThumbnail;
         _create = create;
         _logger = logger;
         ElementCompositionPreview.SetIsTranslationEnabled(host, true);
@@ -75,8 +78,12 @@ internal sealed class PlaybackOverlay : IDisposable
             if (_host.Content is null) _host.Content = control;
             _host.Visibility = Visibility.Visible;
             control.ResumeCanvasRendering(hdr);
-            if (!control.IsLoaded || control.ActualHeight <= 0)
-                await WaitForLayoutAsync(control, token);
+            // A cached page can still have the old orientation or a freshly
+            // created x:Load canvas. Let layout select the active surface first.
+            bool needsLayout = !control.IsLoaded || control.ActualHeight <= 0 || !control.IsNavigationCanvasLoaded
+                || (_underlay is not null && control.ActualSize != _underlay.ActualSize);
+            if (hdr && needsLayout) await WaitForLayoutAsync(control, token);
+            if (!hdr && !await PrepareSdrAsync(control, needsLayout, duration, token)) duration = 0;
             token.ThrowIfCancellationRequested();
 
             // HDR must stay opaque. A display or mode change invalidates the
@@ -87,7 +94,7 @@ internal sealed class PlaybackOverlay : IDisposable
                 if (!control.IsHdrEntrancePresented) continue;
                 if (duration > 0 && _settings.AnimationsEnabled &&
                     !await control.RunHdrEntranceMotionAsync(
-                        ct => MoveAsync(true, true, duration, StartOnce, ct), () => _host.Opacity = 0, token))
+                        ct => MoveAsync(true, duration, StartOnce, ct), () => _host.Opacity = 0, token))
                     continue;
                 token.ThrowIfCancellationRequested();
                 _host.Opacity = 1;
@@ -97,11 +104,11 @@ internal sealed class PlaybackOverlay : IDisposable
                 return;
             }
 
-            // Only HDR fallback has an old swap chain to hand off. On a direct SDR
-            // entrance let Win2D prepare its first frame concurrently with the fade.
-            if (hdr) await control.PrepareSdrEntranceAsync().WaitAsync(token);
+            // HDR fallback already waits for its swap chain handoff.
+            if (hdr)
+                await control.PrepareSdrEntranceAsync().WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            await MoveAsync(true, false, duration, StartOnce, token);
+            await MoveAsync(true, duration, StartOnce, token);
             token.ThrowIfCancellationRequested();
             Notify(reveal);
             await control.SetCanvasNavigationTransitionAsync(false).WaitAsync(token);
@@ -126,7 +133,25 @@ internal sealed class PlaybackOverlay : IDisposable
         }
     }
 
-    private static async Task WaitForLayoutAsync(FrameworkElement view, CancellationToken token)
+    private async Task<bool> PrepareSdrAsync(PlayingDetailControl view, bool needsLayout, int duration, CancellationToken token)
+    {
+        if (duration <= 0 || !_settings.AnimationsEnabled) return false;
+        if (!needsLayout) return await view.WaitForSdrEntranceFrameAsync(token);
+        // Cold layout and the first fresh frames share the navigation deadline.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromMilliseconds(250));
+        try
+        {
+            await WaitForLayoutAsync(view, budget.Token);
+            return await view.WaitForSdrEntranceFrameAsync(budget.Token);
+        }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private static async Task WaitForLayoutAsync(PlayingDetailControl view, CancellationToken token)
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         view.LayoutUpdated += Arranged;
@@ -135,25 +160,49 @@ internal sealed class PlaybackOverlay : IDisposable
 
         void Arranged(object? sender, object args)
         {
-            if (view.IsLoaded && view.ActualHeight > 0) ready.TrySetResult();
+            if (view.IsLoaded && view.ActualHeight > 0 && view.IsNavigationCanvasLoaded) ready.TrySetResult();
         }
     }
 
     internal void Dismiss(int duration = 200, Action? onCompleted = null)
     {
+        if (_disposed || _host.Visibility == Visibility.Collapsed || _host.Content is not PlayingDetailControl control)
+        {
+            Notify(onCompleted);
+            return;
+        }
         if (IsPreparingShow)
         {
-            Cancel();
-            Notify(onCompleted);
-            return;
+            if (_motion is null || !IsMoving || duration <= 0 || !_settings.AnimationsEnabled)
+            {
+                Cancel();
+                Notify(onCompleted);
+                return;
+            }
+
+            // Transfer the live visual to the dismissal before interrupting the
+            // old waiter. Its late completion cannot reset or reveal the page.
+            var entrance = _operation!;
+            var entranceCompleted = _completed;
+            IsPreparingShow = false;
+            _operation = null;
+            _completed = () =>
+            {
+                Notify(entranceCompleted);
+                Notify(onCompleted);
+            };
+            entrance.Cancel();
         }
-        if (_disposed || _operation is not null || _host.Visibility == Visibility.Collapsed ||
-            _host.Content is not PlayingDetailControl control)
+        else
         {
-            Notify(onCompleted);
-            return;
+            if (_operation is not null)
+            {
+                Notify(onCompleted);
+                return;
+            }
+            _completed = onCompleted;
         }
-        _completed = onCompleted;
+
         _operation = new CancellationTokenSource();
         _ = DismissAsync(_operation, control, duration);
     }
@@ -168,7 +217,7 @@ internal sealed class PlaybackOverlay : IDisposable
             bool hdr = control.TryBeginHdrDismissMotion();
             if (!hdr) await control.SetCanvasNavigationTransitionAsync(true).WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            await MoveAsync(false, hdr, duration, null, token);
+            await MoveAsync(false, duration, null, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { _logger.LogError(error, "播放详情退场失败"); }
@@ -176,105 +225,6 @@ internal sealed class PlaybackOverlay : IDisposable
         {
             if (_operation == operation) Hide(operation);
             operation.Dispose();
-        }
-    }
-
-    private async Task MoveAsync(bool entering, bool hdr, int duration, Action? started, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (duration <= 0 || !_settings.AnimationsEnabled)
-        {
-            if (entering) _host.Opacity = 1;
-            Notify(started);
-            return;
-        }
-
-        var owner = _operation;
-        var visual = ElementCompositionPreview.GetElementVisual(_host);
-        var compositor = visual.Compositor;
-        // Keep HDR opaque throughout the full-height reveal. SDR lifts a short
-        // distance from the footer while fading, without resizing either canvas.
-        float height = (float)_host.ActualHeight;
-        var offset = new Vector3(0, hdr ? height : Math.Min(height * .16f, entering ? 112 : 84), 0);
-        using var easing = entering
-            ? compositor.CreateCubicBezierEasingFunction(new(.16f, .84f), new(.24f, 1))
-            : compositor.CreateCubicBezierEasingFunction(new(.4f, 0), new(.75f, .25f));
-        using var move = compositor.CreateVector3KeyFrameAnimation();
-        move.Duration = TimeSpan.FromMilliseconds(duration);
-        move.InsertKeyFrame(0, entering ? offset : Vector3.Zero);
-        move.InsertKeyFrame(1, entering ? Vector3.Zero : offset, easing);
-        using var fade = hdr ? null : compositor.CreateScalarKeyFrameAnimation();
-        if (fade is not null)
-        {
-            fade.Duration = move.Duration;
-            fade.InsertKeyFrame(0, entering ? 0 : 1);
-            fade.InsertKeyFrame(entering ? .72f : 1, entering ? 1 : 0);
-            if (entering) fade.InsertKeyFrame(1, 1);
-        }
-        // The lyrics-only layout is transparent. Fade the browser as well to keep
-        // the list text from shining through the lyrics until the last frame.
-        bool transparent = _host.Content is PlayingDetailControl { ViewModel.IsBackgroundActive: false };
-        using var browserFade = hdr || !transparent || _underlay is null ? null : compositor.CreateScalarKeyFrameAnimation();
-        if (browserFade is not null)
-        {
-            browserFade.Duration = move.Duration;
-            browserFade.InsertKeyFrame(0, entering ? 1 : 0);
-            browserFade.InsertKeyFrame(entering ? .54f : 1, entering ? 0 : 1);
-            if (entering) browserFade.InsertKeyFrame(1, 0);
-        }
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-        batch.Completed += Finished;
-        try
-        {
-            IsMoving = true;
-            try
-            {
-                if (!hdr) _host.Opacity = 1;
-                visual.StartAnimation("Translation", move);
-                if (fade is not null) visual.StartAnimation(nameof(visual.Opacity), fade);
-                if (browserFade is not null)
-                    ElementCompositionPreview.GetElementVisual(_underlay!).StartAnimation(nameof(visual.Opacity), browserFade);
-            }
-            finally { batch.End(); }
-            if (hdr) _host.Opacity = 1;
-            Notify(started);
-            await done.Task.WaitAsync(token);
-        }
-        finally
-        {
-            batch.Completed -= Finished;
-            // A cancelled operation may already have been superseded by another show.
-            if (_operation == owner)
-            {
-                IsMoving = false;
-                if (token.IsCancellationRequested)
-                {
-                    visual.StopAnimation("Translation");
-                    visual.Properties.InsertVector3("Translation", Vector3.Zero);
-                }
-            }
-        }
-
-        void Finished(object sender, CompositionBatchCompletedEventArgs args) => done.TrySetResult();
-    }
-
-    private void ResetMotion()
-    {
-        IsMoving = false;
-        var visual = ElementCompositionPreview.GetElementVisual(_host);
-        visual.StopAnimation("Translation");
-        visual.StopAnimation(nameof(visual.Opacity));
-        visual.Properties.InsertVector3("Translation", Vector3.Zero);
-        _host.Opacity = 1;
-        visual.Opacity = 1;
-        _host.IsHitTestVisible = true;
-        if (_underlay is not null)
-        {
-            _underlay.IsHitTestVisible = _host.Visibility == Visibility.Collapsed;
-            var browser = ElementCompositionPreview.GetElementVisual(_underlay);
-            browser.StopAnimation(nameof(browser.Opacity));
-            browser.Opacity = 1;
         }
     }
 
@@ -304,6 +254,7 @@ internal sealed class PlaybackOverlay : IDisposable
             _host.Visibility = Visibility.Collapsed;
             if (_host.Content is PlayingDetailControl view)
             {
+                view.ClearNavigationPreview();
                 view.PauseCanvasRendering();
                 _ = view.SetCanvasNavigationTransitionAsync(false);
             }

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using SQLite;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Xml.Linq;
 using WinUIMusicPlayer.Model;
@@ -45,6 +46,13 @@ namespace WinUIMusicPlayer.Model
     public static class AppSettings
     {
         public static string LyricsSourceOrder => "file,database,online,feiniu";
+        public static string LocalLyricsFormatOrder => "krc,qrc,lrc,ttml";
+        public static bool AutoSeparateLyricTranslation => false;
+        public static bool IsLyricsPronunciationEnabled => false;
+        public static bool IsMandarinPronunciationEnabled => true;
+        public static bool IsCantonesePronunciationEnabled => true;
+        public static bool IsJapanesePronunciationEnabled => true;
+        public static bool IsKoreanPronunciationEnabled => true;
         public static string[] ArtistSplitters { get; } = [";", "/"];
         public static string MusicCoverCache { get; set; } = Path.Combine(AppContext.BaseDirectory, "covers");
     }
@@ -252,6 +260,10 @@ namespace WinUIMusicPlayer.ViewModel
     public sealed class AppViewModel : ObservableObject
     {
         public FixtureState State { get; } = new();
+        public ObservableCollection<BassOutputDevice> BassOutputDevices { get; } = [];
+        public BassOutputDevice? SelectedDevice { get; set => SetProperty(ref field, value); }
+        public Utils.ActualOutputPresentation ActualOutput { get; set => SetProperty(ref field, value); } = Utils.OutputDeviceText.Waiting;
+        public Task RefreshOutputDevicesAsync() => Task.CompletedTask;
         public List<Music> SongsSource => State.Library.Songs;
         public BulkObservableCollection<Music> FavoriteSongs { get; } = [];
         public BulkObservableCollection<PlayList> AllPlayList { get; } = [];

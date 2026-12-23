@@ -25,7 +25,7 @@ internal sealed partial class ProbeApplication
         if (original.X <= original.Z + .1f || original.X <= original.Y + .1f)
             throw new InvalidOperationException($"The fixture did not render the red original artwork: {original}.");
 
-        scene.BackgroundShaderIndex = (int)BackgroundShaderMode.GradientFlow;
+        scene.BackgroundShaderIndex = (int)BackgroundShaderMode.FluidBackground;
         // Simulate publication of a no-cover track while the cached mesh is not selected.
         scene.SetPalette(null);
         scene.SetArtwork(null);

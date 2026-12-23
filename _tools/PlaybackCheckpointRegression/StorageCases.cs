@@ -37,9 +37,28 @@ internal static partial class PlaybackCheckpointRegression
             CurrentQueueEntryId: 0 }, "deleted current row is pruned without misaligning duplicate occurrences or pins");
 
         CheckLegacySidecar(NewCase(root, "legacy-sidecar"));
+        CheckPlayModePersistence(NewCase(root, "playmode"));
         await CheckWriterAsync(NewCase(root, "writer"));
         await CheckRetryAsync(NewCase(root, "retry"));
         CheckLargeQueue(NewCase(root, "large"));
+    }
+
+    private static void CheckPlayModePersistence(string root)
+    {
+        string path = Path.Combine(root, "PlayState.json");
+        var store = new PlaybackCheckpointStore(path);
+        var noRepeat = Checkpoint(Guid.NewGuid(), 41, 65, [41]);
+        noRepeat.PlayMode = WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat;
+        store.Write(noRepeat);
+        Check(store.Read() is { PlayMode: WinUIMusicPlayer.Utils.ToolUtils.PlayMode.NoRepeat },
+            "NoRepeat play mode persists and restores cleanly");
+
+        string legacyRepeatOff = """
+            { "SchemaVersion": 2, "PlayMode": 3, "LastPlayedMusicId": 41, "Volume": 50 }
+            """;
+        File.WriteAllText(path, legacyRepeatOff);
+        Check(new PlaybackCheckpointStore(path).Read() is { PlayMode: WinUIMusicPlayer.Utils.ToolUtils.PlayMode.RepeatOff },
+            "legacy numeric RepeatOff (3) preserves its exact enum mapping");
     }
 
     private static void CheckLegacySidecar(string root)

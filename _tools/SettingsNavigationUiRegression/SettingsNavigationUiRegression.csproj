@@ -19,6 +19,10 @@
     <Compile Include="../../Services/UiLayoutDiagnostics.cs" />
     <Page Include="../../View/SettingsPage.xaml" Link="View/SettingsPage.xaml" />
     <Compile Include="../../View/SettingsPage.xaml.cs" />
+    <Page Include="../../View/SubView/SettingsDialog.xaml" Link="View/SubView/SettingsDialog.xaml" />
+    <Compile Include="../../View/SubView/SettingsDialog.xaml.cs;../../Helper/ContentDialogLayout.cs;../../View/Controls/AutoHeightUniformPanel.cs" />
+    <Compile Include="../../Model/FontInfo.cs;../../Converters/EnumToStringConverter.cs;../../Converters/ThicknessToDoubleConverter.cs" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.ColorPicker" Version="8.2.251219" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.2.251219" />

@@ -1,6 +1,6 @@
 <UserControl x:Class="AppearanceUiRegression.PcmControl" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:tool="using:WinUIMusicPlayer.Utils"><ScrollViewer>
 <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:controls="using:CommunityToolkit.WinUI.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Spacing="4">
-    <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspPcmResample')}" Description="{x:Bind tool:ToolUtils.GetString('DspPcmResampleHelp')}" IsEnabled="{x:Bind ViewModel.PcmConfigurationEditable, Mode=OneWay}" x:Name="ResampleModeCard">
+    <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspPcmResampleHelp')}" Header="{x:Bind tool:ToolUtils.GetString('DspPcmResample')}" IsEnabled="{x:Bind ViewModel.PcmConfigurationEditable, Mode=OneWay}" x:Name="ResampleModeCard">
         <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.ResampleModeIndex, Mode=TwoWay}" x:Name="ResampleMode">
             <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspPcmSourceRate')}" />
             <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspPcmFixedRate')}" />
@@ -25,27 +25,27 @@
     <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspNormalizeDescription')}" Header="{x:Bind tool:ToolUtils.GetString('DspNormalize')}" IsEnabled="{x:Bind ViewModel.NormalizeEditable, Mode=OneWay}" x:Name="NormalizeCard">
         <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.NormalizeLoudness, Mode=TwoWay}" x:Name="Normalize" />
     </controls:SettingsCard>
-    <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCompressor')}" Description="{x:Bind tool:ToolUtils.GetString('DspCompressorDescription')}" IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}" x:Name="CompressorCard">
-        <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.CompressorEnabled, Mode=TwoWay}" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressor')}" x:Name="Compressor" />
+    <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspCompressorDescription')}" Header="{x:Bind tool:ToolUtils.GetString('DspCompressor')}" IsEnabled="{x:Bind ViewModel.EffectsActive, Mode=OneWay}" x:Name="CompressorCard">
+        <ToggleSwitch MinWidth="0" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCompressor')}" IsOn="{x:Bind ViewModel.CompressorEnabled, Mode=TwoWay}" x:Name="Compressor" />
     </controls:SettingsCard>
-    <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakLimiter')}" Description="{x:Bind tool:ToolUtils.GetString('DspTruePeakHelp')}" IsEnabled="{x:Bind ViewModel.PcmConfigurationEditable, Mode=OneWay}" x:Name="LimiterCard">
+    <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspTruePeakHelp')}" Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakLimiter')}" IsEnabled="{x:Bind ViewModel.PcmConfigurationEditable, Mode=OneWay}" x:Name="LimiterCard">
         <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.TruePeakLimiterEnabled, Mode=TwoWay}" x:Name="Limiter" />
     </controls:SettingsCard>
-    <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" Description="{x:Bind tool:ToolUtils.GetString('DspPeakCeilingHelp')}" IsEnabled="{x:Bind ViewModel.PeakCeilingEditable, Mode=OneWay}" x:Name="CeilingCard">
-        <NumberBox Width="220" Minimum="-12" Maximum="0" SmallChange="0.1" SpinButtonPlacementMode="Inline" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" Value="{x:Bind ViewModel.TruePeakCeilingDb, Mode=TwoWay}" x:Name="Ceiling" />
+    <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspPeakCeilingHelp')}" Header="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" IsEnabled="{x:Bind ViewModel.PeakCeilingEditable, Mode=OneWay}" x:Name="CeilingCard">
+        <NumberBox Width="220" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspTruePeakCeiling')}" Maximum="0" Minimum="-12" SmallChange="0.1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.TruePeakCeilingDb, Mode=TwoWay}" x:Name="Ceiling" />
     </controls:SettingsCard>
     <controls:SettingsCard Description="{x:Bind tool:ToolUtils.GetString('DspCrossfeedDescription')}" Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}" IsEnabled="{x:Bind ViewModel.CrossfeedControlsEditable, Mode=OneWay}" x:Name="CrossfeedPresetCard">
-        <ComboBox Width="220" SelectedIndex="{x:Bind ViewModel.CrossfeedIndex, Mode=TwoWay}" PlaceholderText="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCustom')}" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}" x:Name="CrossfeedPreset">
+        <ComboBox Width="220" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspCrossfeed')}" PlaceholderText="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCustom')}" SelectedIndex="{x:Bind ViewModel.CrossfeedIndex, Mode=TwoWay}" x:Name="CrossfeedPreset">
             <ComboBoxItem Content="Off" />
             <ComboBoxItem Content="Light" />
             <ComboBoxItem Content="Moderate" />
         </ComboBox>
     </controls:SettingsCard>
     <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeedAmount')}" IsEnabled="{x:Bind ViewModel.CrossfeedControlsEditable, Mode=OneWay}" x:Name="CrossfeedAmountCard">
-        <NumberBox Width="220" Minimum="0" Maximum="50" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CrossfeedAmount, Mode=TwoWay}" x:Name="CrossfeedAmount" />
+        <NumberBox Width="220" Maximum="50" Minimum="0" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CrossfeedAmount, Mode=TwoWay}" x:Name="CrossfeedAmount" />
     </controls:SettingsCard>
     <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('DspCrossfeedCutoff')}" IsEnabled="{x:Bind ViewModel.CrossfeedCutoffEditable, Mode=OneWay}" x:Name="CrossfeedCutoffCard">
-        <NumberBox Width="220" Minimum="200" Maximum="2000" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CrossfeedCutoffHz, Mode=TwoWay}" x:Name="CrossfeedCutoff" />
+        <NumberBox Width="220" Maximum="2000" Minimum="200" SmallChange="50" SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.CrossfeedCutoffHz, Mode=TwoWay}" x:Name="CrossfeedCutoff" />
     </controls:SettingsCard>
 </StackPanel>
 </ScrollViewer></UserControl>

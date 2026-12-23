@@ -19,7 +19,7 @@ const string activeName = "MusicDatabase.song-v1.db";
 const string legacyName = "MusicDatabase.db";
 const string archiveName = "LegacyMusicLyricsArchive";
 const string checkpointName = "LibraryMigrationCheckpoint";
-if (args.Length != 2 || !int.TryParse(args[1], out int currentVersion) || currentVersion <= oldVersion)
+if (args.Length is not (2 or 3) || !int.TryParse(args[1], out int currentVersion) || currentVersion <= oldVersion)
     throw new ArgumentException("Supply the new fixture directory and production schema generation.");
 
 var directory = AppContext.BaseDirectory;
@@ -59,6 +59,29 @@ serviceType.GetField("_lyricsParser", internalInstance)!.SetValue(service, Activ
 Delegate schema = initialize.CreateDelegate(open.GetParameters()[3].ParameterType, service);
 
 string root = Path.GetFullPath(args[0]);
+if (args.Length == 3)
+{
+    if (args[2] != "--player" || !File.Exists(Path.Combine(root, "preferred", activeName)))
+        throw new ArgumentException("Expected the generated active library.");
+    // Run the actual trimmed session and schema callback without activating the user's WinUI instance.
+    Type sessionType = app.GetType("WinUIMusicPlayer.Services.PlayerLibrarySession", throwOnError: true)!;
+    Type locationType = app.GetType("WinUIMusicPlayer.Services.LibraryLocation", throwOnError: true)!;
+    object session = Activator.CreateInstance(sessionType, nonPublic: true)!;
+    object location = Activator.CreateInstance(locationType, new object[] { Path.Combine(root, "preferred"), Path.Combine(root, "fallback") })!;
+    Action<Exception> warning = ex => throw ex;
+    Action<string> unexpectedBackup = _ => throw new InvalidOperationException("Unexpected backup");
+    var opening = (Task<SQLiteAsyncConnection>)sessionType.GetMethod("OpenAsync", internalInstance)!.Invoke(session,
+        new object?[] { location, schema, unexpectedBackup, warning, warning, System.Threading.CancellationToken.None, null })!;
+    var connection = opening.GetAwaiter().GetResult();
+    CheckVersionAndHealth(connection.GetConnection(), currentVersion);
+    Console.WriteLine("PLAYER_READY");
+    Native.WaitForRelease(root, "close");
+    var closing = (Task)sessionType.GetMethod("CloseAsync", internalInstance)!.Invoke(session, new object[] { true })!;
+    closing.GetAwaiter().GetResult();
+    Console.WriteLine("PLAYER_CLOSED");
+    Native.WaitForRelease(root, "exit");
+    return;
+}
 Check(!Directory.Exists(root) && !File.Exists(root), "fixture directory is fresh");
 string preferred = Directory.CreateDirectory(Path.Combine(root, "preferred")).FullName;
 string local = Directory.CreateDirectory(Path.Combine(root, "fallback")).FullName;
@@ -103,6 +126,12 @@ using (var source = new SQLiteConnection(seedPath))
     source.Execute("ALTER TABLE Music ADD COLUMN Lyrics TEXT");
     source.Execute("UPDATE Music SET Lyrics=? WHERE Id=?", oldLyric, musicId);
     source.Execute("CREATE INDEX Music_SongId ON Music(SongId)");
+    foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND (name GLOB 'Automation*' OR name GLOB 'LyricsGuard_*')").ToArray())
+        source.Execute($"DROP TRIGGER [{name}]");
+    foreach (string table in new[] { "AutomationLibrary", "AutomationBatch", "AutomationItem", "AutomationChange",
+        "AutomationFieldState", "LyricsTranslation", "LyricsMutationState", "LyricsMigrationConflict", "AutomationReceipt", "AutomationUsage",
+        "AutomationApproval", "AutomationGroupMutation", "AutomationGroupOperation", "AutomationFileOperation" })
+        source.Execute($"DROP TABLE [{table}]");
     source.Execute($"PRAGMA main.user_version={oldVersion}");
     source.Execute($"""
         CREATE TRIGGER InterruptPublishedMigration BEFORE UPDATE OF Lyrics ON Music
@@ -145,6 +174,7 @@ using (var failed = new SQLiteConnection(activePath, SQLiteOpenFlags.ReadWrite))
     failed.Execute("DROP TRIGGER InterruptPublishedMigration");
 }
 
+string? automationIdentity = null;
 string backupHash = Hash(snapshot);
 string recoveryDirectory = Directory.CreateDirectory(Path.Combine(root, "independent-restore")).FullName;
 string recovery = Path.Combine(recoveryDirectory, "restored.db");
@@ -154,6 +184,8 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     Report("independent backup restore", restored);
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
+    Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*'") == 0,
+        "backup predates v23-v27 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -172,6 +204,31 @@ try
     Check(retryBackup == snapshot, "retry reported the same verified backup");
     Check(Path.GetFullPath(db.DatabasePath) == activePath, "product opened the expected active database");
     CheckVersionAndHealth(db, currentVersion);
+    string identity = db.ExecuteScalar<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary WHERE Id=1 AND Access=0 AND GrantRevision=0");
+    Check(identity.Length == 64 && (automationIdentity is null || identity == automationIdentity), "v23 disabled identity survives reopen");
+    automationIdentity = identity;
+    Check(db.ExecuteScalar<int>("SELECT count(*) FROM AutomationBatch") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_composer'") == 1,
+        "batch schema and ownership trigger available");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationApproval") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationFileOperation") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
+        "v25 approvals, file journal and group history available");
+    Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_DELETE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_VersionOverride_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_Translation_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'AutomationLyrics_*'") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation_SongLyrics_*'") == 0,
+        "v28 metadata-only lyrics guards replace legacy content-wiping triggers");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMutationState") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationLyrics','AutomationTranslation')") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsTranslation_FilePath'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsMutationState_Active'") == 1,
+        "v28 unified LyricsTranslation/LyricsMutationState schema replaces AutomationLyrics/AutomationTranslation");
     CheckIdentity(db, historicalSongId: songId);
     Check(db.ExecuteScalar<string>($"SELECT Value FROM {archiveName} WHERE SourceTable='Music' AND MusicId=? AND Field='Lyrics'", musicId) == oldLyric &&
         db.ExecuteScalar<int>("SELECT count(*) FROM Music WHERE Id=? AND Lyrics IS NULL", musicId) == 1,
@@ -197,6 +254,31 @@ try
     var db = same.GetConnection();
     Check(Path.GetFullPath(db.DatabasePath) == activePath, "same-generation reopen used the migrated database");
     CheckVersionAndHealth(db, currentVersion);
+    string identity = db.ExecuteScalar<string>("SELECT LibraryId || InstanceId FROM AutomationLibrary WHERE Id=1 AND Access=0 AND GrantRevision=0");
+    Check(identity.Length == 64 && (automationIdentity is null || identity == automationIdentity), "v23 disabled identity survives reopen");
+    automationIdentity = identity;
+    Check(db.ExecuteScalar<int>("SELECT count(*) FROM AutomationBatch") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='Automation_composer'") == 1,
+        "batch schema and ownership trigger available");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationApproval") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationFileOperation") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationGroupOperation") == 0,
+        "v25 approvals, file journal and group history available");
+    Check(db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_Song_MergedInto' AND sql LIKE '%IS NOT NULL%'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_SongLyrics_DELETE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_VersionOverride_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name='LyricsGuard_Translation_UPDATE'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'AutomationLyrics_*'") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name GLOB 'Automation_SongLyrics_*'") == 0,
+        "v28 metadata-only lyrics guards replace legacy content-wiping triggers");
+    Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMutationState") == 0 &&
+        db.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationLyrics','AutomationTranslation')") == 0 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsTranslation_FilePath'") == 1 &&
+        db.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='IX_LyricsMutationState_Active'") == 1,
+        "v28 unified LyricsTranslation/LyricsMutationState schema replaces AutomationLyrics/AutomationTranslation");
     CheckIdentity(db, historicalSongId: songId);
 }
 finally { same.CloseAsync().GetAwaiter().GetResult(); }
@@ -205,15 +287,74 @@ Check(backups.Length == 1 && backups[0] == snapshot && Hash(snapshot) == backupH
     Hash(oldPath) == oldHash && !Directory.EnumerateFiles(local).Any(),
     "same generation creates no backup; legacy source and verified backup remain intact with no fallback write");
 
-Console.WriteLine("PASS published migration, injected interruption, verified backup reuse, independent restore and same-generation reopen.");
+// Additional CLI read fixtures derive from the same closed, production-initialized database.
+CreateProbeCase("clean-wal", "PRAGMA journal_mode=WAL");
+CreateProbeCase("shared", "INSERT OR REPLACE INTO SongLyrics(SongId,Lyrics,Revision,SourceKind,SourceKey) VALUES(241,'fixture',5,'User','')");
+CreateProbeCase("automatic", "INSERT OR REPLACE INTO SongLyrics(SongId,Lyrics,Revision,SourceKind,SourceKey) VALUES(241,'fixture',6,'RemoteSidecar','remote://fixture')");
+CreateProbeCase("version", "INSERT OR REPLACE INTO VersionLyricsOverride(MusicId,Lyrics,Revision,SourceKind,SourceKey) VALUES(141,'fixture',9,'VersionOverride','')");
+CreateProbeCase("newer", $"PRAGMA main.user_version={currentVersion + 1}");
+CreateProbeCase("incomplete", $"PRAGMA main.user_version={oldVersion}",
+    $"INSERT INTO LibraryMigrationCheckpoint(TargetVersion,Sha256) VALUES({currentVersion},'incomplete')");
+
+// H1: Verify Release-trimmed Sincerus.dll deserializes non-empty v27 AutomationLyrics/AutomationTranslation rows.
+string v27Dir = Directory.CreateDirectory(Path.Combine(root, "v27-trimmed")).FullName;
+string v27Path = Path.Combine(v27Dir, activeName);
+string v27Track = Path.Combine(v27Dir, "trimmed-track.flac");
+string v27TrackHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(v27Track)));
+var v27Db = OpenLibrary(v27Dir, local, _ => { });
+v27Db.CloseAsync().GetAwaiter().GetResult();
+using (var seed27 = new SQLiteConnection(v27Path, SQLiteOpenFlags.ReadWrite))
+{
+    seed27.Execute("INSERT INTO Music(Id,Title,Author,Album,Path,SourceId,SongId,MetadataRevision,IsMissing,IsDetached,IsCueContainer) VALUES(301,'Trim','Art','Alb',?,0,401,1,0,0,0)", v27Track);
+    seed27.Execute("INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,LyricsSourceMusicId) VALUES(401,'Trim','Art','Alb',1,301,301)");
+    foreach (string name in seed27.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'LyricsGuard_*'").ToArray())
+        seed27.Execute($"DROP TRIGGER [{name}]");
+    seed27.Execute("DROP TABLE IF EXISTS LyricsTranslation");
+    seed27.Execute("DROP TABLE IF EXISTS LyricsMutationState");
+    seed27.Execute("DROP TABLE IF EXISTS LyricsMigrationConflict");
+    seed27.Execute("CREATE TABLE AutomationLyrics(MusicId INTEGER PRIMARY KEY, Source TEXT NOT NULL, Lyrics TEXT, LyricsFormat INTEGER NOT NULL DEFAULT 0, CurrentChangeId INTEGER, Generation INTEGER NOT NULL DEFAULT 0)");
+    seed27.Execute("CREATE TABLE AutomationTranslation(MusicId INTEGER NOT NULL, LanguageKey TEXT NOT NULL, Source TEXT NOT NULL, TranslationLrc TEXT, CurrentChangeId INTEGER, Generation INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(MusicId, LanguageKey))");
+    seed27.Execute("INSERT INTO AutomationLyrics VALUES(301,?,'[00:01.000]Trimmed v27 original',1,50,1)",
+        $"{{\"storage\":\"database\",\"pathHash\":\"{v27TrackHash}\",\"instrumental\":false}}");
+    seed27.Execute("INSERT INTO AutomationTranslation VALUES(301,'zh-CN',?,'[00:01.000]剪裁译文\n',51,1)",
+        "{\"language\":\"简体中文\",\"source\":\"automation\",\"ownerKind\":\"version\",\"ownerId\":301,\"revision\":1,\"originalHash\":\"OH301\",\"sourceHash\":\"SH301\",\"sourceOrder\":\"file,database,online\",\"locatorHash\":\"LH301\",\"storage\":\"database\",\"override\":false}");
+    seed27.Execute("PRAGMA main.user_version=27");
+}
+string? v27Backup = null;
+var v27Upgraded = OpenLibrary(v27Dir, local, path => v27Backup = path);
+try
+{
+    var db27 = v27Upgraded.GetConnection();
+    Check(v27Backup != null, "v27 trimmed upgrade created verified backup");
+    CheckVersionAndHealth(db27, currentVersion);
+    Check(db27.ExecuteScalar<string>("SELECT SourceKind FROM VersionLyricsOverride WHERE MusicId=301") == "Automation" &&
+        db27.ExecuteScalar<string>("SELECT Lyrics FROM VersionLyricsOverride WHERE MusicId=301") == "[00:01.000]Trimmed v27 original" &&
+        db27.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=301 AND LanguageKey='简体中文' AND TranslationLrc LIKE '%剪裁译文%'") == 1 &&
+        db27.ExecuteScalar<int>("SELECT COUNT(*) FROM LyricsMigrationConflict") == 0,
+        "Release-trimmed DLL preserved non-empty v27 AutomationLyrics and AutomationTranslation rows");
+}
+finally { v27Upgraded.CloseAsync().GetAwaiter().GetResult(); }
+Console.WriteLine("PASS published migration, injected interruption, verified backup reuse, independent restore, same-generation reopen and non-empty v27 trimmed upgrade.");
 return;
 
 // The probe uses the product's trimmed framework, whose conventional async method builder may be absent.
 SQLiteAsyncConnection OpenLibrary(string documents, string fallback, Action<string> onBackup)
 {
     Action<Exception> unexpectedWarning = error => throw new InvalidOperationException("Unexpected migration maintenance failure.", error);
-    var pending = (Task<SQLiteAsyncConnection>)open.Invoke(null, new object[] { documents, fallback, onBackup, schema, unexpectedWarning, unexpectedWarning })!;
+    var pending = (Task<SQLiteAsyncConnection>)open.Invoke(null, new object[] { documents, fallback, onBackup, schema, unexpectedWarning, unexpectedWarning, Path.Combine(documents, activeName) })!;
     return pending.GetAwaiter().GetResult();
+}
+
+void CreateProbeCase(string name, params string[] statements)
+{
+    var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, name, "preferred")).FullName, activeName);
+    File.Copy(activePath, path);
+    using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite);
+    foreach (string sql in statements)
+    {
+        if (sql == "PRAGMA journal_mode=WAL") Check(db.ExecuteScalar<string>(sql) == "wal", "WAL fixture");
+        else db.Execute(sql);
+    }
 }
 
 void CheckIdentity(SQLiteConnection db, int historicalSongId)
@@ -260,6 +401,16 @@ static void Check(bool result, string message)
 
 internal static class Native
 {
+    internal static void WaitForRelease(string directory, string signal)
+    {
+        for (int i = 0; i < 1500; i++)
+        {
+            if (File.Exists(Path.Combine(directory, signal))) return;
+            System.Threading.Thread.Sleep(20);
+        }
+        throw new TimeoutException(signal);
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     internal static extern IntPtr GetModuleHandle(string moduleName);
 

@@ -85,6 +85,7 @@ try
         await StorageV20Checks.RunExistingLibraryAsync(root, args[1], Check);
         return;
     }
+    await PlayerSessionChecks.RunAsync(root, Check);
     await MigrationBackupChecks.RunAsync(root, Check);
     await MigrationVersionChecks.RunAsync(root, Check);
     await StorageV20Checks.RunAsync(root, Check);

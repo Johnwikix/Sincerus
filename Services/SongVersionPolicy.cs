@@ -29,6 +29,7 @@ public static class SongVersionPolicy
         return names;
     }
 
+#if !SINCERUS_CLI
     /// <summary>标题与专辑相同，且一方所有署名均出现于另一方。</summary>
     public static bool Matches(Music left, Music right)
     {
@@ -39,6 +40,7 @@ public static class SongVersionPolicy
         return a.Count > 0 && b.Count > 0 && (a.IsSubsetOf(b) || b.IsSubsetOf(a));
     }
 
+#endif
     private static readonly HashSet<string> UnknownLabels = new(StringComparer.OrdinalIgnoreCase)
     {
         "Unknown", "Unknown Title", "Unknown Artist", "Unknown Album", "未知专辑", "未知專輯", "未知艺术家", "未知藝術家",
@@ -73,6 +75,7 @@ public static class SongVersionPolicy
         return text.ToString();
     }
 
+#if !SINCERUS_CLI
     /// <summary>返回按稳定分桶排序的候选；可用性必须由播放服务另行验证。</summary>
     public static List<Music> Order(IReadOnlyList<Music> versions, int? preferredMusicId = null, bool forPlayback = false)
     {
@@ -145,4 +148,5 @@ public static class SongVersionPolicy
     }
     private static string Codec(Music music) => !string.IsNullOrEmpty(music.CodecId) ? music.CodecId.ToUpperInvariant() : (music.Extension ?? "").ToUpperInvariant();
     private static int Kind(Music music) => music.EncodingKind switch { 1 => 0, 2 => 1, _ => 2 };
+#endif
 }

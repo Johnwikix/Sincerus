@@ -216,44 +216,82 @@ public sealed partial class LyricsRenderCoordinator
     }
 
     private Matrix3x2 CreateLineTransform(RenderLyricsLine line, double regionX, double lineY, double regionWidth)
+        => CreateLineTransform(line, regionX, lineY, regionWidth, _cachedIsFanLyricsEnabled, _cachedFanLyricsAngle < 0);
+
+    private static Matrix3x2 CreateLineTransform(RenderLyricsLine line, double regionX, double lineY, double regionWidth,
+        bool fan, bool opensLeft)
     {
-        float angle = _cachedIsFanLyricsEnabled ? (float)(line.FanAngleTransition?.Value ?? 0) : 0;
+        float angle = fan ? (float)(line.FanAngleTransition?.Value ?? 0) : 0;
         return LyricsViewportTransform.CreateLine(line.CenterPosition, (float)line.ScaleTransition.Value,
-            angle, (float)regionWidth, _cachedFanLyricsAngle < 0, new Vector2((float)regionX, (float)lineY));
+            angle, (float)regionWidth, opensLeft, new Vector2((float)regionX, (float)lineY));
+    }
+
+    // Measure replaces native layouts, but the arranged row rectangles, animation values
+    // and inverse projection stay untouched until UpdateCore can present the next frame.
+    private readonly record struct HitTestFrame(Rect Layout, Rect Viewport, Rect Source, Size Surface,
+        double Anchor, double Scroll, bool LineScroll, bool Transformed, bool Fan, bool OpensLeft);
+    private HitTestFrame _transparentFrame;
+
+    internal void ClearTransparentFrame() => _transparentFrame = default;
+
+    private HitTestFrame GetHitTestFrame(Rect layout, Rect viewport, Rect source, double anchor, double scroll) =>
+        new(layout, viewport, source, new Size(LyricsViewport.Width, LyricsViewport.Height),
+            anchor, UsesLineScroll ? _mouseYScrollTransition.Value : scroll, UsesLineScroll,
+            HasTransformedLyrics, _cachedIsFanLyricsEnabled, _cachedFanLyricsAngle < 0);
+
+    private bool TryMapTransparentPoint(ref Point point)
+    {
+        if (!HasArrangedLyrics || _lyricsOpacity <= 0 || _presentationDetached ||
+            TransparentInput is not Microsoft.UI.Xaml.FrameworkElement image) return false;
+        double width = image.ActualWidth, height = image.ActualHeight;
+        if (width <= 0 || height <= 0) return false;
+        // PART_TransparentCanvas uses Stretch=Fill while the old image spans the new slot.
+        var size = _transparentFrame.Surface;
+        point = new Point(point.X * size.Width / width, point.Y * size.Height / height);
+        return true;
     }
 
     private int FindHoveredLyricsLine(Point pointer, double combinedScroll, double height, double anchor)
     {
-        if (!HasTransformedLyrics)
-        {
-            if (!IsPointerInLyricsRegion(pointer)) return -1;
-            var local = new Point(pointer.X - RegionX, pointer.Y - RegionY);
-            return LyricsLayoutManager.FindMouseHoverLineIndex(_renderLines, true, local, combinedScroll,
-                height, anchor, UsesLineScroll, _mouseYScrollTransition.Value);
-        }
-
-        if (!_hasInverseLyricsProjection || _cachedVisibleStart < 0) return -1;
-
         var layout = new Rect(RegionX, RegionY, RegionW, height);
+        if (!HasTransformedLyrics)
+            return FindFlatLine(pointer, layout, anchor, UsesLineScroll ? _mouseYScrollTransition.Value : combinedScroll,
+                UsesLineScroll);
+
         var viewport = GetLyricsPaintBounds(layout);
-        if (!Contains(viewport, pointer)) return -1;
+        var frame = GetHitTestFrame(layout, viewport, GetLyricsSourceBounds(layout, viewport), anchor, combinedScroll);
+        return FindVisibleLine(pointer, frame);
+    }
+
+    private int FindFlatLine(Point pointer, Rect layout, double anchor, double scroll, bool lineScroll)
+    {
+        if (!Contains(layout, pointer)) return -1;
+        var local = new Point(pointer.X - layout.X, pointer.Y - layout.Y);
+        return LyricsLayoutManager.FindMouseHoverLineIndex(_renderLines, true, local, scroll,
+            layout.Height, anchor, lineScroll, scroll);
+    }
+
+    private int FindVisibleLine(Point pointer, in HitTestFrame frame)
+    {
+        if (!frame.Transformed)
+            return FindFlatLine(pointer, frame.Layout, frame.Anchor, frame.Scroll, frame.LineScroll);
+        if (!_hasInverseLyricsProjection || _cachedVisibleStart < 0 || !Contains(frame.Viewport, pointer)) return -1;
 
         var location = new Vector2((float)pointer.X, (float)pointer.Y);
         if (!LyricsViewportTransform.TryProject(location, _inverseLyricsProjection, out var source)
-            || !Contains(GetLyricsSourceBounds(layout, viewport), new Point(source.X, source.Y)))
+            || !Contains(frame.Source, new Point(source.X, source.Y)))
             return -1;
 
         int first = Math.Max(0, _cachedVisibleStart - 3);
         int last = Math.Min(_renderLines.Count - 1, _cachedVisibleEnd + 3);
-        double lineOrigin = RegionY + height * anchor;
+        double origin = frame.Layout.Y + frame.Layout.Height * frame.Anchor + frame.Scroll;
         for (int index = last; index >= first; index--)
         {
             var line = _renderLines[index];
-            if (line.PrimaryTextLayout?.LayoutBounds.Width is not > 0) continue;
-            double lineY = lineOrigin + (UsesLineScroll
-                ? line.ScrollMotion.Value + _mouseYScrollTransition.Value
-                : combinedScroll);
-            if (!Matrix3x2.Invert(CreateLineTransform(line, RegionX, lineY, RegionW), out var inverse)) continue;
+            if (line.BottomRightPosition.X <= line.TopLeftPosition.X) continue;
+            double lineY = origin + (frame.LineScroll ? line.ScrollMotion.Value : 0);
+            var transform = CreateLineTransform(line, frame.Layout.X, lineY, frame.Layout.Width, frame.Fan, frame.OpensLeft);
+            if (!Matrix3x2.Invert(transform, out var inverse)) continue;
             var point = Vector2.Transform(source, inverse);
             if (point.X >= line.TopLeftPosition.X && point.X <= line.BottomRightPosition.X
                 && point.Y >= line.TopLeftPosition.Y && point.Y <= line.BottomRightPosition.Y)
