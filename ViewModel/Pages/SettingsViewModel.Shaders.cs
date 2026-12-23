@@ -17,9 +17,10 @@ namespace WinUIMusicPlayer.ViewModel;
 
 public partial class SettingsViewModel
 {
-    private readonly DispatcherQueue? _shaderUiQueue = DispatcherQueue.GetForCurrentThread();
+    private DispatcherQueue? _shaderUiQueue = DispatcherQueue.GetForCurrentThread();
     private bool _shaderOptionsInitialized;
     private bool _updatingShaderSelection;
+    private BackgroundShaderOptionItem? _selectedBackgroundShaderOption;
     private string? _activeDiagnosticDirectory;
     private string _activeDiagnosticMessage = string.Empty;
 
@@ -49,19 +50,21 @@ public partial class SettingsViewModel
         get
         {
             EnsureShaderOptionsInitialized();
-            string currentId = State.Preferences.BackgroundShaderId;
-            return BackgroundShaderOptions.FirstOrDefault(o => string.Equals(o.Id, currentId, StringComparison.OrdinalIgnoreCase))
-                   ?? BackgroundShaderOptions.FirstOrDefault();
+            return _selectedBackgroundShaderOption;
         }
         set
         {
-            // ComboBox 更换/刷新 ItemsSource 时可能产生临时 null，不能清空有效偏好。
-            if (_updatingShaderSelection || value is null)
+            // Guard against transient null and re-entrant ComboBox TwoWay echoes during ItemsSource rebuild.
+            if (_updatingShaderSelection || value is null || ReferenceEquals(value, _selectedBackgroundShaderOption))
                 return;
+            _selectedBackgroundShaderOption = value;
             if (!string.Equals(State.Preferences.BackgroundShaderId, value.Id, StringComparison.OrdinalIgnoreCase))
-                State.Preferences.BackgroundShaderId = value.Id;
+            {
+                _updatingShaderSelection = true;
+                try { State.Preferences.BackgroundShaderId = value.Id; }
+                finally { _updatingShaderSelection = false; }
+            }
             RebuildActiveShaderState();
-            OnPropertyChanged();
         }
     }
 
@@ -70,11 +73,8 @@ public partial class SettingsViewModel
         => App.Services.GetRequiredService<BackgroundShaderPluginService>().OpenPluginsFolderAsync();
 
     [RelayCommand]
-    private async Task RefreshShaderPluginsAsync()
-    {
-        await App.Services.GetRequiredService<BackgroundShaderPluginService>().RefreshAsync();
-        EnqueueShaderUiRefresh(RebuildBackgroundShaderOptions);
-    }
+    private Task RefreshShaderPluginsAsync()
+        => App.Services.GetRequiredService<BackgroundShaderPluginService>().RefreshAsync();
 
     [RelayCommand]
     private Task OpenActiveShaderFolderAsync()
@@ -96,26 +96,50 @@ public partial class SettingsViewModel
             pluginService.InitialScanFinished += OnShaderCatalogChanged;
         State.Preferences.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(State.Preferences.BackgroundShaderId))
-            {
-                EnqueueShaderUiRefresh(() =>
-                {
-                    OnPropertyChanged(nameof(SelectedBackgroundShaderOption));
-                    RebuildActiveShaderState();
-                });
-            }
+            if (e.PropertyName != nameof(State.Preferences.BackgroundShaderId) || _updatingShaderSelection)
+                return;
+
+            EnqueueShaderUiRefresh(SyncSelectedShaderOptionFromPreference);
         };
         RebuildBackgroundShaderOptions();
     }
 
     private void OnShaderCatalogChanged() => EnqueueShaderUiRefresh(RebuildBackgroundShaderOptions);
 
+    private DispatcherQueue? TryGetShaderUiQueue()
+        => _shaderUiQueue ??= App.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
+
     private void EnqueueShaderUiRefresh(Action action)
     {
-        if (_shaderUiQueue is { } q && !q.HasThreadAccess)
-            q.TryEnqueue(() => action());
+        var queue = TryGetShaderUiQueue();
+        if (queue is null)
+            return;
+        if (!queue.HasThreadAccess)
+            queue.TryEnqueue(() => action());
         else
             action();
+    }
+
+    private void SyncSelectedShaderOptionFromPreference()
+    {
+        string currentId = State.Preferences.BackgroundShaderId;
+        var match = BackgroundShaderOptions.FirstOrDefault(o => string.Equals(o.Id, currentId, StringComparison.OrdinalIgnoreCase))
+                    ?? BackgroundShaderOptions.FirstOrDefault();
+
+        _updatingShaderSelection = true;
+        try
+        {
+            if (!ReferenceEquals(_selectedBackgroundShaderOption, match))
+            {
+                _selectedBackgroundShaderOption = match;
+                OnPropertyChanged(nameof(SelectedBackgroundShaderOption));
+            }
+        }
+        finally
+        {
+            _updatingShaderSelection = false;
+        }
+        RebuildActiveShaderState();
     }
 
     private void RebuildBackgroundShaderOptions()
@@ -129,12 +153,19 @@ public partial class SettingsViewModel
             {
                 BackgroundShaderOptions.Add(CreateOptionItem(desc, culture));
             }
+
+            string currentId = State.Preferences.BackgroundShaderId;
+            _selectedBackgroundShaderOption = BackgroundShaderOptions.FirstOrDefault(
+                o => string.Equals(o.Id, currentId, StringComparison.OrdinalIgnoreCase))
+                ?? BackgroundShaderOptions.FirstOrDefault();
+
+            // Raise inside _updatingShaderSelection guard so synchronous WinUI ComboBox TwoWay echoes cannot recurse.
+            OnPropertyChanged(nameof(SelectedBackgroundShaderOption));
         }
         finally
         {
             _updatingShaderSelection = false;
         }
-        OnPropertyChanged(nameof(SelectedBackgroundShaderOption));
         RebuildActiveShaderState();
     }
 
@@ -224,9 +255,7 @@ public partial class SettingsViewModel
         BackgroundShaderId.PS3XMB => ToolUtils.GetString("BackgroundShaderName_PS3XMB"),
         BackgroundShaderId.RotatingMesh => ToolUtils.GetString("BackgroundShaderName_RotatingMesh"),
         BackgroundShaderId.LiquidFlow => ToolUtils.GetString("BackgroundShaderName_LiquidFlow"),
-        BackgroundShaderId.GradientFlow => ToolUtils.GetString("BackgroundShaderName_GradientFlow"),
         BackgroundShaderId.WavyBackground => ToolUtils.GetString("BackgroundShaderName_WavyBackground"),
-        BackgroundShaderId.ChromaticResonance => ToolUtils.GetString("BackgroundShaderName_ChromaticResonance"),
         _ => id
     };
 }

@@ -32,9 +32,7 @@ public sealed class BackgroundShaderRegistry
             CreateBuiltIn(BackgroundShaderId.PS3XMB, "PS3 XMB", "PS3 XMB", BackgroundShaderCapabilities.None),
             CreateBuiltIn(BackgroundShaderId.RotatingMesh, "Rotating Mesh", "旋转网格", new BackgroundShaderCapabilities(NeedsArtwork: true, NeedsAudio: false)),
             CreateBuiltIn(BackgroundShaderId.LiquidFlow, "Liquid Flow", "液体流动", BackgroundShaderCapabilities.None),
-            CreateBuiltIn(BackgroundShaderId.GradientFlow, "Gradient Flow", "渐变流动", BackgroundShaderCapabilities.None),
             CreateBuiltIn(BackgroundShaderId.WavyBackground, "Wavy Background", "波浪背景", BackgroundShaderCapabilities.None),
-            CreateBuiltIn(BackgroundShaderId.ChromaticResonance, "Color Bands", "色彩光带", new BackgroundShaderCapabilities(NeedsArtwork: false, NeedsAudio: true)),
         ];
 
         _builtInMap = _builtInDescriptors.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

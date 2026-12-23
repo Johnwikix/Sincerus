@@ -108,6 +108,8 @@ my-shader/
 
 - `schemaVersion`：固定为 `1`。
 - `id`：匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，禁止以 `builtin:` 开头或使用 Windows 保留名。
+- `entry`：入口文件相对路径，支持 `.hlsl` 源码或直接提供预编译 `.cso`。
+- `precompiled` / `precompiledHash`（可选）：随插件分发预编译的 `ps_4_0` 字节码 `.cso` 及源码编译哈希；哈希匹配时免编译秒开，修改 `shader.hlsl` 后哈希失配会自动重新编译并热重载。
 - `render.hdrMode`：
   - `"auto-sdr"`（默认）：着色器输出 `[0, 1]` sRGB；HDR 显示器上由宿主自动包装 scRGB 映射。
   - `"native"`：着色器自行调用 `SincerusHdrBackground(srgb, crest)` 输出 HDR 线性色。
@@ -162,8 +164,10 @@ float4 RenderBackground(float2 fragCoord, float2 resolution)
 
 ## 6. 官方示例包
 
-仓库在 `docs/ShaderPluginSamples/` 下提供了 3 个可直接复制到插件目录使用的模板：
+仓库在 `docs/ShaderPluginSamples/` 下提供了 5 个可直接复制到插件目录使用的示例包：
 
-1. `aurora-palette`：4 色取色 + `slider`/`toggle`/`choice` 自定义参数 + `auto-sdr`
-2. `vinyl-glow`：封面驱动（`SampleCover`）+ `renderScale: 0.5` + `postBlurRatio: 0.08`
-3. `pulse-ribbons`：音频驱动（`uAudio`）+ `native` HDR 高光映射
+1. `gradient-flow`（含预编译 `shader.cso`）：从默认内置迁出的 4 色渐变流动背景（`native` HDR）
+2. `chromatic-resonance`（含预编译 `shader.cso`）：从默认内置迁出的音频响应色彩光带背景（`needsAudio: true`、`native` HDR）
+3. `aurora-palette`：4 色取色 + `slider`/`toggle`/`choice` 自定义参数 + `auto-sdr`
+4. `vinyl-glow`：封面驱动（`SampleCover`）+ `renderScale: 0.5` + `postBlurRatio: 0.08`
+5. `pulse-ribbons`：音频驱动（`uAudio`）+ `native` HDR 高光映射

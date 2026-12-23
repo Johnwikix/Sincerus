@@ -963,14 +963,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>渐变流动</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>波浪背景</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>色彩光带</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>液体流动</value>
@@ -3868,14 +3862,8 @@ SHA-256：{5}
   <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
     <value>液体流动</value>
   </data>
-  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
-    <value>渐变流动</value>
-  </data>
   <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
     <value>波浪背景</value>
-  </data>
-  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
-    <value>色彩光带</value>
   </data>
   <data name="ShaderPluginFallbackNotice" xml:space="preserve">
     <value>未找到所选着色器目录，当前临时回退为流体背景。</value>

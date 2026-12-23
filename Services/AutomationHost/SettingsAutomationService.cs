@@ -215,7 +215,15 @@ public sealed class SettingsAutomationService
     private static readonly string[] Languages = ["system", "zh-CN", "en", "de", "es", "ja", "ru", "tr"];
     private static readonly string[] Themes = ["Default", "Dark", "Light"];
     private static readonly string[] Backdrops = ["TransparentTint", "Mica", "Acrylic", "TransparentAcrylic", "CustomAcrylicStyle"];
-    private static readonly string[] BackgroundShaders = ["FluidBackground", "PS3XMB", "RotatingMesh", "LiquidFlow", "GradientFlow", "WavyBackground", "ChromaticResonance"];
+    private static readonly string[] BackgroundShaders = ["FluidBackground", "PS3XMB", "RotatingMesh", "LiquidFlow", "WavyBackground"];
+    private static readonly BackgroundShaderMode[] BackgroundShaderModes =
+    [
+        BackgroundShaderMode.FluidBackground,
+        BackgroundShaderMode.PS3XMB,
+        BackgroundShaderMode.RotatingMesh,
+        BackgroundShaderMode.LiquidFlow,
+        BackgroundShaderMode.WavyBackground
+    ];
     private static readonly string[] PaletteAlgorithms = ["KMeansPP", "OctTree"];
     private static readonly string[] Alignments = ["Left", "Center", "Right"];
     private static readonly string[] TextEffects =
@@ -810,7 +818,7 @@ public sealed class SettingsAutomationService
                 (_, v) => prefs.IsFluidBackgroundEnabled = v),
             EnumSpec("appearance.backgroundShader", "appearance", BackgroundShaders, "FluidBackground",
                 () => Enum.IsDefined(prefs.BackgroundShader) ? prefs.BackgroundShader.ToString() : "FluidBackground",
-                (_, idx, _) => prefs.BackgroundShader = (BackgroundShaderMode)idx),
+                (_, idx, _) => prefs.BackgroundShader = (uint)idx < (uint)BackgroundShaderModes.Length ? BackgroundShaderModes[idx] : BackgroundShaderMode.FluidBackground),
             EnumSpec("appearance.paletteAlgorithm", "appearance", PaletteAlgorithms, "KMeansPP",
                 () => Enum.IsDefined(prefs.PaletteAlgorithm) ? prefs.PaletteAlgorithm.ToString() : "KMeansPP",
                 (_, idx, _) => prefs.PaletteAlgorithm = (PaletteAlgorithm)idx),

@@ -24,11 +24,13 @@ namespace WinUIMusicPlayer.View.SubView
     public sealed partial class SettingsDialog : ContentDialog
     {
         public AppViewModel VM { get; }
+        public SettingsViewModel Settings { get; }
         public PlaybackTransitionsViewModel PlaybackTransitions { get; }
         public SettingsDialog(AppViewModel appViewModel)
         {
             InitializeComponent();
             VM = appViewModel;
+            Settings = App.Services.GetRequiredService<SettingsViewModel>();
             PlaybackTransitions = App.Services.GetRequiredService<PlaybackTransitionsViewModel>();
             Closed += OnClosed;
         }

@@ -142,7 +142,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
         EnsureRootDirectoryExists();
         EnsureWatcherActive();
         _retryAttempt = 0;
-        await RunScanCoreAsync(CancellationToken.None).ConfigureAwait(false);
+        await Task.Run(() => RunScanCoreAsync(CancellationToken.None, forcePublish: true)).ConfigureAwait(false);
     }
 
     public void BeginActivationProbe(string? shaderId)
@@ -208,7 +208,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
         try
         {
             EnsureWatcherActive();
-            await RunScanCoreAsync(token).ConfigureAwait(false);
+            await RunScanCoreAsync(token, forcePublish: true).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -241,7 +241,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
                 while (_reconcileSignals.Reader.TryRead(out _)) { }
 
                 EnsureWatcherActive();
-                bool retryNeeded = await RunScanCoreAsync(token).ConfigureAwait(false);
+                bool retryNeeded = await RunScanCoreAsync(token, forcePublish: false).ConfigureAwait(false);
                 if (retryNeeded && _retryAttempt < RetryDelaysMs.Length)
                 {
                     _retryAttempt++;
@@ -264,14 +264,23 @@ public sealed class BackgroundShaderPluginService : IDisposable
         }
     }
 
-    private async Task<bool> RunScanCoreAsync(CancellationToken token)
+    private async Task<bool> RunScanCoreAsync(CancellationToken token, bool forcePublish)
     {
         await _scanGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            var result = _scanner.Scan(_rootDirectory, _lastSnapshot);
+            var previous = _lastSnapshot;
+            var result = _scanner.Scan(_rootDirectory, previous);
             _lastSnapshot = result.SnapshotByFolder;
-            _registry.ReplacePlugins(result.Descriptors, result.CompiledPayloads, result.ChangedOrReloadedIds);
+
+            bool catalogChanged = forcePublish
+                || previous is null
+                || result.ChangedOrReloadedIds.Count > 0
+                || previous.Count != result.SnapshotByFolder.Count;
+
+            if (catalogChanged)
+                _registry.ReplacePlugins(result.Descriptors, result.CompiledPayloads, result.ChangedOrReloadedIds);
+
             return result.HasRetryableIoErrors;
         }
         finally

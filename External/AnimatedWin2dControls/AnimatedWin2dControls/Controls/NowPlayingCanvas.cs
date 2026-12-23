@@ -298,8 +298,8 @@ namespace AnimatedWin2dControls.Controls
             if (ctrl._hasExplicitShaderId)
                 return;
             int idx = (int)e.NewValue;
-            var mode = idx is >= 0 and <= (int)BackgroundShaderMode.ChromaticResonance
-                ? (BackgroundShaderMode)idx
+            var mode = idx is >= 0 and <= byte.MaxValue && Enum.IsDefined((BackgroundShaderMode)(byte)idx)
+                ? (BackgroundShaderMode)(byte)idx
                 : BackgroundShaderMode.FluidBackground;
             ctrl._backgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode(mode);
             ctrl.SwapBackgroundRenderer(preserveTime: false);

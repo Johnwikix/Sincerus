@@ -485,13 +485,28 @@ public sealed class HlslPluginBackgroundRenderer : BaseBackgroundRenderer
         for (int i = 0; i < textures.Count && i < D2DShaderCompiler.MaxStaticTextures; i++)
         {
             var binding = textures[i];
-            if (binding.ImageBytes is not { Length: > 0 } bytes)
-                continue;
+            CanvasBitmap? bmp = null;
+            if (binding.Rgba8Pixels is { Length: > 0 } pixels && binding.DecodedWidth > 0 && binding.DecodedHeight > 0)
+            {
+                bmp = CanvasBitmap.CreateFromBytes(
+                    control.Device,
+                    pixels,
+                    binding.DecodedWidth,
+                    binding.DecodedHeight,
+                    DirectXPixelFormat.R8G8B8A8UIntNormalized,
+                    96f,
+                    CanvasAlphaMode.Premultiplied);
+            }
+            else if (binding.ImageBytes is { Length: > 0 } bytes)
+            {
+                using var stream = new InMemoryRandomAccessStream();
+                stream.WriteAsync(bytes.AsBuffer()).AsTask().GetAwaiter().GetResult();
+                stream.Seek(0);
+                bmp = CanvasBitmap.LoadAsync(control.Device, stream, 96f).AsTask().GetAwaiter().GetResult();
+            }
 
-            using var stream = new InMemoryRandomAccessStream();
-            stream.WriteAsync(bytes.AsBuffer()).AsTask().GetAwaiter().GetResult();
-            stream.Seek(0);
-            var bmp = CanvasBitmap.LoadAsync(control.Device, stream, 96f).AsTask().GetAwaiter().GetResult();
+            if (bmp is null)
+                continue;
             _staticTextures[i] = bmp;
             SetEffectSource(effect, baseStaticSlot + i, bmp);
         }

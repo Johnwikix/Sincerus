@@ -54,7 +54,10 @@ public sealed record ShaderTextureBinding(
     string RelativePath,
     bool LinearFilter,
     bool WrapAddress,
-    byte[]? ImageBytes);
+    byte[]? ImageBytes,
+    int DecodedWidth = 0,
+    int DecodedHeight = 0,
+    byte[]? Rgba8Pixels = null);
 
 public sealed record BackgroundShaderCapabilities(bool NeedsArtwork, bool NeedsAudio)
 {

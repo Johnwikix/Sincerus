@@ -11,18 +11,18 @@ public static class BackgroundShaderId
     public const string PS3XMB = "builtin:ps3xmb";
     public const string RotatingMesh = "builtin:rotating-mesh";
     public const string LiquidFlow = "builtin:liquid-flow";
-    public const string GradientFlow = "builtin:gradient-flow";
     public const string WavyBackground = "builtin:wavy-background";
-    public const string ChromaticResonance = "builtin:chromatic-resonance";
+
+    // 已从默认内置移出、改为社区示例插件的旧 ID，仅用于旧配置回退映射。
+    private const string LegacyGradientFlow = "builtin:gradient-flow";
+    private const string LegacyChromaticResonance = "builtin:chromatic-resonance";
 
     public static string FromLegacyMode(BackgroundShaderMode mode) => mode switch
     {
         BackgroundShaderMode.PS3XMB => PS3XMB,
         BackgroundShaderMode.RotatingMesh => RotatingMesh,
         BackgroundShaderMode.LiquidFlow => LiquidFlow,
-        BackgroundShaderMode.GradientFlow => GradientFlow,
         BackgroundShaderMode.WavyBackground => WavyBackground,
-        BackgroundShaderMode.ChromaticResonance => ChromaticResonance,
         _ => Fluid,
     };
 
@@ -37,6 +37,8 @@ public static class BackgroundShaderId
         switch (id.Trim().ToLowerInvariant())
         {
             case Fluid:
+            case LegacyGradientFlow:
+            case LegacyChromaticResonance:
                 mode = BackgroundShaderMode.FluidBackground;
                 return true;
             case PS3XMB:
@@ -48,14 +50,8 @@ public static class BackgroundShaderId
             case LiquidFlow:
                 mode = BackgroundShaderMode.LiquidFlow;
                 return true;
-            case GradientFlow:
-                mode = BackgroundShaderMode.GradientFlow;
-                return true;
             case WavyBackground:
                 mode = BackgroundShaderMode.WavyBackground;
-                return true;
-            case ChromaticResonance:
-                mode = BackgroundShaderMode.ChromaticResonance;
                 return true;
             default:
                 mode = BackgroundShaderMode.FluidBackground;
@@ -64,7 +60,17 @@ public static class BackgroundShaderId
     }
 
     public static string Normalize(string? id)
-        => string.IsNullOrWhiteSpace(id) ? Fluid : id.Trim();
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return Fluid;
+
+        string trimmed = id.Trim();
+        if (string.Equals(trimmed, LegacyGradientFlow, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, LegacyChromaticResonance, StringComparison.OrdinalIgnoreCase))
+            return Fluid;
+
+        return trimmed;
+    }
 
     public static bool IsBuiltIn(string? id)
         => !string.IsNullOrWhiteSpace(id) &&

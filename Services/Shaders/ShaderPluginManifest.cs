@@ -40,6 +40,12 @@ public sealed class ShaderPluginManifest
     [JsonPropertyName("entry")]
     public string? Entry { get; set; }
 
+    [JsonPropertyName("precompiled")]
+    public string? Precompiled { get; set; }
+
+    [JsonPropertyName("precompiledHash")]
+    public string? PrecompiledHash { get; set; }
+
     [JsonPropertyName("render")]
     public ShaderPluginRenderManifest? Render { get; set; }
 
@@ -231,11 +237,21 @@ public static partial class ShaderPluginManifestValidator
             }
         }
 
+        string entryExt = Path.GetExtension((manifest.Entry ?? string.Empty).Trim());
         if (string.IsNullOrWhiteSpace(manifest.Entry) ||
-            !string.Equals(Path.GetExtension(manifest.Entry.Trim()), ".hlsl", StringComparison.OrdinalIgnoreCase))
+            (!string.Equals(entryExt, ".hlsl", StringComparison.OrdinalIgnoreCase) &&
+             !string.Equals(entryExt, ".cso", StringComparison.OrdinalIgnoreCase)))
         {
             failureStatus = BackgroundShaderStatus.ManifestInvalid;
-            errorMessage = "manifest.entry must specify a relative .hlsl file.";
+            errorMessage = "manifest.entry must specify a relative .hlsl or .cso file.";
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(manifest.Precompiled) &&
+            !string.Equals(Path.GetExtension(manifest.Precompiled.Trim()), ".cso", StringComparison.OrdinalIgnoreCase))
+        {
+            failureStatus = BackgroundShaderStatus.ManifestInvalid;
+            errorMessage = "manifest.precompiled must specify a relative .cso file.";
             return false;
         }
 

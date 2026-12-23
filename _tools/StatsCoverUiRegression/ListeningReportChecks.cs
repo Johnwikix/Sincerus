@@ -28,7 +28,7 @@ namespace WinUIMusicPlayer;
 
 internal static class ListeningReportChecks
 {
-    private static BackgroundShaderMode _configuredShader = BackgroundShaderMode.GradientFlow;
+    private static BackgroundShaderMode _configuredShader = BackgroundShaderMode.LiquidFlow;
     private static int _settingsReads;
     private static Func<string, CancellationToken, Task<string?>>? _picker;
 
@@ -297,11 +297,11 @@ internal static class ListeningReportChecks
             "resizing the open dialog enlarges the portrait proportionally within the available space");
         App.MainWindow.AppWindow.ResizeClient(new((int)(720 * scale), (int)(560 * scale)));
         await UntilAsync(() => Math.Abs(viewport.ActualHeight - posterBounds.Height) < 2);
-        string[] shaderNames = ["Fluid", "PS3 XMB", "Rotating Mesh", "Liquid Flow", "Gradient Flow", "Wavy Background", "Color Bands"];
+        string[] shaderNames = ["Fluid", "PS3 XMB", "Rotating Mesh", "Liquid Flow", "Wavy Background"];
         check(shaderPicker.Items.Count == Enum.GetValues<BackgroundShaderMode>().Length &&
             shaderPicker.Items.Cast<ComboBoxItem>().Select(item => item.Content).SequenceEqual(shaderNames) &&
-            shaderPicker.SelectedIndex == (int)BackgroundShaderMode.GradientFlow && _settingsReads == 1,
-            "compiled picker lists the seven localized styles and defaults from settings on entry");
+            shaderPicker.SelectedIndex == (int)BackgroundShaderMode.LiquidFlow && _settingsReads == 1,
+            "compiled picker lists the five localized styles and defaults from settings on entry");
         var initialBackground = vm.PreviewBackground;
         var initialCover = vm.PreviewCover;
         int backgroundChanges = 0;
@@ -313,7 +313,7 @@ internal static class ListeningReportChecks
         vm.PropertyChanged -= CountBackground;
         check(backgroundChanges == 1 && !ReferenceEquals(initialBackground, vm.PreviewBackground) &&
             initialCover is not null && ReferenceEquals(initialCover, vm.PreviewCover) &&
-            vm.SelectedShaderIndex == (int)BackgroundShaderMode.FluidBackground && _configuredShader == BackgroundShaderMode.GradientFlow && _settingsReads == 1,
+            vm.SelectedShaderIndex == (int)BackgroundShaderMode.FluidBackground && _configuredShader == BackgroundShaderMode.LiquidFlow && _settingsReads == 1,
             "rapid picker changes publish only the latest frame, reuse the cover, and leave settings untouched");
 
         _picker = (name, token) =>

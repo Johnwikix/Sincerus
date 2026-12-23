@@ -964,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>グラデーションフロー</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>ウェーブ背景</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>カラーバンド</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>液体フロー</value>
@@ -3869,14 +3863,8 @@ SHA-256: {5}
   <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
     <value>液体フロー</value>
   </data>
-  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
-    <value>グラデーションフロー</value>
-  </data>
   <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
     <value>ウェーブ背景</value>
-  </data>
-  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
-    <value>カラーバンド</value>
   </data>
   <data name="ShaderPluginFallbackNotice" xml:space="preserve">
     <value>選択されたシェーダーフォルダーが見つかりません。一時的に「流体」を使用します。</value>

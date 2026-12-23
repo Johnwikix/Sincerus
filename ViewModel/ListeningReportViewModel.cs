@@ -53,6 +53,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     private CancellationTokenSource? _shaderCancellation;
     private int _shaderRevision;
     private string _selectedShaderId = BackgroundShaderId.Fluid;
+    private BackgroundShaderOptionItem? _selectedShaderOption;
     private IReadOnlyDictionary<string, double>? _selectedShaderParameters;
     private bool _updatingShaderItems;
 
@@ -140,15 +141,14 @@ public sealed partial class ListeningReportViewModel : ObservableObject
 
     public BackgroundShaderOptionItem? SelectedShaderOption
     {
-        get => ShaderOptions.FirstOrDefault(o => string.Equals(o.Id, _selectedShaderId, StringComparison.OrdinalIgnoreCase))
-               ?? ShaderOptions.FirstOrDefault();
+        get => _selectedShaderOption;
         set
         {
-            if (_updatingShaderItems || !CanSelectShader || value is null) return;
+            if (_updatingShaderItems || !CanSelectShader || value is null || ReferenceEquals(value, _selectedShaderOption)) return;
+            _selectedShaderOption = value;
             if (string.Equals(_selectedShaderId, value.Id, StringComparison.OrdinalIgnoreCase)) return;
             _selectedShaderId = value.Id;
             _selectedShaderParameters = _getShaderParams(value.Id);
-            OnPropertyChanged();
             SaveStatus = "";
             RequestPreviewRender();
         }
@@ -360,16 +360,14 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     {
         if (!CanPreview || _snapshot is not { } report) return;
         var (shaderId, palette) = _getShaderSettings();
-        RebuildShaderOptions();
         string normalized = BackgroundShaderId.Normalize(shaderId);
-        _selectedShaderId = ShaderOptions.Any(o => string.Equals(o.Id, normalized, StringComparison.OrdinalIgnoreCase))
-            ? normalized
-            : BackgroundShaderId.Fluid;
+        _selectedShaderId = normalized;
+        RebuildShaderOptions();
+        _selectedShaderId = _selectedShaderOption?.Id ?? BackgroundShaderId.Fluid;
         _selectedShaderParameters = _getShaderParams(_selectedShaderId);
         string? hash = report.Songs.Length > 0 ? report.Songs[0].CoverHash : null;
         _capture = capture;
         _preview = new(hash, palette);
-        OnPropertyChanged(nameof(SelectedShaderOption));
         RequestPreviewRender();
     }
 
@@ -385,6 +383,10 @@ public sealed partial class ListeningReportViewModel : ObservableObject
                 if (desc.Status == BackgroundShaderStatus.Ready)
                     ShaderOptions.Add(SettingsViewModel.CreateOptionItem(desc, culture));
             }
+            _selectedShaderOption = ShaderOptions.FirstOrDefault(
+                o => string.Equals(o.Id, _selectedShaderId, StringComparison.OrdinalIgnoreCase))
+                ?? ShaderOptions.FirstOrDefault();
+            OnPropertyChanged(nameof(SelectedShaderOption));
         }
         finally
         {

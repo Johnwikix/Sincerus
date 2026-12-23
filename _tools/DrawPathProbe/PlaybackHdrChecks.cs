@@ -246,9 +246,7 @@ internal sealed partial class ProbeApplication
         yield return new PS3XMBBackgroundRenderer();
         yield return new RotatingMeshBackgroundRenderer();
         yield return new LiquidFlowBackgroundRenderer();
-        yield return new GradientFlowBackgroundRenderer();
         yield return new WavyBackgroundRenderer();
-        yield return new ChromaticResonanceBackgroundRenderer();
     }
 
     private static CanvasRenderTarget CreateFloatTarget(CanvasDevice device, int width, int height)

@@ -288,14 +288,21 @@
                                     HorizontalAlignment="Stretch"
                                     VerticalAlignment="Center"
                                     IsEnabled="{x:Bind VM.IsFluidBackgroundEnabled, Mode=OneWay}"
-                                    SelectedIndex="{x:Bind VM.BackgroundShaderIndex, Mode=TwoWay}">
-                                    <ComboBoxItem x:Uid="BackgroundShader_Fluid" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_PS3XMB" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_RotatingMesh" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_LiquidFlow" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_GradientFlow" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_WavyBackground" />
-                                    <ComboBoxItem x:Uid="BackgroundShader_ChromaticResonance" />
+                                    ItemsSource="{x:Bind Settings.BackgroundShaderOptions, Mode=OneWay}"
+                                    SelectedItem="{x:Bind Settings.SelectedBackgroundShaderOption, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="model:BackgroundShaderOptionItem">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                    Text="{x:Bind BadgeText}"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="{x:Bind BadgeVisibility}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </Grid>
                         </StackPanel>

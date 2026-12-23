@@ -64,9 +64,12 @@ public sealed class AppearancePreferencesState : ObservableObject
         get => _backgroundShader;
         set
         {
-            if (SetProperty(ref _backgroundShader, value))
+            var normalizedMode = Enum.IsDefined(value)
+                ? value
+                : AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+            if (SetProperty(ref _backgroundShader, normalizedMode))
             {
-                string mapped = AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode(value);
+                string mapped = AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode(normalizedMode);
                 if (!string.Equals(_backgroundShaderId, mapped, StringComparison.OrdinalIgnoreCase))
                 {
                     _backgroundShaderId = mapped;

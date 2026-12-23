@@ -964,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>Gradyan akışı</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>Dalgalı arka plan</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>Renk şeritleri</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>Sıvı akışı</value>
@@ -3869,14 +3863,8 @@ Sunucu: {1}</value>
   <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
     <value>Sıvı akışı</value>
   </data>
-  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
-    <value>Gradyan akışı</value>
-  </data>
   <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
     <value>Dalgalı arka plan</value>
-  </data>
-  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
-    <value>Renk şeritleri</value>
   </data>
   <data name="ShaderPluginFallbackNotice" xml:space="preserve">
     <value>Seçilen gölgelendirici klasörü bulunamadı. Geçici olarak Akışkan kullanılıyor.</value>

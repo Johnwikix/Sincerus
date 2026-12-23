@@ -964,14 +964,8 @@
   <data name="BackgroundShader_PS3XMB.Content" xml:space="preserve">
     <value>PS3 XMB</value>
   </data>
-  <data name="BackgroundShader_GradientFlow.Content" xml:space="preserve">
-    <value>Flujo de Gradiente</value>
-  </data>
   <data name="BackgroundShader_WavyBackground.Content" xml:space="preserve">
     <value>Fondo Ondulado</value>
-  </data>
-  <data name="BackgroundShader_ChromaticResonance.Content" xml:space="preserve">
-    <value>Bandas de Color</value>
   </data>
   <data name="BackgroundShader_LiquidFlow.Content" xml:space="preserve">
     <value>Flujo Líquido</value>
@@ -3869,14 +3863,8 @@ Servidor: {1}</value>
   <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
     <value>Flujo Líquido</value>
   </data>
-  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
-    <value>Flujo de Gradiente</value>
-  </data>
   <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
     <value>Fondo Ondulado</value>
-  </data>
-  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
-    <value>Bandas de Color</value>
   </data>
   <data name="ShaderPluginFallbackNotice" xml:space="preserve">
     <value>No se encontró la carpeta del shader seleccionado. Se usa Fluido temporalmente.</value>

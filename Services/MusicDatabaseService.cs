@@ -1240,11 +1240,15 @@ namespace WinUIMusicPlayer.Services
                 AppViewModel.PlaybackHdrPeakNits = settings.PlaybackHdrPeakNits;
                 AppViewModel.PlaybackSpectrum.Options = settings.PlaybackSpectrum;
                 AppViewModel.PlaybackHdrEnabled = settings.PlaybackHdrEnabled;
-                AppViewModel.BackgroundShader = (AnimatedWin2dControls.BackgroundShaderMode)settings.BackgroundShader;
+                var restoredMode = settings.BackgroundShader is >= 0 and <= byte.MaxValue &&
+                                   Enum.IsDefined((AnimatedWin2dControls.BackgroundShaderMode)(byte)settings.BackgroundShader)
+                    ? (AnimatedWin2dControls.BackgroundShaderMode)(byte)settings.BackgroundShader
+                    : AnimatedWin2dControls.BackgroundShaderMode.FluidBackground;
+                AppViewModel.BackgroundShader = restoredMode;
                 AppViewModel.State.Preferences.Appearance.LoadShaderParams(settings.BackgroundShaderParams);
                 AppViewModel.BackgroundShaderId = !string.IsNullOrWhiteSpace(settings.BackgroundShaderId)
-                    ? settings.BackgroundShaderId
-                    : AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode((AnimatedWin2dControls.BackgroundShaderMode)settings.BackgroundShader);
+                    ? AnimatedWin2dControls.Background.BackgroundShaderId.Normalize(settings.BackgroundShaderId)
+                    : AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode(restoredMode);
                 AppViewModel.IsFogEffectEnabled = settings.IsFogEffectEnabled;
                 AppViewModel.IsSnowEffectEnabled = settings.IsSnowEffectEnabled;
                 AppViewModel.IsRaindropEffectEnabled = settings.IsRaindropEffectEnabled;

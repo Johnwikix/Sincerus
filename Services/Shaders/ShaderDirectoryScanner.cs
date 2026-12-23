@@ -7,8 +7,11 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Runtime.InteropServices.WindowsRuntime;
 using AnimatedWin2dControls.Background;
 using AnimatedWin2dControls.Background.Hlsl;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace WinUIMusicPlayer.Services.Shaders;
 
@@ -36,6 +39,7 @@ public sealed class ShaderDirectoryScanner
     public const long MaxTotalBytesPerPlugin = 16L * 1024 * 1024;
     public const int MaxManifestBytes = 256 * 1024;
     public const int MaxShaderBytes = D2DShaderCompiler.MaxShaderFileBytes;
+    public const int MaxBytecodeBytes = 4 * 1024 * 1024;
     public const int MaxTextureBytes = 4 * 1024 * 1024;
     public const int MaxTextureDimension = 2048;
 
@@ -364,6 +368,7 @@ public sealed class ShaderDirectoryScanner
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         string entryRel = manifest.Entry!.Trim();
+        bool entryIsBytecode = string.Equals(Path.GetExtension(entryRel), ".cso", StringComparison.OrdinalIgnoreCase);
         if (!TryResolveContainedFile(rootFull, rootPrefix, entryRel, out string entryPath, out string? pathError))
         {
             return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
@@ -373,7 +378,7 @@ public sealed class ShaderDirectoryScanner
         byte[] entryBytes;
         try
         {
-            entryBytes = ReadAllBytesNoLock(entryPath, MaxShaderBytes);
+            entryBytes = ReadAllBytesNoLock(entryPath, entryIsBytecode ? MaxBytecodeBytes : MaxShaderBytes);
         }
         catch (IOException ex) when (IsSharingViolation(ex))
         {
@@ -387,7 +392,7 @@ public sealed class ShaderDirectoryScanner
                 capabilities, renderConfig, parameters, BackgroundShaderStatus.ManifestInvalid, null, $"Failed to read '{entryRel}': {ex.Message}");
         }
 
-        // Load and validate static textures into memory (zero persistent file locks).
+        // Load, validate, and decode static textures to RGBA8 on the background scanner thread (zero UI-thread blocking/locks).
         var textureBindings = new List<ShaderTextureBinding>();
         if (manifest.Textures is { Count: > 0 } texManifests)
         {
@@ -423,19 +428,30 @@ public sealed class ShaderDirectoryScanner
                         capabilities, renderConfig, parameters, BackgroundShaderStatus.ManifestInvalid, null, $"Texture '{texRel}': {dimError}");
                 }
 
+                int decodedW = 0, decodedH = 0;
+                byte[]? rgbaPixels = null;
+                if (!TryDecodeTextureRgba8(texBytes, out decodedW, out decodedH, out rgbaPixels, out string? decodeError))
+                {
+                    return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
+                        capabilities, renderConfig, parameters, BackgroundShaderStatus.ManifestInvalid, null, $"Texture '{texRel}': {decodeError}");
+                }
+
                 bool linear = !string.Equals(tex.Filter, "nearest", StringComparison.OrdinalIgnoreCase) &&
                               !string.Equals(tex.Filter, "point", StringComparison.OrdinalIgnoreCase);
                 bool wrap = string.Equals(tex.Address, "wrap", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(tex.Address, "repeat", StringComparison.OrdinalIgnoreCase);
 
-                textureBindings.Add(new ShaderTextureBinding(tex.Slot, texRel, linear, wrap, texBytes));
+                textureBindings.Add(new ShaderTextureBinding(tex.Slot, texRel, linear, wrap, texBytes, decodedW, decodedH, rgbaPixels));
             }
         }
 
-        // Compute content hash over wrapper signature + manifest + entry + all .hlsli files + textures.
+        // Compute sourceCompileHash (excludes manifest.json so precompiledHash can live inside manifest.json without circularity).
         string compileSig = D2DShaderCompiler.BuildCompileSignature(capabilities, renderConfig, textureBindings, parameters);
-        byte[] extraHashBytes = ComputeExtraContentBytes(rootFull, manifestBytes, textureBindings);
-        string contentHash = ShaderBytecodeCache.ComputeHashKey(compileSig, entryBytes, extraHashBytes);
+        byte[] extraSourceBytes = ComputeExtraSourceBytes(rootFull, textureBindings);
+        string sourceCompileHash = ShaderBytecodeCache.ComputeHashKey(compileSig, entryBytes, extraSourceBytes);
+
+        // Full contentHash includes manifestBytes (for quarantine & disk cache invalidation when render/capability config changes).
+        string contentHash = ShaderBytecodeCache.ComputeHashKey(compileSig, entryBytes, ComputeManifestAndExtraHash(manifestBytes, extraSourceBytes));
 
         // Quarantine check before compiling / activating.
         if (_quarantineStore is not null && _quarantineStore.IsQuarantined(pluginId, contentHash, out string? qReason))
@@ -445,25 +461,34 @@ public sealed class ShaderDirectoryScanner
                 qReason ?? "Shader was quarantined after a previous failure.");
         }
 
-        byte[]? bytecode = _bytecodeCache?.TryLoad(contentHash);
-        if (bytecode is null)
+        byte[]? bytecode;
+        if (entryIsBytecode)
         {
-            string sourceText = Encoding.UTF8.GetString(StripUtf8Bom(entryBytes));
-            var compileResult = D2DShaderCompiler.Compile(
-                sourceText,
-                rootFull,
-                entryRel,
-                capabilities,
-                textureBindings,
-                parameters);
-            if (!compileResult.Success || compileResult.Bytecode is null)
+            bytecode = entryBytes;
+        }
+        else
+        {
+            bytecode = TryLoadMatchingPrecompiledBytecode(rootFull, rootPrefix, manifest, sourceCompileHash);
+            bytecode ??= _bytecodeCache?.TryLoad(contentHash);
+            if (bytecode is null)
             {
-                return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
-                    capabilities, renderConfig, parameters, BackgroundShaderStatus.CompileFailed, contentHash,
-                    compileResult.ErrorMessage ?? "Shader compilation failed.");
+                string sourceText = Encoding.UTF8.GetString(StripUtf8Bom(entryBytes));
+                var compileResult = D2DShaderCompiler.Compile(
+                    sourceText,
+                    rootFull,
+                    entryRel,
+                    capabilities,
+                    textureBindings,
+                    parameters);
+                if (!compileResult.Success || compileResult.Bytecode is null)
+                {
+                    return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
+                        capabilities, renderConfig, parameters, BackgroundShaderStatus.CompileFailed, contentHash,
+                        compileResult.ErrorMessage ?? "Shader compilation failed.");
+                }
+                bytecode = compileResult.Bytecode;
+                _bytecodeCache?.Save(contentHash, bytecode);
             }
-            bytecode = compileResult.Bytecode;
-            _bytecodeCache?.Save(contentHash, bytecode);
         }
 
         var descriptor = new BackgroundShaderDescriptor(
@@ -619,12 +644,42 @@ public sealed class ShaderDirectoryScanner
         }
     }
 
-    private static byte[] ComputeExtraContentBytes(string rootDir, byte[] manifestBytes, List<ShaderTextureBinding> textures)
+    private static byte[]? TryLoadMatchingPrecompiledBytecode(
+        string rootFull,
+        string rootPrefix,
+        ShaderPluginManifest manifest,
+        string sourceCompileHash)
+    {
+        if (string.IsNullOrWhiteSpace(manifest.Precompiled) || string.IsNullOrWhiteSpace(manifest.PrecompiledHash))
+            return null;
+        if (!string.Equals(manifest.PrecompiledHash.Trim(), sourceCompileHash, StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!TryResolveContainedFile(rootFull, rootPrefix, manifest.Precompiled.Trim(), out string csoPath, out _))
+            return null;
+        try
+        {
+            byte[] cso = ReadAllBytesNoLock(csoPath, MaxBytecodeBytes);
+            return cso.Length > 0 ? cso : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static byte[] ComputeManifestAndExtraHash(byte[] manifestBytes, byte[] extraSourceBytes)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(manifestBytes);
+        hash.AppendData(extraSourceBytes);
+        return hash.GetHashAndReset();
+    }
 
-        // Include every .hlsli under the plugin directory so editing an included helper invalidates cache and quarantine.
+    public static byte[] ComputeExtraSourceBytes(string rootDir, IReadOnlyList<ShaderTextureBinding> textures)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        // Include every .hlsli under the plugin directory so editing an included helper invalidates cache and precompiled hash.
         try
         {
             foreach (string hlsli in Directory.EnumerateFiles(rootDir, "*.hlsli", SearchOption.AllDirectories)
@@ -649,6 +704,41 @@ public sealed class ShaderDirectoryScanner
         }
 
         return hash.GetHashAndReset();
+    }
+
+    private static bool TryDecodeTextureRgba8(byte[] imageBytes, out int width, out int height, out byte[]? pixels, out string? error)
+    {
+        width = 0;
+        height = 0;
+        pixels = null;
+        try
+        {
+            using var stream = new InMemoryRandomAccessStream();
+            stream.WriteAsync(imageBytes.AsBuffer()).AsTask().GetAwaiter().GetResult();
+            stream.Seek(0);
+            var decoder = BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
+            width = (int)decoder.PixelWidth;
+            height = (int)decoder.PixelHeight;
+            if (width <= 0 || height <= 0 || width > MaxTextureDimension || height > MaxTextureDimension)
+            {
+                error = $"Dimensions {width}x{height} exceed limit ({MaxTextureDimension}x{MaxTextureDimension}).";
+                return false;
+            }
+            var data = decoder.GetPixelDataAsync(
+                BitmapPixelFormat.Rgba8,
+                BitmapAlphaMode.Premultiplied,
+                new BitmapTransform(),
+                ExifOrientationMode.IgnoreExifOrientation,
+                ColorManagementMode.DoNotColorManage).AsTask().GetAwaiter().GetResult();
+            pixels = data.DetachPixelData();
+            error = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = $"Failed to decode image: {ex.Message}";
+            return false;
+        }
     }
 
     private static bool TryResolveContainedFile(

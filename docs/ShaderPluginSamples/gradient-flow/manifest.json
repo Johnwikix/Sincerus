@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "community.sincerus.gradient-flow",
+  "version": "1.0.0",
+  "minHostVersion": "1.0.0",
+  "name": {
+    "default": "Gradient Flow",
+    "de": "Farbverlauf",
+    "en": "Gradient Flow",
+    "es": "Flujo de Gradiente",
+    "ja": "グラデーションフロー",
+    "ru": "Поток градиента",
+    "tr": "Gradyan akışı",
+    "zh-CN": "渐变流动"
+  },
+  "description": {
+    "default": "4-color smooth flowing gradient background (ported from DevWinUI GradientFlowShader / Shadertoy wdyczG).",
+    "zh-CN": "从默认内置迁出的 4 色平滑渐变流动背景（移植自 DevWinUI GradientFlowShader）。"
+  },
+  "author": "Sincerus",
+  "license": "MIT",
+  "entry": "shader.hlsl",
+  "precompiled": "shader.cso",
+  "precompiledHash": "951a4a4bc849245508a4a5e5f4830154f504d991ba55176ed43a454a8bb83878",
+  "render": {
+    "hdrMode": "native",
+    "renderScale": 1.0,
+    "postBlurRatio": 0.0,
+    "previewTime": 1.0
+  },
+  "capabilities": {
+    "needsArtwork": false,
+    "needsAudio": false
+  }
+}

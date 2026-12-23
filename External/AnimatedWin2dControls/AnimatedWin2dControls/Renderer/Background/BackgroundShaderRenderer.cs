@@ -23,9 +23,7 @@ public static class BackgroundShaderRenderer
         BackgroundShaderMode.PS3XMB => new PS3XMBBackgroundRenderer(),
         BackgroundShaderMode.RotatingMesh => new RotatingMeshBackgroundRenderer(),
         BackgroundShaderMode.LiquidFlow => new LiquidFlowBackgroundRenderer(),
-        BackgroundShaderMode.GradientFlow => new GradientFlowBackgroundRenderer(),
         BackgroundShaderMode.WavyBackground => new WavyBackgroundRenderer(),
-        BackgroundShaderMode.ChromaticResonance => new ChromaticResonanceBackgroundRenderer(),
         _ => new FluidBackgroundRenderer(),
     };
 
