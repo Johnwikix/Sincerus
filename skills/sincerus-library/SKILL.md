@@ -1,6 +1,6 @@
 ---
 name: sincerus-library
-description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查询或压缩维护曲库、补全或纠正标签、调整歌曲分组、写回本地音频、识别原词、标记纯音乐、翻译缺失歌词、读写播放器设置、接续批次或撤销整理。Use for Sincerus library queries, compacting, metadata corrections, song grouping, file tag writes, lyric translations and undo.
+description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查询或压缩维护曲库、补全或纠正标签、调整歌曲分组、写回本地音频、识别原词、标记纯音乐、补充缺失的翻译、读写播放器设置、接续批次或撤销整理。Use for Sincerus library queries, compacting, metadata corrections, song grouping, file tag writes, lyric translations and undo.
 ---
 
 # 整理 Sincerus 曲库

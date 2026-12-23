@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
+using WinUIMusicPlayer.Services.Shaders;
 using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.ViewModel;
@@ -135,6 +136,7 @@ public sealed partial class LibraryAccessViewModel
         new("LibraryPromptBatchUndo", "LibraryPromptTitleBatchUndo"),
         new("LibraryPromptCompact", "LibraryPromptTitleCompact"),
         new("LibraryPromptSettings", "LibraryPromptTitleSettings"),
+        new("LibraryPromptShader", "LibraryPromptTitleShader"),
     ];
 
     public IReadOnlyList<LibraryPromptPreset> PromptPresets => s_promptPresets;
@@ -154,8 +156,18 @@ public sealed partial class LibraryAccessViewModel
     public void CopySelectedPrompt() =>
         CopyPrompt(s_promptPresets[_selectedPromptIndex].Key);
 
-    public void CopyPrompt(string resourceKey) =>
-        CopyToClipboard(ToolUtils.GetString(resourceKey), ToolUtils.GetString("LibraryCopiedPrompt"));
+    public void CopyPrompt(string resourceKey)
+    {
+        string content = ToolUtils.GetString(resourceKey);
+        if (string.Equals(resourceKey, "LibraryPromptShader", StringComparison.Ordinal))
+        {
+            content = string.Format(
+                CultureInfo.CurrentCulture,
+                content,
+                BackgroundShaderPluginService.GetDefaultRootDirectory());
+        }
+        CopyToClipboard(content, ToolUtils.GetString("LibraryCopiedPrompt"));
+    }
 
     private void CopyToClipboard(string content, string successMessage)
     {

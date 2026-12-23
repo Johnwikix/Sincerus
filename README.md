@@ -121,7 +121,8 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 全程 float64 高精度音频管线，24bit 源位透明处理
 
 - 🌈 **动态着色器背景与逐字歌词**
-  - 7 种动态着色器背景（流体、PS3 XMB、旋转网格、液态流、渐变流动、波动、色彩共振），按封面取色实时渲染，支持背景光波、雾化等氛围效果，也可使用自定义图片背景
+  - 5 种内置动态着色器背景（流体、PS3 XMB、旋转网格、液态流、波动），按封面取色实时渲染，支持背景光波、雾化等氛围效果，也可使用自定义图片背景
+  - 支持目录式社区 HLSL 背景着色器插件热加载：放入 `Documents\OriginalSoundPlayer\ShaderBackgrounds\` 即可自动识别并在保存后约 300ms 热重载（无缝继承动画时间），支持声明式参数（滑块/开关/选项）、静态纹理、封面与音频响应、预编译 `.cso` 免编译秒开、`auto-sdr` / `native` HDR 映射及异常/GPU TDR 自动隔离；详见[插件编写指南](docs/ShaderBackgroundPluginGuide.md)与[官方示例包](docs/ShaderPluginSamples/)（原「渐变流动」「色彩共振」已迁出为预编译示例插件）
   - 播放页支持 HDR 着色器背景、标题和逐字歌词，参考白点与峰值可调，并随显示器的 SDR/HDR 状态切换。支持视差和频谱辉光
   - 播放页逐字歌词动效：逐字点亮、字符浮动与缩放，换行采用流波弹簧、逐行错峰等缓动曲线（可调），歌词字号、颜色与透明度均可自定义
   - 独立桌面歌词窗口：逐字/逐行模式、双行显示（原文+翻译）、描边发光、雾化/飘雪/雨滴特效与自定义配色，锁定不挡操作
@@ -162,15 +163,15 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 - 🗃️ **数据与基础能力**
   - SQLite 存储音乐库与播放列表数据
-  - [官方 Agent Skill 与可选 MCP 接口](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) 支持查询、补全缺失标签、翻译歌词和批量撤销。默认启用「数据库只读」。
+  - [官方 Agent Skill 与可选 MCP 接口](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) 支持查询、补全缺失标签、补充缺失的翻译、音频识词、在线调整播放器设置和批量撤销。默认启用「数据库只读」。
   - 单实例运行，二次启动会激活已有窗口；窗口最小尺寸保护
 
 ### 用 Agent 整理本地曲库
 
-在「设置 → 常规 → 曲库命令行访问」中选择三档权限（默认「数据库只读」，无需手动开启）：`数据库只读` / `数据库读写操作` / `允许写入文件`。安装包随附 `sincerus-cli.exe`、[官方 Skill](skills/sincerus-library/SKILL.md) 和可选的本地 MCP 服务（`sincerus-cli.exe mcp --access read|export|write`，分别提供 5 / 6 / 18 个工具），播放器运行或退出后均可使用（自动在在线/离线模式间切换）。展开设置项可一键复制 Skill 安装提示词、MCP 配置和示例提示词。
+在「设置 → 常规 → 曲库命令行访问」中选择三档权限（默认「数据库只读」，无需手动开启）：`数据库只读` / `数据库读写操作` / `允许写入文件`。安装包随附 `sincerus-cli.exe`、[官方 Skill](skills/sincerus-library/SKILL.md) 和可选的本地 MCP 服务（`sincerus-cli.exe mcp --access read|export|write`，分别提供 5 / 6 / 18 个工具），播放器运行或退出后均可使用（自动在在线/离线模式间切换）。展开设置项可一键复制 Skill 安装提示词、MCP 配置和 9 类预设提示词（含曲库体检、补全缺失标签、补充缺失的翻译、音频识词、纠正/分组、批次续做与撤销、数据库压缩、在线设置及编写背景着色器）。
 
 - **检索与过滤**：`tracks list` 支持 `--search <关键词>`（按标题、艺术家、专辑或文件路径不区分大小写匹配）和 `--missing <字段>` 筛选，支持 `lyrics missing` / `lyrics export` 导出缺失译文；普通本地曲目（FLAC、WAV、M4A、OGG、WavPack、DSF 等）均可查询和修改曲库信息。CUE 分轨暂不参与 CLI 操作。
-- **权限与安全**：三档权限均持续有效（无 24 小时到期），单次授权配额 50,000 项 / 256 MiB。「数据库读写操作」包含导出原词及所有仅改数据库的补缺、纠正、改组、补读标签、译文与撤销（直接执行并保留完整撤销记录，译文独立保存于 `AutomationTranslation` 并在播放时合成展示、歌曲信息页提示已通过 CLI 补全）；切换至「允许写入文件」后方可执行本地 FLAC / MP3 音频标签写回，始终保留同目录 `.bak` 原件用于恢复。
+- **权限与安全**：三档权限均持续有效（无 24 小时到期），单次授权配额 50,000 项 / 256 MiB。「数据库读写操作」包含导出原词及所有仅改数据库的补缺、纠正、改组、补读标签、译文与撤销（直接执行并保留完整撤销记录，译文独立保存于 `LyricsTranslation` 并在播放时合成展示、歌曲信息页提示已通过 CLI 补全）；切换至「允许写入文件」后方可执行本地 FLAC / MP3 音频标签写回，始终保留同目录 `.bak` 原件用于恢复。
 
 ```powershell
 # 查看状态与检索曲目
@@ -347,6 +348,7 @@ Add-AppxPackage -Register "$layout\AppxManifest.xml"
 应用程序数据存储位置：
 
 - 用户数据：`%userprofile%\documents\OriginalSoundPlayer`
+- 社区着色器插件：`%userprofile%\Documents\OriginalSoundPlayer\ShaderBackgrounds`
 - 响度分析缓存：`%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache`（Store 打包安装时经 MSIX 虚拟化重定向至 `%LOCALAPPDATA%\Packages\<包家族名>\LocalCache\Local\` 下的同名目录）
 
 ### 曲库迁移备份与恢复

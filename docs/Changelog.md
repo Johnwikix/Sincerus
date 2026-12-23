@@ -1,3 +1,8 @@
+## 2026-12-23 新增背景着色器预设提示词、更名缺译提示词并更新 README
+
+- `ViewModel/LibraryOnboardingViewModel.cs` 与 7 语种 `Strings/*/Resources.resw`：在示例提示词下拉菜单末尾新增第 9 项「编写背景着色器」（`LibraryPromptShader` / `LibraryPromptTitleShader`），复制时自动填入当前用户的实际插件目录（`BackgroundShaderPluginService.GetDefaultRootDirectory()`）及完整 `manifest.json` / `ps_4_0` HLSL 契约说明；将 `LibraryPromptTitleLyrics` 文案由「翻译缺失歌词」统一调整为「补充缺失的翻译」（7 语种同步更新）。
+- `skills/sincerus-library/SKILL.md`、`README.md`、`README.en.md`：同步将 `SKILL.md` 描述中的「翻译缺失歌词」改为「补充缺失的翻译」；更新中英文 README 的动态着色器背景说明（5 种内置 + 目录式社区 HLSL/CSO 热重载插件及文档/示例链接，注明原渐变流动与色彩共振已迁出为预编译示例）、Agent/CLI 提示词列表（9 类）与 `LyricsTranslation` 表名，并补充社区着色器插件数据目录。
+
 ## 2026-12-23 修复着色器插件系统审查发现的时序、TDR 探针、哈希校验与回归问题
 
 - `External/AnimatedWin2dControls/AnimatedWin2dControls/Background/Hlsl/{D2DShaderCompiler,HlslPluginBackgroundRenderer}.cs`、`Controls/NowPlayingCanvas.cs`、`View/PlayingDetailControl.xaml(.cs)`、`ViewModel/AppViewModel.Settings.cs`：`BackgroundShaderParameters` 改为 `DependencyProperty` 并通过 `x:Bind` 与 `BackgroundShaderId` 同步传入（消除首次打开参数未生效与修改滞后一拍），增加 `EnsureActivePluginLoaded` 闭合启动竞态；分离 `_paramGate` 锁并增加 uniform 脏检查（异常回退同步复位 `_seedUploaded`/`_paramsDirty`）；`AutoSdr` 模式向着色器注入 `uHdrWhite = 0` 避免双重 HDR 变换；`LoadResources` 捕获损坏字节码异常转为熔断回调，渲染器释放 `_gate` 后再派发失败/健康回调，仅在真实 `Draw + Flush` 成功后计数健康帧；SDR↔HDR 设备切换时重新布防 TDR 探针；`PlayingDetailControl.OnShaderPluginsReloaded` 在 UI 线程复核 `ids.Contains(currentId)`；`D2DShaderCompiler` 按入口文件子目录解析 `#include`、传递共享锁重试标志、在 `finally` 兜底释放未关闭原生缓冲并修正 `ps_4_0` 注释。
