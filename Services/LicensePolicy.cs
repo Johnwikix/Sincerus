@@ -18,15 +18,17 @@ public enum LicenseFeature
     DsdBitstream = 1 << 8,
     Surround51 = 1 << 9,
     AtmosPassthrough = 1 << 10,
+    MqaCore = 1 << 11,
     AllDsp = Convolution | LoudnessNormalization | Preamp | Balance | ChannelSwap | Mono | Crossfeed | StereoWidth,
-    AllOutput = DsdBitstream | Surround51 | AtmosPassthrough
+    AllOutput = DsdBitstream | Surround51 | AtmosPassthrough | MqaCore
 }
 
 /// <summary>产品门控清单。UI、偏好写入和播放端快照共用；调整已有功能的收费范围只修改此清单。</summary>
 public static class LicensePolicy
 {
     public const LicenseFeature RestrictedFeatures = LicenseFeature.Convolution
-        | LicenseFeature.DsdBitstream | LicenseFeature.Surround51 | LicenseFeature.AtmosPassthrough;
+        | LicenseFeature.DsdBitstream | LicenseFeature.Surround51 | LicenseFeature.AtmosPassthrough
+        | LicenseFeature.MqaCore;
 
     public static bool Contains(LicenseFeature restricted, LicenseFeature feature) => (restricted & feature) != 0;
 
@@ -82,5 +84,6 @@ public static class LicensePolicy
         if (Contains(restricted, LicenseFeature.DsdBitstream)) settings.IsDopEnabled = false;
         if (Contains(restricted, LicenseFeature.Surround51)) settings.ExperimentalSurround51 = false;
         if (Contains(restricted, LicenseFeature.AtmosPassthrough)) settings.ExperimentalAtmosPassthrough = false;
+        if (Contains(restricted, LicenseFeature.MqaCore)) settings.MqaCoreEnabled = false;
     }
 }

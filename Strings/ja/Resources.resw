@@ -1993,6 +1993,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>有効なライセンスがありません。5.1 出力はロックされています。「設定 → このアプリについて」で製品版を購入すると解除できます</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>有効なライセンスがありません。Atmos HDMI パススルーはロックされています。「設定 → このアプリについて」で製品版を購入すると解除できます</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>有効なライセンスがありません。MQA Core デコードはロックされています。「設定 → このアプリについて」で製品版を購入すると解除できます</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>一部の高度な出力機能には製品版ライセンスが必要です。購入すると解除され、保存済みの設定は保持されます。</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>再生詳細ページ表示中はデスクトップ歌詞を隠す</value>

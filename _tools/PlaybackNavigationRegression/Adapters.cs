@@ -178,6 +178,8 @@ namespace WinUIMusicPlayer.ViewModel
         public bool CanPublishState => CanStartPlayback;
         public bool IsPlaybackEngineReady => true;
         public bool CanStartPlayback { get; set; } = true;
+        public bool MqaCoreAllowed { get; set; } = true;
+        partial void NotifyMqaCoreLicenseChanged();
         public BulkObservableCollection<Music> CurrentPlayingList { get => State.Queue.Playing; set => State.Queue.Replace(value); }
         public WinUIMusicPlayer.Utils.ToolUtils.PlayMode CurrentPlayMode { get => State.Queue.Mode; set => State.Queue.Mode = value; }
         public Music? CurrentPlayingMusic

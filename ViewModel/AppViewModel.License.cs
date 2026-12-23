@@ -40,6 +40,8 @@ namespace WinUIMusicPlayer.ViewModel
                     OnPropertyChanged(nameof(AtmosPassthroughAllowed));
                     OnPropertyChanged(nameof(Surround51CardDescription));
                     OnPropertyChanged(nameof(AtmosCardDescription));
+                    OnPropertyChanged(nameof(MqaCoreAllowed));
+                    NotifyMqaCoreLicenseChanged();
                     OnPropertyChanged(nameof(OutputLicenseRestricted));
                 }
             }
@@ -52,7 +54,10 @@ namespace WinUIMusicPlayer.ViewModel
         public bool Surround51Allowed => !_licenseService.IsFeatureRestricted(LicenseFeature.Surround51);
         /// <summary>Atmos HDMI 直通仅在许可不受限时可编辑。</summary>
         public bool AtmosPassthroughAllowed => !_licenseService.IsFeatureRestricted(LicenseFeature.AtmosPassthrough);
+        /// <summary>MQA Core 软件展开仅在许可不受限时可编辑。</summary>
+        public bool MqaCoreAllowed => !_licenseService.IsFeatureRestricted(LicenseFeature.MqaCore);
         public bool OutputLicenseRestricted => _licenseService.IsFeatureRestricted(LicenseFeature.AllOutput);
+        partial void NotifyMqaCoreLicenseChanged();
         /// <summary>5.1 卡片保留正常说明，受限时显示购买提示。</summary>
         public string Surround51CardDescription => ToolUtils.GetString(!Surround51Allowed
             ? "LicenseSurround51Locked" : "ExperimentalSurround51Description");

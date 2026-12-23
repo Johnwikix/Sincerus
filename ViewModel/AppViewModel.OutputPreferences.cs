@@ -16,10 +16,19 @@ public partial class AppViewModel
         audio.ExperimentalAtmosPassthrough = saved.ExperimentalAtmosPassthrough;
     }
 
+    /// <summary>Gets or sets the saved MQA Core unfolding preference when licensed.</summary>
     public bool MqaCoreEnabled
     {
         get => State.Preferences.Audio.MqaCoreEnabled;
-        set => State.Preferences.Audio.MqaCoreEnabled = value;
+        set
+        {
+            if (!MqaCoreAllowed)
+            {
+                OnPropertyChanged(nameof(MqaCoreEnabled));
+                return;
+            }
+            State.Preferences.Audio.MqaCoreEnabled = value;
+        }
     }
 
     /// <summary>Gets or sets the saved DSD bitstream preference when licensed.</summary>

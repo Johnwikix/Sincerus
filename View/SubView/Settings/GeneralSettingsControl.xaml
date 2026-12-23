@@ -119,6 +119,7 @@
                     <ToggleSwitch
                         MinWidth="0"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                        IsEnabled="{x:Bind ViewModel.AppViewModel.MqaCoreAllowed, Mode=OneWay}"
                         IsOn="{x:Bind ViewModel.AppViewModel.MqaCoreEnabled, Mode=TwoWay}" />
                 </controls:SettingsCard>
 

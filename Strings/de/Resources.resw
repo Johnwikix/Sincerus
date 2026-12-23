@@ -1993,6 +1993,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>Keine aktive Lizenz: 5.1-Ausgabe ist gesperrt. Vollversion unter Einstellungen → Info kaufen</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>Keine aktive Lizenz: Atmos-HDMI-Passthrough ist gesperrt. Vollversion unter Einstellungen → Info kaufen</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>Keine aktive Lizenz: MQA Core-Dekodierung ist gesperrt. Vollversion unter Einstellungen → Info kaufen</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>Einige erweiterte Ausgabefunktionen erfordern die Vollversion. Durch den Kauf werden sie freigeschaltet; gespeicherte Einstellungen bleiben erhalten.</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>Desktop-Liedtexte auf der Wiedergabedetailseite ausblenden</value>

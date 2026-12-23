@@ -64,7 +64,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，原词用 `lyrics`，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
-设置命令常见返回码：`online_required`（退出码 `4`，自动路由找不到播放器或传入了 `--mode offline`；显式 `--mode online` 找不到播放器时返回 `not_ready`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应 DSP 项受许可限制）。`settings set`/`reset` 会先全量校验，在 UI 线程依次应用后立即刷盘。设置命令不使用批次回执，写入响应丢失或保存失败时请先用 `settings get` 复核（`general.language` 返回 `restartRequired: true`）。
+设置命令常见返回码：`online_required`（退出码 `4`，自动路由找不到播放器或传入了 `--mode offline`；显式 `--mode online` 找不到播放器时返回 `not_ready`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应音频或 DSP 项受许可限制）。`settings set`/`reset` 会先全量校验，在 UI 线程依次应用后立即刷盘。设置命令不使用批次回执，写入响应丢失或保存失败时请先用 `settings get` 复核（`general.language` 返回 `restartRequired: true`）。
 
 ## PowerShell 7 示例
 

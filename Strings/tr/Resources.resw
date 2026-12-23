@@ -1993,6 +1993,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>Etkin lisans yok: 5.1 çıkış kilitli. Kilidi açmak için Ayarlar → Hakkında bölümünden tam sürümü satın alın</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>Etkin lisans yok: Atmos HDMI passthrough kilitli. Kilidi açmak için Ayarlar → Hakkında bölümünden tam sürümü satın alın</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>Etkin lisans yok: MQA Core çözme kilitli. Kilidi açmak için Ayarlar → Hakkında bölümünden tam sürümü satın alın</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>Bazı gelişmiş çıkış özellikleri tam lisans gerektirir. Kilidini açmak için satın alın; kaydedilmiş ayarlarınız korunur.</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>Çalma ayrıntıları sayfasındayken masaüstü şarkı sözlerini gizle</value>

@@ -1,3 +1,12 @@
+## 2026-12-23 MQA Core 软件展开加入许可门控
+
+- `Services/LicensePolicy.cs`：新增 `LicenseFeature.MqaCore = 1 << 11` 并纳入 `AllOutput` 与 `RestrictedFeatures`，在 `ApplyOutputRestrictions` 中受限时仅对发往引擎的 IPC 快照置 `MqaCoreEnabled = false`（不改写持久化偏好，不改动 `External/AudioPlayer`，沿用“下次打开曲目生效”与取消无间隙预加载语义）。
+- `ViewModel/AppViewModel.{License,Mqa,OutputPreferences}.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml`、`View/SubView/SettingsDialog.xaml`：新增 `MqaCoreAllowed` 与分部通知 `NotifyMqaCoreLicenseChanged`，为 `MqaCoreEnabled` setter 增加许可守卫（保留 `RestoreOutputPreferences` 恢复历史值），受限时锁定开关并将说明/提示切换为 `LicenseMqaCoreLocked`（覆盖普通与失败说明）。
+- `Services/AutomationHost/SettingsAutomationService.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：为 `audio.mqaCoreEnabled` 标注 `LicenseFeature.MqaCore`（读取返回 `licenseRestricted: true`，写入/按需重置返回 `license_required`，按类别重置跳过受限项），同步更新文档并新增 7 语种独立资源键 `LicenseMqaCoreLocked`。
+- `_tools/LicenseRegression/{Program,StartupPreferenceChecks}.cs`、`_tools/PlaybackNavigationRegression/{Adapters,Program}.cs`、`_tools/SettingsNavigationUiRegression/DialogFixtures.cs`：将启动/试用到期组合测试扩展至 4 个输出开关（64 启动 + 16 到期）并补充 `MqaCore` 独立门控、`MqaCoreAllowed` 与 `LicenseMqaCoreLocked` 断言。
+- 兼容性说明：存量已开启 MQA Core 软件展开的用户在许可未激活或 Store 不可用时暂时关闭展开但保留已保存偏好，购买或试用恢复后自动生效；MQA 音源识别与音质徽标保持免费。
+- 验证：21 个改动文件静态检查通过（CRLF、零 `{Binding`、7 份 `Resources.resw` 合法且含 `LicenseMqaCoreLocked`）；`LicenseRegression`（Release）与 `PlaybackNavigationRegression` 全部通过；全新目录 Release/x64 剪裁及 ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `46B9892D3201981DA18B6DA3D1093F9938F85480FB9AFF69F60000ED278F3144`，ReadyToRun header `196`）确认保留 `AppViewModel.get_MqaCoreAllowed`/`get_MqaCoreDescription`/`get_MqaCoreEnabled`/`set_MqaCoreEnabled`、`LicensePolicy.ApplyOutputRestrictions` 与 `LicenseFeature.MqaCore`，`resources.pri` 确认包含 `LicenseMqaCoreLocked`。未执行：GUI 实机设置页/弹窗交互测试，以及因既有无关缺口无法编译的两项 UI 回归工程（`SettingsNavigationUiRegression` 缺 `BackgroundShaderOptionItem`，`PlaybackNavigationUiRegression` 缺 `AutomationAudioCache.Store.cs`）。
+
 ## 2026-12-23 新增背景着色器预设提示词、更名缺译提示词并更新 README
 
 - `ViewModel/LibraryOnboardingViewModel.cs` 与 7 语种 `Strings/*/Resources.resw`：在示例提示词下拉菜单末尾新增第 9 项「编写背景着色器」（`LibraryPromptShader` / `LibraryPromptTitleShader`），复制时自动填入当前用户的实际插件目录（`BackgroundShaderPluginService.GetDefaultRootDirectory()`）及完整 `manifest.json` / `ps_4_0` HLSL 契约说明；将 `LibraryPromptTitleLyrics` 文案由「翻译缺失歌词」统一调整为「补充缺失的翻译」（7 语种同步更新）。

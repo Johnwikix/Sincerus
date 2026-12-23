@@ -123,6 +123,7 @@ namespace WinUIMusicPlayer.ViewModel
         public double LyricsBlurAmount { get; set; }
         public Windows.UI.Color LyricsCustomColor { get; set; }
         public Thickness LyricsMargin { get; set; }
+        public bool MqaCoreAllowed { get; set; }
         public string? MqaCoreDescription { get; set; }
         public bool MqaCoreEnabled { get; set; }
         public double Opacity { get; set; }

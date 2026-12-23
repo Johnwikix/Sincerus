@@ -131,6 +131,12 @@ internal static partial class Regression
         Check(test.Coordinator.MqaCoreFailed(id) && !test.Coordinator.MqaCoreFailed(id)
             && !vm.IsPlaying && !current.PlaybackMqa && vm.MqaCoreDescription == "MqaCoreFailed",
             "Core failure before start confirmation stops once and retains the failure explanation");
+        vm.MqaCoreAllowed = false;
+        Check(vm.MqaCoreDescription == "LicenseMqaCoreLocked",
+            "locked license explanation overrides Core failure description");
+        vm.MqaCoreAllowed = true;
+        Check(vm.MqaCoreDescription == "MqaCoreFailed",
+            "restored license restores Core failure explanation");
         test.Ipc.Progress = new(1, 1, 80, 10000, System.Diagnostics.Stopwatch.GetTimestamp(), true, PlaybackId: id);
         await Task.Delay(120);
         Check(test.Player.Played.SequenceEqual([current]) && test.Statistics.Starts == 0,
@@ -139,6 +145,12 @@ internal static partial class Regression
         vm.IsPlaying = true;
         Check(!test.Coordinator.MqaCoreFailed(id) && vm.IsPlaying && vm.MqaCoreDescription == "MqaCoreDescription",
             "same-track retry ignores the previous Core error");
+        vm.MqaCoreAllowed = false;
+        Check(vm.MqaCoreDescription == "LicenseMqaCoreLocked",
+            "locked license explanation overrides normal Core description");
+        vm.MqaCoreAllowed = true;
+        Check(vm.MqaCoreDescription == "MqaCoreDescription",
+            "restored license restores normal Core description");
         vm.ApplyMqaState(new(id, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 96000));
         Check(!current.PlaybackMqa, "stale Core update cannot mark a new occurrence");
     }

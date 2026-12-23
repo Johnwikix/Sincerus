@@ -19,13 +19,13 @@ internal static class StartupPreferenceChecks
         {
             // Each feature is independently saved on/off, across full, trial, inactive and failed queries.
             for (int outcome = 0; outcome < 4; outcome++)
-                for (int flags = 0; flags < 8; flags++)
+                for (int flags = 0; flags < 16; flags++)
                     await CheckStartupAsync(Path.Combine(directory, $"{outcome}-{flags}.json"), flags, outcome);
-            for (int flags = 0; flags < 8; flags++)
+            for (int flags = 0; flags < 16; flags++)
                 await CheckExpirationPersistenceAsync(Path.Combine(directory, $"expired-{flags}.json"), flags);
         }
         finally { Directory.Delete(directory, recursive: true); }
-        Console.WriteLine("PASS: 32 startup + 8 trial-expiration cases preserve every saved output flag through gated edits, production capture/save/reload, offline expiration and purchase recovery.");
+        Console.WriteLine("PASS: 64 startup + 16 trial-expiration cases preserve every saved output flag through gated edits, production capture/save/reload, offline expiration and purchase recovery.");
     }
 
     private static async Task CheckStartupAsync(string path, int flags, int outcome)
@@ -52,9 +52,6 @@ internal static class StartupPreferenceChecks
         vm.RestoreOutputPreferences(saved);
         AssertSaved(vm, saved, "restoration before Store lookup");
         Require(!saved.MqaCoreEnabled || notified.Contains(nameof(vm.MqaCoreEnabled)), "Core binding missed restoration");
-        vm.MqaCoreEnabled = !saved.MqaCoreEnabled;
-        Require(capture.CaptureAudio().MqaCoreEnabled != saved.MqaCoreEnabled, "Core toggle not captured");
-        vm.MqaCoreEnabled = saved.MqaCoreEnabled;
         Require(!saved.IsDopEnabled || notified.Contains(nameof(vm.IsDopEnabled)), "DSD binding missed restoration");
         Require(!saved.ExperimentalSurround51 || notified.Contains(nameof(vm.ExperimentalSurround51)), "5.1 binding missed restoration");
         Require(!saved.ExperimentalAtmosPassthrough || notified.Contains(nameof(vm.ExperimentalAtmosPassthrough)), "Atmos binding missed restoration");
@@ -80,13 +77,16 @@ internal static class StartupPreferenceChecks
         if (restricted) RejectEdits(vm, saved);
         else
         {
-            Require(notified.Contains(nameof(vm.DsdBitstreamAllowed))
+            Require(notified.Contains(nameof(vm.MqaCoreAllowed))
+                && notified.Contains(nameof(vm.DsdBitstreamAllowed))
                 && notified.Contains(nameof(vm.Surround51Allowed))
                 && notified.Contains(nameof(vm.AtmosPassthroughAllowed)), "Unlock did not notify the UI");
+            vm.MqaCoreEnabled = !saved.MqaCoreEnabled;
             vm.IsDopEnabled = !saved.IsDopEnabled;
             vm.ExperimentalSurround51 = !saved.ExperimentalSurround51;
             vm.ExperimentalAtmosPassthrough = !saved.ExperimentalAtmosPassthrough;
-            Require(vm.IsDopEnabled != saved.IsDopEnabled && vm.ExperimentalSurround51 != saved.ExperimentalSurround51
+            Require(vm.MqaCoreEnabled != saved.MqaCoreEnabled && vm.IsDopEnabled != saved.IsDopEnabled
+                && vm.ExperimentalSurround51 != saved.ExperimentalSurround51
                 && vm.ExperimentalAtmosPassthrough != saved.ExperimentalAtmosPassthrough, "Allowed user edits were rejected");
             vm.RestoreOutputPreferences(saved);
         }
@@ -138,7 +138,7 @@ internal static class StartupPreferenceChecks
 
     private static AudioPreferences CreatePreferences(int flags) => new()
     {
-        MqaCoreEnabled = flags is 2 or 3 or 4 or 7,
+        MqaCoreEnabled = (flags & 8) != 0,
         IsDopEnabled = (flags & 1) != 0,
         ExperimentalSurround51 = (flags & 2) != 0,
         ExperimentalAtmosPassthrough = (flags & 4) != 0,
@@ -148,6 +148,7 @@ internal static class StartupPreferenceChecks
 
     private static void RejectEdits(AppViewModel vm, AudioPreferences saved)
     {
+        vm.MqaCoreEnabled = !saved.MqaCoreEnabled;
         vm.IsDopEnabled = !saved.IsDopEnabled;
         vm.ExperimentalSurround51 = !saved.ExperimentalSurround51;
         vm.ExperimentalAtmosPassthrough = !saved.ExperimentalAtmosPassthrough;
@@ -166,7 +167,7 @@ internal static class StartupPreferenceChecks
         Require(output.IsDopEnabled == (!restricted && saved.IsDopEnabled)
             && output.ExperimentalSurround51 == (!restricted && saved.ExperimentalSurround51)
             && output.ExperimentalAtmosPassthrough == (!restricted && saved.ExperimentalAtmosPassthrough)
-            && output.MqaCoreEnabled == saved.MqaCoreEnabled
+            && output.MqaCoreEnabled == (!restricted && saved.MqaCoreEnabled)
             && output.IsEqualizerEnabled && output.Volume == .75f, "Output overlay changed saved/free settings");
         var dsp = LicensePolicy.ApplyDspRestrictions(saved.Dsp, license.RestrictedFeatures);
         Require(dsp.ConvolutionEnabled == !restricted && dsp.NormalizeLoudness == saved.Dsp.NormalizeLoudness

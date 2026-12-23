@@ -389,6 +389,7 @@
                             <ToggleSwitch
                                 MinWidth="0"
                                 AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('MqaCoreTitle')}"
+                                IsEnabled="{x:Bind VM.MqaCoreAllowed, Mode=OneWay}"
                                 IsOn="{x:Bind VM.MqaCoreEnabled, Mode=TwoWay}"
                                 ToolTipService.ToolTip="{x:Bind VM.MqaCoreDescription, Mode=OneWay}" />
                         </StackPanel>
