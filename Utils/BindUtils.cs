@@ -303,6 +303,14 @@ namespace WinUIMusicPlayer.Utils
             return isFluidBackgroundEnabled && backgroundShaderIndex == 0;
         }
 
+        public static bool IsLightWaveEnabled(bool isFluidBackgroundEnabled, string? backgroundShaderId)
+        {
+            return isFluidBackgroundEnabled &&
+                   string.Equals(AnimatedWin2dControls.Background.BackgroundShaderId.Normalize(backgroundShaderId),
+                       AnimatedWin2dControls.Background.BackgroundShaderId.Fluid,
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool BoolToBoolReConverter(bool value)
         {
             return !value;

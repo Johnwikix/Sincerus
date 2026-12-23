@@ -3856,4 +3856,52 @@ SHA-256：{5}
   <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>发音来源：在线刷新（未保存）</value></data>
   <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>发音来源：从音频重新读取（未保存）</value></data>
   <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>发音来源：从旧版记录恢复（未保存）</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>流体</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>旋转网格</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>液体流动</value>
+  </data>
+  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
+    <value>渐变流动</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>波浪背景</value>
+  </data>
+  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
+    <value>色彩光带</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>未找到所选着色器目录，当前临时回退为流体背景。</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>打开目录</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>该着色器插件在渲染失败或显卡重置后已自动隔离。</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>打开着色器目录</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>刷新着色器列表</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>重复</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>已隔离</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>不兼容</value>
+  </data>
 </root>

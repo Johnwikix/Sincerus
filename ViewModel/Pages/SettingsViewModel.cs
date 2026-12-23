@@ -22,6 +22,7 @@ namespace WinUIMusicPlayer.ViewModel
         {
             AppViewModel = appViewModel;
             DesktopLyrics = desktopLyrics;
+            EnsureShaderOptionsInitialized();
             // Both objects share the application lifetime; also reflect settings restored after construction.
             State.Preferences.PropertyChanged += (_, e) =>
             {

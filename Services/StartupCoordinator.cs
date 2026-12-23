@@ -67,6 +67,17 @@ namespace WinUIMusicPlayer.Services
             var covers = App.Services.GetRequiredService<CoverPresentationService>();
             covers.Start();
             shutdown.RegisterStop(() => { covers.Dispose(); return Task.CompletedTask; });
+            var shaderPlugins = App.Services.GetRequiredService<Shaders.BackgroundShaderPluginService>();
+            shutdown.RegisterStop(shaderPlugins.ShutdownAsync);
+            shaderPlugins.PluginQuarantined += (pluginId, reason) =>
+            {
+                App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (string.Equals(AppViewModel.BackgroundShaderId, pluginId, StringComparison.OrdinalIgnoreCase))
+                        AppViewModel.BackgroundShaderId = AnimatedWin2dControls.Background.BackgroundShaderId.Fluid;
+                });
+            };
+            _ = shaderPlugins.StartAsync();
             var lyricsPresentation = App.Services.GetRequiredService<LyricsPresentationService>();
             lyricsPresentation.Start();
             shutdown.RegisterStop(() => { lyricsPresentation.Dispose(); return Task.CompletedTask; });

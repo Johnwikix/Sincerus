@@ -6,6 +6,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using System;
+using System.Numerics;
 using System.Threading;
 
 namespace AnimatedWin2dControls.Renderer.Background
@@ -13,7 +14,7 @@ namespace AnimatedWin2dControls.Renderer.Background
     /// <summary>
     /// 彩虹流光线背景 (Chromatic Resonance 1:1 移植，署名归原作者 Philippe Desgranges)。
     /// 4 色调色板作为 hue 端点，shader 内用 sin 连续映射 t∈[0,1] 以避免 frac 跳变产生的垂直扫描线。
-    /// musicReaction 默认 0，由 <see cref="MusicReaction"/> 属性从外部音源（若有）注入。
+    /// musicReaction 默认 0，由 <see cref="MusicReaction"/> 属性或 <see cref="SetAudioBands"/> 注入。
     /// </summary>
     public sealed class ChromaticResonanceBackgroundRenderer : BaseBackgroundRenderer
     {
@@ -22,6 +23,12 @@ namespace AnimatedWin2dControls.Renderer.Background
         private PixelShaderEffect<ChromaticResonanceEffect>? _effect;
 
         public float MusicReaction { get; set; } = 0f;
+
+        public override void SetAudioBands(Vector4 bands)
+        {
+            base.SetAudioBands(bands);
+            MusicReaction = Math.Clamp(bands.W, 0f, 1f);
+        }
 
         public override void LoadResources()
         {

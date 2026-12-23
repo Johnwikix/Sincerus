@@ -1241,6 +1241,10 @@ namespace WinUIMusicPlayer.Services
                 AppViewModel.PlaybackSpectrum.Options = settings.PlaybackSpectrum;
                 AppViewModel.PlaybackHdrEnabled = settings.PlaybackHdrEnabled;
                 AppViewModel.BackgroundShader = (AnimatedWin2dControls.BackgroundShaderMode)settings.BackgroundShader;
+                AppViewModel.State.Preferences.Appearance.LoadShaderParams(settings.BackgroundShaderParams);
+                AppViewModel.BackgroundShaderId = !string.IsNullOrWhiteSpace(settings.BackgroundShaderId)
+                    ? settings.BackgroundShaderId
+                    : AnimatedWin2dControls.Background.BackgroundShaderId.FromLegacyMode((AnimatedWin2dControls.BackgroundShaderMode)settings.BackgroundShader);
                 AppViewModel.IsFogEffectEnabled = settings.IsFogEffectEnabled;
                 AppViewModel.IsSnowEffectEnabled = settings.IsSnowEffectEnabled;
                 AppViewModel.IsRaindropEffectEnabled = settings.IsRaindropEffectEnabled;

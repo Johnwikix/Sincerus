@@ -127,6 +127,8 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                 }
                 break;
             case nameof(state.Preferences.BackgroundShader):
+            case nameof(state.Preferences.BackgroundShaderId):
+            case nameof(state.Preferences.BackgroundShaderParamsVersion):
                 if (state.Lifecycle.IsReady)
                 {
                     _ = database.SaveSettingAsync();

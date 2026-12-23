@@ -13,6 +13,64 @@
     xmlns:ui="using:CommunityToolkit.WinUI"
     mc:Ignorable="d">
 
+    <UserControl.Resources>
+        <DataTemplate x:Key="ShaderParamSliderTemplate" x:DataType="model:ShaderParameterItemViewModel">
+            <controls:SettingsCard>
+                <controls:SettingsCard.Header>
+                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                </controls:SettingsCard.Header>
+                <Grid
+                    MinWidth="160"
+                    MaxWidth="220"
+                    HorizontalAlignment="Stretch"
+                    ColumnDefinitions="*,Auto"
+                    ColumnSpacing="10">
+                    <Slider
+                        VerticalAlignment="Center"
+                        Maximum="{x:Bind Max}"
+                        Minimum="{x:Bind Min}"
+                        StepFrequency="{x:Bind Step}"
+                        Value="{x:Bind DoubleValue, Mode=TwoWay}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        MinWidth="40"
+                        VerticalAlignment="Center"
+                        HorizontalTextAlignment="End"
+                        Text="{x:Bind FormattedValue, Mode=OneWay}" />
+                </Grid>
+            </controls:SettingsCard>
+        </DataTemplate>
+        <DataTemplate x:Key="ShaderParamToggleTemplate" x:DataType="model:ShaderParameterItemViewModel">
+            <controls:SettingsCard>
+                <controls:SettingsCard.Header>
+                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                </controls:SettingsCard.Header>
+                <ToggleSwitch
+                    MinWidth="0"
+                    VerticalAlignment="Center"
+                    IsOn="{x:Bind BoolValue, Mode=TwoWay}" />
+            </controls:SettingsCard>
+        </DataTemplate>
+        <DataTemplate x:Key="ShaderParamChoiceTemplate" x:DataType="model:ShaderParameterItemViewModel">
+            <controls:SettingsCard>
+                <controls:SettingsCard.Header>
+                    <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                </controls:SettingsCard.Header>
+                <ComboBox
+                    MinWidth="160"
+                    MaxWidth="220"
+                    HorizontalAlignment="Stretch"
+                    ItemsSource="{x:Bind Choices}"
+                    SelectedIndex="{x:Bind ChoiceIndex, Mode=TwoWay}" />
+            </controls:SettingsCard>
+        </DataTemplate>
+        <model:ShaderParameterTemplateSelector
+            x:Key="ShaderParameterSelector"
+            ChoiceTemplate="{StaticResource ShaderParamChoiceTemplate}"
+            SliderTemplate="{StaticResource ShaderParamSliderTemplate}"
+            ToggleTemplate="{StaticResource ShaderParamToggleTemplate}" />
+    </UserControl.Resources>
+
     <ScrollViewer Style="{StaticResource SettingsScrollViewerStyle}">
         <Grid Style="{StaticResource SettingsGridStyle}">
             <StackPanel Spacing="{StaticResource SettingsCardSpacing}">
@@ -157,34 +215,87 @@
                         <TextBlock x:Uid="ShaderBackground" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <Grid
-                        MinWidth="160"
-                        MaxWidth="220"
+                        MinWidth="220"
+                        MaxWidth="320"
                         HorizontalAlignment="Stretch"
-                        ColumnDefinitions="Auto,*"
-                        ColumnSpacing="8">
+                        ColumnDefinitions="Auto,*,Auto,Auto"
+                        ColumnSpacing="6">
                         <ToggleSwitch
                             Grid.Column="0"
                             MinWidth="0"
+                            VerticalAlignment="Center"
                             IsOn="{x:Bind ViewModel.AppViewModel.IsFluidBackgroundEnabled, Mode=TwoWay}" />
                         <ComboBox
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
+                            VerticalAlignment="Center"
                             IsEnabled="{x:Bind ViewModel.AppViewModel.IsFluidBackgroundEnabled, Mode=OneWay}"
-                            SelectedIndex="{x:Bind ViewModel.AppViewModel.BackgroundShaderIndex, Mode=TwoWay}">
-                            <ComboBoxItem x:Uid="BackgroundShader_Fluid" />
-                            <ComboBoxItem x:Uid="BackgroundShader_PS3XMB" />
-                            <ComboBoxItem x:Uid="BackgroundShader_RotatingMesh" />
-                            <ComboBoxItem x:Uid="BackgroundShader_LiquidFlow" />
-                            <ComboBoxItem x:Uid="BackgroundShader_GradientFlow" />
-                            <ComboBoxItem x:Uid="BackgroundShader_WavyBackground" />
-                            <ComboBoxItem x:Uid="BackgroundShader_ChromaticResonance" />
+                            ItemsSource="{x:Bind ViewModel.BackgroundShaderOptions, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.SelectedBackgroundShaderOption, Mode=TwoWay}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="model:BackgroundShaderOptionItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            FontSize="11"
+                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                            Text="{x:Bind BadgeText}"
+                                            VerticalAlignment="Center"
+                                            Visibility="{x:Bind BadgeVisibility}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
                         </ComboBox>
+                        <Button
+                            Grid.Column="2"
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ShaderPluginsOpenFolder')}"
+                            Command="{x:Bind ViewModel.OpenShaderPluginsFolderCommand}"
+                            ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('ShaderPluginsOpenFolder')}">
+                            <FontIcon FontSize="14" Glyph="&#xE838;" />
+                        </Button>
+                        <Button
+                            Grid.Column="3"
+                            Width="32"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('ShaderPluginsRefresh')}"
+                            Command="{x:Bind ViewModel.RefreshShaderPluginsCommand}"
+                            ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('ShaderPluginsRefresh')}">
+                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                        </Button>
                     </Grid>
                 </controls:SettingsCard>
 
+                <InfoBar
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasActiveShaderDiagnostic, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ActiveShaderDiagnosticMessage, Mode=OneWay}"
+                    Severity="Warning"
+                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.HasActiveShaderDiagnostic), Mode=OneWay}">
+                    <InfoBar.ActionButton>
+                        <Button
+                            Command="{x:Bind ViewModel.OpenActiveShaderFolderCommand}"
+                            Content="{x:Bind tool:ToolUtils.GetString('ShaderPluginOpenFolderAction')}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
+                <ItemsRepeater
+                    ItemTemplate="{StaticResource ShaderParameterSelector}"
+                    ItemsSource="{x:Bind ViewModel.ActiveShaderParameters, Mode=OneWay}"
+                    Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(ViewModel.HasActiveShaderParameters), Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="{StaticResource SettingsCardSpacing}" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+
                 <settings:PlaybackSpectrumSettingsControl />
 
-                <controls:SettingsCard IsEnabled="{x:Bind tool:BindUtils.IsLightWaveEnabled(ViewModel.AppViewModel.IsFluidBackgroundEnabled, ViewModel.AppViewModel.BackgroundShaderIndex), Mode=OneWay}">
+                <controls:SettingsCard IsEnabled="{x:Bind tool:BindUtils.IsLightWaveEnabled(ViewModel.AppViewModel.IsFluidBackgroundEnabled, ViewModel.AppViewModel.BackgroundShaderId), Mode=OneWay}">
                     <controls:SettingsCard.Header>
                         <TextBlock x:Uid="EnableLightWave" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>

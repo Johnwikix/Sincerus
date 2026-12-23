@@ -71,7 +71,7 @@ namespace WinUIMusicPlayer.View
                 Grid.SetRow(SettingsNavScroll, 1);
                 Grid.SetColumn(SettingsNavScroll, 0);
                 Grid.SetColumnSpan(SettingsNavScroll, 2);
-                SettingsNavScroll.Margin = new Thickness(12, 0, 12, 4);
+                SettingsNavScroll.Margin = new Thickness(12, 0, 12, 6);
             }
             else
             {
@@ -79,7 +79,7 @@ namespace WinUIMusicPlayer.View
                 Grid.SetRow(SettingsNavScroll, 0);
                 Grid.SetColumn(SettingsNavScroll, 1);
                 Grid.SetColumnSpan(SettingsNavScroll, 1);
-                SettingsNavScroll.Margin = new Thickness(0);
+                SettingsNavScroll.Margin = new Thickness(0, 0, 0, 6);
             }
         }
 

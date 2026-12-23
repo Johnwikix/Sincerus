@@ -3857,4 +3857,52 @@ SHA-256: {5}
   <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>発音のソース：オンライン更新（未保存）</value></data>
   <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>発音のソース：音声から再読み込み（未保存）</value></data>
   <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>発音のソース：旧レコードから復元（未保存）</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>流体</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>回転メッシュ</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>液体フロー</value>
+  </data>
+  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
+    <value>グラデーションフロー</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>ウェーブ背景</value>
+  </data>
+  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
+    <value>カラーバンド</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>選択されたシェーダーフォルダーが見つかりません。一時的に「流体」を使用します。</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>フォルダーを開く</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>描画エラーまたは GPU リセットが発生したため、このシェーダープラグインは自動的に無効化されました。</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>シェーダーフォルダーを開く</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>シェーダー一覧を更新</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>重複</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>エラー</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>無効化済み</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>非対応</value>
+  </data>
 </root>

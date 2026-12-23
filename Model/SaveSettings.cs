@@ -92,6 +92,10 @@ namespace WinUIMusicPlayer.Model
         public double PlaybackHdrReferenceWhiteNits { get; set; } = 300;
         public double PlaybackHdrPeakNits { get; set; } = 600;
         public int BackgroundShader { get; set; } = 0;   // 0=Fluid, 1=PS3XMB, 2=RotatingMesh, 3=LiquidFlow, 4=GradientFlow, 5=WavyBackground, 6=ChromaticResonance (与 BackgroundShaderMode 枚举一致)
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BackgroundShaderId { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, Dictionary<string, double>>? BackgroundShaderParams { get; set; }
         public bool IsFogEffectEnabled { get; set; } = false;
         public bool IsSnowEffectEnabled { get; set; } = false;
         public bool IsRaindropEffectEnabled { get; set; } = false;

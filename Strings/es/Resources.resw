@@ -3857,4 +3857,52 @@ Servidor: {1}</value>
   <data name="LyricsPronunciationSourceOnlineRefresh" xml:space="preserve"><value>Origen de la pronunciación: Actualización en línea (sin guardar)</value></data>
   <data name="LyricsPronunciationSourceEmbeddedRead" xml:space="preserve"><value>Origen de la pronunciación: Releído del audio (sin guardar)</value></data>
   <data name="LyricsPronunciationSourceLegacyRestore" xml:space="preserve"><value>Origen de la pronunciación: Restaurado desde registro antiguo (sin guardar)</value></data>
+  <data name="BackgroundShaderName_Fluid" xml:space="preserve">
+    <value>Fluido</value>
+  </data>
+  <data name="BackgroundShaderName_PS3XMB" xml:space="preserve">
+    <value>PS3 XMB</value>
+  </data>
+  <data name="BackgroundShaderName_RotatingMesh" xml:space="preserve">
+    <value>Malla Rotatoria</value>
+  </data>
+  <data name="BackgroundShaderName_LiquidFlow" xml:space="preserve">
+    <value>Flujo Líquido</value>
+  </data>
+  <data name="BackgroundShaderName_GradientFlow" xml:space="preserve">
+    <value>Flujo de Gradiente</value>
+  </data>
+  <data name="BackgroundShaderName_WavyBackground" xml:space="preserve">
+    <value>Fondo Ondulado</value>
+  </data>
+  <data name="BackgroundShaderName_ChromaticResonance" xml:space="preserve">
+    <value>Bandas de Color</value>
+  </data>
+  <data name="ShaderPluginFallbackNotice" xml:space="preserve">
+    <value>No se encontró la carpeta del shader seleccionado. Se usa Fluido temporalmente.</value>
+  </data>
+  <data name="ShaderPluginOpenFolderAction" xml:space="preserve">
+    <value>Abrir carpeta</value>
+  </data>
+  <data name="ShaderPluginQuarantinedMessage" xml:space="preserve">
+    <value>Este complemento de shader se desactivó automáticamente tras un error de renderizado o reinicio de GPU.</value>
+  </data>
+  <data name="ShaderPluginsOpenFolder" xml:space="preserve">
+    <value>Abrir carpeta de shaders</value>
+  </data>
+  <data name="ShaderPluginsRefresh" xml:space="preserve">
+    <value>Actualizar lista de shaders</value>
+  </data>
+  <data name="ShaderPluginStatusDuplicate" xml:space="preserve">
+    <value>Duplicado</value>
+  </data>
+  <data name="ShaderPluginStatusError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="ShaderPluginStatusQuarantined" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
+    <value>Incompatible</value>
+  </data>
 </root>

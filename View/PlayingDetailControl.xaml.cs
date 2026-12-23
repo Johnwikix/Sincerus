@@ -80,6 +80,7 @@ namespace WinUIMusicPlayer.View
                 _motionSettings.AnimationsEnabledChanged += MotionSettingsChanged;
             ViewModel.PropertyChanged += Presentation_PropertyChanged;
             LyricsSettingsBus.SyncRequested += OnPlaybackLyricsSettingsChanged;
+            AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.PluginsReloaded += OnShaderPluginsReloaded;
             ViewModel.RefreshPresentation();
             ApplyAnimatedTextEffect();
             App.MainWindow.SizeChanged += MainWindow_SizeChanged;
@@ -108,6 +109,7 @@ namespace WinUIMusicPlayer.View
                 _motionSettings.AnimationsEnabledChanged -= MotionSettingsChanged;
             ViewModel.PropertyChanged -= Presentation_PropertyChanged;
             LyricsSettingsBus.SyncRequested -= OnPlaybackLyricsSettingsChanged;
+            AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.PluginsReloaded -= OnShaderPluginsReloaded;
             ViewModel.AppViewModel.PropertyChanged -= AppViewModel_PropertyChanged;
             if (App.MainWindow is { } window)
             {
@@ -158,6 +160,20 @@ namespace WinUIMusicPlayer.View
                 or nameof(AppViewModel.PlaybackHdrEffectivePeakNits))
             {
                 UpdateHdrPresentation();
+            }
+            else if (e.PropertyName == nameof(AppViewModel.BackgroundShaderParamsVersion))
+            {
+                if (NowPlaying is { } paramCanvas)
+                    paramCanvas.BackgroundShaderParameters = ViewModel.AppViewModel.GetActiveShaderParameters();
+            }
+            else if (e.PropertyName == nameof(AppViewModel.BackgroundShaderId))
+            {
+                if (NowPlaying is { } shaderCanvas)
+                {
+                    shaderCanvas.BackgroundShaderParameters = ViewModel.AppViewModel.GetActiveShaderParameters();
+                    App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                        .BeginActivationProbe(ViewModel.AppViewModel.BackgroundShaderId);
+                }
             }
             else if (e.PropertyName == nameof(AppViewModel.IsPlayingDetailVisible))
             {
@@ -280,6 +296,13 @@ namespace WinUIMusicPlayer.View
             _ = canvas.SetHdrNavigationTransitionAsync(_canvasNavigationTransition);
             canvas.HdrPresentationChanged -= PlaybackHdrPresentationChanged;
             canvas.HdrPresentationChanged += PlaybackHdrPresentationChanged;
+            canvas.BackgroundPluginStableFrame -= OnBackgroundPluginStableFrame;
+            canvas.BackgroundPluginStableFrame += OnBackgroundPluginStableFrame;
+            canvas.BackgroundPluginFailed -= OnBackgroundPluginFailed;
+            canvas.BackgroundPluginFailed += OnBackgroundPluginFailed;
+            canvas.BackgroundShaderParameters = ViewModel.AppViewModel.GetActiveShaderParameters();
+            App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                .BeginActivationProbe(ViewModel.AppViewModel.BackgroundShaderId);
 
             ApplyBackdrop(canvas);
             UpdateWindowRendering(App.MainWindow.AppWindow);
@@ -287,6 +310,40 @@ namespace WinUIMusicPlayer.View
             UpdateHdrTitleRegion();
             ScheduleLyricsRegionUpdate();
         }
+
+        private void OnShaderPluginsReloaded(System.Collections.Generic.IReadOnlySet<string> ids)
+        {
+            string activeId = ViewModel.AppViewModel.BackgroundShaderId;
+            if (_disposed || !ids.Contains(activeId))
+                return;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_disposed || NowPlaying is not { } canvas)
+                    return;
+                string currentId = ViewModel.AppViewModel.BackgroundShaderId;
+                var desc = AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default.TryGetDescriptor(currentId);
+                // Keep the previously running compiled shader alive when a live edit fails validation/compile.
+                if (desc is { Status: AnimatedWin2dControls.Background.BackgroundShaderStatus.CompileFailed or AnimatedWin2dControls.Background.BackgroundShaderStatus.ManifestInvalid })
+                    return;
+
+                canvas.BackgroundShaderParameters = ViewModel.AppViewModel.GetActiveShaderParameters();
+                bool isReady = desc is { Status: AnimatedWin2dControls.Background.BackgroundShaderStatus.Ready };
+                if (isReady)
+                {
+                    App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                        .BeginActivationProbe(currentId);
+                }
+                canvas.ReloadActiveBackgroundShader(preserveTime: isReady);
+            });
+        }
+
+        private void OnBackgroundPluginStableFrame(string pluginId, string contentHash)
+            => App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                .ReportRenderHealthy(pluginId, contentHash);
+
+        private void OnBackgroundPluginFailed(string pluginId, string contentHash, Exception ex)
+            => App.Services.GetRequiredService<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>()
+                .ReportRenderFailure(pluginId, contentHash, ex);
 
         private void ControlsStack_PointerEntered(object sender, PointerRoutedEventArgs e)
         {
@@ -319,6 +376,8 @@ namespace WinUIMusicPlayer.View
             if (NowPlaying is { } scene)
             {
                 scene.HdrPresentationChanged -= PlaybackHdrPresentationChanged;
+                scene.BackgroundPluginStableFrame -= OnBackgroundPluginStableFrame;
+                scene.BackgroundPluginFailed -= OnBackgroundPluginFailed;
                 Cleanup(scene.Dispose);
             }
             Cleanup(AnimatedPlayingDetailTextBlock.PrepareForShutdown);

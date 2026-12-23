@@ -309,6 +309,7 @@ namespace WinUIMusicPlayer.ViewModel
             {
                 nameof(PaletteAlgorithm) => nameof(PaletteAlgorithmIndex),
                 nameof(BackgroundShader) => nameof(BackgroundShaderIndex),
+                nameof(BackgroundShaderId) => nameof(BackgroundShaderIndex),
                 nameof(ScrollEasingType) => nameof(ScrollEasingTypeIndex),
                 nameof(ScrollEasingMode) => nameof(ScrollEasingModeIndex),
                 nameof(WordByWordEffectMode) => nameof(WordByWordEffectModeIndex),

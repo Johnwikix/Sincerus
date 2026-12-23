@@ -42,7 +42,12 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         newSettings.PlaybackHdrEnabled = state.Preferences.PlaybackHdrEnabled;
         newSettings.PlaybackHdrReferenceWhiteNits = state.Preferences.PlaybackHdrReferenceWhiteNits;
         newSettings.PlaybackHdrPeakNits = state.Preferences.PlaybackHdrPeakNits;
-        newSettings.BackgroundShader = (int)state.Preferences.BackgroundShader;
+        newSettings.BackgroundShaderId = state.Preferences.BackgroundShaderId;
+        newSettings.BackgroundShaderParams = state.Preferences.Appearance.CloneShaderParams();
+        if (AnimatedWin2dControls.Background.BackgroundShaderId.TryToLegacyMode(state.Preferences.BackgroundShaderId, out var legacyShader))
+            newSettings.BackgroundShader = (int)legacyShader;
+        else
+            newSettings.BackgroundShader = (int)state.Preferences.BackgroundShader;
         newSettings.IsFogEffectEnabled = state.Preferences.IsFogEffectEnabled;
         newSettings.IsSnowEffectEnabled = state.Preferences.IsSnowEffectEnabled;
         newSettings.IsRaindropEffectEnabled = state.Preferences.IsRaindropEffectEnabled;

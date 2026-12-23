@@ -38,6 +38,10 @@ namespace WinUIMusicPlayer.ViewModel
             set => PaletteAlgorithm = (AnimatedWin2dControls.Impressionist.PaletteAlgorithm)value;
         }
         public AnimatedWin2dControls.BackgroundShaderMode BackgroundShader { get => State.Preferences.BackgroundShader; set => State.Preferences.BackgroundShader = value; }
+        public string BackgroundShaderId { get => State.Preferences.BackgroundShaderId; set => State.Preferences.BackgroundShaderId = value; }
+        public int BackgroundShaderParamsVersion => State.Preferences.BackgroundShaderParamsVersion;
+        public IReadOnlyDictionary<string, double>? GetActiveShaderParameters()
+            => State.Preferences.Appearance.GetShaderParamsSnapshot(BackgroundShaderId);
         public int BackgroundShaderIndex
         {
             // 历史保存值可能越界（枚举成员增删/实验构建残留），越界索引直塞

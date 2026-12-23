@@ -184,13 +184,16 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<SongListViewModel>();
                  services.AddTransient<PlayingDetailViewModel>();
                  services.AddSingleton<StatsViewModel>();
+                 services.AddSingleton(AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default);
+                 services.AddSingleton<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>();
                  services.AddSingleton<ListeningReportQuery>();
                  services.AddSingleton(sp =>
                  {
                      var theme = sp.GetRequiredService<WinUIMusicPlayer.State.AppState>().Preferences.Appearance;
                      return new ListeningReportViewModel(sp.GetRequiredService<ListeningReportQuery>(),
                          sp.GetRequiredService<ILogger<ListeningReportViewModel>>(), sp.GetRequiredService<ShutdownCoordinator>(),
-                         () => (theme.BackgroundShader, theme.PaletteAlgorithm),
+                         () => (theme.BackgroundShaderId, theme.PaletteAlgorithm),
+                         id => theme.GetShaderParamsSnapshot(id),
                          static (name, token) => ListeningReportImages.PickPathAsync(App.MainWindow.AppWindow.Id, name, token));
                  });
                  services.AddSingleton<PlaylistDetailViewModel>();
