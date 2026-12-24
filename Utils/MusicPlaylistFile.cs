@@ -67,13 +67,16 @@ internal static class MusicPlaylistFile
         output.AppendLine(pathOverride ?? music.Path);
     }
 
-    internal static List<Entry> Parse(string content, string sourcePath)
+    internal static List<Entry> Parse(string content, string sourcePath) =>
+        ParseWithBaseDirectory(content, Path.GetDirectoryName(sourcePath));
+
+    internal static List<Entry> ParseWithBaseDirectory(string content, string? baseDirectory)
     {
         using var reader = new StringReader(content);
         if (!string.Equals(reader.ReadLine()?.TrimStart('\uFEFF').Trim(), "#EXTM3U", StringComparison.OrdinalIgnoreCase))
             throw new FormatException("The playlist must start with #EXTM3U.");
 
-        string directory = Path.GetDirectoryName(sourcePath)!;
+        string? directory = string.IsNullOrWhiteSpace(baseDirectory) ? null : baseDirectory;
         List<Entry> result = [];
         string? extInfo = null, cue = null, start = null, stop = null;
         while (reader.ReadLine() is { } line)

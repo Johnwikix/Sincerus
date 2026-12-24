@@ -3750,7 +3750,8 @@ Server: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Translated lyrics for {0} track(s) with AI.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Library command-line access</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Read-only by default; Tier 2 reads/writes the DB; Tier 3 writes audio tags and .lrc (.bak backup). Expand for Skill, MCP, and prompts.</value></data>
+  <data name="LibraryAccessLevel" xml:space="preserve"><value>Access level</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Read-only by default; Tier 2 reads/writes the DB; Tier 3 writes audio tags and .lrc (.bak backup). Expand to change the access level and get Skill, MCP, and prompts.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Allow file writes</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Database read-only</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>

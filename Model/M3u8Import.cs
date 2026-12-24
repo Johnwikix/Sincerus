@@ -7,4 +7,5 @@ public sealed record M3u8ImportConflict(string SourcePath, string PlaylistName, 
 public enum M3u8ImportConflictReason { None, ChangedDuringImport, RemoteUnavailable, RemoteOperationPending }
 
 public sealed record M3u8ImportResult(string SourcePath, string PlaylistName, M3u8ImportStatus Status,
-    int EntryCount = 0, int UnavailableCount = 0, M3u8ImportConflictReason ConflictReason = M3u8ImportConflictReason.None);
+    int EntryCount = 0, int UnavailableCount = 0, M3u8ImportConflictReason ConflictReason = M3u8ImportConflictReason.None,
+    int PlaylistId = 0);

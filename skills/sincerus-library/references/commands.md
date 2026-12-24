@@ -8,7 +8,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | --- | --- | --- |
 | library_status | library status | 无 |
 | library_compact | library compact | 可选 dryRun（默认只读检查）、archiveExpired、pruneOrphans、vacuum（写入需二档及以上） |
-| tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、limit、cursor |
+| tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、includeRemote（含远程与 CUE 曲目，无 taskId）、limit、cursor |
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
 | lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径，自动过滤已标记 `instrumental` 的曲目） |
@@ -29,6 +29,24 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | settings_get | settings get | 仅在线，一档及以上。CLI `<key>` 或 `--keys k1,k2`；MCP 传 keys 数组 |
 | settings_set | settings set | 仅在线，二档及以上（默认允许）。CLI `<key> <value>` 或 `--input <file\|->`（JSON 对象），可选 `--dry-run`；MCP 传 values 对象、可选 dryRun |
 | settings_reset | settings reset | 仅在线，二档及以上（默认允许）。CLI `<key>`、`--keys k1,k2` 或 `--category <cat>`（三选一），可选 `--dry-run`；MCP 传 keys 或 category（二选一）、可选 dryRun |
+| playlists_list | playlists list | 仅在线，一档及以上（隐藏本地 M3U8 来源路径）。可选 search、offset、limit（1..500） |
+| playlists_get | playlists get \<playlistId\> | 仅在线，一档及以上（隐藏本地 M3U8 路径）。playlistId，可选 offset、limit（1..500） |
+| playlists_create | playlists create | 仅在线，二档及以上，无批次撤销。name，可选 musicIds、pinCueTracks |
+| playlists_rename | playlists rename \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、name |
+| playlists_delete | playlists delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。仅删本地并解绑远程 |
+| playlists_reorder | playlists reorder | 仅在线，二档及以上，无批次撤销。playlistIds（置前，其余保持原序） |
+| playlists_add_tracks | playlists add-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、musicIds，可选 position（0-based）、pinCueTracks |
+| playlists_remove_tracks | playlists remove-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId，entryIds 和/或 musicIds（至少其一） |
+| playlists_reorder_tracks | playlists reorder-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、entryIds（置前，其余保持原序） |
+| playlists_export_m3u8 | playlists export-m3u8 \<playlistId\> | 仅在线，二档及以上。默认返回 UTF-8 `#EXTM3U` 正文；可选 outputPath（限 `.m3u8`/`.m3u` 且无重解析点）、overwrite |
+| playlists_import_m3u8 | playlists import-m3u8 | 仅在线，二档及以上，无批次撤销。文件模式（path + 可选 onConflict skip\|replace）或文本模式（name + content/CLI `--input` + 可选 baseDirectory）二选一 |
+| playlists_remote_list | playlists remote-list | 仅在线，一档及以上。可选 sourceId（返回脱敏同步源摘要与本地/远程歌单对照） |
+| playlists_remote_pull | playlists remote-pull | 仅在线，二档及以上，无批次撤销。sourceId、remoteGuids，可选 accountKey |
+| playlists_remote_publish | playlists remote-publish \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId |
+| playlists_remote_bind | playlists remote-bind \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 chosenName |
+| playlists_remote_detach | playlists remote-detach \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId，可选 remoteGuid、accountKey |
+| playlists_remote_delete | playlists remote-delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 accountKey（排入双端删除） |
+| playlists_remote_sync | playlists remote-sync | 仅在线，二档及以上。sourceId，可选 push |
 
 `B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个批次写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 
@@ -65,6 +83,31 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，原词用 `lyrics`，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
 设置命令常见返回码：`online_required`（退出码 `4`，自动路由找不到播放器或传入了 `--mode offline`；显式 `--mode online` 找不到播放器时返回 `not_ready`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应音频或 DSP 项受许可限制）。`settings set`/`reset` 会先全量校验，在 UI 线程依次应用后立即刷盘。设置命令不使用批次回执，写入响应丢失或保存失败时请先用 `settings get` 复核（`general.language` 返回 `restartRequired: true`）。
+
+## 播放列表、M3U8 与远程同步歌单
+
+全部 `playlists` 命令仅限在线模式（离线返回 `online_required` 退出码 `4`，强制在线找不到播放器返回 `not_ready` 退出码 `4`），不使用 `batch`/`requestId`，也不提供批次撤销。
+
+- **权限**：`playlists list`、`playlists get`、`playlists remote-list` 与 `tracks list --include-remote` 支持一档只读（但隐藏 `m3u8SourcePath`/`m3u8Path` 磁盘路径）；其余全部写操作与 `export-m3u8`（正文含曲目路径）均要求二档及以上。
+- **顺序语义**：`playlists list` 按 `sortOrder` 升序返回；`playlists get` 按 0-based `position`（底层 `[Order]` 降序）返回。`reorder` / `reorder-tracks` 只需传入要置前的 ID 序列，其余项自动保持相对顺序跟在后面。
+- **添加与去重**：`add-tracks` 默认按 `SongId` 去重（跳过项在 `skippedMusicIds`，不存在/已解绑/CUE 容器在 `invalidMusicIds`）；对 CUE 分轨可传 `pinCueTracks: true` 固定版本。`position` 省略时追加至末尾。
+- **M3U8 导入导出**：`export-m3u8` 不传 `--output` 时直接返回 `#EXTM3U` 正文；传 `--output` 时仅允许已存在且无重解析点父目录下的 `.m3u8`/`.m3u` 路径，覆盖需显式 `--overwrite`（否则返回 `file_exists`）。`import-m3u8` 文件模式（`--path`）复用增量导入与去重逻辑，文本模式（`--name` + `--input <file|->`）直接创建新歌单并可用 `--base-dir` 解析相对路径。
+- **远程联动与主动操作**：本地新建/重命名/删歌/增删曲目自动维护 `RemoteSync` 记录并通知同步服务。`delete` 仅删除本地歌单并解绑远程；需同步删除远端请调用 `remote-delete`（要求 `remoteGuid`）。远程常见返回码：`remote_auth_required`/`remote_forbidden`（退出码 `3`）、`remote_connection_failed`（`4`）、`remote_account_changed`/`remote_source_unavailable`/`remote_rejected`/`playlist_not_found`/`file_exists`（`5`）、`invalid_m3u8`（`2`）。
+
+```powershell
+& $cli tracks list --include-remote --search "jazz" --limit 20
+& $cli playlists list
+& $cli playlists create --name "深夜爵士" --music-ids 12,34,56
+& $cli playlists get 5 --offset 0 --limit 100
+& $cli playlists add-tracks 5 --music-ids 78 --position 0
+& $cli playlists reorder-tracks 5 --entry-ids 104,101
+& $cli playlists export-m3u8 5 --output "D:\Music\jazz.m3u8" --overwrite
+& $cli playlists import-m3u8 --path "D:\Music\jazz.m3u8" --on-conflict replace
+Get-Content -Raw -Encoding UTF8 "D:\Music\jazz.m3u8" | & $cli playlists import-m3u8 --name "导入测试" --input -
+& $cli playlists remote-list
+& $cli playlists remote-list --source-id 1
+& $cli playlists remote-sync --source-id 1 --push
+```
 
 ## PowerShell 7 示例
 

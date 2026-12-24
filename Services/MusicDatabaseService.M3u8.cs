@@ -48,6 +48,206 @@ public partial class MusicDatabaseService
         Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, CancellationToken cancellationToken = default)
         => Task.Run(() => ImportM3u8BatchAsync(paths, confirmReplace, cancellationToken), cancellationToken);
 
+    public Task<M3u8ImportResult> ImportM3u8ContentAsync(string name, string content, string? baseDirectory,
+        CancellationToken cancellationToken = default)
+        => Task.Run(() => ImportM3u8ContentCoreAsync(name, content, baseDirectory, cancellationToken), cancellationToken);
+
+    private async Task<M3u8ImportResult> ImportM3u8ContentCoreAsync(string name, string content, string? baseDirectory,
+        CancellationToken token)
+    {
+        await WhenInitialized.WaitAsync(token).ConfigureAwait(false);
+        var entries = MusicPlaylistFile.ParseWithBaseDirectory(content, baseDirectory);
+        var batch = new M3u8ImportBatch();
+        try
+        {
+            var cueExpansions = new Dictionary<string, List<MusicPlaylistFile.Entry>>(StringComparer.OrdinalIgnoreCase);
+            var cachedRemoteTracks = new Dictionary<int, RemoteTrack>();
+            Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = entries.Count == 0
+                ? []
+                : await PrepareM3u8TracksAsync(entries, batch, cueExpansions, cachedRemoteTracks, token).ConfigureAwait(false);
+            if (cueExpansions.Count > 0)
+            {
+                List<MusicPlaylistFile.Entry> expanded = new(entries.Count);
+                foreach (var entry in entries)
+                {
+                    if (entry.IsCueSheet && cueExpansions.TryGetValue(entry.Path, out var tracks)) expanded.AddRange(tracks);
+                    else expanded.Add(entry);
+                }
+                entries = expanded;
+            }
+
+            var resolved = new Dictionary<(PlaylistTrackRequest Track, int? Requested), Music?>();
+            var verifiedCueSources = new Dictionary<CueSheetReader, bool>(ReferenceEqualityComparer.Instance);
+            var verifiedRemoteTracks = new Dictionary<int, RemoteTrack?>();
+            var verifiedCacheFiles = new Dictionary<int, RemoteAudioCache.CompleteFileAvailability>();
+            bool externalChanged = false;
+            bool writesCue = prepared.Values.Any(static item => item.Cue is not null);
+            int playlistId = 0;
+            int unavailable = 0;
+
+            if (writesCue) await _metadataGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                await _dbConnection.RunInTransactionAsync(db =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    var playlist = new PlayList
+                    {
+                        Name = name,
+                        CreationOrigin = PlaylistCreationOrigin.M3u8,
+                        SortOrder = db.ExecuteScalar<int>("SELECT COALESCE(MAX(SortOrder),0)+1 FROM PlayList")
+                    };
+                    db.Insert(playlist);
+                    playlistId = playlist.Id;
+                    RemoteSyncStore.RecordPlaylistInsert(db, playlist);
+
+                    for (int i = 0; i < entries.Count; i++)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var entry = entries[i];
+                        var music = Resolve(db, entry);
+                        if (music is null) unavailable++;
+                        db.Insert(new PlayListMusic
+                        {
+                            PlayListId = playlistId,
+                            Order = entries.Count - i,
+                            MusicId = music?.Id ?? 0,
+                            SongId = music?.SongId ?? 0,
+                            RequestedMusicId = music?.Id,
+                            M3u8Path = entry.Path,
+                            M3u8ExtInfo = entry.ExtInfo,
+                            M3u8Cue = entry.Cue,
+                            M3u8CueStart = entry.CueStart,
+                            M3u8CueStop = entry.CueStop
+                        });
+                    }
+                    token.ThrowIfCancellationRequested();
+                }).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (writesCue) _metadataGate.Release();
+            }
+
+            batch.NewPlaylists.Add(playlistId);
+            batch.PlaylistsChanged = true;
+            if (externalChanged)
+            {
+                batch.LibraryChanged = true;
+                batch.GroupingNeeded = true;
+            }
+            foreach (var track in resolved.Values)
+            {
+                if (track is not null) batch.Index.Add(track);
+            }
+
+            return new M3u8ImportResult("", name, M3u8ImportStatus.Imported, entries.Count, unavailable,
+                PlaylistId: playlistId);
+
+            bool IsCachedRemoteCurrent(SQLiteConnection db, int id)
+            {
+                if (!cachedRemoteTracks.TryGetValue(id, out var expectedRemote)) return false;
+                if (!verifiedRemoteTracks.TryGetValue(id, out var currentRemote))
+                {
+                    currentRemote = db.FindWithQuery<RemoteTrack>(RemotePlaylistTrackSql, id, expectedRemote.SourceId);
+                    if (currentRemote is not null && !RemoteTrackResource.IsSameVersion(expectedRemote, currentRemote))
+                        currentRemote = null;
+                    verifiedRemoteTracks.Add(id, currentRemote);
+                }
+                if (currentRemote is null)
+                {
+                    batch.ProbedRemoteAvailability.Remove(id);
+                    return false;
+                }
+                if (!verifiedCacheFiles.TryGetValue(id, out var availability) || availability.Revision != _playlistAudioCache.ContentsRevision)
+                {
+                    availability = ReadPlaylistCacheAvailability(currentRemote);
+                    verifiedCacheFiles[id] = availability;
+                    batch.ProbedRemoteAvailability[id] = availability;
+                }
+                return availability.Exists;
+            }
+
+            Music? Resolve(SQLiteConnection db, MusicPlaylistFile.Entry entry)
+            {
+                if (PlaylistTrackRequest.From(entry) is not { } request || !prepared.TryGetValue(request, out var ready) || ready.IsUnavailable)
+                    return null;
+                if (resolved.TryGetValue((request, null), out var music))
+                    return music is { IsMissing: true, SourceId: not 0 } && !IsCachedRemoteCurrent(db, music.Id) ? null : music;
+                if (ready.Cue is { } sourceGroup)
+                {
+                    if (!verifiedCueSources.TryGetValue(sourceGroup, out bool current))
+                    {
+                        current = sourceGroup.IsCurrent();
+                        verifiedCueSources.Add(sourceGroup, current);
+                    }
+                    if (!current) return null;
+                }
+                music = FindCurrentPlaylistTrack(db, entry, ready.Hint?.Id, requireHint: false,
+                    expectedCue: ready.Cue is null ? null : ready.Parsed,
+                    isRemoteCached: cachedRemoteTracks.Count == 0 ? null : IsCachedRemoteCurrent);
+                bool changed = false;
+                if (music is null && ready.Parsed is { } parsed)
+                {
+                    if (ready.Cue is { } cue)
+                    {
+                        var wholeSource = new PlaylistTrackRequest(new(request.Track.Path, 0, ""));
+                        if (prepared.ContainsKey(wholeSource))
+                            Resolve(db, new(entry.Path, null, null, null, null));
+                        music = CommitPlaylistCueTrack(db, cue, parsed, null, out changed);
+                    }
+                    else
+                    {
+                        parsed.Id = 0;
+                        var write = CommitScanMusic(db, parsed, ready.Lyrics);
+                        changed = write.Added is not null || write.Updated > 0;
+                        music = FindCurrentPlaylistTrack(db, entry, parsed.Id, requireHint: false);
+                    }
+                }
+                if (changed && !externalChanged)
+                {
+                    EnsureExternalFolder(db);
+                    externalChanged = true;
+                }
+                resolved.Add((request, null), music);
+                return music;
+            }
+        }
+        finally
+        {
+            await FinalizeM3u8BatchAsync(batch).ConfigureAwait(false);
+        }
+    }
+
+    private async Task FinalizeM3u8BatchAsync(M3u8ImportBatch batch)
+    {
+        try
+        {
+            if (batch.GroupingNeeded) await Versions.ApplyAutomaticLinksAsync(Lyrics).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not update song grouping after M3U8 import");
+        }
+        finally
+        {
+            if (batch.LibraryChanged || batch.PlaylistsChanged || _librarySnapshotRequired)
+            {
+                await PublishM3u8ChangesAsync(batch).ConfigureAwait(false);
+                RemoteSyncDataChanged?.Invoke();
+            }
+            else if (batch.ProbedRemoteAvailability.Count > 0)
+            {
+                await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
+                {
+                    if (!AppViewModel.CanPublishState || !ApplyPlaylistCacheAvailability(batch)) return Task.CompletedTask;
+                    AppViewModel.RefreshPlayListSummaries();
+                    return AppViewModel.RefreshPlayListSongMapping();
+                }).ConfigureAwait(false);
+            }
+        }
+    }
+
     private async Task<IReadOnlyList<M3u8ImportResult>> ImportM3u8BatchAsync(IReadOnlyList<string> paths,
         Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, CancellationToken token)
     {
@@ -75,31 +275,7 @@ public partial class MusicDatabaseService
         finally
         {
             // Earlier complete transactions survive cancellation or a later file's failure.
-            try
-            {
-                if (batch.GroupingNeeded) await Versions.ApplyAutomaticLinksAsync(Lyrics).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not update song grouping after M3U8 import");
-            }
-            finally
-            {
-                if (batch.LibraryChanged || batch.PlaylistsChanged || _librarySnapshotRequired)
-                {
-                    await PublishM3u8ChangesAsync(batch).ConfigureAwait(false);
-                    RemoteSyncDataChanged?.Invoke();
-                }
-                else if (batch.ProbedRemoteAvailability.Count > 0)
-                {
-                    await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
-                    {
-                        if (!AppViewModel.CanPublishState || !ApplyPlaylistCacheAvailability(batch)) return Task.CompletedTask;
-                        AppViewModel.RefreshPlayListSummaries();
-                        return AppViewModel.RefreshPlayListSongMapping();
-                    }).ConfigureAwait(false);
-                }
-            }
+            await FinalizeM3u8BatchAsync(batch).ConfigureAwait(false);
         }
     }
 
@@ -115,7 +291,8 @@ public partial class MusicDatabaseService
         bool unchanged = expected?.Version.FileHash == hash;
         if (unchanged && expected is { } same &&
             same.Unavailable.Count == 0)
-            return new(path, same.Version.Name, M3u8ImportStatus.Unchanged, same.EntryCount, same.Unavailable.Count);
+            return new(path, same.Version.Name, M3u8ImportStatus.Unchanged, same.EntryCount, same.Unavailable.Count,
+                PlaylistId: same.Version.PlaylistId);
 
         List<MusicPlaylistFile.Entry> entries = [];
         IReadOnlyList<MusicPlaylistFile.Entry> pathsToResolve;
@@ -134,10 +311,12 @@ public partial class MusicDatabaseService
             if (expected is { } old)
             {
                 if (old.Version.RemoteBlock != M3u8ImportConflictReason.None)
-                    return new(path, old.Version.Name, M3u8ImportStatus.Conflict, old.EntryCount, old.Unavailable.Count, old.Version.RemoteBlock);
+                    return new(path, old.Version.Name, M3u8ImportStatus.Conflict, old.EntryCount, old.Unavailable.Count,
+                        old.Version.RemoteBlock, old.Version.PlaylistId);
                 var conflict = new M3u8ImportConflict(path, old.Version.Name, old.Version.ImportedMembers != old.Version.CurrentMembers);
                 if (!await confirmReplace(conflict, token).ConfigureAwait(false))
-                    return new(path, old.Version.Name, M3u8ImportStatus.Declined, old.EntryCount, old.Unavailable.Count);
+                    return new(path, old.Version.Name, M3u8ImportStatus.Declined, old.EntryCount, old.Unavailable.Count,
+                        PlaylistId: old.Version.PlaylistId);
             }
             pathsToResolve = entries;
         }
@@ -147,7 +326,8 @@ public partial class MusicDatabaseService
         Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = pathsToResolve.Count == 0
             ? [] : await PrepareM3u8TracksAsync(pathsToResolve, batch, cueExpansions, cachedRemoteTracks, token).ConfigureAwait(false);
         if (unchanged && prepared.Count == 0 && cueExpansions.Count == 0)
-            return new(path, expected!.Version.Name, M3u8ImportStatus.Unchanged, expected.EntryCount, expected.Unavailable.Count);
+            return new(path, expected!.Version.Name, M3u8ImportStatus.Unchanged, expected.EntryCount, expected.Unavailable.Count,
+                PlaylistId: expected.Version.PlaylistId);
         if (!unchanged && cueExpansions.Count > 0)
         {
             List<MusicPlaylistFile.Entry> expanded = new(entries.Count);
@@ -190,7 +370,8 @@ public partial class MusicDatabaseService
             if (track is not null) batch.Index.Add(track);
         }
 
-        return new(path, expected?.Version.Name ?? name, change.Status, change.EntryCount, change.UnavailableCount, change.ConflictReason);
+        return new(path, expected?.Version.Name ?? name, change.Status, change.EntryCount, change.UnavailableCount,
+            change.ConflictReason, change.PlaylistId);
 
         bool IsCachedRemoteCurrent(SQLiteConnection db, int id)
         {

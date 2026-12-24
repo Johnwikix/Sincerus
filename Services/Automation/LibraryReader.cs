@@ -23,7 +23,9 @@ internal sealed record TrackSnapshot(TrackInfo Track, string Path, long Duration
     long OriginalGeneration = 0,
     long? OriginalChangeId = null,
     Dictionary<string, (long Generation, long? CurrentChangeId)>? MutationStates = null,
-    bool HasDependentTranslation = false)
+    bool HasDependentTranslation = false,
+    int SourceId = 0,
+    int CueTrackNo = 0)
 {
     internal Dictionary<string, FieldOrigin> Origins { get; } = [];
     internal GroupPlan? Group { get; set; }
@@ -137,14 +139,16 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             ? " AND (m.Title LIKE ? ESCAPE '\\' OR m.Author LIKE ? ESCAPE '\\' OR m.Album LIKE ? ESCAPE '\\' OR m.Path LIKE ? ESCAPE '\\')"
             : "";
         int limit = query.Items?.Length ?? (lyrics ? Math.Min(32, query.Limit) : query.Limit);
+        bool includeRemote = query.Command == "tracks" && query.IncludeRemote == true;
+        string sourceFilter = includeRemote ? "" : " AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0";
         using var row = Prepare(db, $"""
             SELECT m.Id,m.SongId,m.MetadataRevision,m.Title,m.Author,m.Album,m.AdditionalMetadataRead,
                 m.Year,m.TrackNumber,m.DiskNumber,m.AlbumArtist,m.Genre,m.Composer,m.Lyricist,m.Conductor,m.CatalogNumber,
                 m.Path,m.Duration,EXISTS(SELECT 1 FROM PendingMetadataWrite p WHERE p.Path=m.Path OR p.MusicId=m.Id)
-                {columns},m.TitleFromFileName,{shared}
+                {columns},m.TitleFromFileName,{shared},COALESCE(m.SourceId,0),COALESCE(m.CueTrackNo,0)
             FROM Music m JOIN Song s ON s.Id=m.SongId
             {joins}
-            WHERE {filter}{searchClause} AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0
+            WHERE {filter}{searchClause}{sourceFilter}
                 AND COALESCE(m.IsDetached,0)=0 AND COALESCE(m.IsMissing,0)=0 AND COALESCE(m.IsCueContainer,0)=0
             ORDER BY m.Id LIMIT {limit + 1}
             """);
@@ -176,8 +180,14 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 rawFields.Add(Fields[i], value);
                 fields.Add(Fields[i], i < 3 && Int(row, i + 7) == 0 ? "" : value ?? "");
             }
+            int extra = lyrics ? 29 : 19;
+            int sourceId = Int(row, extra + 2);
+            int cueTrackNo = Int(row, extra + 3);
+            bool isLocalStandard = sourceId == 0 && cueTrackNo == 0;
             var track = new TrackInfo(Int(row, 0), Int(row, 1), Long(row, 2), Text(row, 3), Text(row, 4), Text(row, 5),
-                Int(row, 6) != 0, fields);
+                Int(row, 6) != 0, fields,
+                SourceId: sourceId != 0 ? sourceId : null,
+                CueTrackNo: cueTrackNo != 0 ? cueTrackNo : null);
             LyricsDocument? document = lyrics && raw.sqlite3_column_type(row, 25) != raw.SQLITE_NULL
                 ? new(new(Text(row, 20), (LyricsFormat)Int(row, 21)),
                     raw.sqlite3_column_type(row, 22) == raw.SQLITE_NULL ? null : Text(row, 22),
@@ -188,8 +198,8 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             if (size > Wire.MaxBytes * 2) throw new InvalidDataException("too_large");
             string path = Text(row, 16);
             // 批次的两次事务都要核对内部快照，包括纯译文。查询输出只提供可用的标签任务摘要。
-            if (query.Batch != null || query.Command == "tracks" && grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
-                query.Items?.Any(p => p.MusicId == track.MusicId && p.Fields != null && p.TaskId != null) == true)
+            if (isLocalStandard && (query.Batch != null || query.Command == "tracks" && grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
+                query.Items?.Any(p => p.MusicId == track.MusicId && p.Fields != null && p.TaskId != null) == true))
                 track = track with { TaskId = Wire.Digest(JsonSerializer.Serialize(track, AutomationJson.Default.TrackInfo)
                     + JsonSerializer.Serialize(grant, AutomationJson.Default.Registration) + Wire.Digest(path)) };
             bool isVersion = lyrics && Int(row, 19) > 0;
@@ -206,11 +216,11 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 : null;
             List<TranslationRowSnapshot>? translations = lyrics ? [] : null;
             Dictionary<string, (long Generation, long? CurrentChangeId)>? states = lyrics ? new(StringComparer.Ordinal) : null;
-            int extra = lyrics ? 29 : 19;
             var snapshot = new TrackSnapshot(track, path, Long(row, 17), Int(row, 18) != 0, isVersion,
                 document, docKind, docSourceKey, docRevision, rawFields,
                 raw.sqlite3_column_type(row, extra) == raw.SQLITE_NULL ? null : Int(row, extra), Int(row, extra + 1) != 0,
-                docDiagnostic, hasUnmaterializedLegacy, overrideRow, translations, 0, null, states, false);
+                docDiagnostic, hasUnmaterializedLegacy, overrideRow, translations, 0, null, states, false,
+                sourceId, cueTrackNo);
             if (query.Items?.FirstOrDefault(p => p.MusicId == track.MusicId && p.Fields != null) is { } proposal)
                 MetadataEdits.Capture(db, snapshot, proposal, planGroups);
             _tracks.Add(snapshot);
@@ -341,6 +351,11 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 if (query.Command == "tracks")
                 {
                     if (missing != null && !missing.Any(name => string.IsNullOrWhiteSpace(track.Fields![name]))) continue;
+                    if (snapshot.SourceId != 0 || snapshot.CueTrackNo != 0)
+                    {
+                        result.Add(new(track with { TaskId = null }, snapshot.SourceId != 0 ? "remote_track" : "cue_track"));
+                        continue;
+                    }
                     if (grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                     {
                         try

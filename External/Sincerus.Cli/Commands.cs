@@ -48,12 +48,12 @@ internal static class Commands
         return result.Code switch
         {
             "ok" => 0,
-            "invalid_arguments" or "invalid_cursor" or "unknown_setting" => 2,
-            "access_denied" or "package_required" or "file_write_disabled" or "license_required" => 3,
-            "owner_busy" or "not_ready" or "timeout" or "online_required" => 4,
+            "invalid_arguments" or "invalid_cursor" or "unknown_setting" or "invalid_m3u8" => 2,
+            "access_denied" or "package_required" or "file_write_disabled" or "license_required" or "remote_auth_required" or "remote_forbidden" => 3,
+            "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" => 4,
             "outcome_unknown" => 7,
-            "storage_error" or "too_large" or "storage_full" => 8,
-            "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" => 5,
+            "storage_error" or "too_large" or "storage_full" or "remote_invalid_response" => 8,
+            "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
             _ => 6
         };
     }
@@ -73,16 +73,18 @@ internal static class Commands
             if (mode is not ("auto" or "online" or "offline")) throw new InvalidDataException("invalid_arguments");
             if (!InPackage()) return new("package_required");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(query.Command == "audio_export" ? 65 : 30));
+            bool extended = query.Command == "audio_export" ||
+                (query.Command == "playlists" && query.Playlist?.UsesExtendedTimeout == true);
+            timeout.CancelAfter(TimeSpan.FromSeconds(extended ? 65 : 30));
             timeout.Token.ThrowIfCancellationRequested();
             // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
-            if (query.Command == "settings")
+            if (query.Command is "settings" or "playlists")
             {
                 if (mode == "offline") return new("online_required");
-                var settingsReply = await RequestAsync(query, payload, timeout.Token);
-                return settingsReply != null ? settingsReply with { Route = "online" } :
+                var onlineOnlyReply = await RequestAsync(query, payload, timeout.Token);
+                return onlineOnlyReply != null ? onlineOnlyReply with { Route = "online" } :
                     mode == "online" ? new("not_ready") : new("online_required");
             }
             var online = mode == "offline" ? null : await RequestAsync(query, payload, timeout.Token);
@@ -95,7 +97,8 @@ internal static class Commands
 
     private static async Task<Reply?> RequestAsync(Query query, byte[] payload, CancellationToken token)
     {
-        bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true || query.Settings?.Mutates == true;
+        bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true ||
+            query.Settings?.Mutates == true || query.Playlist?.Mutates == true;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
@@ -307,10 +310,13 @@ internal static class Commands
             ["batch", "preview", ..] => "preview",
             ["batch", _, ..] or ["request", "status", ..] => "batch",
             ["settings", "list" or "get" or "set" or "reset", ..] => "settings",
+            ["playlists", _, ..] => "playlists",
             _ => throw Invalid()
         };
         if (command == "settings")
             return await ParseSettingsAsync(args);
+        if (command == "playlists")
+            return await ParsePlaylistsAsync(args);
         int start = 2;
         BatchCommand? batch = null;
         if (command == "batch")
@@ -329,6 +335,11 @@ internal static class Commands
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
             if (option == "--json") continue;
+            if (option == "--include-remote" && command == "tracks")
+            {
+                query = query with { IncludeRemote = true };
+                continue;
+            }
             if (command == "compact")
             {
                 switch (option)
@@ -502,6 +513,138 @@ internal static class Commands
             Values: values,
             DryRun: dryRun ? true : null);
         var query = new Query("settings", Settings: settings);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static async Task<(Query, string)> ParsePlaylistsAsync(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int Positive(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw Invalid();
+        static int NonNegative(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : throw Invalid();
+        static int[] IdList(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) throw Invalid();
+            string[] parts = value.Split(',');
+            int[] ids = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) ids[i] = Positive(parts[i]);
+            return ids;
+        }
+
+        string action = args[1];
+        int start = 2;
+        int? playlistId = null;
+        string? name = null;
+        string? search = null;
+        int? offset = null;
+        int? limit = null;
+        int[]? playlistIds = null;
+        int[]? musicIds = null;
+        int[]? entryIds = null;
+        int? position = null;
+        bool? pinCueTracks = null;
+        string? path = null;
+        string? content = null;
+        string? input = null;
+        string? baseDirectory = null;
+        string? onConflict = null;
+        string? outputPath = null;
+        bool? overwrite = null;
+        int? sourceId = null;
+        string? remoteGuid = null;
+        string[]? remoteGuids = null;
+        string? accountKey = null;
+        string? chosenName = null;
+        bool? push = null;
+        string mode = "auto";
+
+        bool expectsPlaylistId = action is "get" or "rename" or "delete" or "add-tracks" or "remove-tracks" or
+            "reorder-tracks" or "export-m3u8" or "remote-publish" or "remote-bind" or "remote-detach" or "remote-delete";
+        if (expectsPlaylistId)
+        {
+            if (start >= args.Length) throw Invalid();
+            playlistId = Positive(args[start++]);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = start; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (option == "--pin-cue-tracks" && action is "create" or "add-tracks") { pinCueTracks = true; continue; }
+            if (option == "--overwrite" && action == "export-m3u8") { overwrite = true; continue; }
+            if (option == "--push" && action == "remote-sync") { push = true; continue; }
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--name" when action is "create" or "rename" or "import-m3u8": name = value; break;
+                case "--search" when action == "list": search = value; break;
+                case "--offset" when action is "list" or "get": offset = NonNegative(value); break;
+                case "--limit" when action is "list" or "get": limit = Positive(value); break;
+                case "--playlist-ids" when action == "reorder": playlistIds = IdList(value); break;
+                case "--music-ids" when action is "create" or "add-tracks" or "remove-tracks": musicIds = IdList(value); break;
+                case "--entry-ids" when action is "remove-tracks" or "reorder-tracks": entryIds = IdList(value); break;
+                case "--position" when action == "add-tracks": position = NonNegative(value); break;
+                case "--path" when action == "import-m3u8": path = value; break;
+                case "--input" when action == "import-m3u8": input = value; break;
+                case "--base-dir" when action == "import-m3u8": baseDirectory = value; break;
+                case "--on-conflict" when action == "import-m3u8": onConflict = value; break;
+                case "--output" when action == "export-m3u8": outputPath = value; break;
+                case "--source-id" when action.StartsWith("remote-", StringComparison.Ordinal): sourceId = Positive(value); break;
+                case "--remote-guid" when action is "remote-bind" or "remote-detach" or "remote-delete": remoteGuid = value; break;
+                case "--remote-guids" when action == "remote-pull":
+                    if (string.IsNullOrWhiteSpace(value)) throw Invalid();
+                    remoteGuids = value.Split(',');
+                    break;
+                case "--account-key" when action is "remote-pull" or "remote-detach" or "remote-delete": accountKey = value; break;
+                case "--chosen-name" when action == "remote-bind": chosenName = value; break;
+                default: throw Invalid();
+            }
+        }
+
+        if (input != null)
+        {
+            using var stream = input == "-" ? Console.OpenStandardInput() : File.OpenRead(input);
+            using var buffer = new MemoryStream();
+            var bytes = new byte[8192];
+            int count;
+            while ((count = await stream.ReadAsync(bytes)) != 0)
+            {
+                if (buffer.Length + count > Wire.MaxBytes) throw Invalid();
+                buffer.Write(bytes, 0, count);
+            }
+            int offsetBom = buffer.GetBuffer().AsSpan(0, (int)buffer.Length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+            content = new UTF8Encoding(false, true).GetString(buffer.GetBuffer(), offsetBom, (int)buffer.Length - offsetBom);
+        }
+
+        var playlist = new PlaylistCommand(
+            action,
+            PlaylistId: playlistId,
+            Name: name,
+            Search: search,
+            Offset: offset,
+            Limit: limit,
+            PlaylistIds: playlistIds,
+            MusicIds: musicIds,
+            EntryIds: entryIds,
+            Position: position,
+            PinCueTracks: pinCueTracks,
+            Path: path,
+            Content: content,
+            BaseDirectory: baseDirectory,
+            OnConflict: onConflict,
+            OutputPath: outputPath,
+            Overwrite: overwrite,
+            SourceId: sourceId,
+            RemoteGuid: remoteGuid,
+            RemoteGuids: remoteGuids,
+            AccountKey: accountKey,
+            ChosenName: chosenName,
+            Push: push);
+        var query = new Query("playlists", Playlist: playlist);
         query.Validate();
         return (query, mode);
     }

@@ -534,15 +534,18 @@
                                 Visibility="{x:Bind tool:BindUtils.BoolToVisibilityConverter(LibraryAccess.HasAgentMessage), Mode=OneWay}" />
                         </StackPanel>
                     </controls:SettingsExpander.Description>
-                    <ComboBox
-                        Width="220"
-                        IsEnabled="{x:Bind LibraryAccess.CanChange, Mode=OneWay}"
-                        SelectedIndex="{x:Bind LibraryAccess.AccessIndex, Mode=TwoWay}">
-                        <ComboBoxItem x:Uid="LibraryAccessRead" />
-                        <ComboBoxItem x:Uid="LibraryAccessExport" />
-                        <ComboBoxItem x:Uid="LibraryAccessWrite" />
-                    </ComboBox>
                     <controls:SettingsExpander.Items>
+                        <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LibraryAccessLevel')}">
+                            <ComboBox
+                                Width="220"
+                                AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LibraryAccessLevel')}"
+                                IsEnabled="{x:Bind LibraryAccess.CanChange, Mode=OneWay}"
+                                SelectedIndex="{x:Bind LibraryAccess.AccessIndex, Mode=TwoWay}">
+                                <ComboBoxItem x:Uid="LibraryAccessRead" />
+                                <ComboBoxItem x:Uid="LibraryAccessExport" />
+                                <ComboBoxItem x:Uid="LibraryAccessWrite" />
+                            </ComboBox>
+                        </controls:SettingsCard>
                         <controls:SettingsCard>
                             <controls:SettingsCard.Header>
                                 <TextBlock x:Uid="LibraryCliEnvHeader" TextWrapping="Wrap" />

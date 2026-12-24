@@ -3750,7 +3750,8 @@ Servidor: {1}</value>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Se tradujeron las letras de {0} pista(s) con IA.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Traducción con IA finalizada: {0} correcta(s), {1} fallida(s). Primer error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Acceso a la biblioteca por línea de comandos</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Por defecto: solo lectura; nivel 2: BD; nivel 3: etiquetas y .lrc (.bak). Despliega para Skill, MCP y ejemplos.</value></data>
+  <data name="LibraryAccessLevel" xml:space="preserve"><value>Nivel de acceso</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Por defecto: solo lectura; nivel 2: BD; nivel 3: etiquetas y .lrc (.bak). Despliega para cambiar el nivel de acceso y obtener Skill, MCP y ejemplos.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Permitir escritura en archivos</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Base de datos solo lectura</value></data>
   <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Lectura y escritura en base de datos</value></data>

@@ -25,19 +25,23 @@ internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dict
 }
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
-    string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null)
+    string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null,
+    bool? IncludeRemote = null, PlaylistCommand? Playlist = null)
 {
     internal void Validate()
     {
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
+        if (Command == "playlists" && Playlist != null) Playlist.Validate();
         if (Protocol != 1 || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings")
+            (Command == "playlists") != (Playlist != null) ||
+            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
             || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing" or "original_missing"))
+            || (IncludeRemote is not null && Command != "tracks")
             || (Search is not null && (Command != "tracks" || string.IsNullOrWhiteSpace(Search) || Search.Length > 128 || Search.Any(char.IsControl)))
             || (Compact is not null && Command != "compact")
             || (Prepare is not null && (Command != "audio_export" || Prepare is not ("auto" or "always" or "none"))))
@@ -98,7 +102,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
 }
 
 internal sealed record TrackInfo(int MusicId, int SongId, long MetadataRevision, string Title, string Artist, string Album,
-    bool AdditionalMetadataRead, Dictionary<string, string>? Fields, string? TaskId = null);
+    bool AdditionalMetadataRead, Dictionary<string, string>? Fields, string? TaskId = null,
+    int? SourceId = null, int? CueTrackNo = null);
 internal sealed record TranslationTask(string TaskId, string OriginalHash, string SourceHash, string Target,
     string Source, string OwnerKind, int OwnerId, long Revision, Line[] Lines, int ParserVersion = 1, string? SourceOrder = null);
 internal sealed record AudioTask(string TaskId, string AudioPath, string Format, long DurationMs, long SizeBytes,
@@ -115,7 +120,7 @@ internal sealed record Page(string LibraryId, string InstanceId, long GrantRevis
     int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
     bool? AllowFileWrites = null);
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
-    CompactReport? Compact = null, SettingsResult? Settings = null);
+    CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -151,6 +156,24 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(SettingsResult))]
 [JsonSerializable(typeof(SettingItem))]
 [JsonSerializable(typeof(SettingChange))]
+[JsonSerializable(typeof(PlaylistCommand))]
+[JsonSerializable(typeof(PlaylistResult))]
+[JsonSerializable(typeof(PlaylistSummaryInfo))]
+[JsonSerializable(typeof(List<PlaylistSummaryInfo>))]
+[JsonSerializable(typeof(PlaylistRemoteBindingInfo))]
+[JsonSerializable(typeof(List<PlaylistRemoteBindingInfo>))]
+[JsonSerializable(typeof(PlaylistTrackItemInfo))]
+[JsonSerializable(typeof(List<PlaylistTrackItemInfo>))]
+[JsonSerializable(typeof(PlaylistExportInfo))]
+[JsonSerializable(typeof(PlaylistImportInfo))]
+[JsonSerializable(typeof(RemoteSyncSourceSummary))]
+[JsonSerializable(typeof(List<RemoteSyncSourceSummary>))]
+[JsonSerializable(typeof(RemoteLocalPlaylistInfo))]
+[JsonSerializable(typeof(List<RemoteLocalPlaylistInfo>))]
+[JsonSerializable(typeof(RemotePlaylistItemInfo))]
+[JsonSerializable(typeof(List<RemotePlaylistItemInfo>))]
+[JsonSerializable(typeof(RemoteSyncRunInfo))]
+[JsonSerializable(typeof(List<int>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(bool))]

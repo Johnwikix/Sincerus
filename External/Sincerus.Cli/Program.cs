@@ -61,7 +61,7 @@ internal static class Program
               sincerus-cli.exe library status [--mode auto|online|offline]
               sincerus-cli.exe library compact [--dry-run] [--archive-expired] [--prune-orphans] [--vacuum] [--mode auto|online|offline]
               sincerus-cli.exe library probe
-              sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--limit <1-100>] [--cursor <token>]
+              sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--include-remote] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics missing [--target <lang>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics export --music-id <id> [--target <lang>]
               sincerus-cli.exe lyrics original-missing [--limit <1-100>] [--cursor <token>]
@@ -83,6 +83,25 @@ internal static class Program
               sincerus-cli.exe settings get <key> | --keys <k1,k2,...>
               sincerus-cli.exe settings set <key> <value> | --input <file|-> [--dry-run]
               sincerus-cli.exe settings reset <key> | --keys <k1,k2,...> | --category <cat> [--dry-run]
+              sincerus-cli.exe playlists list [--search <text>] [--offset <n>] [--limit <1-500>]
+              sincerus-cli.exe playlists get <playlistId> [--offset <n>] [--limit <1-500>]
+              sincerus-cli.exe playlists create --name <name> [--music-ids <id1,id2,...>] [--pin-cue-tracks]
+              sincerus-cli.exe playlists rename <playlistId> --name <name>
+              sincerus-cli.exe playlists delete <playlistId>
+              sincerus-cli.exe playlists reorder --playlist-ids <id1,id2,...>
+              sincerus-cli.exe playlists add-tracks <playlistId> --music-ids <id1,id2,...> [--position <n>] [--pin-cue-tracks]
+              sincerus-cli.exe playlists remove-tracks <playlistId> [--entry-ids <id1,id2,...>] [--music-ids <id1,id2,...>]
+              sincerus-cli.exe playlists reorder-tracks <playlistId> --entry-ids <id1,id2,...>
+              sincerus-cli.exe playlists export-m3u8 <playlistId> [--output <path.m3u8>] [--overwrite]
+              sincerus-cli.exe playlists import-m3u8 --path <file.m3u8> [--on-conflict skip|replace]
+              sincerus-cli.exe playlists import-m3u8 --name <name> --input <file|-> [--base-dir <dir>]
+              sincerus-cli.exe playlists remote-list [--source-id <id>]
+              sincerus-cli.exe playlists remote-pull --source-id <id> --remote-guids <g1,g2,...> [--account-key <key>]
+              sincerus-cli.exe playlists remote-publish <playlistId> --source-id <id>
+              sincerus-cli.exe playlists remote-bind <playlistId> --source-id <id> --remote-guid <guid> [--chosen-name <name>]
+              sincerus-cli.exe playlists remote-detach <playlistId> --source-id <id> [--remote-guid <guid>] [--account-key <key>]
+              sincerus-cli.exe playlists remote-delete <playlistId> --source-id <id> --remote-guid <guid> [--account-key <key>]
+              sincerus-cli.exe playlists remote-sync --source-id <id> [--push]
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).
