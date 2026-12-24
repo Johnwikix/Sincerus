@@ -59,7 +59,23 @@ internal sealed class McpTools(int access)
         new("playlists_remote_bind", 3, "Bind an existing local playlist to a remote playlist by remoteGuid. Online-only, tier 2+, no batch undo.", "sourceId playlistId remoteGuid", "chosenName", true),
         new("playlists_remote_detach", 3, "Detach a local playlist from its remote sync binding without deleting the remote playlist. Online-only, tier 2+, no batch undo.", "sourceId playlistId", "remoteGuid accountKey", true),
         new("playlists_remote_delete", 3, "Request synchronized deletion of a bound local and remote playlist pair (requires remoteGuid). Online-only, tier 2+, no batch undo.", "sourceId playlistId remoteGuid", "accountKey", true),
-        new("playlists_remote_sync", 3, "Trigger immediate remote sync (or push=true) for a sourceId. Online-only, tier 2+.", "sourceId", "push", true)
+        new("playlists_remote_sync", 3, "Trigger immediate remote sync (or push=true) for a sourceId. Online-only, tier 2+.", "sourceId", "push", true),
+        new("playback_status", 1, "Read current playback state, track brief (format/sampleRate/bitDepth/bitRate/channels, no file paths), position, volume, play mode and queue summary. Online-only.", Optional: ""),
+        new("playback_queue_list", 1, "Page the current playback queue in playback order (0-based position) with queueEntryId and isCurrent. Online-only.", Optional: "offset limit"),
+        new("playback_control", 3, "Send playback transport control (play, pause, toggle, next, previous). Online-only, tier 2+.", "action", Writes: true),
+        new("playback_seek", 3, "Seek the current track to positionMs (clamped to track duration). Online-only, tier 2+.", "positionMs", Writes: true),
+        new("playback_volume", 3, "Set playback volume (0 to 100). Online-only, tier 2+.", "volume", Writes: true),
+        new("playback_mode", 3, "Set playback mode (single, list, random, repeat-off, no-repeat). Online-only, tier 2+.", "playMode", Writes: true),
+        new("playback_start", 3, "Start playing a track (musicId), playlist (playlistId, optional startEntryId), album or artist (exactly one target). Online-only, tier 2+.", Optional: "musicId playlistId startEntryId album artist", Writes: true),
+        new("playback_queue_add", 3, "Append or insert tracks by musicIds into the playback queue (insertMode next|end or explicit 0-based position, mutually exclusive). Online-only, tier 2+.", "musicIds", "insertMode position", true),
+        new("playback_queue_remove", 3, "Remove queue entries by queueEntryIds. Online-only, tier 2+.", "queueEntryIds", Writes: true),
+        new("playback_queue_reorder", 3, "Reorder the playback queue by placing queueEntryIds first in playback order. Online-only, tier 2+.", "queueEntryIds", Writes: true),
+        new("playback_queue_clear", 3, "Pause playback if active and clear the current playback queue. Online-only, tier 2+.", Writes: true),
+        new("stats_summary", 1, "Read listening stats summary (totals, active days, hourly/daily counts, top songs/artists/albums) for a preset range (7d|30d|90d|365d|all) or explicit from/to dates. Online-only.", Optional: "range from to topN"),
+        new("stats_report", 1, "Read structured annual or monthly listening report data (no poster image). Online-only.", "year", "month"),
+        new("stats_history", 1, "Page recent playback history rows with optional date range and musicId filter. Online-only.", Optional: "from to musicId offset limit"),
+        new("stats_unplayed", 1, "Page never-played tracks (or tracks not played within olderThanDays) with optional genre/year/includeRemote filters (no file paths). Online-only.", Optional: "olderThanDays genre yearMin yearMax includeRemote offset limit"),
+        new("stats_audio_profile", 1, "Read library audio profile aggregated by format, quality tier (dsd/hi_res/cd_lossless/lossy/other), channels, top genres and decade (no file paths). Online-only.", Optional: "includeRemote")
     ];
 
     private static JsonObject Text(int max) => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = max };
@@ -179,6 +195,22 @@ internal sealed class McpTools(int access)
         "planHash" => Hash(),
         "musicId" or "onlyMusicId" or "playlistId" or "sourceId" => Integer(1, int.MaxValue),
         "position" => Integer(0, int.MaxValue),
+        "positionMs" => Integer(0, long.MaxValue),
+        "volume" => new() { ["type"] = "number", ["minimum"] = 0, ["maximum"] = 100 },
+        "action" => new() { ["type"] = "string", ["enum"] = Strings("play", "pause", "toggle", "next", "previous") },
+        "playMode" => new() { ["type"] = "string", ["enum"] = Strings("single", "list", "random", "repeat-off", "no-repeat") },
+        "insertMode" => new() { ["type"] = "string", ["enum"] = Strings("next", "end") },
+        "startEntryId" => Integer(1, int.MaxValue),
+        "album" or "artist" => Text(PlaybackCommand.MaxTextLength),
+        "queueEntryIds" => ArraySchema(Integer(1, long.MaxValue), PlaybackCommand.MaxIds),
+        "range" => new() { ["type"] = "string", ["enum"] = Strings("7d", "30d", "90d", "365d", "all") },
+        "from" or "to" => new() { ["type"] = "string", ["pattern"] = "^\\d{4}-\\d{2}-\\d{2}$" },
+        "topN" => Integer(1, StatsCommand.MaxTopN),
+        "year" => Integer(2000, 2100),
+        "month" => Integer(1, 12),
+        "olderThanDays" => Integer(1, int.MaxValue),
+        "genre" => Text(StatsCommand.MaxGenreLength),
+        "yearMin" or "yearMax" => Integer(1000, 9999),
         "onlyFields" => Text(256),
         "name" or "chosenName" or "remoteGuid" or "accountKey" => Text(256),
         "path" or "outputPath" or "baseDirectory" => Text(PlaylistCommand.MaxPathLength),
@@ -188,7 +220,8 @@ internal sealed class McpTools(int access)
         "frames" => Integer(1, 500),
         "offset" => Integer(0, int.MaxValue),
         "chunkSize" => Integer(1, 16),
-        "limit" => Integer(1, toolName is "playlists_list" or "playlists_get" ? PlaylistCommand.MaxPageLimit : 100),
+        "limit" => Integer(1, toolName is "playlists_list" or "playlists_get" or "playback_queue_list" ? PlaylistCommand.MaxPageLimit
+            : toolName is "stats_history" or "stats_unplayed" ? StatsCommand.MaxPageLimit : 100),
         "playlistIds" or "musicIds" or "entryIds" => ArraySchema(Integer(1, int.MaxValue), PlaylistCommand.MaxIds),
         "remoteGuids" => ArraySchema(Text(PlaylistCommand.MaxIdentifierLength), PlaylistCommand.MaxRemoteGuids),
         "target" => new() { ["type"] = "string", ["description"] = "Target language, default zh-CN. Keep identical across export, preview and stage.", ["maxLength"] = 64 },
@@ -290,6 +323,8 @@ internal sealed class McpTools(int access)
             "batch_preview" => "preview",
             "settings_list" or "settings_get" or "settings_set" or "settings_reset" => "settings",
             _ when name.StartsWith("playlists_", StringComparison.Ordinal) => "playlists",
+            _ when name.StartsWith("playback_", StringComparison.Ordinal) => "playback",
+            _ when name.StartsWith("stats_", StringComparison.Ordinal) => "stats",
             _ => "batch"
         };
         Proposal[]? items = null;
@@ -329,6 +364,12 @@ internal sealed class McpTools(int access)
         int? OptNum(string key) => Get(key, out var v)
             ? (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : throw Invalid())
             : null;
+        long? OptLong(string key) => Get(key, out var v)
+            ? (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : throw Invalid())
+            : null;
+        double? OptDouble(string key) => Get(key, out var v)
+            ? (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) ? d : throw Invalid())
+            : null;
         int[]? IntArray(string key)
         {
             if (!Get(key, out var node)) return null;
@@ -337,6 +378,18 @@ internal sealed class McpTools(int access)
             foreach (var entry in node.EnumerateArray())
             {
                 if (entry.ValueKind != JsonValueKind.Number || !entry.TryGetInt32(out int n)) throw Invalid();
+                list.Add(n);
+            }
+            return list.ToArray();
+        }
+        long[]? LongArray(string key)
+        {
+            if (!Get(key, out var node)) return null;
+            if (node.ValueKind != JsonValueKind.Array) throw Invalid();
+            var list = new List<long>();
+            foreach (var entry in node.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Number || !entry.TryGetInt64(out long n)) throw Invalid();
                 list.Add(n);
             }
             return list.ToArray();
@@ -429,10 +482,58 @@ internal sealed class McpTools(int access)
                 ChosenName: Str("chosenName"),
                 Push: OptFlag("push"));
         }
-        var query = new Query(command, Num("limit", 20), Str("cursor"), Str("missing"), Num("musicId"),
+        PlaybackCommand? playback = null;
+        if (command == "playback")
+        {
+            string action = name == "playback_control"
+                ? Str("action")!
+                : name["playback_".Length..].Replace('_', '-');
+            playback = new PlaybackCommand(
+                action,
+                Offset: OptNum("offset"),
+                Limit: OptNum("limit"),
+                PositionMs: OptLong("positionMs"),
+                Volume: OptDouble("volume"),
+                PlayMode: Str("playMode"),
+                MusicId: OptNum("musicId"),
+                PlaylistId: OptNum("playlistId"),
+                StartEntryId: OptNum("startEntryId"),
+                Album: Str("album"),
+                Artist: Str("artist"),
+                MusicIds: IntArray("musicIds"),
+                QueueEntryIds: LongArray("queueEntryIds"),
+                InsertMode: Str("insertMode"),
+                Position: OptNum("position"));
+        }
+        StatsCommand? stats = null;
+        if (command == "stats")
+        {
+            string action = name["stats_".Length..].Replace('_', '-');
+            stats = new StatsCommand(
+                action,
+                Range: Str("range"),
+                From: Str("from"),
+                To: Str("to"),
+                TopN: OptNum("topN"),
+                Year: OptNum("year"),
+                Month: OptNum("month"),
+                MusicId: OptNum("musicId"),
+                OlderThanDays: OptNum("olderThanDays"),
+                Genre: Str("genre"),
+                YearMin: OptNum("yearMin"),
+                YearMax: OptNum("yearMax"),
+                IncludeRemote: OptFlag("includeRemote"),
+                Offset: OptNum("offset"),
+                Limit: OptNum("limit"));
+        }
+        var query = new Query(command,
+            command is "tracks" or "missing" or "original_missing" or "batch" ? Num("limit", 20) : 20,
+            Str("cursor"), Str("missing"),
+            command is "export" or "audio_export" ? Num("musicId") : 0,
             Str("target") ?? "zh-CN", items, Batch: batch, Search: Str("search"), Compact: compact,
             Prepare: command == "audio_export" ? Str("prepare") : null, Settings: settings,
-            IncludeRemote: command == "tracks" ? OptFlag("includeRemote") : null, Playlist: playlist);
+            IncludeRemote: command == "tracks" ? OptFlag("includeRemote") : null, Playlist: playlist,
+            Playback: playback, Stats: stats);
         query.Validate();
         return (query, Str("mode") ?? "auto");
     }

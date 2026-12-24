@@ -26,16 +26,21 @@ internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dict
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
     string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null,
-    bool? IncludeRemote = null, PlaylistCommand? Playlist = null)
+    bool? IncludeRemote = null, PlaylistCommand? Playlist = null,
+    PlaybackCommand? Playback = null, StatsCommand? Stats = null)
 {
     internal void Validate()
     {
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
         if (Command == "playlists" && Playlist != null) Playlist.Validate();
+        if (Command == "playback" && Playback != null) Playback.Validate();
+        if (Command == "stats" && Stats != null) Stats.Validate();
         if (Protocol != 1 || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
             (Command == "playlists") != (Playlist != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists")
+            (Command == "playback") != (Playback != null) ||
+            (Command == "stats") != (Stats != null) ||
+            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -120,7 +125,8 @@ internal sealed record Page(string LibraryId, string InstanceId, long GrantRevis
     int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
     bool? AllowFileWrites = null);
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
-    CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null);
+    CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null,
+    PlaybackResult? Playback = null, StatsResult? Stats = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -173,7 +179,38 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(RemotePlaylistItemInfo))]
 [JsonSerializable(typeof(List<RemotePlaylistItemInfo>))]
 [JsonSerializable(typeof(RemoteSyncRunInfo))]
+[JsonSerializable(typeof(PlaybackCommand))]
+[JsonSerializable(typeof(PlaybackTrackBrief))]
+[JsonSerializable(typeof(PlaybackStatusInfo))]
+[JsonSerializable(typeof(PlaybackQueueItemInfo))]
+[JsonSerializable(typeof(List<PlaybackQueueItemInfo>))]
+[JsonSerializable(typeof(PlaybackResult))]
+[JsonSerializable(typeof(StatsCommand))]
+[JsonSerializable(typeof(StatsTopSongInfo))]
+[JsonSerializable(typeof(List<StatsTopSongInfo>))]
+[JsonSerializable(typeof(StatsTopNameInfo))]
+[JsonSerializable(typeof(List<StatsTopNameInfo>))]
+[JsonSerializable(typeof(StatsDailyCountInfo))]
+[JsonSerializable(typeof(List<StatsDailyCountInfo>))]
+[JsonSerializable(typeof(StatsSummaryInfo))]
+[JsonSerializable(typeof(StatsReportSongInfo))]
+[JsonSerializable(typeof(List<StatsReportSongInfo>))]
+[JsonSerializable(typeof(StatsReportRankInfo))]
+[JsonSerializable(typeof(List<StatsReportRankInfo>))]
+[JsonSerializable(typeof(StatsReportMonthlyArtistInfo))]
+[JsonSerializable(typeof(List<StatsReportMonthlyArtistInfo>))]
+[JsonSerializable(typeof(StatsReportInfo))]
+[JsonSerializable(typeof(StatsHistoryItemInfo))]
+[JsonSerializable(typeof(List<StatsHistoryItemInfo>))]
+[JsonSerializable(typeof(StatsUnplayedTrackInfo))]
+[JsonSerializable(typeof(List<StatsUnplayedTrackInfo>))]
+[JsonSerializable(typeof(StatsBucketInfo))]
+[JsonSerializable(typeof(List<StatsBucketInfo>))]
+[JsonSerializable(typeof(StatsAudioProfileInfo))]
+[JsonSerializable(typeof(StatsResult))]
 [JsonSerializable(typeof(List<int>))]
+[JsonSerializable(typeof(List<long>))]
+[JsonSerializable(typeof(long[]))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(bool))]

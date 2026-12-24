@@ -16,7 +16,8 @@ namespace WinUIMusicPlayer.ViewModel;
 
 public sealed partial class LibraryAccessViewModel(MusicDatabaseService database, AppState state, LlmTranslationService llm,
     EditorSessions editors, LyricsLoader loader, SettingsAutomationService settingsAutomation,
-    PlaylistAutomationService playlistAutomation, ILogger<LibraryAccessViewModel> logger) : ObservableObject
+    PlaylistAutomationService playlistAutomation, PlaybackAutomationService playbackAutomation,
+    StatsAutomationService statsAutomation, ILogger<LibraryAccessViewModel> logger) : ObservableObject
 {
     private LibraryAutomationHost? _host;
     private DispatcherQueue? _dispatcher;
@@ -135,7 +136,9 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
                 await _host.WaitForSettingsMutationsAsync(_lifetime);
             _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime,
                 (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token),
-                (query, grant, token) => playlistAutomation.ExecuteAsync(query.Playlist!, grant, token));
+                (query, grant, token) => playlistAutomation.ExecuteAsync(query.Playlist!, grant, token),
+                (query, _, token) => playbackAutomation.ExecuteAsync(query.Playback!, token),
+                (query, _, token) => statsAutomation.ExecuteAsync(query.Stats!, token));
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
             _configuredPolicy = policy;
             _expiration?.Stop();

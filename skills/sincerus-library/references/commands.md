@@ -47,6 +47,22 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playlists_remote_detach | playlists remote-detach \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId，可选 remoteGuid、accountKey |
 | playlists_remote_delete | playlists remote-delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 accountKey（排入双端删除） |
 | playlists_remote_sync | playlists remote-sync | 仅在线，二档及以上。sourceId，可选 push |
+| playback_status | playback status | 仅在线，一档及以上。返回播放状态、规格摘要（无路径）、进度、音量、模式与队列概要 |
+| playback_queue_list | playback queue-list | 仅在线，一档及以上。可选 offset、limit（1..500） |
+| playback_control | playback play\|pause\|toggle\|next\|previous | 仅在线，二档及以上。MCP 传 action |
+| playback_seek | playback seek \<ms\> | 仅在线，二档及以上。positionMs（自动夹紧到时长） |
+| playback_volume | playback volume \<0-100\> | 仅在线，二档及以上。volume |
+| playback_mode | playback mode \<mode\> | 仅在线，二档及以上。playMode（`single`\|`list`\|`random`\|`repeat-off`\|`no-repeat`） |
+| playback_start | playback start | 仅在线，二档及以上。`musicId`、`playlistId`（可选 `startEntryId`）、`album`、`artist` 四选一 |
+| playback_queue_add | playback queue-add | 仅在线，二档及以上。`musicIds`，可选 `insertMode`（`next`\|`end`）或 0-based `position`（互斥） |
+| playback_queue_remove | playback queue-remove | 仅在线，二档及以上。`queueEntryIds`（唯一正整数数组） |
+| playback_queue_reorder | playback queue-reorder | 仅在线，二档及以上。`queueEntryIds`（置前，其余保持原序） |
+| playback_queue_clear | playback queue-clear | 仅在线，二档及以上。若播放中先暂停再清空队列 |
+| stats_summary | stats summary | 仅在线，一档及以上。可选 `range`（`7d`\|`30d`\|`90d`\|`365d`\|`all`）或 `from`/`to`（`YYYY-MM-DD`，互斥）、`topN`（1..50） |
+| stats_report | stats report | 仅在线，一档及以上。`year`（2000..2100），可选 `month`（1..12） |
+| stats_history | stats history | 仅在线，一档及以上。可选 `from`、`to`、`musicId`、`offset`、`limit`（1..200） |
+| stats_unplayed | stats unplayed | 仅在线，一档及以上。可选 `olderThanDays`、`genre`、`yearMin`、`yearMax`、`includeRemote`、`offset`、`limit`（1..200） |
+| stats_audio_profile | stats audio-profile | 仅在线，一档及以上。可选 `includeRemote`（按格式、音质档位、声道、流派、年代聚合） |
 
 `B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个批次写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 
@@ -107,6 +123,15 @@ Get-Content -Raw -Encoding UTF8 "D:\Music\jazz.m3u8" | & $cli playlists import-m
 & $cli playlists remote-list
 & $cli playlists remote-list --source-id 1
 & $cli playlists remote-sync --source-id 1 --push
+& $cli playback status
+& $cli playback queue-list --limit 50
+& $cli playback start --playlist-id 5
+& $cli playback volume 35
+& $cli playback mode random
+& $cli stats summary --range 30d --top-n 10
+& $cli stats report --year 2026 --month 12
+& $cli stats unplayed --older-than-days 180 --genre "Jazz" --limit 30
+& $cli stats audio-profile --include-remote
 ```
 
 ## PowerShell 7 示例

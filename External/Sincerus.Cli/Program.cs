@@ -102,6 +102,21 @@ internal static class Program
               sincerus-cli.exe playlists remote-detach <playlistId> --source-id <id> [--remote-guid <guid>] [--account-key <key>]
               sincerus-cli.exe playlists remote-delete <playlistId> --source-id <id> --remote-guid <guid> [--account-key <key>]
               sincerus-cli.exe playlists remote-sync --source-id <id> [--push]
+              sincerus-cli.exe playback status
+              sincerus-cli.exe playback queue-list [--offset <n>] [--limit <1-500>]
+              sincerus-cli.exe playback play|pause|toggle|next|previous|queue-clear
+              sincerus-cli.exe playback seek <positionMs>
+              sincerus-cli.exe playback volume <0-100>
+              sincerus-cli.exe playback mode <single|list|random|repeat-off|no-repeat>
+              sincerus-cli.exe playback start (--music-id <id> | --playlist-id <id> [--start-entry-id <id>] | --album <name> | --artist <name>)
+              sincerus-cli.exe playback queue-add --music-ids <id1,id2,...> [--insert-mode next|end | --position <n>]
+              sincerus-cli.exe playback queue-remove --queue-entry-ids <e1,e2,...>
+              sincerus-cli.exe playback queue-reorder --queue-entry-ids <e1,e2,...>
+              sincerus-cli.exe stats summary [--range 7d|30d|90d|365d|all | --from <YYYY-MM-DD> --to <YYYY-MM-DD>] [--top-n <1-50>]
+              sincerus-cli.exe stats report --year <YYYY> [--month <1-12>]
+              sincerus-cli.exe stats history [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--music-id <id>] [--offset <n>] [--limit <1-200>]
+              sincerus-cli.exe stats unplayed [--older-than-days <n>] [--genre <text>] [--year-min <YYYY>] [--year-max <YYYY>] [--include-remote] [--offset <n>] [--limit <1-200>]
+              sincerus-cli.exe stats audio-profile [--include-remote]
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).

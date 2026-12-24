@@ -80,7 +80,7 @@ internal static class Commands
             // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
-            if (query.Command is "settings" or "playlists")
+            if (query.Command is "settings" or "playlists" or "playback" or "stats")
             {
                 if (mode == "offline") return new("online_required");
                 var onlineOnlyReply = await RequestAsync(query, payload, timeout.Token);
@@ -98,7 +98,7 @@ internal static class Commands
     private static async Task<Reply?> RequestAsync(Query query, byte[] payload, CancellationToken token)
     {
         bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true ||
-            query.Settings?.Mutates == true || query.Playlist?.Mutates == true;
+            query.Settings?.Mutates == true || query.Playlist?.Mutates == true || query.Playback?.Mutates == true;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
@@ -311,12 +311,18 @@ internal static class Commands
             ["batch", _, ..] or ["request", "status", ..] => "batch",
             ["settings", "list" or "get" or "set" or "reset", ..] => "settings",
             ["playlists", _, ..] => "playlists",
+            ["playback", _, ..] => "playback",
+            ["stats", _, ..] => "stats",
             _ => throw Invalid()
         };
         if (command == "settings")
             return await ParseSettingsAsync(args);
         if (command == "playlists")
             return await ParsePlaylistsAsync(args);
+        if (command == "playback")
+            return ParsePlayback(args);
+        if (command == "stats")
+            return ParseStats(args);
         int start = 2;
         BatchCommand? batch = null;
         if (command == "batch")
@@ -645,6 +651,190 @@ internal static class Commands
             ChosenName: chosenName,
             Push: push);
         var query = new Query("playlists", Playlist: playlist);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static (Query, string) ParsePlayback(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int PositiveInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw Invalid();
+        static int NonNegativeInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : throw Invalid();
+        static long PositiveLong(string value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n > 0 ? n : throw Invalid();
+        static long NonNegativeLong(string value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n >= 0 ? n : throw Invalid();
+        static int[] IntList(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) throw Invalid();
+            string[] parts = value.Split(',');
+            int[] ids = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) ids[i] = PositiveInt(parts[i]);
+            return ids;
+        }
+        static long[] LongList(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) throw Invalid();
+            string[] parts = value.Split(',');
+            long[] ids = new long[parts.Length];
+            for (int i = 0; i < parts.Length; i++) ids[i] = PositiveLong(parts[i]);
+            return ids;
+        }
+
+        string action = args[1];
+        int start = 2;
+        int? offset = null;
+        int? limit = null;
+        long? positionMs = null;
+        double? volume = null;
+        string? playMode = null;
+        int? musicId = null;
+        int? playlistId = null;
+        int? startEntryId = null;
+        string? album = null;
+        string? artist = null;
+        int[]? musicIds = null;
+        long[]? queueEntryIds = null;
+        string? insertMode = null;
+        int? position = null;
+        string mode = "auto";
+
+        if (action == "seek" && start < args.Length && !args[start].StartsWith("--", StringComparison.Ordinal))
+            positionMs = NonNegativeLong(args[start++]);
+        else if (action == "volume" && start < args.Length && !args[start].StartsWith("--", StringComparison.Ordinal))
+        {
+            if (!double.TryParse(args[start++], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double v))
+                throw Invalid();
+            volume = v;
+        }
+        else if (action == "mode" && start < args.Length && !args[start].StartsWith("--", StringComparison.Ordinal))
+            playMode = args[start++];
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = start; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--offset" when action == "queue-list": offset = NonNegativeInt(value); break;
+                case "--limit" when action == "queue-list": limit = PositiveInt(value); break;
+                case "--position-ms" when action == "seek" && positionMs == null: positionMs = NonNegativeLong(value); break;
+                case "--volume" when action == "volume" && volume == null:
+                    if (!double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double v))
+                        throw Invalid();
+                    volume = v;
+                    break;
+                case "--play-mode" when action == "mode" && playMode == null: playMode = value; break;
+                case "--music-id" when action == "start": musicId = PositiveInt(value); break;
+                case "--playlist-id" when action == "start": playlistId = PositiveInt(value); break;
+                case "--start-entry-id" when action == "start": startEntryId = PositiveInt(value); break;
+                case "--album" when action == "start": album = value; break;
+                case "--artist" when action == "start": artist = value; break;
+                case "--music-ids" when action == "queue-add": musicIds = IntList(value); break;
+                case "--insert-mode" when action == "queue-add": insertMode = value; break;
+                case "--position" when action == "queue-add": position = NonNegativeInt(value); break;
+                case "--queue-entry-ids" when action is "queue-remove" or "queue-reorder": queueEntryIds = LongList(value); break;
+                default: throw Invalid();
+            }
+        }
+
+        var playback = new PlaybackCommand(
+            action,
+            Offset: offset,
+            Limit: limit,
+            PositionMs: positionMs,
+            Volume: volume,
+            PlayMode: playMode,
+            MusicId: musicId,
+            PlaylistId: playlistId,
+            StartEntryId: startEntryId,
+            Album: album,
+            Artist: artist,
+            MusicIds: musicIds,
+            QueueEntryIds: queueEntryIds,
+            InsertMode: insertMode,
+            Position: position);
+        var query = new Query("playback", Playback: playback);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static (Query, string) ParseStats(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int PositiveInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw Invalid();
+        static int NonNegativeInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : throw Invalid();
+
+        string action = args[1];
+        string? range = null;
+        string? from = null;
+        string? to = null;
+        int? topN = null;
+        int? year = null;
+        int? month = null;
+        int? musicId = null;
+        int? olderThanDays = null;
+        string? genre = null;
+        int? yearMin = null;
+        int? yearMax = null;
+        bool? includeRemote = null;
+        int? offset = null;
+        int? limit = null;
+        string mode = "auto";
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 2; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (option == "--include-remote" && action is "unplayed" or "audio-profile")
+            {
+                includeRemote = true;
+                continue;
+            }
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--range" when action == "summary": range = value; break;
+                case "--from" when action is "summary" or "history": from = value; break;
+                case "--to" when action is "summary" or "history": to = value; break;
+                case "--top-n" when action == "summary": topN = PositiveInt(value); break;
+                case "--year" when action == "report": year = PositiveInt(value); break;
+                case "--month" when action == "report": month = PositiveInt(value); break;
+                case "--music-id" when action == "history": musicId = PositiveInt(value); break;
+                case "--older-than-days" when action == "unplayed": olderThanDays = PositiveInt(value); break;
+                case "--genre" when action == "unplayed": genre = value; break;
+                case "--year-min" when action == "unplayed": yearMin = PositiveInt(value); break;
+                case "--year-max" when action == "unplayed": yearMax = PositiveInt(value); break;
+                case "--offset" when action is "history" or "unplayed": offset = NonNegativeInt(value); break;
+                case "--limit" when action is "history" or "unplayed": limit = PositiveInt(value); break;
+                default: throw Invalid();
+            }
+        }
+
+        var stats = new StatsCommand(
+            action,
+            Range: range,
+            From: from,
+            To: to,
+            TopN: topN,
+            Year: year,
+            Month: month,
+            MusicId: musicId,
+            OlderThanDays: olderThanDays,
+            Genre: genre,
+            YearMin: yearMin,
+            YearMax: yearMax,
+            IncludeRemote: includeRemote,
+            Offset: offset,
+            Limit: limit);
+        var query = new Query("stats", Stats: stats);
         query.Validate();
         return (query, mode);
     }

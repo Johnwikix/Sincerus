@@ -14,7 +14,9 @@ namespace WinUIMusicPlayer.Services.Automation;
 internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
     MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null, CancellationToken lifetime = default,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runSettings = null,
-    Func<Query, Registration, CancellationToken, Task<Reply>>? runPlaylists = null)
+    Func<Query, Registration, CancellationToken, Task<Reply>>? runPlaylists = null,
+    Func<Query, Registration, CancellationToken, Task<Reply>>? runPlayback = null,
+    Func<Query, Registration, CancellationToken, Task<Reply>>? runStats = null)
 {
     private const int MaxPipeInstances = 16;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -196,6 +198,27 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
         return await runPlaylists(query, grant, token).ConfigureAwait(false);
+    }
+
+    private async Task<Reply> RunPlaybackAsync(Query query, Registration grant, CancellationToken token)
+    {
+        if (runPlayback == null) throw new InvalidDataException("not_ready");
+        if (query.Playback!.Writes) LibraryCompact.RequireWriteGrant(grant);
+        await database.RunInTransactionAsync(db =>
+            new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
+        if (grant != AutomationIdentity.Load(location.Local) ||
+            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        return await runPlayback(query, grant, token).ConfigureAwait(false);
+    }
+
+    private async Task<Reply> RunStatsAsync(Query query, Registration grant, CancellationToken token)
+    {
+        if (runStats == null) throw new InvalidDataException("not_ready");
+        await database.RunInTransactionAsync(db =>
+            new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
+        if (grant != AutomationIdentity.Load(location.Local) ||
+            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        return await runStats(query, grant, token).ConfigureAwait(false);
     }
 
     private static InvalidDataException MapSqliteException(SQLiteException ex) => new(ex.Result switch
@@ -439,9 +462,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         bool mutates = (query.Command == "compact" && query.Compact?.Mutates == true)
                             || query.Batch?.Writes == true
                             || (query.Command == "settings" && query.Settings?.Mutates == true)
-                            || (query.Command == "playlists" && query.Playlist?.Mutates == true);
+                            || (query.Command == "playlists" && query.Playlist?.Mutates == true)
+                            || (query.Command == "playback" && query.Playback?.Mutates == true);
                         settingsMutation = (query.Command == "settings" && query.Settings?.Mutates == true)
-                            || (query.Command == "playlists" && query.Playlist?.Mutates == true);
+                            || (query.Command == "playlists" && query.Playlist?.Mutates == true)
+                            || (query.Command == "playback" && query.Playback?.Mutates == true);
                         if (settingsMutation) BeginSettingsMutation();
                         if (mutates)
                         {
@@ -454,13 +479,17 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                                         ? await RunSettingsAsync(query, grant, token).ConfigureAwait(false)
                                         : query.Command == "playlists"
                                             ? await RunPlaylistsAsync(query, grant, token).ConfigureAwait(false)
-                                            : await RunBatchAsync(query, grant, token).ConfigureAwait(false);
+                                            : query.Command == "playback"
+                                                ? await RunPlaybackAsync(query, grant, token).ConfigureAwait(false)
+                                                : await RunBatchAsync(query, grant, token).ConfigureAwait(false);
                             }
                             finally { _writeGate.Release(); }
                         }
                         else if (query.Command == "compact") result = await RunCompactAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "settings") result = await RunSettingsAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "playlists") result = await RunPlaylistsAsync(query, grant, token).ConfigureAwait(false);
+                        else if (query.Command == "playback") result = await RunPlaybackAsync(query, grant, token).ConfigureAwait(false);
+                        else if (query.Command == "stats") result = await RunStatsAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
                         else
                         {

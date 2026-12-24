@@ -515,4 +515,139 @@ public sealed class PlaybackQueueState : ObservableObject
         finally { _mutating = false; }
         CommitOrderChange();
     }
+
+    internal long[] InsertAt(int index, IEnumerable<Music> songs, int sourceScope = -1, bool exactFiles = false,
+        int[]? playlistEntries = null, int[]? requestedVersions = null)
+    {
+        List<Music> batch = [];
+        foreach (var song in songs) if (song is not null) batch.Add(song);
+        if (batch.Count == 0) return [];
+        EndReorder();
+        int insertion = Math.Clamp(index, 0, Playing.Count);
+        var entries = new List<Entry>(batch.Count);
+        var createdIds = new long[batch.Count];
+        for (int i = 0; i < batch.Count; i++)
+        {
+            var music = batch[i];
+            long id = ++_nextId;
+            createdIds[i] = id;
+            entries.Add(new(id, music));
+            if (sourceScope != -1) _sourceScopes[id] = sourceScope;
+            if (playlistEntries is not null) _playlistEntries[id] = playlistEntries[i];
+            int requested = exactFiles ? music.Id : requestedVersions?[i] ?? 0;
+            if (requested > 0) _requestedVersions[id] = requested;
+        }
+        _mutating = true;
+        try
+        {
+            if (ReferenceEquals(Sequential, Playing))
+            {
+                _entries.InsertRange(insertion, entries);
+                _order.InsertRange(insertion, entries);
+                Sequential.InsertRange(insertion, batch);
+            }
+            else
+            {
+                _entries.AddRange(entries);
+                _order.InsertRange(insertion, entries);
+                Sequential.AddRange(batch);
+                Playing.InsertRange(insertion, batch);
+            }
+        }
+        finally { _mutating = false; }
+        CommitOrderChange();
+        return createdIds;
+    }
+
+    internal int RemoveEntries(IReadOnlyCollection<long> entryIds)
+    {
+        if (entryIds.Count == 0 || _order.Count == 0) return 0;
+        EndReorder();
+        var targets = entryIds is HashSet<long> set ? set : new HashSet<long>(entryIds);
+        int removed = _order.RemoveAll(e => targets.Contains(e.Id));
+        if (removed == 0) return 0;
+        _entries.RemoveAll(e => targets.Contains(e.Id));
+        if (targets.Contains(_currentEntryId)) _currentEntryId = 0;
+        PruneEntryOptions();
+        _mutating = true;
+        try
+        {
+            Sequential.FillFrom(_entries.Select(static e => e.Music).ToArray());
+            if (!ReferenceEquals(Sequential, Playing))
+                Playing.FillFrom(_order.Select(static e => e.Music).ToArray());
+        }
+        finally { _mutating = false; }
+        CommitOrderChange();
+        return removed;
+    }
+
+    internal int ReorderEntries(IReadOnlyList<long> orderedEntryIds)
+    {
+        EndReorder();
+        var byId = new Dictionary<long, int>(_order.Count);
+        for (int i = 0; i < _order.Count; i++)
+            byId[_order[i].Id] = i;
+        foreach (long id in orderedEntryIds)
+        {
+            if (!byId.ContainsKey(id))
+                throw new System.IO.InvalidDataException("not_found");
+        }
+
+        var requestedSet = new HashSet<long>(orderedEntryIds);
+        var nextOrder = new List<Entry>(_order.Count);
+        foreach (long id in orderedEntryIds)
+            nextOrder.Add(_order[byId[id]]);
+        foreach (var entry in _order)
+        {
+            if (!requestedSet.Contains(entry.Id))
+                nextOrder.Add(entry);
+        }
+
+        int changed = 0;
+        for (int i = 0; i < nextOrder.Count; i++)
+        {
+            if (_order[i].Id != nextOrder[i].Id) changed++;
+        }
+        if (changed == 0) return 0;
+
+        _order = nextOrder;
+        _mutating = true;
+        try
+        {
+            if (ReferenceEquals(Sequential, Playing))
+            {
+                _entries = new(_order);
+                Sequential.FillFrom(_entries.Select(static e => e.Music).ToArray());
+            }
+            else
+            {
+                Playing.FillFrom(_order.Select(static e => e.Music).ToArray());
+            }
+        }
+        finally { _mutating = false; }
+        CommitOrderChange();
+        return changed;
+    }
+
+    internal int Clear()
+    {
+        EndReorder();
+        int count = _order.Count;
+        if (count == 0 && _entries.Count == 0 && _currentEntryId == 0) return 0;
+        _entries.Clear();
+        _order.Clear();
+        _requestedVersions.Clear();
+        _sourceScopes.Clear();
+        _playlistEntries.Clear();
+        _currentEntryId = 0;
+        _mutating = true;
+        try
+        {
+            Sequential.Clear();
+            if (!ReferenceEquals(Sequential, Playing)) Playing.Clear();
+        }
+        finally { _mutating = false; }
+        CommitOrderChange();
+        return count;
+    }
 }
