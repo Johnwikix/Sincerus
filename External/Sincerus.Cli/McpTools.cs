@@ -84,7 +84,23 @@ internal sealed class McpTools(int access)
         new("favorites_import_m3u8", 3, "Preview (default) or apply (apply=true) favorite import from a local .m3u8/.m3u file path. Online-only, tier 2+.", "path", "apply", true),
         new("versions_list", 1, "Page song version groups (default minVersions=2). Online-only; no file paths.", Optional: "minVersions search offset limit"),
         new("versions_get", 1, "Read one song version group and its member versions (pass songId or musicId, not both). Online-only; no file paths.", Optional: "songId musicId"),
-        new("versions_set_preferred", 3, "Set or clear the preferred playback version for a song group (pass songId or musicId, and preferredMusicId or clear=true). Online-only, tier 2+.", Optional: "songId musicId preferredMusicId clear", Writes: true)
+        new("versions_set_preferred", 3, "Set or clear the preferred playback version for a song group (pass songId or musicId, and preferredMusicId or clear=true). Online-only, tier 2+.", Optional: "songId musicId preferredMusicId clear", Writes: true),
+        new("shaders_list", 1, "List built-in and community HLSL background shaders with status, capabilities, parameter count, active state and plugin folder name. Online-only.", Optional: ""),
+        new("shaders_get", 1, "Read full metadata, current parameter values and choices for one background shader by shaderId. Online-only.", "shaderId"),
+        new("shaders_diagnostics", 1, "List non-Ready background shader diagnostics (manifest/compile/duplicate/quarantined) and startup crash quarantine info. Online-only.", Optional: ""),
+        new("shaders_reload", 3, "Force a full rescan and recompile of community background shader plugins. Online-only, tier 2+.", Writes: true),
+        new("shaders_select", 3, "Switch the active background shader to a Ready shaderId (never bypasses TDR quarantine). Online-only, tier 2+.", "shaderId", Writes: true),
+        new("shaders_set_params", 3, "Validate and persist one or more shader parameter values (Slider/Toggle 0|1/Choice index) for shaderId. Online-only, tier 2+.", "shaderId params", Writes: true),
+        new("shaders_reset_params", 3, "Reset specified parameter keys (or all parameters) of a shader (defaults to active shader). Online-only, tier 2+.", Optional: "shaderId keys", Writes: true),
+        new("maintenance_sources", 1, "List configured local library folders and remote sources (sanitized: no paths, credentials or URLs). Online-only.", Optional: ""),
+        new("maintenance_scan_status", 1, "Read current local library busy flag and remote source scan statuses. Online-only.", Optional: ""),
+        new("maintenance_scan_trigger", 3, "Queue a non-blocking local folder or remote source scan (at most one of scope, folderId or sourceId). Returns immediately without waiting for scan completion. Online-only, tier 2+.", Optional: "scope folderId sourceId", Writes: true),
+        new("maintenance_sync_status", 1, "Read remote sync configuration and status across sources (sanitized: no credentials or URLs). Online-only.", Optional: "sourceId"),
+        new("maintenance_sync_issues", 1, "List unresolved remote sync conflicts/issues (optionally filtered by sourceId). Online-only.", Optional: "sourceId"),
+        new("maintenance_sync_resolve", 3, "Resolve a remote sync issue using keep-local, use-remote or retry when permitted by issue flags. Online-only, tier 2+.", "sourceId issueId resolution", Writes: true),
+        new("maintenance_analysis_status", 1, "Read current audio analysis progress snapshot (enabled, running, completed, discovered, pending, failed, phase). Online-only.", Optional: ""),
+        new("maintenance_cache_stats", 1, "Read cache disk usage breakdown (no raw cache paths). Online-only.", Optional: ""),
+        new("maintenance_cache_trim", 3, "Clear remote audio cache and/or CLI transcoded audio cache (scope: audio|cli-audio|all). Online-only, tier 2+.", Optional: "scope", Writes: true)
     ];
 
     private static JsonObject Text(int max) => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = max };
@@ -202,7 +218,20 @@ internal sealed class McpTools(int access)
             : new() { ["type"] = "string", ["enum"] = Strings("pause", "skip-conflicts") },
         "batchId" or "requestId" => Identifier(),
         "planHash" => Hash(),
-        "musicId" or "onlyMusicId" or "playlistId" or "songId" or "preferredMusicId" => Integer(1, int.MaxValue),
+        "musicId" or "onlyMusicId" or "playlistId" or "songId" or "preferredMusicId" or "folderId" => Integer(1, int.MaxValue),
+        "issueId" => Integer(1, long.MaxValue),
+        "shaderId" => Text(ShadersCommand.MaxShaderIdLength),
+        "scope" => toolName == "maintenance_cache_trim"
+            ? new() { ["type"] = "string", ["enum"] = Strings("audio", "cli-audio", "all") }
+            : new() { ["type"] = "string", ["enum"] = Strings("local", "remote", "all") },
+        "resolution" => new() { ["type"] = "string", ["enum"] = Strings("keep-local", "use-remote", "retry") },
+        "params" => new()
+        {
+            ["type"] = "object",
+            ["minProperties"] = 1,
+            ["maxProperties"] = ShadersCommand.MaxParamsCount,
+            ["additionalProperties"] = new JsonObject { ["type"] = "number" }
+        },
         "sourceId" => Integer(toolName == "tracks_list" ? 0 : 1, int.MaxValue),
         "minVersions" => Integer(1, 100),
         "minSampleRate" or "minBitDepth" => Integer(1, int.MaxValue),
@@ -247,11 +276,11 @@ internal sealed class McpTools(int access)
         {
             ["type"] = "array",
             ["minItems"] = 1,
-            ["maxItems"] = 64,
+            ["maxItems"] = toolName == "shaders_reset_params" ? ShadersCommand.MaxParamsCount : 64,
             ["items"] = new JsonObject
             {
                 ["type"] = "string",
-                ["pattern"] = "^[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*$",
+                ["pattern"] = toolName == "shaders_reset_params" ? "^[^\\x00-\\x1F\\x7F]{1,64}$" : "^[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*$",
                 ["maxLength"] = 64
             }
         },
@@ -340,6 +369,8 @@ internal sealed class McpTools(int access)
             _ when name.StartsWith("stats_", StringComparison.Ordinal) => "stats",
             _ when name.StartsWith("favorites_", StringComparison.Ordinal) => "favorites",
             _ when name.StartsWith("versions_", StringComparison.Ordinal) => "versions",
+            _ when name.StartsWith("shaders_", StringComparison.Ordinal) => "shaders",
+            _ when name.StartsWith("maintenance_", StringComparison.Ordinal) => "maintenance",
             _ => "batch"
         };
         Proposal[]? items = null;
@@ -576,6 +607,40 @@ internal sealed class McpTools(int access)
                 Offset: OptNum("offset"),
                 Limit: OptNum("limit"));
         }
+        ShadersCommand? shaders = null;
+        if (command == "shaders")
+        {
+            string action = name["shaders_".Length..].Replace('_', '-');
+            Dictionary<string, double>? paramMap = null;
+            if (Get("params", out var paramsNode))
+            {
+                if (paramsNode.ValueKind != JsonValueKind.Object) throw Invalid();
+                paramMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prop in paramsNode.EnumerateObject())
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetDouble(out double d) || !double.IsFinite(d))
+                        throw Invalid();
+                    if (!paramMap.TryAdd(prop.Name, d)) throw Invalid();
+                }
+            }
+            shaders = new ShadersCommand(
+                action,
+                ShaderId: Str("shaderId"),
+                Params: paramMap,
+                Keys: StrArray("keys"));
+        }
+        MaintenanceCommand? maintenance = null;
+        if (command == "maintenance")
+        {
+            string action = name["maintenance_".Length..].Replace('_', '-');
+            maintenance = new MaintenanceCommand(
+                action,
+                Scope: Str("scope"),
+                FolderId: OptNum("folderId"),
+                SourceId: OptNum("sourceId"),
+                IssueId: OptLong("issueId"),
+                Resolution: Str("resolution"));
+        }
         var query = new Query(command,
             command is "tracks" or "missing" or "original_missing" or "batch" ? Num("limit", 20) : 20,
             Str("cursor"), Str("missing"),
@@ -586,6 +651,7 @@ internal sealed class McpTools(int access)
             Prepare: command == "audio_export" ? Str("prepare") : null, Settings: settings,
             IncludeRemote: command == "tracks" ? OptFlag("includeRemote") : null, Playlist: playlist,
             Playback: playback, Stats: stats, Favorites: favorites, Versions: versions,
+            Shaders: shaders, Maintenance: maintenance,
             Genre: command == "tracks" ? Str("genre") : null,
             Artist: command == "tracks" ? Str("artist") : null,
             Album: command == "tracks" ? Str("album") : null,

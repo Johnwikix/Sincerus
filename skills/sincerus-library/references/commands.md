@@ -72,6 +72,22 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | versions_list | versions list | 仅在线，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
 | versions_get | versions get \<songId\> | 仅在线，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
 | versions_set_preferred | versions set-preferred \<songId\> | 仅在线，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
+| shaders_list | shaders list | 仅在线，一档及以上。返回内置与社区着色器摘要（仅暴露插件子目录名 `folderName`）与 `rootDirectory` |
+| shaders_get | shaders get \<shaderId\> | 仅在线，一档及以上。返回着色器详情、当前参数值与可选项 |
+| shaders_diagnostics | shaders diagnostics | 仅在线，一档及以上。返回非 `Ready` 着色器诊断信息与启动崩溃隔离记录 |
+| shaders_reload | shaders reload | 仅在线，二档及以上。强制全量重扫与重编译社区着色器插件 |
+| shaders_select | shaders select \<shaderId\> | 仅在线，二档及以上。仅允许切换至 `Ready` 状态着色器（拒绝绕过 TDR 隔离） |
+| shaders_set_params | shaders set-params \<shaderId\> | 仅在线，二档及以上。CLI `--param k=v` 或 `--input <file\|->`；MCP 传 `params` 数字映射 |
+| shaders_reset_params | shaders reset-params [shaderId] | 仅在线，二档及以上。省略 `shaderId` 默认活动着色器；可选 `keys` 指定重置键 |
+| maintenance_sources | maintenance sources | 仅在线，一档及以上。返回脱敏本地目录与远程源摘要（无路径、凭据或 URL） |
+| maintenance_scan_status | maintenance scan-status | 仅在线，一档及以上。返回本地曲库忙碌状态与远程扫描状态 |
+| maintenance_scan_trigger | maintenance scan-trigger | 仅在线，二档及以上。异步入队立即返回；`scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 至多选一 |
+| maintenance_sync_status | maintenance sync-status | 仅在线，一档及以上。可选 `sourceId`（脱敏远程同步配置与状态） |
+| maintenance_sync_issues | maintenance sync-issues | 仅在线，一档及以上。可选 `sourceId`（未解决远程同步冲突） |
+| maintenance_sync_resolve | maintenance sync-resolve | 仅在线，二档及以上。`sourceId`、`issueId`、`resolution`（`keep-local`\|`use-remote`\|`retry`） |
+| maintenance_analysis_status | maintenance analysis-status | 仅在线，一档及以上。返回当前音频分析进度快照 |
+| maintenance_cache_stats | maintenance cache-stats | 仅在线，一档及以上。返回磁盘缓存占用明细（无磁盘路径） |
+| maintenance_cache_trim | maintenance cache-trim | 仅在线，二档及以上。可选 `scope`（`audio`\|`cli-audio`\|`all`，默认 `all`） |
 
 `B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个批次写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 
@@ -148,6 +164,20 @@ Get-Content -Raw -Encoding UTF8 "D:\Music\jazz.m3u8" | & $cli playlists import-m
 & $cli versions list --min-versions 2
 & $cli versions get 15
 & $cli versions set-preferred 15 --preferred-music-id 42
+& $cli shaders list
+& $cli shaders diagnostics
+& $cli shaders reload
+& $cli shaders select builtin:fluid
+& $cli shaders set-params custom:my-shader --param speed=1.2 --param intensity=0.8
+& $cli shaders reset-params custom:my-shader --keys speed
+& $cli maintenance sources
+& $cli maintenance scan-status
+& $cli maintenance scan-trigger --scope remote
+& $cli maintenance sync-status
+& $cli maintenance sync-issues
+& $cli maintenance analysis-status
+& $cli maintenance cache-stats
+& $cli maintenance cache-trim --scope cli-audio
 ```
 
 ## PowerShell 7 示例

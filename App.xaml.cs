@@ -138,6 +138,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.StatsAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.FavoritesAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.VersionsAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.ShadersAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.MaintenanceAutomationService>();
                  services.AddSingleton<LibraryAccessViewModel>();
                  services.AddSingleton<ShutdownCoordinator>();
                  services.AddSingleton(audio);

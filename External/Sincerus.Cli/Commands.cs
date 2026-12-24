@@ -75,13 +75,15 @@ internal static class Commands
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             bool extended = query.Command == "audio_export" ||
                 (query.Command == "playlists" && query.Playlist?.UsesExtendedTimeout == true) ||
-                (query.Command == "favorites" && query.Favorites?.UsesExtendedTimeout == true);
+                (query.Command == "favorites" && query.Favorites?.UsesExtendedTimeout == true) ||
+                (query.Command == "shaders" && query.Shaders?.UsesExtendedTimeout == true) ||
+                (query.Command == "maintenance" && query.Maintenance?.UsesExtendedTimeout == true);
             timeout.CancelAfter(TimeSpan.FromSeconds(extended ? 65 : 30));
             timeout.Token.ThrowIfCancellationRequested();
             // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
-            if (query.Command is "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions")
+            if (query.Command is "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             {
                 if (mode == "offline") return new("online_required");
                 var onlineOnlyReply = await RequestAsync(query, payload, timeout.Token);
@@ -101,7 +103,8 @@ internal static class Commands
         bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true ||
             query.Settings?.Mutates == true || query.Playlist?.Mutates == true ||
             query.Playback?.Mutates == true || query.Favorites?.Mutates == true ||
-            query.Versions?.Mutates == true;
+            query.Versions?.Mutates == true || query.Shaders?.Mutates == true ||
+            query.Maintenance?.Mutates == true;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
@@ -318,6 +321,8 @@ internal static class Commands
             ["stats", _, ..] => "stats",
             ["favorites", _, ..] => "favorites",
             ["versions", _, ..] => "versions",
+            ["shaders", _, ..] => "shaders",
+            ["maintenance", _, ..] => "maintenance",
             _ => throw Invalid()
         };
         if (command == "settings")
@@ -332,6 +337,10 @@ internal static class Commands
             return ParseFavorites(args);
         if (command == "versions")
             return ParseVersions(args);
+        if (command == "shaders")
+            return await ParseShadersAsync(args);
+        if (command == "maintenance")
+            return ParseMaintenance(args);
         int start = 2;
         BatchCommand? batch = null;
         if (command == "batch")
@@ -962,6 +971,133 @@ internal static class Commands
 
         var versions = new VersionsCommand(action, songId, musicId, preferredMusicId, clear, minVersions, search, offset, limit);
         var query = new Query("versions", Versions: versions);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static async Task<(Query, string)> ParseShadersAsync(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        string action = args[1];
+        int start = 2;
+        string? shaderId = null;
+        Dictionary<string, double>? paramMap = null;
+        string? input = null;
+        string[]? keys = null;
+        string mode = "auto";
+
+        if (action is "get" or "select" or "set-params" or "reset-params" &&
+            start < args.Length && !args[start].StartsWith("--", StringComparison.Ordinal))
+        {
+            shaderId = args[start++];
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = start; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (option != "--param" && !seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto":
+                    mode = value;
+                    break;
+                case "--shader-id" when action is "get" or "select" or "set-params" or "reset-params" && shaderId == null:
+                    shaderId = value;
+                    break;
+                case "--param" when action == "set-params":
+                    if (input != null) throw Invalid();
+                    int eq = value.IndexOf('=');
+                    if (eq <= 0 || eq == value.Length - 1) throw Invalid();
+                    string pKey = value[..eq];
+                    string pValText = value[(eq + 1)..];
+                    if (!double.TryParse(pValText, NumberStyles.Float, CultureInfo.InvariantCulture, out double pVal) || !double.IsFinite(pVal))
+                        throw Invalid();
+                    paramMap ??= new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                    if (!paramMap.TryAdd(pKey, pVal)) throw Invalid();
+                    break;
+                case "--input" when action == "set-params":
+                    if (paramMap != null) throw Invalid();
+                    input = value;
+                    break;
+                case "--keys" when action == "reset-params":
+                    if (string.IsNullOrWhiteSpace(value)) throw Invalid();
+                    keys = value.Split(',');
+                    break;
+                default:
+                    throw Invalid();
+            }
+        }
+
+        if (input != null)
+        {
+            using var stream = input == "-" ? Console.OpenStandardInput() : File.OpenRead(input);
+            using var buffer = new MemoryStream();
+            var bytes = new byte[8192];
+            int count;
+            while ((count = await stream.ReadAsync(bytes)) != 0)
+            {
+                if (buffer.Length + count > Wire.MaxBytes) throw Invalid();
+                buffer.Write(bytes, 0, count);
+            }
+            int offsetBom = buffer.GetBuffer().AsSpan(0, (int)buffer.Length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
+            var jsonBytes = buffer.GetBuffer().AsMemory(offsetBom, (int)buffer.Length - offsetBom);
+            using var doc = JsonDocument.Parse(jsonBytes, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Invalid();
+            paramMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetDouble(out double d) || !double.IsFinite(d))
+                    throw Invalid();
+                if (!paramMap.TryAdd(prop.Name, d)) throw Invalid();
+            }
+        }
+
+        var shaders = new ShadersCommand(action, shaderId, paramMap, keys);
+        var query = new Query("shaders", Shaders: shaders);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static (Query, string) ParseMaintenance(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int PositiveInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw Invalid();
+        static long PositiveLong(string value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n > 0 ? n : throw Invalid();
+
+        string action = args[1];
+        string? scope = null;
+        int? folderId = null;
+        int? sourceId = null;
+        long? issueId = null;
+        string? resolution = null;
+        string mode = "auto";
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 2; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--scope" when action is "scan-trigger" or "cache-trim": scope = value; break;
+                case "--folder-id" when action == "scan-trigger": folderId = PositiveInt(value); break;
+                case "--source-id" when action is "scan-trigger" or "sync-status" or "sync-issues" or "sync-resolve": sourceId = PositiveInt(value); break;
+                case "--issue-id" when action == "sync-resolve": issueId = PositiveLong(value); break;
+                case "--resolution" when action == "sync-resolve": resolution = value; break;
+                default: throw Invalid();
+            }
+        }
+
+        var maintenance = new MaintenanceCommand(action, scope, folderId, sourceId, issueId, resolution);
+        var query = new Query("maintenance", Maintenance: maintenance);
         query.Validate();
         return (query, mode);
     }

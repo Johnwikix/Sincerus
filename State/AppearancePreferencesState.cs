@@ -123,6 +123,36 @@ public sealed class AppearancePreferencesState : ObservableObject
         OnPropertyChanged(nameof(BackgroundShaderParamsVersion));
     }
 
+    public int ResetShaderParams(string shaderId, IReadOnlyCollection<string>? keys = null)
+    {
+        if (string.IsNullOrWhiteSpace(shaderId) || !BackgroundShaderParams.TryGetValue(shaderId, out var map) || map.Count == 0)
+            return 0;
+
+        int removed = 0;
+        if (keys is null || keys.Count == 0)
+        {
+            removed = map.Count;
+            BackgroundShaderParams.Remove(shaderId);
+        }
+        else
+        {
+            foreach (string key in keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key) && map.Remove(key))
+                    removed++;
+            }
+            if (map.Count == 0)
+                BackgroundShaderParams.Remove(shaderId);
+        }
+
+        if (removed > 0)
+        {
+            BackgroundShaderParamsVersion++;
+            OnPropertyChanged(nameof(BackgroundShaderParamsVersion));
+        }
+        return removed;
+    }
+
     public IReadOnlyDictionary<string, double>? GetShaderParamsSnapshot(string shaderId)
     {
         if (string.IsNullOrWhiteSpace(shaderId) || !BackgroundShaderParams.TryGetValue(shaderId, out var map) || map.Count == 0)

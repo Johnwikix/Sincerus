@@ -29,6 +29,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     bool? IncludeRemote = null, PlaylistCommand? Playlist = null,
     PlaybackCommand? Playback = null, StatsCommand? Stats = null,
     FavoritesCommand? Favorites = null, VersionsCommand? Versions = null,
+    ShadersCommand? Shaders = null, MaintenanceCommand? Maintenance = null,
     string? Genre = null, string? Artist = null, string? Album = null,
     int? YearMin = null, int? YearMax = null, bool? Favorite = null,
     int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null)
@@ -42,6 +43,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
         if (Command == "stats" && Stats != null) Stats.Validate();
         if (Command == "favorites" && Favorites != null) Favorites.Validate();
         if (Command == "versions" && Versions != null) Versions.Validate();
+        if (Command == "shaders" && Shaders != null) Shaders.Validate();
+        if (Command == "maintenance" && Maintenance != null) Maintenance.Validate();
         bool hasTrackFilters = Genre != null || Artist != null || Album != null || YearMin != null ||
             YearMax != null || Favorite != null || SourceId != null || Format != null ||
             MinSampleRate != null || MinBitDepth != null;
@@ -51,7 +54,9 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             (Command == "stats") != (Stats != null) ||
             (Command == "favorites") != (Favorites != null) ||
             (Command == "versions") != (Versions != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions")
+            (Command == "shaders") != (Shaders != null) ||
+            (Command == "maintenance") != (Maintenance != null) ||
+            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -147,7 +152,8 @@ internal sealed record Page(string LibraryId, string InstanceId, long GrantRevis
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
     CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null,
     PlaybackResult? Playback = null, StatsResult? Stats = null,
-    FavoritesResult? Favorites = null, VersionsResult? Versions = null);
+    FavoritesResult? Favorites = null, VersionsResult? Versions = null,
+    ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -241,6 +247,33 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(SongVersionGroupInfo))]
 [JsonSerializable(typeof(List<SongVersionGroupInfo>))]
 [JsonSerializable(typeof(VersionsResult))]
+[JsonSerializable(typeof(ShadersCommand))]
+[JsonSerializable(typeof(ShaderParameterOptionInfo))]
+[JsonSerializable(typeof(List<ShaderParameterOptionInfo>))]
+[JsonSerializable(typeof(ShaderParameterInfo))]
+[JsonSerializable(typeof(List<ShaderParameterInfo>))]
+[JsonSerializable(typeof(ShaderSummaryInfo))]
+[JsonSerializable(typeof(List<ShaderSummaryInfo>))]
+[JsonSerializable(typeof(ShaderDetailInfo))]
+[JsonSerializable(typeof(ShaderDiagnosticInfo))]
+[JsonSerializable(typeof(List<ShaderDiagnosticInfo>))]
+[JsonSerializable(typeof(ShadersResult))]
+[JsonSerializable(typeof(Dictionary<string, double>))]
+[JsonSerializable(typeof(MaintenanceCommand))]
+[JsonSerializable(typeof(LocalFolderSummaryInfo))]
+[JsonSerializable(typeof(List<LocalFolderSummaryInfo>))]
+[JsonSerializable(typeof(RemoteSourceBriefInfo))]
+[JsonSerializable(typeof(List<RemoteSourceBriefInfo>))]
+[JsonSerializable(typeof(ScanStatusInfo))]
+[JsonSerializable(typeof(ScanTriggerInfo))]
+[JsonSerializable(typeof(SyncSourceStatusInfo))]
+[JsonSerializable(typeof(List<SyncSourceStatusInfo>))]
+[JsonSerializable(typeof(SyncIssueInfo))]
+[JsonSerializable(typeof(List<SyncIssueInfo>))]
+[JsonSerializable(typeof(AnalysisStatusInfo))]
+[JsonSerializable(typeof(CacheStatsInfo))]
+[JsonSerializable(typeof(CacheTrimInfo))]
+[JsonSerializable(typeof(MaintenanceResult))]
 [JsonSerializable(typeof(List<int>))]
 [JsonSerializable(typeof(List<long>))]
 [JsonSerializable(typeof(long[]))]

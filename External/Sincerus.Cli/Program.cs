@@ -126,6 +126,15 @@ internal static class Program
               sincerus-cli.exe versions list [--min-versions <n>] [--search <text>] [--offset <n>] [--limit <1-200>]
               sincerus-cli.exe versions get (<songId> | --music-id <id>)
               sincerus-cli.exe versions set-preferred (<songId> | --music-id <id>) (--preferred-music-id <id> | --clear)
+              sincerus-cli.exe shaders list|diagnostics|reload
+              sincerus-cli.exe shaders get|select (<shaderId> | --shader-id <id>)
+              sincerus-cli.exe shaders set-params (<shaderId> | --shader-id <id>) (--param <key=val>... | --input <file|->)
+              sincerus-cli.exe shaders reset-params [<shaderId> | --shader-id <id>] [--keys <k1,k2,...>]
+              sincerus-cli.exe maintenance sources|scan-status|analysis-status|cache-stats
+              sincerus-cli.exe maintenance scan-trigger [--scope local|remote|all | --folder-id <id> | --source-id <id>]
+              sincerus-cli.exe maintenance sync-status|sync-issues [--source-id <id>]
+              sincerus-cli.exe maintenance sync-resolve --source-id <id> --issue-id <id> --resolution <keep-local|use-remote|retry>
+              sincerus-cli.exe maintenance cache-trim [--scope audio|cli-audio|all]
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).
