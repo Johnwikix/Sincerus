@@ -61,7 +61,7 @@ internal static class Program
               sincerus-cli.exe library status [--mode auto|online|offline]
               sincerus-cli.exe library compact [--dry-run] [--archive-expired] [--prune-orphans] [--vacuum] [--mode auto|online|offline]
               sincerus-cli.exe library probe
-              sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--include-remote] [--limit <1-100>] [--cursor <token>]
+              sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--include-remote] [--genre <t>] [--artist <t>] [--album <t>] [--year-min <y>] [--year-max <y>] [--favorite true|false] [--source-id <0|id>] [--format <ext>] [--min-sample-rate <hz>] [--min-bit-depth <bits>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics missing [--target <lang>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics export --music-id <id> [--target <lang>]
               sincerus-cli.exe lyrics original-missing [--limit <1-100>] [--cursor <token>]
@@ -117,6 +117,15 @@ internal static class Program
               sincerus-cli.exe stats history [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--music-id <id>] [--offset <n>] [--limit <1-200>]
               sincerus-cli.exe stats unplayed [--older-than-days <n>] [--genre <text>] [--year-min <YYYY>] [--year-max <YYYY>] [--include-remote] [--offset <n>] [--limit <1-200>]
               sincerus-cli.exe stats audio-profile [--include-remote]
+              sincerus-cli.exe favorites list [--search <text>] [--include-remote] [--offset <n>] [--limit <1-500>]
+              sincerus-cli.exe favorites add --music-ids <id1,id2,...>
+              sincerus-cli.exe favorites remove --music-ids <id1,id2,...>
+              sincerus-cli.exe favorites reorder --music-ids <id1,id2,...>
+              sincerus-cli.exe favorites export-m3u8 [--output <path.m3u8>] [--overwrite]
+              sincerus-cli.exe favorites import-m3u8 --path <file.m3u8> [--apply]
+              sincerus-cli.exe versions list [--min-versions <n>] [--search <text>] [--offset <n>] [--limit <1-200>]
+              sincerus-cli.exe versions get (<songId> | --music-id <id>)
+              sincerus-cli.exe versions set-preferred (<songId> | --music-id <id>) (--preferred-music-id <id> | --clear)
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).

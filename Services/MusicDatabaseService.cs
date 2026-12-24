@@ -1468,17 +1468,29 @@ namespace WinUIMusicPlayer.Services
 
         public async Task AddToFavourite(Music music)
         {
+            try
+            {
+                await SaveFavouriteCoreAsync(music).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "保存本地收藏及 Last.fm 待上报操作失败");
+            }
+        }
+
+        internal async Task SaveFavouriteCoreAsync(Music music)
+        {
             ObserveEditDuringFavoriteTransfer(music.SongId);
             // Capture before the first await: the UI may immediately toggle this same model again.
             var change = new LastFmFavoriteChange(music.Id,
                 new(music.Title?.Trim() ?? "", music.Author?.Trim() ?? "", "", 0), music.IsFavorite, music.Order);
-            try
+            // The library connection is ready before Last.fm starts. Resolve only at this legacy
+            // command boundary, avoiding a constructor cycle with the borrowed library store.
+            await App.Services.GetRequiredService<LastFmService>().SaveFavoriteAsync(change).ConfigureAwait(false);
+            RemoteSyncDataChanged?.Invoke();
+            if (App.MainWindow is { } window)
             {
-                // The library connection is ready before Last.fm starts. Resolve only at this legacy
-                // command boundary, avoiding a constructor cycle with the borrowed library store.
-                await App.Services.GetRequiredService<LastFmService>().SaveFavoriteAsync(change);
-                RemoteSyncDataChanged?.Invoke();
-                await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
+                await window.DispatcherQueue.EnqueueAsync(() =>
                 {
                     if (!AppViewModel.CanPublishState || music.IsFavorite != change.Loved || music.Order != change.Order) return;
                     foreach (var version in AppViewModel.FindVersions(music.SongId))
@@ -1486,13 +1498,9 @@ namespace WinUIMusicPlayer.Services
                     AppViewModel.NotifyIdIndexChanged();
                     AppViewModel.NotifySharedFavoriteChanged();
                     AppViewModel.RefreshAllViews();
-                });
-                PublishRecommendationPreferencesChanged();
+                }).ConfigureAwait(false);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "保存本地收藏及 Last.fm 待上报操作失败");
-            }
+            PublishRecommendationPreferencesChanged();
         }
 
         public Music? LoadCurrentPlayingMusic(int? lastPlayedMusicId)

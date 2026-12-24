@@ -8,7 +8,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | --- | --- | --- |
 | library_status | library status | 无 |
 | library_compact | library compact | 可选 dryRun（默认只读检查）、archiveExpired、pruneOrphans、vacuum（写入需二档及以上） |
-| tracks_list | tracks list | 可选 search（匹配标题/艺术家/专辑/路径）、missing 逗号分隔、includeRemote（含远程与 CUE 曲目，无 taskId）、limit、cursor |
+| tracks_list | tracks list | 可选 search、missing、includeRemote、genre、artist、album、yearMin/yearMax、favorite、sourceId（0=仅本地）、format、minSampleRate、minBitDepth、limit、cursor（在线/离线双模） |
 | lyrics_missing | lyrics missing | target、可选 limit、cursor |
 | lyrics_export | lyrics export | musicId、target（已有译文时也返回 taskId，供显式覆盖或写文件使用） |
 | lyrics_original_missing | lyrics original-missing | 可选 limit、cursor（只读可调用，不暴露路径，自动过滤已标记 `instrumental` 的曲目） |
@@ -63,6 +63,15 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | stats_history | stats history | 仅在线，一档及以上。可选 `from`、`to`、`musicId`、`offset`、`limit`（1..200） |
 | stats_unplayed | stats unplayed | 仅在线，一档及以上。可选 `olderThanDays`、`genre`、`yearMin`、`yearMax`、`includeRemote`、`offset`、`limit`（1..200） |
 | stats_audio_profile | stats audio-profile | 仅在线，一档及以上。可选 `includeRemote`（按格式、音质档位、声道、流派、年代聚合） |
+| favorites_list | favorites list | 仅在线，一档及以上。可选 `search`、`includeRemote`、`offset`、`limit`（1..500） |
+| favorites_add | favorites add | 仅在线，二档及以上。`musicIds`（按 `SongId` 去重并同步 Last.fm/远程） |
+| favorites_remove | favorites remove | 仅在线，二档及以上。`musicIds` |
+| favorites_reorder | favorites reorder | 仅在线，二档及以上。`musicIds`（置前，其余保持原序） |
+| favorites_export_m3u8 | favorites export-m3u8 | 仅在线，二档及以上。默认返回 `#EXTM3U` 正文；可选 `outputPath`（限 `.m3u8`/`.m3u` 且无重解析点）、`overwrite` |
+| favorites_import_m3u8 | favorites import-m3u8 | 仅在线，二档及以上。`path`（默认仅预览，传 `apply: true` 应用） |
+| versions_list | versions list | 仅在线，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
+| versions_get | versions get \<songId\> | 仅在线，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
+| versions_set_preferred | versions set-preferred \<songId\> | 仅在线，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
 
 `B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个批次写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 
@@ -132,6 +141,13 @@ Get-Content -Raw -Encoding UTF8 "D:\Music\jazz.m3u8" | & $cli playlists import-m
 & $cli stats report --year 2026 --month 12
 & $cli stats unplayed --older-than-days 180 --genre "Jazz" --limit 30
 & $cli stats audio-profile --include-remote
+& $cli tracks list --genre "Jazz" --year-min 1950 --year-max 1970 --format flac --min-bit-depth 24
+& $cli favorites list --limit 50
+& $cli favorites add --music-ids 12,34
+& $cli favorites export-m3u8 --output "D:\Music\favorites.m3u8" --overwrite
+& $cli versions list --min-versions 2
+& $cli versions get 15
+& $cli versions set-preferred 15 --preferred-music-id 42
 ```
 
 ## PowerShell 7 示例

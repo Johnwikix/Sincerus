@@ -74,13 +74,14 @@ internal static class Commands
             if (!InPackage()) return new("package_required");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             bool extended = query.Command == "audio_export" ||
-                (query.Command == "playlists" && query.Playlist?.UsesExtendedTimeout == true);
+                (query.Command == "playlists" && query.Playlist?.UsesExtendedTimeout == true) ||
+                (query.Command == "favorites" && query.Favorites?.UsesExtendedTimeout == true);
             timeout.CancelAfter(TimeSpan.FromSeconds(extended ? 65 : 30));
             timeout.Token.ThrowIfCancellationRequested();
             // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
-            if (query.Command is "settings" or "playlists" or "playback" or "stats")
+            if (query.Command is "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions")
             {
                 if (mode == "offline") return new("online_required");
                 var onlineOnlyReply = await RequestAsync(query, payload, timeout.Token);
@@ -98,7 +99,9 @@ internal static class Commands
     private static async Task<Reply?> RequestAsync(Query query, byte[] payload, CancellationToken token)
     {
         bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true ||
-            query.Settings?.Mutates == true || query.Playlist?.Mutates == true || query.Playback?.Mutates == true;
+            query.Settings?.Mutates == true || query.Playlist?.Mutates == true ||
+            query.Playback?.Mutates == true || query.Favorites?.Mutates == true ||
+            query.Versions?.Mutates == true;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
@@ -313,6 +316,8 @@ internal static class Commands
             ["playlists", _, ..] => "playlists",
             ["playback", _, ..] => "playback",
             ["stats", _, ..] => "stats",
+            ["favorites", _, ..] => "favorites",
+            ["versions", _, ..] => "versions",
             _ => throw Invalid()
         };
         if (command == "settings")
@@ -323,6 +328,10 @@ internal static class Commands
             return ParsePlayback(args);
         if (command == "stats")
             return ParseStats(args);
+        if (command == "favorites")
+            return ParseFavorites(args);
+        if (command == "versions")
+            return ParseVersions(args);
         int start = 2;
         BatchCommand? batch = null;
         if (command == "batch")
@@ -365,6 +374,18 @@ internal static class Commands
                 case "--cursor": query = query with { Cursor = value }; break;
                 case "--missing": query = query with { Missing = value }; break;
                 case "--search" when command == "tracks": query = query with { Search = value }; break;
+                case "--genre" when command == "tracks": query = query with { Genre = value }; break;
+                case "--artist" when command == "tracks": query = query with { Artist = value }; break;
+                case "--album" when command == "tracks": query = query with { Album = value }; break;
+                case "--year-min" when command == "tracks": query = query with { YearMin = Number(value) }; break;
+                case "--year-max" when command == "tracks": query = query with { YearMax = Number(value) }; break;
+                case "--favorite" when command == "tracks" && value is "true" or "false": query = query with { Favorite = value == "true" }; break;
+                case "--source-id" when command == "tracks":
+                    query = query with { SourceId = value == "0" ? 0 : Number(value) };
+                    break;
+                case "--format" when command == "tracks": query = query with { Format = value }; break;
+                case "--min-sample-rate" when command == "tracks": query = query with { MinSampleRate = Number(value) }; break;
+                case "--min-bit-depth" when command == "tracks": query = query with { MinBitDepth = Number(value) }; break;
                 case "--music-id" when command is "export" or "audio_export": query = query with { MusicId = Number(value) }; break;
                 case "--prepare" when command == "audio_export" && value is "auto" or "always" or "none": query = query with { Prepare = value }; break;
                 case "--target" when command is "missing" or "export" or "audio_export" or "preview" || batch?.Action == "stage": query = query with { Target = value }; break;
@@ -835,6 +856,112 @@ internal static class Commands
             Offset: offset,
             Limit: limit);
         var query = new Query("stats", Stats: stats);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static (Query, string) ParseFavorites(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int PositiveInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw Invalid();
+        static int NonNegativeInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : throw Invalid();
+        static int[] IdList(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) throw Invalid();
+            string[] parts = value.Split(',');
+            int[] ids = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) ids[i] = PositiveInt(parts[i]);
+            return ids;
+        }
+
+        string action = args[1];
+        string? search = null;
+        bool? includeRemote = null;
+        int? offset = null;
+        int? limit = null;
+        int[]? musicIds = null;
+        string? outputPath = null;
+        bool? overwrite = null;
+        string? path = null;
+        bool? apply = null;
+        string mode = "auto";
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 2; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (option == "--include-remote" && action == "list") { includeRemote = true; continue; }
+            if (option == "--overwrite" && action == "export-m3u8") { overwrite = true; continue; }
+            if (option == "--apply" && action == "import-m3u8") { apply = true; continue; }
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--search" when action == "list": search = value; break;
+                case "--offset" when action == "list": offset = NonNegativeInt(value); break;
+                case "--limit" when action == "list": limit = PositiveInt(value); break;
+                case "--music-ids" when action is "add" or "remove" or "reorder": musicIds = IdList(value); break;
+                case "--output" when action == "export-m3u8": outputPath = value; break;
+                case "--path" when action == "import-m3u8": path = value; break;
+                default: throw Invalid();
+            }
+        }
+
+        var favorites = new FavoritesCommand(action, search, includeRemote, offset, limit, musicIds, outputPath, overwrite, path, apply);
+        var query = new Query("favorites", Favorites: favorites);
+        query.Validate();
+        return (query, mode);
+    }
+
+    private static (Query, string) ParseVersions(string[] args)
+    {
+        static InvalidDataException Invalid() => new("invalid_arguments");
+        static int PositiveInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw Invalid();
+        static int NonNegativeInt(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 ? n : throw Invalid();
+
+        string action = args[1];
+        int start = 2;
+        int? songId = null;
+        int? musicId = null;
+        int? preferredMusicId = null;
+        bool? clear = null;
+        int? minVersions = null;
+        string? search = null;
+        int? offset = null;
+        int? limit = null;
+        string mode = "auto";
+
+        if (action is "get" or "set-preferred" && start < args.Length && !args[start].StartsWith("--", StringComparison.Ordinal))
+            songId = PositiveInt(args[start++]);
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = start; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (!seen.Add(option)) throw Invalid();
+            if (option == "--json") continue;
+            if (option == "--clear" && action == "set-preferred") { clear = true; continue; }
+            if (++i >= args.Length) throw Invalid();
+            string value = args[i];
+            switch (option)
+            {
+                case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
+                case "--song-id" when action is "get" or "set-preferred" && songId == null: songId = PositiveInt(value); break;
+                case "--music-id" when action is "get" or "set-preferred": musicId = PositiveInt(value); break;
+                case "--preferred-music-id" when action == "set-preferred": preferredMusicId = PositiveInt(value); break;
+                case "--min-versions" when action == "list": minVersions = PositiveInt(value); break;
+                case "--search" when action == "list": search = value; break;
+                case "--offset" when action == "list": offset = NonNegativeInt(value); break;
+                case "--limit" when action == "list": limit = PositiveInt(value); break;
+                default: throw Invalid();
+            }
+        }
+
+        var versions = new VersionsCommand(action, songId, musicId, preferredMusicId, clear, minVersions, search, offset, limit);
+        var query = new Query("versions", Versions: versions);
         query.Validate();
         return (query, mode);
     }

@@ -27,7 +27,11 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
     string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null,
     bool? IncludeRemote = null, PlaylistCommand? Playlist = null,
-    PlaybackCommand? Playback = null, StatsCommand? Stats = null)
+    PlaybackCommand? Playback = null, StatsCommand? Stats = null,
+    FavoritesCommand? Favorites = null, VersionsCommand? Versions = null,
+    string? Genre = null, string? Artist = null, string? Album = null,
+    int? YearMin = null, int? YearMax = null, bool? Favorite = null,
+    int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null)
 {
     internal void Validate()
     {
@@ -36,17 +40,33 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
         if (Command == "playlists" && Playlist != null) Playlist.Validate();
         if (Command == "playback" && Playback != null) Playback.Validate();
         if (Command == "stats" && Stats != null) Stats.Validate();
+        if (Command == "favorites" && Favorites != null) Favorites.Validate();
+        if (Command == "versions" && Versions != null) Versions.Validate();
+        bool hasTrackFilters = Genre != null || Artist != null || Album != null || YearMin != null ||
+            YearMax != null || Favorite != null || SourceId != null || Format != null ||
+            MinSampleRate != null || MinBitDepth != null;
         if (Protocol != 1 || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
             (Command == "playlists") != (Playlist != null) ||
             (Command == "playback") != (Playback != null) ||
             (Command == "stats") != (Stats != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats")
+            (Command == "favorites") != (Favorites != null) ||
+            (Command == "versions") != (Versions != null) ||
+            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
             || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing" or "original_missing"))
             || (IncludeRemote is not null && Command != "tracks")
+            || (hasTrackFilters && Command != "tracks")
+            || (Genre is not null && (string.IsNullOrWhiteSpace(Genre) || Genre.Length > 128 || Genre.Any(char.IsControl)))
+            || (Artist is not null && (string.IsNullOrWhiteSpace(Artist) || Artist.Length > 128 || Artist.Any(char.IsControl)))
+            || (Album is not null && (string.IsNullOrWhiteSpace(Album) || Album.Length > 128 || Album.Any(char.IsControl)))
+            || (YearMin is < 1000 or > 9999) || (YearMax is < 1000 or > 9999)
+            || (YearMin.HasValue && YearMax.HasValue && YearMin.Value > YearMax.Value)
+            || (SourceId is < 0)
+            || (Format is not null && (Format.Length is < 1 or > 16 || !Format.All(char.IsAsciiLetterOrDigit)))
+            || (MinSampleRate is <= 0) || (MinBitDepth is <= 0)
             || (Search is not null && (Command != "tracks" || string.IsNullOrWhiteSpace(Search) || Search.Length > 128 || Search.Any(char.IsControl)))
             || (Compact is not null && Command != "compact")
             || (Prepare is not null && (Command != "audio_export" || Prepare is not ("auto" or "always" or "none"))))
@@ -126,7 +146,8 @@ internal sealed record Page(string LibraryId, string InstanceId, long GrantRevis
     bool? AllowFileWrites = null);
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
     CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null,
-    PlaybackResult? Playback = null, StatsResult? Stats = null);
+    PlaybackResult? Playback = null, StatsResult? Stats = null,
+    FavoritesResult? Favorites = null, VersionsResult? Versions = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -208,6 +229,18 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(List<StatsBucketInfo>))]
 [JsonSerializable(typeof(StatsAudioProfileInfo))]
 [JsonSerializable(typeof(StatsResult))]
+[JsonSerializable(typeof(FavoritesCommand))]
+[JsonSerializable(typeof(FavoriteItemInfo))]
+[JsonSerializable(typeof(List<FavoriteItemInfo>))]
+[JsonSerializable(typeof(FavoriteM3u8ExportInfo))]
+[JsonSerializable(typeof(FavoriteM3u8ImportInfo))]
+[JsonSerializable(typeof(FavoritesResult))]
+[JsonSerializable(typeof(VersionsCommand))]
+[JsonSerializable(typeof(SongVersionMemberInfo))]
+[JsonSerializable(typeof(List<SongVersionMemberInfo>))]
+[JsonSerializable(typeof(SongVersionGroupInfo))]
+[JsonSerializable(typeof(List<SongVersionGroupInfo>))]
+[JsonSerializable(typeof(VersionsResult))]
 [JsonSerializable(typeof(List<int>))]
 [JsonSerializable(typeof(List<long>))]
 [JsonSerializable(typeof(long[]))]

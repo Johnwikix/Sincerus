@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -132,15 +133,72 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             """ : "";
         string shared = query.Items is null ? "0" :
             "EXISTS(SELECT 1 FROM Music x WHERE x.Path=m.Path COLLATE NOCASE AND x.Id<>m.Id AND COALESCE(x.SourceId,0)=0)";
+        static string LikePattern(string value) =>
+            "%" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
         string? searchPattern = query.Command == "tracks" && !string.IsNullOrWhiteSpace(query.Search)
-            ? "%" + query.Search.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%"
+            ? LikePattern(query.Search)
             : null;
         string searchClause = searchPattern != null
             ? " AND (m.Title LIKE ? ESCAPE '\\' OR m.Author LIKE ? ESCAPE '\\' OR m.Album LIKE ? ESCAPE '\\' OR m.Path LIKE ? ESCAPE '\\')"
             : "";
         int limit = query.Items?.Length ?? (lyrics ? Math.Min(32, query.Limit) : query.Limit);
-        bool includeRemote = query.Command == "tracks" && query.IncludeRemote == true;
+        bool includeRemote = query.Command == "tracks" && (query.IncludeRemote == true || query.SourceId is > 0);
         string sourceFilter = includeRemote ? "" : " AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0";
+        var extraWhere = new StringBuilder();
+        var extraBinds = new List<object>();
+        if (query.Command == "tracks")
+        {
+            if (query.SourceId is int sid)
+            {
+                extraWhere.Append(" AND COALESCE(m.SourceId,0)=?");
+                extraBinds.Add(sid);
+            }
+            if (query.Genre != null)
+            {
+                extraWhere.Append(" AND m.Genre LIKE ? ESCAPE '\\'");
+                extraBinds.Add(LikePattern(query.Genre));
+            }
+            if (query.Artist != null)
+            {
+                extraWhere.Append(" AND m.Author LIKE ? ESCAPE '\\'");
+                extraBinds.Add(LikePattern(query.Artist));
+            }
+            if (query.Album != null)
+            {
+                extraWhere.Append(" AND m.Album LIKE ? ESCAPE '\\'");
+                extraBinds.Add(LikePattern(query.Album));
+            }
+            if (query.YearMin is int yMin)
+            {
+                extraWhere.Append(" AND m.Year>=?");
+                extraBinds.Add(yMin);
+            }
+            if (query.YearMax is int yMax)
+            {
+                extraWhere.Append(" AND m.Year<=?");
+                extraBinds.Add(yMax);
+            }
+            if (query.Favorite is bool fav)
+            {
+                extraWhere.Append(" AND COALESCE(m.IsFavorite,0)=?");
+                extraBinds.Add(fav ? 1 : 0);
+            }
+            if (query.Format != null)
+            {
+                extraWhere.Append(" AND LOWER(LTRIM(COALESCE(m.Extension,''),'.'))=?");
+                extraBinds.Add(query.Format.ToLowerInvariant());
+            }
+            if (query.MinSampleRate is int sr)
+            {
+                extraWhere.Append(" AND m.SampleRate>=?");
+                extraBinds.Add(sr);
+            }
+            if (query.MinBitDepth is int bd)
+            {
+                extraWhere.Append(" AND m.BitDepth>=?");
+                extraBinds.Add(bd);
+            }
+        }
         using var row = Prepare(db, $"""
             SELECT m.Id,m.SongId,m.MetadataRevision,m.Title,m.Author,m.Album,m.AdditionalMetadataRead,
                 m.Year,m.TrackNumber,m.DiskNumber,m.AlbumArtist,m.Genre,m.Composer,m.Lyricist,m.Conductor,m.CatalogNumber,
@@ -148,7 +206,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 {columns},m.TitleFromFileName,{shared},COALESCE(m.SourceId,0),COALESCE(m.CueTrackNo,0)
             FROM Music m JOIN Song s ON s.Id=m.SongId
             {joins}
-            WHERE {filter}{searchClause}{sourceFilter}
+            WHERE {filter}{searchClause}{sourceFilter}{extraWhere}
                 AND COALESCE(m.IsDetached,0)=0 AND COALESCE(m.IsMissing,0)=0 AND COALESCE(m.IsCueContainer,0)=0
             ORDER BY m.Id LIMIT {limit + 1}
             """);
@@ -161,6 +219,11 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             {
                 for (int k = 0; k < 4; k++)
                     raw.sqlite3_bind_text(row, bind++, searchPattern);
+            }
+            foreach (var value in extraBinds)
+            {
+                if (value is int n) raw.sqlite3_bind_int(row, bind++, n);
+                else raw.sqlite3_bind_text(row, bind++, (string)value);
             }
         }
         int size = 0;

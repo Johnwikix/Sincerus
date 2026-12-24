@@ -137,10 +137,12 @@ function Run-PublishedMigration {
                 LibraryEnrichmentReader = @('ReadSummaryAsync')
                 LyricsRefreshService = @('ResolveAcceptedTranslationAsync')
                 AlbumDetailsViewModel = @('MembersCurrent')
-                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync','RunSettingsAsync','RunPlaylistsAsync','RunPlaybackAsync','RunStatsAsync')
+                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync','RunSettingsAsync','RunPlaylistsAsync','RunPlaybackAsync','RunStatsAsync','RunFavoritesAsync','RunVersionsAsync')
                 PlaylistAutomationService = @('ExecuteAsync')
                 PlaybackAutomationService = @('ExecuteAsync')
                 StatsAutomationService = @('ExecuteAsync')
+                FavoritesAutomationService = @('ExecuteAsync')
+                VersionsAutomationService = @('ExecuteAsync')
             }
             foreach ($handle in $reader.TypeDefinitions) {
                 $type = $reader.GetTypeDefinition($handle)
