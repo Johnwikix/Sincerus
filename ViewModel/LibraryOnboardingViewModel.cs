@@ -137,6 +137,11 @@ public sealed partial class LibraryAccessViewModel
         new("LibraryPromptCompact", "LibraryPromptTitleCompact"),
         new("LibraryPromptSettings", "LibraryPromptTitleSettings"),
         new("LibraryPromptShader", "LibraryPromptTitleShader"),
+        new("LibraryPromptPlaylists", "LibraryPromptTitlePlaylists"),
+        new("LibraryPromptPlayback", "LibraryPromptTitlePlayback"),
+        new("LibraryPromptStats", "LibraryPromptTitleStats"),
+        new("LibraryPromptFavoritesVersions", "LibraryPromptTitleFavoritesVersions"),
+        new("LibraryPromptMaintenance", "LibraryPromptTitleMaintenance"),
     ];
 
     public IReadOnlyList<LibraryPromptPreset> PromptPresets => s_promptPresets;

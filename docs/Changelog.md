@@ -1,3 +1,9 @@
+## 2026-12-24 新增 CLI / MCP 新能力示例提示词预设
+
+- `ViewModel/LibraryOnboardingViewModel.cs`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：在「设置 → 常规 → 曲库命令行访问」示例提示词下拉菜单末尾新增 5 项预设（共 14 项）：「创建与整理歌单（在线）」（`LibraryPromptPlaylists`）、「播放控制与队列（在线）」（`LibraryPromptPlayback`）、「听歌统计与音质画像（只读）」（`LibraryPromptStats`）、「收藏与多版本整理（在线）」（`LibraryPromptFavoritesVersions`）与「曲库巡检与维护（在线）」（`LibraryPromptMaintenance`），全部使用无属性后缀的独立资源键并同步 7 语种；同时更新第 9 项 `LibraryPromptShader` 结尾，补充在二档在线模式下可直接调用 `shaders reload`、`shaders diagnostics`、`shaders select`、`shaders set-params` 校验与预览。
+- `README.md`、`README.en.md`：同步更新 CLI / MCP 能力概览、MCP 工具数量（`30 / 34 / 83`）与示例提示词数量（`14`）。
+- 验证：7 语种 `Resources.resw` 均通过 XML 解析、零重复键、1,741 键齐备、占位符核验（仅 `LibraryPromptShader` 保留 `{0}`）及全部改动文件 CRLF 检查，`GeneralSettingsControl.xaml` 无 `{Binding}`；全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `5641E1D5A1E40EC36A5A039BFAA0449FFED5A0C3FD700444491C82E82172D71E`，ReadyToRun header `196`）确认保留 `LibraryAccessViewModel` 与 `LibraryPromptPreset` 绑定成员，`resources.pri`（3,640,936 B）经 `makepri dump` 确认 10 个新增键与更新后的 `LibraryPromptShader` 均包含 7 个语言候选。
+
 ## 2026-12-24 修复 CLI / MCP 全量双路审查发现的权限、安全、一致性与并发缺陷
 
 - `Services/AutomationHost/StatsAutomationService.cs`、`Services/Automation/StatsProtocol.cs`、`Utils/SourceAudioFormat.cs`：移除一档只读 `summary`/`report`/`history` 中的破坏性 `FlushSessionAsync()`（避免丢弃或截断进行中的听歌会话）；限制 `OlderThanDays`（`1..36500`）与日期范围（`1970-01-01..9999-12-30`）防止溢出误报 `storage_error`；`audio-profile` 改用 `SQLitePCL.raw` 流式遍历避免全表实体化，并抽取共享 `SourceAudioFormat.ClassifyQualityTier` 正确区分容器内编解码（ALAC-in-M4A、WMA Lossless、压缩 WAV 等）。
