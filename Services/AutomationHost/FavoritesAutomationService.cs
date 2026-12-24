@@ -14,7 +14,7 @@ using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
-public sealed class FavoritesAutomationService(MusicDatabaseService database, AppViewModel appViewModel)
+public sealed class FavoritesAutomationService(MusicDatabaseService database, AppViewModel appViewModel, LastFmService lastFm)
 {
     private const int ExportContentJsonMarginBytes = 64 * 1024;
     private SQLiteAsyncConnection Db => database.GetDbConnection();
@@ -125,57 +125,8 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
 
     private async Task<Reply> AddAsync(FavoritesCommand command, CancellationToken token)
     {
-        var changed = new List<int>();
-        var skipped = new List<int>();
-        var invalid = new List<int>();
-        var toPersist = new List<(int MusicId, int SongId, int Order)>();
-
-        await Db.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            int maxOrder = db.ExecuteScalar<int>(
-                "SELECT COALESCE(MAX(FavoriteOrder), 0) FROM Song WHERE IsFavorite=1 AND MergedIntoSongId IS NULL");
-            var seenSongs = new HashSet<int>();
-            foreach (int id in command.MusicIds!)
-            {
-                token.ThrowIfCancellationRequested();
-                var music = db.Find<Music>(id);
-                if (music is null || music.IsDetached || music.IsCueContainer || music.SongId <= 0)
-                {
-                    invalid.Add(id);
-                    continue;
-                }
-                var song = db.FindWithQuery<FavoriteSongRow>(
-                    "SELECT Id, Title, Artist, Album, FavoriteOrder, PreferredMusicId FROM Song WHERE Id=? AND MergedIntoSongId IS NULL",
-                    music.SongId);
-                if (song is null)
-                {
-                    invalid.Add(id);
-                    continue;
-                }
-                bool isFav = db.ExecuteScalar<int>("SELECT IsFavorite FROM Song WHERE Id=?", song.Id) != 0;
-                if (isFav || !seenSongs.Add(song.Id))
-                {
-                    skipped.Add(id);
-                    continue;
-                }
-                toPersist.Add((id, song.Id, ++maxOrder));
-            }
-        }).ConfigureAwait(false);
-
-        foreach (var (musicId, _, order) in toPersist)
-        {
-            token.ThrowIfCancellationRequested();
-            var model = await PrepareFavoriteModelAsync(musicId, loved: true, order).ConfigureAwait(false);
-            if (model is null)
-            {
-                invalid.Add(musicId);
-                continue;
-            }
-            await database.SaveFavouriteCoreAsync(model).ConfigureAwait(false);
-            changed.Add(musicId);
-        }
-
+        var (changed, skipped, invalid, appliedSongs) = await ApplyBatchAsync(command.MusicIds!, loved: true, token)
+            .ConfigureAwait(false);
         return new("ok", Favorites: new(
             "add",
             ChangedMusicIds: changed,
@@ -185,47 +136,8 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
 
     private async Task<Reply> RemoveAsync(FavoritesCommand command, CancellationToken token)
     {
-        var changed = new List<int>();
-        var skipped = new List<int>();
-        var invalid = new List<int>();
-        var toPersist = new List<int>();
-
-        await Db.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            var seenSongs = new HashSet<int>();
-            foreach (int id in command.MusicIds!)
-            {
-                token.ThrowIfCancellationRequested();
-                var music = db.Find<Music>(id);
-                if (music is null || music.IsDetached || music.IsCueContainer || music.SongId <= 0)
-                {
-                    invalid.Add(id);
-                    continue;
-                }
-                bool isFav = db.ExecuteScalar<int>("SELECT COALESCE(IsFavorite,0) FROM Song WHERE Id=? AND MergedIntoSongId IS NULL", music.SongId) != 0;
-                if (!isFav || !seenSongs.Add(music.SongId))
-                {
-                    skipped.Add(id);
-                    continue;
-                }
-                toPersist.Add(id);
-            }
-        }).ConfigureAwait(false);
-
-        foreach (int musicId in toPersist)
-        {
-            token.ThrowIfCancellationRequested();
-            var model = await PrepareFavoriteModelAsync(musicId, loved: false, order: 0).ConfigureAwait(false);
-            if (model is null)
-            {
-                invalid.Add(musicId);
-                continue;
-            }
-            await database.SaveFavouriteCoreAsync(model).ConfigureAwait(false);
-            changed.Add(musicId);
-        }
-
+        var (changed, skipped, invalid, _) = await ApplyBatchAsync(command.MusicIds!, loved: false, token)
+            .ConfigureAwait(false);
         return new("ok", Favorites: new(
             "remove",
             ChangedMusicIds: changed,
@@ -233,23 +145,95 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
             InvalidMusicIds: invalid));
     }
 
-    private async Task<Music?> PrepareFavoriteModelAsync(int musicId, bool loved, int order)
+    private async Task<(List<int> Changed, List<int> Skipped, List<int> Invalid, List<(int SongId, int Order)> AppliedSongs)>
+        ApplyBatchAsync(int[] musicIds, bool loved, CancellationToken token)
     {
-        var dbModel = await Db.FindAsync<Music>(musicId).ConfigureAwait(false);
-        if (dbModel is null) return null;
-        if (App.MainWindow is null)
+        var result = await lastFm.SaveFavoriteBatchAsync(tx =>
         {
-            dbModel.IsFavorite = loved;
-            dbModel.Order = order;
-            return dbModel;
+            var changed = new List<int>();
+            var skipped = new List<int>();
+            var invalid = new List<int>();
+            var appliedSongs = new List<(int SongId, int Order)>();
+            var changes = new List<LastFmFavoriteChange>();
+            var seenSongs = new HashSet<int>();
+
+            int maxOrder = loved
+                ? tx.ExecuteScalar<int>("SELECT COALESCE(MAX(FavoriteOrder), 0) FROM Song WHERE IsFavorite=1 AND MergedIntoSongId IS NULL")
+                : 0;
+
+            foreach (int id in musicIds)
+            {
+                token.ThrowIfCancellationRequested();
+                var music = tx.Find<Music>(id);
+                if (music is null || music.IsDetached || music.IsCueContainer || music.SongId <= 0)
+                {
+                    invalid.Add(id);
+                    continue;
+                }
+                var song = tx.FindWithQuery<FavoriteSongRow>(
+                    "SELECT Id, Title, Artist, Album, FavoriteOrder, PreferredMusicId FROM Song WHERE Id=? AND MergedIntoSongId IS NULL",
+                    music.SongId);
+                if (song is null)
+                {
+                    invalid.Add(id);
+                    continue;
+                }
+                bool isFav = tx.ExecuteScalar<int>("SELECT COALESCE(IsFavorite,0) FROM Song WHERE Id=?", song.Id) != 0;
+                if (isFav == loved || !seenSongs.Add(song.Id))
+                {
+                    skipped.Add(id);
+                    continue;
+                }
+
+                int newOrder = loved ? ++maxOrder : 0;
+                tx.Execute("UPDATE Song SET IsFavorite=?, FavoriteOrder=?, Revision=Revision+1 WHERE Id=?",
+                    loved, newOrder, song.Id);
+                tx.Execute("UPDATE Music SET IsFavorite=?, [Order]=? WHERE SongId=?",
+                    loved, newOrder, song.Id);
+
+                changes.Add(new LastFmFavoriteChange(
+                    id,
+                    new(music.Title?.Trim() ?? "", music.Author?.Trim() ?? "", "", 0),
+                    loved,
+                    newOrder));
+                changed.Add(id);
+                appliedSongs.Add((song.Id, newOrder));
+                database.ObserveFavoriteTransferEdit(song.Id);
+            }
+
+            return (changes, (changed, skipped, invalid, appliedSongs));
+        }, token).ConfigureAwait(false);
+
+        if (result.appliedSongs.Count > 0)
+        {
+            database.NotifyRemoteSyncDataChanged();
+            if (App.MainWindow is { } window)
+            {
+                await window.DispatcherQueue.EnqueueAsync(() =>
+                {
+                    if (!appViewModel.CanPublishState) return;
+                    foreach (var (songId, order) in result.appliedSongs)
+                    {
+                        foreach (var version in appViewModel.FindVersions(songId))
+                        {
+                            version.IsFavorite = loved;
+                            version.Order = order;
+                        }
+                        if (appViewModel.CurrentPlayingMusic is { } current && current.SongId == songId)
+                        {
+                            current.IsFavorite = loved;
+                            current.Order = order;
+                        }
+                    }
+                    appViewModel.NotifyIdIndexChanged();
+                    appViewModel.NotifySharedFavoriteChanged();
+                    appViewModel.RefreshAllViews();
+                }).ConfigureAwait(false);
+            }
+            database.NotifyRecommendationPreferencesChanged();
         }
-        return await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
-        {
-            var live = appViewModel.FindById(musicId) ?? dbModel;
-            live.IsFavorite = loved;
-            live.Order = order;
-            return live;
-        }).ConfigureAwait(false);
+
+        return result;
     }
 
     private async Task<Reply> ReorderAsync(FavoritesCommand command, CancellationToken token)
@@ -358,8 +342,17 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
                 Export: new(preview.Count, preview.Writable, preview.SkippedItems.Count, Content: preview.Content)));
         }
 
-        var result = await database.ExportFavoritesM3u8Async(outputPath, preview, token).ConfigureAwait(false);
-        long writtenBytes = File.Exists(outputPath) ? new FileInfo(outputPath).Length : 0;
+        bool overwrite = command.Overwrite == true;
+        FavoriteM3u8ExportResult result;
+        try
+        {
+            result = await database.ExportFavoritesM3u8Async(outputPath, preview, token, overwrite).ConfigureAwait(false);
+        }
+        catch (IOException ex) when (!overwrite && File.Exists(outputPath))
+        {
+            throw new InvalidDataException("file_exists", ex);
+        }
+        long writtenBytes = result.Written > 0 && File.Exists(outputPath) ? new FileInfo(outputPath).Length : 0;
         return new("ok", Favorites: new(
             "export-m3u8",
             Export: new(preview.Count, result.Written, result.Skipped, OutputPath: outputPath, WrittenBytes: writtenBytes)));
@@ -368,7 +361,15 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
     private async Task<Reply> ImportM3u8Async(FavoritesCommand command, CancellationToken token)
     {
         string fullPath = PlaylistAutomationService.ValidateM3u8Path(command.Path!, mustExist: true, overwrite: false);
-        var preview = await database.PreviewFavoritesM3u8Async(fullPath, null, token).ConfigureAwait(false);
+        FavoriteM3u8ImportPreview preview;
+        try
+        {
+            preview = await database.PreviewFavoritesM3u8Async(fullPath, null, token).ConfigureAwait(false);
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException("invalid_m3u8", ex);
+        }
         if (command.Apply != true)
         {
             return new("ok", Favorites: new(

@@ -33,6 +33,7 @@ public sealed partial class ShaderParameterItemViewModel : ObservableObject
     public string Key { get; }
     public string Label { get; }
     public ShaderParameterType Type { get; }
+    public double DefaultValue { get; }
     public double Min { get; }
     public double Max { get; }
     public double Step { get; }
@@ -47,6 +48,7 @@ public sealed partial class ShaderParameterItemViewModel : ObservableObject
         Key = definition.Key;
         Label = definition.ResolveLabel(cultureName);
         Type = definition.Type;
+        DefaultValue = definition.DefaultValue;
         Min = definition.Min;
         Max = definition.Max;
         Step = definition.Step;
@@ -82,6 +84,18 @@ public sealed partial class ShaderParameterItemViewModel : ObservableObject
             OnPropertyChanged(nameof(ChoiceIndex));
             _onChanged(Key, normalized);
         }
+    }
+
+    public void SyncValue(double value)
+    {
+        double normalized = Normalize(value);
+        if (Math.Abs(normalized - _value) < 1e-9)
+            return;
+        _value = normalized;
+        OnPropertyChanged(nameof(DoubleValue));
+        OnPropertyChanged(nameof(FormattedValue));
+        OnPropertyChanged(nameof(BoolValue));
+        OnPropertyChanged(nameof(ChoiceIndex));
     }
 
     public bool BoolValue

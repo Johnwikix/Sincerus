@@ -93,7 +93,7 @@ namespace WinUIMusicPlayer.Services
 
         /// <summary>从当前歌单建立队列并选择对应出现项。</summary>
         public static async Task PlayPlaylistEntryAsync(PlayListMusicItem selected, Music? exactMusic = null, bool exact = false,
-            System.Collections.Generic.IReadOnlyList<PlayListMusicItem>? playlistItems = null)
+            System.Collections.Generic.IReadOnlyList<PlayListMusicItem>? playlistItems = null, int? sourceScope = null)
         {
             var app = App.Services.GetRequiredService<AppViewModel>();
             if (!app.CanStartPlayback || selected.IsUnavailable) return;
@@ -112,13 +112,13 @@ namespace WinUIMusicPlayer.Services
                 nextIndex++;
             }
             if (targetIndex < 0) return;
-            AddPlaylistItems(app, items, replace: true);
+            AddPlaylistItems(app, items, replace: true, sourceScope: sourceScope);
             long entryId = app.State.Queue.SequentialEntryIdAt(targetIndex);
             await App.Services.GetRequiredService<PlaybackCoordinator>().PlayAsync(exactMusic ?? selected.Music, entryId,
                 exactVersion: exact || selected.RequestedMusicId is not null);
         }
 
-        internal static void AddPlaylistItems(AppViewModel app, System.Collections.Generic.IReadOnlyList<PlayListMusicItem> items, bool replace = false)
+        internal static void AddPlaylistItems(AppViewModel app, System.Collections.Generic.IReadOnlyList<PlayListMusicItem> items, bool replace = false, int? sourceScope = null)
         {
             int count = 0;
             foreach (var item in items) if (!item.IsUnavailable) count++;
@@ -135,7 +135,7 @@ namespace WinUIMusicPlayer.Services
                 requested[index] = item.RequestedMusicId ?? 0;
                 index++;
             }
-            int scope = app.State.Browse.SourceFilterId;
+            int scope = sourceScope ?? app.State.Browse.SourceFilterId;
             if (replace) app.State.Queue.Replace(new(music), scope, playlistEntries: entries, requestedVersions: requested);
             else app.State.Queue.InsertNext(app.CurrentPlayingMusic, music, scope, playlistEntries: entries, requestedVersions: requested);
         }

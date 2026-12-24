@@ -17,16 +17,18 @@ public partial class MusicDatabaseService
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(AutomationPlaylistEntryRow))]
     internal async Task PublishPlaylistChangesAsync(CancellationToken token = default)
     {
-        if (App.MainWindow is null || AppViewModel is null) return;
-        await _remoteSyncPublishGate.WaitAsync(token).ConfigureAwait(false);
+        var window = App.MainWindow;
+        if (window is null || AppViewModel is null) return;
+        // Post-commit UI publication must not be cancelled by a timed-out client pipe request.
+        await _remoteSyncPublishGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await PublishLibraryChangesAsync(token, refreshAllViews: true).ConfigureAwait(false);
+            await PublishLibraryChangesAsync(CancellationToken.None, refreshAllViews: true).ConfigureAwait(false);
             var saved = await _dbConnection.QueryAsync<PlayList>("SELECT * FROM PlayList ORDER BY SortOrder,Id")
                 .ConfigureAwait(false);
-            await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
+            await window.DispatcherQueue.EnqueueAsync(() =>
             {
-                if (token.IsCancellationRequested || !AppViewModel.CanPublishState) return Task.CompletedTask;
+                if (!AppViewModel.CanPublishState) return Task.CompletedTask;
                 AppViewModel.ApplyLibraryPlaylists(saved);
                 return AppViewModel.RefreshPlayListSongMapping();
             }).ConfigureAwait(false);
@@ -143,8 +145,19 @@ public partial class MusicDatabaseService
 
             var entrySet = entryIds is { Count: > 0 } ? entryIds.ToHashSet() : null;
             var musicSet = musicIds is { Count: > 0 } ? musicIds.ToHashSet() : null;
+            HashSet<int>? songSet = null;
+            if (musicSet != null)
+            {
+                songSet = [];
+                foreach (int mid in musicSet)
+                {
+                    var m = db.Find<Music>(mid);
+                    if (m is { IsDetached: false, IsCueContainer: false, SongId: > 0 })
+                        songSet.Add(m.SongId);
+                }
+            }
             var rows = db.Query<AutomationPlaylistEntryRow>(
-                "SELECT Id,MusicId,RequestedMusicId FROM PlayListMusic WHERE PlayListId=?",
+                "SELECT Id,SongId,MusicId,RequestedMusicId FROM PlayListMusic WHERE PlayListId=?",
                 playlistId);
             var matchedIds = new List<int>();
             foreach (var row in rows)
@@ -152,7 +165,9 @@ public partial class MusicDatabaseService
                 token.ThrowIfCancellationRequested();
                 bool matchEntry = entrySet != null && entrySet.Contains(row.Id);
                 bool matchMusic = musicSet != null &&
-                    (musicSet.Contains(row.MusicId) || (row.RequestedMusicId.HasValue && musicSet.Contains(row.RequestedMusicId.Value)));
+                    (musicSet.Contains(row.MusicId) ||
+                     (row.RequestedMusicId.HasValue && musicSet.Contains(row.RequestedMusicId.Value)) ||
+                     (row.RequestedMusicId is null && row.SongId > 0 && songSet!.Contains(row.SongId)));
                 if (matchEntry || matchMusic) matchedIds.Add(row.Id);
             }
             if (matchedIds.Count == 0) return;

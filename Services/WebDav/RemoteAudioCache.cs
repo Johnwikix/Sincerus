@@ -273,17 +273,47 @@ public sealed class RemoteAudioCache
     {
         lock (_gate)
         {
-            if (!Directory.Exists(_directory)) return;
+            if (string.IsNullOrEmpty(_directory) || !Directory.Exists(_directory)) return;
+            if (HasReparsePointAncestor(_directory)) return;
             _generation++;
             Interlocked.Increment(ref _contentsRevision);
             foreach (string path in _active)
                 if (IsInCurrentDirectory(path)) _deleteOnRelease.Add(path);
             foreach (string path in Directory.EnumerateFiles(_directory, "*.audio"))
-                if (!_active.Contains(path)) File.Delete(path);
+            {
+                if (_active.Contains(path)) continue;
+                try
+                {
+                    if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+                    File.Delete(path);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
         if (_policy?.LimitBytes is not null) DiskUsageChanged?.Invoke();
         Changed?.Invoke();
         ContentsChanged?.Invoke();
+    }
+
+    private static bool HasReparsePointAncestor(string directory)
+    {
+        try
+        {
+            string? current = Path.GetFullPath(directory);
+            while (!string.IsNullOrEmpty(current))
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return true;
+                string? parent = Path.GetDirectoryName(current);
+                if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase)) break;
+                current = parent;
+            }
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
     }
 
     /// <summary>写盘队列最多 2 MiB，慢盘降级；网络缓冲与写盘缓冲的所有权分开。</summary>

@@ -42,10 +42,8 @@ public sealed class PlaybackAutomationService(
                     () => playbackCommands.PauseCommand.ExecuteAsync(null), "pause").ConfigureAwait(true),
                 "toggle" => await ExecuteControlAsync(playbackCommands.ToggleCommand.CanExecute(null),
                     () => playbackCommands.ToggleCommand.ExecuteAsync(null), "toggle").ConfigureAwait(true),
-                "next" => await ExecuteControlAsync(playbackCommands.CanSwitch,
-                    () => coordinator.PlayNextAsync(), "next").ConfigureAwait(true),
-                "previous" => await ExecuteControlAsync(playbackCommands.CanSwitch,
-                    () => playbackCommands.PreviousCommand.ExecuteAsync(null), "previous").ConfigureAwait(true),
+                "next" => await ExecuteSwitchAsync(1, () => coordinator.PlayNextAsync(), "next").ConfigureAwait(true),
+                "previous" => await ExecuteSwitchAsync(-1, () => playbackCommands.PreviousCommand.ExecuteAsync(null), "previous").ConfigureAwait(true),
                 "seek" => ExecuteSeek(command),
                 "volume" => ExecuteVolume(command),
                 "mode" => ExecuteMode(command),
@@ -62,6 +60,17 @@ public sealed class PlaybackAutomationService(
     private async Task<Reply> ExecuteControlAsync(bool canExecute, Func<Task> action, string name)
     {
         if (!canExecute) throw new InvalidDataException("not_ready");
+        await action().ConfigureAwait(true);
+        return new Reply("ok", Playback: new(name, Status: BuildStatus()));
+    }
+
+    private async Task<Reply> ExecuteSwitchAsync(int delta, Func<Task> action, string name)
+    {
+        if (!playbackCommands.CanSwitch) throw new InvalidDataException("not_ready");
+        bool allowSingle = appViewModel.CurrentPlayMode is PlayMode.ListLoop or PlayMode.RandomLoop;
+        bool wrapAround = appViewModel.CurrentPlayMode != PlayMode.NoRepeat;
+        if (PlaybackCommands.FindCandidateIndex(appViewModel, appViewModel.GetCurrentIndex(), delta, allowSingle, wrapAround) < 0)
+            throw new InvalidDataException("state_conflict");
         await action().ConfigureAwait(true);
         return new Reply("ok", Playback: new(name, Status: BuildStatus()));
     }
@@ -106,11 +115,21 @@ public sealed class PlaybackAutomationService(
         if (command.MusicId is int musicId)
         {
             var music = appViewModel.FindById(musicId);
-            if (music is null || music.IsDetached || music.IsCueContainer || (music.IsMissing && !music.IsRemote))
+            if (music is null || music.IsDetached || music.IsCueContainer || (music.IsCueTrack && !music.CueMappingActive) || (music.IsMissing && !music.IsRemote))
                 throw new InvalidDataException("not_found");
 
             var queue = appViewModel.State.Queue;
-            int index = queue.IndexOf(music);
+            int index = -1;
+            for (int i = 0; i < queue.Playing.Count; i++)
+            {
+                if (queue.Playing[i].Id != music.Id) continue;
+                int req = queue.RequestedVersion(queue.EntryIdAt(i));
+                if (req == 0 || req == music.Id)
+                {
+                    index = i;
+                    break;
+                }
+            }
             long entryId;
             if (index >= 0)
             {
@@ -118,10 +137,10 @@ public sealed class PlaybackAutomationService(
             }
             else
             {
-                var added = queue.InsertAt(queue.Playing.Count, [music], exactFiles: music.IsCueTrack);
+                var added = queue.InsertAt(queue.Playing.Count, [music], exactFiles: true);
                 entryId = added.Length > 0 ? added[0] : 0;
             }
-            await coordinator.PlayAsync(music, entryId, exactVersion: music.IsCueTrack).ConfigureAwait(true);
+            await coordinator.PlayAsync(music, entryId, exactVersion: true).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));
         }
 
@@ -130,7 +149,7 @@ public sealed class PlaybackAutomationService(
             bool exists = appViewModel.AllPlayList.Any(p => p.Id == playlistId);
             if (!exists) throw new InvalidDataException("playlist_not_found");
 
-            var items = database.GetMusicByPlayListIdFromMem(playlistId);
+            var items = database.GetMusicByPlayListIdFromMem(playlistId, sourceScope: -1);
             PlayListMusicItem? target = null;
             if (command.StartEntryId is int startEntryId)
             {
@@ -141,22 +160,20 @@ public sealed class PlaybackAutomationService(
                 target = items.FirstOrDefault(i => !i.IsUnavailable);
             }
             if (target is null) throw new InvalidDataException("not_found");
-            await MusicCommands.PlayPlaylistEntryAsync(target, playlistItems: items).ConfigureAwait(true);
+            await MusicCommands.PlayPlaylistEntryAsync(target, playlistItems: items, sourceScope: -1).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));
         }
 
         if (command.Album is string album)
         {
             string trimmed = album.Trim();
-            var tracks = appViewModel.SongsSource
-                .Where(m => !m.IsDetached && !m.IsCueContainer && (!m.IsMissing || m.IsRemote) &&
-                    string.Equals(m.Album, trimmed, StringComparison.OrdinalIgnoreCase))
+            var tracks = SelectPreferredBrowsableTracks(m => string.Equals(m.Album, trimmed, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(m => m.DiskNumber)
                 .ThenBy(m => m.TrackNumber)
                 .ThenBy(m => m.Id)
                 .ToList();
             if (tracks.Count == 0) throw new InvalidDataException("not_found");
-            appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks));
+            appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks), sourceScope: -1);
             await coordinator.PlayAtAsync(0).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));
         }
@@ -164,21 +181,42 @@ public sealed class PlaybackAutomationService(
         if (command.Artist is string artist)
         {
             string trimmed = artist.Trim();
-            var tracks = appViewModel.SongsSource
-                .Where(m => !m.IsDetached && !m.IsCueContainer && (!m.IsMissing || m.IsRemote) &&
-                    string.Equals(m.Author, trimmed, StringComparison.OrdinalIgnoreCase))
+            var tracks = SelectPreferredBrowsableTracks(m => string.Equals(m.Author, trimmed, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(m => m.Album, CjkStringComparer.Instance)
                 .ThenBy(m => m.DiskNumber)
                 .ThenBy(m => m.TrackNumber)
                 .ThenBy(m => m.Id)
                 .ToList();
             if (tracks.Count == 0) throw new InvalidDataException("not_found");
-            appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks));
+            appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks), sourceScope: -1);
             await coordinator.PlayAtAsync(0).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));
         }
 
         throw new InvalidDataException("invalid_arguments");
+    }
+
+    private List<Music> SelectPreferredBrowsableTracks(Func<Music, bool> predicate)
+    {
+        var seenSongs = new HashSet<int>();
+        var result = new List<Music>();
+        foreach (var m in appViewModel.SongsSource)
+        {
+            if (m.IsDetached || m.IsCueContainer || (m.IsCueTrack && !m.CueMappingActive) || (m.IsMissing && !m.IsRemote))
+                continue;
+            if (!predicate(m)) continue;
+            if (m.SongId > 0)
+            {
+                if (!seenSongs.Add(m.SongId)) continue;
+                var preferred = appViewModel.FindDisplayVersion(m.SongId, -1);
+                result.Add(preferred ?? m);
+            }
+            else
+            {
+                result.Add(m);
+            }
+        }
+        return result;
     }
 
     private Reply ExecuteQueueAdd(PlaybackCommand command)
@@ -215,6 +253,11 @@ public sealed class PlaybackAutomationService(
                 insertIndex = queue.Playing.Count;
             }
             added = queue.InsertAt(insertIndex, valid);
+            for (int i = 0; i < added.Length && i < valid.Count; i++)
+            {
+                if (valid[i].IsCueTrack)
+                    queue.SetRequestedVersion(added[i], valid[i].Id);
+            }
         }
 
         return new Reply("ok", Playback: new(
@@ -238,6 +281,7 @@ public sealed class PlaybackAutomationService(
 
     private async Task<Reply> ExecuteQueueClearAsync()
     {
+        coordinator.StopPendingSelection();
         if (appViewModel.IsPlaying && playbackCommands.PauseCommand.CanExecute(null))
         {
             await playbackCommands.PauseCommand.ExecuteAsync(null).ConfigureAwait(true);

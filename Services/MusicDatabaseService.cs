@@ -1503,6 +1503,12 @@ namespace WinUIMusicPlayer.Services
             PublishRecommendationPreferencesChanged();
         }
 
+        internal void NotifyRemoteSyncDataChanged() => RemoteSyncDataChanged?.Invoke();
+
+        internal void NotifyRecommendationPreferencesChanged() => PublishRecommendationPreferencesChanged();
+
+        internal void ObserveFavoriteTransferEdit(int songId) => ObserveEditDuringFavoriteTransfer(songId);
+
         public Music? LoadCurrentPlayingMusic(int? lastPlayedMusicId)
         {
             var saved = lastPlayedMusicId is int id ? AppViewModel.FindById(id) : null;

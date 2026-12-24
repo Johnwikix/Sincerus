@@ -39,6 +39,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
     private readonly object _watcherLock = new();
     private readonly object _refreshLock = new();
     private readonly object _stateLock = new();
+    private readonly HashSet<string> _runtimeQuarantinedKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Task> _activeRefreshes = [];
 
     private CancellationTokenSource? _lifetimeCts;
@@ -227,10 +228,29 @@ public sealed class BackgroundShaderPluginService : IDisposable
         EnqueueStateOp(() => _quarantineStore.MarkProbeHealthy(shaderId, contentHash));
     }
 
+    public bool IsQuarantined(string? shaderId, string? contentHash)
+    {
+        if (string.IsNullOrWhiteSpace(shaderId) || BackgroundShaderId.IsBuiltIn(shaderId))
+            return false;
+        string key = BuildQuarantineKey(shaderId, contentHash);
+        lock (_stateLock)
+        {
+            if (_runtimeQuarantinedKeys.Contains(key))
+                return true;
+        }
+        return _quarantineStore.IsQuarantined(shaderId, contentHash ?? string.Empty, out _);
+    }
+
+    private static string BuildQuarantineKey(string shaderId, string? contentHash)
+        => $"{shaderId.Trim()}|{contentHash ?? string.Empty}";
+
     public void ReportRenderFailure(string shaderId, string contentHash, Exception exception)
     {
         if (_disposed || string.IsNullOrWhiteSpace(shaderId) || BackgroundShaderId.IsBuiltIn(shaderId))
             return;
+
+        lock (_stateLock)
+            _runtimeQuarantinedKeys.Add(BuildQuarantineKey(shaderId, contentHash));
 
         EnqueueStateOp(() =>
         {

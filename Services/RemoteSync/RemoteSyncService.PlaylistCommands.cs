@@ -17,7 +17,8 @@ public sealed partial class RemoteSyncService
         SELECT k.RemoteGuid FROM RemoteSyncPlaylistKnown k JOIN PlayList p ON p.Id=k.ImportedCopyId WHERE k.AccountKey=?1
         """;
 
-    public async Task<RemoteSyncPlaylists> GetPlaylistsAsync(int sourceId, CancellationToken token = default)
+    public async Task<RemoteSyncPlaylists> GetPlaylistsAsync(int sourceId, CancellationToken token = default,
+        bool allowEnroll = true)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
         token = linked.Token;
@@ -28,7 +29,7 @@ public sealed partial class RemoteSyncService
             var local = await Db.QueryAsync<PlayList>("SELECT * FROM PlayList ORDER BY SortOrder,Id").ConfigureAwait(false);
             if (!worker.Settings.PlaylistsEnabled)
                 return new(local.Select(playlist => new RemoteLocalPlaylist(playlist.Id, playlist.Name, false, playlist.CreationOrigin)).ToArray(), []);
-            var run = await OpenSyncRunAsync(worker, token).ConfigureAwait(false);
+            var run = await OpenSyncRunAsync(worker, token, allowEnroll: allowEnroll).ConfigureAwait(false);
             var bindings = await ReadBindingsAsync(run).ConfigureAwait(false);
             var unavailable = await ReadUnavailablePullGuidsAsync(run).ConfigureAwait(false);
             var remote = await _api.GetPlaylistsAsync(run.Source, token, run.Settings.AccountKey).ConfigureAwait(false);
@@ -312,7 +313,7 @@ public sealed partial class RemoteSyncService
     }
 
     private async Task<SyncRun> OpenSyncRunAsync(SourceWorker worker, CancellationToken token, bool requireIdentity = true,
-        bool requirePlaylists = true)
+        bool requirePlaylists = true, bool allowEnroll = true)
     {
         var settings = worker.Settings;
         if (!settings.Enabled || requirePlaylists && !settings.PlaylistsEnabled)
@@ -320,8 +321,19 @@ public sealed partial class RemoteSyncService
         var source = await GetSourceAsync(settings.SourceId).ConfigureAwait(false);
         if (requireIdentity)
         {
+            if (!allowEnroll && settings.AccountKey.Length == 0)
+                throw new RemoteSyncException(RemoteSyncFailure.Authentication);
             var identity = await _api.GetIdentityAsync(source, token).ConfigureAwait(false);
-            settings = await VerifyOrEnrollAsync(worker, source, identity, token).ConfigureAwait(false);
+            if (!allowEnroll)
+            {
+                if (identity.Kind != source.Kind ||
+                    !string.Equals(settings.AccountKey, identity.AccountKey, StringComparison.Ordinal))
+                    throw new RemoteSyncException(RemoteSyncFailure.AccountChanged);
+            }
+            else
+            {
+                settings = await VerifyOrEnrollAsync(worker, source, identity, token).ConfigureAwait(false);
+            }
         }
         if (settings.AccountKey.Length == 0) throw new RemoteSyncException(RemoteSyncFailure.Authentication);
         return new(settings, source, Capabilities(source.Kind), RemoteSyncStore.Scope(settings), token);

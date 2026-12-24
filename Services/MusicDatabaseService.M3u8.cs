@@ -45,15 +45,16 @@ public partial class MusicDatabaseService
     }
 
     public Task<IReadOnlyList<M3u8ImportResult>> ImportM3u8FilesAsync(IReadOnlyList<string> paths,
-        Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, CancellationToken cancellationToken = default)
-        => Task.Run(() => ImportM3u8BatchAsync(paths, confirmReplace, cancellationToken), cancellationToken);
+        Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, CancellationToken cancellationToken = default,
+        Func<string, bool>? localPathPolicy = null)
+        => Task.Run(() => ImportM3u8BatchAsync(paths, confirmReplace, cancellationToken, localPathPolicy), cancellationToken);
 
     public Task<M3u8ImportResult> ImportM3u8ContentAsync(string name, string content, string? baseDirectory,
-        CancellationToken cancellationToken = default)
-        => Task.Run(() => ImportM3u8ContentCoreAsync(name, content, baseDirectory, cancellationToken), cancellationToken);
+        CancellationToken cancellationToken = default, Func<string, bool>? localPathPolicy = null)
+        => Task.Run(() => ImportM3u8ContentCoreAsync(name, content, baseDirectory, cancellationToken, localPathPolicy), cancellationToken);
 
     private async Task<M3u8ImportResult> ImportM3u8ContentCoreAsync(string name, string content, string? baseDirectory,
-        CancellationToken token)
+        CancellationToken token, Func<string, bool>? localPathPolicy = null)
     {
         await WhenInitialized.WaitAsync(token).ConfigureAwait(false);
         var entries = MusicPlaylistFile.ParseWithBaseDirectory(content, baseDirectory);
@@ -64,7 +65,7 @@ public partial class MusicDatabaseService
             var cachedRemoteTracks = new Dictionary<int, RemoteTrack>();
             Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = entries.Count == 0
                 ? []
-                : await PrepareM3u8TracksAsync(entries, batch, cueExpansions, cachedRemoteTracks, token).ConfigureAwait(false);
+                : await PrepareM3u8TracksAsync(entries, batch, cueExpansions, cachedRemoteTracks, token, localPathPolicy).ConfigureAwait(false);
             if (cueExpansions.Count > 0)
             {
                 List<MusicPlaylistFile.Entry> expanded = new(entries.Count);
@@ -249,7 +250,8 @@ public partial class MusicDatabaseService
     }
 
     private async Task<IReadOnlyList<M3u8ImportResult>> ImportM3u8BatchAsync(IReadOnlyList<string> paths,
-        Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, CancellationToken token)
+        Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, CancellationToken token,
+        Func<string, bool>? localPathPolicy = null)
     {
         await WhenInitialized.WaitAsync(token).ConfigureAwait(false);
         var batch = new M3u8ImportBatch();
@@ -261,13 +263,18 @@ public partial class MusicDatabaseService
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    results.Add(await ImportM3u8FileAsync(path, confirmReplace, batch, token).ConfigureAwait(false));
+                    results.Add(await ImportM3u8FileAsync(path, confirmReplace, batch, token, localPathPolicy).ConfigureAwait(false));
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (FormatException ex)
+                {
+                    _logger.LogWarning(ex, "M3U8 import format invalid: {Path}", path);
+                    results.Add(new(path, path, M3u8ImportStatus.Failed, FailureCode: "invalid_m3u8"));
+                }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "M3U8 import failed: {Path}", path);
-                    results.Add(new(path, path, M3u8ImportStatus.Failed));
+                    results.Add(new(path, path, M3u8ImportStatus.Failed, FailureCode: "storage_error"));
                 }
             }
             return results;
@@ -280,7 +287,8 @@ public partial class MusicDatabaseService
     }
 
     private async Task<M3u8ImportResult> ImportM3u8FileAsync(string path,
-        Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, M3u8ImportBatch batch, CancellationToken token)
+        Func<M3u8ImportConflict, CancellationToken, Task<bool>> confirmReplace, M3u8ImportBatch batch, CancellationToken token,
+        Func<string, bool>? localPathPolicy = null)
     {
         path = MusicPlaylistFile.NormalizeSourcePath(path);
         string pathKey = path.ToUpperInvariant();
@@ -324,7 +332,7 @@ public partial class MusicDatabaseService
         var cueExpansions = new Dictionary<string, List<MusicPlaylistFile.Entry>>(StringComparer.OrdinalIgnoreCase);
         var cachedRemoteTracks = new Dictionary<int, RemoteTrack>();
         Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = pathsToResolve.Count == 0
-            ? [] : await PrepareM3u8TracksAsync(pathsToResolve, batch, cueExpansions, cachedRemoteTracks, token).ConfigureAwait(false);
+            ? [] : await PrepareM3u8TracksAsync(pathsToResolve, batch, cueExpansions, cachedRemoteTracks, token, localPathPolicy).ConfigureAwait(false);
         if (unchanged && prepared.Count == 0 && cueExpansions.Count == 0)
             return new(path, expected!.Version.Name, M3u8ImportStatus.Unchanged, expected.EntryCount, expected.Unavailable.Count,
                 PlaylistId: expected.Version.PlaylistId);
@@ -451,12 +459,13 @@ public partial class MusicDatabaseService
 
     private async Task<Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack>> PrepareM3u8TracksAsync(
         IReadOnlyList<MusicPlaylistFile.Entry> entries, M3u8ImportBatch batch,
-        Dictionary<string, List<MusicPlaylistFile.Entry>> cueExpansions, Dictionary<int, RemoteTrack> cachedRemoteTracks, CancellationToken token)
+        Dictionary<string, List<MusicPlaylistFile.Entry>> cueExpansions, Dictionary<int, RemoteTrack> cachedRemoteTracks, CancellationToken token,
+        Func<string, bool>? localPathPolicy = null)
     {
         Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = [];
         HashSet<PlaylistTrackRequest> seen = [];
         HashSet<string> readable = new(StringComparer.OrdinalIgnoreCase);
-        await ReadM3u8CandidatesAsync(entries, batch, readable, token).ConfigureAwait(false);
+        await ReadM3u8CandidatesAsync(entries, batch, readable, token, localPathPolicy).ConfigureAwait(false);
         var cues = new Dictionary<(string Sheet, string Audio), CueSheetReader?>();
         var attemptedSheets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var parser = new Lyrics.LyricsParser();
@@ -499,6 +508,11 @@ public partial class MusicDatabaseService
                 var cueKey = (cuePath.ToUpperInvariant(), entry.Path.ToUpperInvariant());
                 if (!cues.TryGetValue(cueKey, out var sheet))
                 {
+                    if (localPathPolicy != null && !localPathPolicy(cuePath))
+                    {
+                        cues.Add(cueKey, null);
+                        continue;
+                    }
                     try
                     {
                         var text = await ReadCueTextAsync(batch, cuePath, token).ConfigureAwait(false);
@@ -527,6 +541,7 @@ public partial class MusicDatabaseService
         async Task ExpandCueSheetAsync(string path)
         {
             if (!Path.IsPathFullyQualified(path)) return;
+            if (localPathPolicy != null && !localPathPolicy(path)) return;
             try
             {
                 var text = await ReadCueTextAsync(batch, path, token).ConfigureAwait(false);
@@ -574,7 +589,7 @@ public partial class MusicDatabaseService
         "Id,SongId,Path,SourceId,CuePath,CueTrackNo,IsMissing,IsDetached,IsCueContainer,CueMappingActive,StartSample,EndSample,SampleRate";
 
     private async Task ReadM3u8CandidatesAsync(IReadOnlyList<MusicPlaylistFile.Entry> entries, M3u8ImportBatch batch,
-        HashSet<string> readable, CancellationToken token)
+        HashSet<string> readable, CancellationToken token, Func<string, bool>? localPathPolicy = null)
     {
         List<string> local = [], remote = [];
         foreach (var entry in entries)
@@ -585,6 +600,15 @@ public partial class MusicDatabaseService
             {
                 if (batch.IndexedPaths.Add(key.Path)) remote.Add(key.Path);
                 continue;
+            }
+            if (localPathPolicy != null)
+            {
+                if (!localPathPolicy(entry.Path) ||
+                    (!entry.TryGetCue(out _, out _) && !ToolUtils.IsMusicFile(Path.GetExtension(entry.Path))))
+                {
+                    batch.UnreadablePaths.Add(key.Path);
+                    continue;
+                }
             }
             if (batch.UnreadablePaths.Contains(key.Path)) continue;
             if (readable.Add(entry.Path) && !CanReadPlaylistTrack(entry.Path))

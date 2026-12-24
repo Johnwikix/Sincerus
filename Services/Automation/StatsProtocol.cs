@@ -27,6 +27,9 @@ internal sealed record StatsCommand(
     internal const int MaxPageLimit = 200;
     internal const int MaxTopN = 50;
     internal const int MaxGenreLength = 128;
+    internal const int MaxOlderThanDays = 36500;
+    private static readonly DateOnly MinSupportedDate = new(1970, 1, 1);
+    private static readonly DateOnly MaxSupportedDate = new(9999, 12, 30);
 
     [JsonIgnore]
     internal bool Writes => false;
@@ -73,7 +76,7 @@ internal sealed record StatsCommand(
             case "unplayed":
                 RequireOnly(Range == null && From == null && To == null && TopN == null &&
                     Year == null && Month == null && MusicId == null);
-                if (OlderThanDays is < 1) throw Invalid();
+                if (OlderThanDays is < 1 or > MaxOlderThanDays) throw Invalid();
                 if (Genre != null && (string.IsNullOrWhiteSpace(Genre) || Genre.Length > MaxGenreLength || Genre.Any(char.IsControl)))
                     throw Invalid();
                 if (YearMin is < 1000 or > 9999) throw Invalid();
@@ -103,12 +106,14 @@ internal sealed record StatsCommand(
         DateOnly? t = null;
         if (from != null)
         {
-            if (!TryParseDate(from, out var parsed)) throw new InvalidDataException("invalid_arguments");
+            if (!TryParseDate(from, out var parsed) || parsed < MinSupportedDate || parsed > MaxSupportedDate)
+                throw new InvalidDataException("invalid_arguments");
             f = parsed;
         }
         if (to != null)
         {
-            if (!TryParseDate(to, out var parsed)) throw new InvalidDataException("invalid_arguments");
+            if (!TryParseDate(to, out var parsed) || parsed < MinSupportedDate || parsed > MaxSupportedDate)
+                throw new InvalidDataException("invalid_arguments");
             t = parsed;
         }
         if (f.HasValue && t.HasValue && f.Value > t.Value)

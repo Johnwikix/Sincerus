@@ -137,7 +137,7 @@ public sealed class VersionsAutomationService(MusicDatabaseService database)
         }).ConfigureAwait(false);
 
         await database.Versions.SetPreferredAsync(anchorMusicId, preferred, token).ConfigureAwait(false);
-        await database.PublishLibraryChangesAsync(token, refreshAllViews: true).ConfigureAwait(false);
+        await database.PublishLibraryChangesAsync(CancellationToken.None, refreshAllViews: true).ConfigureAwait(false);
 
         SongVersionGroupInfo? group = null;
         await Db.RunInTransactionAsync(db =>

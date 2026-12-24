@@ -18,15 +18,16 @@ public sealed class ShadersAutomationService(
     AppState appState,
     MusicDatabaseService database)
 {
-    internal async Task<Reply> ExecuteAsync(ShadersCommand command, CancellationToken token)
+    internal async Task<Reply> ExecuteAsync(ShadersCommand command, Registration grant, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        bool canExposePaths = grant.Access == 2 && grant.Policy.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         return command.Action switch
         {
-            "list" => List(),
-            "get" => Get(command),
-            "diagnostics" => Diagnostics(),
-            "reload" => await ReloadAsync(token).ConfigureAwait(false),
+            "list" => await ListAsync(canExposePaths, token).ConfigureAwait(false),
+            "get" => await GetAsync(command, token).ConfigureAwait(false),
+            "diagnostics" => await DiagnosticsAsync(canExposePaths, token).ConfigureAwait(false),
+            "reload" => await ReloadAsync(canExposePaths, token).ConfigureAwait(false),
             "select" => await SelectAsync(command, token).ConfigureAwait(false),
             "set-params" => await SetParamsAsync(command, token).ConfigureAwait(false),
             "reset-params" => await ResetParamsAsync(command, token).ConfigureAwait(false),
@@ -34,9 +35,9 @@ public sealed class ShadersAutomationService(
         };
     }
 
-    private Reply List()
+    private async Task<Reply> ListAsync(bool canExposePaths, CancellationToken token)
     {
-        string activeId = appState.Preferences.BackgroundShaderId;
+        string activeId = await RunOnUiAsync(() => appState.Preferences.BackgroundShaderId, token).ConfigureAwait(false);
         string culture = CultureInfo.CurrentUICulture.Name;
         var items = registry.GetDescriptors()
             .Select(d => ToSummary(d, activeId, culture))
@@ -46,16 +47,17 @@ public sealed class ShadersAutomationService(
             "list",
             ActiveShaderId: activeId,
             InitialScanCompleted: pluginService.InitialScanCompleted,
-            RootDirectory: pluginService.RootDirectory,
+            RootDirectory: canExposePaths ? pluginService.RootDirectory : null,
             Shaders: items));
     }
 
-    private Reply Get(ShadersCommand command)
+    private async Task<Reply> GetAsync(ShadersCommand command, CancellationToken token)
     {
         var desc = FindDescriptor(command.ShaderId!) ?? throw new InvalidDataException("not_found");
-        string activeId = appState.Preferences.BackgroundShaderId;
+        var (activeId, paramSnapshot) = await RunOnUiAsync(() =>
+            (appState.Preferences.BackgroundShaderId, appState.Preferences.Appearance.GetShaderParamsSnapshot(desc.Id)),
+            token).ConfigureAwait(false);
         string culture = CultureInfo.CurrentUICulture.Name;
-        var appearance = appState.Preferences.Appearance;
 
         var parameters = new List<ShaderParameterInfo>(desc.Parameters.Count);
         foreach (var p in desc.Parameters)
@@ -67,7 +69,9 @@ public sealed class ShadersAutomationService(
                 for (int i = 0; i < p.Choices.Count; i++)
                     choices.Add(new(i, p.ResolveChoiceLabel(i, culture)));
             }
-            double current = appearance.GetShaderParam(desc.Id, p.Key, p.DefaultValue);
+            double current = paramSnapshot != null && paramSnapshot.TryGetValue(p.Key, out double val) && double.IsFinite(val)
+                ? val
+                : p.DefaultValue;
             parameters.Add(new(
                 Key: p.Key,
                 Type: p.Type.ToString().ToLowerInvariant(),
@@ -106,24 +110,25 @@ public sealed class ShadersAutomationService(
             Shader: detail));
     }
 
-    private Reply Diagnostics()
+    private async Task<Reply> DiagnosticsAsync(bool canExposePaths, CancellationToken token)
     {
+        string activeId = await RunOnUiAsync(() => appState.Preferences.BackgroundShaderId, token).ConfigureAwait(false);
         var diagnostics = CollectDiagnostics();
         return new("ok", Shaders: new(
             "diagnostics",
-            ActiveShaderId: appState.Preferences.BackgroundShaderId,
+            ActiveShaderId: activeId,
             InitialScanCompleted: pluginService.InitialScanCompleted,
-            RootDirectory: pluginService.RootDirectory,
+            RootDirectory: canExposePaths ? pluginService.RootDirectory : null,
             Diagnostics: diagnostics));
     }
 
-    private async Task<Reply> ReloadAsync(CancellationToken token)
+    private async Task<Reply> ReloadAsync(bool canExposePaths, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         await pluginService.RefreshAsync().ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
 
-        string activeId = appState.Preferences.BackgroundShaderId;
+        string activeId = await RunOnUiAsync(() => appState.Preferences.BackgroundShaderId, token).ConfigureAwait(false);
         string culture = CultureInfo.CurrentUICulture.Name;
         var items = registry.GetDescriptors()
             .Select(d => ToSummary(d, activeId, culture))
@@ -133,7 +138,7 @@ public sealed class ShadersAutomationService(
             "reload",
             ActiveShaderId: activeId,
             InitialScanCompleted: pluginService.InitialScanCompleted,
-            RootDirectory: pluginService.RootDirectory,
+            RootDirectory: canExposePaths ? pluginService.RootDirectory : null,
             Shaders: items,
             Diagnostics: CollectDiagnostics()));
     }
@@ -141,10 +146,16 @@ public sealed class ShadersAutomationService(
     private async Task<Reply> SelectAsync(ShadersCommand command, CancellationToken token)
     {
         var desc = FindDescriptor(command.ShaderId!) ?? throw new InvalidDataException("not_found");
-        if (desc.Status != BackgroundShaderStatus.Ready)
+        if (desc.Status != BackgroundShaderStatus.Ready || pluginService.IsQuarantined(desc.Id, desc.ContentHash))
             throw new InvalidDataException("state_conflict");
 
-        await RunOnUiAsync(() => appState.Preferences.BackgroundShaderId = desc.Id, token).ConfigureAwait(false);
+        await RunOnUiAsync(() =>
+        {
+            var latest = FindDescriptor(desc.Id) ?? throw new InvalidDataException("not_found");
+            if (latest.Status != BackgroundShaderStatus.Ready || pluginService.IsQuarantined(latest.Id, latest.ContentHash))
+                throw new InvalidDataException("state_conflict");
+            appState.Preferences.BackgroundShaderId = latest.Id;
+        }, token).ConfigureAwait(false);
         await database.SaveSettingAsync(throwOnError: true).ConfigureAwait(false);
 
         return new("ok", Shaders: new(
@@ -175,23 +186,24 @@ public sealed class ShadersAutomationService(
             validated[def.Key] = accepted;
         }
 
-        await RunOnUiAsync(() =>
+        string activeId = await RunOnUiAsync(() =>
         {
             var appearance = appState.Preferences.Appearance;
             foreach (var (key, value) in validated)
                 appearance.SetShaderParam(desc.Id, key, value);
+            return appState.Preferences.BackgroundShaderId;
         }, token).ConfigureAwait(false);
         await database.SaveSettingAsync(throwOnError: true).ConfigureAwait(false);
 
         return new("ok", Shaders: new(
             "set-params",
-            ActiveShaderId: appState.Preferences.BackgroundShaderId,
+            ActiveShaderId: activeId,
             UpdatedParams: validated));
     }
 
     private async Task<Reply> ResetParamsAsync(ShadersCommand command, CancellationToken token)
     {
-        string targetId = command.ShaderId ?? appState.Preferences.BackgroundShaderId;
+        string targetId = command.ShaderId ?? await RunOnUiAsync(() => appState.Preferences.BackgroundShaderId, token).ConfigureAwait(false);
         var desc = FindDescriptor(targetId) ?? throw new InvalidDataException("not_found");
 
         string[]? canonicalKeys = null;
@@ -207,17 +219,17 @@ public sealed class ShadersAutomationService(
             }
         }
 
-        int removed = 0;
-        await RunOnUiAsync(() =>
+        var (removed, activeId) = await RunOnUiAsync(() =>
         {
-            removed = appState.Preferences.Appearance.ResetShaderParams(desc.Id, canonicalKeys);
+            int count = appState.Preferences.Appearance.ResetShaderParams(desc.Id, canonicalKeys);
+            return (count, appState.Preferences.BackgroundShaderId);
         }, token).ConfigureAwait(false);
         if (removed > 0)
             await database.SaveSettingAsync(throwOnError: true).ConfigureAwait(false);
 
         return new("ok", Shaders: new(
             "reset-params",
-            ActiveShaderId: appState.Preferences.BackgroundShaderId,
+            ActiveShaderId: activeId,
             ResetCount: removed));
     }
 
@@ -281,9 +293,14 @@ public sealed class ShadersAutomationService(
     private static async Task RunOnUiAsync(Action action, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (App.MainWindow is { } window)
-            await window.DispatcherQueue.EnqueueAsync(action).ConfigureAwait(false);
-        else
-            action();
+        var window = App.MainWindow ?? throw new InvalidDataException("not_ready");
+        await window.DispatcherQueue.EnqueueAsync(action).ConfigureAwait(false);
+    }
+
+    private static async Task<T> RunOnUiAsync<T>(Func<T> func, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var window = App.MainWindow ?? throw new InvalidDataException("not_ready");
+        return await window.DispatcherQueue.EnqueueAsync(func).ConfigureAwait(false);
     }
 }

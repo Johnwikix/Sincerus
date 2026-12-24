@@ -102,6 +102,11 @@ public partial class SettingsViewModel
             pluginService.InitialScanFinished += OnShaderCatalogChanged;
         State.Preferences.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(State.Preferences.BackgroundShaderParamsVersion))
+            {
+                EnqueueShaderUiRefresh(SyncActiveShaderParameterValues);
+                return;
+            }
             if (e.PropertyName != nameof(State.Preferences.BackgroundShaderId) || _updatingShaderSelection)
                 return;
 
@@ -154,6 +159,19 @@ public partial class SettingsViewModel
             _updatingShaderSelection = false;
         }
         RebuildActiveShaderState();
+    }
+
+    private void SyncActiveShaderParameterValues()
+    {
+        if (ActiveShaderParameters.Count == 0)
+            return;
+        string currentId = State.Preferences.BackgroundShaderId;
+        var appearance = State.Preferences.Appearance;
+        foreach (var item in ActiveShaderParameters)
+        {
+            double val = appearance.GetShaderParam(currentId, item.Key, item.DefaultValue);
+            item.SyncValue(val);
+        }
     }
 
     private void RebuildBackgroundShaderOptions()

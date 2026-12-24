@@ -19,7 +19,7 @@ internal sealed record MaintenanceCommand(
     internal bool Mutates => Writes;
 
     [JsonIgnore]
-    internal bool UsesExtendedTimeout => Action == "cache-trim";
+    internal bool UsesExtendedTimeout => Action is "cache-trim" or "sync-resolve";
 
     internal void Validate()
     {

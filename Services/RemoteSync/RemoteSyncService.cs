@@ -654,8 +654,10 @@ public sealed partial class RemoteSyncService
             row.Kind is "Create" or "Delete" or "Unavailable" or "Verification" ? row.ItemKey : null)).ToArray();
     }
 
-    public Task ResolveIssueAsync(int sourceId, long id, RemoteIssueResolution resolution, CancellationToken token = default) =>
-        ChangeAccountStateAsync(sourceId, run => InTransactionAsync(run, db =>
+    public async Task<bool> ResolveIssueAsync(int sourceId, long id, RemoteIssueResolution resolution, CancellationToken token = default)
+    {
+        bool resolved = false;
+        await ChangeAccountStateAsync(sourceId, run => InTransactionAsync(run, db =>
         {
             var row = db.FindWithQuery<RemoteSyncOperation>(
                 $"""
@@ -672,13 +674,17 @@ public sealed partial class RemoteSyncService
                     run.Scope, row.LocalId);
                 db.Execute("DELETE FROM RemoteSyncOperation WHERE AccountKey=? AND LocalId=? AND Kind NOT IN ('TrackChoice','Favorite')",
                     run.Scope, row.LocalId);
+                resolved = true;
             }
             else if (row.Kind is "Rename" or "Member" && resolution is RemoteIssueResolution.KeepLocal or RemoteIssueResolution.UseRemote ||
                 row.Kind is "Create" or "Delete" or "Favorite" or "Member" && resolution == RemoteIssueResolution.Retry)
             {
                 db.Execute("UPDATE RemoteSyncOperation SET Conflict=0,Resolution=?,Attempted=0 WHERE Id=?", resolution, row.Id);
+                resolved = true;
             }
-        }), requireIdentity: false, requirePlaylists: false, token);
+        }), requireIdentity: false, requirePlaylists: false, token).ConfigureAwait(false);
+        return resolved;
+    }
 
     public async Task<IReadOnlyList<RemoteTrackChoice>> GetTrackChoicesAsync(int sourceId, int songId, CancellationToken token = default)
     {

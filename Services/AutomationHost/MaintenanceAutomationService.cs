@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using CommunityToolkit.WinUI;
+using Microsoft.Extensions.Logging;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.AudioAnalysis;
@@ -23,7 +25,8 @@ public sealed class MaintenanceAutomationService(
     RemoteAudioCache remoteAudioCache,
     AppState appState,
     AddFolderViewModel addFolderViewModel,
-    WebDavSourcesViewModel webDavSourcesViewModel)
+    WebDavSourcesViewModel webDavSourcesViewModel,
+    ILogger<MaintenanceAutomationService> logger)
 {
     internal async Task<Reply> ExecuteAsync(MaintenanceCommand command, CancellationToken token)
     {
@@ -102,10 +105,10 @@ public sealed class MaintenanceAutomationService(
             effectiveScope = "folder";
             var folder = (await database.GetFolders().ConfigureAwait(false)).FirstOrDefault(f => f.Id == folderId)
                 ?? throw new InvalidDataException("not_found");
-            if (LibraryOperationGate.IsBusy)
+            bool accepted = await TryQueueLocalRescansAsync([folder.Id], token).ConfigureAwait(false);
+            if (!accepted)
                 throw new InvalidDataException("owner_busy");
             queuedFolders.Add(folder.Id);
-            QueueLocalRescans([folder.Id]);
         }
         else if (command.SourceId is int sourceId)
         {
@@ -123,17 +126,22 @@ public sealed class MaintenanceAutomationService(
             if (effectiveScope is "local" or "all")
             {
                 var folders = await database.GetFolders().ConfigureAwait(false);
-                if (LibraryOperationGate.IsBusy)
-                {
-                    if (effectiveScope == "local")
-                        throw new InvalidDataException("owner_busy");
-                    localSkippedBusy = true;
-                }
-                else if (folders.Count > 0)
+                if (folders.Count > 0)
                 {
                     int[] ids = folders.Select(f => f.Id).ToArray();
-                    queuedFolders.AddRange(ids);
-                    QueueLocalRescans(ids);
+                    bool accepted = await TryQueueLocalRescansAsync(ids, token).ConfigureAwait(false);
+                    if (accepted)
+                    {
+                        queuedFolders.AddRange(ids);
+                    }
+                    else if (effectiveScope == "local")
+                    {
+                        throw new InvalidDataException("owner_busy");
+                    }
+                    else
+                    {
+                        localSkippedBusy = true;
+                    }
                 }
             }
 
@@ -159,28 +167,34 @@ public sealed class MaintenanceAutomationService(
                 LocalSkippedBusy: localSkippedBusy)));
     }
 
-    private void QueueLocalRescans(int[] folderIds)
+    private async Task<bool> TryQueueLocalRescansAsync(int[] folderIds, CancellationToken token)
     {
-        if (folderIds.Length == 0) return;
-        async Task RunSequentialAsync()
-        {
-            foreach (int id in folderIds)
-            {
-                try { await addFolderViewModel.RescanFolderWithLoadingAsync(id); }
-                catch { }
-            }
-        }
+        if (folderIds.Length == 0) return false;
+        token.ThrowIfCancellationRequested();
+        var window = App.MainWindow ?? throw new InvalidDataException("not_ready");
 
-        if (App.MainWindow is { } window)
-            window.DispatcherQueue.TryEnqueue(() => _ = RunSequentialAsync());
-        else
-            _ = Task.Run(RunSequentialAsync);
+        return await window.DispatcherQueue.EnqueueAsync(() =>
+        {
+            if (LibraryOperationGate.IsBusy || addFolderViewModel.IsScanning)
+                return false;
+            _ = RunSequentialLocalRescansAsync(folderIds);
+            return true;
+        }).ConfigureAwait(false);
+    }
+
+    private async Task RunSequentialLocalRescansAsync(int[] folderIds)
+    {
+        foreach (int id in folderIds)
+        {
+            try { await addFolderViewModel.RescanFolderWithLoadingAsync(id); }
+            catch (Exception ex) { logger.LogWarning(ex, "自动化触发本地重扫失败: FolderId={FolderId}", id); }
+        }
     }
 
     private async Task<Reply> SyncStatusAsync(MaintenanceCommand command, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var remotes = await ResolveTargetRemotesAsync(command.SourceId).ConfigureAwait(false);
+        var remotes = await ResolveSyncCapableRemotesAsync(command.SourceId).ConfigureAwait(false);
         var statuses = new List<SyncSourceStatusInfo>(remotes.Count);
         foreach (var source in remotes)
         {
@@ -211,7 +225,7 @@ public sealed class MaintenanceAutomationService(
     private async Task<Reply> SyncIssuesAsync(MaintenanceCommand command, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var remotes = await ResolveTargetRemotesAsync(command.SourceId).ConfigureAwait(false);
+        var remotes = await ResolveSyncCapableRemotesAsync(command.SourceId).ConfigureAwait(false);
         var result = new List<SyncIssueInfo>();
         foreach (var source in remotes)
         {
@@ -261,7 +275,8 @@ public sealed class MaintenanceAutomationService(
             _ => throw new InvalidDataException("state_conflict")
         };
 
-        await remoteSync.ResolveIssueAsync(sourceId, issueId, resolution, token).ConfigureAwait(false);
+        bool resolved = await remoteSync.ResolveIssueAsync(sourceId, issueId, resolution, token).ConfigureAwait(false);
+        if (!resolved) throw new InvalidDataException("state_conflict");
         return new("ok", Maintenance: new("sync-resolve", IssueResolved: true));
     }
 
@@ -368,15 +383,19 @@ public sealed class MaintenanceAutomationService(
         return size;
     }
 
-    private async Task<List<WebDavSource>> ResolveTargetRemotesAsync(int? sourceId)
+    private async Task<List<WebDavSource>> ResolveSyncCapableRemotesAsync(int? sourceId)
     {
         if (sourceId is int id)
         {
             var source = await database.GetRemoteSourceAsync(id).ConfigureAwait(false)
                 ?? throw new InvalidDataException("not_found");
+            if (source.Kind == RemoteSourceKind.WebDav)
+                throw new InvalidDataException("remote_source_unavailable");
             return [source];
         }
-        return await database.GetRemoteSourcesAsync().ConfigureAwait(false);
+        return (await database.GetRemoteSourcesAsync().ConfigureAwait(false))
+            .Where(static s => s.Kind != RemoteSourceKind.WebDav)
+            .ToList();
     }
 
     private RemoteSourceBriefInfo ToRemoteBrief(WebDavSource source)

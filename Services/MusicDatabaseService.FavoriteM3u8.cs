@@ -30,7 +30,7 @@ public partial class MusicDatabaseService
     }
 
     public Task<FavoriteM3u8ExportResult> ExportFavoritesM3u8Async(string path, FavoriteM3u8ExportPreview preview,
-        CancellationToken token = default) => FavoriteM3u8Transfer.WriteAsync(path, preview, token);
+        CancellationToken token = default, bool overwrite = true) => FavoriteM3u8Transfer.WriteAsync(path, preview, token, overwrite);
 
     public async Task<FavoriteM3u8ImportPreview> PreviewFavoritesM3u8Async(string path,
         IReadOnlyList<FavoriteM3u8PathMapping>? mappings = null, CancellationToken token = default)

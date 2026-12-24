@@ -7,7 +7,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SQLite;
+using SQLitePCL;
 using WinUIMusicPlayer.Model.Stats;
+using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
@@ -17,7 +19,6 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
 
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(HistoryRow))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(UnplayedRow))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(AudioProfileRow))]
     internal async Task<Reply> ExecuteAsync(StatsCommand command, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -34,7 +35,6 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
 
     private async Task<Reply> SummaryAsync(StatsCommand command, CancellationToken token)
     {
-        await statsService.FlushSessionAsync().ConfigureAwait(false);
         var (startUtc, endUtc, fromText, toText) = ResolveSummaryRange(command);
         int topN = command.TopN ?? 10;
         var snapshot = await statsService.GetStatsSnapshotAsync(startUtc, endUtc, topN, topN, topN, token)
@@ -71,7 +71,6 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
 
     private async Task<Reply> ReportAsync(StatsCommand command, CancellationToken token)
     {
-        await statsService.FlushSessionAsync().ConfigureAwait(false);
         var period = new ListeningPeriod(command.Year!.Value, command.Month ?? 0);
         var request = new ListeningReportRequest(period, DateTime.UtcNow, TimeZoneInfo.Local);
         var report = await new ListeningReportQuery(database).ReadAsync(request, token).ConfigureAwait(false);
@@ -107,7 +106,6 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
 
     private async Task<Reply> HistoryAsync(StatsCommand command, CancellationToken token)
     {
-        await statsService.FlushSessionAsync().ConfigureAwait(false);
         int offset = command.Offset ?? 0;
         int limit = command.Limit ?? 50;
         int total = 0;
@@ -284,45 +282,69 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
         {
             token.ThrowIfCancellationRequested();
             string sourceFilter = command.IncludeRemote == true ? "" : " AND COALESCE(SourceId,0)=0";
-            var rows = db.Query<AudioProfileRow>($"""
-                SELECT Extension,SampleRate,BitDepth,Channel,Duration,
-                       COALESCE(SourceId,0) AS SourceId,COALESCE(CueTrackNo,0) AS CueTrackNo,
-                       COALESCE(IsFavorite,0) AS IsFavorite,Genre,Year
+            string sql = $"""
+                SELECT Extension,CodecId,EncodingKind,SampleRate,BitDepth,Channel,Duration,
+                       COALESCE(SourceId,0),COALESCE(CueTrackNo,0),COALESCE(IsFavorite,0),Genre,Year
                 FROM Music
                 WHERE COALESCE(IsDetached,0)=0 AND COALESCE(IsMissing,0)=0 AND COALESCE(IsCueContainer,0)=0{sourceFilter}
-                """);
+                """;
 
-            foreach (var r in rows)
+            if (raw.sqlite3_prepare_v2(db.Handle, sql, out var stmt) != raw.SQLITE_OK)
             {
-                token.ThrowIfCancellationRequested();
-                totalTracks++;
-                if (r.SourceId != 0) remoteTracks++;
-                else localTracks++;
-                if (r.CueTrackNo != 0) cueTracks++;
-                if (r.IsFavorite) favoriteTracks++;
-                double sec = Math.Max(0, r.Duration / (double)TimeSpan.TicksPerSecond);
-                totalSeconds += sec;
-
-                string ext = string.IsNullOrWhiteSpace(r.Extension) ? "unknown" : r.Extension.Trim().TrimStart('.').ToLowerInvariant();
-                Accumulate(byFormat, ext, sec);
-
-                string tier = ClassifyQualityTier(ext, r.SampleRate, r.BitDepth);
-                Accumulate(byTier, tier, sec);
-
-                string ch = r.Channel switch
+                stmt?.Dispose();
+                throw new InvalidDataException("storage_error");
+            }
+            using (stmt)
+            {
+                while (true)
                 {
-                    1 => "mono",
-                    2 => "stereo",
-                    > 2 => $"multichannel_{r.Channel}",
-                    _ => "unknown"
-                };
-                Accumulate(byChannels, ch, sec);
+                    token.ThrowIfCancellationRequested();
+                    int step = raw.sqlite3_step(stmt);
+                    if (step == raw.SQLITE_DONE) break;
+                    if (step != raw.SQLITE_ROW) throw new InvalidDataException("storage_error");
 
-                string genre = string.IsNullOrWhiteSpace(r.Genre) ? "unknown" : r.Genre.Trim();
-                Accumulate(byGenre, genre, sec);
+                    string? rawExt = raw.sqlite3_column_type(stmt, 0) == raw.SQLITE_NULL ? null : raw.sqlite3_column_text(stmt, 0).utf8_to_string();
+                    string? codecId = raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL ? null : raw.sqlite3_column_text(stmt, 1).utf8_to_string();
+                    int encodingKind = raw.sqlite3_column_int(stmt, 2);
+                    int sampleRate = raw.sqlite3_column_int(stmt, 3);
+                    int bitDepth = raw.sqlite3_column_int(stmt, 4);
+                    int channel = raw.sqlite3_column_int(stmt, 5);
+                    long duration = raw.sqlite3_column_int64(stmt, 6);
+                    int sourceId = raw.sqlite3_column_int(stmt, 7);
+                    int cueTrackNo = raw.sqlite3_column_int(stmt, 8);
+                    bool isFavorite = raw.sqlite3_column_int(stmt, 9) != 0;
+                    string? rawGenre = raw.sqlite3_column_type(stmt, 10) == raw.SQLITE_NULL ? null : raw.sqlite3_column_text(stmt, 10).utf8_to_string();
+                    int year = raw.sqlite3_column_int(stmt, 11);
 
-                string decade = r.Year is >= 1000 and <= 9999 ? $"{r.Year / 10 * 10}s" : "unknown";
-                Accumulate(byDecade, decade, sec);
+                    totalTracks++;
+                    if (sourceId != 0) remoteTracks++;
+                    else localTracks++;
+                    if (cueTrackNo != 0) cueTracks++;
+                    if (isFavorite) favoriteTracks++;
+                    double sec = Math.Max(0, duration / (double)TimeSpan.TicksPerSecond);
+                    totalSeconds += sec;
+
+                    string ext = string.IsNullOrWhiteSpace(rawExt) ? "unknown" : rawExt.Trim().TrimStart('.').ToLowerInvariant();
+                    Accumulate(byFormat, ext, sec);
+
+                    string tier = SourceAudioFormat.ClassifyQualityTier(rawExt, codecId, encodingKind, sampleRate, bitDepth);
+                    Accumulate(byTier, tier, sec);
+
+                    string ch = channel switch
+                    {
+                        1 => "mono",
+                        2 => "stereo",
+                        > 2 => $"multichannel_{channel}",
+                        _ => "unknown"
+                    };
+                    Accumulate(byChannels, ch, sec);
+
+                    string genre = string.IsNullOrWhiteSpace(rawGenre) ? "unknown" : rawGenre.Trim();
+                    Accumulate(byGenre, genre, sec);
+
+                    string decade = year is >= 1000 and <= 9999 ? $"{year / 10 * 10}s" : "unknown";
+                    Accumulate(byDecade, decade, sec);
+                }
             }
         }).ConfigureAwait(false);
 
@@ -342,18 +364,6 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
                 ByDecade: byDecade.OrderBy(static kv => kv.Key, StringComparer.Ordinal)
                     .Select(static kv => new StatsBucketInfo(kv.Key, kv.Value.Count, Math.Round(kv.Value.Seconds, 2)))
                     .ToList())));
-    }
-
-    private static string ClassifyQualityTier(string ext, int sampleRate, int bitDepth)
-    {
-        if (ext is "dsf" or "dff" or "dsd" || sampleRate >= 2822400) return "dsd";
-        if (ext is "flac" or "wav" or "aiff" or "aif" or "ape" or "wv" or "alac" or "tak" or "tta")
-        {
-            if (sampleRate > 48000 || bitDepth > 16) return "hi_res";
-            return "cd_lossless";
-        }
-        if (ext is "mp3" or "aac" or "m4a" or "ogg" or "opus" or "wma") return "lossy";
-        return "other";
     }
 
     private static void Accumulate(Dictionary<string, (int Count, double Seconds)> map, string key, double sec)
@@ -451,19 +461,5 @@ public sealed class StatsAutomationService(MusicDatabaseService database, Playba
         public string? Extension { get; set; }
         public int SampleRate { get; set; }
         public int BitDepth { get; set; }
-    }
-
-    private sealed class AudioProfileRow
-    {
-        public string? Extension { get; set; }
-        public int SampleRate { get; set; }
-        public int BitDepth { get; set; }
-        public int Channel { get; set; }
-        public long Duration { get; set; }
-        public int SourceId { get; set; }
-        public int CueTrackNo { get; set; }
-        public bool IsFavorite { get; set; }
-        public string? Genre { get; set; }
-        public int Year { get; set; }
     }
 }

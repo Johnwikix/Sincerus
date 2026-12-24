@@ -278,7 +278,7 @@ internal static class FavoriteM3u8Transfer
     }
 
     internal static async Task<FavoriteM3u8ExportResult> WriteAsync(string path, FavoriteM3u8ExportPreview preview,
-        CancellationToken token)
+        CancellationToken token, bool overwrite = true)
     {
         token.ThrowIfCancellationRequested();
         if (preview.Writable == 0) return new(0, preview.SkippedItems.Count);
@@ -288,7 +288,7 @@ internal static class FavoriteM3u8Transfer
         {
             await File.WriteAllTextAsync(temporary, preview.Content, Encoding.UTF8, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            File.Move(temporary, target, overwrite: true);
+            File.Move(temporary, target, overwrite: overwrite);
         }
         finally
         {

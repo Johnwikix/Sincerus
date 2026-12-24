@@ -69,6 +69,18 @@ internal static class SourceAudioFormat
         return "SQ";
     }
 
+    internal static string ClassifyQualityTier(string? extension, string? codecId, int encodingKind, int sampleRate, int bitDepth)
+    {
+        ReadOnlySpan<char> format = extension.AsSpan().Trim().TrimStart('.');
+        ReadOnlySpan<char> codec = CodecName(codecId);
+        if (encodingKind == 2 || IsLossyCodec(codec)) return "lossy";
+        if (IsDsd(format, codec, bitDepth) || sampleRate >= 2822400) return "dsd";
+        if (IsLossless(format, codec, encodingKind))
+            return sampleRate > 48000 || bitDepth > 16 ? "hi_res" : "cd_lossless";
+        if (encodingKind == 0 && IsLossyCodec(format)) return "lossy";
+        return "other";
+    }
+
     private static bool IsDsd(ReadOnlySpan<char> extension, ReadOnlySpan<char> codec, int bitDepth)
     {
         return extension.Equals("DSF", StringComparison.OrdinalIgnoreCase)

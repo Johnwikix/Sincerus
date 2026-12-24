@@ -176,10 +176,12 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
             added = result.AddedEntryIds;
             skipped = result.SkippedMusicIds;
             invalid = result.InvalidMusicIds;
+            if (added.Count == 0)
+                await database.PublishPlaylistChangesAsync().ConfigureAwait(false);
         }
         else
         {
-            await database.PublishPlaylistChangesAsync(token).ConfigureAwait(false);
+            await database.PublishPlaylistChangesAsync().ConfigureAwait(false);
         }
 
         var summary = await ReadSummaryAsync(id, canExposePaths, token).ConfigureAwait(false);
@@ -355,9 +357,11 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
             string fullPath = ValidateM3u8Path(command.Path, mustExist: true, overwrite: false);
             bool replace = command.OnConflict == "replace";
             var results = await database.ImportM3u8FilesAsync(
-                [fullPath], (_, _) => Task.FromResult(replace), token).ConfigureAwait(false);
+                [fullPath], (_, _) => Task.FromResult(replace), token, localPathPolicy: IsSafeAutomationLocalPath).ConfigureAwait(false);
             if (results.Count == 0) throw new InvalidDataException("storage_error");
             var r = results[0];
+            if (r.Status == M3u8ImportStatus.Failed)
+                throw new InvalidDataException(r.FailureCode ?? "invalid_m3u8");
             return new("ok", Playlist: new(
                 "import-m3u8",
                 Import: new(
@@ -375,8 +379,8 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         M3u8ImportResult imported;
         try
         {
-            imported = await database.ImportM3u8ContentAsync(command.Name!.Trim(), command.Content!, baseDir, token)
-                .ConfigureAwait(false);
+            imported = await database.ImportM3u8ContentAsync(command.Name!.Trim(), command.Content!, baseDir, token,
+                localPathPolicy: IsSafeAutomationLocalPath).ConfigureAwait(false);
         }
         catch (FormatException ex)
         {
@@ -405,7 +409,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         if (!sources.Any(s => s.SourceId == sourceId))
             throw new InvalidDataException("remote_source_unavailable");
 
-        var data = await remoteSync.GetPlaylistsAsync(sourceId, token).ConfigureAwait(false);
+        var data = await remoteSync.GetPlaylistsAsync(sourceId, token, allowEnroll: false).ConfigureAwait(false);
         var local = data.Local.Select(p => new RemoteLocalPlaylistInfo(
             p.Id, p.Name, p.IsBound, p.CreationOrigin.ToString(), p.IsPendingCreate, p.RemoteGuid)).ToList();
         var remote = data.Remote.Select(p => new RemotePlaylistItemInfo(
@@ -414,7 +418,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
             "remote-list",
             RemoteSources: sources,
             SourceId: sourceId,
-            AccountKey: string.IsNullOrEmpty(data.AccountKey) ? null : data.AccountKey,
+            AccountKey: OpaqueAccountToken(data.AccountKey),
             RemoteLocalPlaylists: local,
             RemotePlaylists: remote));
     }
@@ -429,7 +433,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
             "remote-pull",
             Playlists: playlists,
             SourceId: sourceId,
-            AccountKey: accountKey,
+            AccountKey: OpaqueAccountToken(accountKey),
             PulledCount: pulled));
     }
 
@@ -487,29 +491,61 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         await database.PublishPlaylistChangesAsync(token).ConfigureAwait(false);
         PlaylistSummaryInfo? summary = null;
         await Db.RunInTransactionAsync(db => summary = ReadSummary(db, playlistId, canExposePaths)).ConfigureAwait(false);
-        return new("ok", Playlist: new("remote-delete", Playlist: summary, SourceId: sourceId, AccountKey: accountKey));
+        return new("ok", Playlist: new("remote-delete", Playlist: summary, SourceId: sourceId, AccountKey: OpaqueAccountToken(accountKey)));
     }
 
     private async Task<Reply> RemoteSyncNowAsync(PlaylistCommand command, CancellationToken token)
     {
         int sourceId = command.SourceId!.Value;
-        await RequireRemoteSourceAsync(sourceId, token).ConfigureAwait(false);
+        var row = await RequireRemoteSourceAsync(sourceId, token).ConfigureAwait(false);
+        if (!row.Enabled || !row.PlaylistsEnabled) throw new InvalidDataException("remote_forbidden");
         bool push = command.Push == true;
         var result = push
             ? await remoteSync.PushNowAsync(sourceId, token).ConfigureAwait(false)
             : await remoteSync.SyncNowAsync(sourceId, token).ConfigureAwait(false);
+
+        if (result.Outcome is not (RemoteSyncOutcome.Succeeded or RemoteSyncOutcome.NoChanges))
+        {
+            string code = result.Outcome == RemoteSyncOutcome.Cancelled ? "timeout" :
+                result.Problem switch
+                {
+                    nameof(RemoteSyncFailure.UnknownWriteOutcome) => "outcome_unknown",
+                    nameof(RemoteSyncFailure.Authentication) => "remote_auth_required",
+                    nameof(RemoteSyncFailure.Forbidden) => "remote_forbidden",
+                    nameof(RemoteSyncFailure.Connection) => "remote_connection_failed",
+                    nameof(RemoteSyncFailure.AccountChanged) => "remote_account_changed",
+                    nameof(RemoteSyncFailure.InvalidResponse) => "remote_invalid_response",
+                    nameof(RemoteSyncFailure.NotFound) => "not_found",
+                    nameof(RemoteSyncFailure.PlaylistChanged) => "state_conflict",
+                    _ => "remote_rejected"
+                };
+            return new(code, Playlist: new(
+                "remote-sync",
+                SourceId: sourceId,
+                Sync: new(sourceId, push, result.Outcome.ToString(), result.Problem)));
+        }
+
         return new("ok", Playlist: new(
             "remote-sync",
             SourceId: sourceId,
             Sync: new(sourceId, push, result.Outcome.ToString(), result.Problem)));
     }
 
+    internal static string? OpaqueAccountToken(string? raw)
+        => string.IsNullOrEmpty(raw) ? null : Wire.Digest(raw);
+
     private async Task<string> ResolveAccountKeyAsync(int sourceId, string? explicitAccountKey, CancellationToken token)
     {
         var row = await RequireRemoteSourceAsync(sourceId, token).ConfigureAwait(false);
         if (!row.Enabled || !row.PlaylistsEnabled) throw new InvalidDataException("remote_forbidden");
-        if (!string.IsNullOrEmpty(explicitAccountKey)) return explicitAccountKey;
         if (string.IsNullOrEmpty(row.AccountKey)) throw new InvalidDataException("remote_auth_required");
+        if (!string.IsNullOrEmpty(explicitAccountKey))
+        {
+            string expectedDigest = Wire.Digest(row.AccountKey);
+            if (!string.Equals(explicitAccountKey, expectedDigest, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(explicitAccountKey, row.AccountKey, StringComparison.Ordinal))
+                throw new InvalidDataException("remote_account_changed");
+        }
         return row.AccountKey;
     }
 
@@ -673,7 +709,19 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
                    m.SourceId AS MusicSourceId, m.CueTrackNo, m.IsMissing, m.IsDetached, m.IsCueContainer, m.CueMappingActive,
                    m.Path AS MusicPath, m.CuePath, m.StartSample, m.EndSample, m.SampleRate
             FROM PlayListMusic p
-            LEFT JOIN Music m ON m.Id=COALESCE(p.RequestedMusicId, p.MusicId)
+            LEFT JOIN Song s ON s.Id=p.SongId AND s.MergedIntoSongId IS NULL
+            LEFT JOIN Music m ON m.Id=COALESCE(
+                p.RequestedMusicId,
+                CASE WHEN p.SongId > 0 THEN COALESCE(
+                    (SELECT pm.Id FROM Music pm
+                     WHERE pm.Id=s.PreferredMusicId AND pm.SongId=p.SongId
+                       AND COALESCE(pm.IsDetached,0)=0 AND COALESCE(pm.IsCueContainer,0)=0 AND COALESCE(pm.IsMissing,0)=0),
+                    (SELECT am.Id FROM Music am
+                     WHERE am.SongId=p.SongId
+                       AND COALESCE(am.IsDetached,0)=0 AND COALESCE(am.IsCueContainer,0)=0
+                     ORDER BY am.IsMissing ASC, am.Id ASC LIMIT 1),
+                    p.MusicId)
+                ELSE p.MusicId END)
             WHERE p.PlayListId=?
             ORDER BY p.[Order] DESC, p.Id ASC
             """, playlistId);
@@ -692,6 +740,8 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         {
             throw new InvalidDataException("invalid_arguments", ex);
         }
+
+        EnsureLocalDriveNoAds(full);
 
         string ext = Path.GetExtension(full);
         if (!ext.Equals(".m3u8", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".m3u", StringComparison.OrdinalIgnoreCase))
@@ -742,10 +792,61 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         {
             throw new InvalidDataException("invalid_arguments", ex);
         }
+        EnsureLocalDriveNoAds(full);
         if (!Directory.Exists(full))
             throw new InvalidDataException("not_found");
         EnsureNoReparseAncestors(full);
         return full;
+    }
+
+    internal static bool IsSafeAutomationLocalPath(string rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath) || rawPath.Any(char.IsControl) ||
+            rawPath.StartsWith(@"\\.\", StringComparison.Ordinal) || rawPath.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+            !Path.IsPathFullyQualified(rawPath))
+            return false;
+
+        string full;
+        try { full = Path.GetFullPath(rawPath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        try
+        {
+            EnsureLocalDriveNoAds(full);
+            string? parent = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                EnsureNoReparseAncestors(parent);
+            if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+                return false;
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static void EnsureLocalDriveNoAds(string full)
+    {
+        // Reject UNC shares (\\server\share), non-drive roots, and NTFS alternate data streams (: after drive root).
+        if (full.Length < 3 || !char.IsAsciiLetter(full[0]) || full[1] != ':' || full[2] != '\\')
+            throw new InvalidDataException("access_denied");
+        if (full.IndexOf(':', 2) >= 0)
+            throw new InvalidDataException("invalid_arguments");
+        try
+        {
+            var drive = new DriveInfo(full[..3]);
+            if (drive.DriveType == DriveType.Network)
+                throw new InvalidDataException("access_denied");
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+            throw new InvalidDataException("access_denied", ex);
+        }
     }
 
     private static void EnsureNoReparseAncestors(string directory)

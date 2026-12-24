@@ -175,6 +175,8 @@ internal sealed class McpServer(int access, Stream output)
                 if (cancellation.IsCancellationRequested) return;
                 var reply = await Commands.ExecuteAsync(query, mode, cancellation.Token).ConfigureAwait(false);
                 if (cancellation.IsCancellationRequested) return;
+                if (access == 1)
+                    reply = RedactReadOnlyPaths(reply);
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(reply, AutomationJson.Default.Reply);
                 if (bytes.Length > Wire.MaxBytes)
                 {
@@ -194,6 +196,22 @@ internal sealed class McpServer(int access, Stream output)
                 cancellation.Dispose();
             }
         });
+    }
+
+    private static Reply RedactReadOnlyPaths(Reply reply)
+    {
+        if (reply.Playlist is { } pl)
+        {
+            var summary = pl.Playlist is { M3u8SourcePath: not null } s ? s with { M3u8SourcePath = null } : pl.Playlist;
+            var summaries = pl.Playlists?.Select(p => p.M3u8SourcePath != null ? p with { M3u8SourcePath = null } : p).ToList();
+            var tracks = pl.Tracks?.Select(t => t.M3u8Path != null ? t with { M3u8Path = null } : t).ToList();
+            reply = reply with { Playlist = pl with { Playlist = summary, Playlists = summaries, Tracks = tracks } };
+        }
+        if (reply.Shaders is { RootDirectory: not null } sh)
+        {
+            reply = reply with { Shaders = sh with { RootDirectory = null } };
+        }
+        return reply;
     }
 
     private void Error(JsonNode? id, int code, string message) => Send(new()

@@ -40,13 +40,13 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playlists_reorder_tracks | playlists reorder-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、entryIds（置前，其余保持原序） |
 | playlists_export_m3u8 | playlists export-m3u8 \<playlistId\> | 仅在线，二档及以上。默认返回 UTF-8 `#EXTM3U` 正文；可选 outputPath（限 `.m3u8`/`.m3u` 且无重解析点）、overwrite |
 | playlists_import_m3u8 | playlists import-m3u8 | 仅在线，二档及以上，无批次撤销。文件模式（path + 可选 onConflict skip\|replace）或文本模式（name + content/CLI `--input` + 可选 baseDirectory）二选一 |
-| playlists_remote_list | playlists remote-list | 仅在线，一档及以上。可选 sourceId（返回脱敏同步源摘要与本地/远程歌单对照） |
+| playlists_remote_list | playlists remote-list | 仅在线，一档及以上。可选 sourceId（返回脱敏同步源摘要、不透明 `accountKey` 摘要与本地/远程歌单对照；不会自动注册账号） |
 | playlists_remote_pull | playlists remote-pull | 仅在线，二档及以上，无批次撤销。sourceId、remoteGuids，可选 accountKey |
 | playlists_remote_publish | playlists remote-publish \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId |
 | playlists_remote_bind | playlists remote-bind \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 chosenName |
 | playlists_remote_detach | playlists remote-detach \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId，可选 remoteGuid、accountKey |
 | playlists_remote_delete | playlists remote-delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 accountKey（排入双端删除） |
-| playlists_remote_sync | playlists remote-sync | 仅在线，二档及以上。sourceId，可选 push |
+| playlists_remote_sync | playlists remote-sync | 仅在线，二档及以上。sourceId（需开启歌单同步），可选 push（会触发该源同步周期，可能一并推进收藏/播放待同步项） |
 | playback_status | playback status | 仅在线，一档及以上。返回播放状态、规格摘要（无路径）、进度、音量、模式与队列概要 |
 | playback_queue_list | playback queue-list | 仅在线，一档及以上。可选 offset、limit（1..500） |
 | playback_control | playback play\|pause\|toggle\|next\|previous | 仅在线，二档及以上。MCP 传 action |
@@ -72,7 +72,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | versions_list | versions list | 仅在线，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
 | versions_get | versions get \<songId\> | 仅在线，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
 | versions_set_preferred | versions set-preferred \<songId\> | 仅在线，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
-| shaders_list | shaders list | 仅在线，一档及以上。返回内置与社区着色器摘要（仅暴露插件子目录名 `folderName`）与 `rootDirectory` |
+| shaders_list | shaders list | 仅在线，一档及以上。返回内置与社区着色器摘要（仅暴露插件子目录名 `folderName`；`rootDirectory` 仅二档及以上返回） |
 | shaders_get | shaders get \<shaderId\> | 仅在线，一档及以上。返回着色器详情、当前参数值与可选项 |
 | shaders_diagnostics | shaders diagnostics | 仅在线，一档及以上。返回非 `Ready` 着色器诊断信息与启动崩溃隔离记录 |
 | shaders_reload | shaders reload | 仅在线，二档及以上。强制全量重扫与重编译社区着色器插件 |
