@@ -122,6 +122,12 @@ internal static unsafe partial class Program
             RunAudioMemoryTests();
             return _failures == 0 ? 0 : 1;
         }
+        if (args.Length is 1 or 2 && args[0] == "--test-local-input")
+        {
+            FFmpeg.AutoGen.ffmpeg.RootPath = AppContext.BaseDirectory;
+            RunLocalInputTests(args.Length == 2 ? args[1] : null);
+            return _failures == 0 ? 0 : 1;
+        }
         if (args.Length == 1 && args[0] == "--test-network-dsf")
         {
             FFmpeg.AutoGen.ffmpeg.RootPath = AppContext.BaseDirectory;
@@ -206,6 +212,7 @@ internal static unsafe partial class Program
         RunExportTests(Path.Combine(AppContext.BaseDirectory, "Fixtures", "eac3-5.1.m4a"));
         RunExportTests(Path.Combine(root, "_tools", "test_tone.wav"));
         WriteDsfFixture();
+        RunLocalInputTests(null);
         RunSpectralSessionTests(root);
         RunSurroundTests(root);
         RunAutomaticSurroundTests(root);

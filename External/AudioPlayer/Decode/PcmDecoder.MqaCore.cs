@@ -65,20 +65,7 @@ internal sealed unsafe partial class PcmDecoder
         bool supported = par->codec_id == AVCodecID.AV_CODEC_ID_PCM_S24LE && extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
             || par->codec_id == AVCodecID.AV_CODEC_ID_FLAC && par->bits_per_raw_sample == 24
                 && extension.Equals(".flac", StringComparison.OrdinalIgnoreCase);
-        return supported && IsLocalCorePath(path);
-    }
-
-    internal static bool IsLocalCorePath(string path)
-    {
-        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\") || path.StartsWith("//")) return false;
-        try
-        {
-            return new DriveInfo(path).DriveType is DriveType.Fixed or DriveType.Removable;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
-        {
-            return false;
-        }
+        return supported && LocalFileInput.IsLocalPath(path);
     }
 
     // Hold FFmpeg frame references until the route is known. Replay the entire last frame

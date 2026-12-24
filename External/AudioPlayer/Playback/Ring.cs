@@ -210,7 +210,13 @@ internal abstract class FrameRingBase<T> : IDisposable where T : unmanaged
                 {
                     if (!InputEnded && _sessionHasAudio)
                     {
-                        if (_resumeFrames > 0) { _bufferTarget = _resumeFrames; _prebuffering = true; }
+                        if (_resumeFrames > 0)
+                        {
+                            _bufferTarget = _resumeFrames;
+                            _prebuffering = true;
+                            // 起播超时不能放行欠载后的零散数据。曲尾会由 InputEnded 提前放行。
+                            _prebufferDeadlineTicks = long.MaxValue;
+                        }
                         Interlocked.Increment(ref _underrunCallbacks);
                         Interlocked.Add(ref _underrunFrames, needed);
                     }

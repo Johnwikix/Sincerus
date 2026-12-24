@@ -1,3 +1,4 @@
+using AudioPlayer.Decode;
 using BassPlayerIpc.Shared;
 
 namespace AudioPlayer.Playback;
@@ -56,6 +57,7 @@ internal sealed class PcmEffects : IDisposable
     private string? _path;
     private AudioSampleRange? _sampleRange;
     private PlaybackSource? _source;
+    private LocalReadAhead? _readAhead;
     private int _dsdRate, _dsdGain;
     private uint _channelMask;
     private TruePeakLimiter? _limiter;
@@ -100,8 +102,9 @@ internal sealed class PcmEffects : IDisposable
     }
 
     internal void SetFile(string path, int dsdRate, int dsdGain, PlaybackSource? source = null, uint channelMask = 0,
-        AudioSampleRange? sampleRange = null)
+        AudioSampleRange? sampleRange = null, LocalReadAhead? readAhead = null)
     {
+        _readAhead = readAhead;
         _channelMask = channelMask;
         _path = path; _dsdRate = dsdRate; _dsdGain = dsdGain; _source = source;
         _sampleRange = sampleRange;
@@ -283,7 +286,7 @@ internal sealed class PcmEffects : IDisposable
         try
         {
             result = await LoudnessScanner.ScanAsync(_path!, _rate, _channels, _dsdRate, _dsdGain, scan.Token, source: _source,
-                channelMask: _channelMask, sampleRange: _sampleRange).ConfigureAwait(false);
+                channelMask: _channelMask, sampleRange: _sampleRange, readAhead: _readAhead).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { failed = true; Console.WriteLine($"[loudness] analysis failed: {ex.Message}"); }

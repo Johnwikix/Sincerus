@@ -1,3 +1,10 @@
+## 2026-12-24 本地播放独立预读与 DSF 曲尾爆音修复
+
+- `External/AudioPlayer/Decode/{LocalFileInput,LocalReadAhead,PcmDecoder,DsdRawReader}.cs` 为本地 FFmpeg 播放按源码率异步预读约 6 秒，单文件最多 8 MiB、进程预读合计最多 16 MiB，独立于设备延迟。小文件与预算不足时直接读取。
+- `External/AudioPlayer/Decode/DsfPacket.cs` 限制 DSF 封面探测产生的额外音频读取，按有效采样数与每声道块边界去除末包填充，覆盖 PCM、DoP 和原生 DSD。
+- `External/AudioPlayer/Playback/{Session,Ring,PcmEffects,LoudnessScanner}.cs` 让响度扫描在预读不足时等待，刷新 DSF 响度缓存，欠载后重新缓冲并对本地普通 PCM 做 5 ms 淡入。
+- `_tools/PlaybackSwitchRegression` 增加本地预读、定位、取消、内存限额与曲尾样本回归，更新 `Player/AudioPlayer.exe` 和同名哈希。
+
 ## 2026-12-24 新增 CLI / MCP 新能力示例提示词预设
 
 - `ViewModel/LibraryOnboardingViewModel.cs`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：在「设置 → 常规 → 曲库命令行访问」示例提示词下拉菜单末尾新增 5 项预设（共 14 项）：「创建与整理歌单（在线）」（`LibraryPromptPlaylists`）、「播放控制与队列（在线）」（`LibraryPromptPlayback`）、「听歌统计与音质画像（只读）」（`LibraryPromptStats`）、「收藏与多版本整理（在线）」（`LibraryPromptFavoritesVersions`）与「曲库巡检与维护（在线）」（`LibraryPromptMaintenance`），全部使用无属性后缀的独立资源键并同步 7 语种；同时更新第 9 项 `LibraryPromptShader` 结尾，补充在二档在线模式下可直接调用 `shaders reload`、`shaders diagnostics`、`shaders select`、`shaders set-params` 校验与预览。

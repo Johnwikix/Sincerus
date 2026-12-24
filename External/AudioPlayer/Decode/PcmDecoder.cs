@@ -17,8 +17,13 @@ namespace AudioPlayer.Decode;
 internal sealed unsafe partial class PcmDecoder : IDisposable
 {
     private FfmpegHttpInput? _network;
+    private LocalFileInput? _local;
     public bool CanSeek { get; private set; }
-    public void CancelIo() => _network?.Cancel();
+    public void CancelIo()
+    {
+        _network?.Cancel();
+        _local?.Cancel();
+    }
     private AVFormatContext* _fmt;
     private AVCodecContext* _dec;
     private SwrContext* _swr;
@@ -42,6 +47,10 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
     internal uint AnalysisChannelMask { get; private set; }
     public long TotalMs => _totalMs;
     public bool IsDsdSource => _dsdSource;
+    internal LocalReadAhead? ReadAhead => _local?.ReadAhead;
+
+    // 待无缝切换检查完目标格式后再占用预算，避免为被拒绝的备选歌曲读盘。
+    internal void StartReadAhead() => _local?.EnableReadAhead(_fmt, _streamIndex);
     internal bool EnhancementActive => _enhancement != null;
     internal MqaProbe? Mqa { get; private set; }
 
@@ -69,7 +78,7 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
     public bool Open(string path, int dsdPcmFreq, int dsdGainDb, int? forceRate = null, int? forceChannels = null,
         int? maxChannels = null, bool experimentalSurround51 = false, PlaybackSource? source = null, CancellationToken cancellationToken = default,
         SpectralEnhancementMode enhancement = SpectralEnhancementMode.Off, int? enhancementDeviceRate = null, PcmResampleMode resampleMode = PcmResampleMode.Source, int resampleTargetRate = 192000,
-        AudioSampleRange? sampleRange = null, bool boundedNetworkProbe = false, MqaCoreMode mqaCore = MqaCoreMode.Off)
+        AudioSampleRange? sampleRange = null, bool boundedNetworkProbe = false, MqaCoreMode mqaCore = MqaCoreMode.Off, bool readAhead = false)
     {
         try
         {
@@ -89,6 +98,11 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
                         ffmpeg.av_dict_set(&options, "analyzeduration", "1000000", 0);
                     }
                 }
+                else if (readAhead && (_local = LocalFileInput.TryOpen(path, cancellationToken)) != null)
+                {
+                    fmt = _local.AllocateContext();
+                    _fmt = fmt;
+                }
                 if (sampleRange is not null)
                     CuePcmSource.SetInputOptions(&options);
                 or = ffmpeg.avformat_open_input(&fmt, path, null, &options);
@@ -98,6 +112,7 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
             if (or < 0 || fmt == null) { Console.WriteLine($"[decode] open_input ret={or}"); return false; }
             _fmt = fmt;
             CanSeek = (source?.CanSeek ?? true) && (fmt->pb == null || (fmt->pb->seekable & ffmpeg.AVIO_SEEKABLE_NORMAL) != 0);
+            DsfPacket.LimitProbe(_fmt);
             int fsr = ffmpeg.avformat_find_stream_info(_fmt, null);
             if (fsr < 0) { Console.WriteLine($"[decode] find_stream_info ret={fsr}"); return false; }
 
@@ -299,7 +314,10 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
                 continue;
             }
             if (_pkt->stream_index == _streamIndex)
-                ffmpeg.avcodec_send_packet(_dec, _pkt);
+            {
+                if (_dsdSource) DsfPacket.TrimPadding(_fmt->streams[_streamIndex], _pkt);
+                if (!_dsdSource || _pkt->size > 0) ffmpeg.avcodec_send_packet(_dec, _pkt);
+            }
             ffmpeg.av_packet_unref(_pkt);
         }
     }
@@ -354,6 +372,8 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
         if (_swr != null) { SwrContext* s = _swr; _swr = null; ffmpeg.swr_free(&s); }
         if (_dec != null) { AVCodecContext* d = _dec; _dec = null; ffmpeg.avcodec_free_context(&d); }
         if (_fmt != null) { AVFormatContext* f2 = _fmt; _fmt = null; ffmpeg.avformat_close_input(&f2); }
+        _local?.Dispose();
+        _local = null;
         _network?.Dispose();
         _network = null;
     }

@@ -88,6 +88,7 @@ internal sealed class Session : IRenderSource, IDisposable
     private bool _dspEnabled = true;
     private int _dspResetVersion, _renderDspResetVersion;
     private bool _tailStarted, _hasRenderedPcm;
+    private int _recoveryFadeFrames, _recoveryFadeRemaining;
     private int _tailRemaining, _tailFramesRendered;
     private long _renderedFrames;
     // The standby decoder publishes one bounded measurement. The render thread only reads the result.
@@ -201,7 +202,7 @@ internal sealed class Session : IRenderSource, IDisposable
                     input = dec;
                     if (!dec.Open(path, dsdPcmFreq, dsdGainDb, forcedRate, forcedChannels, maxChannels, experimentalSurround51, source,
                         cancellationToken, enhancement, enhancementDeviceRate, resampleMode, resampleTargetRate, sampleRange,
-                        boundedNetworkProbe: standbyMilliseconds > 0, mqaCore: mqaCore)) { dec.Dispose(); return null; }
+                        boundedNetworkProbe: standbyMilliseconds > 0, mqaCore: mqaCore, readAhead: true)) { dec.Dispose(); return null; }
                     // 不可定位的流在采样率变化后无法安全地从可听位置重建。
                     if (!dec.CanSeek) playbackRate = 1;
                     int rate = dec.SampleRate;
@@ -211,6 +212,7 @@ internal sealed class Session : IRenderSource, IDisposable
                         || standbyMilliseconds > 0 && playbackRate != requiredPcmFormat.PlaybackRate)) { dec.Dispose(); return null; }
                     cancellationToken.ThrowIfCancellationRequested();
                     bool http = source?.Kind == PlaybackSourceKind.Http;
+                    dec.StartReadAhead();
                     if (source == null) dec.EnableMqaDetection();
                     const int standbyPcmByteLimit = 4 * 1024 * 1024;
                     int standbyFrames = (int)Math.Min((long)rate * standbyMilliseconds / 1000, standbyPcmByteLimit / (sizeof(double) * channels));
@@ -220,7 +222,7 @@ internal sealed class Session : IRenderSource, IDisposable
                     if (http) standbyFrames = Math.Min(ringFrames, standbyFrames);
                     else ringFrames = Math.Max(ringFrames, standbyFrames);
                     int activeInitial = http ? Math.Min(ringFrames, (int)((long)rate * source!.Buffer.InitialMs / 1000)) : PrebufferFrames(rate);
-                    int activeResume = http ? Math.Min(ringFrames, (int)((long)rate * source!.Buffer.ResumeMs / 1000)) : 0;
+                    int activeResume = http ? Math.Min(ringFrames, (int)((long)rate * source!.Buffer.ResumeMs / 1000)) : activeInitial;
                     int initialFrames = standbyFrames > 0 ? Math.Min(activeInitial, standbyFrames) : activeInitial;
                     var s = new Session(engine, kind, channels, rate, rate, dec.TotalMs, rate)
                     {
@@ -235,7 +237,8 @@ internal sealed class Session : IRenderSource, IDisposable
                         ChannelMask = dec.ChannelMask,
                         _pcmRing = new PcmRing(channels, ringFrames, initialFrames, http ? -1 : 300,
                             standbyFrames > 0 ? Math.Min(activeResume, standbyFrames) : activeResume,
-                            nativeStorage: http || standbyFrames > 0, standbyFrames: standbyFrames),
+                            nativeStorage: http || standbyFrames > 0 || dec.ReadAhead != null, standbyFrames: standbyFrames),
+                        _recoveryFadeFrames = !http && !dec.IsMqaCore ? Math.Max(1, rate / 200) : 0,
                         CanSeek = dec.CanSeek,
                         InitialBufferFrames = initialFrames,
                         _standbyBuffer = standbyFrames > 0,
@@ -244,7 +247,7 @@ internal sealed class Session : IRenderSource, IDisposable
                         StandbyOverlapFrames = standbyFrames - Math.Min(standbyFrames / 4, rate / 4)
                     };
                     if (s.IsMqaCore) dec.InterruptPreroll = s.InterruptCoreRead;
-                    else s.Effects!.SetFile(path, dsdPcmFreq, dsdGainDb, source, dec.AnalysisChannelMask, sampleRange);
+                    else s.Effects!.SetFile(path, dsdPcmFreq, dsdGainDb, source, dec.AnalysisChannelMask, sampleRange, dec.ReadAhead);
                     pending = s;
                     s.StartThread(measureTransitionIntro ? s.PcmDecodeWithIntroMeasurement : s.PcmDecodeProc);
                     return s;
@@ -253,7 +256,7 @@ internal sealed class Session : IRenderSource, IDisposable
                 {
                     var reader = new DsdRawReader();
                     input = reader;
-                    if (!reader.Open(path, source, cancellationToken)) { reader.Dispose(); return null; }
+                    if (!reader.Open(path, source, cancellationToken, readAhead: true)) { reader.Dispose(); return null; }
                     int dopRate = reader.DopSampleRate;
                     int channels = reader.Channels;
                     var buffering = DsdBuffering(source, dopRate, channels * sizeof(uint), latencyMs);
@@ -261,7 +264,7 @@ internal sealed class Session : IRenderSource, IDisposable
                     {
                         _dsd = reader,
                         _dopRing = new DopRing(channels, buffering.Capacity, buffering.Initial, buffering.Timeout, buffering.Resume,
-                            nativeStorage: source?.Kind == PlaybackSourceKind.Http),
+                            nativeStorage: source?.Kind == PlaybackSourceKind.Http || reader.HasReadAhead),
                         InitialBufferFrames = buffering.Initial,
                         CanSeek = reader.CanSeek,
                     };
@@ -295,7 +298,7 @@ internal sealed class Session : IRenderSource, IDisposable
                 {
                     var reader = new DsdRawReader();
                     input = reader;
-                    if (!reader.Open(path, source, cancellationToken)) { reader.Dispose(); return null; }
+                    if (!reader.Open(path, source, cancellationToken, readAhead: true)) { reader.Dispose(); return null; }
                     int byteRate = reader.ByteRatePerChannel;
                     int channels = reader.Channels;
                     var buffering = DsdBuffering(source, byteRate, channels, latencyMs);
@@ -303,7 +306,7 @@ internal sealed class Session : IRenderSource, IDisposable
                     {
                         _dsd = reader,
                         _dsdRing = new DsdByteRing(channels, buffering.Capacity, buffering.Initial, buffering.Timeout, buffering.Resume,
-                            nativeStorage: source?.Kind == PlaybackSourceKind.Http),
+                            nativeStorage: source?.Kind == PlaybackSourceKind.Http || reader.HasReadAhead),
                         InitialBufferFrames = buffering.Initial,
                         CanSeek = reader.CanSeek,
                     };
@@ -325,7 +328,7 @@ internal sealed class Session : IRenderSource, IDisposable
     private static (int Capacity, int Initial, int Resume, int Timeout) DsdBuffering(PlaybackSource? source, int rate, int bytesPerFrame, int latencyMs)
     {
         if (source?.Kind != PlaybackSourceKind.Http)
-            return (RingCapacity(rate, latencyMs), PrebufferFrames(rate), 0, 300);
+            return (RingCapacity(rate, latencyMs), PrebufferFrames(rate), PrebufferFrames(rate), 300);
         int capacity = (int)Math.Min((long)rate * source.Buffer.CapacityMs / 1000, 64 * 1024 * 1024 / bytesPerFrame);
         return (capacity, (int)Math.Min(capacity, (long)rate * source.Buffer.InitialMs / 1000),
             (int)Math.Min(capacity, (long)rate * source.Buffer.ResumeMs / 1000), -1);
@@ -658,7 +661,9 @@ internal sealed class Session : IRenderSource, IDisposable
             bool dspEnabled = Volatile.Read(ref _dspEnabled);
             if (dspEnabled) Eq.ResetHistory();
             Effects?.ResetRenderState(releaseEffects: !dspEnabled);
-            _tailStarted = _hasRenderedPcm = false; _tailRemaining = _tailFramesRendered = 0;
+            _tailStarted = _hasRenderedPcm = false;
+            _tailRemaining = _tailFramesRendered = 0;
+            _recoveryFadeRemaining = 0;
             _renderDspResetVersion = reset;
         }
         if (IsMqaCore && DecodeFailure != null)
@@ -667,6 +672,21 @@ internal sealed class Session : IRenderSource, IDisposable
             return 0;
         }
         int audible = _pcmRing.Render(buffer, frames);
+        if (_recoveryFadeRemaining > 0 && audible > 0)
+        {
+            int length = _recoveryFadeFrames;
+            int count = Math.Min(audible, _recoveryFadeRemaining);
+            for (int frame = 0; frame < count; frame++)
+            {
+                double gain = (double)(length - _recoveryFadeRemaining) / length;
+                for (int channel = 0; channel < _channels; channel++)
+                    buffer[frame * _channels + channel] *= gain;
+                _recoveryFadeRemaining--;
+            }
+        }
+        // 仅本地 PCM 真正欠载时淡入 5 ms，正常起播、定位、位流与 Core 均不改样本。
+        if (audible < frames && _recoveryFadeFrames > 0 && _pcmRing.IsBuffering && _pcmRing.UnderrunCallbacks > 0)
+            _recoveryFadeRemaining = _recoveryFadeFrames;
 #if EXPERIMENTAL_MQA_CORE
         Capture?.BeforeDsp(buffer, audible);
 #endif
