@@ -3749,7 +3749,7 @@ Sunucu: {1}</value>
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Şarkı sözleri yapay zekâ ile çevriliyor</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} parça için şarkı sözleri yapay zekâ ile çevrildi.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırından kitaplık erişimi</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırı ve MCP erişimi</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>Erişim düzeyi</value></data>
   <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan: salt okunur; seviye 2: VT; seviye 3: etiket ve .lrc (.bak). Erişim düzeyini değiştirmek ve Skill, MCP ve örnekleri almak için genişletin.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dosya yazmaya izin ver</value></data>

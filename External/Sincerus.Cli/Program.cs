@@ -145,7 +145,7 @@ internal static class Program
             pronunciation_not_needed or pronunciation_misaligned. With writeFile=true (tier 3),
             exports <stem>_Pronunciation.lrc alongside <stem>.lrc.
             Install the bundled Agent Skill and copy MCP config in:
-              Sincerus -> Settings -> General -> Library command-line access
+              Sincerus -> Settings -> General -> Command-line and MCP access
             """);
     }
 #endif

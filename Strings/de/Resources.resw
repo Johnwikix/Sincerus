@@ -3749,7 +3749,7 @@ Server: {1}</value>
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Liedtexte werden mit KI übersetzt</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Liedtexte für {0} Titel mit KI übersetzt.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Bibliothekszugriff per Befehlszeile</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Befehlszeilen- und MCP-Zugriff</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>Zugriffsebene</value></data>
   <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standard: nur lesen; Stufe 2: DB; Stufe 3: Tags &amp; .lrc (.bak-Sicherung). Erweitern, um die Zugriffsebene zu ändern und Skill, MCP und Beispiele zu erhalten.</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dateischreiben erlauben</value></data>

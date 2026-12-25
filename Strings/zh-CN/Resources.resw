@@ -3748,7 +3748,7 @@ SHA-256：{5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>正在使用 AI 翻译歌词</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>曲库命令行访问</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>命令行与 MCP 访问</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>访问权限</value></data>
   <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读；二档读写数据库；三档可写音频标签与 .lrc（保留 .bak）。展开调整权限并获取 Skill、MCP 与示例。</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>允许写入文件</value></data>

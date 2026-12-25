@@ -3749,7 +3749,7 @@ SHA-256: {5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>AI で歌詞を翻訳中</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインと MCP アクセス</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>アクセスレベル</value></data>
   <data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定で読取専用。2段階目はDB読み書き、3段階目はタグと .lrc 書込（.bak保持）。展開するとアクセスレベルの変更とSkill・MCP・例の取得ができます。</value></data>
   <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>ファイル書き込みを許可</value></data>

@@ -7,7 +7,7 @@ description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查
 
 优先用已配置的 Sincerus MCP 工具，也可用同一安装包的 `sincerus-cli.exe`。两者共用批次和回执。MCP 的命令名用下划线，参数用 camelCase。CLI 的命令、UTF-8 输入和示例见 [接口速查](references/commands.md)。用户指定了接口就遵从该选择。遇到权限限制时停止相应操作，不换接口绕过。
 
-先用 `library_status` 核对 `data.libraryId`、`instanceId` 和当前权限（`data.allowFileWrites` 区分二档与三档）。播放器「设置 → 常规 → 曲库命令行访问」采用持续有效的**三档权限**：
+先用 `library_status` 核对 `data.libraryId`、`instanceId` 和当前权限（`data.allowFileWrites` 区分二档与三档）。播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的**三档权限**：
 
 1. **数据库只读**（默认）：可查询、搜索、缺译检测、缺原词检测（不暴露路径）、无 `taskId` 的纯库内补缺预演、`library_compact` 只读检查、在线读取安全程序设置（`settings_list`/`settings_get`）、在线查询歌单与脱敏远程源（`playlists_list`/`playlists_get`/`playlists_remote_list`，隐藏本地 M3U8 路径）、在线读取播放状态与队列（`playback_status`/`playback_queue_list`）以及在线查询听歌统计/历史/未播/音质画像（`stats_*`）；禁止导出原词/音频路径/M3U8、修改设置、修改歌单、控制播放和写入。
 2. **数据库读写操作**：可额外导出原词、导出音频路径（`lyrics_audio_export` 供音频识词模型读取本地音频）、执行所有仅改数据库的补缺/纠正/改组/补读标签/原词/译文/撤销、`library_compact` 清理压缩、在线修改/重置安全程序设置（`settings_set`/`settings_reset`，默认允许且无需单独开关）、在线管理播放列表/M3U8 导入导出（含受限 `.m3u8`/`.m3u` 路径写入）/远程同步歌单操作（`playlists_*`），以及在线控制播放与编辑队列（`playback_control`/`seek`/`volume`/`mode`/`start`/`queue_*`）；拦截标签/歌词的 `writeFile: true`（返回 `file_write_disabled`）。
