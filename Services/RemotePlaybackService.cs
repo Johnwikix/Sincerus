@@ -394,6 +394,13 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             Failed?.Invoke(music, generation, shouldAdvance);
         });
     }
+    internal async Task DisconnectPlayerAsync(bool preserveProgress)
+    {
+        await StopAsync(preserveProgress).ConfigureAwait(false);
+        // 每条流控制通道独立缓存连接，旧进程的空闲通道也必须释放。
+        await _client.DisconnectAsync().ConfigureAwait(false);
+    }
+
     public Task StopAsync() => StopAsync(preserveFailedProgress: false);
 
     public Task StopAsync(bool preserveFailedProgress) => StopAsync(preserveFailedProgress, sourceId: null);

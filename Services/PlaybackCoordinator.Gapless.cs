@@ -1009,6 +1009,9 @@ public sealed partial class PlaybackCoordinator
         var superseded = _supersededHandoff?.Plan;
         state.State.Playback.TransitionPresentation = null;
         _cancellingPlan = null;
+        _cancelSending = false;
+        _candidateDirty = true;
+        _remoteUnavailable = default;
         _supersededHandoff = null;
         _gaplessCancellationSettled?.TrySetResult();
         _gaplessCancellationSettled = null;

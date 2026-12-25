@@ -6,6 +6,7 @@ using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using Windows.UI.ViewManagement;
 using WinUIMusicPlayer.Helper;
@@ -34,6 +35,7 @@ public sealed partial class MusicCoverControl : UserControl
     private bool _realized = true;
     private readonly DispatcherQueue _dispatcher;
     private readonly VisibleCoverLoader _coverLoader;
+    private CoverRequest? _displayedVersion;
     private StoreCarouselImageMotion? _motion;
     private FadingCoverPresenter? _fade;
     private static readonly UISettings MotionSettings = new();
@@ -72,6 +74,22 @@ public sealed partial class MusicCoverControl : UserControl
         _coverLoader.SetSizing(DecodePixelSize);
     }
 
+    internal void ShowPreviewThumbnail(MusicCoverControl source)
+    {
+        // 刷新推荐时旧位图会保留到新图就绪，不能只看控件当前绑定的 Music。
+        if (source._displayedVersion is not { } version || !ReferenceEquals(version.Music, Music) ||
+            !version.IsCurrent() || source.CoverImage.Source is not WriteableBitmap bitmap) return;
+
+        // 队列发布后不再修改 WriteableBitmap。首帧只借用同一 UI 线程上的位图，不复制像素。
+        _displayedVersion = version;
+        _coverLoader.PreferCurrentSource ??= PreferCurrentSource;
+        SetSource(bitmap);
+    }
+
+    private bool PreferCurrentSource(int fallbackSize) =>
+        _displayedVersion is { } version && ReferenceEquals(version.Music, Music) && version.IsCurrent() &&
+        CoverImage.Source is WriteableBitmap bitmap && Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) >= fallbackSize;
+
     private void OnLoaded(object sender, RoutedEventArgs args) => Activate();
     internal void SetRealized(bool realized)
     {
@@ -105,6 +123,7 @@ public sealed partial class MusicCoverControl : UserControl
         ReleaseMotion();
         _fade?.Dispose();
         _fade = null;
+        _displayedVersion = null;
         SetSource(null);
         if (_coverVisual is not null) _coverVisual.Clip = null;
         _roundedClip?.Dispose();
@@ -158,6 +177,7 @@ public sealed partial class MusicCoverControl : UserControl
 
     private void ShowArtwork(CoverLoadQueue.CoverArtwork artwork)
     {
+        _displayedVersion = artwork.Source is null ? null : artwork.Version;
         SetSource(artwork.Source, animate: artwork.Version is not null);
         if (ArtworkColor == artwork.EdgeColor) return;
         ArtworkColor = artwork.EdgeColor;

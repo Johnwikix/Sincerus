@@ -3098,8 +3098,23 @@ SHA-256：{5}
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>总结图预览</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>保存 PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+    <value>导出方式</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>复制到剪贴板</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>复制图片</value>
+  </data>
+  <data name="ListeningReportCopied" xml:space="preserve">
+    <value>已将报告图片复制到剪贴板。</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>无法复制图片，请重试。</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>{0}听歌报告</value>
@@ -3905,5 +3920,11 @@ SHA-256：{5}
   </data>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>不兼容</value>
+  </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>背景着色器指南</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>无法重新连接音频播放器，请重启应用以恢复播放。</value>
   </data>
 </root>

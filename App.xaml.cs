@@ -201,7 +201,8 @@ namespace WinUIMusicPlayer
                          sp.GetRequiredService<ILogger<ListeningReportViewModel>>(), sp.GetRequiredService<ShutdownCoordinator>(),
                          () => (theme.BackgroundShaderId, theme.PaletteAlgorithm),
                          id => theme.GetShaderParamsSnapshot(id),
-                         static (name, token) => ListeningReportImages.PickPathAsync(App.MainWindow.AppWindow.Id, name, token));
+                         static (name, token) => ListeningReportImages.PickPathAsync(App.MainWindow.AppWindow.Id, name, token),
+                         ListeningReportImages.PublishClipboard);
                  });
                  services.AddSingleton<PlaylistDetailViewModel>();
                  services.AddSingleton<SystemMediaControlsService>();

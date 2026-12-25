@@ -27,9 +27,15 @@ public sealed partial class HomeSongPreview : UserControl
     private ScalarKeyFrameAnimation? _reveal;
     private InsetClip? _clip;
     private Visual? _visual;
+    private Visual? _titleVisual;
     private CompositionScopedBatch? _closingBatch;
     private Vector3 _originTranslation;
     private float _originScale = 1;
+    private Point _sourceTitleOffset;
+    private double _sourceTitleSize;
+    private Vector3 _titleTranslation;
+    private Vector3 _titleScale;
+    private float _collapsedInset;
     /// <summary>获取或设置当前详情曲目。</summary>
     public HomeSong? Song { get => (HomeSong?)GetValue(SongProperty); set => SetValue(SongProperty, value); }
     /// <summary>获取或设置歌单菜单的状态与命令来源。</summary>
@@ -74,11 +80,21 @@ public sealed partial class HomeSongPreview : UserControl
         preview.Artwork.Music = preview.Song?.Music;
     }
 
-    /// <summary>在原封面基础上加宽详情；高度不足时收敛封面区域，不反向缩窄整张卡片。</summary>
-    public void Fit(Size available, Size sourceArtwork, bool compact = false)
+    /// <summary>沿用原封面展开；高度不足时收敛封面区域，不反向缩窄整张卡片。</summary>
+    internal void Prepare(Size available, MusicCoverControl sourceArtwork, FrameworkElement source)
     {
-        double aspectRatio = Math.Clamp(sourceArtwork.Width / sourceArtwork.Height, .25, 4);
-        Width = Math.Min(Math.Max(compact ? 280 : 360, sourceArtwork.Width + 48), available.Width - 24);
+        Artwork.ShowPreviewThumbnail(sourceArtwork);
+        bool compact = source is HomeSongItem { Content: StackPanel };
+        var tile = source as HomeCarouselTile ?? (source as HomeSongItem)?.Content as HomeCarouselTile;
+        var title = (compact ? source.FindName("ShelfTitle") : tile?.FindName("TitleText")) as TextBlock;
+        _sourceTitleSize = 0;
+        if (title is { IsLoaded: true, Visibility: Visibility.Visible, ActualHeight: > 0 })
+        {
+            _sourceTitleOffset = title.TransformToVisual(sourceArtwork).TransformPoint(default);
+            _sourceTitleSize = title.FontSize;
+        }
+        double aspectRatio = Math.Clamp(sourceArtwork.ActualWidth / sourceArtwork.ActualHeight, .25, 4);
+        Width = Math.Min(Math.Max(compact ? 280 : 360, sourceArtwork.ActualWidth + 48), available.Width - 24);
         Details.Measure(new Size(Width - 2, double.PositiveInfinity));
         double coverBudget = Math.Max(0, available.Height - 26 - Details.DesiredSize.Height);
         CoverHost.Height = Math.Min((Width - 2) / aspectRatio, coverBudget);
@@ -103,33 +119,26 @@ public sealed partial class HomeSongPreview : UserControl
     /// <summary>从原卡片的封面位置展开；平移、缩放和裁切均由合成线程执行。</summary>
     public void Reveal(Rect source, Point destination)
     {
-        CancelClosing();
-        IsHitTestVisible = true;
         EnsureAnimation();
+        Restore();
         if (_visual is null || _clip is null) return;
         _originScale = (float)(source.Width / ActualWidth);
         _originTranslation = new Vector3((float)(source.X - destination.X), (float)(source.Y - destination.Y), 0);
-        _visual.StopAnimation("Scale");
-        _visual.StopAnimation("Translation");
-        _visual.StopAnimation("Opacity");
-        _clip.StopAnimation("BottomInset");
-        _visual.Scale = Vector3.One;
-        _visual.Properties.InsertVector3("Translation", Vector3.Zero);
-        _visual.Opacity = 1;
-        _clip.BottomInset = 0;
+        _collapsedInset = (float)Math.Max(0, ActualHeight - CoverHost.ActualHeight);
         if (!_settings.AnimationsEnabled) return;
-        _scale!.Duration = TimeSpan.FromMilliseconds(240);
-        _translation!.Duration = _scale.Duration;
-        _reveal!.Duration = _scale.Duration;
-        _scale.InsertKeyFrame(0, new Vector3(_originScale, _originScale, 1));
-        _scale.InsertKeyFrame(1, Vector3.One);
-        _translation.InsertKeyFrame(0, _originTranslation);
-        _translation.InsertKeyFrame(1, Vector3.Zero);
-        _reveal.InsertKeyFrame(0, (float)Math.Max(0, ActualHeight - CoverHost.ActualHeight));
-        _reveal.InsertKeyFrame(1, 0);
-        _visual.StartAnimation("Scale", _scale);
-        _visual.StartAnimation("Translation", _translation);
-        _clip.StartAnimation("BottomInset", _reveal);
+        if (_sourceTitleSize > 0)
+        {
+            // 标题随面板一起缩放。抵消父级首帧的缩放，使字号和位置与原卡片对齐。
+            var offset = PreviewTitle.TransformToVisual(this).TransformPoint(default);
+            float scale = (float)(_sourceTitleSize / PreviewTitle.FontSize) / _originScale;
+            _titleScale = new Vector3(scale, scale, 1);
+            _titleTranslation = new Vector3((float)(_sourceTitleOffset.X / _originScale - offset.X),
+                (float)(_sourceTitleOffset.Y / _originScale - offset.Y), 0);
+            // 货架标题在封面下方，起始裁切必须包含整行，否则原标题隐藏后会短暂空白。
+            double titleBottom = _sourceTitleOffset.Y / _originScale + PreviewTitle.ActualHeight * scale;
+            _collapsedInset = Math.Min(_collapsedInset, (float)Math.Max(0, ActualHeight - titleBottom));
+        }
+        Animate(closing: false, fromSource: true);
     }
 
     /// <summary>缩回原封面；调用方在动画结束后清除曲目和覆盖层。</summary>
@@ -143,21 +152,51 @@ public sealed partial class HomeSongPreview : UserControl
         }
         _closingBatch = _visual.Compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
         _closingBatch.Completed += ClosingCompleted;
-        _scale!.Duration = TimeSpan.FromMilliseconds(200);
+        Animate(closing: true);
+        _closingBatch.End();
+    }
+
+    private void Animate(bool closing, bool fromSource = false)
+    {
+        var origin = new Vector3(_originScale, _originScale, 1);
+        _scale!.Duration = TimeSpan.FromMilliseconds(closing ? 200 : 240);
         _translation!.Duration = _scale.Duration;
         _reveal!.Duration = _scale.Duration;
-        _scale.InsertExpressionKeyFrame(0, "this.StartingValue");
-        _scale.InsertKeyFrame(1, new Vector3(_originScale, _originScale, 1));
-        _translation.InsertExpressionKeyFrame(0, "this.StartingValue");
-        _translation.InsertKeyFrame(1, _originTranslation);
-        _reveal.InsertExpressionKeyFrame(0, "this.StartingValue");
-        _reveal.InsertKeyFrame(1, (float)Math.Max(0, ActualHeight - CoverHost.ActualHeight));
-        // 封面保持不透明地缩回；整层淡出会让实心背景与下方缩略图重复混合，产生末段明暗脉冲。
-        // 正文仍由原有 BottomInset 裁切收起，完成后再隐藏整个面板。
-        _visual.StartAnimation("Scale", _scale);
+        if (fromSource)
+        {
+            _scale.InsertKeyFrame(0, origin);
+            _translation.InsertKeyFrame(0, _originTranslation);
+            _reveal.InsertKeyFrame(0, _collapsedInset);
+        }
+        else
+        {
+            // 中途反向时接续当前帧，避免歌名与封面跳到已展开或已收起的位置。
+            _scale.InsertExpressionKeyFrame(0, "this.StartingValue");
+            _translation.InsertExpressionKeyFrame(0, "this.StartingValue");
+            _reveal.InsertExpressionKeyFrame(0, "this.StartingValue");
+        }
+        _scale.InsertKeyFrame(1, closing ? origin : Vector3.One);
+        _translation.InsertKeyFrame(1, closing ? _originTranslation : Vector3.Zero);
+        _reveal.InsertKeyFrame(1, closing ? _collapsedInset : 0);
+        // 只裁切正文，封面始终不透明，避免与下方缩略图重复混合。
+        _visual!.StartAnimation("Scale", _scale);
         _visual.StartAnimation("Translation", _translation);
-        _clip.StartAnimation("BottomInset", _reveal);
-        _closingBatch.End();
+        _clip!.StartAnimation("BottomInset", _reveal);
+
+        if (_sourceTitleSize <= 0 || _titleVisual is null) return;
+        // StartAnimation 复制关键帧，标题复用面板的时长、曲线以及展开终点。
+        if (fromSource)
+        {
+            _scale.InsertKeyFrame(0, _titleScale);
+            _translation.InsertKeyFrame(0, _titleTranslation);
+        }
+        if (closing)
+        {
+            _scale.InsertKeyFrame(1, _titleScale);
+            _translation.InsertKeyFrame(1, _titleTranslation);
+        }
+        _titleVisual.StartAnimation("Scale", _scale);
+        _titleVisual.StartAnimation("Translation", _translation);
     }
     private void ClosingCompleted(object sender, CompositionBatchCompletedEventArgs args)
     {
@@ -176,12 +215,18 @@ public sealed partial class HomeSongPreview : UserControl
     /// <summary>把键盘操作入口移入详情卡。</summary>
     public void FocusActions() => PlayButton.Focus(FocusState.Keyboard);
 
-    /// <summary>撤销正在收起的动画，防止重新进入面板时继续淡出。</summary>
+    /// <summary>重新进入正在收起的面板时，从当前位置展开。</summary>
     public void Restore()
     {
+        bool reversing = _closingBatch is not null;
         CancelClosing();
         IsHitTestVisible = true;
         if (_visual is null || _clip is null) return;
+        if (reversing && _settings.AnimationsEnabled)
+        {
+            Animate(closing: false);
+            return;
+        }
         _visual.StopAnimation("Scale");
         _visual.StopAnimation("Translation");
         _visual.StopAnimation("Opacity");
@@ -190,6 +235,16 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.Properties.InsertVector3("Translation", Vector3.Zero);
         _visual.Opacity = 1;
         _clip.BottomInset = 0;
+        ResetTitle();
+    }
+
+    private void ResetTitle()
+    {
+        if (_titleVisual is null) return;
+        _titleVisual.StopAnimation("Scale");
+        _titleVisual.StopAnimation("Translation");
+        _titleVisual.Scale = Vector3.One;
+        _titleVisual.Properties.InsertVector3("Translation", Vector3.Zero);
     }
 
     /// <summary>隐藏后保持透明，不把退出终态复位成全尺寸可见的一帧；下次 Reveal 再初始化。</summary>
@@ -203,6 +258,7 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.StopAnimation("Opacity");
         _clip?.StopAnimation("BottomInset");
         _visual.Opacity = 0;
+        ResetTitle();
     }
 
     private void EnsureAnimation()
@@ -210,6 +266,8 @@ public sealed partial class HomeSongPreview : UserControl
         if (_visual is not null) return;
         _visual = ElementCompositionPreview.GetElementVisual(this);
         ElementCompositionPreview.SetIsTranslationEnabled(this, true);
+        ElementCompositionPreview.SetIsTranslationEnabled(PreviewTitle, true);
+        _titleVisual = ElementCompositionPreview.GetElementVisual(PreviewTitle);
         var compositor = _visual.Compositor;
         _scale = compositor.CreateVector3KeyFrameAnimation();
         _translation = compositor.CreateVector3KeyFrameAnimation();
@@ -222,6 +280,8 @@ public sealed partial class HomeSongPreview : UserControl
     {
         DismissMenus();
         CancelClosing();
+        ResetTitle();
+        _titleVisual = null;
         if (_visual is not null)
         {
             _visual.StopAnimation("Scale");

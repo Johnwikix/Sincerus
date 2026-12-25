@@ -21,6 +21,23 @@ public sealed class AudioProcessService : IDisposable
         }
     }
 
+    internal Task RestartAsync(CancellationToken stopping)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_shutdown is not null, this);
+            stopping.ThrowIfCancellationRequested();
+            var previous = _startup;
+            // StopAsync 始终持有整个替换操作，包括已经开始且不可取消的 CreateProcess。
+            return _startup = Task.Run(async () =>
+            {
+                await StopCoreAsync(previous).ConfigureAwait(false);
+                stopping.ThrowIfCancellationRequested();
+                return Launch();
+            });
+        }
+    }
+
     private static Process Launch()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "AudioPlayer.exe");
@@ -52,7 +69,13 @@ public sealed class AudioProcessService : IDisposable
             return;
         }
 
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        try
+        {
+            // 子进程也可能因管道关闭自行退出。等命名互斥量和管道句柄释放后再重启。
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (process.HasExited) { }
+            await process.WaitForExitAsync().ConfigureAwait(false);
+        }
         finally { process.Dispose(); }
     }
 

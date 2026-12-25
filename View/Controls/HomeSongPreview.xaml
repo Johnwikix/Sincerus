@@ -21,10 +21,10 @@
         <Border.Shadow><ThemeShadow /></Border.Shadow>
         <StackPanel>
             <Grid x:Name="CoverHost" CornerRadius="7,7,0,0">
-                <controls:MusicCoverControl x:Name="Artwork" DecodePixelSize="400" />
+                <controls:MusicCoverControl x:Name="Artwork" DecodePixelSize="400" EnableFadeTransition="True" />
             </Grid>
             <StackPanel x:Name="Details" Padding="16" Spacing="6">
-                <TextBlock Text="{x:Bind Song.Music.Title, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
+                <TextBlock x:Name="PreviewTitle" Text="{x:Bind Song.Music.Title, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
                     MaxLines="1" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{x:Bind Song.Music.Author, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

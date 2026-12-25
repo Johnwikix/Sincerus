@@ -3099,8 +3099,23 @@ Vollständige Details stehen im Protokoll.</value></data>
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>Vorschau des Berichtsbilds</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>PNG speichern</value>
+  </data>
+  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+    <value>Exportmethode</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>In Zwischenablage</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>Bild kopieren</value>
+  </data>
+  <data name="ListeningReportCopied" xml:space="preserve">
+    <value>Berichtsbild in die Zwischenablage kopiert.</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>Bild konnte nicht kopiert werden. Bitte erneut versuchen.</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>Hörbericht für {0}</value>
@@ -3906,5 +3921,11 @@ Server: {1}</value>
   </data>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>Inkompatibel</value>
+  </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>Hintergrund-Shader-Anleitung</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>Die Verbindung zum Audioplayer konnte nicht wiederhergestellt werden. Starten Sie die App neu, um die Wiedergabe fortzusetzen.</value>
   </data>
 </root>

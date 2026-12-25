@@ -16,10 +16,6 @@ namespace WinUIMusicPlayer.Services
     public partial class IpcService : IDisposable
     {
         private static readonly byte[] CancelQueuedNextPayload = new GaplessRequest(0, 0, "").Write();
-        private readonly object _lifecycleGate = new();
-        private readonly CancellationTokenSource _connectionStop = new();
-        private Task? _initializationTask;
-        private PipeStateClient? _stateClient;
         private long _nextSeekId;
         private long _progressSequence;
         private Func<ProgressSnapshot, ProgressSnapshot?>? _remoteProgress;
@@ -48,15 +44,6 @@ namespace WinUIMusicPlayer.Services
                 state.TryCopyFft(ref left, ref right, out frame);
         }
 
-        private PipeCommandClient? _transport;
-        private int _connected;
-        private int _disposed;
-        private int _faulted;
-
-        /// <summary>命令与状态管道属于同一播放进程；断开时按既有策略整体退出。</summary>
-        public bool IsConnected => Volatile.Read(ref _connected) == 1;
-
-        private readonly ILogger<IpcService> _logger;
         private readonly LicenseService _license;
         private readonly NotificationService _systemNotifications;
         private bool _lastLicenseRestricted;
@@ -70,69 +57,15 @@ namespace WinUIMusicPlayer.Services
         /// </summary>
         public event Action<MessageTypeId, ReadOnlyMemory<byte>>? NotificationReceived;
 
-        public IpcService(AppViewModel appViewModel, LicenseService license, ILogger<IpcService> logger, NotificationService systemNotifications)
+        public IpcService(AppViewModel appViewModel, LicenseService license, ILogger<IpcService> logger, NotificationService systemNotifications, AppLifecycle lifecycle)
         {
             AppViewModel = appViewModel;
             _systemNotifications = systemNotifications;
             _license = license;
             _lastLicenseRestricted = license.IsRestricted;
             _logger = logger;
+            _stopping = lifecycle.StoppingToken;
             _license.StateChanged += OnLicenseStateChanged;
-        }
-
-        public Task InitializingAsync()
-        {
-            lock (_lifecycleGate)
-            {
-                if (_disposed != 0) return Task.CompletedTask;
-                return _initializationTask ??= ConnectAsync();
-            }
-        }
-
-        private async Task ConnectAsync()
-        {
-            PipeCommandClient? commands = null;
-            PipeStateClient? state = null;
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_connectionStop.Token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
-            try
-            {
-                commands = await PipeCommandClient.ConnectAsync(IpcConstants.ControlPipeName, timeout.Token).ConfigureAwait(false);
-                state = await PipeStateClient.ConnectAsync(IpcConstants.StatePipeName, timeout.Token).ConfigureAwait(false);
-                if (commands.InstanceId != state.InstanceId) throw new InvalidOperationException("Audio pipe instance mismatch.");
-                lock (_lifecycleGate)
-                {
-                    if (_disposed != 0) return;
-                    _transport = commands;
-                    _stateClient = state;
-                    commands.CommandFailed += OnCommandFailed;
-                    commands.Faulted += OnTransportFault;
-                    state.Faulted += OnTransportFault;
-                    state.DspStateChanged += OnDspState;
-                    state.TransitionProgressChanged += OnTransitionProgressChanged;
-                    state.FftUpdated += OnFftData;
-                    state.NotificationReceived += OnNotification;
-                    Volatile.Write(ref _connected, 1);
-                    // Visualizers may request FFT before connection.
-                    if (FftRequested)
-                        PublishFftRequest(enabled: true);
-                    state.Start();
-                    commands = null;
-                    state = null;
-                }
-            }
-            catch (OperationCanceledException) when (_connectionStop.IsCancellationRequested) { }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex, "Audio pipe connection failed; exiting.");
-                QueueShutdown();
-                throw;
-            }
-            finally
-            {
-                if (state is not null) await state.DisposeAsync().ConfigureAwait(false);
-                if (commands is not null) await commands.DisposeAsync().ConfigureAwait(false);
-            }
         }
 
         private void OnCommandFailed(CommandId command)
@@ -151,19 +84,6 @@ namespace WinUIMusicPlayer.Services
                 }
             }
             _logger.LogWarning("Audio command {Command} was rejected", command);
-        }
-
-        private void OnTransportFault(Exception exception)
-        {
-            lock (_lifecycleGate)
-            {
-                if (_disposed != 0 || Interlocked.Exchange(ref _faulted, 1) != 0) return;
-                Volatile.Write(ref _connected, 0);
-                Volatile.Write(ref _dspSnapshot, null);
-            }
-            _logger.LogError(exception, "Audio pipe disconnected; exiting.");
-            NotifyDspStateChanged();
-            QueueShutdown();
         }
 
         private static void QueueShutdown()
@@ -223,7 +143,7 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        internal async Task InitializeMusic(Music? music)
+        internal async Task InitializeMusic(Music? music, long interruptedPosition = 0)
         {
             if (music is { IsRemote: false, IsCueTrack: true })
             {
@@ -237,8 +157,12 @@ namespace WinUIMusicPlayer.Services
                     await App.Services.GetRequiredService<PlaybackCoordinator>().PrepareRestoredLocalAsync(music));
             }
             UpdateEq();
-            UpdateSettings();
+            // 仅 SetAudioInput 不会创建解码会话。先按设置打开暂停会话，再在同一命令队列定位。
+            bool restorePosition = interruptedPosition > 0 && music is { IsRemote: false }
+                && ReferenceEquals(music, AppViewModel.CurrentPlayingMusic);
+            UpdateSettings(isSettingChanged: restorePosition);
             UpdateDsp();
+            if (restorePosition) SetPosition(interruptedPosition);
         }
 
         private void NotifyDspStateChanged()
@@ -632,7 +556,7 @@ namespace WinUIMusicPlayer.Services
         internal bool TryGetEngineProgressSnapshot(out ProgressSnapshot snapshot)
         {
             snapshot = default;
-            return _stateClient?.TryGetProgress(out snapshot) == true;
+            return IsConnected && _stateClient?.TryGetProgress(out snapshot) == true;
         }
 
         public void SetPosition(long positionMs)
@@ -757,23 +681,7 @@ namespace WinUIMusicPlayer.Services
             _correctionRetryCts.Cancel();
             try { initialization?.GetAwaiter().GetResult(); }
             catch (Exception ex) { _logger.LogDebug(ex, "Audio initialization ended during shutdown"); }
-            if (_stateClient is not null)
-            {
-                _stateClient.Faulted -= OnTransportFault;
-                _stateClient.DspStateChanged -= OnDspState;
-                _stateClient.TransitionProgressChanged -= OnTransitionProgressChanged;
-                _stateClient.FftUpdated -= OnFftData;
-                _stateClient.NotificationReceived -= OnNotification;
-                try { _stateClient.Dispose(); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Audio state pipe cleanup failed"); }
-            }
-            if (_transport is not null)
-            {
-                _transport.Faulted -= OnTransportFault;
-                _transport.CommandFailed -= OnCommandFailed;
-                try { _transport.Dispose(); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Audio command pipe cleanup failed"); }
-            }
+            ClosePipesAsync().GetAwaiter().GetResult();
             _correctionRetryCts.Dispose();
             _connectionStop.Dispose();
             GC.SuppressFinalize(this);

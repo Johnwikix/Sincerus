@@ -19,6 +19,7 @@ internal static class EditorCoverChecks
         using var services = new ServiceCollection()
             .AddSingleton(database).AddSingleton(app).AddSingleton(tasks).AddSingleton(online)
             .AddSingleton<LyricsParser>().AddSingleton<LyricsOnlineSearch>().AddSingleton<EditorSessions>()
+            .AddSingleton<LyricsRomanizer>()
             .AddSingleton<ILlmTranslationService>(new NoopTranslation())
             .AddSingleton<LibraryProjectionService>().AddSingleton<NotificationService>()
             .AddSingleton<ILogger<MusicDetailsEditorViewModel>>(NullLogger<MusicDetailsEditorViewModel>.Instance)

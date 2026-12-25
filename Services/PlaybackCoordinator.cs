@@ -79,6 +79,13 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         return true;
     }
 
+    internal Task DisconnectPlayerAsync()
+    {
+        StopPendingSelection();
+        SetPreparedOccurrence(0);
+        return StopGapless();
+    }
+
     private void SetPreparedOccurrence(long playbackId)
     {
         _activeLocalPlaybackId = playbackId;

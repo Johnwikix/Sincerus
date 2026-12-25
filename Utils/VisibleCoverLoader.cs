@@ -57,6 +57,9 @@ internal sealed class VisibleCoverLoader
     private CancellationTokenSource? _load;
     private int _refreshQueued;
 
+    // A preview can already be showing a valid thumbnail while requesting a larger decode.
+    internal Func<int, bool>? PreferCurrentSource { get; set; }
+
     internal VisibleCoverLoader(FrameworkElement owner, Action<CoverLoadQueue.CoverArtwork> show, Action clear,
         bool readColor = false, bool usesCoverSize = false)
     {
@@ -676,16 +679,33 @@ internal sealed class VisibleCoverLoader
         ImageSource? ownedSource = null;
         try
         {
-            var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size, _prioritize, _readColor,
-                foreground: _scope is not null);
-            ownedSource = artwork.Source;
-            if (!ReferenceEquals(_load, request) || !_intersects) return;
-            var resultVersion = artwork.Version ?? version;
-            if (!resultVersion.IsCurrent()) return;
-            _attempted = artwork.IsFallback ? null : artwork.Version;
-            // Ownership of artwork.Source transfers to the consumer callback.
-            ownedSource = null;
-            _show(artwork);
+            const int maxAttempts = 2;
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size, _prioritize, _readColor,
+                    foreground: _scope is not null);
+                ownedSource = artwork.Source;
+                if (!ReferenceEquals(_load, request) || !_intersects) return;
+                var resultVersion = artwork.Version ?? version;
+                if (!resultVersion.IsCurrent()) return;
+                if ((ownedSource is null || artwork.IsFallback) &&
+                    PreferCurrentSource?.Invoke(Math.Max(artwork.PixelWidth, artwork.PixelHeight)) == true)
+                {
+                    // Keep the current image on a miss. One delayed retry shares this view's cancellation.
+                    if (attempt == maxAttempts) return;
+                    var discarded = ownedSource as IDisposable;
+                    ownedSource = null;
+                    discarded?.Dispose();
+                    await Task.Delay(300, token);
+                    if (!ReferenceEquals(_load, request) || !version.IsCurrent()) return;
+                    continue;
+                }
+                _attempted = artwork.IsFallback ? null : artwork.Version;
+                // Ownership of artwork.Source transfers to the consumer callback.
+                ownedSource = null;
+                _show(artwork);
+                return;
+            }
         }
         catch (OperationCanceledException)
         {

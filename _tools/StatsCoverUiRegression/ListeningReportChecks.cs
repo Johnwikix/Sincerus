@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using SQLite;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
@@ -32,6 +33,10 @@ internal static class ListeningReportChecks
     private static BackgroundShaderMode _configuredShader = BackgroundShaderMode.LiquidFlow;
     private static int _settingsReads;
     private static Func<string, CancellationToken, Task<string?>>? _picker;
+
+    private static Action<DataPackage>? _publish;
+    internal static void PublishClipboard(DataPackage package) =>
+        (_publish ?? throw new InvalidOperationException("Unexpected clipboard write."))(package);
 
     internal static (string, PaletteAlgorithm) ReadSettings()
     {
@@ -241,6 +246,10 @@ internal static class ListeningReportChecks
         await standardOpened.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await UntilAsync(() => FindDialogButton("Dismiss") is not null);
         await CheckDialogLayoutAsync("Dismiss");
+        await page.ShowPreviewAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        check(page.PreviewDialog is null && !vm.IsPreview && vm.CanPreview && FindDialogButton("Dismiss") is not null,
+            "a second dialog on the same root rolls back the preview and leaves export available");
+        _settingsReads = 0;
         Invoke(DialogButton("Dismiss"));
         check(await standardResult.AsTask().WaitAsync(TimeSpan.FromSeconds(5)) == ContentDialogResult.None, "standard default close button still dismisses the modal");
 
@@ -262,6 +271,7 @@ internal static class ListeningReportChecks
 
         var preview = await OpenPreviewAsync();
         var shaderPicker = (ComboBox)preview.FindName("ShaderPicker");
+        var modePicker = (ComboBox)preview.FindName("ExportModePicker");
         var viewport = (Grid)preview.FindName("PreviewViewport");
         var canvas = Find<Grid>((FrameworkElement)preview.Content, grid => grid.Name == "PosterCanvas")!;
         var posterCover = Find<Border>((FrameworkElement)preview.Content, border => border.Name == "PosterCover")!;
@@ -284,6 +294,24 @@ internal static class ListeningReportChecks
             Equals(preview.Title, "Summary image preview") && preview.CloseButtonText == "Close",
             "export opens a localized modal over the same report without adding navigation history");
         await CheckDialogLayoutAsync("Close");
+        var dimensions = Find<TextBlock>((FrameworkElement)preview.Content, text => text.Text == "1080 × 1350")!;
+        double Left(FrameworkElement element) => element.TransformToVisual(viewport).TransformPoint(default).X;
+        record($"Mode picker selected={modePicker.SelectedIndex}, header={modePicker.Header}, count={modePicker.Items.Count}, row={Grid.GetRow(modePicker)}, width={modePicker.ActualWidth} shader={shaderPicker.ActualWidth} viewport={viewport.ActualWidth}");
+        check(modePicker.SelectedIndex == 0 && Equals(modePicker.Header, "Export method") &&
+            modePicker.Items.Count == 2 && Equals(modePicker.Items[1], "Copy to clipboard") &&
+            Grid.GetRow(modePicker) == 0 && modePicker.ActualWidth >= 180,
+            "export options share a row at full width and default to saving a PNG");
+        check(Left(modePicker) - Left(shaderPicker) - shaderPicker.ActualWidth >= 11 &&
+            Left(dimensions) - Left(modePicker) - modePicker.ActualWidth >= 11 &&
+            Left(dimensions) + dimensions.ActualWidth <= viewport.ActualWidth + 1,
+            "the two pickers and the dimensions retain separate bounds");
+        App.MainWindow.AppWindow.ResizeClient(new((int)(440 * scale), (int)(560 * scale)));
+        await UntilAsync(() => Grid.GetRow(modePicker) == 1 && modePicker.ActualWidth > 270);
+        check(modePicker.TransformToVisual(viewport).TransformPoint(default).Y >=
+            shaderPicker.TransformToVisual(viewport).TransformPoint(default).Y + shaderPicker.ActualHeight + 7 &&
+            !dimensions.IsTextTrimmed && Left(dimensions) - Left(shaderPicker) - shaderPicker.ActualWidth >= 11 &&
+            Left(dimensions) + dimensions.ActualWidth <= viewport.ActualWidth + 1,
+            "narrow preview maintains the dimension label and moves the export mode below the shader");
         App.MainWindow.AppWindow.ResizeClient(new((int)(720 * scale), (int)(300 * scale)));
         await UntilAsync(() => Math.Abs(frame.ActualHeight - 300) < 2 && viewport.ActualHeight < posterBounds.Height - 100);
         await CheckDialogLayoutAsync("Close");
@@ -374,6 +402,38 @@ internal static class ListeningReportChecks
                 "the exported single-line active-days label includes its final word");
         }
 
+        DataPackageView? clipboard = null;
+        int copyAttempts = 0;
+        bool copyLocked = false;
+        _publish = package =>
+        {
+            copyAttempts++;
+            copyLocked = page.DispatcherQueue.HasThreadAccess && vm.IsSaving && !shaderPicker.IsEnabled &&
+                !modePicker.IsEnabled && !preview.IsPrimaryButtonEnabled;
+            if (copyAttempts == 1) throw new System.Runtime.InteropServices.COMException("Clipboard busy");
+            clipboard = package.GetView();
+        };
+        modePicker.SelectedIndex = 1;
+        await UntilAsync(() => FindDialogButton("Copy image") is not null);
+        await UntilAsync(() => DialogButton("Copy image").ActualWidth > 0);
+        var longCopyLabel = new TextBlock { Text = "クリップボードにコピー", FontSize = modePicker.FontSize };
+        longCopyLabel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var longButton = new TextBlock { Text = "Copiar imagen", FontSize = DialogButton("Copy image").FontSize };
+        longButton.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        check(modePicker.ActualWidth >= longCopyLabel.DesiredSize.Width + 44 &&
+            DialogButton("Copy image").ActualWidth >= longButton.DesiredSize.Width + 24,
+            "the selector and primary button accommodate long localized copy labels");
+        check(copyAttempts == 0 && pickerCalls == 3 && vm.SaveStatus.Length == 0 && vm.ExportModeIndex == 1,
+            "switching to clipboard changes the primary action without exporting");
+        Invoke(DialogButton("Copy image"));
+        await UntilAsync(() => !vm.IsSaving && copyAttempts == 1);
+        check(copyLocked && vm.SaveStatus.Contains("Couldn’t copy", StringComparison.Ordinal) && vm.CanSavePreview,
+            "clipboard contention leaves the preview available for retry");
+        Invoke(DialogButton("Copy image"));
+        await UntilAsync(() => !vm.IsSaving && clipboard is not null);
+        check(copyLocked && copyAttempts == 2 && pickerCalls == 3 && vm.SaveStatus.Contains("copied", StringComparison.Ordinal),
+            "copy publishes on the UI thread without invoking the file picker");
+        _publish = null;
         shaderPicker.SelectedIndex = ShaderOptionIndex(BackgroundShaderMode.RotatingMesh);
         page.NavigateBack();
         await UntilAsync(() => page.PreviewDialog is null && !vm.IsPreview);
@@ -383,10 +443,19 @@ internal static class ListeningReportChecks
             vm.PreviewCover is null && vm.PreviewBackground is null,
             "back dismisses the dialog, cancels its render and retains the report period, snapshot and scroll");
 
+        var reference = await clipboard!.GetBitmapAsync();
+        using (var content = await reference.OpenReadAsync())
+        {
+            var decoder = await BitmapDecoder.CreateAsync(content);
+            using var image = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            check(image.PixelWidth == 1080 && image.PixelHeight == 1350 && SamplePoster(image) == previewSignature,
+                "after dialog close the clipboard package still decodes the same full-size image as the PNG");
+        }
+
         _configuredShader = BackgroundShaderMode.PS3XMB;
         preview = await OpenPreviewAsync();
         shaderPicker = (ComboBox)preview.FindName("ShaderPicker");
-        check(_settingsReads == 2 && vm.SelectedShaderOption?.Id == BackgroundShaderId.PS3XMB && vm.PreviewBackground is not null,
+        check(vm.ExportModeIndex == 0 && _settingsReads == 2 && vm.SelectedShaderOption?.Id == BackgroundShaderId.PS3XMB && vm.PreviewBackground is not null,
             "reopening discards the temporary shader and reads the latest settings");
         Invoke(DialogButton("Close"));
         await UntilAsync(() => page.PreviewDialog is null);
@@ -605,6 +674,10 @@ internal static class ListeningReportChecks
         preview = await OpenPreviewAsync();
         Invoke(DialogButton("Save PNG"));
         await pickerStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var runningSave = vm.SaveCommand.ExecutionTask;
+        preview.RequestSave();
+        check(runningSave is { IsCompleted: false } && ReferenceEquals(runningSave, vm.SaveCommand.ExecutionTask)
+            && !vm.SaveCommand.IsCancellationRequested, "a queued second save cannot cancel or replace the in-flight picker");
         await vm.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
         check(!vm.IsSaving && !vm.IsPreview && vm.PreviewCover is null && vm.PreviewBackground is null && vm.Presentation is null,
             "shutdown cancels and drains an in-flight save picker and releases the preview");

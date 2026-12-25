@@ -1,3 +1,25 @@
+## 2026-12-25 修复音频断线退出和报告导出异常，支持复制听歌报告图片
+
+- `IpcService.Connection.cs`、`StartupCoordinator.AudioRecovery.cs`、`AudioProcessService.cs` 在播放进程意外断开后尝试重连，恢复为暂停待播并保留可确认的本地进度。恢复失败或一分钟内再次断开时，保留主界面并提示重启。
+- `ListeningReportPreviewDialog.xaml`、`ListeningReportViewModel.cs`、`ListeningReportImages.cs` 在预览中增加导出方式下拉框，可保存 PNG 或将报告图片复制到剪贴板。每次打开默认保存 PNG。
+- `ListeningReportPage.xaml.cs`、`ListeningReportPreviewDialog.xaml.cs`、`ListeningReportViewModel.cs` 处理预览弹窗冲突，在按钮回调结束后打开文件选择器，避免重复保存或关闭后继续导出。
+
+## 2026-12-25 首页悬浮卡片移出收起与歌名过渡
+
+- `View/HomePage.xaml*` 由页面统一跟踪指针位置，离开时撤销待展开的卡片，过滤滚动、布局和动画生成的指针事件，避免移出后残留或意外展开。
+- `View/Controls/HomeSongPreview.xaml*` 从原歌名的位置和字号过渡到面板标题，收起时沿原路返回，中途移回时从当前帧继续展开。
+- `_tools/HomeUiRegression` 增加指针移出、滚动、卡片复用、跨卡切换和标题正反向动画回归。
+
+## 2026-12-25 修复首页悬浮卡片封面闪烁和边缘露图
+
+- `HomePage.xaml.cs`、`HomeSongPreview.xaml*` 展开时隐藏原卡片，收起或切换后恢复，避免靠近视口边缘时露出原封面和标题。
+- `MusicCoverControl.xaml.cs`、`VisibleCoverLoader.cs` 先显示当前曲目的有效缩略图，再淡入大图。读取失败时保留缩略图并延迟重试一次，关闭时取消。
+- `_tools/HomeUiRegression/HomeArtworkChecks.cs` 覆盖读取延迟、失败、恢复、取消、快速切换及视口底部收起。
+
+## 2026-12-25 关于页增加社区背景着色器指南链接
+
+- `View/SubView/Settings/AboutSettingsControl.xaml`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：在「设置 → 关于」应用信息卡片第二行链接中新增 `ShaderGuide`（`HyperlinkButton`），使用独立资源键 `ShaderPluginGuide` 并通过 `NavigateUri` 打开 GitHub 仓库的 `docs/ShaderBackgroundPluginGuide.md`。
+
 ## 2026-12-24 本地播放独立预读与 DSF 曲尾爆音修复
 
 - `External/AudioPlayer/Decode/{LocalFileInput,LocalReadAhead,PcmDecoder,DsdRawReader}.cs` 为本地 FFmpeg 播放按源码率异步预读约 6 秒，单文件最多 8 MiB、进程预读合计最多 16 MiB，独立于设备延迟。小文件与预算不足时直接读取。

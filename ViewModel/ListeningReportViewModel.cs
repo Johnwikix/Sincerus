@@ -14,6 +14,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
@@ -43,6 +44,8 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     private ListeningReport? _snapshot;
     private Func<CancellationToken, Task<SoftwareBitmap>>? _capture;
     private readonly Func<string, CancellationToken, Task<string?>> _pickPath;
+    private readonly Action<DataPackage> _publishClipboard;
+    private int _exportModeIndex;
     private ImageSource? _cover;
     private ImageSource? _background;
     private readonly Func<(string ShaderId, PaletteAlgorithm Palette)> _getShaderSettings;
@@ -82,13 +85,14 @@ public sealed partial class ListeningReportViewModel : ObservableObject
         ShutdownCoordinator shutdown,
         Func<(string ShaderId, PaletteAlgorithm Palette)> getShaderSettings,
         Func<string, IReadOnlyDictionary<string, double>?> getShaderParams,
-        Func<string, CancellationToken, Task<string?>> pickPath)
+        Func<string, CancellationToken, Task<string?>> pickPath, Action<DataPackage> publishClipboard)
     {
         _query = query;
         _logger = logger;
         _getShaderSettings = getShaderSettings;
         _getShaderParams = getShaderParams;
         _pickPath = pickPath;
+        _publishClipboard = publishClipboard;
         shutdown.RegisterStop(StopAsync);
     }
 
@@ -134,17 +138,31 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     public Visibility LoadingVisibility => Visible(IsLoading);
     public bool IsPreview => _preview is not null;
     public bool CanPreview => _active && !_stopping && !IsLoading && !IsPreview && !IsSaving && _snapshot is { PlayCount: > 0 };
-    public bool CanSelectShader => IsPreview && !_stopping && !IsSaving;
+    public bool CanEditPreview => IsPreview && !_stopping && !IsSaving;
     public bool CanSavePreview => _active && !_stopping && IsPreview && !IsPreviewBusy && _capture is not null;
     public bool IsPreviewBusy => IsPreparingPreview || IsSaving;
     public Visibility SaveStatusVisibility => Visible(SaveStatus.Length > 0);
+
+    public string[] ExportOptions { get; } = [GetString("ListeningReportSavePng"), GetString("ListeningReportClipboard")];
+    public string ExportButtonText => ExportModeIndex == 1 ? GetString("ListeningReportCopyImage") : ExportOptions[0];
+
+    public int ExportModeIndex
+    {
+        get => _exportModeIndex;
+        set
+        {
+            if (!CanEditPreview || value is not (0 or 1) || !SetProperty(ref _exportModeIndex, value)) return;
+            SaveStatus = "";
+            OnPropertyChanged(nameof(ExportButtonText));
+        }
+    }
 
     public BackgroundShaderOptionItem? SelectedShaderOption
     {
         get => _selectedShaderOption;
         set
         {
-            if (_updatingShaderItems || !CanSelectShader || value is null || ReferenceEquals(value, _selectedShaderOption)) return;
+            if (_updatingShaderItems || !CanEditPreview || value is null || ReferenceEquals(value, _selectedShaderOption)) return;
             _updatingShaderItems = true;
             try
             {
@@ -377,6 +395,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
         string? hash = report.Songs.Length > 0 ? report.Songs[0].CoverHash : null;
         _capture = capture;
         _preview = new(hash, palette);
+        ExportModeIndex = 0;
         RequestPreviewRender();
     }
 
@@ -406,6 +425,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     internal void EndPreview()
     {
         if (_preview is not { } session) return;
+        SaveCommand.Cancel();
         CancelPreviewWork();
         _preview = null;
         _capture = null;
@@ -543,27 +563,41 @@ public sealed partial class ListeningReportViewModel : ObservableObject
     private async Task SaveAsync(CancellationToken token)
     {
         if (!CanSavePreview) return;
+        bool copy = ExportModeIndex == 1;
         var capture = _capture!;
         ListeningPeriod period = _snapshot!.Request.Period;
-        SaveStatus = "";
-        IsSaving = true;
-        NotifyCommands();
         try
         {
-            string periodName = period.Start.ToString(period.IsMonthly ? "yyyy-MM" : "yyyy", CultureInfo.InvariantCulture);
-            string? path = await _pickPath("Sincerus-Listening-" + periodName, token);
-            if (path is null) return;
+            IsSaving = true;
+            SaveStatus = "";
+            NotifyCommands();
+            // Finish handling ContentDialog.PrimaryButtonClick and publish ExecutionTask before
+            // opening the native picker, which can dispatch more UI events.
+            await Task.Yield();
+            token.ThrowIfCancellationRequested();
+            string? path = null;
+            if (!copy)
+            {
+                string periodName = period.Start.ToString(period.IsMonthly ? "yyyy-MM" : "yyyy", CultureInfo.InvariantCulture);
+                path = await _pickPath("Sincerus-Listening-" + periodName, token);
+                if (path is null || token.IsCancellationRequested || _capture != capture) return;
+            }
+
             using var bitmap = await capture(token);
-            await Task.Run(() => ListeningReportImages.SaveAsync(path, bitmap, token), token);
+            if (copy)
+                await ListeningReportImages.CopyAsync(bitmap, _publishClipboard, token);
+            else
+                await Task.Run(() => ListeningReportImages.SaveAsync(path!, bitmap, token), token);
             if (!token.IsCancellationRequested && IsPreview)
-                SaveStatus = string.Format(CultureInfo.CurrentUICulture, GetString("ListeningReportSaved"), path);
+                SaveStatus = copy ? GetString("ListeningReportCopied")
+                    : string.Format(CultureInfo.CurrentUICulture, GetString("ListeningReportSaved"), path);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogError(ex, "无法保存听歌报告图片");
+            _logger.LogError(ex, "无法导出听歌报告图片，复制到剪贴板：{Copy}", copy);
             if (!token.IsCancellationRequested && IsPreview)
-                SaveStatus = GetString("ListeningReportSaveFailed");
+                SaveStatus = copy ? GetString("ListeningReportCopyFailed") : GetString("ListeningReportSaveFailed");
         }
         finally
         {
@@ -578,7 +612,7 @@ public sealed partial class ListeningReportViewModel : ObservableObject
         OpenRecentCommand.NotifyCanExecuteChanged();
         SaveCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanSavePreview));
-        OnPropertyChanged(nameof(CanSelectShader));
+        OnPropertyChanged(nameof(CanEditPreview));
         OnPropertyChanged(nameof(CanPreview));
     }
 

@@ -20,7 +20,7 @@ using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.Services
 {
-    public class StartupCoordinator
+    public partial class StartupCoordinator
     {
         private readonly AppViewModel AppViewModel;
         private readonly MusicDatabaseService MusicDatabaseService;
@@ -92,6 +92,7 @@ namespace WinUIMusicPlayer.Services
             var ipcService = App.Services.GetRequiredService<IpcService>();
             await App.Services.GetRequiredService<AudioProcessService>().StartAsync().WaitAsync(cancellationToken);
             shutdown.RegisterCleanup(ipcService.Dispose);
+            ObserveAudioConnection(ipcService, lifecycle, shutdown);
             AppViewModel.Progress.Begin(ProgressCenter.Keys.IpcConnecting, ToolUtils.GetString("ProgressConnecting"));
             _ = ipcService.InitializingAsync();
             var preparedSettings = MusicDatabaseService.PrepareStartupSettingsAsync(cancellationToken);
@@ -369,6 +370,8 @@ namespace WinUIMusicPlayer.Services
             _libraryAccess.Start(App.Services.GetRequiredService<AppLifecycle>().StoppingToken);
             // Ready 不再隐含 IPC 已连接：引擎初始化未完成时播放入口保持置灰，完成时由引擎轨再次刷新。
             UpdatePlaybackEngineReady();
+            // 协议确认或曲库初始化期间已经断线时，等恢复曲目确定后再准备新连接。
+            BeginAudioRecovery(App.Services.GetRequiredService<IpcService>(), App.Services.GetRequiredService<AppLifecycle>());
             App.Services.GetRequiredService<DesktopLyricsViewModel>().IsMainWindowShown =
                 App.MainWindow.Visible;
             App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized =

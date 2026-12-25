@@ -3099,8 +3099,23 @@ See the log for full details.</value></data>
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>Summary image preview</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Save PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+    <value>Export method</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>Copy to clipboard</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>Copy image</value>
+  </data>
+  <data name="ListeningReportCopied" xml:space="preserve">
+    <value>Report image copied to the clipboard.</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>Couldn’t copy the image. Try again.</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>{0} listening report</value>
@@ -3906,5 +3921,11 @@ Server: {1}</value>
   </data>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>Incompatible</value>
+  </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>Background Shader Guide</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>Could not reconnect to the audio player. Restart the app to restore playback.</value>
   </data>
 </root>

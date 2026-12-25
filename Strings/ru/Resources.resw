@@ -3099,8 +3099,23 @@ SHA-256: {5}
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>Предпросмотр изображения отчёта</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Сохранить PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+    <value>Способ экспорта</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>В буфер обмена</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>Копировать</value>
+  </data>
+  <data name="ListeningReportCopied" xml:space="preserve">
+    <value>Изображение отчёта скопировано в буфер обмена.</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>Не удалось скопировать изображение. Повторите попытку.</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>Отчёт о прослушивании · {0}</value>
@@ -3906,5 +3921,11 @@ SHA-256: {5}
   </data>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>Несовместимо</value>
+  </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>Руководство по фоновым шейдерам</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>Не удалось повторно подключиться к аудиоплееру. Перезапустите приложение для восстановления воспроизведения.</value>
   </data>
 </root>

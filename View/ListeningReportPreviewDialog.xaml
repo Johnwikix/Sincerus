@@ -8,6 +8,7 @@
     xmlns:model="using:WinUIMusicPlayer.Model"
     CornerRadius="10"
     DefaultButton="Primary"
+    PrimaryButtonText="{x:Bind ViewModel.ExportButtonText, Mode=OneWay}"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSavePreview, Mode=OneWay}"
     PrimaryButtonClick="Save_Click" Closing="Dialog_Closing">
 
@@ -93,15 +94,15 @@
         </DataTemplate>
     </ContentDialog.Resources>
 
-    <Grid RowDefinitions="*,Auto,Auto">
+    <Grid x:Name="PreviewContent" RowDefinitions="*,Auto,Auto">
         <Grid x:Name="PreviewViewport">
             <Viewbox HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" StretchDirection="DownOnly">
                 <ContentPresenter x:Name="PosterPreview" Content="{x:Bind ViewModel}" ContentTemplate="{StaticResource PosterTemplate}" />
             </Viewbox>
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,12,0,0">
+        <Grid Grid.Row="1" RowDefinitions="Auto,Auto" ColumnDefinitions="*,*,Auto" ColumnSpacing="12" Margin="0,12,0,0">
             <ComboBox x:Name="ShaderPicker" x:Uid="ListeningReportShader" HorizontalAlignment="Stretch"
-                      IsEnabled="{x:Bind ViewModel.CanSelectShader, Mode=OneWay}"
+                      IsEnabled="{x:Bind ViewModel.CanEditPreview, Mode=OneWay}"
                       ItemsSource="{x:Bind ViewModel.ShaderOptions, Mode=OneWay}"
                       SelectedItem="{x:Bind ViewModel.SelectedShaderOption, Mode=TwoWay}">
                 <ComboBox.ItemTemplate>
@@ -110,7 +111,11 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Height="32">
+            <ComboBox x:Name="ExportModePicker" x:Uid="ListeningReportExportMode" Grid.Column="1" HorizontalAlignment="Stretch"
+                      IsEnabled="{x:Bind ViewModel.CanEditPreview, Mode=OneWay}"
+                      ItemsSource="{x:Bind ViewModel.ExportOptions}"
+                      SelectedIndex="{x:Bind ViewModel.ExportModeIndex, Mode=TwoWay}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Height="32">
                 <ProgressRing Width="18" Height="18" IsActive="{x:Bind ViewModel.IsPreviewBusy, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind ImageDimensions}" Style="{ThemeResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />

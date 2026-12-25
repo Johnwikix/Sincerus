@@ -26,11 +26,11 @@ public sealed partial class HomePage : Page
     private readonly DispatcherQueueTimer _openPreviewTimer;
     private readonly DispatcherQueueTimer _closePreviewTimer;
     private FrameworkElement? _previewSource;
-    private FrameworkElement? _pendingPreviewSource;
+    private FrameworkElement? _hoverTarget;
+    private HomeSong? _hoverSong;
+    private DependencyObject? _lastPointerHit;
     private bool _collapsingPreview;
     private bool _previewHandoff;
-    private bool _sourcePointerInside;
-    private bool _previewPointerInside;
     private readonly UISettings _settings = new();
     private ConnectedAnimation? _detailAnimation;
     private bool _detailTransitionPending;
@@ -53,6 +53,10 @@ public sealed partial class HomePage : Page
         _openPreviewTimer.IsRepeating = false;
         _closePreviewTimer = DispatcherQueue.CreateTimer();
         _closePreviewTimer.IsRepeating = false;
+        // 按页面接收真实移动，按钮处理过的事件和卡片间的空白也能结束上一次悬停。
+        AddHandler(PointerMovedEvent, new PointerEventHandler(Page_PointerMoved), handledEventsToo: true);
+        AddHandler(PointerCanceledEvent, new PointerEventHandler(Page_PointerLeft), handledEventsToo: true);
+        PointerExited += Page_PointerLeft;
         Loaded += Page_Loaded;
         Unloaded += Page_Unloaded;
     }
@@ -153,7 +157,7 @@ public sealed partial class HomePage : Page
         {
             _openPreviewTimer.Stop();
             _closePreviewTimer.Stop();
-            _pendingPreviewSource = null;
+            ClearHoverTarget();
         }
         if (!ViewModel.OpenDetails(song, preservePreview: _previewHandoff))
         {
@@ -284,34 +288,56 @@ public sealed partial class HomePage : Page
         CollapseDetail();
         args.Handled = true;
     }
-    private void Song_PointerOver(object sender, PointerRoutedEventArgs args)
+    private void Page_PointerMoved(object sender, PointerRoutedEventArgs args)
     {
-        if (args.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch && sender is FrameworkElement source)
-            SchedulePreview(source);
+        if (args.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch)
+            UpdatePreviewPointer(args.OriginalSource as DependencyObject, args.IsGenerated);
     }
-    private void Song_PointerExited(object sender, PointerRoutedEventArgs args)
+
+    private void Page_PointerLeft(object sender, PointerRoutedEventArgs args)
     {
-        if (sender is FrameworkElement source) LeavePreviewSource(source, args.GetCurrentPoint(source).Position);
+        if (args.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) LeavePreview();
     }
-    private void LeavePreviewSource(FrameworkElement source, Point position)
+
+    private void UpdatePreviewPointer(DependencyObject? hit, bool generated)
     {
-        // 上一面板的合成动画可能短暂遮住目标卡片；这类命中变化不代表鼠标真正离开卡片。
-        if (ReferenceEquals(source, _pendingPreviewSource)
-            && new Rect(0, 0, source.ActualWidth, source.ActualHeight).Contains(position)) return;
-        if (ReferenceEquals(source, _pendingPreviewSource)) _pendingPreviewSource = null;
-        if (ReferenceEquals(source, _previewSource))
+        // 滚动、模板复用和收起动画会让元素移到静止的鼠标下，不代表用户要展开它。
+        if (generated || _previewHandoff || _detailTransitioning || ViewModel.HasDetails ||
+            SongPreview.IsPlaylistMenuOpen || (hit is not null && ReferenceEquals(hit, _lastPointerHit))) return;
+        for (var node = hit; node is not null && !ReferenceEquals(node, this); node = VisualTreeHelper.GetParent(node))
         {
-            _sourcePointerInside = false;
-            ScheduleClose();
+            if (ReferenceEquals(node, SongPreview) && SongPreview.IsHitTestVisible && ViewModel.PreviewSong is not null)
+            {
+                RetainPreview();
+                _lastPointerHit = hit;
+                return;
+            }
+            if (node is HomeSongItem { IsHitTestVisible: true, Tag: HomeSong } card)
+            {
+                SchedulePreview(card);
+                _lastPointerHit = hit;
+                return;
+            }
         }
+        LeavePreview();
+        _lastPointerHit = hit;
     }
-    private void Song_LostFocus(object sender, RoutedEventArgs args) => DispatcherQueue.TryEnqueue(CheckPreviewFocus);
-    private void CheckPreviewFocus()
+
+    private void ClearHoverTarget()
     {
-        if (!IsLoaded) return;
-        var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
-        if (!IsWithin(focused, SongPreview) && !IsWithin(focused, _previewSource)) ScheduleClose();
+        _lastPointerHit = null;
+        _hoverTarget = null;
+        _hoverSong = null;
     }
+
+    private void LeavePreview()
+    {
+        ClearHoverTarget();
+        _openPreviewTimer.Stop();
+        if (ViewModel.PreviewSong is not null) ScheduleClose();
+    }
+
+    private void Song_LostFocus(object sender, RoutedEventArgs args) => DispatcherQueue.TryEnqueue(ScheduleClose);
     private static bool IsWithin(DependencyObject? child, DependencyObject? parent)
     {
         if (parent is null) return false;
@@ -322,44 +348,58 @@ public sealed partial class HomePage : Page
         }
         return false;
     }
-    private bool HasKeyboardFocus() => XamlRoot is not null && FocusManager.GetFocusedElement(XamlRoot) is Control { FocusState: FocusState.Keyboard } focused
-        && (IsWithin(focused, SongPreview) || IsWithin(focused, _previewSource));
+    private bool HasKeyboardFocus() => XamlRoot is not null &&
+        FocusManager.GetFocusedElement(XamlRoot) is Control { FocusState: FocusState.Keyboard } focused &&
+        IsWithin(focused, SongPreview);
+
+    private void RetainPreview()
+    {
+        _hoverTarget = SongPreview;
+        _hoverSong = null;
+        _closePreviewTimer.Stop();
+        if (_collapsingPreview)
+        {
+            if (_previewSource is { } source) source.IsHitTestVisible = false;
+            SongPreview.Restore();
+        }
+        _collapsingPreview = false;
+    }
+
     private void SchedulePreview(FrameworkElement source)
     {
-        if (ViewModel.HasDetails || _detailTransitioning || SongPreview.IsPlaylistMenuOpen) return;
+        if (ViewModel.HasDetails || _detailTransitioning || _previewHandoff || SongPreview.IsPlaylistMenuOpen ||
+            source.Tag is not HomeSong song) return;
+        if (ReferenceEquals(source, _previewSource) && ReferenceEquals(song, ViewModel.PreviewSong))
+        {
+            RetainPreview();
+            return;
+        }
+        if (ReferenceEquals(source, _hoverTarget) && ReferenceEquals(song, _hoverSong)) return;
         _closePreviewTimer.Stop();
-        // PointerMoved 只补偿丢失的进入事件；不重启已经排队的延迟，也不重复复位展开动画。
-        if (ReferenceEquals(source, _pendingPreviewSource)) return;
-        if (ReferenceEquals(source, _previewSource) && _openPreviewTimer.IsRunning)
-        {
-            _sourcePointerInside = true;
-            return;
-        }
-        if (ReferenceEquals(source, _previewSource) && ViewModel.PreviewSong is not null)
-        {
-            _pendingPreviewSource = null;
-            _sourcePointerInside = true;
-            if (_collapsingPreview) SongPreview.Restore();
-            _collapsingPreview = false;
-            return;
-        }
+        _hoverTarget = source;
+        _hoverSong = song;
         if (ViewModel.PreviewSong is not null)
         {
-            // 移向相邻卡片时先完成旧卡片的退出，不能直接清空曲目导致动画被截断。
-            _pendingPreviewSource = source;
+            // 旧面板退出期间，后续的真实移动仍可替换或撤销目标。
+            SongPreview.IsHitTestVisible = false;
+            _previewSource?.ClearValue(IsHitTestVisibleProperty);
             BeginPreviewClose();
             return;
         }
-        DismissPreview();
-        _previewSource = source;
-        _sourcePointerInside = true;
+        _openPreviewTimer.Stop();
         _openPreviewTimer.Interval = TimeSpan.FromMilliseconds(400);
         _openPreviewTimer.Start();
     }
-    private void OpenPreview_Tick(DispatcherQueueTimer sender, object args) => OpenPreview();
+    private void OpenPreview_Tick(DispatcherQueueTimer sender, object args)
+    {
+        OpenPreview();
+        if (ViewModel.PreviewSong is null) ClearHoverTarget();
+    }
     private void OpenPreview()
     {
-        if (!IsLoaded || ViewModel.HasDetails || _previewSource is not { IsLoaded: true, Tag: HomeSong song } source
+        if (!IsLoaded || ViewModel.HasDetails || ViewModel.PreviewSong is not null ||
+            _hoverTarget is not { IsLoaded: true, IsHitTestVisible: true, Tag: HomeSong song } source ||
+            !ReferenceEquals(song, _hoverSong) || source.XamlRoot != XamlRoot
             || ContentScroll.ViewportWidth < 220 || ContentScroll.ViewportHeight < 420) return;
         var artwork = FindArtwork(source);
         if (artwork is null || artwork.ActualWidth <= 0 || artwork.ActualHeight <= 0) return;
@@ -370,8 +410,9 @@ public sealed partial class HomePage : Page
         if (origin.Y + sourceSize.Height < visibleTop || origin.Y > visibleBottom) return;
         ViewModel.ShowPreview(song);
         if (!ReferenceEquals(ViewModel.PreviewSong, song)) return;
-        SongPreview.Fit(new Size(ContentScroll.ViewportWidth, ContentScroll.ViewportHeight), sourceSize,
-            source is HomeSongItem { Content: StackPanel });
+        _previewSource = source;
+        RetainPreview();
+        SongPreview.Prepare(new Size(ContentScroll.ViewportWidth, ContentScroll.ViewportHeight), artwork, source);
         SongPreview.Visibility = Visibility.Visible;
         SongPreview.UpdateLayout();
         var destination = new Point(
@@ -379,6 +420,9 @@ public sealed partial class HomePage : Page
             Math.Clamp(origin.Y - 20, visibleTop + 12, Math.Max(visibleTop + 12, visibleBottom - SongPreview.ActualHeight - 12)));
         Canvas.SetLeft(SongPreview, destination.X);
         Canvas.SetTop(SongPreview, destination.Y);
+        // 靠近视口边缘时原卡片会露在面板外，保留布局与封面，避免透明区域继续命中。
+        source.Opacity = 0;
+        source.IsHitTestVisible = false;
         SongPreview.Reveal(new Rect(origin, sourceSize), destination);
     }
     private static MusicCoverControl? FindArtwork(DependencyObject parent)
@@ -398,63 +442,51 @@ public sealed partial class HomePage : Page
         if (!IsLoaded || ViewModel.PreviewSong is null) return;
         if (SongPreview.IsPlaylistMenuOpen)
         {
-            _closePreviewTimer.Stop();
-            if (_collapsingPreview) SongPreview.Restore();
-            _collapsingPreview = false;
+            RetainPreview();
+            // 弹出层在页面的事件路由之外，关闭后需要新的指针命中或键盘焦点才能继续保留。
+            ClearHoverTarget();
         }
         else ScheduleClose();
     }
-    private void Preview_PointerEntered(object sender, PointerRoutedEventArgs args)
-    {
-        // 旧面板收起时经过鼠标，不得取消新卡片的打开请求或把旧动画恢复到展开状态。
-        if (_collapsingPreview && _pendingPreviewSource is not null) return;
-        _pendingPreviewSource = null;
-        _previewPointerInside = true;
-        _closePreviewTimer.Stop();
-        if (_collapsingPreview) SongPreview.Restore();
-        _collapsingPreview = false;
-    }
-    private void Preview_PointerExited(object sender, PointerRoutedEventArgs args)
-    {
-        _previewPointerInside = false;
-        ScheduleClose();
-    }
+
     private void ScheduleClose()
     {
-        if (_previewHandoff || !IsLoaded || SongPreview.IsPlaylistMenuOpen || HasKeyboardFocus() || _sourcePointerInside || _previewPointerInside || _closePreviewTimer.IsRunning) return;
-        _openPreviewTimer.Stop();
+        if (_previewHandoff || _collapsingPreview || !IsLoaded || ViewModel.PreviewSong is null ||
+            _hoverTarget is not null || SongPreview.IsPlaylistMenuOpen || HasKeyboardFocus() || _closePreviewTimer.IsRunning) return;
         _closePreviewTimer.Interval = TimeSpan.FromMilliseconds(160);
         _closePreviewTimer.Start();
     }
     private void ClosePreview_Tick(DispatcherQueueTimer sender, object args)
     {
-        if (ViewModel.PreviewSong is null) { DismissPreview(); return; }
-        BeginPreviewClose();
+        if (_hoverTarget is null && ViewModel.PreviewSong is not null && !SongPreview.IsPlaylistMenuOpen && !HasKeyboardFocus())
+            BeginPreviewClose();
     }
     private void BeginPreviewClose()
     {
         if (_previewHandoff) return;
         _closePreviewTimer.Stop();
         _openPreviewTimer.Stop();
-        // 切换曲目时让目标卡片接收鼠标；旧面板缩放后的命中区域不再截走输入。
-        if (_pendingPreviewSource is not null) SongPreview.IsHitTestVisible = false;
         if (_collapsingPreview) return;
+        _lastPointerHit = null;
         _collapsingPreview = true;
         SongPreview.CollapseToCover();
     }
     private void Preview_CloseAnimationCompleted(object? sender, EventArgs args)
     {
         if (!_collapsingPreview) return;
-        var pending = _pendingPreviewSource;
+        var pending = _hoverTarget;
+        var song = _hoverSong;
         DismissPreview();
-        if (pending is { IsLoaded: true }) SchedulePreview(pending);
+        if (song is not null && pending is { IsLoaded: true } && ReferenceEquals(pending.Tag, song))
+            SchedulePreview(pending);
     }
     private void Preview_KeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (args.Key != Windows.System.VirtualKey.Escape) return;
         var source = _previewSource;
         if (source is Control control) control.Focus(FocusState.Keyboard);
-        _pendingPreviewSource = null;
+        ClearHoverTarget();
+        SongPreview.IsHitTestVisible = false;
         BeginPreviewClose();
         args.Handled = true;
     }
@@ -462,11 +494,14 @@ public sealed partial class HomePage : Page
     {
         _openPreviewTimer.Stop();
         _closePreviewTimer.Stop();
+        if (_previewSource is { } source)
+        {
+            source.ClearValue(OpacityProperty);
+            source.ClearValue(IsHitTestVisibleProperty);
+        }
         _previewSource = null;
-        _pendingPreviewSource = null;
+        ClearHoverTarget();
         _collapsingPreview = false;
-        _sourcePointerInside = false;
-        _previewPointerInside = false;
         // 滚动收起时把焦点交给视口，避免原卡片的 BringIntoView 把页面拉回旧位置。
         if (XamlRoot is not null && IsWithin(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject, SongPreview))
             ContentScroll.Focus(FocusState.Programmatic);
@@ -483,12 +518,13 @@ public sealed partial class HomePage : Page
     private void HandleScroll()
     {
         if (_previewHandoff) return;
-        _pendingPreviewSource = null;
-        _sourcePointerInside = false;
-        _previewPointerInside = false;
+        ClearHoverTarget();
         _openPreviewTimer.Stop();
         if (IsLoaded && ViewModel.PreviewSong is not null && SongPreview.Visibility == Visibility.Visible)
+        {
+            SongPreview.IsHitTestVisible = false;
             BeginPreviewClose();
+        }
         else DismissPreview();
     }
     private void PreviewLayer_SizeChanged(object sender, SizeChangedEventArgs args) => DismissPreview();

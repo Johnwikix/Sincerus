@@ -51,7 +51,7 @@ namespace WinUIMusicPlayer.Services
                 var state = BinarySerializer.ReadPlayStateResponse(payload.Span);
                 App.MainWindow.DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (!CanReceive || _remote.IsActive) return;
+                    if (!CanReceive || !IpcService.IsConnected || _remote.IsActive) return;
                     AppViewModel.IsPlaying = state.IsPlaying;
                     if (state.IsPlaying)
                         AppViewModel.StartProgressTimer();
@@ -71,7 +71,7 @@ namespace WinUIMusicPlayer.Services
                 long playbackId = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(payload.Span);
                 App.MainWindow.DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (!CanReceive || _remote.IsActive) return;
+                    if (!CanReceive || !IpcService.IsConnected || _remote.IsActive) return;
                     App.Services.GetRequiredService<PlaybackCoordinator>().LocalPlaybackFailed(playbackId);
                 });
             }

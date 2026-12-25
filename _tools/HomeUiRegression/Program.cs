@@ -252,6 +252,12 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             app.State.Lifecycle.TransitionTo(AppPhase.Ready);
             app.IsPlaybackEngineReady = true;
             await Wait(() => Descendants<MusicCoverControl>(page).Any(c => c.DecodePixelSize == 800 && c.ArtworkColor.A == 255));
+            if (Environment.GetCommandLineArgs().Contains("--hover-pointer"))
+            {
+                await CheckHoverPointerAsync(page, home);
+                File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--hover-handoff"))
             {
                 await CheckHoverHandoffAsync(page, home);
@@ -557,9 +563,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             app.AllPlayList.Add(new PlayList { Id = 2, Name = "Second playlist" });
             playlistMenu.ShowAt(playlistButton);
             await Wait(() => preview.IsPlaylistMenuOpen && playlistMenu.Items.Count == 2);
-            typeof(HomePage).GetMethod("LeavePreviewSource", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(page, [previewSource, new Windows.Foundation.Point(-1, -1)]);
-            typeof(HomePage).GetMethod("Preview_PointerExited", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [null, null]);
+            typeof(HomePage).GetMethod("LeavePreview", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
             await Task.Delay(400);
             Check(ReferenceEquals(home.PreviewSong, selected) && preview.Visibility == Visibility.Visible,
                 "moving into the playlist flyout pins its owning detail panel");
@@ -575,7 +579,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             playlistMenu.Hide();
             await Wait(() => !preview.IsPlaylistMenuOpen);
             home.ShowPreview(selected);
-            typeof(HomePage).GetMethod("Preview_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [null, null]);
+            typeof(HomePage).GetMethod("UpdatePreviewPointer", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [preview, false]);
             var playlistGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             data.PlaylistGate = playlistGate.Task;
             int addsBefore = data.PlaylistAddsStarted;
@@ -649,7 +653,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Task.Delay(260);
             typeof(HomePage).GetMethod("BeginPreviewClose", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
             await Task.Delay(60);
-            typeof(HomePage).GetMethod("Preview_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [null, null]);
+            typeof(HomePage).GetMethod("UpdatePreviewPointer", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [preview, false]);
             await Task.Delay(260);
             Check(ReferenceEquals(home.PreviewSong, selected) && preview.Visibility == Visibility.Visible,
                 "reentering a closing card cancels its completion callback and restores the panel");
@@ -1086,10 +1090,10 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             editSession = await OpenEditorAsync();
             Check(editSession.Metadata.Draft.Title == editMusic.Title && editSession.Lyrics.OriginalText.Contains("Newer original"),
                 "reopening properties reloads the committed metadata and lyric version");
-            foreach (var exportPath in new[] { Path.ChangeExtension(editMusic.Path, ".lrc"),
+            var exportPaths = new[] { Path.ChangeExtension(editMusic.Path, ".lrc"),
                 Path.Combine(Path.GetDirectoryName(editMusic.Path)!, Path.GetFileNameWithoutExtension(editMusic.Path) + "_Translated.lrc"),
-                Path.Combine(Path.GetDirectoryName(editMusic.Path)!, Path.GetFileNameWithoutExtension(editMusic.Path) + "_Pronunciation.lrc") })
-                if (File.Exists(exportPath)) File.Delete(exportPath);
+                Path.Combine(Path.GetDirectoryName(editMusic.Path)!, Path.GetFileNameWithoutExtension(editMusic.Path) + "_Pronunciation.lrc") };
+            foreach (var exportPath in exportPaths) File.Delete(exportPath);
             ((Pivot)details.FindName("WorkspaceTabs")).SelectedIndex = 1;
             var toolsButton = (Button)details.FindName("LyricsToolsButton");
             var toolsMenu = (MenuFlyout)toolsButton.Flyout;
@@ -1097,12 +1101,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Wait(() => toolsMenu.Items.OfType<MenuFlyoutItem>().Any(item => ReferenceEquals(item.Command, editSession.Lyrics.ExportCommand)));
             var exportItem = toolsMenu.Items.OfType<MenuFlyoutItem>().First(item => ReferenceEquals(item.Command, editSession.Lyrics.ExportCommand));
             ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(exportItem).GetPattern(PatternInterface.Invoke)).Invoke();
-            await Wait(() => File.Exists(Path.ChangeExtension(editMusic.Path, ".lrc")));
-            Check(File.ReadAllText(Path.ChangeExtension(editMusic.Path, ".lrc")).Contains("Newer original")
-                && File.Exists(Path.Combine(Path.GetDirectoryName(editMusic.Path)!, Path.GetFileNameWithoutExtension(editMusic.Path) + "_Translated.lrc"))
-                && File.Exists(Path.Combine(Path.GetDirectoryName(editMusic.Path)!, Path.GetFileNameWithoutExtension(editMusic.Path) + "_Pronunciation.lrc")),
+            await Wait(() => !editSession.Lyrics.IsBusy && exportPaths.All(File.Exists));
+            Check(File.ReadAllText(exportPaths[0]).Contains("Newer original"),
                 "the shared lyrics export action writes original, translation and pronunciation sidecars");
-            await Wait(() => !editSession.Lyrics.IsBusy);
+            // Local sidecars take precedence over the database in the later editor retry check.
+            foreach (var exportPath in exportPaths) File.Delete(exportPath);
             var unchangedCover = editSession.CoverPreview;
             await editSession.ChooseCoverCommand.ExecuteAsync(null);
             Check(ReferenceEquals(unchangedCover, editSession.CoverPreview), "cancelling the cover picker preserves the staged cover");

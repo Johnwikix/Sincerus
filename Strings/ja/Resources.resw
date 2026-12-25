@@ -3099,8 +3099,23 @@ SHA-256: {5}
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>サマリー画像のプレビュー</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>PNG を保存</value>
+  </data>
+  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+    <value>出力方法</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>クリップボードにコピー</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>画像をコピー</value>
+  </data>
+  <data name="ListeningReportCopied" xml:space="preserve">
+    <value>レポート画像をクリップボードにコピーしました。</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>画像をコピーできませんでした。もう一度お試しください。</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>{0}のリスニングレポート</value>
@@ -3906,5 +3921,11 @@ SHA-256: {5}
   </data>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>非対応</value>
+  </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>背景シェーダーガイド</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>オーディオプレーヤーに再接続できませんでした。再生を再開するにはアプリを再起動してください。</value>
   </data>
 </root>

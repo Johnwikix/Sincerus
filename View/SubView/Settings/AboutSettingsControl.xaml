@@ -93,6 +93,13 @@
                                     x:Name="MainGitHub"
                                     Command="{x:Bind ViewModel.AppViewModel.OpenMainGitHubCommand, Mode=OneWay}"
                                     Content="GitHub" />
+                                <HyperlinkButton
+                                    x:Name="ShaderGuide"
+                                    NavigateUri="https://github.com/Johnwikix/Sincerus/blob/master/docs/ShaderBackgroundPluginGuide.md">
+                                    <HyperlinkButton.Content>
+                                        <TextBlock Text="{x:Bind tool:ToolUtils.GetString('ShaderPluginGuide')}" TextWrapping="Wrap" />
+                                    </HyperlinkButton.Content>
+                                </HyperlinkButton>
                             </controls:WrapPanel>
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>

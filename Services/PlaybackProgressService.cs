@@ -119,6 +119,15 @@ public sealed class PlaybackProgressService(AppState state, SystemMediaControlsS
     }
 
     public (long curMs, long totalMs) GetTimeProgressCache() => _clock.Confirmed.Load();
+    internal async Task<long> DisconnectPlayerAsync(long playbackId)
+    {
+        StopProgressTimerCore();
+        // 轮询可能已通过取消检查。等待其最后一次 Apply 后才读取确认位置并清除旧时钟。
+        if (_progressPollingTask is not null) await _progressPollingTask;
+        long position = _clock.GetInterruptedPosition(playbackId);
+        _clock.ResetConnection();
+        return position;
+    }
     public void BeginProgressSeek(long positionMs, long seekId) => _clock.Confirmed.BeginSeek(positionMs, seekId);
     public void CancelProgressSeek(long seekId) => _clock.Confirmed.CancelSeek(seekId);
     public (long curMs, long totalMs) GetDisplayedTimeProgressCache() => _clock.ReadAt(Stopwatch.GetTimestamp());

@@ -3099,8 +3099,23 @@ Consulta el registro para ver todos los detalles.</value></data>
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>Vista previa de la imagen de resumen</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Guardar PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+    <value>Modo de exportación</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>Al portapapeles</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>Copiar imagen</value>
+  </data>
+  <data name="ListeningReportCopied" xml:space="preserve">
+    <value>Se copió la imagen del informe al portapapeles.</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>No se pudo copiar la imagen. Inténtalo de nuevo.</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>Informe de escucha · {0}</value>
@@ -3906,5 +3921,11 @@ Servidor: {1}</value>
   </data>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>Incompatible</value>
+  </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>Guía de shaders de fondo</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>No se pudo volver a conectar con el reproductor de audio. Reinicia la aplicación para recuperar la reproducción.</value>
   </data>
 </root>
