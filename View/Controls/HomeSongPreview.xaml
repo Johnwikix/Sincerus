@@ -16,10 +16,12 @@
 
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border x:Name="PanelRoot" Background="{ThemeResource PreviewBackground}" CornerRadius="8"
-        BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
-        <Border.Shadow><ThemeShadow /></Border.Shadow>
-        <StackPanel>
+    <Grid>
+        <Border x:Name="PanelRoot" Background="{ThemeResource PreviewBackground}" CornerRadius="8"
+            BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1">
+            <Border.Shadow><ThemeShadow /></Border.Shadow>
+        </Border>
+        <StackPanel x:Name="PanelContent" Padding="1">
             <Grid x:Name="CoverHost" CornerRadius="7,7,0,0">
                 <controls:MusicCoverControl x:Name="Artwork" DecodePixelSize="400" EnableFadeTransition="True" />
             </Grid>
@@ -58,5 +60,5 @@
                 </StackPanel>
             </StackPanel>
         </StackPanel>
-    </Border>
+    </Grid>
 </UserControl>

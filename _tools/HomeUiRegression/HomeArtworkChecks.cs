@@ -356,6 +356,8 @@ internal sealed partial class RegressionApplication
         await WaitOpen(first);
         Check(preview.ActualWidth == 280 && ((TextBlock)preview.FindName("RecommendationReason")).Text == first.Reason,
             "small shelf preview uses 280px and retains the fourth recommendation reason row");
+        Check(preview.TransformToVisual(scroll).TransformPoint(default).X >= 19,
+            "the leftmost shelf preview reserves space for the side shadow");
 
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
         {
@@ -404,13 +406,52 @@ internal sealed partial class RegressionApplication
         var edge = Descendants<HomeSongItem>(familiar)
             .Last(card => card.TransformToVisual(scroll).TransformPoint(default).X < scroll.ViewportWidth - 24);
         double y = edge.TransformToVisual(scroll).TransformPoint(default).Y;
+        var layer = (Canvas)page.FindName("PreviewLayer");
+        // 统一底色，直接比较视口最后两行的投影与远处背景，避免被下层封面颜色干扰。
+        layer.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
         Schedule(edge);
         await WaitOpen((WinUIMusicPlayer.ViewModel.HomeSong)edge.Tag);
         double bottom = Canvas.GetTop(preview) + preview.ActualHeight;
         Check(y < scroll.ViewportHeight && y + edge.ActualHeight > bottom && edge.Opacity == 0,
             "a partially visible card below a bottom-clamped preview is fully hidden");
+        var position = preview.TransformToVisual(scroll).TransformPoint(default);
+        Check(scroll.ViewportHeight - position.Y - preview.ActualHeight >= 31
+            && scroll.ViewportWidth - position.X - preview.ActualWidth >= 19,
+            "the bottom-right preview reserves both the side and the longer downward shadow");
+        var frame = WindowCapture.ReadFrame(WinUIMusicPlayer.App.MainWindow);
+        var origin = scroll.TransformToVisual(null).TransformPoint(default);
+        double scale = page.XamlRoot.RasterizationScale;
+        int x = (int)Math.Round((origin.X + position.X + preview.ActualWidth / 2) * scale);
+        int reference = (int)Math.Round((origin.X + 40) * scale);
+        int row = (int)Math.Round((origin.Y + scroll.ViewportHeight) * scale) - 2;
+        int Pixel(int column) => frame.Pixels[4 * (row * frame.Width + column)];
+        Check(Pixel(reference) > 240 && Math.Abs(Pixel(x) - Pixel(reference)) <= 1,
+            "the shadow fades back to the background before the scroll viewport clips it");
         Call("BeginPreviewClose");
         await Wait(() => home.PreviewSong is null);
         Check(edge.Opacity == 1, "closing at the viewport edge restores the full source card");
+        layer.Background = null;
+
+        Schedule(edge);
+        await WaitOpen((WinUIMusicPlayer.ViewModel.HomeSong)edge.Tag);
+        scroll.Height = 420;
+        await Wait(() => home.PreviewSong is null);
+        Check(edge.Opacity == 1 && edge.IsHitTestVisible, "a height-only viewport resize releases the old preview");
+        scroll.Width = 220;
+        await Task.Delay(250);
+        var narrowSource = Descendants<HomeSongItem>(shelf).First();
+        double narrowTop = narrowSource.TransformToVisual(scroll).TransformPoint(default).Y + scroll.VerticalOffset;
+        scroll.ChangeView(null, Math.Max(0, narrowTop - 80), null, true);
+        await Task.Delay(200);
+        Schedule(narrowSource);
+        await WaitOpen((WinUIMusicPlayer.ViewModel.HomeSong)narrowSource.Tag);
+        var actions = (StackPanel)preview.FindName("Actions");
+        var start = actions.TransformToVisual(preview).TransformPoint(default);
+        var narrow = preview.TransformToVisual(scroll).TransformPoint(default);
+        Check(narrow.X >= 11 && narrow.Y >= 11 && narrow.Y + preview.ActualHeight <= scroll.ViewportHeight - 31
+            && start.X >= 0 && start.X + actions.ActualWidth <= preview.ActualWidth + 1
+            && ((Border)preview.FindName("PanelRoot")).Translation.Z == 24,
+            "the smallest hover viewport keeps the full action row inside a lower-elevation card");
+        home.DismissPreview();
     }
 }

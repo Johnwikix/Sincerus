@@ -294,27 +294,47 @@ internal static class ListeningReportChecks
             Equals(preview.Title, "Summary image preview") && preview.CloseButtonText == "Close",
             "export opens a localized modal over the same report without adding navigation history");
         await CheckDialogLayoutAsync("Close");
-        var dimensions = Find<TextBlock>((FrameworkElement)preview.Content, text => text.Text == "1080 × 1350")!;
-        double Left(FrameworkElement element) => element.TransformToVisual(viewport).TransformPoint(default).X;
-        record($"Mode picker selected={modePicker.SelectedIndex}, header={modePicker.Header}, count={modePicker.Items.Count}, row={Grid.GetRow(modePicker)}, width={modePicker.ActualWidth} shader={shaderPicker.ActualWidth} viewport={viewport.ActualWidth}");
-        check(modePicker.SelectedIndex == 0 && Equals(modePicker.Header, "Export method") &&
-            modePicker.Items.Count == 2 && Equals(modePicker.Items[1], "Copy to clipboard") &&
-            Grid.GetRow(modePicker) == 0 && modePicker.ActualWidth >= 180,
-            "export options share a row at full width and default to saving a PNG");
-        check(Left(modePicker) - Left(shaderPicker) - shaderPicker.ActualWidth >= 11 &&
-            Left(dimensions) - Left(modePicker) - modePicker.ActualWidth >= 11 &&
-            Left(dimensions) + dimensions.ActualWidth <= viewport.ActualWidth + 1,
-            "the two pickers and the dimensions retain separate bounds");
+        check(modePicker.SelectedIndex == 0 && modePicker.Items.Count == 2 &&
+            Equals(modePicker.Items[1], "Copy to clipboard") && modePicker.Header is null && shaderPicker.Header is null &&
+            Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(modePicker) == "Export method" &&
+            Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(shaderPicker) == "Background Shader" &&
+            Find<TextBlock>((FrameworkElement)preview.Content, text => text.Text == "1080 × 1350") is null,
+            "compact export controls default to saving PNG and retain localized accessible names without labels");
+
+        Windows.Foundation.Rect Bounds(FrameworkElement element) =>
+            element.TransformToVisual(frame).TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));
+
+        void CheckAlignment(string action)
+        {
+            var shader = Bounds(shaderPicker);
+            var mode = Bounds(modePicker);
+            var primary = Bounds(DialogButton(action));
+            var close = Bounds(DialogButton("Close"));
+            // The active WinUI template uses two 2-DIP inner margins, not a grid spacer.
+            // Measure both edges so a template update cannot silently misalign the picker row.
+            if (VisualTreeHelper.GetParent(DialogButton(action)) is Grid commands)
+                record($"Command grid {commands.Name}: columns {string.Join(", ", commands.ColumnDefinitions.Select(c => c.ActualWidth))}, " +
+                    $"spacing {commands.ColumnSpacing}, margins {DialogButton(action).Margin.Right}, {DialogButton("Close").Margin.Left}");
+            record($"Export controls at {frame.ActualWidth:F0}×{frame.ActualHeight:F0} DIP: " +
+                $"pickers {shader.Left:F2}–{shader.Right:F2}, {mode.Left:F2}–{mode.Right:F2}; " +
+                $"buttons {primary.Left:F2}–{primary.Right:F2}, {close.Left:F2}–{close.Right:F2}; gap {primary.Top - shader.Bottom:F2}");
+            check(Math.Abs(shader.Left - primary.Left) < .1 && Math.Abs(shader.Right - primary.Right) < .1 &&
+                Math.Abs(mode.Left - close.Left) < .1 && Math.Abs(mode.Right - close.Right) < .1 &&
+                Math.Abs(shader.Width - mode.Width) * scale < 1.1 && Math.Abs(shader.Top - mode.Top) < .1 &&
+                shader.Right < mode.Left && primary.Top > shader.Bottom && primary.Top - shader.Bottom <= 25 &&
+                shader.Left >= 0 && mode.Right <= frame.ActualWidth && close.Bottom <= frame.ActualHeight,
+                "picker edges and center gap match both visible dialog buttons");
+        }
+
+        CheckAlignment("Save PNG");
         App.MainWindow.AppWindow.ResizeClient(new((int)(440 * scale), (int)(560 * scale)));
-        await UntilAsync(() => Grid.GetRow(modePicker) == 1 && modePicker.ActualWidth > 270);
-        check(modePicker.TransformToVisual(viewport).TransformPoint(default).Y >=
-            shaderPicker.TransformToVisual(viewport).TransformPoint(default).Y + shaderPicker.ActualHeight + 7 &&
-            !dimensions.IsTextTrimmed && Left(dimensions) - Left(shaderPicker) - shaderPicker.ActualWidth >= 11 &&
-            Left(dimensions) + dimensions.ActualWidth <= viewport.ActualWidth + 1,
-            "narrow preview maintains the dimension label and moves the export mode below the shader");
+        await UntilAsync(() => Math.Abs(frame.ActualWidth - 440) < 2 && modePicker.ActualWidth < 200);
+        await CheckDialogLayoutAsync("Close");
+        CheckAlignment("Save PNG");
         App.MainWindow.AppWindow.ResizeClient(new((int)(720 * scale), (int)(300 * scale)));
         await UntilAsync(() => Math.Abs(frame.ActualHeight - 300) < 2 && viewport.ActualHeight < posterBounds.Height - 100);
         await CheckDialogLayoutAsync("Close");
+        CheckAlignment("Save PNG");
         using (var compactPoster = await preview.CaptureAsync(default))
             check(compactPoster.PixelWidth == 1080 && compactPoster.PixelHeight == 1350,
                 "the 300-DIP preview still exports the full-size canvas");
@@ -405,17 +425,25 @@ internal static class ListeningReportChecks
         DataPackageView? clipboard = null;
         int copyAttempts = 0;
         bool copyLocked = false;
+        modePicker.SelectedIndex = 1;
+        await UntilAsync(() => FindDialogButton("Copy image") is { ActualWidth: > 0 });
+        await CheckDialogLayoutAsync("Close");
+        CheckAlignment("Copy image");
+        var copyButton = DialogButton("Copy image");
+        var closeButton = DialogButton("Close");
+        var busy = Find<ProgressRing>(viewport)!;
+        var beforeCopy = (Bounds(canvas), Bounds(shaderPicker), Bounds(modePicker), Bounds(copyButton), Bounds(closeButton));
+        bool Stable() => beforeCopy == (Bounds(canvas), Bounds(shaderPicker), Bounds(modePicker), Bounds(copyButton), Bounds(closeButton));
+        bool stableDuringCopy = false;
         _publish = package =>
         {
             copyAttempts++;
+            stableDuringCopy = busy.IsActive && Stable();
             copyLocked = page.DispatcherQueue.HasThreadAccess && vm.IsSaving && !shaderPicker.IsEnabled &&
                 !modePicker.IsEnabled && !preview.IsPrimaryButtonEnabled;
             if (copyAttempts == 1) throw new System.Runtime.InteropServices.COMException("Clipboard busy");
             clipboard = package.GetView();
         };
-        modePicker.SelectedIndex = 1;
-        await UntilAsync(() => FindDialogButton("Copy image") is not null);
-        await UntilAsync(() => DialogButton("Copy image").ActualWidth > 0);
         var longCopyLabel = new TextBlock { Text = "クリップボードにコピー", FontSize = modePicker.FontSize };
         longCopyLabel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var longButton = new TextBlock { Text = "Copiar imagen", FontSize = DialogButton("Copy image").FontSize };
@@ -431,8 +459,15 @@ internal static class ListeningReportChecks
             "clipboard contention leaves the preview available for retry");
         Invoke(DialogButton("Copy image"));
         await UntilAsync(() => !vm.IsSaving && clipboard is not null);
-        check(copyLocked && copyAttempts == 2 && pickerCalls == 3 && vm.SaveStatus.Contains("copied", StringComparison.Ordinal),
-            "copy publishes on the UI thread without invoking the file picker");
+        await CheckDialogLayoutAsync("Close");
+        check(copyLocked && copyAttempts == 2 && pickerCalls == 3 && vm.SaveStatus.Length == 0 &&
+            vm.SaveStatusVisibility == Visibility.Collapsed && Stable(),
+            "copy retry restores the original poster bounds without a success line or file picker");
+        Invoke(DialogButton("Copy image"));
+        await UntilAsync(() => !vm.IsSaving && copyAttempts == 3);
+        await CheckDialogLayoutAsync("Close");
+        check(vm.SaveStatus.Length == 0 && stableDuringCopy && !busy.IsActive && Stable() && pickerCalls == 3,
+            "a successful copy keeps the preview size and position stable");
         _publish = null;
         shaderPicker.SelectedIndex = ShaderOptionIndex(BackgroundShaderMode.RotatingMesh);
         page.NavigateBack();

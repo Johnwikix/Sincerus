@@ -498,8 +498,14 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
                 && Canvas.GetLeft(preview) + preview.ActualWidth <= overlayParent.ActualWidth
                 && Canvas.GetTop(preview) + preview.ActualHeight <= overlayParent.ActualHeight,
                 "detail overlay stays inside the page without changing shelf layout");
-            Check(ElementCompositionPreview.GetElementVisual(preview).Clip is Microsoft.UI.Composition.InsetClip,
-                "detail reveal uses a native composition clip outside the scrolling list");
+            var previewSurface = (Border)preview.FindName("PanelRoot");
+            var surfaceVisual = ElementCompositionPreview.GetElementVisual(previewSurface);
+            var contentVisual = ElementCompositionPreview.GetElementVisual((StackPanel)preview.FindName("PanelContent"));
+            Check(contentVisual.Clip is Microsoft.UI.Composition.InsetClip,
+                "detail reveal clips the content on the compositor");
+            Check(previewSurface.Shadow is ThemeShadow && surfaceVisual.Clip is null
+                && ElementCompositionPreview.GetElementVisual(preview).Clip is null,
+                "the rounded preview casts a theme shadow beyond the bounds of the content clip");
             await Capture(page, "home-detail.png");
             double previewEntryOffset = contentScroll.VerticalOffset;
             typeof(HomePage).GetMethod("OpenSongDetails", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page,
@@ -643,7 +649,8 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             typeof(HomePage).GetMethod("BeginPreviewClose", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
             Check(ReferenceEquals(home.PreviewSong, selected) && preview.Visibility == Visibility.Visible
                 && ElementCompositionPreview.GetElementVisual(preview).TryGetAnimationController("Scale") is not null
-                && ElementCompositionPreview.GetElementVisual(preview).Clip!.TryGetAnimationController("BottomInset") is not null,
+                && contentVisual.Clip!.TryGetAnimationController("BottomInset") is not null
+                && surfaceVisual.TryGetAnimationController("Scale") is not null,
                 "exit keeps artwork alive while shrinking and retracting details on native composition animations");
             await Wait(() => home.PreviewSong is null);
             Check(preview.Visibility == Visibility.Collapsed && exitStarted.ElapsedMilliseconds >= 180,

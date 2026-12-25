@@ -1,3 +1,18 @@
+## 2026-12-26 修复首页悬浮卡片靠近滚动区域边缘时的阴影截断
+
+- `View/HomePage.xaml*`、`View/Controls/HomeSongPreview.xaml.cs` 按阴影范围统一测量和定位，底部预留 32 DIP，窄视口减小投影并保留操作按钮，视口尺寸变化时收起旧卡片。
+- `_tools/HomeUiRegression/HomeArtworkChecks.cs` 检查视口边缘的阴影像素、左右间距、窗口高度变化和最窄布局。
+
+## 2026-12-26 修复首页悬浮卡片圆角处的阴影截断
+
+- `View/Controls/HomeSongPreview.xaml*` 将裁切限制在内容层，圆角底板和系统阴影随展开、收起动画同步调整高度。
+- `_tools/HomeUiRegression/Program.cs`、`HoverFrameChecks.cs` 检查阴影与内容的裁切范围，逐帧验证时同步放慢底板、歌名和内容动画。
+
+## 2026-12-26 调整听歌报告预览布局
+
+- `ListeningReportPreviewDialog.xaml`、`ListeningReportPreviewDialog.xaml.cs` 让两个下拉框与下方按钮对齐，移除可见标签和图片尺寸，保留下拉框的无障碍名称。
+- `ListeningReportViewModel.cs`、`Strings/*/Resources.resw` 移除复制成功提示，避免复制后预览跳动，保留失败提示。
+
 ## 2026-12-25 修复音频断线退出和报告导出异常，支持复制听歌报告图片
 
 - `IpcService.Connection.cs`、`StartupCoordinator.AudioRecovery.cs`、`AudioProcessService.cs` 在播放进程意外断开后尝试重连，恢复为暂停待播并保留可确认的本地进度。恢复失败或一分钟内再次断开时，保留主界面并提示重启。

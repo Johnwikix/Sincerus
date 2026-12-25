@@ -588,9 +588,8 @@ public sealed partial class ListeningReportViewModel : ObservableObject
                 await ListeningReportImages.CopyAsync(bitmap, _publishClipboard, token);
             else
                 await Task.Run(() => ListeningReportImages.SaveAsync(path!, bitmap, token), token);
-            if (!token.IsCancellationRequested && IsPreview)
-                SaveStatus = copy ? GetString("ListeningReportCopied")
-                    : string.Format(CultureInfo.CurrentUICulture, GetString("ListeningReportSaved"), path);
+            if (!copy && !token.IsCancellationRequested && IsPreview)
+                SaveStatus = string.Format(CultureInfo.CurrentUICulture, GetString("ListeningReportSaved"), path);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)

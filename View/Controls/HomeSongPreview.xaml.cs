@@ -22,11 +22,14 @@ public sealed partial class HomeSongPreview : UserControl
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel), typeof(HomeViewModel), typeof(HomeSongPreview), new PropertyMetadata(null));
     private readonly UISettings _settings = new();
+    private readonly Thickness _detailsPadding;
     private Vector3KeyFrameAnimation? _scale;
     private Vector3KeyFrameAnimation? _translation;
     private ScalarKeyFrameAnimation? _reveal;
     private InsetClip? _clip;
     private Visual? _visual;
+    private Visual? _surfaceVisual;
+    private Visual? _contentVisual;
     private Visual? _titleVisual;
     private CompositionScopedBatch? _closingBatch;
     private Vector3 _originTranslation;
@@ -71,7 +74,7 @@ public sealed partial class HomeSongPreview : UserControl
     public HomeSongPreview()
     {
         InitializeComponent();
-        PanelRoot.Translation = new Vector3(0, 0, 48);
+        _detailsPadding = Details.Padding;
         Unloaded += OnUnloaded;
     }
     private static void SongChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
@@ -80,9 +83,24 @@ public sealed partial class HomeSongPreview : UserControl
         preview.Artwork.Music = preview.Song?.Music;
     }
 
-    /// <summary>沿用原封面展开；高度不足时收敛封面区域，不反向缩窄整张卡片。</summary>
-    internal void Prepare(Size available, MusicCoverControl sourceArtwork, FrameworkElement source)
+    /// <summary>按滚动视口内的可用区域测量面板，返回预留阴影后的定位边界。</summary>
+    internal Rect Prepare(Rect viewport, MusicCoverControl sourceArtwork, FrameworkElement source)
     {
+        // 48 DIP 高度的主题阴影实测向两侧延伸约 17 DIP、向下约 29 DIP。
+        // 窄视口下减小投影，保留四个操作按钮的宽度和间距。
+        const double normalSide = 20;
+        const double top = 12;
+        const double bottom = 32;
+        var frame = PanelContent.Padding;
+        Actions.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double actionWidth = Actions.DesiredSize.Width;
+        double minimumWidth = frame.Left + _detailsPadding.Left + actionWidth + _detailsPadding.Right + frame.Right;
+        bool narrow = viewport.Width < minimumWidth + 2 * normalSide;
+        double side = narrow ? 12 : normalSide;
+        PanelRoot.Translation = new Vector3(0, 0, narrow ? 24 : 48);
+        var available = new Rect(viewport.X + side, viewport.Y + top,
+            viewport.Width - 2 * side, viewport.Height - top - bottom);
+
         Artwork.ShowPreviewThumbnail(sourceArtwork);
         bool compact = source is HomeSongItem { Content: StackPanel };
         var tile = source as HomeCarouselTile ?? (source as HomeSongItem)?.Content as HomeCarouselTile;
@@ -94,10 +112,15 @@ public sealed partial class HomeSongPreview : UserControl
             _sourceTitleSize = title.FontSize;
         }
         double aspectRatio = Math.Clamp(sourceArtwork.ActualWidth / sourceArtwork.ActualHeight, .25, 4);
-        Width = Math.Min(Math.Max(compact ? 280 : 360, sourceArtwork.ActualWidth + 48), available.Width - 24);
-        Details.Measure(new Size(Width - 2, double.PositiveInfinity));
-        double coverBudget = Math.Max(0, available.Height - 26 - Details.DesiredSize.Height);
-        CoverHost.Height = Math.Min((Width - 2) / aspectRatio, coverBudget);
+        Width = Math.Min(Math.Max(compact ? 280 : 360, sourceArtwork.ActualWidth + 48), available.Width);
+        double contentWidth = Width - frame.Left - frame.Right;
+        double inset = Math.Max(0, (contentWidth - actionWidth) / 2);
+        Details.Padding = new Thickness(Math.Min(inset, _detailsPadding.Left), _detailsPadding.Top,
+            Math.Min(inset, _detailsPadding.Right), _detailsPadding.Bottom);
+        Details.Measure(new Size(contentWidth, double.PositiveInfinity));
+        double coverBudget = Math.Max(0, available.Height - frame.Top - frame.Bottom - Details.DesiredSize.Height);
+        CoverHost.Height = Math.Min(contentWidth / aspectRatio, coverBudget);
+        return available;
     }
     private void PlaylistMenu_Opening(object sender, object args)
     {
@@ -183,6 +206,13 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.StartAnimation("Translation", _translation);
         _clip!.StartAnimation("BottomInset", _reveal);
 
+        // 仅裁切内容。带阴影的圆角底板从顶边同步缩放，避免切掉阴影或在收起时留下空框。
+        float height = (float)ActualHeight;
+        var surfaceScale = new Vector3(1, height > 0 ? 1 - _collapsedInset / height : 1, 1);
+        if (fromSource) _scale.InsertKeyFrame(0, surfaceScale);
+        if (closing) _scale.InsertKeyFrame(1, surfaceScale);
+        _surfaceVisual!.StartAnimation("Scale", _scale);
+
         if (_sourceTitleSize <= 0 || _titleVisual is null) return;
         // StartAnimation 复制关键帧，标题复用面板的时长、曲线以及展开终点。
         if (fromSource)
@@ -231,6 +261,8 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.StopAnimation("Translation");
         _visual.StopAnimation("Opacity");
         _clip.StopAnimation("BottomInset");
+        _surfaceVisual!.StopAnimation("Scale");
+        _surfaceVisual.Scale = Vector3.One;
         _visual.Scale = Vector3.One;
         _visual.Properties.InsertVector3("Translation", Vector3.Zero);
         _visual.Opacity = 1;
@@ -257,6 +289,7 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.StopAnimation("Translation");
         _visual.StopAnimation("Opacity");
         _clip?.StopAnimation("BottomInset");
+        _surfaceVisual?.StopAnimation("Scale");
         _visual.Opacity = 0;
         ResetTitle();
     }
@@ -273,7 +306,9 @@ public sealed partial class HomeSongPreview : UserControl
         _translation = compositor.CreateVector3KeyFrameAnimation();
         _reveal = compositor.CreateScalarKeyFrameAnimation();
         _clip = compositor.CreateInsetClip();
-        _visual.Clip = _clip;
+        _surfaceVisual = ElementCompositionPreview.GetElementVisual(PanelRoot);
+        _contentVisual = ElementCompositionPreview.GetElementVisual(PanelContent);
+        _contentVisual.Clip = _clip;
         // .NET 10+：复用动画对象，悬停移动不创建逐帧任务或闭包。
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
@@ -287,8 +322,11 @@ public sealed partial class HomeSongPreview : UserControl
             _visual.StopAnimation("Scale");
             _visual.StopAnimation("Translation");
             _visual.StopAnimation("Opacity");
-            _visual.Clip = null;
         }
+        _surfaceVisual?.StopAnimation("Scale");
+        _surfaceVisual = null;
+        if (_contentVisual is not null) _contentVisual.Clip = null;
+        _contentVisual = null;
         _scale?.Dispose();
         _translation?.Dispose();
         _reveal?.Dispose();

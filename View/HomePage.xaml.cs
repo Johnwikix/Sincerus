@@ -405,19 +405,18 @@ public sealed partial class HomePage : Page
         if (artwork is null || artwork.ActualWidth <= 0 || artwork.ActualHeight <= 0) return;
         var origin = artwork.TransformToVisual(PreviewLayer).TransformPoint(new Point());
         var sourceSize = new Size(artwork.ActualWidth, artwork.ActualHeight);
-        double visibleTop = ContentScroll.VerticalOffset;
-        double visibleBottom = visibleTop + ContentScroll.ViewportHeight;
-        if (origin.Y + sourceSize.Height < visibleTop || origin.Y > visibleBottom) return;
+        var viewport = new Rect(0, ContentScroll.VerticalOffset, ContentScroll.ViewportWidth, ContentScroll.ViewportHeight);
+        if (origin.Y + sourceSize.Height < viewport.Top || origin.Y > viewport.Bottom) return;
         ViewModel.ShowPreview(song);
         if (!ReferenceEquals(ViewModel.PreviewSong, song)) return;
         _previewSource = source;
         RetainPreview();
-        SongPreview.Prepare(new Size(ContentScroll.ViewportWidth, ContentScroll.ViewportHeight), artwork, source);
+        var bounds = SongPreview.Prepare(viewport, artwork, source);
         SongPreview.Visibility = Visibility.Visible;
         SongPreview.UpdateLayout();
         var destination = new Point(
-            Math.Clamp(origin.X + (sourceSize.Width - SongPreview.ActualWidth) / 2, 12, Math.Max(12, ContentScroll.ViewportWidth - SongPreview.ActualWidth - 12)),
-            Math.Clamp(origin.Y - 20, visibleTop + 12, Math.Max(visibleTop + 12, visibleBottom - SongPreview.ActualHeight - 12)));
+            Math.Clamp(origin.X + (sourceSize.Width - SongPreview.ActualWidth) / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - SongPreview.ActualWidth)),
+            Math.Clamp(origin.Y - 20, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - SongPreview.ActualHeight)));
         Canvas.SetLeft(SongPreview, destination.X);
         Canvas.SetTop(SongPreview, destination.Y);
         // 靠近视口边缘时原卡片会露在面板外，保留布局与封面，避免透明区域继续命中。
@@ -527,7 +526,10 @@ public sealed partial class HomePage : Page
         }
         else DismissPreview();
     }
-    private void PreviewLayer_SizeChanged(object sender, SizeChangedEventArgs args) => DismissPreview();
+    private void PreviewBounds_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_hoverTarget is not null || ViewModel.PreviewSong is not null) DismissPreview();
+    }
     private void Empty_DragOver(object sender, DragEventArgs args)
     {
         bool accept = !ViewModel.IsScanning && args.DataView.Contains(StandardDataFormats.StorageItems);

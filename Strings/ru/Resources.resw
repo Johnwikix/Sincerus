@@ -3102,7 +3102,7 @@ SHA-256: {5}
   <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Сохранить PNG</value>
   </data>
-  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
     <value>Способ экспорта</value>
   </data>
   <data name="ListeningReportClipboard" xml:space="preserve">
@@ -3110,9 +3110,6 @@ SHA-256: {5}
   </data>
   <data name="ListeningReportCopyImage" xml:space="preserve">
     <value>Копировать</value>
-  </data>
-  <data name="ListeningReportCopied" xml:space="preserve">
-    <value>Изображение отчёта скопировано в буфер обмена.</value>
   </data>
   <data name="ListeningReportCopyFailed" xml:space="preserve">
     <value>Не удалось скопировать изображение. Повторите попытку.</value>
@@ -3180,7 +3177,7 @@ SHA-256: {5}
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>Не удалось сохранить изображение. Повторите попытку или выберите другую папку.</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>Шейдер фона</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">

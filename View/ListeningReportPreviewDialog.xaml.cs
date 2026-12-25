@@ -16,7 +16,6 @@ public sealed partial class ListeningReportPreviewDialog : ContentDialog
     private bool _closing;
 
     public ListeningReportViewModel ViewModel { get; }
-    public string ImageDimensions { get; } = $"{ListeningReportImages.Width} × {ListeningReportImages.Height}";
 
     internal ListeningReportPreviewDialog(ListeningReportViewModel viewModel)
     {
@@ -37,15 +36,7 @@ public sealed partial class ListeningReportPreviewDialog : ContentDialog
     private void SizePreview(XamlRoot root)
     {
         // Keep the controls independent of the Viewbox shrinking with the available height.
-        double width = Math.Clamp(root.Size.Width - 96, 1, 540);
-        PreviewContent.Width = width;
-        bool narrow = width < 500;
-        if (narrow == (Grid.GetRow(ExportModePicker) == 1)) return;
-        Grid.SetColumnSpan(ShaderPicker, narrow ? 2 : 1);
-        Grid.SetRow(ExportModePicker, narrow ? 1 : 0);
-        Grid.SetColumn(ExportModePicker, narrow ? 0 : 1);
-        Grid.SetColumnSpan(ExportModePicker, narrow ? 3 : 1);
-        ExportModePicker.Margin = narrow ? new Thickness(0, 8, 0, 0) : default;
+        PreviewContent.Width = Math.Clamp(root.Size.Width - 72, 1, 540);
     }
 
     private void Save_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)

@@ -8,6 +8,7 @@ using Windows.Graphics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Xaml.Interactivity;
@@ -643,16 +644,30 @@ internal sealed partial class TestWindow
         var representative = first.Card.Music!;
         Check(((ILibraryTab)page).Views.Detail is null && TryFind<Button>(first.Card) is null,
             $"{tag} browsing creates neither detail nor inactive card buttons");
-        // Drive the same action state used by focus, hover and touch without
-        // activating the off-screen window during the minimize/restore test.
-        first.Card.SetActionsActive(true);
+        // Drive the production hover path without moving the user's pointer.
+        var tracker = CoverGridItemHover.For(grid);
+        var item = (GridViewItem)grid.ContainerFromIndex(0);
+        var artwork = ElementCompositionPreview.GetElementVisual(first.Frame);
+        bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        tracker.Enter(item);
+        Check((artwork.TryGetAnimationController("Scale") is not null) == animations,
+            $"{tag} first hover respects the system animation preference ({animations})");
         await Wait(() => TryFind<Button>(first.Card) is { IsTabStop: true });
         var play = (Button)first.Card.FindName("PlayBtn");
         var more = (Button)first.Card.FindName("MoreBtn");
         Check(ReferenceEquals(play.CommandParameter, representative) && more.Flyout is MenuFlyout && more.IsTabStop,
             $"{tag} first activation reveals the correct play target and menu");
-        first.Card.SetActionsActive(false);
-        await Wait(() => !play.IsTabStop && !more.IsTabStop);
+        grid.UpdateLayout();
+        Check(HitsButton(play) && HitsButton(more), $"{tag} both actions are hittable on first hover");
+        tracker.Leave(item);
+        Check(!play.IsTabStop && !more.IsTabStop && !HitsButton(play) && !HitsButton(more),
+            $"{tag} leaving releases hit testing and keyboard navigation immediately");
+
+        bool HitsButton(Button button)
+        {
+            var center = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            return VisualTreeHelper.FindElementsInHostCoordinates(center, _root, false).Contains(button);
+        }
         var realSong = representative.ArtistTileSource ?? representative;
         string hash = "cover-revision-" + tag;
         int revisionEvent = CoverLoadQueue.Events.Count;
@@ -667,10 +682,16 @@ internal sealed partial class TestWindow
         await Wait(() => grid.IsActiveView);
         await VerifyCoverTiles(grid, $"{tag} after returning from its letter index");
 
+        var departing = (GridViewItem)grid.ContainerFromIndex(0);
+        var departingArt = ElementCompositionPreview.GetElementVisual(CoverTile(grid, 0)!.Value.Frame);
+        tracker.Enter(departing);
         Check(scroll.ChangeView(null, 1610, null, true), $"{tag} grid can scroll beyond its first screen");
         await Wait(() => Math.Abs(scroll.VerticalOffset - 1610) < 1);
         int firstVisible = await VerifyCoverTiles(grid, $"{tag} distant grid");
         Check(firstVisible >= 16, $"{tag} validates recycled grid containers");
+        Check(tracker.Card is null && departingArt.Scale == System.Numerics.Vector3.One &&
+            departingArt.TryGetAnimationController("Scale") is null,
+            $"{tag} recycling clears hover and cancels the previous artwork zoom");
 
         // Repeated viewport-sized jumps must resume the final visible covers even if no
         // further layout, scroll, or navigation event fires after the burst.

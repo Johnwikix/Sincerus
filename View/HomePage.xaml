@@ -32,7 +32,8 @@
                 VerticalAlignment="Center" Style="{StaticResource MenuButtonStyle}"
                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasContent), Mode=OneWay}" />
         </Grid>
-        <ScrollViewer Grid.Row="1" x:Name="ContentScroll" ViewChanging="Content_ViewChanging" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasContent), Mode=OneWay}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="1" x:Name="ContentScroll" ViewChanging="Content_ViewChanging" SizeChanged="PreviewBounds_SizeChanged"
+            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasContent), Mode=OneWay}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <Grid>
                 <StackPanel Margin="0,12,0,24" Padding="24,0,24,0" Spacing="24">
                     <controls:FeaturedCarousel x:Name="Featured" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasFeatured), Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Themes, Mode=OneWay}"
@@ -83,7 +84,7 @@
                         <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeRediscoverTitle" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                 </StackPanel>
-                <Canvas x:Name="PreviewLayer" SizeChanged="PreviewLayer_SizeChanged">
+                <Canvas x:Name="PreviewLayer" SizeChanged="PreviewBounds_SizeChanged">
                     <controls:HomeSongPreview x:Name="SongPreview" Visibility="Collapsed" Song="{x:Bind ViewModel.PreviewSong, Mode=OneWay}" ViewModel="{x:Bind ViewModel}"
                         BringIntoViewRequested="Preview_BringIntoViewRequested" MenuStateChanged="Preview_MenuStateChanged" Tapped="Preview_Tapped" Invoked="Preview_Invoked"
                         CloseAnimationCompleted="Preview_CloseAnimationCompleted"

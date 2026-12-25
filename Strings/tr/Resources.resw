@@ -3102,7 +3102,7 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
   <data name="ListeningReportSavePng" xml:space="preserve">
     <value>PNG’yi kaydet</value>
   </data>
-  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
     <value>Dışa aktarma yöntemi</value>
   </data>
   <data name="ListeningReportClipboard" xml:space="preserve">
@@ -3110,9 +3110,6 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
   </data>
   <data name="ListeningReportCopyImage" xml:space="preserve">
     <value>Resmi kopyala</value>
-  </data>
-  <data name="ListeningReportCopied" xml:space="preserve">
-    <value>Rapor resmi panoya kopyalandı.</value>
   </data>
   <data name="ListeningReportCopyFailed" xml:space="preserve">
     <value>Resim kopyalanamadı. Tekrar deneyin.</value>
@@ -3180,7 +3177,7 @@ Tüm ayrıntılar için günlüğe bakın.</value></data>
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>Görsel kaydedilemedi. Tekrar deneyin veya başka bir konum seçin.</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>Arka plan gölgeleyicisi</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">

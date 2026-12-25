@@ -3102,7 +3102,7 @@ See the log for full details.</value></data>
   <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Save PNG</value>
   </data>
-  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
     <value>Export method</value>
   </data>
   <data name="ListeningReportClipboard" xml:space="preserve">
@@ -3110,9 +3110,6 @@ See the log for full details.</value></data>
   </data>
   <data name="ListeningReportCopyImage" xml:space="preserve">
     <value>Copy image</value>
-  </data>
-  <data name="ListeningReportCopied" xml:space="preserve">
-    <value>Report image copied to the clipboard.</value>
   </data>
   <data name="ListeningReportCopyFailed" xml:space="preserve">
     <value>Couldn’t copy the image. Try again.</value>
@@ -3180,7 +3177,7 @@ See the log for full details.</value></data>
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>Couldn’t save the image. Try again or choose another location.</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>Background Shader</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">

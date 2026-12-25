@@ -3101,7 +3101,7 @@ SHA-256：{5}
   <data name="ListeningReportSavePng" xml:space="preserve">
     <value>保存 PNG</value>
   </data>
-  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
     <value>导出方式</value>
   </data>
   <data name="ListeningReportClipboard" xml:space="preserve">
@@ -3109,9 +3109,6 @@ SHA-256：{5}
   </data>
   <data name="ListeningReportCopyImage" xml:space="preserve">
     <value>复制图片</value>
-  </data>
-  <data name="ListeningReportCopied" xml:space="preserve">
-    <value>已将报告图片复制到剪贴板。</value>
   </data>
   <data name="ListeningReportCopyFailed" xml:space="preserve">
     <value>无法复制图片，请重试。</value>
@@ -3179,7 +3176,7 @@ SHA-256：{5}
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>无法保存图片。请重试或选择其他位置。</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>背景着色器</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">

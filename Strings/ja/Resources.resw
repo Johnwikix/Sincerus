@@ -3102,7 +3102,7 @@ SHA-256: {5}
   <data name="ListeningReportSavePng" xml:space="preserve">
     <value>PNG を保存</value>
   </data>
-  <data name="ListeningReportExportMode.Header" xml:space="preserve">
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
     <value>出力方法</value>
   </data>
   <data name="ListeningReportClipboard" xml:space="preserve">
@@ -3110,9 +3110,6 @@ SHA-256: {5}
   </data>
   <data name="ListeningReportCopyImage" xml:space="preserve">
     <value>画像をコピー</value>
-  </data>
-  <data name="ListeningReportCopied" xml:space="preserve">
-    <value>レポート画像をクリップボードにコピーしました。</value>
   </data>
   <data name="ListeningReportCopyFailed" xml:space="preserve">
     <value>画像をコピーできませんでした。もう一度お試しください。</value>
@@ -3180,7 +3177,7 @@ SHA-256: {5}
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>画像を保存できませんでした。もう一度お試しいただくか、別の保存先を選んでください。</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>背景シェーダー</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">

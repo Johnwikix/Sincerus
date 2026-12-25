@@ -33,9 +33,12 @@ internal sealed partial class HomePolishWindow
         var watch = Stopwatch.StartNew();
         typeof(HomePage).GetMethod("BeginPreviewClose", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(_page, null);
         var visual = ElementCompositionPreview.GetElementVisual(preview);
-        var clip = (InsetClip)visual.Clip;
+        var surface = ElementCompositionPreview.GetElementVisual((Border)preview.FindName("PanelRoot"));
+        var title = ElementCompositionPreview.GetElementVisual((TextBlock)preview.FindName("PreviewTitle"));
+        var clip = (InsetClip)ElementCompositionPreview.GetElementVisual((StackPanel)preview.FindName("PanelContent")).Clip;
         var controllers = new[] { visual.TryGetAnimationController("Scale"), visual.TryGetAnimationController("Translation"),
-            visual.TryGetAnimationController("Opacity"), clip.TryGetAnimationController("BottomInset") };
+            surface.TryGetAnimationController("Scale"), clip.TryGetAnimationController("BottomInset"),
+            title.TryGetAnimationController("Scale"), title.TryGetAnimationController("Translation") };
         // Slow only this native animation instance for frame capture, without changing product timing or its curve.
         foreach (var controller in controllers) if (controller is not null) controller.PlaybackRate = .2f;
         try
