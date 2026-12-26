@@ -40,6 +40,9 @@
                             Background="{ThemeResource ControlFillColorSecondaryBrush}" Style="{StaticResource HomeSongActionButtonStyle}">
                             <FontIcon Glyph="&#xE70F;" FontSize="16" />
                             <Button.Flyout><MenuFlyout x:Name="CoverMenu">
+                                <MenuFlyoutItem x:Uid="ManualSongCover" Command="{x:Bind ViewModel.Editor.SetManualCoverCommand, Mode=OneWay}" />
+                                <MenuFlyoutItem x:Uid="RestoreSongCover" Command="{x:Bind ViewModel.Editor.ResetManualCoverCommand, Mode=OneWay}" />
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem x:Uid="HomeDetailsFindCover" Command="{x:Bind ViewModel.Editor.FindCoverCommand, Mode=OneWay}" />
                                 <MenuFlyoutItem x:Uid="HomeDetailsChooseCover" Command="{x:Bind ViewModel.Editor.ChooseCoverCommand, Mode=OneWay}" />
                                 <MenuFlyoutItem x:Uid="HomeDetailsExportCover" Command="{x:Bind ViewModel.Editor.ExportCoverCommand, Mode=OneWay}" />

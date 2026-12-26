@@ -3928,4 +3928,10 @@ Sunucu: {1}</value>
   <data name="AudioRecoveryFailed" xml:space="preserve">
     <value>Ses oynatıcıya yeniden bağlanılamadı. Çalmaya devam etmek için uygulamayı yeniden başlatın.</value>
   </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>Bu cihazda kapak ayarla</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>Orijinal kapağı geri yükle</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Sanatçı resmi seçenekleri</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Sanatçı resmi seçenekleri</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>Bu cihazda sanatçı resmi ayarla</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Otomatik resmi geri yükle</value></data>
 </root>

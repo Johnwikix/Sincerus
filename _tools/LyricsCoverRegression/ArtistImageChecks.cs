@@ -84,7 +84,26 @@ internal static class ArtistImageChecks
             var retry = await source.RefreshAsync("temporary", "", "", null, default);
             Check(retry?.RetryUtc < DateTime.UtcNow.AddMinutes(3), "no temporary backoff");
             service.Configure(root.FullName, false);
-            Check(!source.CanLoad("alpha"), "disabled requests");
+            int disabledCalls = calls;
+            Check(!source.AutoEnabled && await source.LookupAsync("alpha", default) is null &&
+                await source.RefreshAsync("alpha", "", "", null, default) is null, "disabled requests");
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            await service.SetManualAsync("Alpha", png, default);
+            var manual = await source.LookupAsync("ALPHA", default);
+            Check(manual?.RetryUtc == DateTime.MaxValue && File.ReadAllBytes(manual.Path!).SequenceEqual(png),
+                "manual portrait unavailable when auto disabled");
+            try { await service.SetManualAsync("alpha", [1, 2], default); throw new Exception("accepted bad image"); }
+            catch (InvalidDataException) { }
+            service.Configure(root.FullName, true);
+            Check(await source.LookupAsync("alpha", default) == manual, "automatic cache beat user portrait");
+            using (PlaybackCoverCache.BeginClear())
+            {
+                service.Configure(root.FullName, true, clear: true);
+                Check(await source.LookupAsync("alpha", default) == manual && !source.AutoEnabled,
+                    "manual cover must stay visible while clearing the automatic cache");
+            }
+            await service.SetManualAsync("alpha", null, default);
+            Check(!File.Exists(manual!.Path) && calls == disabledCalls, "manual reset or network isolation failed");
             service.Configure(root.FullName, true);
             Check(await source.LookupAsync("alpha", default) == fresh, "offline recovery failed");
             Check((await source.LookupAsync("empty", default))?.RetryUtc > DateTime.UtcNow.AddDays(6), "miss TTL");
@@ -118,7 +137,9 @@ internal static class ArtistImageChecks
             {
                 service.Configure(root.FullName, true, clear: true);
                 await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                Check(await inFlight is null && !source.CanLoad("alpha"), "late cache publication");
+                Check(await inFlight is null && !source.AutoEnabled &&
+                    await source.LookupAsync("alpha", default) is null &&
+                    await source.RefreshAsync("alpha", "", "", null, default) is null, "late cache publication");
             }
             service.Configure(Path.Combine(root.FullName, "next"), true);
             Check(await source.LookupAsync("alpha", default) is null, "cache root leaked");

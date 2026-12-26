@@ -11,6 +11,7 @@ internal interface IArtistImageSource
 {
     event Action? Changed;
     bool CanLoad(string name);
+    bool AutoEnabled => true;
     ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token);
     Task<ArtistImage?> RefreshAsync(string name, string title, string album, ArtistImage? previous, CancellationToken token);
 }

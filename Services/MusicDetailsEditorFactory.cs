@@ -40,6 +40,19 @@ public sealed class MusicDetailsEditorFactory(IServiceProvider services) : IMusi
         => new(album, services.GetRequiredService<AppViewModel>(), services.GetRequiredService<MusicDatabaseService>(),
             services.GetRequiredService<EditorSessions>(), new EditorHost(services),
             services.GetRequiredService<ILogger<AlbumDetailsViewModel>>());
+    internal static async Task<byte[]?> PickCoverAsync(CancellationToken token)
+    {
+        var picker = new FileOpenPicker(App.MainWindow.AppWindow.Id) { ViewMode = PickerViewMode.Thumbnail };
+        picker.FileTypeFilter.Add(".jpg");
+        picker.FileTypeFilter.Add(".jpeg");
+        picker.FileTypeFilter.Add(".png");
+        var file = await picker.PickSingleFileAsync();
+        token.ThrowIfCancellationRequested();
+        if (file is null) return null;
+        return await Helper.CoverEncodedData.ReadFileAsync(file.Path, token)
+            ?? throw new InvalidDataException(ToolUtils.GetString("FailedObtainCover"));
+    }
+
     private sealed class EditorHost(IServiceProvider services) : IMusicDetailsEditorHost
     {
         public async Task<byte[]?> ReadCoverAsync(Music music, CancellationToken token)
@@ -54,16 +67,7 @@ public sealed class MusicDetailsEditorFactory(IServiceProvider services) : IMusi
             token.ThrowIfCancellationRequested();
             return bytes;
         }
-        public async Task<byte[]?> ChooseCoverAsync(CancellationToken token)
-        {
-            var picker = new FileOpenPicker(App.MainWindow.AppWindow.Id) { ViewMode = PickerViewMode.Thumbnail };
-            picker.FileTypeFilter.Add(".jpg");
-            picker.FileTypeFilter.Add(".jpeg");
-            picker.FileTypeFilter.Add(".png");
-            var file = await picker.PickSingleFileAsync();
-            token.ThrowIfCancellationRequested();
-            return file is null ? null : await File.ReadAllBytesAsync(file.Path, token);
-        }
+        public Task<byte[]?> ChooseCoverAsync(CancellationToken token) => PickCoverAsync(token);
         public async Task ExportCoverAsync(byte[] cover, CancellationToken token)
         {
             var picker = new FileSavePicker(App.MainWindow.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.PicturesLibrary,

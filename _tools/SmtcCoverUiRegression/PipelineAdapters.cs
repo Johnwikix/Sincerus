@@ -15,7 +15,11 @@ namespace WinUIMusicPlayer.Model
         public int SourceId => IsRemote ? 1 : 0;
         public long CoverAudioWriteTicks { get; set; }
         public string CoverSourceStamp { get; set { if (field == value) return; field = value; PropertyChanged?.Invoke(this, new(nameof(CoverSourceStamp))); } } = "";
-        public string CoverOverridePath { get; set; } = "";
+        public string CoverOverridePath
+        {
+            get;
+            set { if (field == value) return; field = value; PropertyChanged?.Invoke(this, new(nameof(CoverOverridePath))); }
+        } = "";
         public string ImageHash { get; set { if (field == value) return; field = value; PropertyChanged?.Invoke(this, new(nameof(ImageHash))); } } = "";
         public string Path { get; init; } = "";
         public string Title { get; init; } = "";
@@ -83,6 +87,7 @@ namespace WinUIMusicPlayer.State
             }
         }
         public string ThemeType => "Light";
+        public string BackgroundShaderId => "artwork-fixture";
         public string MusicCoverCache => AppContext.BaseDirectory;
         public bool IsAutoCoverEnabled
         {
@@ -151,5 +156,16 @@ namespace WinUIMusicPlayer.Utils
             { Interlocked.Increment(ref StoreFailures); }
             return request.IsCurrent() ? new(bytes, request) : null;
         }
+    }
+}
+
+// This fixture exercises the production playback pipeline with an artwork-consuming shader.
+namespace AnimatedWin2dControls.Background
+{
+    internal sealed class BackgroundShaderRegistry
+    {
+        public static BackgroundShaderRegistry Default { get; } = new();
+        public event Action? CatalogChanged { add { } remove { } }
+        public bool NeedsArtwork(string id) => id == "artwork-fixture";
     }
 }

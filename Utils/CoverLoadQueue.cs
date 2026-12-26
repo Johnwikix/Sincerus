@@ -69,7 +69,41 @@ internal static class CoverLoadQueue
 
     private readonly record struct RequestKey(CoverRequest Version, int Size, long Epoch);
     private readonly record struct PixelKey(string Hash, int Size);
-    private readonly record struct CacheEntry(PixelKey Key, CoverThumbnail.Pixels Pixels);
+    private readonly record struct CacheEntry(PixelKey Key, CoverThumbnail.Pixels Pixels, bool FromDisk);
+
+    // Protect the complete read, including coalesced waiters, fallback sizes and the final
+    // dispatcher copy. Clearing the LRU must never clear reservations held by live readers.
+    private static readonly Dictionary<PixelKey, int> Readers = [];
+
+    private sealed class PixelRead : IDisposable
+    {
+        private PixelKey? _key;
+
+        internal void Select(string hash, int size)
+        {
+            if (hash.Length == 0) return;
+            lock (Gate)
+            {
+                Release();
+                var key = new PixelKey(hash, size);
+                Readers[key] = Readers.GetValueOrDefault(key) + 1;
+                _key = key;
+            }
+        }
+
+        private void Release()
+        {
+            if (_key is not { } key) return;
+            if (Readers[key] == 1) Readers.Remove(key);
+            else Readers[key]--;
+            _key = null;
+        }
+
+        public void Dispose()
+        {
+            lock (Gate) Release();
+        }
+    }
     private readonly record struct DecodedCover(CoverRequest Version, CoverThumbnail.Pixels? Pixels);
 
     private enum WorkPriority { Ordinary, Foreground, Priority }
@@ -204,46 +238,58 @@ internal static class CoverLoadQueue
     {
         var priority = prioritize ? WorkPriority.Priority : foreground ? WorkPriority.Foreground : WorkPriority.Ordinary;
         int size = NormalizeSize(pixelSize);
-        var decoded = await EnqueuePixelsAsync(version, size, priority, token, thumbnailOnly).ConfigureAwait(false);
-        bool isFallback = false;
-        if (!thumbnailOnly && version.ArtistImagePath is null && decoded?.Pixels is null && version.IsCurrent() && CanUseThumbnail(version))
+        PixelRead? reservation = new();
+        try
         {
-            // The requested resolution may be new for this display. An existing thumbnail remains
-            // useful when the current original is unavailable, including when the source is offline.
-            var commonSizes = GetThumbnailFallbackSizes(size);
-            var fallback = await ReadFallbackAsync(commonSizes).ConfigureAwait(false);
-            if (fallback is null && version.IsCurrent())
+            reservation.Select(version.ImageHash, size);
+            var decoded = await EnqueuePixelsAsync(version, size, priority, token, thumbnailOnly).ConfigureAwait(false);
+            bool isFallback = false;
+            if (!thumbnailOnly && version.ArtistImagePath is null && decoded?.Pixels is null && version.IsCurrent() && CanUseThumbnail(version))
             {
-                var historicalSizes = await GetOtherCachedThumbnailSizesAsync(version.ImageHash, size, commonSizes, token)
-                    .ConfigureAwait(false);
-                fallback = await ReadFallbackAsync(historicalSizes).ConfigureAwait(false);
-            }
-            if (fallback is not null)
-            {
-                decoded = fallback;
-                isFallback = true;
-            }
-
-            async Task<DecodedCover?> ReadFallbackAsync(IReadOnlyList<int> sizes)
-            {
-                for (int i = 0; i < sizes.Count; i++)
+                // The requested resolution may be new for this display. An existing thumbnail remains
+                // useful when the current original is unavailable, including when the source is offline.
+                var commonSizes = GetThumbnailFallbackSizes(size);
+                var fallback = await ReadFallbackAsync(commonSizes).ConfigureAwait(false);
+                if (fallback is null && version.IsCurrent())
                 {
-                    var alternative = await EnqueuePixelsAsync(version, sizes[i], priority, token, thumbnailOnly: true)
+                    var historicalSizes = await GetOtherCachedThumbnailSizesAsync(version.ImageHash, size, commonSizes, token)
                         .ConfigureAwait(false);
-                    if (alternative is not null) return alternative;
+                    fallback = await ReadFallbackAsync(historicalSizes).ConfigureAwait(false);
                 }
-                return null;
-            }
-        }
-        token.ThrowIfCancellationRequested();
-        if (decoded is not { } result || !result.Version.IsCurrent()) return default;
-        if (result.Pixels is not { } pixels) return new(null, default, result.Version);
+                if (fallback is not null)
+                {
+                    decoded = fallback;
+                    isFallback = true;
+                }
 
-        var color = readColor ? ReadEdgeColor(pixels) : default;
-        if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid);
-        return await dispatcher.EnqueueAsync(() => CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid),
-            prioritize ? DispatcherQueuePriority.High : DispatcherQueuePriority.Normal)
-            .WaitAsync(token).ConfigureAwait(false);
+                async Task<DecodedCover?> ReadFallbackAsync(IReadOnlyList<int> sizes)
+                {
+                    for (int i = 0; i < sizes.Count; i++)
+                    {
+                        reservation!.Select(version.ImageHash, sizes[i]);
+                        var alternative = await EnqueuePixelsAsync(version, sizes[i], priority, token, thumbnailOnly: true)
+                            .ConfigureAwait(false);
+                        if (alternative is not null) return alternative;
+                    }
+                    return null;
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            if (decoded is not { } result || !result.Version.IsCurrent()) return default;
+            if (result.Pixels is not { } pixels) return new(null, default, result.Version);
+
+            var color = readColor ? ReadEdgeColor(pixels) : default;
+            if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid);
+            // WaitAsync can finish while the dispatcher is copying. Exactly one side owns
+            // the reservation, even when cancellation races the callback or dispatch fails.
+            return await dispatcher.EnqueueAsync(() =>
+            {
+                using var copy = Interlocked.Exchange(ref reservation, null);
+                return copy is null ? default : CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid);
+            }, prioritize ? DispatcherQueuePriority.High : DispatcherQueuePriority.Normal)
+                .WaitAsync(token).ConfigureAwait(false);
+        }
+        finally { Interlocked.Exchange(ref reservation, null)?.Dispose(); }
     }
 
     // A bitmap belongs to the dispatcher and consumer that requested it. Its native backing
@@ -561,7 +607,7 @@ internal static class CoverLoadQueue
                 request, cached, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (pixels is null || !CanPublish(version, request, token)) return null;
-        RememberPixels(key, pixels, request.Key.Epoch);
+        if (cached is null) RememberPixels(key, pixels, request.Key.Epoch, fromDisk: true);
         return new(version, pixels);
     }
 
@@ -570,7 +616,7 @@ internal static class CoverLoadQueue
     {
         // Check for a thumbnail before probing an audio file or a directory on the source volume.
         if (!File.Exists(path) || !request.Key.Version.IsLocalCacheCurrent(path, token)) return null;
-        return cached ?? await CoverThumbnail.TryReadAsync(path, request.Key.Size, token).ConfigureAwait(false);
+        return cached ?? await CoverThumbnail.TryReadAsync(path, request.Key.Size, token, TakeEvictedBuffer).ConfigureAwait(false);
     }
 
     private static async Task<DecodedCover?> LoadAndDecodeAsync(Pending request, CancellationToken token)
@@ -686,7 +732,29 @@ internal static class CoverLoadQueue
         }
     }
 
-    private static void RememberPixels(PixelKey key, CoverThumbnail.Pixels pixels, long epoch)
+    // Take a cold slab directly from the existing LRU when admission would evict it.
+    // No extra pool or byte budget. Original decodes and migration outputs may have other owners.
+    private static byte[]? TakeEvictedBuffer(int length)
+    {
+        if (length < 85_000 || length > MaxCachedCoverBytes) return null;
+        lock (Gate)
+        {
+            if (_stopped || _cachedBytes + length <= PixelCacheBudget) return null;
+            var node = Recency.Last;
+            for (int i = 0; i < 8 && node is not null; i++, node = node.Previous)
+            {
+                var entry = node.Value;
+                if (!entry.FromDisk || entry.Pixels.Bytes.Length != length || Readers.ContainsKey(entry.Key)) continue;
+                PixelCache.Remove(entry.Key);
+                Recency.Remove(node);
+                _cachedBytes -= length;
+                return entry.Pixels.Bytes;
+            }
+            return null;
+        }
+    }
+
+    private static void RememberPixels(PixelKey key, CoverThumbnail.Pixels pixels, long epoch, bool fromDisk = false)
     {
         int bytes = pixels.Bytes.Length;
         if (bytes > MaxCachedCoverBytes) return;
@@ -700,7 +768,7 @@ internal static class CoverLoadQueue
                 _cachedBytes -= last.Value.Pixels.Bytes.Length;
                 Recency.RemoveLast();
             }
-            PixelCache.Add(key, Recency.AddFirst(new CacheEntry(key, pixels)));
+            PixelCache.Add(key, Recency.AddFirst(new CacheEntry(key, pixels, fromDisk)));
             _cachedBytes += bytes;
         }
     }

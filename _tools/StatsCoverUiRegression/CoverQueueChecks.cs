@@ -1,4 +1,5 @@
 using CommunityToolkit.WinUI;
+using AnimatedWin2dControls.Impressionist;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -61,6 +62,7 @@ public sealed partial class App
             await CheckArtistPortraitAsync(png);
             await CheckArtistScrollAsync(frame, otherPng);
             await CheckArtistReuseAsync(png, otherPng);
+            await CheckPixelReuseAsync();
             await CheckQueueFullAsync(png);
             await CheckQueueCacheDuringStalledReadsAsync(png);
             await CheckWatchedThumbnailsAsync(png);
@@ -178,6 +180,47 @@ public sealed partial class App
             VisibleCoverLoader.ArtistImages = null;
             frame.Content = null;
         }
+    }
+
+    private async Task CheckPixelReuseAsync()
+    {
+        const int size = 240;
+        var pixels = new byte[size * size * 4];
+        var requests = new CoverRequest[52];
+        for (int i = 0; i < requests.Length; i++)
+        {
+            var hash = $"buffer-fixture-{i}";
+            requests[i] = CoverRequest.Capture(QueuedCover(2100 + i, hash));
+            for (int j = 0; j < pixels.Length; j += 4)
+            {
+                pixels[j + 1] = (byte)(i + 1);
+                pixels[j + 3] = 255;
+            }
+            await CoverThumbnail.WriteAsync(CoverLoadQueue.GetThumbCachePath(hash, size),
+                new(size, size, pixels), static (src, dst) => File.Move(src, dst, true), default);
+        }
+        var path = CoverLoadQueue.GetThumbCachePath(requests[0].ImageHash, size);
+        var reused = await CoverThumbnail.TryReadAsync(path, size, default, _ => pixels);
+        Check(ReferenceEquals(reused?.Bytes, pixels) && pixels[1] == 1 && pixels[^3] == 1,
+            "disk reader fills the exact-size buffer through the final pixel");
+        var wrong = await CoverThumbnail.TryReadAsync(path, size, default, _ => new byte[1]);
+        Check(wrong?.Bytes.Length == pixels.Length, "disk reader rejects wrong-sized buffers");
+
+        async Task<WriteableBitmap> ReadAsync(CoverRequest request)
+        {
+            var result = await CoverLoadQueue.EnqueueVisibleAsync(request, MainWindow.DispatcherQueue,
+                default, size, false, false, thumbnailOnly: true);
+            return (WriteableBitmap)result.Source!;
+        }
+
+        // Exceed the 8 MiB budget, then mix coalesced reads with evictions.
+        var first = await ReadAsync(requests[0]);
+        for (int i = 1; i < requests.Length; i++)
+            Check(ReadGreen(await ReadAsync(requests[i])) == i + 1, "recycled thumbnail has its own pixels");
+        var copies = await Task.WhenAll(Enumerable.Range(0, requests.Length * 2)
+            .Select(i => ReadAsync(requests[i / 2])));
+        Check(ReadGreen(first) == 1 && copies.Select((copy, i) => ReadGreen(copy) == i / 2 + 1).All(ok => ok),
+            "eviction does not overwrite a visible or coalesced thumbnail");
     }
 
     private async Task CheckArtistReuseAsync(byte[] png, byte[] other)

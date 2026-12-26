@@ -17,16 +17,22 @@ public static class CoverThumbnail
 
     public sealed record Pixels(int Width, int Height, byte[] Bytes);
 
-    public static Task<Pixels?> TryReadAsync(string path, int maxDimension, CancellationToken token)
+    public static Task<Pixels?> TryReadAsync(string path, int maxDimension, CancellationToken token) =>
+        TryReadAsync(path, maxDimension, token, null);
+
+    /// <summary>The supplier transfers exclusive ownership of an exact-size buffer for a full read.</summary>
+    public static Task<Pixels?> TryReadAsync(string path, int maxDimension, CancellationToken token,
+        Func<int, byte[]?>? takeBuffer)
     {
         int limit = Math.Min(maxDimension, CoverImageLimits.MaxOutputDimension);
-        return ReadAsync(path, limit, limit, token);
+        return ReadAsync(path, limit, limit, token, takeBuffer);
     }
 
     public static Task<Pixels?> TryReadLegacyResizedAsync(string path, int maxDimension, CancellationToken token) =>
         ReadAsync(path, LegacyMaxDimension, Math.Min(maxDimension, CoverImageLimits.MaxOutputDimension), token);
 
-    private static async Task<Pixels?> ReadAsync(string path, int sourceLimit, int outputLimit, CancellationToken token)
+    private static async Task<Pixels?> ReadAsync(string path, int sourceLimit, int outputLimit, CancellationToken token,
+        Func<int, byte[]?>? takeBuffer = null)
     {
         token.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(path) || outputLimit <= 0) return null;
@@ -42,7 +48,11 @@ public static class CoverThumbnail
                 if (!TryReadHeader(header, stream.Length, sourceLimit, out int width, out int height)) return null;
                 if (Math.Max(width, height) > outputLimit)
                     return await ResizeAsync(stream, width, height, outputLimit, token).ConfigureAwait(false);
-                var bytes = GC.AllocateUninitializedArray<byte>(width * height * 4);
+                token.ThrowIfCancellationRequested();
+                int length = checked(width * height * 4);
+                var bytes = takeBuffer?.Invoke(length);
+                if (bytes is null || bytes.Length != length)
+                    bytes = GC.AllocateUninitializedArray<byte>(length);
                 await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
                 return new(width, height, bytes);
             }

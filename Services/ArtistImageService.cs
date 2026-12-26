@@ -46,6 +46,9 @@ public sealed class ArtistImageService : IArtistImageSource
     private readonly ILogger<ArtistImageService> _logger;
     private string _root = "";
     private bool _enabled;
+    private bool _manualDirectoryMissing;
+    private bool CanFetch => _enabled && !PlaybackCoverCache.IsClearing;
+    bool IArtistImageSource.AutoEnabled => CanFetch;
     private bool _stopped;
     private int _revision;
 
@@ -67,6 +70,7 @@ public sealed class ArtistImageService : IArtistImageSource
         lock (_gate)
         {
             if (_stopped || !clear && _enabled == enabled && _root == (root ?? "")) return;
+            if (_root != (root ?? "")) _manualDirectoryMissing = false;
             _root = root ?? "";
             _enabled = enabled;
             Invalidate();
@@ -96,9 +100,31 @@ public sealed class ArtistImageService : IArtistImageSource
         }
     }
 
-    public bool CanLoad(string name) => _enabled && !_stopped && !PlaybackCoverCache.IsClearing &&
+    public bool CanLoad(string name) => (CanFetch || !_manualDirectoryMissing) && !_stopped &&
         !string.IsNullOrWhiteSpace(_root) && name.Length <= 256 && !string.IsNullOrWhiteSpace(name) &&
         !AppData.UnknownArtists.Contains(name) && !name.Equals("Various Artists", StringComparison.OrdinalIgnoreCase);
+
+    // Called on the owning UI thread. The auto cache remains intact when a manual
+    // portrait replaces it, so resetting works offline and never edits a representative song.
+    internal async Task SetManualAsync(string name, byte[]? bytes, CancellationToken token)
+    {
+        string root;
+        lock (_gate)
+        {
+            if (_stopped || string.IsNullOrWhiteSpace(name) || AppData.UnknownArtists.Contains(name) ||
+                name.Equals("Various Artists", StringComparison.OrdinalIgnoreCase) || name.Length > 256)
+                throw new InvalidOperationException("Invalid artist.");
+            root = _root;
+        }
+        await ManualCoverStore.SetArtistAsync(root, name, bytes, token);
+        lock (_gate)
+        {
+            if (_stopped || root != _root) return;
+            _manualDirectoryMissing = false;
+            Invalidate();
+        }
+        Changed?.Invoke();
+    }
 
     ValueTask<ArtistImage?> IArtistImageSource.LookupAsync(string name, CancellationToken token)
     {
@@ -107,17 +133,35 @@ public sealed class ArtistImageService : IArtistImageSource
             if (!CanLoad(name)) return default;
             if (_index.TryGetValue(name, out var hit))
                 return ValueTask.FromResult(ReferenceEquals(hit, NotOnDisk) ? null : hit);
-            return ReadMetadataAsync(_root, name, _revision, token);
+            return ReadMetadataAsync(_root, name, _revision, CanFetch, !_manualDirectoryMissing, token);
         }
     }
 
-    private ValueTask<ArtistImage?> ReadMetadataAsync(string root, string name, int revision, CancellationToken token) =>
-        new(Task.Run(() => ReadMetadata(root, name, revision, token), token));
+    private ValueTask<ArtistImage?> ReadMetadataAsync(string root, string name, int revision, bool auto,
+        bool manual, CancellationToken token) =>
+        new(Task.Run(() => ReadMetadata(root, name, revision, auto, manual, token), token));
 
-    private ArtistImage? ReadMetadata(string root, string name, int revision, CancellationToken token)
+    private ArtistImage? ReadMetadata(string root, string name, int revision, bool auto, bool manual, CancellationToken token)
     {
         try
         {
+            if (manual)
+            {
+                var original = new FileInfo(ManualCoverStore.ArtistPath(root, name));
+                if (original.Exists && (original.Attributes & FileAttributes.ReparsePoint) == 0 &&
+                    AnimatedWin2dControls.Impressionist.CoverImageLimits.IsEncodedSizeSupported(original.Length))
+                {
+                    using var input = new FileStream(original.FullName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    string digest = Convert.ToHexString(SHA256.HashData(input));
+                    return Record(new(original.FullName, digest, DateTime.MaxValue));
+                }
+                if (!original.Directory!.Exists)
+                {
+                    lock (_gate)
+                        if (revision == _revision) _manualDirectoryMissing = true;
+                }
+            }
+            if (!auto) return Record(NotOnDisk);
             var path = MetadataPath(root, name);
             var info = new FileInfo(path);
             if (!info.Exists) return Record(NotOnDisk);
@@ -172,7 +216,7 @@ public sealed class ArtistImageService : IArtistImageSource
         Flight flight;
         lock (_gate)
         {
-            if (!CanLoad(name)) return null;
+            if (!CanFetch || !CanLoad(name)) return null;
             if (_index.TryGetValue(name, out var newer) && !ReferenceEquals(previous, newer) &&
                 newer.RetryUtc > DateTime.UtcNow) return newer;
             if (!_pending.TryGetValue(name, out flight!))

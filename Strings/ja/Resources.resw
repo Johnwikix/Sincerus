@@ -3928,4 +3928,10 @@ SHA-256: {5}
   <data name="AudioRecoveryFailed" xml:space="preserve">
     <value>オーディオプレーヤーに再接続できませんでした。再生を再開するにはアプリを再起動してください。</value>
   </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>このデバイスでのみカバーを設定</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>元のカバーに戻す</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>アーティスト画像のオプション</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>アーティスト画像のオプション</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>このデバイスでのみアーティスト画像を設定</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>画像の自動選択に戻す</value></data>
 </root>

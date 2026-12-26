@@ -76,6 +76,22 @@
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Glyph="{x:Bind ViewModel.CoverGlyph, Mode=OneWay}" />
                     </Grid>
+                    <Button
+                        x:Uid="ManualArtistMenu"
+                        Width="36" Height="36" MinWidth="36" MinHeight="36" Padding="9"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="18"
+                        Canvas.ZIndex="2"
+                        CornerRadius="18"
+                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                        Visibility="{x:Bind ViewModel.ArtistCoverMenuVisibility, Mode=OneWay}">
+                        <FontIcon Glyph="&#xE70F;" FontSize="16" />
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem x:Uid="ManualArtistCover" Command="{x:Bind ViewModel.ChooseArtistCoverCommand}" />
+                                <MenuFlyoutItem x:Uid="RestoreArtistCover" Command="{x:Bind ViewModel.ResetArtistCoverCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                 </Grid>
             </Border>
             <Grid x:Name="DetailTextGrid" Grid.Row="0" Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">

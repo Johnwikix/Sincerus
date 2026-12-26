@@ -89,4 +89,8 @@
     <Copy SourceFiles="@(FixtureXaml)" DestinationFiles="@(FixtureXaml->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
   <ItemGroup><Compile Include="../../Utils/LocalCoverSource.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Helper/ManualCoverStore.cs" />
+    <Compile Include="../../Services/MusicDatabaseService.ManualCovers.cs" />
+  </ItemGroup>
 </Project>

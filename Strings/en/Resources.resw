@@ -3928,4 +3928,10 @@ Server: {1}</value>
   <data name="AudioRecoveryFailed" xml:space="preserve">
     <value>Could not reconnect to the audio player. Restart the app to restore playback.</value>
   </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>Set cover on this device</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>Restore original cover</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Artist image options</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Artist image options</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>Set artist image on this device</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Restore automatic image</value></data>
 </root>

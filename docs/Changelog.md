@@ -1,3 +1,10 @@
+## 2026-12-26 本机自选封面、艺术家图片与缩略图复用
+
+- `MusicDetailControl.xaml`、`MusicGroupDetailControl.xaml` 在详情图片上提供本机选图和恢复入口。歌曲按版本生效，艺术家按名称生效，关闭自动获取后仍可用。
+- `ManualCoverStore.cs`、`MusicDatabaseService.ManualCovers.cs`、`ArtistImageService.cs` 将自选原图保存在当前封面缓存目录的 `ManualCovers` 下，不写音频文件，常规清理保留原图。
+- `CoverLoadQueue.cs`、`CoverThumbnail.cs` 在原有像素缓存需要淘汰时复用同尺寸的闲置磁盘缩略图缓冲区，保护并发读取和 UI 复制。
+- `VisibleCoverLoader.cs` 让艺术家网格复用 WinUI 的有效视口通知，减少滚动期间逐卡片遍历父节点和创建坐标变换对象。
+
 ## 2026-12-26 艺术家头像过滤与快速滚动优化
 
 - `LrcService.ArtistImages.cs`、`ArtistImageService.cs` 过滤已确认的 QQ 默认头像及其旧缓存，继续尝试网易云。各来源连续失败 3 次后独立暂停 30 秒。

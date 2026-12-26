@@ -669,6 +669,20 @@ static async Task CheckMatchedCoverRecoveryAsync(string fixtures, string image)
             byte[] restored = await File.ReadAllBytesAsync(raw);
             Check(bytes.AsSpan().SequenceEqual(restored), kind + " matching cache changed the image bytes.");
             Check(request.IsCurrent(), kind + " matching cache changed the assigned cover identity or source metadata.");
+
+            string manual = await ManualCoverStore.SaveSongAsync(root, music.Id, bytes, default);
+            music.CoverOverridePath = manual;
+            var display = CoverRequest.Capture(music);
+            var selected = await ToolUtils.ReadCoverAsync(display, default);
+            Check(selected is { } picked && picked.Bytes.AsSpan().SequenceEqual(bytes) && display.ImageHash != hash &&
+                ToolUtils.FindRawCachePath(display.ImageHash) == manual &&
+                Path.GetDirectoryName(ToolUtils.GetDisplayCoverCachePath(manual)) == Path.Combine(root, "Cache", "Display"),
+                "The song grid, playback and display cache must share the local selection.");
+            CoverDiskMaintenance.Clear(root);
+            Check(File.Exists(manual), "Clearing generated covers removed a manual original.");
+            music.CoverOverridePath = "";
+            ManualCoverStore.DeleteSong(root, music.Id, manual);
+            Check(!File.Exists(manual) && request.IsCurrent(), "Reset did not recover the previous cover key.");
         }
     }
     finally

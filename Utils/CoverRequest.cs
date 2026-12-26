@@ -19,7 +19,9 @@ internal readonly record struct CoverRequest(
         this with { ArtistImagePath = path, ImageHash = hash, CoverOverridePath = "" };
 
     internal static CoverRequest Capture(Music music) => new(
-        music, music.Id, music.SourceId, music.Path ?? "", music.ImageHash ?? "",
+        music, music.Id, music.SourceId, music.Path ?? "",
+        music.CoverOverridePath is { } path && path.EndsWith(".manual", System.StringComparison.OrdinalIgnoreCase)
+            ? System.IO.Path.GetFileNameWithoutExtension(path) : music.ImageHash ?? "",
         music.CoverSourceStamp ?? "", music.CoverOverridePath ?? "", music.CoverAudioWriteTicks,
         music.Extension ?? "", music.Title ?? "", music.Author ?? "", music.Album ?? "");
 

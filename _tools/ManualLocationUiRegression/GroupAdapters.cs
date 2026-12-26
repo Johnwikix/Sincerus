@@ -79,6 +79,9 @@ namespace WinUIMusicPlayer.View.Controls
         public string ThirdTitle => "";
         public System.Windows.Input.ICommand? PlayAllCommand => null;
         public System.Windows.Input.ICommand? AlbumInfoChangedCommand => null;
+        public Visibility ArtistCoverMenuVisibility => CoverArtistName is null ? Visibility.Collapsed : Visibility.Visible;
+        public System.Windows.Input.ICommand? ChooseArtistCoverCommand => null;
+        public System.Windows.Input.ICommand? ResetArtistCoverCommand => null;
         public Visibility IsAlbumDetail => Visibility.Collapsed;
         public Music? SelectedMusic { get; set; }
         public bool CanLocateCurrentTrack(Music? music, int count) => false;

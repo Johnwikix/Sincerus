@@ -90,6 +90,12 @@ internal sealed class VisibleCoverLoader
         var rootContent = root?.Content;
         var scrollViewport = FindScrollViewport(frame, rootContent, out var outerViewports, out bool usesRootBounds,
             out bool usesEffectiveViewport, out var scope);
+        // Artist tiles already receive WinUI's clipped viewport. Use the existing host
+        // observer for layout/activation changes, without walking every tile's parents
+        // and constructing a Transform for every intermediate scroll event.
+        if (_usesCoverSize && !_prioritize && _artistName is not null && scope is not null &&
+            scrollViewport?.Viewer is not null)
+            usesEffectiveViewport = true;
         if (ReferenceEquals(_frame, frame) && ReferenceEquals(_root, root) &&
             ReferenceEquals(_scrollViewport, scrollViewport) && ReferenceEquals(_scope, scope) &&
             _usesRootBounds == usesRootBounds &&
@@ -791,6 +797,8 @@ internal sealed class VisibleCoverLoader
         }
         else if (cached is not null && cached.RetryUtc > DateTime.UtcNow)
             return false;
+
+        if (!source.AutoEnabled) return displayed;
 
         // While waiting for a portrait, reuse a ready song thumbnail. Never start another
         // file scan, WebDAV read or online album search just to populate the placeholder.

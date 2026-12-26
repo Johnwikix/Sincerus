@@ -3928,4 +3928,10 @@ Server: {1}</value>
   <data name="AudioRecoveryFailed" xml:space="preserve">
     <value>Die Verbindung zum Audioplayer konnte nicht wiederhergestellt werden. Starten Sie die App neu, um die Wiedergabe fortzusetzen.</value>
   </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>Cover auf diesem Gerät festlegen</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>Originalcover wiederherstellen</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Optionen für das Künstlerbild</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Optionen für das Künstlerbild</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>Künstlerbild auf diesem Gerät festlegen</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Automatisches Bild wiederherstellen</value></data>
 </root>

@@ -137,6 +137,20 @@ internal static class CoverPipelineRegression
                 await WaitForMediaAsync(music, 427, 1280);
                 Check(ReferenceEquals(state.Playback.CurrentPlayingMusic, music) && music.CoverSourceStamp == oldStamp,
                     "更新远程封面标识会在同一首歌中刷新播放页和系统媒体缩略图");
+
+                var small = ToolUtils.FindRawCachePath("small");
+                var digest = System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(small));
+                var manualKey = "1-" + Convert.ToHexString(digest);
+                var selected = Path.Combine(Path.GetDirectoryName(small)!, manualKey + ".manual");
+                File.Copy(small, selected, overwrite: true);
+                media.SystemMediaControls.DisplayUpdater.MusicProperties.Title = "waiting for the manual cover";
+                music.CoverOverridePath = selected;
+                await WaitForDisplayedCoverAsync(manualKey, requirePalette: true);
+                await WaitForMediaAsync(music, 320, 200);
+                media.SystemMediaControls.DisplayUpdater.MusicProperties.Title = "waiting for the original cover";
+                music.CoverOverridePath = "";
+                await WaitForDisplayedCoverAsync(updatedHash, requirePalette: true);
+                await WaitForMediaAsync(music, 427, 1280);
             }
             finally
             {
