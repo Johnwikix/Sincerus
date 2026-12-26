@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using SQLitePCL;
 using System.Threading.Tasks;
+using static WinUIMusicPlayer.Services.AudioAnalysis.AnalysisSourceSql;
 namespace WinUIMusicPlayer.Services.AudioAnalysis;
 /// <summary>持久化分析开关，默认启用低占空比本地分析。</summary>
 public sealed class AnalysisSettings
@@ -52,11 +53,8 @@ public sealed class AnalysisSource
     public bool MatchesFile(FileInfo file) => file.Exists && (CueTrackNo == 0
         || (file.Length == CueSourceLength && file.LastWriteTimeUtc.Ticks == CueSourceModifiedTicks));
 }
-/// <summary>同步消费SQLite借用的特征视图，返回前不得保留span。</summary>
-public delegate void VisitAnalysisVector(int musicId, ReadOnlySpan<float> vector);
-
 /// <summary>按64行分页；连接由主程序数据库服务拥有。</summary>
-public sealed class AnalysisRepository(SQLiteAsyncConnection connection, Func<string>? cacheRoot = null)
+public sealed class AnalysisRepository(SQLiteAsyncConnection connection, Func<string>? cacheRoot = null) : IAnalysisVectors
 {
     private string? _attachedPath;
     private int _revision;
@@ -144,22 +142,10 @@ public sealed class AnalysisRepository(SQLiteAsyncConnection connection, Func<st
 
     private string SourceSelectSql => cacheRoot is null ? SourcesMain : SourcesCache;
     private static readonly string SourcesCache = SourcesMain.Replace("main.AnalysisRecord", "features.AnalysisRecord", StringComparison.Ordinal);
-    private const string CueSourceJoin = "LEFT JOIN CueSource cs ON cs.CueSheetId=m.CueSheetId AND cs.Path=m.Path COLLATE NOCASE ";
-    private const string VisibleLocal = "m.SourceId=0 AND COALESCE(m.IsCueContainer,0)=0 AND COALESCE(m.IsMissing,0)=0 AND COALESCE(m.IsDetached,0)=0 " +
-        "AND (COALESCE(m.CueTrackNo,0)=0 OR (m.CueMappingActive=1 AND cs.Path IS NOT NULL AND m.SampleRate=cs.SampleRate " +
-        "AND m.StartSample>=0 AND m.EndSample>m.StartSample AND m.EndSample<=cs.TotalSamples))";
-    private const string VisibleRemote = "m.SourceId<>0 AND r.Missing=0 AND r.Length>0 AND r.ETag<>'' AND substr(r.ETag,1,2)<>'W/' " +
-        "AND EXISTS(SELECT 1 FROM WebDavSource s WHERE s.Id=m.SourceId AND s.Enabled=1)";
-    private const string SourceKeySql =
-        "CASE WHEN m.SourceId<>0 THEN m.SourceId||char(31)||r.Href||char(31)||r.ETag||char(31)||r.Modified||char(31)||r.Length " +
-        "WHEN COALESCE(m.CueTrackNo,0)=0 THEN m.Path ELSE m.Path||char(31)||m.CueSheetId||char(31)||m.CueTrackNo||char(31)||m.SampleRate " +
-        "||char(31)||m.StartSample||char(31)||m.EndSample||char(31)||cs.Length||char(31)||cs.LastWriteUtcTicks END";
     private const string SourceColumns =
         "SELECT m.Id,m.SourceId,m.Path,m.Title,m.CueTrackNo,m.StartSample,m.EndSample,m.SampleRate,r.Href,r.Length,r.ETag,r.Modified," +
         "cs.Length AS CueSourceLength,cs.LastWriteUtcTicks AS CueSourceModifiedTicks," + SourceKeySql + " AS SourceKey,a.Version AS StatusVersion," +
         "a.Fingerprint AS StatusFingerprint,length(a.Data) AS StatusDataLength,a.RetryAfterTicks AS StatusRetryTicks ";
-    private const string SourceJoins = "LEFT JOIN RemoteTrack r ON r.MusicId=m.Id " + CueSourceJoin;
-    private const string VisibleSources = "((" + VisibleLocal + ") OR (" + VisibleRemote + "))";
     private const string SourcesMain = SourceColumns + "FROM Music m " + SourceJoins +
         "LEFT JOIN main.AnalysisRecord a ON a.MusicId=m.Id WHERE " + VisibleSources;
 

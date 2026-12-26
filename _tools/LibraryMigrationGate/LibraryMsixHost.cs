@@ -30,6 +30,7 @@ internal static partial class LibraryMsixHost
         public (bool Enabled, long? Limit) Policy => (Cache.Enabled, Cache.Policy?.LimitBytes);
         public void ClearRemote(string root) => Cache.Clear(root, local);
         public void Refresh() { }
+        public (string State, Action<bool>? Finish) ReserveAnalysisRetry(DateTime cutoff) => ("no_failures", null);
 
         internal void Acquire()
         {
@@ -173,6 +174,7 @@ internal static partial class LibraryMsixHost
                         case "job-expire":
                             await db.ExecuteAsync("UPDATE AutomationJob SET LeaseUntil=0 WHERE State IN ('canceling','running')");
                             continue;
+                        case "seed-discovery": await SeedDiscoveryAsync(db, local); continue;
                         case "seed-catalog": await SeedCatalogAsync(db, local); continue;
                         case "seed-edits": await SeedEditsAsync(db, local); continue;
                         case "crash-prepare": Interlocked.Exchange(ref CrashDuringPreparation, 1); continue;
@@ -279,7 +281,7 @@ internal static partial class LibraryMsixHost
         var policy = new ReadPolicy("", "", false, "", "", WriteUntil: 1, AllowFileWrites: true);
         var expired = new Registration("", "", 1, 1, 2, "", "", policy, Wire.SupportedMain, Wire.SupportedSong, 1);
         if (AutomationCommands.EffectiveTier(expired) != 1) throw new Exception("Expired grant");
-        foreach (int version in new[] { 27, 28, 29 })
+        foreach (int version in new[] { 27, 28, 29, 30 })
         {
             var active = expired with { Policy = policy with { WriteUntil = 1234 } };
             var earlier = active with { Schema = version };

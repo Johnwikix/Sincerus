@@ -2,11 +2,17 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 51 / 55 / 113 个 MCP 工具，其中 76 个完整支持双模，歌单导入和缓存清理部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
+先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 59 / 63 / 125 个 MCP 工具，其中 87 个完整支持双模，歌单导入和缓存清理部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
 
 文件与图片查重可在包内 `LibraryAutomation/Checks` 临时目录保存加密的分页进度。每个会话最多 64 MiB，最多 16 个并发会话，6 小时后过期，由后续检查回收。续页请保持参数、库和授权不变。
 
 播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**曲库与播放器管理**（可修改曲库、撤销更改、压缩数据库、导出原词和音频路径、导出或覆盖 M3U/M3U8 文件、删除远程歌单、控制播放、清理缓存和修改设置，拦截 `writeFile: true`）、**另可写入标签与歌词**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
+
+智能歌单默认预演。`smart.planHash`、`smart.planToken` 和 `smart.expiresAt` 用于核对计划及截止时间。确认后在同一授权下保留原参数，追加 `--apply --plan-hash H --plan-token T --request-id R`。JSON 规则使用 `version=1`，单层 `all` 或 `any` 最多 16 条，`orderBy` 最多 3 条，`limit` 为 1–500。按版本筛选后，同歌只保留一个匹配版本。`daily` 以 UTC 零点为界。
+
+```json
+{"version":1,"all":[{"field":"genre","op":"contains","value":"Jazz"},{"field":"notPlayedDays","op":"gte","value":90}],"orderBy":[{"field":"lastPlayed","direction":"asc"}],"limit":50}
+```
 
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
@@ -114,6 +120,18 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | jobs_get | jobs get J | 双模，二档，MCP write。jobId 来自 jobs.jobId。返回 jobs.job 的状态、版本、阶段和已提交位置，jobs.items 是逐页体检结果或备份 ID |
 | jobs_cancel | jobs cancel J | 双模，二档，MCP write。传 jobId、requestId，canceling 表示等待当前单元收尾。已完成项保留 |
 | jobs_resume | jobs resume J | 双模，二档，MCP write。传 jobId、version 和新 requestId。只恢复 paused 或 interrupted。体检恢复时先复核权限，按原凭据校验已提交位置后重新签发续页凭据 |
+| analysis_get | analysis get | 双模，一档。musicId 查版本，discovery.enabled 与 track.state 分开。仅检查已提交特征，不打开分析开关。cache_unavailable 表示未知 |
+| analysis_missing | analysis missing | 双模，一档。可选 state（missing、stale、failed、unsupported）、sourceId、limit（1–200，默认 50）、cursor。计数为本页已检查版本，空页也应按 discovery.cursor 续读 |
+| analysis_retry | analysis retry | 仅在线，二档和 MCP write。必填 requestId。仅接受一轮截止请求时已有的失败项，返回 accepted、disabled、already_queued 或 no_failures。受理不保证完成，进度查 maintenance analysis-status |
+| recommend_similar | recommend similar | 双模，一档。musicId 按校准余弦找相似版本，排除同歌。无种子特征返回 analysis_missing，仅显式 fallback=tags 时改按标签。推荐均支持 limit（1–100，默认 50）、sourceId、favorite、excludePlayedDays，不写曝光，不联网 |
+| recommend_personal | recommend personal | 双模，一档。batch 默认 0。沿用首页候选和多样性规则，单独选择主列表。仅在线且当前账号内存缓存有效时使用社区数据。看 discovery.signalsUsed、signalsUnavailable 和 isColdStart |
+| recommend_rediscover | recommend rediscover | 双模，一档。olderThanDays 默认 90，只重听曾有效播放的歌曲。无历史时为空 |
+| recommend_explain | recommend explain | 双模，一档。musicId 指定待解释版本，可选 seedMusicId 解释相似性，否则解释个性化。可传 discovery.contextToken 复用上次排序的时点和筛选，输入变化返回 context_changed。score 为排序依据 |
+| playlists_generate | playlists generate | 双模，一档预演，二档和 MCP write 可提交。name 必填，可组合 genre、minBitDepth、notPlayedDays、sourceId、favorite 或使用 input 指定本地 UTF-8 JSON 规则文件（≤64 KiB）。limit 1–500，默认 50，文件和参数只能指定一次。dynamic 保存规则，schedule 可选 manual（默认）、on-library-change、daily |
+| playlists_rule_get | playlists rule-get | 双模，一档。playlistId。查看保存的规则、ruleVersion、materializedHash、lastRun、nextTrigger 和 pauseReason |
+| playlists_rule_set | playlists rule-set | 双模，二档计划。playlistId、input，可选 schedule。仅修改已有动态歌单，保留仍匹配的 entryId。返回增减、保留、移位和版本替换数 |
+| playlists_refresh | playlists refresh | 双模，二档计划。playlistId。按预演时点重算并差量更新，无条目变化时保持歌单修订。自动更新只在播放器运行且写授权有效时执行。手动编辑或远端绑定后暂停 |
+| playlists_rule_detach | playlists rule-detach | 双模，二档计划。playlistId。删除规则，保留歌单、条目、音频和远端内容 |
 | maintenance_sources | maintenance sources | 双模，一档。脱敏目录、歌曲数、来源与最后扫描时间。离线 snapshot 为 true，省略活动扫描进度 |
 | maintenance_scan_status | maintenance scan-status | 仅在线，一档及以上。返回本地曲库忙碌状态与远程扫描状态 |
 | maintenance_scan_trigger | maintenance scan-trigger | 仅在线，二档及以上。异步入队立即返回；`scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 至多选一 |

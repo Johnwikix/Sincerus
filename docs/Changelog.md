@@ -1,3 +1,9 @@
+## 2026-12-26 音频分析查询、本地推荐与智能歌单
+
+- `External/Sincerus.Cli` 和 `Services/Automation` 新增 12 个 MCP 工具，read / export / write 共 59 / 63 / 125 个。87 个完整双模，另 2 个部分双模。
+- `DiscoveryActions*.cs` 检查已存特征并按相似度、个人偏好和收听历史推荐，支持按上次查询解释排序。`AudioNeighborProfile.cs` 固定近邻和相似度的向量求和顺序，避免在线和离线产生分数偏差。失败分析只在本体运行时接受一轮重试。
+- `SmartActions*.cs` 支持按规则预演、创建、调整和解除动态歌单，手动编辑后暂停自动刷新。`LibraryDatabaseMigration.Smart.cs` 升级至 v31 保存规则，自动更新需要本体运行和二档授权。
+
 ## 2026-12-26 曲库浏览、体检任务、受管备份与图片管理
 
 - `External/Sincerus.Cli` 与 `Services/Automation` 新增 29 个 MCP 工具，read / export / write 共 51 / 55 / 113 个。76 个完整双模，歌单导入及缓存清理部分双模。

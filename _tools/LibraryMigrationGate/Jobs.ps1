@@ -28,7 +28,7 @@ function Test-ManagedCopy([string]$route) {
     $dir = Join-Path (Split-Path $db) "ManualBackups\$jobId"
     $manifest = Get-Content -LiteralPath "$dir\manifest.json" -Raw | ConvertFrom-Json
     Assert-Fixture ($manifest.digest -eq (Get-FileHash -LiteralPath "$dir\library.db").Hash -and
-        $manifest.version -eq 30 -and $manifest.musicCount -ge 3 -and $manifest.songCount -ge 1 -and
+        $manifest.version -eq 31 -and $manifest.musicCount -ge 3 -and $manifest.songCount -ge 1 -and
         !(Test-Path "$dir\library.db-*") -and $manifest.externalDependencies -contains 'audio') 'Backup verification mismatch'
     $summary = (Invoke-Query $route @('library','backups','--kind','all')).jobs
     Assert-Fixture (($summary.backups | Where-Object backupId -EQ $jobId).status -eq 'verified' -and

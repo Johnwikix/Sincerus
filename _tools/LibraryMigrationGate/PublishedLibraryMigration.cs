@@ -186,8 +186,8 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     Report("independent backup restore", restored);
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
-    Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*'") == 0,
-        "backup predates v23-v30 automation objects");
+    Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*' OR name GLOB 'SmartPlaylistRule*'") == 0,
+        "backup predates v23-v31 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -384,55 +384,81 @@ using (var restored28 = new SQLiteConnection(copy28, SQLiteOpenFlags.ReadOnly))
 OpenLibrary(v28Dir, local, _ => throw new InvalidOperationException("Repeated v29 backup")).CloseAsync().GetAwaiter().GetResult();
 Console.WriteLine("PASS v28 receipt, DDL rollback, independent backup restore, reuse, v29 reopen");
 
-// 已有 v29 仍保留旧批次回执和库身份。模拟升级在写入 user_version 前中断。
-string v29Dir = Directory.CreateDirectory(Path.Combine(root, "v29-jobs")).FullName;
-string v29Path = Path.Combine(v29Dir, activeName);
-OpenLibrary(v29Dir, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
-using (var seed29 = new SQLiteConnection(v29Path, SQLiteOpenFlags.ReadWrite))
+VerifySchemaUpgrade(29, "AutomationJob", "IX_AutomationJob_Created", RemoveJobSchema);
+VerifySchemaUpgrade(30, "SmartPlaylistRule", "IX_SmartPlaylistRule_Due", RemoveSmartSchema);
+
+void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<SQLiteConnection> remove)
 {
-    RemoveJobSchema(seed29);
-    seed29.Execute("INSERT INTO AutomationReceipt(InstanceId,RequestId,Digest,Result,BatchId) VALUES('i','r','d','unchanged','b')");
-    seed29.Execute("PRAGMA main.user_version=29");
-    // 冲突对象阻断 v30 的索引创建，保留其它迁移表，验证整个升级事务回滚。
-    seed29.Execute("CREATE TABLE IX_AutomationJob_Created (Id INTEGER)");
+    string folder = Directory.CreateDirectory(Path.Combine(root, $"v{sourceVersion}-{table}")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        remove(seed);
+        seed.Execute("INSERT INTO AutomationReceipt(InstanceId,RequestId,Digest,Result,BatchId) VALUES('i','r','d','unchanged','b')");
+        if (sourceVersion >= 30)
+            seed.Execute("""
+                INSERT INTO AutomationJob(JobId,InstanceId,Kind,GrantRevision,PolicyRevision,Tier,State,Version,Payload,
+                    Created,LeaseUntil,Heartbeat,Stage) VALUES('j','i','doctor',1,2,2,'paused',7,'{}',10,0,10,'files')
+                """);
+        seed.Execute($"PRAGMA main.user_version={sourceVersion}");
+        // 冲突对象阻断索引创建，验证表和版本号在同一事务回滚。
+        seed.Execute($"CREATE TABLE {index} (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException($"{table} interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains(index, StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, sourceVersion);
+        Check(failed.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info(?)", table) == 0,
+            $"failed {table} DDL rolled back");
+        failed.Execute($"DROP TABLE {index}");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, $"v{sourceVersion} backup reused");
+        Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationJob','AutomationJobItem','SmartPlaylistRule')") == 3 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?", index) == 1,
+              $"{table} schema and receipt");
+        if (sourceVersion >= 30)
+            Check(db.ExecuteScalar<int>("SELECT Version FROM AutomationJob WHERE JobId='j' AND Stage='files' AND State='paused'") == 7,
+                "v30 job identity retained");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, $"v{sourceVersion}-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, sourceVersion);
+        Check(restored.ExecuteScalar<string>("SELECT Result FROM AutomationReceipt WHERE RequestId='r'") == "unchanged" &&
+            restored.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info(?)", table) == 0, $"v{sourceVersion} restored receipt");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException($"Repeated {table} backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v{sourceVersion} receipt, DDL rollback, independent backup restore, reuse, v{currentVersion} reopen");
 }
-string? v29Backup = null;
-try
+
+void RemoveSmartSchema(SQLiteConnection db)
 {
-    OpenLibrary(v29Dir, local, path => v29Backup = path).CloseAsync().GetAwaiter().GetResult();
-    throw new InvalidOperationException("v30 interruption not exercised");
+    foreach (string table in new[] { "Music", "Song", "WebDavSource", "PlaybackHistory" })
+        foreach (string operation in new[] { "INSERT", "UPDATE", "DELETE" })
+            db.Execute($"DROP TRIGGER IF EXISTS SmartPlaylistRule_{table}_{operation}");
+    db.Execute("DROP TRIGGER IF EXISTS SmartPlaylistRule_Delete");
+    db.Execute("DROP TABLE IF EXISTS SmartPlaylistRule");
 }
-catch (SQLiteException error) when (error.Message.Contains("IX_AutomationJob_Created", StringComparison.Ordinal)) { }
-using (var failed29 = new SQLiteConnection(v29Path, SQLiteOpenFlags.ReadWrite))
-{
-    CheckVersionAndHealth(failed29, 29);
-    Check(failed29.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info('AutomationJob')") == 0,
-        "failed v30 DDL rolled back");
-    failed29.Execute("DROP TABLE IX_AutomationJob_Created");
-}
-string? v29Retry = null;
-var upgraded29 = OpenLibrary(v29Dir, local, path => v29Retry = path);
-try
-{
-    var db29 = upgraded29.GetConnection();
-    CheckVersionAndHealth(db29, currentVersion);
-    Check(v29Backup != null && v29Retry == v29Backup, "v29 backup reused");
-    Check(db29.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
-          db29.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationJob','AutomationJobItem')") == 2, "v30 schema and receipt");
-}
-finally { upgraded29.CloseAsync().GetAwaiter().GetResult(); }
-string copy29 = Path.Combine(root, "v29-restored.db");
-File.Copy(v29Backup!, copy29);
-using (var restored29 = new SQLiteConnection(copy29, SQLiteOpenFlags.ReadOnly))
-{
-    CheckVersionAndHealth(restored29, 29);
-    Check(restored29.ExecuteScalar<string>("SELECT Result FROM AutomationReceipt WHERE RequestId='r'") == "unchanged", "v29 restored receipt");
-}
-OpenLibrary(v29Dir, local, _ => throw new InvalidOperationException("Repeated v30 backup")).CloseAsync().GetAwaiter().GetResult();
-Console.WriteLine("PASS v29 receipt, DDL rollback, independent backup restore, reuse, v30 reopen");
 
 void RemoveJobSchema(SQLiteConnection db)
 {
+    RemoveSmartSchema(db);
     db.Execute("DROP TABLE IF EXISTS AutomationJobItem");
     db.Execute("DROP TABLE IF EXISTS AutomationJob");
 }

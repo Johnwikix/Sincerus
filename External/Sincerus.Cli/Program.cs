@@ -163,7 +163,7 @@ internal static partial class Program
               Sincerus -> Settings -> General -> Command-line and MCP access
             """;
         const string prefix = "  sincerus-cli.exe ";
-        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp).Split('\n'))
+        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp, DiscoveryHelp, SmartHelp).Split('\n'))
         {
             string text = line.TrimEnd();
             if (text.StartsWith(prefix, StringComparison.Ordinal))

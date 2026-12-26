@@ -70,10 +70,10 @@ internal static partial class AutomationPlaylistEdits
         return new("ok", Playlist: result with { Playlist = current });
     }
 
-    private static void AdvanceRevision(sqlite3 db) => BatchSql.RequireOne(db,
+    internal static void AdvanceRevision(sqlite3 db) => BatchSql.RequireOne(db,
         "UPDATE RemoteSyncConfiguration SET LibraryRevision=LibraryRevision+1 WHERE Id=1");
 
-    private static int InsertPlaylist(sqlite3 db, string name, bool imported)
+    internal static int InsertPlaylist(sqlite3 db, string name, bool imported, bool localOnly = false)
     {
         BatchSql.RequireOne(db, """
             INSERT INTO PlayList(Name,CreationOrigin,SongCount,SortOrder)
@@ -81,6 +81,7 @@ internal static partial class AutomationPlaylistEdits
             """, name, imported ? 4 : 0);
         int id = checked((int)raw.sqlite3_last_insert_rowid(db));
         AdvanceRevision(db);
+        if (localOnly) return id;
         // 不为未登记账号生成可被下一次登录认领的创建意图。
         BatchSql.Execute(db, """
             INSERT OR IGNORE INTO RemoteSyncPlaylistCreateIntent(SourceId,LocalId,AccountKey)

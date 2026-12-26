@@ -11,7 +11,7 @@ using WinUIMusicPlayer.Services.Llm;
 namespace WinUIMusicPlayer.Services.Automation;
 
 // 配置与停止由设置 VM 串行调用。有界多实例并发管道：只读与转码并发，变更操作经写入门闩串行，停止时排空全部活动连接与数据库操作。
-internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
+internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
     MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null, CancellationToken lifetime = default,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runSettings = null,
     PlaylistAutomationService? runPlaylists = null,
@@ -103,6 +103,8 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             var pipes = OpenPipes();
             _stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
             _server = ServeAsync(pipes, next, _stop.Token);
+            if (next.Access == 2)
+                _server = Task.WhenAll(_server, RunSmartRulesAsync(next, _stop.Token));
             WriteUntil = next.Policy.WriteUntil;
             AllowFileWrites = next.Policy.AllowFileWrites;
             return WriteUntil > 0 ? (AllowFileWrites ? 3 : 2) : 1;
@@ -115,7 +117,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
     }
 
     internal static bool CompatibleUpgrade(Registration previous, Registration? registered) =>
-        registered is { Schema: 27 or 28 or 29 } && previous.Schema == Wire.SupportedMain &&
+        registered is { Schema: 27 or 28 or 29 or 30 } && previous.Schema == Wire.SupportedMain &&
         registered with { Schema = Wire.SupportedMain } == previous;
 
     internal static int ResolveExistingTier(Registration previous, bool same, bool match, long now)
@@ -244,7 +246,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         var context = new AutomationContext(query, grant, location.Local, database.DatabasePath, true, token,
             (_, action) => database.RunInTransactionAsync(db => action(db.Handle)),
             () => service.EnterAutomationMetadataAsync(token), PublishArtAsync,
-            () => LibraryOperationGate.EnterAsync(token, reportBusy: false), runtime);
+            () => LibraryOperationGate.EnterAsync(token, reportBusy: false), runtime, publishSmart: PublishSmartAsync);
         try { return await context.ExecuteAsync(description).ConfigureAwait(false); }
         catch (SQLiteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (SQLiteException error) { throw MapSqliteException(error); }

@@ -22,6 +22,7 @@ public sealed class AudioAnalysisService(MusicDatabaseService database, RemoteAu
     private readonly AudioAnalysisFailureLog _failures = new(failureLogger);
     private Task _failureLoop = Task.CompletedTask;
     private RetryRequest? _retry;
+    private RetryRequest? _reservation;
     private bool _sweepRequested;
     private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(lifecycle.StoppingToken);
     private readonly SemaphoreSlim _wake = new(0, 1);
@@ -78,6 +79,7 @@ public sealed class AudioAnalysisService(MusicDatabaseService database, RemoteAu
                 if (!enabled)
                 {
                     _retry = null;
+                    _reservation = null;
                     _scan?.Cancel();
                 }
             }
@@ -90,16 +92,34 @@ public sealed class AudioAnalysisService(MusicDatabaseService database, RemoteAu
     /// <summary>Accept at most one manual pass; the analysis loop remains the only worker owner.</summary>
     public Task<bool> RetryFailedAsync()
     {
+        var reservation = ReserveRetry(DateTime.UtcNow);
+        reservation.Finish?.Invoke(true);
+        return Task.FromResult(reservation.State == "accepted");
+    }
+
+    // 自动化入口先预留一轮，在回执事务真正提交后才唤醒唯一执行者。回滚释放名额。
+    internal (string State, Action<bool>? Finish) ReserveRetry(DateTime cutoff)
+    {
         lock (_gate)
         {
-            if (!_started || !_enabled || _stop.IsCancellationRequested || _retry is not null || Progress.Failed == 0)
-                return Task.FromResult(false);
+            if (!_started || _stop.IsCancellationRequested) return ("not_ready", null);
+            if (!_enabled) return ("disabled", null);
+            if (_retry != null || _reservation != null) return ("already_queued", null);
+            if (Progress.Failed == 0) return ("no_failures", null);
 
-            // A failure created by an attempt already in flight must not be retried by this request.
-            _retry = new(DateTime.UtcNow.Add(FailureBackoff).Ticks);
-            Publish(Progress);
-            Signal();
-            return Task.FromResult(true);
+            var request = _reservation = new(cutoff.Add(FailureBackoff).Ticks);
+            return ("accepted", committed =>
+            {
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_reservation, request)) return;
+                    _reservation = null;
+                    if (!committed || !_enabled || _stop.IsCancellationRequested) return;
+                    _retry = request;
+                    Signal();
+                    Publish(Progress);
+                }
+            });
         }
     }
 

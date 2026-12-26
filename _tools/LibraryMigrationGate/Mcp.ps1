@@ -57,7 +57,7 @@ function Stop-McpSession {
 
 function Assert-McpCatalog($catalog, [string]$profile) {
     # The MCP session profile limits the tool surface independently of the player's persistent grant.
-    $expectedCounts = @{read=51; export=55; write=113}
+    $expectedCounts = @{read=59; export=63; write=125}
     Assert-Fixture ($catalog.Count -eq $expectedCounts[$profile] -and
         ($catalog.name | Sort-Object -Unique).Count -eq $catalog.Count) "Unexpected MCP $profile tool count"
     $status = ($catalog | Where-Object name -EQ 'library_status').description
@@ -69,7 +69,13 @@ function Assert-McpCatalog($catalog, [string]$profile) {
         ($catalog | Where-Object name -EQ 'favorites_list').annotations.readOnlyHint) 'Missing read-only collection tools'
 
     $canWrite = $profile -eq 'write'
-    foreach ($name in 'playlists_remote_delete','maintenance_cache_trim','playback_queue_clear') {
+    $generate = $catalog | Where-Object name -EQ 'playlists_generate'
+    Assert-Fixture ($generate.annotations.readOnlyHint -eq (-not $canWrite) -and
+        $generate.annotations.destructiveHint -eq $canWrite) "Wrong smart playlist hints for $profile"
+    foreach ($key in 'apply','planHash','planToken','requestId') {
+        Assert-Fixture (($generate.inputSchema.properties.PSObject.Properties.Name -contains $key) -eq $canWrite) "Wrong $profile access to $key"
+    }
+    foreach ($name in 'analysis_retry','playlists_rule_set','playlists_refresh','playlists_rule_detach','playlists_remote_delete','maintenance_cache_trim','playback_queue_clear') {
         Assert-Fixture (($catalog.name -contains $name) -eq $canWrite) "Unexpected $profile access to $name"
         if ($canWrite) {
             Assert-Fixture (($catalog | Where-Object name -EQ $name).annotations.destructiveHint) "Missing destructive hint for $name"
@@ -87,7 +93,7 @@ function Assert-McpCatalog($catalog, [string]$profile) {
     }
 }
 
-if ($EditsOnly -or $SnapshotsOnly -or $CollectionsOnly -or $JobsOnly -or $ArtOnly -or $CatalogOnly) { return }
+if ($EditsOnly -or $SnapshotsOnly -or $CollectionsOnly -or $SmartOnly -or $DiscoveryOnly -or $JobsOnly -or $ArtOnly -or $CatalogOnly) { return }
 
 foreach ($profile in 'read','export') {
     if ($profile -eq 'read') { Set-PlayerState '1' '1' }
@@ -97,6 +103,8 @@ foreach ($profile in 'read','export') {
     try {
         $catalog = Initialize-McpSession
         Assert-McpCatalog $catalog $profile
+        $null = Invoke-McpRequest 'tools/call' @{name='playlists_generate';arguments=@{name='Denied';apply=$false}} -32602
+        $null = Invoke-McpRequest 'tools/call' @{name='analysis_retry';arguments=@{requestId='denied'}} -32602
         $null = Invoke-McpRequest 'tools/call' @{name='playlists_export_m3u8';arguments=@{
             playlistId=1; outputPath=(Join-Path $root 'denied-playlist.m3u8'); overwrite=$true; mode='offline'}} -32602
         $null = Invoke-McpRequest 'tools/call' @{name='favorites_export_m3u8';arguments=@{

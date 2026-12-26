@@ -7,7 +7,7 @@ description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查
 
 优先用已配置的 Sincerus MCP 工具，也可用同一安装包的 `sincerus-cli.exe`。两者共用批次和回执。MCP 的命令名用下划线，参数用 camelCase。CLI 的命令、UTF-8 输入和示例见 [接口速查](references/commands.md)。用户指定了接口就遵从该选择。遇到权限限制时停止相应操作，不换接口绕过。
 
-先用 `capabilities`（`available: true`）查看当前可用动作。播放器退出后仍可查听歌统计、歌单列表和详情、收藏列表、版本列表和详情。76 个工具完整支持双模，歌单导入和缓存清理部分支持离线。自动路由不会启动播放器。再用 `library_status` 核对 `data.libraryId`、`instanceId` 和当前权限（`data.effectiveTier` 为本体档位，`data.allowFileWrites` 区分二档与三档）。播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的**三档权限**：
+先用 `capabilities`（`available: true`）查看当前可用动作。播放器退出后仍可查听歌统计、歌单列表和详情、收藏列表、版本列表和详情，也可查看已存音频特征和本地推荐。87 个工具完整支持双模，歌单导入和缓存清理部分支持离线。自动路由不会启动播放器。使用 `recommend_explain` 时带回上次的 contextToken，遇到 context_changed 请重新推荐。用 `playlists_generate` 预演筛选，核对命中和截断数。仅在用户确认保存规则时启用 dynamic，二档用同一计划的 planHash、planToken、唯一 requestId 和 apply 提交。自动刷新和 `analysis_retry` 需要运行播放器。再用 `library_status` 核对 `data.libraryId`、`instanceId` 和当前权限（`data.effectiveTier` 为本体档位，`data.allowFileWrites` 区分二档与三档）。播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的**三档权限**：
 
 1. **数据库只读**（默认）：可查询、搜索、缺译检测、缺原词检测（不暴露路径）、无 `taskId` 的纯库内补缺预演、`library_compact` 只读检查、在线读取安全程序设置（`settings_list`/`settings_get`）、查询歌单与在线查询脱敏远程源（`playlists_list`/`playlists_get`/`playlists_remote_list`，隐藏本地 M3U8 路径）、在线读取播放状态与队列（`playback_status`/`playback_queue_list`）以及查询听歌统计/历史/未播/音质画像（`stats_*`）；禁止导出原词/音频路径/M3U8、修改设置、修改歌单、控制播放和写入。
 2. **曲库与播放器管理**：可额外导出原词、导出音频路径（`lyrics_audio_export` 供音频识词模型读取本地音频）、执行所有仅改数据库的补缺/纠正/改组/补读标签/原词/译文/撤销、`library_compact` 清理压缩、在线修改/重置安全程序设置（`settings_set`/`settings_reset`，默认允许且无需单独开关）、双模管理本地播放列表和收藏、导入歌单、导出或覆盖外部 M3U/M3U8 文件、同步或删除远程歌单、清理缓存，以及在线控制播放与编辑队列（`playback_control`/`seek`/`volume`/`mode`/`start`/`queue_*`）；拦截标签/歌词的 `writeFile: true`（返回 `file_write_disabled`）。

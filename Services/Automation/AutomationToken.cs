@@ -65,9 +65,9 @@ internal static class AutomationPlan
     private static string Hash(Registration grant, string action, string digest) => Wire.Digest(
         FormattableString.Invariant($"plan.1|{grant.InstanceId}|{grant.GrantRevision}|{grant.PolicyRevision}|{action}|{digest}"));
 
-    internal static PlanProof Create(Registration grant, string action, string digest)
+    internal static PlanProof Create(Registration grant, string action, string digest, long? asOf = null)
     {
-        long expires = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeSeconds();
+        long expires = (asOf ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()) + 900;
         string hash = Hash(grant, action, digest);
         return new(hash, AutomationCursor.Encode(grant, "plan." + hash, expires.ToString(CultureInfo.InvariantCulture)), expires);
     }
@@ -75,10 +75,17 @@ internal static class AutomationPlan
     internal static void Check(Registration grant, string action, string digest, string? planHash, string? planToken)
     {
         if (planHash != Hash(grant, action, digest) || planToken == null) throw new InvalidDataException("plan_changed");
+        _ = ReferenceTime(grant, planHash!, planToken);
+    }
+
+    // 计划时点和截止时间只保存一份。相对时间过滤在提交时重新使用令牌中的原始时点。
+    internal static long ReferenceTime(Registration grant, string planHash, string planToken)
+    {
         string expires;
         try { expires = AutomationCursor.Decode(grant, "plan." + planHash, planToken); }
         catch (InvalidDataException) { throw new InvalidDataException("plan_changed"); }
         if (!long.TryParse(expires, CultureInfo.InvariantCulture, out long until) || until <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
             throw new InvalidDataException("plan_expired");
+        return until - 900;
     }
 }

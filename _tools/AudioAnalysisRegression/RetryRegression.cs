@@ -85,7 +85,11 @@ internal static class RetryRegression
             Check(candidates.Select(source => source.Id).SequenceEqual([1, 2, 4, 7, 8]),
                 "SQLite pages failed, same-source metadata without the successful, new, or reassigned tracks");
 
-            Check(await service.RetryFailedAsync(), "the enabled worker accepts a manual retry");
+            var reservation = service.ReserveRetry(DateTime.UtcNow);
+            Check(reservation.State == "accepted" && service.ReserveRetry(DateTime.UtcNow).State == "already_queued" &&
+                !service.Progress.RetryPending, "uncommitted receipt reserves one slot without waking the worker");
+            reservation.Finish!(false);
+            Check(await service.RetryFailedAsync(), "rolled-back receipt releases a manual retry");
             Check(!await service.RetryFailedAsync(), "a concurrent request does not duplicate queued or in-flight retries");
             await WaitAsync(() => service.Progress is { RetryPending: false, Phase: "Idle" });
             await WaitAsync(() => capturedLogs.Entries.Count == 2);

@@ -5,6 +5,18 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $hash = 'A' * 64
 $examples = @(
+    'analysis get --music-id 1'
+    'analysis missing --source-id 0 --state stale --limit 200'
+    'analysis retry --request-id retry.1'
+    'recommend similar --music-id 1 --fallback tags --limit 100'
+    'recommend personal --batch 0 --source-id 0 --exclude-played-days 1 --favorite false'
+    'recommend rediscover --older-than-days 90'
+    'recommend explain --music-id 2 --seed-music-id 1'
+    'playlists generate --name Jazz --genre Jazz --min-bit-depth 24 --not-played-days 90 --limit 50 --dynamic --schedule daily'
+    'playlists rule-get 1'
+    'playlists rule-set 1 --input C:\Music\rule.json'
+    'playlists refresh 1'
+    'playlists rule-detach 1'
     'tracks get --music-id 1'
     'albums list --search Tour'
     'albums get K'
@@ -97,6 +109,16 @@ foreach ($arguments in @(
     }
 }
 foreach ($arguments in @(
+    ,@('analysis','get','--music-id','0')
+    ,@('analysis','missing','--limit','201')
+    ,@('analysis','retry')
+    ,@('recommend','personal','--limit','101')
+    ,@('recommend','similar','--music-id','1','--fallback','auto')
+    ,@('recommend','explain','--music-id','1','--seed-music-id','2','--batch','0')
+    ,@('playlists','generate','--name','P','--limit','501')
+    ,@('playlists','generate','--name','P','--apply')
+    ,@('playlists','generate','--name','P','--request-id','a')
+    ,@('playlists','rule-get','1','--apply')
     ,@('favorites','list','--dry-run')
     ,@('versions','get','101','--request-id','read')
     ,@('playlists','remote-publish','1','--source-id','1','--dry-run')
@@ -119,7 +141,7 @@ $reference = Get-Content (Join-Path $PSScriptRoot '../../skills/sincerus-library
 foreach ($name in $commands.Keys) {
     if (-not $reference.Contains("| $name |")) { throw "Missing command reference $name" }
 }
-if ($commands.Count -ne 113 -or $examples.Count -ne 117) { throw 'Update the command examples' }
+if ($commands.Count -ne 125 -or $examples.Count -ne 129) { throw 'Update the command examples' }
 $help = @{}
 foreach ($line in (& $Cli --help)) {
     if ($line -match '^  sincerus-cli\.exe ([a-z]+) ([a-z0-9|-]+)') {
@@ -144,7 +166,7 @@ foreach ($tool in $catalog) {
     if (-not $help.ContainsKey($command)) {
         throw "Missing CLI help for $command"
     }
-    if ($tool.name -match '^(playlists_(?!remote|list|get|broken)|favorites_(?!list)|versions_set_preferred)') {
+    if ($tool.name -match '^(playlists_(?!remote|list|get|broken|generate|rule|refresh)|favorites_(?!list)|versions_set_preferred)') {
         foreach ($key in 'ifRevision','requestId','dryRun') {
             if (!$tool.inputSchema.properties.$key) { throw "Missing $key for $command" }
         }
@@ -154,5 +176,5 @@ foreach ($tool in $catalog) {
         throw "Missing argument validation for $command"
     }
 }
-if (($catalog | Where-Object description -Match '\[dual').Count -ne 78) { throw 'Unexpected number of dual-mode tools' }
+if (($catalog | Where-Object description -Match '\[dual').Count -ne 89) { throw 'Unexpected number of dual-mode tools' }
 Write-Host "PASS $($examples.Count) CLI actions map to $($commands.Count) tools, validate unknown arguments, reject unpackaged access"

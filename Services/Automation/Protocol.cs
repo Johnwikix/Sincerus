@@ -37,7 +37,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     CapabilityQuery? Capabilities = null, string? RequestId = null, string? IfRevision = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollectionMetadata = false, string? PlaylistInputStamp = null,
-    CatalogCommand? Catalog = null, ArtCommand? Art = null, JobCommand? Jobs = null)
+    CatalogCommand? Catalog = null, ArtCommand? Art = null, JobCommand? Jobs = null,
+    DiscoveryCommand? Discovery = null, SmartCommand? Smart = null)
 {
     internal void Validate()
     {
@@ -49,12 +50,15 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             Limit != 20 || Target != "zh-CN"))
             throw new InvalidDataException("invalid_arguments");
         if ((Command == "catalog") != (Catalog != null) || (Command == "art") != (Art != null) ||
-            (Command == "jobs") != (Jobs != null) ||
-            Command is "catalog" or "art" or "jobs" && (Limit != 20 || Target != "zh-CN" || CollectionMetadata || DryRun || IfRevision != null))
+            (Command == "jobs") != (Jobs != null) || (Command == "discovery") != (Discovery != null) ||
+            (Command == "smart") != (Smart != null) ||
+            Command is "catalog" or "art" or "jobs" or "discovery" or "smart" && (Limit != 20 || Target != "zh-CN" || CollectionMetadata || DryRun || IfRevision != null))
             throw new InvalidDataException("invalid_arguments");
         Catalog?.Validate();
         Art?.Validate();
         Jobs?.Validate(RequestId);
+        Discovery?.Validate(RequestId);
+        Smart?.Validate();
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
         if (Command == "playlists" && Playlist != null) Playlist.Validate();
@@ -75,7 +79,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             (Command == "versions") != (Versions != null) ||
             (Command == "shaders") != (Shaders != null) ||
             (Command == "maintenance") != (Maintenance != null) ||
-            Command is not ("catalog" or "art" or "jobs" or "capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
+            Command is not ("catalog" or "art" or "jobs" or "discovery" or "smart" or "capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -175,7 +179,8 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
     ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null,
     CapabilityResult? Capabilities = null, string? Revision = null, string? Publication = null,
     string? RequestId = null, bool? DryRun = null, string? ReceiptState = null, long? ExpiresAt = null,
-    CatalogResult? Catalog = null, ArtResult? Art = null, JobResult? Jobs = null);
+    CatalogResult? Catalog = null, ArtResult? Art = null, JobResult? Jobs = null,
+    DiscoveryResult? Discovery = null, SmartResult? Smart = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -315,7 +320,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 30;
+    internal const int SupportedMain = 31;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 

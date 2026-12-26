@@ -8,8 +8,11 @@ param(
     [switch]$EditsOnly,
     [switch]$SnapshotsOnly,
     [switch]$CatalogScale,
+    [switch]$DiscoveryScale,
     [switch]$CatalogOnly,
     [switch]$ArtOnly,
+    [switch]$SmartOnly,
+    [switch]$DiscoveryOnly,
     [switch]$JobsOnly,
     [switch]$CollectionsOnly,
     [switch]$Scale
@@ -106,7 +109,13 @@ function Set-PlayerState([string]$request, [string]$expected) {
 function Get-FixtureHashes {
     $files = @(Get-Item -LiteralPath $db) + @(Get-ChildItem "$local\LlmTranslationCache" -File) +
         @(Get-ChildItem -LiteralPath $local -File | Where-Object Name -Like 'track*')
-    return (($files | Get-FileHash -Algorithm SHA256).Hash -join ',')
+    # 在线核对时允许 SQLite 保持原有写句柄，仍逐字节核对主库和媒体文件。
+    $hashes = foreach ($file in $files) {
+        $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try { (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+        finally { $stream.Dispose() }
+    }
+    return $hashes -join ','
 }
 
 try {
@@ -189,13 +198,23 @@ try {
     $public = (Invoke-Query 'offline' @('capabilities','--command','playlists get')).capabilities
     Assert-Fixture ($public.commands.Count -eq 1 -and $null -eq $public.commands[0].availableNow -and
         -not $public.PSObject.Properties['effectiveTier']) 'Unregistered discovery exposed grant information'
-    if ($CatalogScale) {
+    if ($CatalogScale -or $DiscoveryScale) {
         . "$PSScriptRoot\CatalogScale.ps1"
         return
     }
     if ($CatalogOnly) {
         . "$PSScriptRoot\Mcp.ps1"
         . "$PSScriptRoot\Catalog.ps1"
+        return
+    }
+    if ($SmartOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Smart.ps1"
+        return
+    }
+    if ($DiscoveryOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Discovery.ps1"
         return
     }
     if ($ArtOnly) {

@@ -30,7 +30,7 @@ try {
     $catalog = Initialize-McpSession
     Assert-McpCatalog $catalog 'read'
     $actions = (Invoke-McpTool 'capabilities').capabilities
-    Assert-Fixture ($actions.effectiveTier -eq 1 -and $actions.commands.Count -eq 51 -and
+    Assert-Fixture ($actions.effectiveTier -eq 1 -and $actions.commands.Count -eq 59 -and
         $actions.commands.command -notcontains 'playlists create') 'Read-only capabilities'
     $null = Invoke-McpRequest 'tools/call' @{name='capabilities';arguments=@{access=3}} -32602
     $null = Invoke-McpRequest 'tools/call' @{name='playlists_get';arguments=@{playlistId=51;name='x'}} -32602
@@ -55,11 +55,18 @@ try {
     }
     Set-PlayerState '2' '2'
     Assert-Fixture ((Invoke-McpTool 'library_status').data.effectiveTier -eq 2) 'Tier 2 status'
-    Assert-Fixture ((Invoke-McpTool 'capabilities').capabilities.commands.Count -eq 51) 'MCP ceiling'
+    Assert-Fixture ((Invoke-McpTool 'capabilities').capabilities.commands.Count -eq 59) 'MCP ceiling'
     $track = (Invoke-McpTool 'tracks_list' @{limit=1}).data.items[0].track
     $proposal = @{musicId=$track.musicId;taskId=$track.taskId;metadataRevision=$track.metadataRevision;fields=@{year='2024'};evidence='test'}
     $preview = (Invoke-McpTool 'batch_preview' @{items=@($proposal)}).data.items[0]
     Assert-Fixture ($preview.state -eq 'would_fill') 'Tier 2 basic preview with taskId under MCP read'
+    $generate = (Invoke-Query 'online' @('capabilities','--command','playlists generate')).capabilities.commands[0]
+    Assert-Fixture ($generate.minTier -eq 1 -and $generate.writeTier -eq 2 -and $generate.writeMcpAccess -eq 'write' -and
+        $generate.supportsPreview -and $generate.receiptKind -eq 'plan' -and $generate.routes -contains 'offline') 'Incorrect smart playlist permissions'
+    $retry = (Invoke-Query 'online' @('capabilities','--command','analysis retry')).capabilities.commands[0]
+    Assert-Fixture ($retry.minTier -eq 2 -and $retry.mutates -and $retry.receiptKind -eq 'analysis' -and $retry.routes.Count -eq 1 -and
+        $retry.routes[0] -eq 'online') 'Incorrect analysis retry route'
+    $null = Invoke-Query 'offline' @('analysis','retry','--request-id','denied') 'online_required'
     $bind = (Invoke-Query 'online' @('capabilities','--command','playlists remote-bind')).capabilities.commands[0]
     Assert-Fixture ($bind.needsNetwork -and $bind.mutates -and $bind.minTier -eq 2) 'Remote binding must disclose network access'
     Set-PlayerState '3' '3'
@@ -72,7 +79,7 @@ try {
     $actions = (Invoke-McpTool 'capabilities').capabilities
     Assert-Fixture ($actions.effectiveTier -eq 1 -and ($actions.commands | Where-Object command -EQ 'playback status').reason -eq 'online_required') 'Offline discovery'
     $available = (Invoke-Query 'offline' @('capabilities','--available')).capabilities.commands
-    Assert-Fixture ($available.Count -eq 39 -and $available.command -contains 'playlists get' -and
+    Assert-Fixture ($available.Count -eq 47 -and $available.command -contains 'playlists get' -and
         $available.command -notcontains 'playback status') 'Available filter'
     $null = Invoke-Query 'auto' @('playback','status') 'online_required'
     $null = Invoke-Query 'online' @('stats','history') 'not_ready'

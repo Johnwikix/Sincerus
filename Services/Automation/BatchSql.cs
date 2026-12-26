@@ -65,6 +65,7 @@ internal sealed class BatchSql : IDisposable
         raw.sqlite3_column_text(_statement, i).utf8_to_string();
     internal int Int(int i) => raw.sqlite3_column_int(_statement, i);
     internal int? NullableInt(int i) => raw.sqlite3_column_type(_statement, i) == raw.SQLITE_NULL ? null : Int(i);
+    internal ReadOnlySpan<byte> Blob(int i) => raw.sqlite3_column_blob(_statement, i);
     internal double Double(int i) => raw.sqlite3_column_double(_statement, i);
     internal long Number(int i) => raw.sqlite3_column_int64(_statement, i);
     public void Dispose() => _statement.Dispose();

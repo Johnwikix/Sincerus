@@ -22,6 +22,7 @@ public sealed class MaintenanceAutomationService(
     WebDavLibraryService webDavLibrary,
     RemoteSyncService remoteSync,
     AudioAnalysisService audioAnalysis,
+    Recommendations.ICommunityRecommendationSource community,
     RemoteAudioCache remoteAudioCache,
     AppState appState,
     AddFolderViewModel addFolderViewModel,
@@ -287,6 +288,9 @@ public sealed class MaintenanceAutomationService(
     (bool Enabled, long? Limit) IMaintenanceRuntime.Policy => (remoteAudioCache.Enabled, remoteAudioCache.Policy?.LimitBytes);
 
     string IMaintenanceRuntime.CacheRoot => AppSettings.MusicCoverCache;
+    Recommendations.CommunitySignals IMaintenanceRuntime.Community => community.Snapshot;
+    (string State, Action<bool>? Finish) IMaintenanceRuntime.ReserveAnalysisRetry(DateTime cutoff) =>
+        audioAnalysis.ReserveRetry(cutoff);
     long IMaintenanceRuntime.CacheRevision => AppSettings.CacheRevision;
     void IMaintenanceRuntime.ClearRemote(string root) => remoteAudioCache.Clear(root, AutomationIdentity.Local);
 

@@ -53,7 +53,7 @@ internal static partial class Commands
             "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" or "remote_invalid_response" => 8,
-            "queue_cleared_pause_unconfirmed" or "state_conflict" or "request_reused" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
+            "queue_cleared_pause_unconfirmed" or "state_conflict" or "context_changed" or "analysis_missing" or "request_reused" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
             _ => 6
         };
     }
@@ -367,6 +367,8 @@ internal static partial class Commands
         if (args.Length >= 2)
         {
             string action = args[0] + " " + args[1];
+            if (DiscoveryActions.Descriptions.Any(d => d.Command == action)) return ParseDiscovery(args);
+            if (SmartActions.Descriptions.Any(d => d.Command == action)) return ParseSmart(args);
             if (CatalogActions.Descriptions.Any(d => d.Command == action)) return ParseCatalog(args);
             if (ArtActions.Descriptions.Any(d => d.Command == action)) return ParseArt(args);
             if (JobActions.Descriptions.Any(d => d.Command == action)) return ParseJobs(args);

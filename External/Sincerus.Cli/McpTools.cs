@@ -22,6 +22,8 @@ internal sealed partial class McpTools(int access)
         .. CatalogTools,
         .. ArtTools,
         .. JobsTools,
+        .. DiscoveryTools,
+        .. SmartTools,
         new("capabilities", "Discover commands, execution routes and current grant. Filter by CLI command or request only currently available actions.", Optional: "command available"),
         new("library_status", "Check library, instance and current player grant. Tier 1 is read-only (access=1). Tier 2, Manage library and player (access=3, allowFileWrites=false), can also change settings, export or overwrite external M3U/M3U8 files, delete remote playlists and clear caches. Tier 3, Also write tags and lyrics (access=3, allowFileWrites=true), adds local FLAC/MP3 tag and .lrc writes."),
         new("library_compact", "Inspect reclaimable space, expired CLI batches, and strictly safe orphan rows. Mutating flags (archiveExpired, pruneOrphans, vacuum) require mcp --access write and DB write permission. Never combine dryRun with mutating flags.", Optional: "dryRun archiveExpired pruneOrphans vacuum"),
@@ -309,7 +311,8 @@ internal sealed partial class McpTools(int access)
     };
 
     private bool Restricted(Tool tool, string key) => tool.Definition.Kind == Execution.Extension &&
-        (access < 2 && key is "includePath" or "export" || access < 3 && key is "asJob" or "requestId");
+        (access < 2 && key is "includePath" or "export" || access < 3 && key is "asJob" or "requestId" ||
+         access < 3 && tool.Name == "playlists_generate" && key is "apply" or "planHash" or "planToken");
 
     private JsonObject FieldSchema(Tool tool, string key)
     {
@@ -317,6 +320,8 @@ internal sealed partial class McpTools(int access)
             return Schema(key, tool.Name == "batch_preview", tool.Name);
         if (CatalogActions.Descriptions.Contains(tool.Definition)) return CatalogSchema(key, tool.Name);
         if (ArtActions.Descriptions.Contains(tool.Definition)) return ArtSchema(key, tool.Name);
+        if (DiscoveryActions.Descriptions.Contains(tool.Definition)) return DiscoverySchema(key, tool.Name);
+        if (SmartActions.Descriptions.Contains(tool.Definition)) return SmartSchema(key, tool.Name);
         return JobsSchema(key, tool.Name);
     }
 
@@ -337,7 +342,7 @@ internal sealed partial class McpTools(int access)
                     continue;
                 if (!Restricted(tool, key)) properties[key] = FieldSchema(tool, key);
             }
-            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || tool.Name == "library_doctor" && access >= 3;
+            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || (tool.Name is "library_doctor" or "playlists_generate" && access >= 3);
             list.Add((JsonNode)new JsonObject
             {
                 ["name"] = tool.Name, ["description"] = tool.Description + " " + tool.Definition.Help +
@@ -385,7 +390,9 @@ internal sealed partial class McpTools(int access)
         if (tool.Definition.Kind == Execution.Extension && !name.StartsWith("maintenance_", StringComparison.Ordinal))
         {
             var extension = CatalogActions.Descriptions.Contains(tool.Definition) ? BindCatalog(name, args) :
-                ArtActions.Descriptions.Contains(tool.Definition) ? BindArt(name, args) : BindJobs(name, args);
+                ArtActions.Descriptions.Contains(tool.Definition) ? BindArt(name, args) :
+                DiscoveryActions.Descriptions.Contains(tool.Definition) ? BindDiscovery(name, args) :
+                SmartActions.Descriptions.Contains(tool.Definition) ? BindSmart(name, args) : BindJobs(name, args);
             string route = Str("mode") ?? "auto";
             var action = AutomationCommands.Describe(extension);
             if (action.Command != tool.Definition.Command || action.Access > access ||

@@ -1,4 +1,4 @@
-# Msix.ps1 -CatalogScale。仅此可选压力场景用 Python 3 标准库 sqlite3 扩充已关闭的临时夹具。
+# Msix.ps1 -CatalogScale 或 -DiscoveryScale。仅此可选压力场景用 Python 3 标准库 sqlite3 扩充已关闭的临时夹具。
 if ($cli -notmatch '^sincerus-query-[0-9a-f]{12}\.exe$' -or $cli -ne "sincerus-query-$id.exe" -or
     $db -ne "$testDocuments\OriginalSoundPlayer\DataBase\MusicDatabase.song-v1.db" -or
     -not $created -or -not $registered) { throw 'Requires an isolated MSIX test session' }
@@ -9,16 +9,25 @@ Set-PlayerState '2' '2'
 Set-PlayerState 'scale-seed' '2'
 function Measure-CatalogRead([string]$mode, [string]$group, [string]$action) {
     $samples = [Collections.Generic.List[double]]::new()
+    $options = @($group,$action,'--limit','10')
+    if ($group -eq 'playlists') { $options += @('--name','Scale','--genre','Blues') }
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $first = Invoke-Query $mode @($group,$action,'--limit','10')
+    $first = Invoke-Query $mode $options
     $cold = $watch.ElapsedMilliseconds
     if ($group -eq 'albums') {
         $collection = $first.catalog.albums | Where-Object name -EQ 'Collection'
         Assert-Fixture ($collection.versionCount -eq $size) "Expected $size album members"
     }
+    if ($group -eq 'playlists') {
+        Assert-Fixture ($first.dryRun -and $first.smart.matchedCount -eq $size -and $first.smart.selectedCount -eq 10) 'Rule match count'
+    }
+    if ($group -eq 'recommend') {
+        Assert-Fixture ($first.discovery.isColdStart -and $first.discovery.items.Count -gt 0 -and
+            $first.discovery.items.Count -le 10) 'Cold start recommendation size'
+    }
     for ($i = 0; $i -lt 10; $i++) {
         $watch.Restart()
-        $null = Invoke-Query $mode @($group,$action,'--limit','10')
+        $null = Invoke-Query $mode $options
         $samples.Add($watch.Elapsed.TotalMilliseconds)
     }
     $values = @($samples | Sort-Object)
@@ -62,7 +71,12 @@ db.close()
             $proc.Dispose()
             $proc = $null
         }
-        Measure-CatalogRead $mode 'albums' 'list'
-        Measure-CatalogRead $mode 'library' 'doctor'
+        if ($DiscoveryScale) {
+            Measure-CatalogRead $mode 'playlists' 'generate'
+            Measure-CatalogRead $mode 'recommend' 'personal'
+        } else {
+            Measure-CatalogRead $mode 'albums' 'list'
+            Measure-CatalogRead $mode 'library' 'doctor'
+        }
     }
 }

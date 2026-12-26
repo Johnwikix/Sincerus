@@ -19,6 +19,8 @@ internal interface IMaintenanceRuntime
     long CacheRevision { get; }
     void ClearRemote(string root);
     void Refresh();
+    Recommendations.CommunitySignals Community => Recommendations.CommunitySignals.Empty;
+    (string State, Action<bool>? Finish) ReserveAnalysisRetry(DateTime cutoff) => ("not_ready", null);
 }
 
 internal static class MaintenanceQueries

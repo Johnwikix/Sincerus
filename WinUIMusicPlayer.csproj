@@ -113,7 +113,7 @@
   <ItemGroup>
     <Compile Remove="External\**" />
     <Compile Remove="_tools\**" />
-    <Compile Include="_tools\LibraryMigrationGate\LibraryMsixHost.cs;_tools\LibraryMigrationGate\LibraryCatalogFixture.cs;_tools\LibraryMigrationGate\LibraryConsistencyFixture.cs;_tools\LibraryMigrationGate\LibraryScaleFixture.cs" Condition="'$(LibraryMsixTest)' == 'true'" />
+    <Compile Include="_tools\LibraryMigrationGate\LibraryMsixHost.cs;_tools\LibraryMigrationGate\LibraryCatalogFixture.cs;_tools\LibraryMigrationGate\LibraryDiscoveryFixture.cs;_tools\LibraryMigrationGate\LibraryConsistencyFixture.cs;_tools\LibraryMigrationGate\LibraryScaleFixture.cs" Condition="'$(LibraryMsixTest)' == 'true'" />
     <Page Remove="_tools\**" />
     <ApplicationDefinition Remove="_tools\**" />
     <EmbeddedResource Remove="External\**" />

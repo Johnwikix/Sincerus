@@ -21,12 +21,15 @@ internal sealed record CommandDescription(string Command, Execution Kind, int Ac
     bool Idempotent = true, bool OpenWorld = false, int Timeout = 30, bool NeedsNetwork = false, int? RequiredTier = null)
 {
     internal int MinTier => RequiredTier ?? (Access == 1 ? 1 : 2);
-    internal bool OnlineOnly => Kind == Execution.Live;
-    internal bool OptionalWrite => Command is "library doctor" or "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
+    internal bool OnlineOnly => Kind == Execution.Live || Command == "analysis retry";
+    internal bool OptionalWrite => Command is "playlists generate" or "library doctor" or "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
     internal bool NeedsEngine => Command.StartsWith("playback ", StringComparison.Ordinal);
-    internal bool SupportsPreview => Kind == Execution.Collection || Command is "covers set" or "covers reset" or "artists image-set" or "artists image-reset" or "maintenance cache-trim" || Command is "library compact" or "batch preview" or "batch undo-plan" or
+    internal bool SupportsPreview => Kind == Execution.Collection ||
+        Command is "playlists generate" or "playlists rule-set" or "playlists refresh" or "playlists rule-detach" or
+        "covers set" or "covers reset" or "artists image-set" or "artists image-reset" or "maintenance cache-trim" || Command is "library compact" or "batch preview" or "batch undo-plan" or
         "settings set" or "settings reset" or "favorites import-m3u8";
-    internal string? ReceiptKind => Kind == Execution.Extension && (Mutates || OptionalWrite) && Command != "maintenance cache-trim" ? (SupportsPreview ? "plan" : "job") :
+    internal string? ReceiptKind => Command == "analysis retry" ? "analysis" :
+        Kind == Execution.Extension && (Mutates || OptionalWrite) && Command != "maintenance cache-trim" ? (SupportsPreview ? "plan" : "job") :
         Kind == Execution.Collection ? "collection" : Mutates && Command.StartsWith("batch ", StringComparison.Ordinal) ? "batch" : null;
     internal string[]? OnlineRequiredFor => Command == "maintenance cache-trim" ? ["audio", "all"] : Command == "playlists import-m3u8"
         ? ["unindexed_media_scan", "cue_sheet_scan", "remote_cache_check"] : null;
@@ -41,6 +44,8 @@ internal static class AutomationCommands
     [
         .. CatalogActions.Descriptions,
         .. ArtActions.Descriptions,
+        .. DiscoveryActions.Descriptions,
+        .. SmartActions.Descriptions,
         .. JobActions.Descriptions,
         new("capabilities", Execution.Snapshot),
         new("library status", Execution.Library),
@@ -151,6 +156,8 @@ internal static class AutomationCommands
         {
             "catalog" => query.Catalog!.Command,
             "art" => query.Art!.Command,
+            "smart" => query.Smart!.Command,
+            "discovery" => query.Discovery!.Command,
             "jobs" => query.Jobs!.Command,
             "capabilities" => "capabilities",
             "status" => "library status",
@@ -168,8 +175,12 @@ internal static class AutomationCommands
             return CatalogActions.Describe(query, description);
         if (query.Art != null && ArtActions.Descriptions.Contains(description))
             return ArtActions.Describe(query, description);
+        if (query.Smart != null && SmartActions.Descriptions.Contains(description))
+            return SmartActions.Describe(query, description);
+        if (query.Discovery != null && DiscoveryActions.Descriptions.Contains(description))
+            return DiscoveryActions.Describe(query, description);
         if (query.Jobs != null && JobActions.Descriptions.Contains(description)) return description;
-        if (query.Command is "catalog" or "art" or "jobs") throw new InvalidDataException("invalid_arguments");
+        if (query.Command is "catalog" or "art" or "jobs" or "discovery" or "smart") throw new InvalidDataException("invalid_arguments");
         if (query.RequestId != null || query.IfRevision != null || query.DryRun)
         {
             if (description.Kind != Execution.Collection ||

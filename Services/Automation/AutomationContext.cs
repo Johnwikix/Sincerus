@@ -11,7 +11,7 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
     CancellationToken token, Func<bool, Action<sqlite3>, Task> transaction,
     Func<Task<IDisposable>>? metadata = null, Func<int?, string?, Task<bool>>? publish = null,
     Func<Task<IDisposable>>? maintenance = null, IMaintenanceRuntime? runtime = null,
-    Func<IDisposable>? holdFiles = null)
+    Func<IDisposable>? holdFiles = null, Func<int, bool, Task<bool>>? publishSmart = null)
 {
     private readonly long _cacheRevision = runtime?.CacheRevision ?? 0;
     private DiagnosticSession? _diagnostic;
@@ -58,6 +58,9 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
     internal bool Online => online;
     internal CancellationToken Token => token;
 
+    internal Task<bool> PublishSmartAsync(int id, bool created) =>
+        publishSmart?.Invoke(id, created) ?? Task.FromResult(false);
+
     internal Task<bool> PublishArtAsync(int? musicId, string? artist) =>
         publish?.Invoke(musicId, artist) ?? Task.FromResult(false);
 
@@ -99,6 +102,7 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
 
     internal async Task<Reply> ExecuteAsync(CommandDescription description)
     {
+        if (!online && description.OnlineOnly) throw new InvalidDataException("online_required");
         // 文件检查与数据库事务之间可能跨过换库、重新授权或应用退出。
         await ReadAsync(_ => true).ConfigureAwait(false);
         if (query.Catalog?.Command is "albums list" or "albums get" or "albums tracks" or "artists list" or
@@ -110,6 +114,8 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
             {
                 "catalog" when !query.Catalog!.AsJob => CatalogActions.ExecuteAsync(this),
                 "art" => ArtActions.ExecuteAsync(this),
+                "discovery" => DiscoveryActions.ExecuteAsync(this, runtime),
+                "smart" => SmartActions.ExecuteAsync(this),
                 "maintenance" => MaintenanceQueries.ExecuteAsync(this, runtime),
                 "jobs" or "catalog" => JobActions.ExecuteAsync(this),
                 _ => throw new InvalidDataException("invalid_arguments")
