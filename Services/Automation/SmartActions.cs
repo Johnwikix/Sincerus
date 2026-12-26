@@ -52,10 +52,7 @@ internal static partial class SmartActions
             }
             else
             {
-                if (previous?.PauseReason is "remote_bound" or "manual_edit" ||
-                    previous?.PauseReason == "source_unavailable" && !command.Set ||
-                    dynamic && SourceUnavailable(db, rule))
-                    throw new InvalidDataException(command.Apply ? "plan_changed" : "state_conflict");
+                CheckMaterialization(db, command, previous, rule, dynamic);
                 selection = Select(db, rule, asOf, token);
                 result = Diff(previous, rule, schedule, dynamic, selection, asOf);
             }
@@ -116,5 +113,13 @@ internal static partial class SmartActions
         }
         catch (Exception) { /* 事务已提交，保留回执中的保守发布状态。 */ }
         return committed;
+    }
+
+    private static void CheckMaterialization(sqlite3 db, SmartCommand command, State? previous, SmartRule rule, bool dynamic)
+    {
+        if (previous?.CurrentBlock is "remote_bound" or "manual_edit" ||
+            previous?.CurrentBlock == "source_unavailable" && !command.Set ||
+            dynamic && (command.Generate || command.Set) && SourceUnavailable(db, rule))
+            throw new InvalidDataException(command.Apply ? "plan_changed" : "state_conflict");
     }
 }

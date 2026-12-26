@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using SQLitePCL;
 using static WinUIMusicPlayer.Services.Automation.BatchSql;
@@ -16,7 +17,7 @@ internal static partial class JobActions
     {
         var grant = context.Grant;
         string id = command.JobId!;
-        var job = Get(db, grant, id);
+        var job = Get(db, context, id, claiming: true);
         if (job.State == "canceling")
         {
             RequireOne(db, "UPDATE AutomationJob SET State='canceled',Stage='stopped',Version=Version+1 WHERE JobId=? AND Version=?",
@@ -51,34 +52,52 @@ internal static partial class JobActions
 
     private static async Task<Reply> StepAsync(AutomationContext context, JobCommand command)
     {
+        string path = StepPath(context.Local, command.JobId!);
+        LibraryLocation.IsLocalFile(path, context.Local);
+        using var executor = Acquire(path);
         var work = await context.WriteAsync(db => Claim(db, context, command)).ConfigureAwait(false);
         if (work == null) return new("ok", Jobs: new(MoreWork: false));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.Token);
+        var active = context.WithToken(stop.Token);
+        Task watch = MonitorAsync(context, work, stop);
         try
         {
 #if LIBRARY_MSIX_TEST
             if (work.Kind == "doctor" && work.Sequence == 2 && File.Exists(Path.Combine(context.Local, "job.page")))
                 throw new InvalidDataException("state_conflict");
-            for (int i = 0; i < 200 && File.Exists(Path.Combine(context.Local, "job.wait")); i++)
-                await Task.Delay(50, context.Token).ConfigureAwait(false);
+            if (work.Kind == "convert" && File.Exists(Path.Combine(context.Local, "job.pause")))
+                throw new InvalidDataException("state_conflict");
+            for (int i = 0; i < 600 && File.Exists(Path.Combine(context.Local, "job.wait")); i++)
+            {
+                if (active.Token.IsCancellationRequested && File.Exists(Path.Combine(context.Local, "job.drain")))
+                {
+                    File.WriteAllText(Path.Combine(context.Local, "job.draining"), "cancel");
+                    while (i++ < 600 && File.Exists(Path.Combine(context.Local, "job.drain")))
+                        await Task.Delay(50).ConfigureAwait(false);
+                }
+                active.Token.ThrowIfCancellationRequested();
+                await Task.Delay(50).ConfigureAwait(false);
+            }
+            active.Token.ThrowIfCancellationRequested();
 #endif
             if (work.Kind == "backup")
             {
-                using var gate = await context.EnterMaintenanceAsync().ConfigureAwait(false);
-                await ManagedBackups.RunAsync(context, work.JobId, work.Payload.Jobs!.Label,
+                using var gate = await active.EnterMaintenanceAsync().ConfigureAwait(false);
+                await ManagedBackups.RunAsync(active, work.JobId, work.Payload.Jobs!.Label,
                     (db, publish) => Commit(db, work, new(work.Sequence, "verified", work.JobId), null, publish)).ConfigureAwait(false);
                 return new("ok", Jobs: new(MoreWork: false));
             }
 
             if (work.Kind != "doctor")
-                return await ExecuteWorkAsync(context, work).ConfigureAwait(false);
+                return await ExecuteWorkAsync(context, active, work).ConfigureAwait(false);
             var page = work.Payload with
             {
                 RequestId = null, Catalog = work.Payload.Catalog! with { AsJob = false, Cursor = work.Cursor }
             };
             AutomationCommands.Authorize(AutomationCommands.Describe(page), context.Grant);
-            var report = await CatalogActions.ExecuteAsync(context.ForPage(page)).ConfigureAwait(false);
+            var report = await CatalogActions.ExecuteAsync(active.ForPage(page)).ConfigureAwait(false);
             if (report.Catalog is not { } result) throw new InvalidDataException(report.Code);
-            bool more = await context.WriteAsync(db => Commit(db, work,
+            bool more = await active.WriteAsync(db => Commit(db, work,
                 new(work.Sequence, "checked", Doctor: result with { Cursor = null }), result.Cursor, null)).ConfigureAwait(false);
             return new("ok", Jobs: new(MoreWork: more));
         }
@@ -86,7 +105,7 @@ internal static partial class JobActions
         {
             string code = Wire.Failure(ex).Code;
             if (code is "owner_busy" or "not_ready") return new(code);
-            string state = code is "access_denied" or "state_conflict" or "storage_full" or "storage_error" ? "paused" : "failed";
+            string state = stop.IsCancellationRequested || code is "access_denied" or "state_conflict" or "storage_full" or "storage_error" ? "paused" : "failed";
             await context.WriteAsync(db => Execute(db, """
                 UPDATE AutomationJob SET State=CASE State WHEN 'canceling' THEN 'canceled' ELSE ? END,
                     Stage='stopped',Error=?,Failed=Failed+CASE WHEN ?='failed' AND State<>'canceling' THEN 1 ELSE 0 END,
@@ -94,6 +113,11 @@ internal static partial class JobActions
                 WHERE JobId=? AND Generation=? AND State IN ('running','canceling')
                 """, state, code, state, work.JobId, work.Generation)).ConfigureAwait(false);
             return new("ok", Jobs: new(MoreWork: false));
+        }
+        finally
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            await watch.ConfigureAwait(false);
         }
     }
 

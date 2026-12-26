@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using SQLite;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.WebDav;
 
@@ -109,9 +111,6 @@ public partial class MusicDatabaseService
         playback.LimitGiB = Math.Clamp(disk.LimitGiB, 1, 1024);
         return playback;
     }
-    public Task UpdateWebDavScanTimeAsync(int sourceId, DateTime scanned) =>
-        _dbConnection.ExecuteAsync("UPDATE WebDavSource SET LastScanUtc=? WHERE Id=?", scanned, sourceId);
-
     // One atomic statement keeps both switches consistent and preserves the previous client's capacity field.
     public Task SaveWebDavCacheSettingsAsync(WebDavCacheSettings settings) => _dbConnection.ExecuteAsync(
         "INSERT OR REPLACE INTO WebDavCacheSettings (Id, Enabled, LimitGiB) VALUES (1, ?, ?), (2, ?, ?)",
@@ -143,16 +142,17 @@ public partial class MusicDatabaseService
 
     /// <summary>记录扫描状态，仅返回新增、复现或属性变化的曲目。</summary>
     public async Task<List<Music>> CommitRemoteEntriesAsync(WebDavSource source, string parent, string run,
-        IReadOnlyList<WebDavEntry> entries, Action? onCommitted = null)
+        IReadOnlyList<WebDavEntry> entries, Action? onCommitted = null, CancellationToken token = default)
     {
         var changed = new List<Music>(entries.Count);
         await _dbConnection.RunInTransactionAsync(db =>
         {
             // 删除来源与迟到扫描提交通过数据库事务串行，迟到结果不能重建已移除来源。
-            var currentSource = db.Find<WebDavSource>(source.Id);
-            if (currentSource is null || currentSource.Roots != source.Roots || currentSource.BaseUri != source.BaseUri) return;
+            token.ThrowIfCancellationRequested();
+            RequireCurrentCatalog(db, source);
             foreach (var entry in entries)
             {
+                token.ThrowIfCancellationRequested();
                 var remote = db.FindWithQuery<RemoteTrack>("SELECT * FROM RemoteTrack WHERE SourceId = ? AND Href = ? COLLATE BINARY", source.Id, entry.Href);
                 var music = remote is null ? null : db.Find<Music>(remote.MusicId);
                 bool inserted = music is null;
@@ -203,44 +203,62 @@ public partial class MusicDatabaseService
         return changed;
     }
 
-    /// <summary>返回本次转入缺失（Missing 1←0）的行数；已是缺失的行不再计数，返回值即可见移除数。</summary>
-    public Task<int> MarkRemoteDirectoryScannedAsync(int sourceId, string parent, string run) =>
-        MarkRemoteMissingAsync(sourceId, parent, run);
-
-    public Task<int> MarkRemoteSourceScannedAsync(int sourceId, string run) => MarkRemoteMissingAsync(sourceId, null, run);
-
-    private async Task<int> MarkRemoteMissingAsync(int sourceId, string? parent, string run)
+    internal async Task<int> CompleteCatalogSyncAsync(WebDavSource source, string run, CancellationToken token, Action? onCommitted = null)
     {
-        int changed = 0;
+        int missing = 0;
+        DateTime scanned = default;
         await _dbConnection.RunInTransactionAsync(db =>
         {
-            string predicate = parent is null ? "SourceId=? AND SeenRun<>?" : "SourceId=? AND ParentHref=? COLLATE BINARY AND SeenRun<>?";
-            object[] args = parent is null ? [sourceId, run] : [sourceId, parent, run];
-            if (MusicMetadataStorage.HasSongs(db)) db.Execute("UPDATE Music SET IsMissing=1 WHERE IsMissing=0 AND Id IN (SELECT MusicId FROM RemoteTrack WHERE " + predicate + ")", args);
-            changed = db.Execute("UPDATE RemoteTrack SET Missing=1 WHERE Missing=0 AND " + predicate, args);
-        });
-        return changed;
+            token.ThrowIfCancellationRequested();
+            RequireCurrentCatalog(db, source);
+            db.Execute("UPDATE Music SET IsMissing=1 WHERE Id IN (SELECT MusicId FROM RemoteTrack WHERE SourceId=? AND SeenRun<>? AND Missing=0)",
+                source.Id, run);
+            missing = db.Execute("UPDATE RemoteTrack SET Missing=1 WHERE SourceId=? AND SeenRun<>? AND Missing=0", source.Id, run);
+            scanned = DateTime.UtcNow;
+            db.Execute("UPDATE WebDavSource SET LastScanUtc=? WHERE Id=?", scanned, source.Id);
+            if (source.Kind != RemoteSourceKind.WebDav && missing != 0) AdvanceRemoteSyncCatalogRevision(db);
+            token.ThrowIfCancellationRequested();
+        }).ConfigureAwait(false);
+        source.LastScanUtc = scanned;
+        if (missing != 0)
+        {
+            onCommitted?.Invoke();
+            if (source.Kind != RemoteSourceKind.WebDav) NotifyRemoteSyncCatalogChanged();
+        }
+        return missing;
     }
-    public Task RetryDeferredRemoteMetadataAsync(int sourceId) =>
-        _dbConnection.ExecuteAsync("UPDATE RemoteTrack SET MetadataState = 'Pending' WHERE SourceId = ? AND MetadataState = 'Deferred'", sourceId);
 
-    public Task<List<RemoteTrack>> GetPendingRemoteMetadataAsync(int sourceId, int afterId) =>
+    partial void AdvanceRemoteSyncCatalogRevision(SQLiteConnection db);
+    partial void NotifyRemoteSyncCatalogChanged();
+
+    private static void RequireCurrentCatalog(SQLiteConnection db, WebDavSource source)
+    {
+        var current = db.Find<WebDavSource>(source.Id);
+        if (current is null || !current.Enabled || current.Kind != source.Kind || current.ConfigurationRevision != source.ConfigurationRevision ||
+            (source.Kind == RemoteSourceKind.WebDav && (current.BaseUri != source.BaseUri || current.Roots != source.Roots)))
+            throw new WebDavException("SourceUnavailable");
+    }
+
+    public Task<List<RemoteTrack>> GetPendingRemoteMetadataAsync(int sourceId, string run, int afterId) =>
         // DSF/DFF entries written by older builds contain FFmpeg's DSD byte rate (1/8 rate).
         // Include those rows once more so an unchanged remote file is corrected after upgrade.
         _dbConnection.QueryAsync<RemoteTrack>(
             "SELECT RemoteTrack.* FROM RemoteTrack JOIN Music ON Music.Id = RemoteTrack.MusicId " +
-            "WHERE RemoteTrack.SourceId = ? AND RemoteTrack.MusicId > ? AND RemoteTrack.Missing = 0 " +
-            "AND (RemoteTrack.MetadataState = 'Pending' OR " +
+            "WHERE RemoteTrack.SourceId = ? AND RemoteTrack.SeenRun = ? AND RemoteTrack.MusicId > ? AND RemoteTrack.Missing = 0 " +
+            "AND (RemoteTrack.MetadataState IN ('Pending','Deferred') OR " +
             "(lower(Music.Extension) IN ('dsf', 'dff', '.dsf', '.dff') AND Music.SampleRate > 0 AND Music.SampleRate < 2822400 AND Music.SampleRate % 8 = 0)) " +
-            "ORDER BY RemoteTrack.MusicId LIMIT 64", sourceId, afterId);
+            "ORDER BY RemoteTrack.MusicId LIMIT 64", sourceId, run, afterId);
 
-    public async Task<Music?> CommitRemoteMetadataAsync(RemoteTrack expected, RemoteMetadata? metadata, string status, Action? onCommitted = null)
+    public async Task<Music?> CommitRemoteMetadataAsync(RemoteTrack expected, RemoteMetadata? metadata, string status,
+        Action? onCommitted = null, WebDavSource? source = null, CancellationToken token = default)
     {
         Music? result = null;
         await _dbConnection.RunInTransactionAsync(db =>
         {
+            token.ThrowIfCancellationRequested();
+            if (source is not null) RequireCurrentCatalog(db, source);
             var remote = db.Find<RemoteTrack>(expected.MusicId);
-            if (remote is null || remote.ETag != expected.ETag || remote.Modified != expected.Modified || remote.Length != expected.Length) return;
+            if (remote is null || remote.SeenRun != expected.SeenRun || remote.ETag != expected.ETag || remote.Modified != expected.Modified || remote.Length != expected.Length) return;
             var music = db.Find<Music>(expected.MusicId);
             if (music is null) return;
             if (metadata is not null)

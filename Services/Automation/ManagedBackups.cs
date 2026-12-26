@@ -66,6 +66,7 @@ internal static class ManagedBackups
                 LibraryLocation.IsLocalFile(path, context.Local);
                 if (AutomationIdentity.Key(path) != key || File.GetLastWriteTimeUtc(path).Ticks != manifest.ModifiedTicks ||
                     Load(context, temporary).Digest != digest) throw new InvalidDataException("file_changed");
+                context.VerifyHandoff();
                 Directory.Move(temporary, destination);
 #if LIBRARY_MSIX_TEST
                 if (File.Exists(Path.Combine(context.Local, "job.lost"))) throw new IOException("publication interrupted");

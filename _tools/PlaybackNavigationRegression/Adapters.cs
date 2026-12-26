@@ -291,7 +291,7 @@ namespace WinUIMusicPlayer.Services
         }
         public void PlayNextTrack() { if (Coordinator is { } coordinator) _ = coordinator.PlayNextAsync(); }
         public Func<bool, Task>? OnPlayButton;
-        public Task PlayButton(bool pauseOnly = false) => OnPlayButton?.Invoke(pauseOnly) ?? Task.CompletedTask;
+        public Task PlayButton(bool pauseOnly = false, CancellationToken request = default) => OnPlayButton?.Invoke(pauseOnly) ?? Task.CompletedTask;
         public void ChangeWaveChannelTime(long ms) { }
     }
     public sealed class IpcService
@@ -409,7 +409,7 @@ namespace WinUIMusicPlayer.Services
             await SetIntentAsync(false);
             return true;
         }
-        public Task<bool> SetIntentAsync(bool? playing)
+        public Task<bool> SetIntentAsync(bool? playing, CancellationToken request = default)
         {
             if (playing.HasValue) WantsPlay = playing.Value;
             return Task.FromResult(true);

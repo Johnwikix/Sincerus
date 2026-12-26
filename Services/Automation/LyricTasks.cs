@@ -482,6 +482,7 @@ internal sealed partial class LyricTasks(string local, Registration grant, strin
                 TranslationFileHashAfter: transFileHashAfter,
                 TranslationPathHash: writeFile && normalizedTranslation != null ? transPathHash : null,
                 NormalizedPronunciation: normalizedPronunciation);
+            if (snapshot.SidecarUsers?.Others(files) > 0) return new(track, "shared_source");
             captureLyrics?.Invoke(plan);
             return new(track, "would_write_lyrics", LyricsEdit: preview);
         }
@@ -714,6 +715,7 @@ internal sealed partial class LyricTasks(string local, Registration grant, strin
                 ExpectedGeneration: transGen,
                 TranslationFileHashAfter: transFileHashAfter,
                 TranslationPathHash: writeFile ? transPathHash : null);
+            if (snapshot.SidecarUsers?.Others(null, fileBaseline) > 0) return new(track, "shared_source");
             capture?.Invoke(basis, translation);
             captureTranslationPlan?.Invoke(tPlan);
             bool overwritesExisting = overwrite && (existingState != "missing" || fileBaseline?.Existed == true);

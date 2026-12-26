@@ -101,7 +101,17 @@ namespace WinUIMusicPlayer.Services
             await browse.PlayMusic(state.CurrentPlayingList[index]);
             return true;
         }
-        public Task PlayAsync(Music music, long entryId) => browse.PlayMusic(music);
+        public bool PreparingRemoteRequest => false;
+        public async Task<bool> TryPlayAsync(Music music, long entryId, bool exactVersion, CancellationToken request)
+        {
+            await browse.PlayMusic(music);
+            return true;
+        }
+        public async Task<bool> TryResumeAsync(CancellationToken request)
+        {
+            await ResumeCurrentAsync();
+            return true;
+        }
         public Task ResumeCurrentAsync() => state.CurrentPlayingMusic is { } music ? browse.PlayMusic(music) : Task.CompletedTask;
         internal Task RunTransitionControlAsync(Func<Task> control) => control();
         public void CancelPendingSelection() => state.State.Playback.PendingSelection = null;
@@ -110,7 +120,7 @@ namespace WinUIMusicPlayer.Services
     {
         public bool WantsPlay { get; private set; }
         public bool NeedsStart { get; set; }
-        public Task<bool> SetIntentAsync(bool playing) { WantsPlay = playing; return Task.FromResult(true); }
+        public Task<bool> SetIntentAsync(bool playing, CancellationToken request = default) { WantsPlay = playing; return Task.FromResult(true); }
     }
     public static class SongVersionPolicy
     {
@@ -123,7 +133,7 @@ namespace WinUIMusicPlayer.Services
         public int Toggles, NextCalls;
         public long Position;
         public TaskCompletionSource? Pending;
-        public async Task PlayButton(bool pauseOnly = false)
+        public async Task PlayButton(bool pauseOnly = false, CancellationToken request = default)
         {
             if (!pauseOnly || state.IsPlaying) Toggles++;
             if (Pending is not null) await Pending.Task;

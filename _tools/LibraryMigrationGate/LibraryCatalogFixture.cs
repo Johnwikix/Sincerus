@@ -9,6 +9,27 @@ namespace WinUIMusicPlayer.Services;
 
 internal static partial class LibraryMsixHost
 {
+    private static Task SeedMissingFilesAsync(SQLiteAsyncConnection db, string local) =>
+        db.RunInTransactionAsync(c =>
+        {
+            // 故意不填 LocalLocatorKey，混合非连续的 CUE 行和不同大小写的旧路径。
+            string root = Path.Combine(local, "Missing", "Åudio");
+            c.Execute("""
+                WITH RECURSIVE ids(i) AS (VALUES(1000) UNION ALL SELECT i+1 FROM ids WHERE i<2999)
+                INSERT INTO Music(Id,SongId,Path,SourceId,IsMissing,IsDetached,IsCueContainer,CueTrackNo)
+                SELECT i,101,?||i||'.flac',0,0,0,0,CASE WHEN i IN (1200,1450) THEN 1 ELSE 0 END FROM ids
+                """, root);
+            c.Execute("""
+                INSERT INTO Music(Id,SongId,Path,SourceId,IsMissing,IsDetached,IsCueContainer,CueTrackNo)
+                VALUES(3100,101,?,0,1,0,0,2)
+                """, root.ToLowerInvariant() + "1200.flac");
+            c.Execute("""
+                WITH RECURSIVE ids(i) AS (VALUES(3200) UNION ALL SELECT i+1 FROM ids WHERE i<3300)
+                INSERT INTO Music(Id,SongId,Path,SourceId,IsMissing,IsDetached,IsCueContainer,CueTrackNo)
+                SELECT i,101,?,0,i=3300,0,0,i-3198 FROM ids
+                """, root + "1450.flac");
+        });
+
     private static async Task SeedCatalogAsync(SQLiteAsyncConnection db, string local)
     {
         string root = Path.Combine(local, "Music");

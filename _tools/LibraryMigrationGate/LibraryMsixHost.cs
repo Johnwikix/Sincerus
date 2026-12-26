@@ -96,6 +96,18 @@ internal static partial class LibraryMsixHost
                 File.AppendAllText(Path.Combine(local, "launch-count.txt"), "play\r\n");
                 return Task.FromResult(new Reply("queue_empty"));
             }
+            Task<Reply> ShaderError(Query query, Registration grant, CancellationToken cancellation)
+            {
+                const string plugin = "test.error";
+                const string status = "ManifestInvalid";
+                string message = new IOException(Path.Combine(local, "private-error.hlsl")).Message;
+                var result = new ShadersResult(query.Shaders!.Action, RootDirectory: local,
+                    Shaders: [new(plugin, "Test", false, status, "1", "", false, false, 0, false, ErrorMessage: message)],
+                    Shader: new(plugin, "Test", "", false, status, "1", "", false, false, "default", 1, 0, 0,
+                        false, [], ErrorMessage: message),
+                    Diagnostics: [new(plugin, status, message), new(plugin, "StartupQuarantined", message)]);
+                return Task.FromResult(new Reply("ok", Shaders: result));
+            }
             var cacheRuntime = new FixtureCache(local, service, audioCache);
             var host = new LibraryAutomationHost(db, location, service, editors, async engine =>
             {
@@ -105,7 +117,7 @@ internal static partial class LibraryMsixHost
             }, runPlaylists: new PlaylistAutomationService(service, null!),
                 runFavorites: new FavoritesAutomationService(service, lastFm),
                 runVersions: new VersionsAutomationService(service), runtime: cacheRuntime,
-                runControl: RunControl, runPlayback: RunPlayback, quitAccepted: () => Interlocked.Exchange(ref quit, 1));
+                runShaders: ShaderError, runControl: RunControl, runPlayback: RunPlayback, quitAccepted: () => Interlocked.Exchange(ref quit, 1));
             try
             {
                 await lastFm.StartAsync();
@@ -256,6 +268,7 @@ internal static partial class LibraryMsixHost
                             continue;
                         case "seed-discovery": await SeedDiscoveryAsync(db, local); continue;
                         case "seed-catalog": await SeedCatalogAsync(db, local); continue;
+                        case "seed-missing-files": await SeedMissingFilesAsync(db, local); continue;
                         case "seed-edits": await SeedEditsAsync(db, local); continue;
                         case "crash-prepare": Interlocked.Exchange(ref CrashDuringPreparation, 1); continue;
                         case "crash-replace": Interlocked.Exchange(ref CrashAfterReplace, 1); continue;

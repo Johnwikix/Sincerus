@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
-// 查重续页专用临时文件，与主库、设置及播放缓存分离。仅保留检查所需 ID、长度和摘要。
+// 文件检查续页专用临时文件，与主库、设置及播放缓存分离。仅保留检查所需 ID、状态、长度和摘要。
 // 授权绑定在客户端游标中。文件只接受按位置认证的块，不解释为 SQL、路径或命令。
 internal sealed class DiagnosticSession : IDisposable
 {

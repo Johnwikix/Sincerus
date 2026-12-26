@@ -263,7 +263,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
         var context = new AutomationContext(query, grant, location.Local, database.DatabasePath, true, token,
             (_, action) => database.RunInTransactionAsync(db => action(db.Handle)),
             () => service.EnterAutomationMetadataAsync(token), PublishArtAsync,
-            () => LibraryOperationGate.EnterAsync(token, reportBusy: false), runtime, publishSmart: PublishSmartAsync) { NativeDb = database };
+            ct => LibraryOperationGate.EnterAsync(ct, reportBusy: false), runtime, publishSmart: PublishSmartAsync) { NativeDb = database };
         try { return await context.ExecuteAsync(description).ConfigureAwait(false); }
         catch (SQLiteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (SQLiteException error) { throw MapSqliteException(error); }
@@ -376,7 +376,8 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
         if (query.Shaders.Static == true) return SavedShaders.Execute(query.Shaders, location.Local, token);
         if (runShaders == null) throw new InvalidDataException("not_ready");
-        return await runShaders(query, grant, token).ConfigureAwait(false);
+        var result = await runShaders(query, grant, token).ConfigureAwait(false);
+        return AutomationCommands.EffectiveTier(grant) < 2 ? SavedShaders.RedactPaths(result) : result;
     }
 
     private AutomationContext MaintenanceContext(Query query, Registration grant, CancellationToken token) =>

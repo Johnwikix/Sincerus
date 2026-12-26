@@ -201,6 +201,7 @@ internal static class AutomationCommands
         if (query.Maintenance?.Action == "scan-trigger" || query.Playlist?.Action == "remote-delete")
         {
             if (query.IfRevision != null || query.DryRun || query.RequestId != null && !BatchCommand.ValidId(query.RequestId) ||
+                query.RequestId != null && query.Maintenance is { FolderId: null, Scope: not "local", Network: not "allow" } ||
                 query.Playlist is {} remote && (remote.Apply == true) != (query.RequestId != null))
                 throw new InvalidDataException("invalid_arguments");
             if (query.Playlist is { SnapshotToken: not null, Apply: not true }) return description with { Mutates = false };

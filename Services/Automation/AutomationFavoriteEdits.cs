@@ -26,7 +26,7 @@ internal static class AutomationFavoriteEdits
         catch (FormatException ex) { throw new InvalidDataException("invalid_m3u8", ex); }
     }
 
-    internal static string Revision(sqlite3 db, Query query, CancellationToken token)
+    internal static string Revision(sqlite3 db, Query query, CancellationToken token, CollectionOperation? op = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(query.Versions != null ? "preferred-v1"u8 : "favorites-v1"u8);
@@ -42,6 +42,19 @@ internal static class AutomationFavoriteEdits
         {
             for (int i = 0; i < 4; i++) BinaryPrimitives.WriteInt64LittleEndian(buffer[(i * 8)..], rows.Number(i));
             hash.AppendData(buffer);
+        }
+        // Rebuild the file plan inside this transaction. The write uses exactly these matches,
+        // and a later export receipt transaction independently rebuilds the same ordered output.
+        if (query.Favorites?.Action == "export-m3u8")
+        {
+            hash.AppendData("export-m3u8-v2"u8);
+            var export = FavoriteM3u8Catalog.Export(db, token, new(hash));
+            if (op != null) op.State = export;
+        }
+        else if (query.Favorites?.Action == "import-m3u8" && op != null)
+        {
+            hash.AppendData("import-m3u8-v2"u8);
+            op.State = ResolveImport(db, (List<MusicPlaylistFile.Entry>)op.State!, token, new(hash));
         }
         return Convert.ToHexString(hash.GetHashAndReset());
     }
@@ -75,7 +88,8 @@ internal static class AutomationFavoriteEdits
         command.Validate();
         if (command.Action == "export-m3u8")
         {
-            var result = FavoriteM3u8Catalog.Export(db, token);
+            var result = op.State as FavoriteM3u8Catalog.ExportResult ?? FavoriteM3u8Catalog.Export(db, token);
+            op.State = null;
             return new("ok", Favorites: new(command.Action, Export: new(result.Total, result.Written,
                 result.Total - result.Written, Content: result.Content)));
         }
@@ -146,20 +160,12 @@ internal static class AutomationFavoriteEdits
             SkippedMusicIds: skipped, InvalidMusicIds: invalid, SyncState: sync));
     }
 
+    private sealed record ImportPlan(List<Change> Changes, int Already, int Duplicates, int Unmatched, int Ambiguous, int Unverified);
+
     private static Reply Import(sqlite3 db, FavoritesCommand command, CollectionOperation op, CancellationToken token)
     {
-        var entries = (List<MusicPlaylistFile.Entry>)op.State!;
-        var catalog = new FavoriteM3u8Catalog(db, entries, token);
-        var changes = new List<Change>();
-        HashSet<int> seen = [];
-        int already = 0, duplicates = 0, unmatched = 0, ambiguous = 0, unverified = 0;
-        foreach (var entry in entries)
-        {
-            token.ThrowIfCancellationRequested();
-            if (entry.IsCueSheet && catalog.Cues.TryGetValue(entry.Path, out var tracks))
-                foreach (int track in tracks.Keys) Match(entry, track);
-            else Match(entry, 0);
-        }
+        var (changes, already, duplicates, unmatched, ambiguous, unverified) = op.State as ImportPlan
+            ?? ResolveImport(db, (List<MusicPlaylistFile.Entry>)op.State!, token);
         bool apply = command.Apply == true && !op.Preview;
         string? sync = null;
         if (command.Apply == true)
@@ -172,11 +178,29 @@ internal static class AutomationFavoriteEdits
         }
         return new("ok", Favorites: new(command.Action, Import: new(apply, op.InputPath!, changes.Count, already,
             duplicates, unmatched, ambiguous, unverified, apply ? changes.Count : null, apply ? 0 : null), SyncState: sync));
+    }
+
+    private static ImportPlan ResolveImport(sqlite3 db, List<MusicPlaylistFile.Entry> entries, CancellationToken token,
+        FavoriteM3u8Catalog.Revision? revision = null)
+    {
+        var catalog = new FavoriteM3u8Catalog(db, entries, token, revision);
+        var changes = new List<Change>();
+        HashSet<int> seen = [];
+        int already = 0, duplicates = 0, unmatched = 0, ambiguous = 0, unverified = 0;
+        foreach (var entry in entries)
+        {
+            token.ThrowIfCancellationRequested();
+            if (entry.IsCueSheet && catalog.Cues.TryGetValue(entry.Path, out var tracks))
+                foreach (int track in tracks.Keys) Match(entry, track);
+            else Match(entry, 0);
+        }
+        return new(changes, already, duplicates, unmatched, ambiguous, unverified);
 
         void Match(MusicPlaylistFile.Entry entry, int track)
         {
             token.ThrowIfCancellationRequested();
             var (music, status) = catalog.Resolve(entry, track);
+            revision?.Target(music?.SongId ?? 0, music, status, track);
             if (music == null)
             {
                 if (status == FavoriteM3u8Catalog.Match.Ambiguous) ambiguous++;

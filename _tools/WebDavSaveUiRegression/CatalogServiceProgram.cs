@@ -250,6 +250,7 @@ internal sealed partial class CatalogServiceApp : Application
                     "a new remote version did not replace just the row with the stale cover");
                 Log("PASS: three startup sources, one incremental final publication, unchanged retry, live duration change, and cover row replacement");
 
+                var lastScan = (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc;
                 var manualSource = new WebDavSource { Name = "Manual source", BaseUri = manual.Root, ReadMetadata = false };
                 await database.SaveWebDavSourceAsync(manualSource);
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -268,6 +269,11 @@ internal sealed partial class CatalogServiceApp : Application
                     var configured = service.GetConfiguredScansForFixture();
                     await entered.Task.WaitAsync(token);
                     Check(!configured.IsCompleted, "startup scan did not wait for the blocked child directory");
+                    await CheckPreservedAsync("before the final directory completed");
+                    var different = await sqlite.GetAsync<WebDavSource>(tagged.SourceId);
+                    different.ConfigurationRevision++;
+                    Check(await service.ScanAutomationAsync(different, token).WaitAsync(TimeSpan.FromSeconds(3)) is null,
+                        "an automation request joined a scan with a different configuration");
                     var local = new Music { Title = "New local song", Path = "fixture.flac" };
                     await sqlite.InsertAsync(local);
                     projection.AppendSongsBatch([local]);
@@ -276,25 +282,76 @@ internal sealed partial class CatalogServiceApp : Application
                         "manual scan failed to publish while a startup source was still running");
                     await service.CancelScanAsync(sources[0].Id).WaitAsync(token);
                     await configured.WaitAsync(token);
-                    // The independent manual scan already published the earlier committed directory change.
                     Check(projection.SnapshotPublications == 4 && service.GetStatus(sources[0].Id) is { Phase: "Cancelled" }
-                        && projection.FindById(tagged.Id) is { IsMissing: true } && projection.FindById(local.Id) == local
+                        && projection.FindById(tagged.Id) is { IsMissing: false } && projection.FindById(local.Id) == local
                         && projection.SongsSource.Count == 5 && !projection.PublishedOffUiThread,
-                        "cancel did not preserve a committed missing flag, the local row, and the independent manual scan");
+                        "cancel changed availability or lost an independent manual scan or local row");
+                    await CheckPreservedAsync("canceled request");
                 }
                 finally { release.TrySetResult(); }
 
                 first.DirectoryListingOverride = null;
                 await service.ScanAsync(sources[0]).WaitAsync(token);
-                Check(projection.FindById(tagged.Id) is { IsMissing: false }, "retry did not restore the missing track with its original ID");
+                Check(projection.FindById(tagged.Id) is { IsMissing: false }, "retry changed the track ID");
+                lastScan = (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc;
+                int beforeFailure = projection.SnapshotPublications;
                 listings = 0;
                 first.DirectoryListingOverride = _ => Task.FromResult(Interlocked.Increment(ref listings) == 1
                     ? ChildDirectoryListing() : "<d:multistatus xmlns:d=\"DAV:\"><d:response>");
                 await service.StartConfiguredScansAsync();
                 await service.GetConfiguredScansForFixture().WaitAsync(token);
-                Check(service.GetStatus(sources[0].Id) is { Phase: "Failed" } && projection.FindById(tagged.Id) is { IsMissing: true }
-                    && projection.SnapshotPublications == 6, "failed startup source did not publish its committed directory changes once");
-                Log("PASS: startup cancellation and failure, committed missing tracks, retry, and concurrent manual and local changes");
+                Check(service.GetStatus(sources[0].Id) is { Phase: "Failed" } && projection.SnapshotPublications == beforeFailure,
+                    "a failed child listing published a partial deletion");
+                await CheckPreservedAsync("truncated child listing");
+
+                first.DirectoryListingOverride = _ =>
+                {
+                    first.DirectoryListingOverride = null;
+                    first.DirectoryFailureStatus = 403;
+                    first.FailDirectoryListings = true;
+                    return Task.FromResult(ChildDirectoryListing());
+                };
+                Check(await service.ScanAutomationAsync(sources[0], token) is { Phase: "Failed", Error: "AuthenticationFailed" },
+                    "a forbidden child did not fail the current scan");
+                first.FailDirectoryListings = false;
+                await CheckPreservedAsync("forbidden child");
+                Log("PASS: canceled, truncated and forbidden child listings preserve SQLite and UI availability and the last scan time");
+
+                // Change the saved configuration after enumeration started, before the final transaction.
+                first.DirectoryListingOverride = async _ =>
+                {
+                    await sqlite.ExecuteAsync("UPDATE WebDavSource SET ConfigurationRevision=ConfigurationRevision+1 WHERE Id=?", tagged.SourceId);
+                    return Listing("");
+                };
+                Check(await service.ScanAutomationAsync(sources[0], token) is { Phase: "Failed", Error: "SourceUnavailable" },
+                    "a stale source finalized after a configuration change");
+                await CheckPreservedAsync("changed configuration");
+
+                first.DirectoryListingOverride = _ => Task.FromResult(Listing(""));
+                var current = await sqlite.GetAsync<WebDavSource>(tagged.SourceId);
+                await sqlite.ExecuteAsync("CREATE TRIGGER FailScan BEFORE UPDATE OF LastScanUtc ON WebDavSource BEGIN SELECT RAISE(ABORT,'test'); END");
+                try
+                {
+                    Check(await service.ScanAutomationAsync(current, token) is { Phase: "Failed" },
+                        "scan claimed success after the final transaction failed");
+                }
+                finally { await sqlite.ExecuteAsync("DROP TRIGGER FailScan"); }
+                await CheckPreservedAsync("failed timestamp write");
+
+                Check(await service.ScanAutomationAsync(current, token) is { Phase: "Completed", Found: 0 } &&
+                    (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc > lastScan &&
+                    (await sqlite.GetAsync<RemoteTrack>(tagged.Id)).Missing && (await sqlite.GetAsync<Music>(tagged.Id)).IsMissing &&
+                    projection.FindById(tagged.Id) is { IsMissing: true }, "successful scan did not publish confirmed absence");
+                Check(await service.ScanAutomationAsync(sources[0], token) is null &&
+                    service.GetStatus(tagged.SourceId) is { Phase: "Completed" }, "a skipped old generation reused cached success");
+                Log("PASS: revision and final-transaction failures roll back, complete scans mark missing and stale requests cannot reuse success");
+
+                async Task CheckPreservedAsync(string scenario)
+                {
+                    Check(!(await sqlite.GetAsync<Music>(tagged.Id)).IsMissing && !(await sqlite.GetAsync<RemoteTrack>(tagged.Id)).Missing &&
+                        (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc == lastScan &&
+                        projection.FindById(tagged.Id) is { IsMissing: false }, $"{scenario} changed source availability or timestamp");
+                }
 
                 async Task ScanAsync()
                 {

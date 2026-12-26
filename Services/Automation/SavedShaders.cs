@@ -13,6 +13,24 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal static class SavedShaders
 {
+    // 文件系统异常、编译器诊断和隔离原因均可能带有绝对路径。只读端仅返回状态类别。
+    internal static Reply RedactPaths(Reply reply)
+    {
+        if (reply.Shaders is not { } shaders) return reply;
+        return reply with
+        {
+            Shaders = shaders with
+            {
+                RootDirectory = null,
+                Shaders = shaders.Shaders?.ConvertAll(item =>
+                    item.ErrorMessage == null ? item : item with { ErrorMessage = item.Status }),
+                Shader = shaders.Shader is { ErrorMessage: not null } detail
+                    ? detail with { ErrorMessage = detail.Status } : shaders.Shader,
+                Diagnostics = shaders.Diagnostics?.ConvertAll(item => item with { ErrorMessage = item.Status })
+            }
+        };
+    }
+
     internal static Reply Execute(ShadersCommand command, string local, CancellationToken token)
     {
         using var file = SavedSettings.Read(local, "Settings.json");

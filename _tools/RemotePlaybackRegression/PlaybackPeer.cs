@@ -10,6 +10,7 @@ internal sealed class PlaybackPeer : IAsyncDisposable
     private StreamPhase _phase = StreamPhase.Playing;
     public volatile bool BufferOnPlay;
     public volatile bool RejectPause;
+    public volatile bool RejectPrepare;
     public StreamPhase CompleteBuffering()
     {
         lock (_locations)
@@ -69,7 +70,7 @@ internal sealed class PlaybackPeer : IAsyncDisposable
                 Prepares++;
                 LastPreparePositionMs = command.PositionMs;
             }
-            bool accepted = command.Method != "pause" || !RejectPause;
+            bool accepted = (command.Method != "pause" || !RejectPause) && (command.Method != "prepare" || !RejectPrepare);
             if (command.Method == "pause" && accepted) _phase = StreamPhase.Paused;
             if (command.Method == "play") _phase = BufferOnPlay ? StreamPhase.Buffering : StreamPhase.Playing;
             reply = new StreamReply

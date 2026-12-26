@@ -9,52 +9,63 @@ namespace WinUIMusicPlayer.Services;
 
 public sealed partial class WebDavLibraryService
 {
-    private readonly Dictionary<int, (CancellationTokenSource Cancel, Task<bool> Work)> _scans = [];
+    private readonly record struct ScheduledScan(WebDavScanStatus? Status, bool RefreshPending);
+    private readonly Dictionary<int, (RemoteSourceKind Kind, int Revision, CancellationTokenSource Cancel, Task<ScheduledScan> Work)> _scans = [];
     private Task _configuredScans = Task.CompletedTask;
 
-    internal Task ScanAutomationAsync(WebDavSource source, CancellationToken token) =>
-        ScanAsync(source, refreshScope: false, deferRefresh: false, caller: token);
+    internal async Task<WebDavScanStatus?> ScanAutomationAsync(WebDavSource source, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var run = await ScanAsync(source, refreshScope: false, caller: token).ConfigureAwait(false);
+        return run.Status;
+    }
 
     public Task ScanAsync(WebDavSource source) => ScanAsync(source, refreshScope: false);
 
-    private Task<bool> ScanAsync(WebDavSource source, bool refreshScope, bool deferRefresh = false, CancellationToken caller = default)
+    private Task<ScheduledScan> ScanAsync(WebDavSource source, bool refreshScope, bool deferRefresh = false, CancellationToken caller = default)
     {
         lock (_gate)
         {
-            if (_stop.IsCancellationRequested || !source.Enabled || _changingSources.Contains(source.Id)) return Task.FromResult(false);
-            if (_scans.TryGetValue(source.Id, out var previous) && !previous.Work.IsCompleted) return previous.Work;
+            if (_stop.IsCancellationRequested || !source.Enabled || _changingSources.Contains(source.Id))
+                return Task.FromResult(default(ScheduledScan));
+            if (_scans.TryGetValue(source.Id, out var previous) && !previous.Work.IsCompleted)
+            {
+                // Only the same configuration may share work. A joining caller can cancel its own wait.
+                return previous.Kind == source.Kind && previous.Revision == source.ConfigurationRevision
+                    ? previous.Work.WaitAsync(caller) : Task.FromResult(default(ScheduledScan));
+            }
             previous.Cancel?.Dispose();
             var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, caller);
             var work = Task.Run(() => RunScanAsync(source, refreshScope, deferRefresh, cancel.Token));
-            _scans[source.Id] = (cancel, work);
+            _scans[source.Id] = (source.Kind, source.ConfigurationRevision, cancel, work);
             return work;
         }
     }
 
     private readonly record struct ScanResult(WebDavScanStatus Status, bool Changed);
 
-    private async Task<bool> RunScanAsync(WebDavSource source, bool refreshScope, bool deferRefresh, CancellationToken token)
+    private async Task<ScheduledScan> RunScanAsync(WebDavSource source, bool refreshScope, bool deferRefresh, CancellationToken token)
     {
         if (refreshScope)
         {
             // The committed scope must be visible even if the follow-up scan is paused.
             await RefreshSavedScopeAsync(source.Id, _stop.Token).ConfigureAwait(false);
-            if (token.IsCancellationRequested) return false;
+            if (token.IsCancellationRequested) return default;
         }
-        if (!CanPublishCommittedSource) return false;
+        if (!CanPublishCommittedSource) return default;
         var result = source.Kind == RemoteSourceKind.WebDav
             ? await ScanCoreAsync(source, token).ConfigureAwait(false)
             : await ScanCatalogAsync(source, token).ConfigureAwait(false);
-        if (result is not { } completed) return false;
+        if (result is not { } completed) return default;
         if (completed.Changed && !deferRefresh) await RefreshScannedSongsAsync().ConfigureAwait(false);
         Publish(completed.Status);
-        return completed.Changed && deferRefresh;
+        return new(completed.Status, completed.Changed && deferRefresh);
     }
 
-    private async Task FinishConfiguredScansAsync(List<Task<bool>> scans)
+    private async Task FinishConfiguredScansAsync(List<Task<ScheduledScan>> scans)
     {
-        bool[] changes = await Task.WhenAll(scans).ConfigureAwait(false);
-        if (Array.IndexOf(changes, true) >= 0) await RefreshScannedSongsAsync().ConfigureAwait(false);
+        var changes = await Task.WhenAll(scans).ConfigureAwait(false);
+        if (Array.Exists(changes, static scan => scan.RefreshPending)) await RefreshScannedSongsAsync().ConfigureAwait(false);
     }
 
     private async Task RefreshScannedSongsAsync()

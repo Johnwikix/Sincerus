@@ -132,7 +132,7 @@ internal static partial class CatalogActions
                 sourceId = scope;
             }
             cursorScope = JsonSerializer.Serialize(command with { Cursor = null }, AutomationJson.Default.CatalogCommand);
-            if (command.Cursor != null && command.Method != "bytes")
+            if (command.Cursor != null && command.Method != "bytes" && command.Command != "tracks missing-files")
                 after = AutomationCursor.Decode(context.Grant, cursorScope, command.Cursor);
         }
 

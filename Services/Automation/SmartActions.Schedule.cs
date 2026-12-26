@@ -13,12 +13,12 @@ internal static partial class SmartActions
         long midnight = now - now % 86400;
         List<int> due = [];
         using var row = new BatchSql(db, """
-            SELECT PlaylistId FROM SmartPlaylistRule WHERE PlaylistId>? AND
+            SELECT PlaylistId FROM SmartPlaylistRule WHERE PlaylistId>? AND PauseReason IS NULL AND
                 ((Schedule='on-library-change' AND Dirty=1) OR
-                 (Schedule='daily' AND LastRun<? AND PauseReason IS NULL)) ORDER BY PlaylistId LIMIT 32
+                 (Schedule='daily' AND LastRun<?)) ORDER BY PlaylistId LIMIT 32
             """, after, midnight);
         while (row.Next(token)) due.Add(row.Int(0));
-        int delay = BatchSql.Scalar(db, "SELECT 1 FROM SmartPlaylistRule WHERE Schedule='on-library-change' LIMIT 1") != null
+        int delay = BatchSql.Scalar(db, "SELECT 1 FROM SmartPlaylistRule WHERE Schedule='on-library-change' AND PauseReason IS NULL LIMIT 1") != null
             ? 3000 : BatchSql.Scalar(db, "SELECT 1 FROM SmartPlaylistRule WHERE Schedule='daily' AND PauseReason IS NULL LIMIT 1") != null
             ? (int)(midnight + 86400 - now) * 1000 : Timeout.Infinite;
         return (due, delay);
@@ -28,15 +28,13 @@ internal static partial class SmartActions
     {
         LibraryCompact.RequireWriteGrant(grant);
         var previous = Load(db, id, grant, token);
-        if (previous == null || previous.Schedule switch
+        if (previous == null || previous.StoredPause != null || previous.Schedule switch
             {
                 "on-library-change" => !previous.Dirty,
                 "daily" => previous.LastRun >= now - now % 86400,
                 _ => true
             }) return false;
-        string? pause = previous.PauseReason;
-        if (pause == null && SourceUnavailable(db, previous.Rule)) pause = "source_unavailable";
-        if (pause != null)
+        if (previous.CurrentBlock is { } pause)
         {
             BatchSql.RequireOne(db, "UPDATE SmartPlaylistRule SET PauseReason=?,Dirty=0 WHERE PlaylistId=?", pause, id);
             return false;

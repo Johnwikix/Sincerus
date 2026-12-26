@@ -127,7 +127,8 @@ public sealed partial class ControlAutomationService
             }
             var observed = await ReadEvidenceAsync(token);
             var actual = observed.State;
-            bool consistent = observed.PlaybackId == evidence.PlaybackId && actual.OutputGeneration == state.OutputGeneration &&
+            bool consistent = AudioControlEvidence.MatchesDspUpdate(evidence, observed,
+                control.Command == "dsp bypass", candidate, app.SpectralEnhancement != 0) &&
                 AppSettings.Dsp == candidate && AppSettings.SceneEqualizer == nextScene;
             bool appliedNow = consistent && deferred == null && actual.IsEnabled == candidate.IsEnabled &&
                 (control.Command != "dsp correction-apply" || actual.Convolution == ConvolutionStatus.Active);

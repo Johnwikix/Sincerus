@@ -138,8 +138,9 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             var reply = await _client.PrepareAsync(session.Source, session.Id, positionMs, prepareToken).ConfigureAwait(false);
             if (!reply.Accepted) throw new WebDavException("PlaybackFailed");
             prepareToken.ThrowIfCancellationRequested();
-            await SetIntentAsync(null).WaitAsync(prepareToken).ConfigureAwait(false);
+            bool accepted = await SetIntentAsync(null, prepareToken).ConfigureAwait(false);
             prepareToken.ThrowIfCancellationRequested();
+            if (!accepted) throw new WebDavException("PlaybackFailed");
             StartMonitoring(session, music, generation);
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested || sessionToken.IsCancellationRequested)
@@ -180,8 +181,9 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         return true;
     }
 
-    public async Task<bool> SetIntentAsync(bool? playing)
+    public async Task<bool> SetIntentAsync(bool? playing, CancellationToken request = default)
     {
+        request.ThrowIfCancellationRequested();
         long generation;
         Music? music;
         StreamSession? session;
@@ -195,11 +197,12 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             session = _session;
         }
         if (session is null) return true;
-        await _control.WaitAsync().ConfigureAwait(false);
+        await _control.WaitAsync(request).ConfigureAwait(false);
         try
         {
             while (true)
             {
+                if (request.IsCancellationRequested) return false;
                 if (session.Token.IsCancellationRequested) return !IsCurrent(generation);
                 bool intent; long version;
                 lock (_gate)

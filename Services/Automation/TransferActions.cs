@@ -40,7 +40,12 @@ internal static partial class TransferActions
                 [new JobPlan(device.Info.DeviceId, "scan")]).ConfigureAwait(false);
 
         var token = context.Token;
-        var items = await context.ReadAsync(db => Entries(db, command, token)).ConfigureAwait(false);
+        var (items, inputs) = await context.ReadAsync(db =>
+        {
+            var selection = Entries(db, command, token);
+            return (selection, TransferInputs.Create(db, selection.Select(e => e.Id).ToArray(), token));
+        }).ConfigureAwait(false);
+        using var held = inputs;
         if (items.Count == 0) throw new InvalidDataException(command.Apply ? "plan_changed" : "no_playable_items");
         var ledger = device == null ? null : await context.ReadAsync(db => Ledger(db, device, token)).ConfigureAwait(false);
         var plans = new List<TransferPlan>(items.Count);
@@ -64,7 +69,7 @@ internal static partial class TransferActions
                     plan = new(new(entry.Id, "unavailable", Reason: "missing", EntryId: entry.EntryId));
                 else
                 {
-                    plan = await InspectAsync(context, command, device, ledger, source, reserved).ConfigureAwait(false);
+                    plan = await InspectAsync(context, command, device, ledger, source, reserved, held).ConfigureAwait(false);
                     if (entry.EntryId.HasValue) plan = plan with { Item = plan.Item with { EntryId = entry.EntryId } };
                 }
                 if (plan.Item.State == "new")
@@ -126,7 +131,8 @@ internal static partial class TransferActions
     };
 
     private static async Task<TransferPlan> InspectAsync(AutomationContext context, TransferCommand command,
-        TransferStorage? device, Dictionary<string, (string Source, string Hash)>? ledger, Source source, HashSet<string> reserved)
+        TransferStorage? device, Dictionary<string, (string Source, string Hash)>? ledger, Source source,
+        HashSet<string> reserved, TransferInputs inputs)
     {
         string? target = null;
         var token = context.Token;
@@ -149,7 +155,7 @@ internal static partial class TransferActions
                 parent = directory.Key;
             }
             using var stream = AutomationIdentity.HoldAudio(source.Row.Path, context.Local, out string stamp);
-            var media = await ReadMaterialAsync(context, command, source, stream, stamp).ConfigureAwait(false);
+            var media = await ReadMaterialAsync(context, command, source, stream, stamp, inputs).ConfigureAwait(false);
             string[] names = [target, .. media.Sidecars.Select(s => Sidecar(target, s.Track))];
             if (fallback != null && !string.Equals(fallback, target, StringComparison.OrdinalIgnoreCase)) names = [.. names, fallback];
             if (names.Any(reserved.Contains)) return Denied("duplicate_target", "conflict");

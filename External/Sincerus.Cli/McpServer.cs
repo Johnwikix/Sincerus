@@ -217,11 +217,7 @@ internal sealed class McpServer(int access, Stream output)
             var tracks = pl.Tracks?.Select(t => t.M3u8Path != null ? t with { M3u8Path = null } : t).ToList();
             reply = reply with { Playlist = pl with { Playlist = summary, Playlists = summaries, Tracks = tracks } };
         }
-        if (reply.Shaders is { RootDirectory: not null } sh)
-        {
-            reply = reply with { Shaders = sh with { RootDirectory = null } };
-        }
-        return reply;
+        return SavedShaders.RedactPaths(reply);
     }
 
     private void Error(JsonNode? id, int code, string message) => Send(new()

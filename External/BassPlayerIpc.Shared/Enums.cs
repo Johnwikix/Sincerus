@@ -88,4 +88,6 @@ public enum ErrorCode : short
     PlaybackFailed = 5,
     BufferTooLarge = 6,
     DeviceNotAvailable = 7,
+    DeviceAccessDenied = 8,
+    DeviceEnumerationFailed = 9,
 }

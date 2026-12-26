@@ -27,6 +27,7 @@ namespace WinUIMusicPlayer.Services
         public RemoteSourceKind SourceKind;
         public string Extension = "";
         public TaskCompletionSource? BlockAudioOpening;
+        internal Func<CancellationToken, Task>? CatalogProbe;
         internal WebDavConnection? LiveConnection;
         internal readonly Dictionary<int, LiveTrack> LiveSources = [];
         internal TaskCompletionSource? StalledPreload;
@@ -61,7 +62,7 @@ namespace WinUIMusicPlayer.Services
         public static string GetResourceIdentity(TrackRow track) => track.ResourcePath;
         private Task<bool> IsCurrentSourceAsync(WebDavSource source) => Task.FromResult(true);
         private Task ProbeCatalogAsync(WebDavSource source, CancellationToken token) =>
-            LiveSources.TryGetValue(source.Id, out var live) ? live.Probe(token) : transport.ProbeAsync(Connect(source), token);
+            CatalogProbe?.Invoke(token) ?? (LiveSources.TryGetValue(source.Id, out var live) ? live.Probe(token) : transport.ProbeAsync(Connect(source), token));
         public Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> CreateAudioOpener(WebDavSource source, TrackRow track)
         {
             var connection = new Lazy<WebDavConnection>(() => Connect(source));

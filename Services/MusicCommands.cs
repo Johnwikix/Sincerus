@@ -92,11 +92,17 @@ namespace WinUIMusicPlayer.Services
         }
 
         /// <summary>从当前歌单建立队列并选择对应出现项。</summary>
-        public static async Task PlayPlaylistEntryAsync(PlayListMusicItem selected, Music? exactMusic = null, bool exact = false,
+        public static Task PlayPlaylistEntryAsync(PlayListMusicItem selected, Music? exactMusic = null, bool exact = false,
             System.Collections.Generic.IReadOnlyList<PlayListMusicItem>? playlistItems = null, int? sourceScope = null)
+            => TryPlayPlaylistEntryAsync(selected, playlistItems, sourceScope, default, exactMusic, exact);
+
+        internal static async Task<bool> TryPlayPlaylistEntryAsync(PlayListMusicItem selected,
+            System.Collections.Generic.IReadOnlyList<PlayListMusicItem>? playlistItems, int? sourceScope,
+            System.Threading.CancellationToken request, Music? exactMusic = null, bool exact = false)
         {
+            request.ThrowIfCancellationRequested();
             var app = App.Services.GetRequiredService<AppViewModel>();
-            if (!app.CanStartPlayback || selected.IsUnavailable) return;
+            if (!app.CanStartPlayback || selected.IsUnavailable) return false;
             var items = playlistItems ?? app.PlayListSongs;
             int targetIndex = -1;
             int nextIndex = 0;
@@ -111,11 +117,12 @@ namespace WinUIMusicPlayer.Services
                 }
                 nextIndex++;
             }
-            if (targetIndex < 0) return;
+            if (targetIndex < 0) return false;
+            request.ThrowIfCancellationRequested();
             AddPlaylistItems(app, items, replace: true, sourceScope: sourceScope);
             long entryId = app.State.Queue.SequentialEntryIdAt(targetIndex);
-            await App.Services.GetRequiredService<PlaybackCoordinator>().PlayAsync(exactMusic ?? selected.Music, entryId,
-                exactVersion: exact || selected.RequestedMusicId is not null);
+            return await App.Services.GetRequiredService<PlaybackCoordinator>().TryPlayAsync(exactMusic ?? selected.Music,
+                entryId, exact || selected.RequestedMusicId is not null, request);
         }
 
         internal static void AddPlaylistItems(AppViewModel app, System.Collections.Generic.IReadOnlyList<PlayListMusicItem> items, bool replace = false, int? sourceScope = null)

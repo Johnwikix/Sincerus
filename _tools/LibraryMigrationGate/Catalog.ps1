@@ -145,6 +145,27 @@ try {
     $proc = Start-FixtureProcess $player @()
     Wait-PlayerState '2'
     Assert-Fixture ((Invoke-McpTool 'artists_get' @{artistKey=$artist.artistKey}).route -eq 'online') 'Failed restart'
+    Set-PlayerState 'seed-missing-files' '2'
+    $options = @('tracks','missing-files','--verify-local','--limit','200')
+    $chunk = (Invoke-Query 'online' $options).catalog
+    $null = Invoke-Query 'online' @('tracks','missing-files','--limit','200','--cursor',$chunk.cursor) 'invalid_cursor'
+    $null = Invoke-Query 'online' ($scan + @('--cursor',$chunk.cursor)) 'invalid_cursor'
+    $found = @($chunk.missingFiles)
+    $pages = 1
+    while ($chunk.PSObject.Properties['cursor']) {
+        if (++$pages -gt 11) { throw 'Repeated path index page' }
+        $chunk = (Invoke-Query 'online' ($options + @('--cursor',$chunk.cursor))).catalog
+        $found += $chunk.missingFiles
+    }
+    $ids = @($found | ForEach-Object { $_.musicIds[0] })
+    Assert-Fixture ($pages -eq 11 -and ($ids -join ',') -eq (@(6) + (1000..2999) -join ',') -and
+        ($found | ConvertTo-Json -Depth 8 -Compress) -notmatch 'udio1200') 'Path leak, lost or repeated file'
+    $cue = $found[201]
+    $long = $found[451]
+    Assert-Fixture ($cue.markedMissing -and ($cue.musicIds -join ',') -eq '1200,3100' -and
+        ($cue.cueTrackNumbers -join ',') -eq '1,2' -and $long.truncated -and $long.markedMissing -and
+        $long.musicIds.Count -eq 100 -and $long.cueTrackNumbers.Count -eq 100) 'CUE grouping or truncation'
+    Assert-Fixture (@(Get-ChildItem -LiteralPath $work -Filter '*.check').Count -eq 0) 'Completed missing-files index leaked'
 }
 finally { Stop-McpSession }
 Write-Host 'PASS 14 dual catalog actions, CUE, scoped identities, doctor, stable cursors and read-only MCP handoff'

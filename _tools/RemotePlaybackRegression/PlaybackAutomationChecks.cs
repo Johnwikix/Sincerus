@@ -227,6 +227,106 @@ internal static class PlaybackAutomationChecks
             while (!state.IsPlaying) await Task.Delay(10, timeout.Token);
             Check(remote.WantsPlay && !coordinator.IsStopped && changes == 2 && statistics.Starts == 1,
                 "new Play wins after both pause acknowledgements and a stale poll without duplicate starts");
+
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            peer.StopBarrier = () =>
+            {
+                stopping.TrySetResult();
+                release.Task.Wait(TimeSpan.FromSeconds(5));
+            };
+            int plays = player.Played.Count;
+            using (var request = new CancellationTokenSource())
+            {
+                var start = host.ExecuteAsync(new("start", MusicId: other.Id, Launch: true), request.Token);
+                try
+                {
+                    await stopping.Task.WaitAsync(limit.Token);
+                    request.Cancel();
+                    await RequireCancelledAsync(start);
+                }
+                finally
+                {
+                    peer.StopBarrier = null;
+                    release.TrySetResult();
+                }
+            }
+            await coordinator.PlayAsync(local);
+            Check(player.Played.Count == plays + 1 && state.CurrentPlayingMusic == local,
+                "disconnect while retiring a remote stream cancels only the pending launch");
+
+            stream.Album = "Missing";
+            library.MissingTrack = stream.Id;
+            state.IsPlaying = true;
+            var unavailable = await host.ExecuteAsync(new("start", Album: stream.Album, Launch: true), limit.Token);
+            library.MissingTrack = 0;
+            Check(unavailable.Code == "no_playable_items" && state.CurrentPlayingMusic == local,
+                "a stale album cannot reuse the previous playing occurrence");
+
+            state.CurrentPlayingList = [other];
+            var pending = host.ExecuteAsync(new("start", MusicId: other.Id, Launch: true), limit.Token);
+            while (state.CurrentPlayingMusic != other) await Task.Delay(10, limit.Token);
+            long occurrence = coordinator.LocalPlaybackOccurrence;
+            ipc.Progress = new ProgressSnapshot(0, 1201, 0, 30000, 0, true, PlaybackId: occurrence - 1);
+            await Task.Delay(120, limit.Token);
+            Check(!pending.IsCompleted, "old Playing and another occurrence cannot confirm launch");
+            ipc.Progress = new ProgressSnapshot(0, 1202, 0, 30000, 0, true, PlaybackId: occurrence);
+            Check((await pending.WaitAsync(limit.Token)).Code == "ok", "the matching local engine start confirms launch");
+
+            state.CurrentPlayingList = [stream];
+            library.SourceKind = RemoteSourceKind.Jellyfin;
+            var probing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finishProbe = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            library.CatalogProbe = token =>
+            {
+                probing.TrySetResult();
+                return finishProbe.Task.WaitAsync(token);
+            };
+            using (var request = new CancellationTokenSource())
+            {
+                var start = host.ExecuteAsync(new("start", MusicId: stream.Id, Launch: true), request.Token);
+                try
+                {
+                    await probing.Task.WaitAsync(limit.Token);
+                    request.Cancel();
+                    await RequireCancelledAsync(start);
+                    Check(state.CurrentPlayingMusic == other && state.State.Playback.PendingSelection == null,
+                        "disconnect during a shared probe cancels the selection without waiting for the probe");
+                }
+                finally
+                {
+                    finishProbe.TrySetResult();
+                    library.CatalogProbe = null;
+                    library.SourceKind = RemoteSourceKind.WebDav;
+                }
+            }
+            peer.RejectPrepare = true;
+            var rejectedOpen = await host.ExecuteAsync(new("start", MusicId: stream.Id, Launch: true), limit.Token);
+            peer.RejectPrepare = false;
+            Check(rejectedOpen.Code == "device_failed" && !state.IsPlaying, "a rejected remote prepare cannot confirm launch");
+            peer.BufferOnPlay = true;
+            using (var request = new CancellationTokenSource())
+            {
+                var buffering = host.ExecuteAsync(new("play", Launch: true), request.Token);
+                while (state.RemotePlaybackStatus != "WebDavBuffering") await Task.Delay(10, limit.Token);
+                request.Cancel();
+                await RequireCancelledAsync(buffering);
+                Check(remote.NeedsStart && !remote.WantsPlay, "disconnect retires an unconfirmed buffering launch");
+            }
+            int beforeRestart = peer.Prepares;
+            var starting = host.ExecuteAsync(new("play", Launch: true), limit.Token);
+            while (peer.Prepares == beforeRestart || state.RemotePlaybackStatus != "WebDavBuffering") await Task.Delay(10, limit.Token);
+            Check(!starting.IsCompleted, "remote buffering does not confirm playback");
+            peer.CompleteBuffering();
+            Check((await starting.WaitAsync(limit.Token)).Code == "ok", "remote PlaybackStarted confirms the requested occurrence");
+
+            static async Task RequireCancelledAsync(Task task)
+            {
+                try { await task.WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (OperationCanceledException) { return; }
+                throw new Exception("cancelled launch returned success");
+            }
         }
         finally
         {
@@ -318,7 +418,7 @@ namespace WinUIMusicPlayer.Services
 {
     internal static class MusicCommands
     {
-        internal static Task PlayPlaylistEntryAsync(PlayListMusicItem target, List<PlayListMusicItem> playlistItems, int sourceScope)
+        internal static Task<bool> TryPlayPlaylistEntryAsync(PlayListMusicItem target, List<PlayListMusicItem> playlistItems, int sourceScope, CancellationToken request)
             => throw new NotSupportedException();
     }
 }
@@ -332,7 +432,7 @@ namespace WinUIMusicPlayer.ViewModel
         public List<Music> AllPlayList => throw new NotSupportedException();
         public (long, long) GetDisplayedTimeProgressCache() => GetTimeProgressCache();
         public Music? FindDisplayVersion(int songId, int scope) => throw new NotSupportedException();
-        public void SetBrowseQueue(BulkObservableCollection<Music> songs, int sourceScope) => throw new NotSupportedException();
+        public void SetBrowseQueue(BulkObservableCollection<Music> songs, int sourceScope) => CurrentPlayingList = songs;
     }
 }
 

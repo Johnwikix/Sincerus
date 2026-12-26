@@ -729,6 +729,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
             return "target_changed";
         if (current.Pending) return "pending_file_write";
         if (current.SharedSource) return "shared_source";
+        if (current.SidecarUsers?.Others(item.Plan?.Lyrics?.Files, item.Plan?.Translation?.File) > 0)
+            return query.Lyric?.Apply == true ? "plan_changed" : "shared_source";
         if (_header.Parent == null && item.Proposal.Fields != null)
             return MetadataEdits.Conflict(item.Plan!, current);
         if (item.Plan?.LyricEdit != null)

@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
+    <Compile Include="../../Services/AudioControlEvidence.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/IPlaybackSpectrumSource.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/PlaybackSpectrumOptions.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Renderer/PlaybackSpectrumSignal.cs" />

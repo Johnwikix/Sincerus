@@ -329,50 +329,49 @@ internal sealed class WasapiDeviceList
         return obj ?? throw new InvalidOperationException($"COM 对象创建失败: {typeof(T).Name}");
     }
 
-    /// <summary>枚举活动渲染端点。失败返回空列表。</summary>
+    /// <summary>枚举活动渲染端点。部分结果无法用于确认端点身份，调用者须区分枚举失败与零端点。</summary>
     public static WasapiDeviceList Enumerate()
     {
         var list = new WasapiDeviceList();
         int apartment = Win32.CoInitializeEx(IntPtr.Zero, Win32.COINIT_MULTITHREADED);
-        int hr = Win32.CoCreateInstance(ref Unsafe.AsRef(in WasapiTypes.ClsidMmDeviceEnumerator), IntPtr.Zero,
-            Win32.CLSCTX_ALL, ref Unsafe.AsRef(in WasapiTypes.IidIMMDeviceEnumerator), out IntPtr enumPtr);
-        if (hr != 0 || enumPtr == IntPtr.Zero) { if (apartment >= 0) Win32.CoUninitialize(); return list; }
+        IntPtr enumPtr = IntPtr.Zero;
         try
         {
+            Marshal.ThrowExceptionForHR(Win32.CoCreateInstance(ref Unsafe.AsRef(in WasapiTypes.ClsidMmDeviceEnumerator),
+                IntPtr.Zero, Win32.CLSCTX_ALL, ref Unsafe.AsRef(in WasapiTypes.IidIMMDeviceEnumerator), out enumPtr));
             var enumerator = WrapAlive<IMMDeviceEnumerator>(enumPtr);
-            if (enumerator.EnumAudioEndpoints(WasapiTypes.ERender, WasapiTypes.DeviceStateActive, out var collection) != 0) return list;
+            Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(WasapiTypes.ERender, WasapiTypes.DeviceStateActive, out var collection));
+            Marshal.ThrowExceptionForHR(collection.GetCount(out uint count));
+            if (count == 0) return list;
             string? defaultId = null;
-            if (enumerator.GetDefaultAudioEndpoint(WasapiTypes.ERender, WasapiTypes.EConsole, out IntPtr defaultPtr) == 0
-                && defaultPtr != IntPtr.Zero)
+            const int NotFound = unchecked((int)0x80070490);
+            int hr = enumerator.GetDefaultAudioEndpoint(WasapiTypes.ERender, WasapiTypes.EConsole, out IntPtr defaultPtr);
+            if (hr != NotFound)
             {
+                Marshal.ThrowExceptionForHR(hr);
                 try
                 {
-                    if (Wrap<IMMDevice>(defaultPtr) is { } device && device.GetId(out var id) == 0) defaultId = id;
+                    Marshal.ThrowExceptionForHR(WrapAlive<IMMDevice>(defaultPtr).GetId(out var id));
+                    defaultId = id;
                 }
-                finally { Marshal.Release(defaultPtr); }
+                finally { if (defaultPtr != IntPtr.Zero) Marshal.Release(defaultPtr); }
             }
-
-            if (collection.GetCount(out uint count) != 0) return list;
             for (uint i = 0; i < count; i++)
             {
-                if (collection.Item(i, out var device) != 0) continue;
-                try
-                {
-                    if (device.GetId(out string id) != 0 || string.IsNullOrEmpty(id)) continue;
-                    string name = GetFriendlyName(device) ?? $"WASAPI Device {i}";
-                    bool isDefault = defaultId != null && string.Equals(defaultId, id, StringComparison.OrdinalIgnoreCase);
-                    list.Devices.Add(new DeviceInfo((int)i, id, name, isDefault));
-                }
-                catch { }
+                Marshal.ThrowExceptionForHR(collection.Item(i, out var device));
+                Marshal.ThrowExceptionForHR(device.GetId(out string id));
+                if (string.IsNullOrEmpty(id)) throw new InvalidOperationException("Missing WASAPI endpoint identity");
+                string name = GetFriendlyName(device) ?? $"WASAPI Device {i}";
+                bool isDefault = defaultId != null && string.Equals(defaultId, id, StringComparison.OrdinalIgnoreCase);
+                list.Devices.Add(new DeviceInfo((int)i, id, name, isDefault));
             }
+            return list;
         }
-        catch { }
         finally
         {
-            Marshal.Release(enumPtr);
+            if (enumPtr != IntPtr.Zero) Marshal.Release(enumPtr);
             if (apartment >= 0) Win32.CoUninitialize();
         }
-        return list;
     }
 
     public static unsafe string? GetFriendlyName(IMMDevice device)

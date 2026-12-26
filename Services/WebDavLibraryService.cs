@@ -139,7 +139,7 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
             if (_stop.IsCancellationRequested || !_configuredScans.IsCompleted) return;
             _availabilityLoop ??= Task.Run(() => MonitorAvailabilityAsync(_stop.Token));
             // Sources can enumerate in parallel while the final library projection is published once.
-            var scans = new List<Task<bool>>();
+            var scans = new List<Task<ScheduledScan>>();
             foreach (var source in sources)
                 if (source.Enabled && source.ScanOnStartup) scans.Add(ScanAsync(source, refreshScope: false, deferRefresh: true));
             if (scans.Count != 0) _configuredScans = FinishConfiguredScansAsync(scans);
@@ -214,7 +214,6 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
         {
             if (!await IsCurrentSourceAsync(source).ConfigureAwait(false)) return null;
             var connection = Connect(source);
-            await database.RetryDeferredRemoteMetadataAsync(source.Id).ConfigureAwait(false);
             string run = Guid.NewGuid().ToString("N");
             if (WebDavSource.GetDavCatalogNamespace(source.BaseUri, source.UserName) is { } catalogNamespace)
                 run += "/" + catalogNamespace;
@@ -239,19 +238,15 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
                 }
                 if (batch.Count != 0) await FlushAsync(directory, batch).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                changed |= await database.MarkRemoteDirectoryScannedAsync(source.Id, directory, run).ConfigureAwait(false) != 0;
                 Publish(new(source.Id, "Scanning", found, tagged));
             }
-            source.LastScanUtc = DateTime.UtcNow;
-            changed |= await database.MarkRemoteSourceScannedAsync(source.Id, run).ConfigureAwait(false) != 0;
-            await database.UpdateWebDavScanTimeAsync(source.Id, source.LastScanUtc).ConfigureAwait(false);
             if (source.ReadMetadata)
             {
                 int after = 0;
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
-                    var pending = await database.GetPendingRemoteMetadataAsync(source.Id, after).ConfigureAwait(false);
+                    var pending = await database.GetPendingRemoteMetadataAsync(source.Id, run, after).ConfigureAwait(false);
                     if (pending.Count == 0) break;
                     var updated = new List<Music>(pending.Count);
                     foreach (var remote in pending)
@@ -271,7 +266,7 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
                         catch (Exception ex) when (ex is IOException or OperationCanceledException or ArgumentException)
                         { status = "Deferred"; }
                         finally { _metadataSlots.Release(); }
-                        var music = await database.CommitRemoteMetadataAsync(remote, metadata, status, onCommitted).ConfigureAwait(false);
+                        var music = await database.CommitRemoteMetadataAsync(remote, metadata, status, onCommitted, source, token).ConfigureAwait(false);
                         if (music is not null) updated.Add(music);
                         tagged++;
                         if (updated.Count >= 16)
@@ -285,9 +280,12 @@ public sealed partial class WebDavLibraryService(MusicDatabaseService database, 
                 }
             }
 
+            // An empty directory is evidence of absence only after the entire source succeeds.
+            await database.CompleteCatalogSyncAsync(source, run, token, onCommitted).ConfigureAwait(false);
+
             async Task FlushAsync(string directory, List<WebDavEntry> batch)
             {
-                var committed = await database.CommitRemoteEntriesAsync(source, directory, run, batch, onCommitted).ConfigureAwait(false);
+                var committed = await database.CommitRemoteEntriesAsync(source, directory, run, batch, onCommitted, token).ConfigureAwait(false);
                 if (committed.Count != 0) await PublishBatchAsync(committed).ConfigureAwait(false);
                 batch.Clear();
                 Publish(new(source.Id, "Scanning", found, tagged));

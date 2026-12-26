@@ -32,6 +32,7 @@ internal sealed record TrackSnapshot(TrackInfo Track, string Path, long Duration
     internal GroupPlan? Group { get; set; }
     internal string? Error { get; set; }
     internal LyricContext? LyricContext { get; set; }
+    internal LyricSidecarUsers? SidecarUsers { get; set; }
 
     internal (long Generation, long? CurrentChangeId) StateFor(string resourceKey) =>
         MutationStates != null && MutationStates.TryGetValue(resourceKey, out var state) ? state : (0, null);
@@ -314,6 +315,8 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         {
             string idList = string.Join(",", _tracks.Select(t => t.Track.MusicId.ToString(CultureInfo.InvariantCulture)));
             var byId = _tracks.ToDictionary(t => t.Track.MusicId);
+            if (query.Lyric?.WriteFile == true || query.Items?.Any(p => p.WriteFile == true && p.Fields == null) == true)
+                LyricSidecarUsers.Capture(db, query, byId);
             if (query.Lyric != null || transferIds != null) LyricContext.Capture(db, idList, byId, ref size);
             if (query.Command != "original_missing")
             {

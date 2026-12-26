@@ -248,6 +248,12 @@ internal sealed partial class LyricTasks
                     Lyrics: lp, LyricEdit: edit);
             }
 
+            if (disk)
+            {
+                int others = snapshot.SidecarUsers!.Others(plan.Lyrics?.Files, plan.Translation?.File);
+                result = result with { SharedVersions = 1 + others };
+                if (others != 0) return Block("shared_source");
+            }
             string payload = BatchJson.Serialize(plan);
             if (Encoding.UTF8.GetByteCount(payload) > Wire.MaxBytes / 2) return Block("too_large");
             var fingerprint = new StringBuilder("lyric.3|").Append(Digest(payload)).Append('|').Append(inputIdentity)

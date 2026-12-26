@@ -4,7 +4,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 
 先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 70 / 79 / 151 个 MCP 工具，其中 126 个工具提供双模入口。适用限制见 onlineRequiredFor。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。仅显式请求 app start 或 playback play/start 的 --launch 才启动播放器，已发出的请求不会自动重发。
 
-文件与图片查重可在包内 `LibraryAutomation/Checks` 临时目录保存加密的分页进度。每个会话最多 64 MiB，最多 16 个并发会话，6 小时后过期，由后续检查回收。续页请保持参数、库和授权不变。
+文件与图片查重、丢失文件分页检查可在包内 `LibraryAutomation/Checks` 临时目录保存加密的分页进度。每个会话最多 64 MiB，最多 16 个并发会话，6 小时后过期，由后续检查回收。续页请保持参数、库和授权不变。
 
 播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**曲库与播放器管理**（可修改曲库、撤销更改、压缩数据库、导出原词和音频路径、导出或覆盖 M3U/M3U8 文件、删除远程歌单、控制播放、清理缓存和修改设置，拦截 `writeFile: true`）、**另可写入标签与歌词**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
@@ -102,7 +102,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | folders_list | folders list | 双模，一档。可选 sourceId，传 parent 目录键列直接子目录。不扫描磁盘，外部导入为虚拟根 |
 | folders_tracks | folders tracks K | 双模，一档。folderKey 或精确 name，重名只返回 candidateKeys。recursive 包含子目录 |
 | duplicates_list | duplicates list | 双模，一档。method=tags 比较规范化标题、专辑和固定署名集合。bytes 按大小筛选本地整文件后流式比对，不把共享音源的 CUE 分轨判作相同文件。includeGrouped 含同组版本。每组最多列 100 项，绝不自动合并。空页也需按 catalog.cursor 续读。bytes 与 covers_duplicates 在包内使用加密临时检查文件（每次最多 64 MiB，共 16 个会话）。完成后删除，未续读的会话 6 小时过期，后续检查回收。授权变化或候选身份失效时重新发起检查 |
-| tracks_missing_files | tracks missing-files | 双模，一档。默认只看已标记文件，verifyLocal 明确探测本地音源，按共享路径合并 CUE 分轨。空页也要按游标续读 |
+| tracks_missing_files | tracks missing-files | 双模，一档。默认只看已标记文件，verifyLocal 明确探测本地音源，按共享路径合并 CUE 分轨。多页检查沿用 6 小时临时会话，空页也要按 catalog.cursor 续读 |
 | playlists_broken | playlists broken | 双模，一档。可选 playlistId。按 entryId 报告不可用原因，alternativeMusicId 仅作候选，原固定版本保持不变 |
 | library_doctor | library doctor | 双模，一档。scope=quick 检查 version、pending、orphans、preferred、metadata、playlists、expired。full 增加 integrity、files、cache，后两项分块读取。checks 接受上述子集（MCP 数组、CLI 逗号分隔）。检查每页 catalog.health 与 checks，发现问题仍返回 ok。二档与 MCP write 可加 asJob、requestId 持久执行 |
 | covers_get | covers get | 双模，一档。musicId。二档和 MCP export 可加 export，返回最长边 256 像素的 PNG 缩略图 art.thumbnailPng（Base64） |
@@ -118,7 +118,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | library_backup | library backup | 双模，二档。必须提供 requestId，label 最多 120 字，作为清单说明。固定在独立受管目录生成主库副本，含敏感元数据。音频、独立图片、外部歌词、凭据及分析缓存另行保管。无覆盖恢复命令 |
 | jobs_list | jobs list | 双模，二档，MCP write。按创建时间和 ID 倒序。可按 kind（doctor、backup、convert、devices-scan、devices-sync、scan-local、scan-remote、analysis-retry）和 state 过滤。与备份列表、任务明细共用 limit 1–200（默认 50）及 jobs.cursor 翻页 |
 | jobs_get | jobs get J | 双模，二档，MCP write。jobId 来自 jobs.jobId。返回 jobs.job 的状态、版本、阶段和已提交位置，jobs.items 是逐项结果，包括体检、备份 ID、扫描和传输详情 |
-| jobs_cancel | jobs cancel J | 双模，二档，MCP write。传 jobId、requestId，canceling 表示等待当前单元收尾。已完成项保留 |
+| jobs_cancel | jobs cancel J | 双模，二档，MCP write。传 jobId、requestId，canceling 表示等待当前单元收尾。已完成项保留。取消、恢复和回执查询还须满足原任务所需档位 |
 | jobs_resume | jobs resume J | 双模，二档，MCP write。传 jobId、version 和新 requestId。只恢复 paused 或 interrupted。体检恢复时先复核权限，按原凭据校验已提交位置后重新签发续页凭据 |
 | analysis_get | analysis get | 双模，一档。musicId 查版本，discovery.enabled 与 track.state 分开。仅检查已提交特征，不打开分析开关。cache_unavailable 表示未知 |
 | analysis_missing | analysis missing | 双模，一档。可选 state（missing、stale、failed、unsupported）、sourceId、limit（1–200，默认 50）、cursor。计数为本页已检查版本，空页也应按 discovery.cursor 续读 |
@@ -160,7 +160,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | devices_sync | devices sync | 三档 write。相同业务参数加 apply、planHash、planToken、requestId |
 | maintenance_sources | maintenance sources | 双模，一档。脱敏目录、歌曲数、来源与最后扫描时间。离线 snapshot 为 true，省略活动扫描进度 |
 | maintenance_scan_status | maintenance scan-status | 双模，一档。在线返回实时进度。离线显示活动任务数，不推断忙闲 |
-| maintenance_scan_trigger | maintenance scan-trigger | 二档及以上，`folderId` 扫描已登记的本地根，`scope=local` 合并嵌套根。双模返回入队字段和 jobs.jobId，可传 requestId 去重。独立执行必须从 `scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 中选一，涉及远程扫描需 `network=allow` 和受支持的来源 |
+| maintenance_scan_trigger | maintenance scan-trigger | 二档及以上，`folderId` 扫描已登记的本地根，`scope=local` 合并嵌套根。双模返回入队字段和 jobs.jobId，可传 requestId 去重。独立执行必须从 `scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 中选一，远程扫描在独立执行或携带 requestId 时需 `network=allow` 和受支持的来源 |
 | maintenance_sync_status | maintenance sync-status | 双模，一档。可选 sourceId。离线须加 view=saved，只看上次记录 |
 | maintenance_sync_issues | maintenance sync-issues | 双模，一档。可选 sourceId、limit（1..200）、cursor。返回各项 revision |
 | maintenance_sync_resolve | maintenance sync-resolve | 双模，二档及以上。离线须加 ifRevision，accepted 表示已登记决议。另传 `sourceId`、`issueId`、`resolution`（`keep-local`\|`use-remote`\|`retry`） |

@@ -30,7 +30,7 @@ internal sealed class CollectionEdits(Query query, CommandDescription command, R
 
     private string Revision(sqlite3 db, CancellationToken token, bool after = false)
     {
-        if (query.Playlist is not { } playlist) return AutomationFavoriteEdits.Revision(db, query, token);
+        if (query.Playlist is not { } playlist) return AutomationFavoriteEdits.Revision(db, query, token, after ? null : op);
         int? id = after && playlist.Action == "delete" ? null : playlist.PlaylistId;
         return AutomationPlaylistEdits.Revision(db, id, token);
     }
@@ -131,7 +131,7 @@ internal sealed class CollectionEdits(Query query, CommandDescription command, R
             {
                 Verify(db);
                 if ((existing = CollectionReceipts.Find(db, grant, id, digest)) != null) return;
-                if (Revision(db, token) != snapshot) throw new InvalidDataException("state_conflict");
+                if (Revision(db, token, after: true) != snapshot) throw new InvalidDataException("state_conflict");
                 reply = CollectionReceipts.Save(db, grant, id, command.Command, digest, reply, null);
             }).ConfigureAwait(false);
             return existing?.Result ?? reply;
@@ -143,7 +143,7 @@ internal sealed class CollectionEdits(Query query, CommandDescription command, R
         {
             Verify(db);
             if ((existing = CollectionReceipts.Find(db, grant, id!, digest)) != null) return;
-            if (Revision(db, token) != snapshot) throw new InvalidDataException("state_conflict");
+            if (Revision(db, token, after: true) != snapshot) throw new InvalidDataException("state_conflict");
             CheckDestination(db);
             reply = CollectionReceipts.Save(db, grant, id!, command.Command, digest, reply, outputDigest);
             token.ThrowIfCancellationRequested();

@@ -22,6 +22,7 @@ internal static partial class FavoriteM3u8Regression
     private static async Task CheckAutomationAsync(string root)
     {
         await CheckAutomationOwnersAsync(root);
+        await CheckFileRevisionsAsync(root);
         var db = await OpenAsync(NewDirectory(root, "library"));
         try
         {
@@ -43,7 +44,10 @@ internal static partial class FavoriteM3u8Regression
                 AutomationFavoriteEdits.Prepare(query, operation, default);
                 Reply result = null!;
                 db.GetConnection().RunInTransaction(() =>
-                    result = AutomationFavoriteEdits.Execute(handle, query, grant, operation, default));
+                {
+                    AutomationFavoriteEdits.Revision(handle, query, default, operation);
+                    result = AutomationFavoriteEdits.Execute(handle, query, grant, operation, default);
+                });
                 return result;
             }
             FavoritesResult Edit(string action, params int[] ids) =>
@@ -152,6 +156,87 @@ internal static partial class FavoriteM3u8Regression
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             Array.Sort(samples);
             Console.WriteLine($"100k non-favorites, 10 warm revision reads: median {(samples[4]+samples[5])/2:F2} ms, max {samples[^1]:F2} ms, {allocated/10} B managed/read");
+        }
+        finally { await db.CloseAsync(); }
+    }
+
+    private static async Task CheckFileRevisionsAsync(string root)
+    {
+        var db = await OpenAsync(NewDirectory(root, "file-revisions"));
+        try
+        {
+            var remote = await AddRemoteAsync(db, "https://fixture.invalid", "listener", "first", favoriteOrder: 2);
+            var detached = await AddSongAsync(db, Path.Combine(root, "retired.wav"), "Retired", favoriteOrder: 1);
+            await db.ExecuteAsync("UPDATE Music SET IsDetached=1 WHERE Id=?", detached.Id);
+            var connection = db.GetConnection();
+            var grant = new Registration(2, new(long.MaxValue));
+            var export = new Query("favorites", new("export-m3u8"));
+            var import = new Query("favorites", new("import-m3u8", Path: Path.Combine(root, "favorites.m3u8")));
+            (string Revision, FavoritesResult Result) Preview(Query query, string? text = null)
+            {
+                var operation = new CollectionOperation { Preview = true, InputPath = query.Favorites?.Path, Input = text };
+                AutomationFavoriteEdits.Prepare(query, operation, default);
+                string revision = "";
+                FavoritesResult result = null!;
+                connection.RunInTransaction(() =>
+                {
+                    revision = AutomationFavoriteEdits.Revision(connection.Handle, query, default, operation);
+                    result = AutomationFavoriteEdits.Execute(connection.Handle, query, grant, operation, default).Favorites!;
+                });
+                return (revision, result);
+            }
+
+            var original = Preview(export);
+            string input = original.Result.Export!.Content!;
+            var resolve = Preview(import, input);
+            Check(original.Result.Export.WrittenCount == 2 && resolve.Result.Import!.AlreadyFavoriteCount == 1 &&
+                Preview(export).Revision == original.Revision && Preview(import, input).Revision == resolve.Revision,
+                "stable file revisions include a detached fallback for export only");
+            await db.ExecuteAsync("UPDATE RemoteSyncSource SET AccountKey='other'");
+            Check(Preview(export).Revision != original.Revision && Preview(import, input).Revision != resolve.Revision &&
+                Preview(import, input).Result.Import!.UnverifiedRemoteCount == 1,
+                "account-only changes invalidate both M3U8 revisions");
+            await db.ExecuteAsync("UPDATE RemoteSyncSource SET AccountKey='verified-account:listener'");
+            await db.ExecuteAsync("UPDATE RemoteTrack SET Href='second'");
+            Check(Preview(export).Revision != original.Revision && Preview(import, input).Revision != resolve.Revision,
+                "a changed remote href invalidates the original export and import targets");
+            await db.ExecuteAsync("UPDATE RemoteTrack SET Href='first'");
+            await db.ExecuteAsync("UPDATE Music SET Title='Revised' WHERE Id=?", detached.Id);
+            Check(Preview(export).Revision != original.Revision, "detached fallback text participates in export revision");
+            await db.ExecuteAsync("UPDATE Music SET Title='Retired' WHERE Id=?", detached.Id);
+            await db.ExecuteAsync("UPDATE Song SET FavoriteOrder=3 WHERE Id=?", detached.SongId);
+            Check(Preview(export).Revision != original.Revision, "export order participates independently of metadata revisions");
+
+            await db.ExecuteAsync("UPDATE WebDavSource SET Kind=?", RemoteSourceKind.WebDav);
+            string scope = WebDavSource.GetDavCatalogNamespace("https://fixture.invalid", "listener")!;
+            await db.ExecuteAsync("UPDATE RemoteTrack SET SeenRun=?", "scan1/" + scope);
+            var davExport = Preview(export);
+            string dav = davExport.Result.Export!.Content!;
+            var davImport = Preview(import, dav);
+            await db.ExecuteAsync("UPDATE RemoteTrack SET SeenRun=?", "scan2/" + scope);
+            Check(davImport.Result.Import!.AlreadyFavoriteCount == 1 &&
+                Preview(export).Result.Export!.Content == dav && Preview(export).Revision != davExport.Revision &&
+                Preview(import, dav).Revision != davImport.Revision, "new WebDAV scan invalidates a plan even with identical text");
+            var before = Preview(import, dav);
+            await db.ExecuteAsync("UPDATE WebDavSource SET ConfigurationRevision=ConfigurationRevision+1");
+            Check(Preview(import, dav).Revision != before.Revision, "source configuration generation invalidates import");
+            await db.ExecuteAsync("UPDATE RemoteTrack SET SeenRun='stale/other' WHERE MusicId=?", remote.Id);
+            Check(Preview(import, dav).Result.Import!.UnverifiedRemoteCount == 1 &&
+                Preview(export).Result.Export!.SkippedCount == 1, "stale WebDAV identity cannot use previously resolved entries");
+
+            string localPath = Path.Combine(root, "local.wav");
+            var local = await AddSongAsync(db, localPath, "Original");
+            var replacement = await AddSongAsync(db, Path.Combine(root, "other-local.wav"), "Replacement");
+            var localBefore = Preview(import, "#EXTM3U\n" + localPath);
+            string library = AutomationFavoriteEdits.Revision(connection.Handle, new("favorites", new("list")), default);
+            local.Path = Path.Combine(root, "renamed.wav");
+            replacement.Path = localPath;
+            await db.UpdateAsync(local);
+            await db.UpdateAsync(replacement);
+            var localAfter = Preview(import, "#EXTM3U\n" + localPath);
+            Check(localBefore.Result.Import!.NewCount == 1 && localAfter.Result.Import!.NewCount == 1 &&
+                library == AutomationFavoriteEdits.Revision(connection.Handle, new("favorites", new("list")), default) &&
+                localBefore.Revision != localAfter.Revision, "a new matching song invalidates import even when counts and library revision agree");
         }
         finally { await db.CloseAsync(); }
     }

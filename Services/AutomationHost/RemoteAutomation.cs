@@ -288,8 +288,7 @@ internal static class RemoteAutomation
         WebDavScanStatus? state;
         if (context.Runtime is MaintenanceAutomationService online)
         {
-            await online.Library.ScanAutomationAsync(source, context.Token).ConfigureAwait(false);
-            state = online.Library.GetStatus(id);
+            state = await online.Library.ScanAutomationAsync(source, context.Token).ConfigureAwait(false);
         }
         else
         {
@@ -297,17 +296,18 @@ internal static class RemoteAutomation
             var library = new WebDavLibraryService(database, transport, new RemoteAudioCache(), NullLogger<WebDavLibraryService>.Instance);
             try
             {
-                await library.ScanAutomationAsync(source, context.Token).ConfigureAwait(false);
-                state = library.GetStatus(id);
+                state = await library.ScanAutomationAsync(source, context.Token).ConfigureAwait(false);
             }
             finally { await library.StopAsync().ConfigureAwait(false); }
         }
         context.Token.ThrowIfCancellationRequested();
+        if (state is null || state.Error == "SourceUnavailable")
+            return new("publishing", Error: "state_conflict");
         var report = new RemoteSourceBriefInfo(id, source.Name ?? "", source.Kind.ToString(), true, source.ScanOnStartup,
-            ScanPhase: state?.Phase, ScanFound: state?.Found, ScanTagged: state?.Tagged);
+            ScanPhase: state.Phase, ScanFound: state.Found, ScanTagged: state.Tagged);
         var data = JsonSerializer.SerializeToElement(report, AutomationJson.Default.RemoteSourceBriefInfo);
-        if (state?.Phase != "Completed")
-            return new("publishing", data, Error: state?.Error switch
+        if (state.Phase != "Completed")
+            return new("publishing", data, Error: state.Error switch
             {
                 "AuthenticationFailed" => "remote_auth_required",
                 "Forbidden" or "AccessDenied" => "remote_forbidden",

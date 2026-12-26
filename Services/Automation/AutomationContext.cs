@@ -10,7 +10,7 @@ namespace WinUIMusicPlayer.Services.Automation;
 internal sealed class AutomationContext(Query query, Registration grant, string local, string databasePath, bool online,
     CancellationToken token, Func<bool, Action<sqlite3>, Task> transaction,
     Func<Task<IDisposable>>? metadata = null, Func<int?, string?, Task<bool>>? publish = null,
-    Func<Task<IDisposable>>? maintenance = null, IMaintenanceRuntime? runtime = null,
+    Func<CancellationToken, Task<IDisposable>>? maintenance = null, IMaintenanceRuntime? runtime = null,
     Func<IDisposable>? holdFiles = null, Func<int, bool, Task<bool>>? publishSmart = null)
 {
     private readonly long _cacheRevision = runtime?.CacheRevision ?? 0;
@@ -73,7 +73,7 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
         metadata == null ? null : await metadata().ConfigureAwait(false);
 
     internal async Task<IDisposable?> EnterMaintenanceAsync() =>
-        maintenance == null ? null : await maintenance().ConfigureAwait(false);
+        maintenance == null ? null : await maintenance(token).ConfigureAwait(false);
 
     internal Task<T> ReadAsync<T>(Func<sqlite3, T> read) => RunAsync(false, read);
     internal Task<T> WriteAsync<T>(Func<sqlite3, T> write) => RunAsync(true, write);
@@ -86,7 +86,17 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
         ;
 
     internal AutomationContext ForPage(Query page) =>
-        new(page, grant, local, databasePath, online, token, transaction);
+        new(page, grant, local, databasePath, online, token, transaction) { WorkerPage = true };
+
+    private bool WorkerPage { get; init; }
+    private bool OfflineWorker => !online && (query.Jobs?.Worker == true || WorkerPage);
+
+    internal void VerifyHandoff()
+    {
+        token.ThrowIfCancellationRequested();
+        if (OfflineWorker && LibraryOwnership.IsPlayerWaiting(LibraryLocation.ForUser(local)))
+            throw new InvalidDataException("owner_busy");
+    }
 
     internal void Verify()
     {
@@ -100,15 +110,30 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
     {
         if (write && !AutomationCommands.Describe(query).Mutates) throw new UnauthorizedAccessException();
         T result = default!;
-        await transaction(write, db =>
+        // 只重试尚未取得 .owner 的短事务。执行过回调的事务可能已产生外部副作用。
+        for (int attempt = 0; ; attempt++)
         {
-            Verify();
-            LibraryCompact.WithProgressHandler(db, token, () =>
+            bool entered = false;
+            try
             {
-                new LibraryReader(query, grant).CheckAccess(db);
-                result = action(db);
-            });
-        }).ConfigureAwait(false);
+                await transaction(write, db =>
+                {
+                    entered = true;
+                    Verify();
+                    LibraryCompact.WithProgressHandler(db, token, () =>
+                    {
+                        new LibraryReader(query, grant).CheckAccess(db);
+                        result = action(db);
+                    });
+                }).ConfigureAwait(false);
+                break;
+            }
+            catch (InvalidDataException ex) when (ex.Message == "owner_busy" && OfflineWorker && !entered && attempt < 30)
+            {
+                VerifyHandoff();
+                await Task.Delay(Math.Min(100, 25 * (attempt + 1)), token).ConfigureAwait(false);
+            }
+        }
         return result;
     }
 

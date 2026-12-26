@@ -19,6 +19,7 @@ internal sealed class Fixture : IAsyncDisposable
     public string Root { get; }
     public int Gets, UnauthorizedRedirects;
     public volatile bool FailDirectoryListings;
+    public int DirectoryFailureStatus { get; set; } = 503;
     public Func<CancellationToken, Task<string>>? DirectoryListingOverride { get; set; }
     public string CdnETag = "\"cdn-v1\"";
     public bool CdnHasETag = true, CdnSupportsRange = true;
@@ -88,7 +89,7 @@ internal sealed class Fixture : IAsyncDisposable
                 }
                 if (FailDirectoryListings && depth == "1")
                 {
-                    await Header(503, 0, "");
+                    await Header(DirectoryFailureStatus, 0, "");
                     return;
                 }
                 const string musicFolder = "/dav/%E9%9F%B3%E4%B9%90/";

@@ -153,6 +153,7 @@ internal static partial class Program
               sincerus-cli.exe maintenance scan-status|analysis-status
               sincerus-cli.exe maintenance cache-stats
               sincerus-cli.exe maintenance scan-trigger [--scope local|remote|all | --folder-id <id> | --source-id <id>] [--request-id R] [--network allow]
+                Remote scans offline or with --request-id require --network allow.
               sincerus-cli.exe maintenance sync-status [--source-id <id>] [--view live|saved]
               sincerus-cli.exe maintenance sync-issues [--source-id <id>] [--limit N] [--cursor C]
               sincerus-cli.exe maintenance sync-resolve --source-id <id> --issue-id <id> --resolution <keep-local|use-remote|retry> [--if-revision H]

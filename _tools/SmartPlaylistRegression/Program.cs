@@ -50,6 +50,32 @@ internal static partial class SmartActions
             Check(Pending(db, now, 0, default).Due.Count == 0 && Pending(db, now + 61, 0, default).Due is [1], "midnight");
             Check(RunDue(db, 1, grant, now + 61, default) && !RunDue(db, 1, grant, now + 62, default), "daily once");
             Check(Get("SELECT LibraryRevision FROM RemoteSyncConfiguration") == "2", "no-op revision");
+            var refresh = new SmartCommand("playlists refresh", PlaylistId: 1);
+            long tomorrow = now + 61 + 86400;
+            Run("UPDATE Music SET IsMissing=1 WHERE Id=2");
+            Check(!RunDue(db, 1, grant, tomorrow, default) &&
+                Get("SELECT PauseReason FROM SmartPlaylistRule") == "source_unavailable", "daily source outage pauses");
+            try
+            {
+                CheckMaterialization(db, refresh, Load(db, 1, grant, default), rule, true);
+                throw new InvalidOperationException("refresh accepted an unavailable source");
+            }
+            catch (InvalidDataException ex) when (ex.Message == "state_conflict") { }
+            Run("UPDATE Music SET IsMissing=0 WHERE Id=2");
+            long restored = tomorrow + 86400;
+            var paused = Load(db, 1, grant, default)!;
+            Check(Inspect(paused) is { PauseReason: "source_unavailable", NextTrigger: "paused" }
+                && Pending(db, restored, 0, default) is { Due.Count: 0, Delay: Timeout.Infinite }
+                && !RunDue(db, 1, grant, restored, default), "a recovered source stays paused across midnight");
+            CheckMaterialization(db, refresh, paused, rule, true);
+            var recovered = Select(db, rule, restored, default);
+            var preview = Diff(paused, rule, "daily", true, recovered, restored);
+            Check(!preview.Changed!.Value && Inspect(Load(db, 1, grant, default)!).NextTrigger == "paused",
+                "refresh preview retains the pause");
+            Materialize(db, grant, preview, recovered, null, default);
+            Check(Inspect(Load(db, 1, grant, default)!) is { PauseReason: null, NextTrigger: "daily" } &&
+                Pending(db, restored, 0, default).Due.Count == 0 && Pending(db, restored + 86400, 0, default).Due is [1] &&
+                Get("SELECT LibraryRevision FROM RemoteSyncConfiguration") == "2", "explicit no-op refresh resumes daily");
             Run("UPDATE SmartPlaylistRule SET Schedule='on-library-change',Dirty=1");
             Run("UPDATE Music SET BitDepth=32 WHERE Id=1");
             Check(RunDue(db, 1, grant, now + 63, default) && Get("SELECT RequestedMusicId FROM PlayListMusic WHERE Id=1") == "1", "stable entry on version change");
@@ -67,6 +93,9 @@ internal static partial class SmartActions
             Run("UPDATE SmartPlaylistRule SET Dirty=1");
             Check(!RunDue(db, 1, grant, now + 65, default) && Get("SELECT PauseReason FROM SmartPlaylistRule") == "manual_edit" &&
                 Get("SELECT [Order] FROM PlayListMusic") == "9", "manual protection");
+            Run("UPDATE SmartPlaylistRule SET Dirty=1");
+            Check(Pending(db, restored, 0, default) is { Due.Count: 0, Delay: Timeout.Infinite } &&
+                !RunDue(db, 1, grant, restored, default), "dirty marker never bypasses a stored pause");
             var history = JsonSerializer.Deserialize("""
                 {"version":1,"any":[{"field":"hasHistory","op":"eq","value":true},{"field":"year","op":"lt","value":2005}],
                  "orderBy":[{"field":"title","direction":"desc"}],"limit":1}

@@ -35,6 +35,81 @@ internal static partial class ArtActions
     }
 }
 
+// 每次预演和提交各自持有。路径计数只决定是否值得保留句柄，命中仍须校验本次新开句柄的物理身份。
+internal sealed class TransferInputs : IDisposable
+{
+    private readonly Dictionary<string, int> _remaining = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (FileStream Guard, string Stamp, string Hash, TransferAudio Audio)> _held =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private TransferInputs() { }
+
+    internal static TransferInputs Create(sqlite3 db, int[] ids, CancellationToken token)
+    {
+        var inputs = new TransferInputs();
+        if (ids.Length < 2) return inputs;
+        // 保留重复歌单项，额外查询只取共享路径，不延长歌词/元数据快照的生命周期。
+        string values = string.Join(',', Enumerable.Repeat("(?)", ids.Length));
+        using var rows = new BatchSql(db, $"""
+            WITH selected(Id) AS (VALUES {values})
+            SELECT m.Path FROM selected s JOIN Music m ON m.Id=s.Id WHERE COALESCE(m.SourceId,0)=0
+            """, ids.Cast<object?>().ToArray());
+        while (rows.Next(token))
+        {
+            if (rows.Text(0) is not { Length: > 0 } path) continue;
+            inputs._remaining[path] = inputs._remaining.GetValueOrDefault(path) + 1;
+        }
+        return inputs;
+    }
+
+    internal static async ValueTask<(string Hash, TransferAudio Audio)> InspectAsync(FileStream file, string stamp,
+        string local, CancellationToken token, TransferInputs? inputs = null)
+    {
+        token.ThrowIfCancellationRequested();
+        string path = file.Name;
+        int left = inputs?._remaining.GetValueOrDefault(path) ?? 0;
+        if (left > 0)
+        {
+            inputs!._remaining[path] = --left;
+            if (inputs._held.TryGetValue(path, out var entry))
+            {
+                if (stamp != entry.Stamp || AutomationIdentity.Stamp(entry.Guard, path) != stamp)
+                    throw new InvalidDataException("source_changed");
+                if (left == 0)
+                {
+                    inputs._held.Remove(path);
+                    entry.Guard.Dispose();
+                }
+                return (entry.Hash, entry.Audio);
+            }
+        }
+
+        string hash = await TransferStorage.HashAsync(file, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var audio = TransferAudio.Probe(path);
+        token.ThrowIfCancellationRequested();
+        if (AutomationIdentity.Stamp(file, path) != stamp) throw new InvalidDataException("source_changed");
+        if (left > 0)
+        {
+            // 第二个只读句柄在当前句柄释放前取得，跨 32 项分页连续禁止写入和替换。
+            var guard = AutomationIdentity.HoldAudio(path, local, out string current);
+            if (current != stamp)
+            {
+                guard.Dispose();
+                throw new InvalidDataException("source_changed");
+            }
+            inputs!._held.Add(path, (guard, stamp, hash, audio));
+        }
+        return (hash, audio);
+    }
+
+    public void Dispose()
+    {
+        foreach (var entry in _held.Values) entry.Guard.Dispose();
+        _held.Clear();
+    }
+}
+
 internal static partial class TransferActions
 {
     private sealed record Entry(int Id, int? EntryId, bool Missing);
@@ -101,13 +176,12 @@ internal static partial class TransferActions
         string Digest, long Estimate, int Frequency, int Gain, string[] Warnings, string Cover, string Lyrics);
 
     private static async Task<Material> ReadMaterialAsync(AutomationContext context, TransferCommand command, Source source,
-        FileStream file, string stamp)
+        FileStream file, string stamp, TransferInputs? inputs = null)
     {
         var token = context.Token;
         if (!MusicFileTypes.Contains(Path.GetExtension(source.Row.Path))) throw new InvalidDataException("unsupported_format");
         source.Input.Validate();
-        string hash = await TransferStorage.HashAsync(file, token).ConfigureAwait(false);
-        var audio = TransferAudio.Probe(source.Row.Path);
+        var (hash, audio) = await TransferInputs.InspectAsync(file, stamp, context.Local, token, inputs).ConfigureAwait(false);
         if (source.Cue && (source.Rate != audio.Rate || source.End > audio.Samples))
             throw new InvalidDataException("invalid_cue");
         long duration = source.Cue ? (source.End - source.Start) * 1000 / source.Rate : audio.DurationMs;

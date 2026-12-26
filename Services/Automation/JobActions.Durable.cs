@@ -39,7 +39,7 @@ internal sealed class JobLease(AutomationContext context, JobActions.Work work, 
                 RequireOne(db, "UPDATE AutomationWork SET Proof=? WHERE JobId=? AND Sequence=?", encoded, JobId, Sequence);
             RequireOne(db, "UPDATE AutomationJob SET Stage=?,Version=Version+1 WHERE JobId=? AND Generation=?",
                 stage, JobId, work.Generation);
-            context.Token.ThrowIfCancellationRequested();
+            context.VerifyHandoff();
             commit?.Invoke(db);
             return true;
         }).ConfigureAwait(false);
@@ -75,13 +75,15 @@ internal static partial class JobActions
         return context.ReadAsync(db => CollectionReceipts.Find(db, context.Grant, id, Digest(context.Query))?.Result);
     }
 
-    private static void EnsureFree(sqlite3 db, Registration grant, string target, string id)
+    private static void EnsureFree(sqlite3 db, AutomationContext context, string target, string id)
     {
-        if (Scalar(db, """
-            SELECT 1 FROM AutomationJob j JOIN AutomationResource r ON r.JobId=j.JobId
-            WHERE j.InstanceId=? AND r.Resource=? AND j.JobId<>?
-              AND j.State IN ('queued','running','canceling') AND j.LeaseUntil>unixepoch() LIMIT 1
-            """, grant.InstanceId, target, id) != null) throw new InvalidDataException("owner_busy");
+        using var rows = new BatchSql(db, """
+            SELECT j.JobId,j.LeaseUntil>unixepoch() FROM AutomationJob j JOIN AutomationResource r ON r.JobId=j.JobId
+            WHERE j.InstanceId=? AND r.Resource=? AND j.JobId<>? AND j.State IN ('queued','running','canceling')
+            """, context.Grant.InstanceId, target, id);
+        while (rows.Next(context.Token))
+            if (rows.Int(1) != 0 || HasExecutor(context.Local, rows.Text(0)!))
+                throw new InvalidDataException("owner_busy");
     }
 
     internal static async Task<Reply> AcceptAsync(AutomationContext context, string kind, string resource,
@@ -116,11 +118,8 @@ internal static partial class JobActions
         var reply = await context.WriteAsync(db =>
         {
             if (CollectionReceipts.Find(db, grant, request, digest) is { } saved) return saved.Result;
-            EnsureFree(db, grant, target, id);
-            if (Scalar(db, """
-                SELECT 1 FROM AutomationJob WHERE InstanceId=? AND State IN ('queued','running','canceling')
-                  AND LeaseUntil>unixepoch() LIMIT 1 OFFSET 7
-                """, grant.InstanceId) != null) throw new InvalidDataException("owner_busy");
+            EnsureFree(db, context, target, id);
+            EnsureCapacity(db, context);
             check?.Invoke(db, id);
             RequireOne(db, """
                 INSERT INTO AutomationJob(JobId,InstanceId,Kind,GrantRevision,PolicyRevision,Tier,State,Version,
@@ -138,7 +137,7 @@ internal static partial class JobActions
                     """, id, i + 1, Wire.SupportedMain, plans[i].Fingerprint, prepared[i].Result);
             }
             launch = true;
-            var result = new Reply("ok", Jobs: new(id, Get(db, grant, id)));
+            var result = new Reply("ok", Jobs: new(id, Get(db, context, id)));
             return CollectionReceipts.Save(db, grant, request, action.Command, digest, decorate?.Invoke(result) ?? result, null);
         }).ConfigureAwait(false);
         if (launch) StartWorker(id);
@@ -154,7 +153,7 @@ internal static partial class JobActions
             """, LeaseSeconds, work.JobId, work.Generation, grant.InstanceId, grant.GrantRevision, grant.PolicyRevision);
     }
 
-    private static async Task<Reply> ExecuteWorkAsync(AutomationContext context, Work work)
+    private static async Task<Reply> ExecuteWorkAsync(AutomationContext context, AutomationContext active, Work work)
     {
         var grant = context.Grant;
         string id = work.JobId;
@@ -179,10 +178,7 @@ internal static partial class JobActions
             AutomationJson.Default.JobPlan);
         if (plan == null || plan.Fingerprint != row.Fingerprint) throw new InvalidDataException("state_conflict");
         string? proof = row.Proof == null ? null : AutomationCursor.WorkData(grant, $"{id}.{n}.proof", row.Proof, false);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.Token);
-        var active = context.WithToken(stop.Token);
         var lease = new JobLease(active, work, plan, row.Stage, proof);
-        Task watch = MonitorAsync(context, work, stop);
         JobOutcome outcome;
         try
         {
@@ -206,11 +202,6 @@ internal static partial class JobActions
             if (code is "owner_busy" or "not_ready") throw;
             outcome = new(lease.Stage, Error: code, Pause: true);
         }
-        finally
-        {
-            await stop.CancelAsync().ConfigureAwait(false);
-            await watch.ConfigureAwait(false);
-        }
         bool more = await context.WriteAsync(db => Finish(db, work, outcome, row.Total)).ConfigureAwait(false);
         return new("ok", Jobs: new(MoreWork: more));
     }
@@ -225,16 +216,27 @@ internal static partial class JobActions
     {
         try
         {
+            var action = AutomationCommands.Describe(work.Payload);
             int polls = 0;
             while (true)
             {
                 await Task.Delay(1000, stop.Token).ConfigureAwait(false);
-                if (++polls % 20 == 0)
-                    await context.WriteAsync(db => { ValidateLease(db, work, context.Grant); return true; }).ConfigureAwait(false);
-                else if (await context.ReadAsync(db => Scalar(db,
-                    "SELECT State FROM AutomationJob WHERE JobId=? AND Generation=?", work.JobId, work.Generation))
-                    .ConfigureAwait(false) != "running") break;
-                AutomationCommands.Authorize(AutomationCommands.Describe(work.Payload), context.Grant);
+                AutomationCommands.Authorize(action, context.Grant);
+                try
+                {
+                    if (++polls % 20 == 0)
+                        await context.WriteAsync(db => { ValidateLease(db, work, context.Grant); return true; }).ConfigureAwait(false);
+                    else if (await context.ReadAsync(db => Scalar(db,
+                        "SELECT State FROM AutomationJob WHERE JobId=? AND Generation=?", work.JobId, work.Generation))
+                        .ConfigureAwait(false) != "running") break;
+                }
+                catch (InvalidDataException ex) when (!context.Online && ex.Message == "owner_busy")
+                {
+                    // 备份等工作自身也可能长时间占用读事务。交接和撤权必须立即停止，
+                    // 单纯的事务竞争不撤销仍由本进程独占的执行权。
+                    context.VerifyHandoff();
+                    context.Verify();
+                }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }

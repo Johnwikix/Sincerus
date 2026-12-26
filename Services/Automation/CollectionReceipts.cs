@@ -25,8 +25,14 @@ internal static class CollectionReceipts
             throw new InvalidDataException("request_reused");
         if (row.Text(0) == null) return null;
         if (row.Number(4) <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) throw new InvalidDataException("history_expired");
-        return new(JsonSerializer.Deserialize(row.Text(2)!, AutomationJson.Default.Reply)
-            ?? throw new InvalidDataException("storage_error"), row.Text(3), row.Text(0)!);
+        var result = JsonSerializer.Deserialize(row.Text(2)!, AutomationJson.Default.Reply)
+            ?? throw new InvalidDataException("storage_error");
+        // 管理命令的最低权限可能低于原任务。重放和状态查询均按被引用的任务重新授权。
+        if (result.Jobs?.JobId is { } job && Scalar(db, """
+            SELECT 1 FROM AutomationJob WHERE JobId=? AND InstanceId=? AND Tier<=?
+            """, job, grant.InstanceId, AutomationCommands.EffectiveTier(grant)) == null)
+            throw new UnauthorizedAccessException();
+        return new(result, row.Text(3), row.Text(0)!);
     }
 
     internal static string Serialize(Reply result)

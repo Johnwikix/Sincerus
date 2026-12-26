@@ -330,7 +330,21 @@ public class PlayerIpcService : IDisposable
         ReadOnlySpan<byte> payload)
     {
         var req = BinarySerializer.ReadGetDevicesRequest(payload);
-        if (req.Page == 0 || cache == null) cache = enumerate();
+        if (req.Page == 0 || cache == null)
+        {
+            try { cache = enumerate(); }
+            catch (Exception ex)
+            {
+                cache = [];
+                // Legacy callers expect an empty page. Extended requests must distinguish a failed scan.
+                if (payload is [_, 1])
+                {
+                    WriteErrorResponse(ex is UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070005)
+                        ? ErrorCode.DeviceAccessDenied : ErrorCode.DeviceEnumerationFailed);
+                    return;
+                }
+            }
+        }
         var devices = cache;
 
         int total = devices.Length;

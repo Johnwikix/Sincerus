@@ -13,8 +13,12 @@ internal static partial class SmartActions
 {
     private sealed record Entry(int Id, int Music, int Position);
     private sealed record State(int Id, SmartRule Rule, int Version, string Schedule, long LastRun,
-        string MaterializedHash, string ActualHash, string? PauseReason, Dictionary<int, Entry> Entries,
-        bool Dirty, long GrantRevision);
+        string MaterializedHash, string ActualHash, string? CurrentBlock, string? StoredPause, Dictionary<int, Entry> Entries,
+        bool Dirty, long GrantRevision)
+    {
+        // An explicit refresh rechecks the live guard. Until it commits, the scheduler stays paused.
+        internal string? PauseReason => CurrentBlock ?? StoredPause;
+    }
 
     // 与导出修订不同，媒体元数据更新需要重新筛选，不能被判为人工改动。
     private static string ContentHash(sqlite3 db, int id) => Wire.Digest(Scalar(db, """
@@ -34,7 +38,7 @@ internal static partial class SmartActions
                 EXISTS(SELECT 1 FROM json_each(r.SourceIds) WHERE value>0 AND
                     value NOT IN (SELECT Id FROM WebDavSource WHERE Enabled=1)) OR EXISTS(
                     SELECT 1 FROM PlayListMusic e JOIN Music m ON m.Id=e.MusicId
-                    WHERE e.PlayListId=p.Id AND COALESCE(m.SourceId,0)=0 AND m.IsMissing=1)
+                    WHERE e.PlayListId=p.Id AND COALESCE(m.SourceId,0)=0 AND m.IsMissing=1),r.PauseReason
             FROM SmartPlaylistRule r JOIN PlayList p ON p.Id=r.PlaylistId WHERE p.Id=?
             """, id);
         if (!row.Next(token)) return null;
@@ -42,7 +46,7 @@ internal static partial class SmartActions
             ?? throw new InvalidDataException("state_conflict");
         string actual = ContentHash(db, id);
         string? reason = row.Int(7) != 0 ? "remote_bound" : actual != row.Text(4) ? "manual_edit" :
-            row.Int(8) != 0 ? "source_unavailable" :
+            row.Int(8) != 0 || SourceUnavailable(db, rule) ? "source_unavailable" :
             row.Text(2) != "manual" && (AutomationCommands.EffectiveTier(grant) < 2 || grant.GrantRevision != row.Number(5))
                 ? "authorization_changed" : null;
 
@@ -56,7 +60,7 @@ internal static partial class SmartActions
                 if (!entries.TryAdd(entry.Int(1), new(entry.Int(0), entry.Int(2), entries.Count)))
                     reason = "manual_edit";
         }
-        return new(id, rule, row.Int(1), row.Text(2)!, row.Number(3), row.Text(4)!, actual, reason,
+        return new(id, rule, row.Int(1), row.Text(2)!, row.Number(3), row.Text(4)!, actual, reason, row.Text(9),
             entries, row.Int(6) != 0, row.Number(5));
     }
 

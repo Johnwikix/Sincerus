@@ -8,12 +8,31 @@ $audio = "$settingDir\AudioSettings.json"
 $plugins = "$testDocuments\OriginalSoundPlayer\ShaderBackgrounds"
 $readSaved = @('settings','get','--keys','general.defaultEntry,general.defaultPlayList,general.language,audio.latency,dsp.enabled','--view','saved')
 $check = @('shaders','diagnostics','--static')
+function Assert-ShaderPrivacy($data) {
+    $raw = ConvertTo-Json $data -Compress -Depth 12
+    Assert-Fixture ($raw -notmatch 'private-error|[a-z]:|rootDirectory' -and
+        $data.shader.errorMessage -eq 'ManifestInvalid' -and $data.shaders[0].errorMessage -eq 'ManifestInvalid' -and
+        $data.diagnostics[0].errorMessage -eq 'ManifestInvalid' -and
+        $data.diagnostics[1].errorMessage -eq 'StartupQuarantined') 'Shader diagnostics exposed a private path'
+}
 Set-PlayerState '1' '1'
+Assert-ShaderPrivacy (Invoke-Query 'online' @('shaders','list')).shaders
+Assert-ShaderPrivacy (Invoke-Query 'online' @('shaders','get','test.error')).shaders
+Assert-ShaderPrivacy (Invoke-Query 'online' @('shaders','diagnostics')).shaders
 $missing = (Invoke-Query 'online' $readSaved).settings
 Assert-Fixture ($missing.items[0].unavailableReason -eq 'not_saved' -and !(Test-Path -LiteralPath $settingDir)) 'Read created settings'
 $null = Invoke-Query 'online' $check
 Assert-Fixture (!(Test-Path -LiteralPath $plugins)) 'Static diagnostics created a plugin directory'
 Set-PlayerState '2' '2'
+$raw = Invoke-Query 'online' @('shaders','diagnostics')
+Assert-Fixture ($raw.shaders.diagnostics[0].errorMessage -match 'private-error') 'Fixture lacks a path-bearing error'
+$mcp = Start-FixtureProcess $cli @('mcp','--access','read')
+try {
+    $null = Initialize-McpSession
+    Assert-ShaderPrivacy (Invoke-McpTool 'shaders_list').shaders
+    Assert-ShaderPrivacy (Invoke-McpTool 'shaders_get' @{shaderId='test.error'}).shaders
+    Assert-ShaderPrivacy (Invoke-McpTool 'shaders_diagnostics').shaders
+} finally { Stop-McpSession }
 Set-PlayerState 'seed-settings' '2'
 $defaults = [IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -Depth 64
 $defaults.Future = @{raw='private-value'; list=@(1,2)}

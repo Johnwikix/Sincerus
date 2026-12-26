@@ -1,3 +1,13 @@
+## 2026-12-26 修正自动化任务交接、回执权限和跨页检查
+
+- 任务调度与曲库锁（`JobActions`、`LibraryOwnership`）区分短暂争用和播放器接管，等待在途操作结束再确认取消，按原任务档位检查重放和回执。
+- 命令入口与着色器（`AutomationCommands`、`SavedShaders`、`McpServer`）要求带请求编号的远程扫描明确授权联网，隐藏低权限结果中的诊断路径。
+- 播放与输出（`PlaybackAutomationService`、`AudioControlEvidence`、`AudioPlayer`）核实队列项和音频流代次，处理取消、迟到回调和设备枚举失败。
+- `WebDavLibraryService`、`MusicDatabaseService.WebDav` 和 `RemoteAutomation` 仅在完整枚举并复核配置后标记缺失，按本次扫描结果结算任务。
+- `LyricSidecarUsers`、`TransferSource` 检查同名音频的歌词文件冲突，转码预演在单次请求内复用受保护的共用音源摘要。
+- `AutomationFavoriteEdits` 和 `SmartActions` 校验收藏清单的实际匹配结果，动态歌单暂停后需显式刷新。
+- `CatalogActions.Files` 与 `DiagnosticSession` 为丢失文件多页检查复用临时索引，避免每页重新分组。
+
 ## 2026-12-26 转码、设备传输、独立扫描与远程同步
 
 - `External/Sincerus.Cli` 和 `Services/Automation` 新增 5 个工具，read / export / write 共 70 / 79 / 151 个，其中 126 个提供双模入口。联网访问远程服务的独立请求需显式授权。

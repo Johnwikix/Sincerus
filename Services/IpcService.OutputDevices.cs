@@ -82,6 +82,7 @@ namespace WinUIMusicPlayer.Services
                     BinarySerializer.WriteGetDevicesRequest(request, new GetDevicesRequest { Page = page });
                     var (type, length) = await SendWithResponseAsync(command, request, responseBuffer,
                         timeoutMs: 5000, token: token).ConfigureAwait(false);
+                    AudioControlEvidence.CheckEnumeration(type, responseBuffer.AsSpan(0, length));
                     if (type != response || length < BinarySerializer.DeviceListPageHeaderSize)
                         throw new InvalidOperationException($"Device enumeration {command} failed on page {page}.");
 

@@ -44,7 +44,7 @@
     <PackageReference Include="csharp-kana" Version="1.0.2" />
     <PackageReference Include="csharp-pinyin" Version="1.0.1" />
     <Compile Include="../../Services/Lyrics/LyricsRomanizer.cs;../../Services/Lyrics/KoreanRomanizer.cs" />
-    <Compile Include="../../Model/LyricsDocument.cs;../../Model/LyricsSourcePriority.cs" />
+    <Compile Include="../../Model/LyricsDocument.cs;../../Model/LyricsSourcePriority.cs;../../Model/LocalMusicLocator.cs" />
     <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs" />
     <Compile Include="../../Services/Llm/LyricsTranslationPipeline.Preparation.cs;../../Services/Llm/LlmTranslationException.cs" />
     <ProjectReference Include="../Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />

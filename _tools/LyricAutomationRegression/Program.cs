@@ -45,7 +45,11 @@ internal static class LyricRegression
             CREATE TABLE AutomationChange(ChangeId INTEGER PRIMARY KEY,BatchId,Ordinal,MusicId,FieldKey,BeforeValue,AfterValue,Generation,ReversesChangeId,CreatedUtc,RestoresChangeId);
             CREATE TABLE Music(Id INTEGER PRIMARY KEY,SongId,MetadataRevision,Title,Author,Album,AdditionalMetadataRead,
                 Year,TrackNumber,DiskNumber,AlbumArtist,Genre,Composer,Lyricist,Conductor,CatalogNumber,Path,Duration,
-                TitleFromFileName,SourceId,CueTrackNo,IsDetached,IsMissing,IsCueContainer,CueMappingActive,StartSample,EndSample,SampleRate,CuePath);
+                TitleFromFileName,SourceId,CueTrackNo,IsDetached,IsMissing,IsCueContainer,CueMappingActive,StartSample,EndSample,SampleRate,CuePath,
+                LocalLocatorKey TEXT,CueLocatorKey TEXT);
+            CREATE INDEX IX_Music_LocalLocatorKey ON Music(LocalLocatorKey) WHERE LocalLocatorKey IS NOT NULL;
+            CREATE INDEX IX_Music_CueLocatorKey ON Music(CueLocatorKey,CueTrackNo) WHERE CueLocatorKey IS NOT NULL;
+            CREATE INDEX IX_Music_Path_NoCase ON Music(Path COLLATE NOCASE);
             CREATE TABLE Song(Id INTEGER PRIMARY KEY,LyricsSourceMusicId);
             CREATE TABLE PendingMetadataWrite(MusicId,Path);
             CREATE TABLE MusicLyrics(MusicId,Lyrics,Krc,TranslatedLyrics,TKrc);
@@ -63,8 +67,14 @@ internal static class LyricRegression
         BatchSql.Execute(db, "INSERT INTO AutomationLibrary VALUES(1,'L','I',1,1,2,'','',?)",
             JsonSerializer.Serialize(policy, AutomationJson.Default.ReadPolicy));
         BatchSql.Execute(db, "INSERT INTO Music(Id,SongId,Title,Author,Path,Duration) VALUES(1,10,'A','B',?,?)", path, TimeSpan.FromMinutes(2).Ticks);
+        Action? beforeFileCommit = null;
         Task Transaction(bool write, Action<sqlite3> execute)
         {
+            if (write && beforeFileCommit != null && BatchSql.Scalar(db, "SELECT 1 FROM AutomationFileOperation WHERE Cleaned=0") != null)
+            {
+                beforeFileCommit();
+                beforeFileCommit = null;
+            }
             BatchSql.Check(raw.sqlite3_exec(db, write ? "BEGIN IMMEDIATE" : "BEGIN"));
             try
             {
@@ -151,11 +161,78 @@ internal static class LyricRegression
         await Undo(shifted);
         await Undo(translated);
         await Undo(original);
-        var disk = await Apply(import with { WriteFile = true }, "disk");
+        var diskImport = import with { WriteFile = true };
+        var offset = new LyricCommand("lyrics offset", 1, Ms: 500, WriteFile: true);
+        var lrc = Path.ChangeExtension(path, ".lrc");
+        File.WriteAllText(input, "[00:01]春天来了");
+        BatchSql.Execute(db, "INSERT INTO Song VALUES(20,2)");
+        void AddPeer(string name)
+        {
+            var other = Path.Combine(local, name);
+            File.WriteAllBytes(other, [3, 4]);
+            BatchSql.Execute(db, """
+                INSERT OR REPLACE INTO Music(Id,SongId,Title,Author,Path,Duration,LocalLocatorKey,SourceId)
+                VALUES(2,20,'Other','B',?,?,?,0)
+                """, other, TimeSpan.FromMinutes(2).Ticks, Path.GetFullPath(other).ToUpperInvariant());
+        }
+        void RemovePeer() => BatchSql.Execute(db, "DELETE FROM Music WHERE Id=2");
+        async Task Blocked(LyricCommand command)
+        {
+            var result = (await Read(command)).Lyric!;
+            Check(result is { State: "shared_source", SharedVersions: 2, PlanHash: null, PlanToken: null },
+                $"shared {command.Command} {command.Track}: {result.State} {result.SharedVersions}");
+        }
+        async Task CheckPeerRace(bool afterJournal)
+        {
+            var preview = (await Read(diskImport)).Lyric!;
+            Check(preview.PlanHash != null, "before peer added");
+            void InsertPeer() => AddPeer("TrAcK.mp3");
+            if (afterJournal) beforeFileCommit = InsertPeer;
+            else InsertPeer();
+            string id = afterJournal ? "peer-commit" : "peer-preview";
+            try
+            {
+                await Execute(new Query("lyric", Lyric: diskImport with { Apply = true, PlanHash = preview.PlanHash,
+                    PlanToken = preview.PlanToken }, RequestId: id));
+                throw new Exception($"shared file accepted {id}");
+            }
+            catch (InvalidDataException ex) when (ex.Message == "plan_changed") { }
+            Check(beforeFileCommit == null && !File.Exists(lrc) &&
+                BatchSql.Scalar(db, "SELECT 1 FROM AutomationReceipt WHERE RequestId=?", id) == null &&
+                BatchSql.Scalar(db, "SELECT 1 FROM AutomationFileOperation WHERE Cleaned=0") == null, $"cleanup {id}");
+        }
+        await CheckPeerRace(false);
+        await Blocked(diskImport);
+        var databaseOnly = await Apply(import, "database-only");
+        await Undo(databaseOnly);
+        RemovePeer();
+        await CheckPeerRace(true);
+        RemovePeer();
+        var disk = await Apply(diskImport, "disk");
+        AddPeer("TrAcK.mp3");
+        await Blocked(offset);
+        var undoShared = await Execute(new Query("batch", Batch: new("undo-plan", disk)));
+        Check(undoShared.Batch!.Items[0].State == "shared_source", "undo shared file");
+        foreach (var (suffix, kind) in new[] { ("_tRANSLATED", "translation"), ("_Pronunciation", "pronunciation") })
+        {
+            AddPeer("track" + suffix + ".mp3");
+            await Blocked(diskImport with { Track = kind, Target = kind == "translation" ? "en" : null });
+            await Blocked(new("lyrics import", 2, Input: input, WriteFile: true));
+            Check((await Read(offset)).Lyric!.PlanHash != null, "unaffected original file");
+        }
+        AddPeer("track.live.mp3");
+        Check((await Read(offset)).Lyric!.PlanHash != null, "different stem");
+        RemovePeer();
         Check((await Read(new("lyrics sources", 1))).Lyric!.Source == "file", "source round trip");
         Check(File.Exists(Path.ChangeExtension(path, ".lrc")), "file write");
         await Undo(disk);
         Check(!File.Exists(Path.ChangeExtension(path, ".lrc")), "file undo");
+        AddPeer("album - 01 - A.mp3");
+        var cue = Path.Combine(local, "Album.cue");
+        BatchSql.Execute(db, "UPDATE Music SET CueTrackNo=1,CuePath=?,CueLocatorKey=? WHERE Id=1", cue, cue.ToUpperInvariant());
+        await Blocked(new("lyrics import", 2, Input: input, WriteFile: true));
+        BatchSql.Execute(db, "UPDATE Music SET CueTrackNo=NULL,CuePath=NULL,CueLocatorKey=NULL WHERE Id=1");
+        RemovePeer();
         BatchSql.Execute(db, "INSERT INTO SongLyrics VALUES(10,'[00:01]Morning',1,'','','User','','',1)");
         var emptyCompanions = await Apply(new("lyrics offset", 1, Ms: 500), "empty-companions");
         Check((await Read(get)).Lyric!.Lines is [{ StartMs: 1500 }], "empty companion shift");
@@ -169,6 +246,6 @@ internal static class LyricRegression
         Check(scan.Items is [{ Confidence: "high" }] && scan.Items[0].Evidence.Contains("title_conflict"), "mismatch");
         var summary = await Read(new("lyrics sources", 1));
         Check(!JsonSerializer.Serialize(summary, AutomationJson.Default.Reply).Contains("Other"), "text leaked");
-        Console.WriteLine("PASS Lyric plans, retries, bindings, file compensation and reverse ownership");
+        Console.WriteLine("PASS Lyric plans, retries, bindings, sidecar collisions, commit races, file compensation and reverse ownership");
     }
 }

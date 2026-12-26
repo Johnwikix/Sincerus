@@ -5,6 +5,7 @@ using System;
 using System.ComponentModel;
 using System.Collections.Specialized;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.ViewModel;
@@ -21,6 +22,7 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
     private long _playbackIntent;
     private bool? _pendingPlaying;
     private long _pendingSelectionVersion;
+    private CancellationToken _pendingRequest;
     private volatile bool _disposed;
     private readonly DispatcherQueueHandler _refreshAvailability;
     private INotifyCollectionChanged? _listChanges;
@@ -67,9 +69,13 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
         return CanPlay ? _services.GetRequiredService<PlaybackCoordinator>().PauseOutputAsync() : Task.FromResult(true);
     }
 
-    private async Task ToggleAsync(bool? playing)
+    internal long IntentVersion => _playbackIntent;
+    internal Task<bool> TryPlayRequestedAsync(CancellationToken request) => ToggleAsync(true, request);
+
+    private async Task<bool> ToggleAsync(bool? playing, CancellationToken request = default)
     {
-        if (!CanPlay) return;
+        request.ThrowIfCancellationRequested();
+        if (!CanPlay) return false;
         var remote = _services.GetRequiredService<RemotePlaybackService>();
         var coordinator = _services.GetRequiredService<PlaybackCoordinator>();
         bool pausing = playing == false || (playing is null &&
@@ -81,36 +87,36 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
             long selection = coordinator.SelectionVersion;
             await coordinator.RunTransitionControlAsync(() => intent == _playbackIntent && selection == coordinator.SelectionVersion
                 ? ApplyPlaybackIntentAsync(false, remote, coordinator) : Task.CompletedTask);
+            return true;
         }
         else
         {
             long selection = coordinator.SelectionVersion;
-            if (!coordinator.OutputPause.IsCompleted) await coordinator.OutputPause;
-            if (intent == _playbackIntent && selection == coordinator.SelectionVersion)
-                await ApplyPlaybackIntentAsync(playing, remote, coordinator);
+            if (!coordinator.OutputPause.IsCompleted) await coordinator.OutputPause.WaitAsync(request);
+            request.ThrowIfCancellationRequested();
+            return intent == _playbackIntent && selection == coordinator.SelectionVersion &&
+                await ApplyPlaybackIntentAsync(playing, remote, coordinator, request) && intent == _playbackIntent;
         }
     }
 
-    private async Task ApplyPlaybackIntentAsync(bool? playing, RemotePlaybackService remote, PlaybackCoordinator coordinator)
+    private async Task<bool> ApplyPlaybackIntentAsync(bool? playing, RemotePlaybackService remote, PlaybackCoordinator coordinator,
+        CancellationToken request = default)
     {
-        if (!CanPlay) return;
+        if (!CanPlay) return false;
         if (playing != false && !_state.IsPlaying && _state.State.Playback.PendingSelection is null &&
             _state.CurrentPlayingMusic is { IsRemote: false, SongId: > 0 } current && (current.IsMissing || current.IsDetached) &&
             _state.State.Queue.RequestedVersion(_state.State.Queue.CurrentEntryId) == 0)
         {
-            await coordinator.PlayAsync(current, _state.State.Queue.CurrentEntryId);
-            return;
+            return await coordinator.TryPlayAsync(current, _state.State.Queue.CurrentEntryId, false, request);
         }
         if (_state.CurrentPlayingMusic?.IsRemote == true)
         {
-            if (playing == false) await coordinator.PauseOutputAsync();
-            else if (remote.NeedsStart) await coordinator.ResumeCurrentAsync();
-            else
-            {
-                long stop = coordinator.StopIntentVersion;
-                if (await remote.SetIntentAsync(true) && remote.WantsPlay) coordinator.ResumeAfterStop(stop);
-            }
-            return;
+            if (playing == false) return await coordinator.PauseOutputAsync();
+            if (remote.NeedsStart || coordinator.PreparingRemoteRequest) return await coordinator.TryResumeAsync(request);
+            long stop = coordinator.StopIntentVersion;
+            if (!await remote.SetIntentAsync(true, request) || !remote.WantsPlay) return false;
+            coordinator.ResumeAfterStop(stop);
+            return true;
         }
         if (_toggleInFlight)
         {
@@ -119,28 +125,33 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
             {
                 _pendingPlaying = playing;
                 _pendingSelectionVersion = coordinator.SelectionVersion;
+                _pendingRequest = request;
             }
-            return;
+            return true;
         }
         // 本地选曲命令可能已排队，尚未收到 IsPlaying 通知。显式暂停必须按顺序发给播放器。
-        if (playing == true && _state.IsPlaying) return;
+        if (playing == true && _state.IsPlaying) return true;
         _toggleInFlight = true;
         try
         {
             do
             {
                 _pendingPlaying = null;
-                await Player.PlayButton(pauseOnly: playing == false);
+                if (!request.IsCancellationRequested)
+                    await Player.PlayButton(pauseOnly: playing == false, request);
                 // 等待旧命令回执期间可能已经选了另一首，甚至重新选了同一曲目。
                 if (_pendingPlaying.HasValue && _pendingSelectionVersion != coordinator.SelectionVersion)
-                    return;
+                    return false;
                 playing = _pendingPlaying;
+                request = _pendingRequest;
             }
             while (CanPlay && playing.HasValue && (!playing.Value || !_state.IsPlaying));
+            return true;
         }
         finally
         {
             _pendingPlaying = null;
+            _pendingRequest = default;
             _toggleInFlight = false;
         }
     }

@@ -1,5 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -62,7 +64,41 @@ internal sealed class FavoriteM3u8Catalog
     private readonly HashSet<string> RemoteSources = new(StringComparer.Ordinal);
     private readonly HashSet<string> UnverifiedRemoteTracks = new(StringComparer.Ordinal);
 
-    internal FavoriteM3u8Catalog(sqlite3 db, IEnumerable<MusicPlaylistFile.Entry> entries, CancellationToken token)
+    // Hash the catalog rows as they are read, then the resolved sequence (including skips).
+    // All fields have fixed widths or a length prefix. UTF-16 spans avoid copying large exports.
+    internal sealed class Revision(IncrementalHash hash)
+    {
+        internal void Numbers(params ReadOnlySpan<long> values)
+        {
+            Span<byte> buffer = stackalloc byte[8];
+            foreach (long value in values)
+            {
+                BinaryPrimitives.WriteInt64LittleEndian(buffer, value);
+                hash.AppendData(buffer);
+            }
+        }
+
+        internal void Text(string? value)
+        {
+            Numbers(value?.Length ?? -1);
+            hash.AppendData(MemoryMarshal.AsBytes(value.AsSpan()));
+        }
+
+        internal void Remote(int musicId, int sourceId, string href, string? seenRun)
+        {
+            Numbers(1, musicId, sourceId);
+            Text(href);
+            Text(seenRun);
+        }
+
+        internal void Target(int songId, Track? music, Match status, int cueTrack = 0) =>
+            Numbers(2, songId, music?.Id ?? 0, music?.SourceId ?? 0, (int)status, cueTrack,
+                music?.MetadataRevision ?? 0, music?.SongRevision ?? 0, music?.IsFavorite == true ? 1 : 0,
+                music?.IsDetached == true ? 1 : 0);
+    }
+
+    internal FavoriteM3u8Catalog(sqlite3 db, IEnumerable<MusicPlaylistFile.Entry> entries, CancellationToken token,
+        Revision? revision = null)
     {
         HashSet<string> paths = new(StringComparer.Ordinal);
         HashSet<string> sheets = new(StringComparer.Ordinal);
@@ -98,14 +134,19 @@ internal sealed class FavoriteM3u8Catalog
         {
             // The portable locator contains a digest, so resolve its track candidates before opening source scopes.
             var tracks = new Dictionary<int, RemoteTrack>();
-            foreach (var batch in digests.Chunk(128))
+            foreach (var batch in digests.Order(StringComparer.Ordinal).Chunk(128))
             {
                 using var row = new BatchSql(db, $"""
-                    SELECT MusicId,SourceId,Href,SeenRun FROM RemoteTrack WHERE LocatorHrefHash IN ({Placeholders(batch.Length)})
+                    SELECT MusicId,SourceId,Href,SeenRun FROM RemoteTrack WHERE LocatorHrefHash IN ({Placeholders(batch.Length)}) ORDER BY MusicId
                     """, batch);
-                while (row.Next(token)) tracks.Add(row.Int(0), new(row.Int(1), row.Text(2) ?? "", row.Text(3)));
+                while (row.Next(token))
+                {
+                    var remote = new RemoteTrack(row.Int(1), row.Text(2) ?? "", row.Text(3));
+                    tracks.Add(row.Int(0), remote);
+                    revision?.Remote(row.Int(0), remote.SourceId, remote.Href, remote.SeenRun);
+                }
             }
-            var scopes = ReadRemoteScopes(db, token);
+            var scopes = ReadRemoteScopes(db, token, revision);
             RemoteSources.UnionWith(scopes.Values.Select(source => source.Scope));
             foreach (var music in ReadTracks(db, tracks.Keys, token,
                 " AND m.SourceId<>0 AND m.Id IN "))
@@ -118,6 +159,12 @@ internal sealed class FavoriteM3u8Catalog
                 }
                 else UnverifiedRemoteTracks.Add(locator);
             }
+        }
+
+        else if (revision != null)
+        {
+            // A local version may share its song and sync intent with remote versions.
+            ReadRemoteScopes(db, token, revision);
         }
 
         void AddLocal(Track music)
@@ -175,9 +222,9 @@ internal sealed class FavoriteM3u8Catalog
 
     internal sealed record ExportResult(int Total, int Written, List<string> Skipped, string Content);
 
-    internal static ExportResult Export(sqlite3 db, CancellationToken token)
+    internal static ExportResult Export(sqlite3 db, CancellationToken token, Revision? revision = null)
     {
-        var scopes = ReadRemoteScopes(db, token);
+        var scopes = ReadRemoteScopes(db, token, revision);
         var remotes = new Dictionary<int, RemoteTrack>();
         var songs = new List<(int Id, string Title, int? PreferredMusicId, int FavoriteOrder)>();
         using (var row = new BatchSql(db, """
@@ -198,7 +245,12 @@ internal sealed class FavoriteM3u8Catalog
             {
                 var music = ReadTrack(row, true);
                 Add(bySong, music.SongId, music);
-                if (row.NullableInt(25) is int source) remotes.Add(music.Id, new(source, row.Text(26) ?? "", row.Text(27)));
+                if (row.NullableInt(25) is int source)
+                {
+                    var remote = new RemoteTrack(source, row.Text(26) ?? "", row.Text(27));
+                    remotes.Add(music.Id, remote);
+                    revision?.Remote(music.Id, source, remote.Href, remote.SeenRun);
+                }
             }
         }
         var export = new List<((int Id, string Title, int? PreferredMusicId, int FavoriteOrder) Song, Track? Music, string? Path)>(songs.Count);
@@ -226,12 +278,15 @@ internal sealed class FavoriteM3u8Catalog
         foreach (var (song, music, path) in export)
         {
             token.ThrowIfCancellationRequested();
+            revision?.Target(song.Id, music, music == null ? Match.Unmatched : Match.New);
             if (music is not null && path is not null) MusicPlaylistFile.WriteEntry(content,
                 music.Title, music.Author, TimeSpan.FromTicks(music.Duration), music.CueTrackNo, music.CuePath,
                 music.StartSample, music.EndSample, music.SampleRate, music.Path, path);
             else skipped.Add(song.Title);
         }
-        return new(songs.Count, songs.Count - skipped.Count, skipped, content.ToString());
+        string text = content.ToString();
+        revision?.Text(text);
+        return new(songs.Count, songs.Count - skipped.Count, skipped, text);
     }
 
     private static bool IsActiveLocator(Track music) => !music.IsDetached && !music.IsCueContainer &&
@@ -258,16 +313,24 @@ internal sealed class FavoriteM3u8Catalog
     }
 
     private const string RemoteScopeSql = """
-        SELECT s.Id,s.Kind,s.BaseUri,s.UserName,s.ConfigurationRevision,COALESCE(r.AccountKey,'') AS AccountKey
-        FROM WebDavSource s LEFT JOIN RemoteSyncSource r ON r.SourceId=s.Id
+        SELECT s.Id,s.Kind,s.BaseUri,s.UserName,s.ConfigurationRevision,COALESCE(r.AccountKey,'') AS AccountKey,
+               s.Enabled,r.FavoritesEnabled,r.Revision
+        FROM WebDavSource s LEFT JOIN RemoteSyncSource r ON r.SourceId=s.Id ORDER BY s.Id
         """;
 
-    private static Dictionary<int, SourceIdentity> ReadRemoteScopes(sqlite3 db, CancellationToken token)
+    private static Dictionary<int, SourceIdentity> ReadRemoteScopes(sqlite3 db, CancellationToken token, Revision? revision)
     {
         Dictionary<int, SourceIdentity> scopes = [];
         using var row = new BatchSql(db, RemoteScopeSql);
         while (row.Next(token))
         {
+            if (revision != null)
+            {
+                revision.Numbers(3, row.Int(0), row.Int(1), row.Int(4), row.Int(6), row.Int(7), row.Number(8));
+                revision.Text(row.Text(2));
+                revision.Text(row.Text(3));
+                revision.Text(row.Text(5));
+            }
             int kind = row.Int(1);
             string? login = row.Text(kind == 0 ? 3 : 5);
             if (string.IsNullOrWhiteSpace(login) || !Uri.TryCreate(row.Text(2), UriKind.Absolute, out var uri) ||

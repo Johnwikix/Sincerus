@@ -149,7 +149,7 @@ namespace WinUIMusicPlayer.Services
             AppViewModel.StartProgressTimer();
         }
 
-        public async Task PlayButton(bool pauseOnly = false)
+        public async Task PlayButton(bool pauseOnly = false, System.Threading.CancellationToken request = default)
         {
             if (!CanPlay) return;
             if (AppViewModel.CurrentPlayingMusic?.IsRemote == true)
@@ -165,6 +165,7 @@ namespace WinUIMusicPlayer.Services
                 long stopIntent = coordinator.StopIntentVersion;
                 if (pauseOnly || AppViewModel.IsPlaying) coordinator.CancelManualNext();
                 else if (!await coordinator.PrepareCoreRetryAsync()) return;
+                if (request.IsCancellationRequested) return;
                 long playbackId = coordinator.LocalPlaybackOccurrence;
                 bool? state = pauseOnly ? await IpcService.PauseAsync() : await IpcService.PlayButton();
                 if (state is bool s)

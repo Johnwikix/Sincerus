@@ -33,7 +33,7 @@ internal sealed class LibraryOwnership : IDisposable
                     if (Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(5))
                         throw new TimeoutException("曲库正由其他进程使用，请稍后重试。");
 
-                    gate ??= TryGate(location);
+                    gate ??= TryGate(location, player: true);
                     if (gate is not null)
                     {
                         var (active, _) = location.SelectForPlayer();
@@ -86,21 +86,22 @@ internal sealed class LibraryOwnership : IDisposable
         return gate == null;
     }
 
-    private static FileStream? TryGate(LibraryLocation location)
+    private static FileStream? TryGate(LibraryLocation location, bool player = false)
     {
         string gate = Path.Combine(location.Local, "LibraryAutomation", "player.gate");
         LibraryLocation.IsLocalFile(gate, location.Local);
         Directory.CreateDirectory(Path.GetDirectoryName(gate)!);
-        return TryLock(gate);
+        // 离线客户端共同探测，只有播放器独占 gate 才是交接信号。曲库 .owner 始终独占。
+        return TryLock(gate, player ? FileShare.None : FileShare.ReadWrite);
     }
 
-    private static FileStream? TryLock(string path)
+    private static FileStream? TryLock(string path, FileShare sharing = FileShare.None)
     {
         try
         {
             if (LibraryLocation.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("unsupported_location");
-            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, sharing);
         }
         catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020)) { return null; }
     }

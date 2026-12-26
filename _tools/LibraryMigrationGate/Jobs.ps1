@@ -40,6 +40,8 @@ Set-PlayerState '1' '1'
 $null = Invoke-Query 'online' @('library','backup','--request-id','denied') 'access_denied'
 $null = Invoke-Query 'online' @('jobs','list') 'access_denied'
 Set-PlayerState '2' '2'
+$null = Invoke-Query online @('maintenance','scan-trigger','--scope','remote','--request-id','denied.remote') 'invalid_arguments'
+$null = Invoke-Query online @('maintenance','scan-trigger','--source-id','1','--request-id','denied.source') 'invalid_arguments'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $tools = Initialize-McpSession
@@ -89,17 +91,58 @@ foreach ($fault in 'full','lost') {
     if ($fault -eq 'full') { Assert-Fixture (!(Test-Path -LiteralPath $leftover)) 'Stale private copy retained' }
 }
 $flag = "$local\job.wait"
+$drain = "$local\job.drain"
+$ack = "$local\job.draining"
 [IO.File]::WriteAllText($flag,'test')
+[IO.File]::WriteAllText($drain,'test')
 try {
     $job = (Invoke-Query 'online' @('library','backup','--request-id','cancel.batch')).jobs.jobId
     $null = Wait-LibraryJob 'online' $job 'running'
+    Set-PlayerState 'job-expire' '2'
+    $inflight = (Invoke-Query 'online' @('jobs','get',$job)).jobs.job
+    Assert-Fixture ($inflight.state -eq 'running' -and !$inflight.resumable) 'Expired lease hid live execution'
     $cancel = (Invoke-Query 'online' @('jobs','cancel',$job,'--request-id','cancel.action')).jobs.job
     Assert-Fixture ($cancel.state -eq 'canceling') 'Stop did not enter canceling'
+    for ($i=0; $i -lt 80 -and !(Test-Path $ack); $i++) { Start-Sleep -Milliseconds 100 }
+    Assert-Fixture (Test-Path $ack) 'Backup task did not observe cancellation'
     Set-PlayerState 'job-expire' '2'
+    $inflight = (Invoke-Query 'online' @('jobs','get',$job)).jobs.job
+    $stopping = (Invoke-Query 'online' @('jobs','list','--state','canceling')).jobs.entries
+    Assert-Fixture ($inflight.state -eq 'canceling' -and !$inflight.resumable -and $stopping.jobId -contains $job) 'Reported cancellation before drain'
     $null = Invoke-Query 'online' @('jobs','resume',$job,'--version',$cancel.version,'--request-id','invalid.resume') 'state_conflict'
-} finally { Remove-Item -LiteralPath $flag }
+} finally { Remove-Item -LiteralPath $flag,$drain,$ack -ErrorAction SilentlyContinue }
 $null = Wait-LibraryJob 'online' $job 'canceled'
 Assert-Fixture (!(Test-Path -LiteralPath (Join-Path (Split-Path $db) "ManualBackups\$job"))) 'Canceled job published a copy'
+Set-PlayerState '3' '3'
+$pause = "$local\job.pause"
+$output = "$testDocuments\cancel.wav"
+$convert = @('convert','--music-id','1','--format','wav','--output',$output)
+$preview = (Invoke-Query online $convert).transfer
+[IO.File]::WriteAllText($pause,'test')
+try {
+    $job = (Invoke-Query online ($convert + @('--apply','--plan-hash',$preview.planHash,'--plan-token',$preview.planToken,'--request-id','job.high'))).jobs.jobId
+    $paused = (Wait-LibraryJob 'online' $job 'paused').job
+} finally { Remove-Item -LiteralPath $pause }
+$resumeHigh = @('jobs','resume',$job,'--version',$paused.version,'--request-id','job.high.resume')
+$cancelHigh = @('jobs','cancel',$job,'--request-id','job.high.cancel')
+[IO.File]::WriteAllText($flag,'test')
+try {
+    $null = Invoke-Query online $resumeHigh
+    $null = Wait-LibraryJob 'online' $job 'running'
+    $null = Invoke-Query online $cancelHigh
+} finally { Remove-Item -LiteralPath $flag }
+$null = Wait-LibraryJob 'online' $job 'canceled'
+foreach ($request in $resumeHigh,$cancelHigh) {
+    $saved = Invoke-Query online @('request','status',$request[-1])
+    Assert-Fixture ($saved.jobs.jobId -eq $job) 'Tier 3 receipt unavailable before downgrade'
+}
+Set-PlayerState '2' '2'
+foreach ($request in $resumeHigh,$cancelHigh) {
+    $null = Invoke-Query online @('request','status',$request[-1]) 'access_denied'
+    $null = Invoke-Query online $request 'access_denied'
+}
+Assert-Fixture (!(Test-Path $output)) 'Canceled high-tier task produced output'
+Write-Host 'PASS expired active lease, canceled IO drain, downgrade blocking both receipt status and replay'
 Set-PlayerState 'audio-lease' '2'
 $onlineRemote = "$local\MusicCoverCache\WebDav\Audio"
 $managedAudio = Join-Path $onlineRemote (('E'*64)+'.audio')
@@ -141,6 +184,39 @@ try {
     Assert-Fixture ($trim.deleted -eq 1 -and $trim.skipped -eq 1 -and $trim.reclaimedBytes -eq 12 -and
         !(Test-Path $tracked) -and (Test-Path $held) -and (Test-Path $foreign)) 'Unsafe CLI cache trim'
 } finally { $lock.Dispose() }
+foreach ($request in $resumeHigh,$cancelHigh) {
+    $null = Invoke-Query offline @('request','status',$request[-1]) 'access_denied'
+    $null = Invoke-Query offline $request 'access_denied'
+}
+[IO.File]::WriteAllText($flag,'test')
+try {
+    $job = (Invoke-Query offline @('library','backup','--request-id','backup.busy')).jobs.jobId
+    $running = (Wait-LibraryJob offline $job 'running').job
+    $lock = [IO.File]::Open("$db.owner",'Open','ReadWrite','None')
+    try {
+        $gate = [IO.File]::Open("$local\LibraryAutomation\player.gate",'Open','ReadWrite','ReadWrite')
+        try { Start-Sleep -Milliseconds 1500 } finally { $gate.Dispose() }
+    } finally { $lock.Dispose() }
+} finally { Remove-Item -LiteralPath $flag }
+$done = (Wait-LibraryJob offline $job).job
+Assert-Fixture ($done.version -eq $running.version + 1 -and $done.completed -eq 1) 'Temporary contention restarted a live worker'
+[IO.File]::WriteAllText($flag,'test')
+try {
+    $job = (Invoke-Query offline @('library','backup','--request-id','backup.handoff')).jobs.jobId
+    $running = (Wait-LibraryJob offline $job 'running').job
+    $step = "$local\LibraryAutomation\$job.step"
+    Assert-Fixture (Test-Path -LiteralPath $step) 'Worker does not own this step'
+    $gate = [IO.File]::Open("$local\LibraryAutomation\player.gate",'Open','ReadWrite','None')
+    try {
+        Start-Sleep -Milliseconds 600
+        Remove-Item -LiteralPath $flag
+        for ($i=0; $i -lt 80 -and (Test-Path $step); $i++) { Start-Sleep -Milliseconds 100 }
+        Assert-Fixture (!(Test-Path $step) -and !(Test-Path (Join-Path (Split-Path $db) "ManualBackups\$job"))) 'Worker published through player handoff'
+    } finally { $gate.Dispose() }
+} finally { Remove-Item -LiteralPath $flag -ErrorAction SilentlyContinue }
+$done = (Wait-LibraryJob offline $job).job
+Assert-Fixture ($done.version -gt $running.version + 1 -and $done.completed -eq 1) 'Handoff did not reclaim one complete step'
+Write-Host 'PASS offline overlap, true player handoff and single backup publication'
 Test-ManagedCopy 'offline'
 $first = (Invoke-Query 'offline' @('jobs','list','--kind','backup','--limit','1')).jobs
 $rest = (Invoke-Query 'offline' @('jobs','list','--kind','backup','--cursor',$first.cursor)).jobs

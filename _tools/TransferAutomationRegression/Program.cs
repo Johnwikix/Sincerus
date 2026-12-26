@@ -1,5 +1,7 @@
 using BassPlayerIpc.Shared;
 using Sincerus.Cli;
+using SQLitePCL;
+using System.Diagnostics;
 using System.Text.Json;
 using WinUIMusicPlayer.AudioConverters;
 
@@ -85,6 +87,7 @@ internal static class TransferRegression
             stream.Write(192000 * 2);
             for (int i = 0; i < 96000; i++) stream.Write(i < 48000 ? 0x00100010 : 0x00400040);
         }
+        SharedFileAsync(root, path).GetAwaiter().GetResult();
         using var parent = new TransferDirectory(target, false);
         var input = TransferAudio.Probe(path);
         Check(input.Samples == 96000 && input.Channels == 2, "source");
@@ -170,6 +173,85 @@ internal static class TransferRegression
         simulated.Present = false;
         Reject(() => simulated.ScanAsync(default).GetAwaiter().GetResult());
         Console.WriteLine("PASS mocked disk, scan scope and replacement");
+    }
+
+    private static async Task SharedFileAsync(string root, string wav)
+    {
+        const int count = 100;
+        int payload = Environment.GetEnvironmentVariable("SINCERUS_TRANSFER_GIB") == "1" ? 1 << 30 : 1 << 21;
+        string path = Path.Combine(root, "album.wav");
+        using (var output = new BinaryWriter(File.Create(path)))
+        {
+            using var source = File.OpenRead(wav);
+            byte[] header = new byte[44];
+            source.ReadExactly(header);
+            output.Write(header);
+            output.BaseStream.Position = 4;
+            output.Write(payload + 36);
+            output.BaseStream.Position = 40;
+            output.Write(payload);
+            output.BaseStream.SetLength(payload + 44);
+        }
+        raw.SetProvider(new SQLite3Provider_e_sqlite3());
+        BatchSql.Check(raw.sqlite3_open(":memory:", out var handle));
+        using var db = handle;
+        BatchSql.Execute(db, "CREATE TABLE Music(Id INTEGER PRIMARY KEY, Path TEXT, SourceId INTEGER)");
+        var ids = Enumerable.Range(1, count).ToArray();
+        foreach (int id in ids) BatchSql.Execute(db, "INSERT INTO Music VALUES(?,?,0)", id, path);
+        var previousTime = File.GetLastWriteTimeUtc(path);
+        string? previousDigest = null;
+        foreach (var phase in new[] { "preview", "apply" })
+        {
+            var timer = Stopwatch.StartNew();
+            long bytes = 0;
+            int reads = 0;
+            string? digest = null;
+            using (var inputs = TransferInputs.Create(db, ids, default))
+            {
+                foreach (int[] page in ids.Chunk(32))
+                {
+                    foreach (int track in page)
+                    {
+                        using var file = AutomationIdentity.HoldAudio(path, root, out var stamp);
+                        var material = await TransferInputs.InspectAsync(file, stamp, root, default, inputs);
+                        // SHA256.HashDataAsync 前定位到起点。每个文件都是新句柄，返回时可直接读出实际消耗的字节数。
+                        if (file.Position > 0) reads++;
+                        bytes += file.Position;
+                        digest ??= material.Hash;
+                        Check(material.Hash == digest && material.Audio.Samples == payload / 4, "CUE fingerprint mismatch");
+                        if (track != 1) continue;
+                        file.Dispose();
+                        bool locked = false;
+                        try { using var writer = File.OpenWrite(path); }
+                        catch (IOException) { locked = true; }
+                        Check(locked, "shared source was writable between tracks");
+                    }
+                }
+            }
+            Check(reads == 1 && bytes == payload + 44, "source read more than once");
+            Console.WriteLine($"PASS {phase}: {count} CUE rows, {reads} full hash, {bytes} bytes, {timer.ElapsedMilliseconds} ms");
+            if (phase == "preview")
+            {
+                previousDigest = digest;
+                using (var edit = File.OpenWrite(path))
+                {
+                    edit.Position = 50;
+                    edit.WriteByte(77);
+                }
+                File.SetLastWriteTimeUtc(path, previousTime);
+            }
+            else Check(previousDigest != digest, "reused stale fingerprint after same-size edit");
+        }
+        using (var inputs = TransferInputs.Create(db, ids, default))
+        {
+            using var file = AutomationIdentity.HoldAudio(path, root, out var stamp);
+            await TransferInputs.InspectAsync(file, stamp, root, default, inputs);
+            bool canceled = false;
+            try { await TransferInputs.InspectAsync(file, stamp, root, new CancellationToken(true), inputs); }
+            catch (OperationCanceledException) { canceled = true; }
+            Check(canceled, "cached read ignored cancellation");
+        }
+        using var exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
     }
 
     private sealed class FixtureVolume(string root, string id)

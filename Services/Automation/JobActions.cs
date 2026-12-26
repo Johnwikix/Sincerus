@@ -21,7 +21,7 @@ internal static partial class JobActions
         """;
 
     private const string Select = "SELECT JobId,Kind," + VisibleState + """
-        ,Version,Created,Executor,Stage,Completed,Failed,Skipped,Error
+        ,Version,Created,Executor,Stage,Completed,Failed,Skipped,Error,State
         FROM AutomationJob WHERE InstanceId=? AND Tier<=?
         """;
 
@@ -43,14 +43,11 @@ internal static partial class JobActions
             if (CollectionReceipts.Find(db, grant, request, digest) is { } saved) return saved.Result;
             string id = command?.JobId ?? Guid.NewGuid().ToString("N");
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (action != "jobs cancel" && Scalar(db, """
-                SELECT 1 FROM AutomationJob WHERE InstanceId=? AND State IN ('queued','running','canceling')
-                AND LeaseUntil>? LIMIT 1 OFFSET 7
-                """, grant.InstanceId, now) != null) throw new InvalidDataException("owner_busy");
+            if (action != "jobs cancel") EnsureCapacity(db, context);
 
             if (action is "jobs cancel" or "jobs resume")
             {
-                var current = Get(db, grant, id);
+                var current = Get(db, context, id);
                 if (action == "jobs cancel")
                 {
                     if (current.State is not ("queued" or "running" or "canceling" or "paused" or "interrupted"))
@@ -66,7 +63,7 @@ internal static partial class JobActions
                     if (!current.Resumable || command!.Version != current.Version)
                         throw new InvalidDataException("state_conflict");
                     string? resource = Scalar(db, "SELECT Resource FROM AutomationResource WHERE JobId=?", id);
-                    if (resource != null) EnsureFree(db, grant, resource, id);
+                    if (resource != null) EnsureFree(db, context, resource, id);
                     string? cursor = ResumeCursor(db, grant, id);
                     RequireOne(db, """
                         UPDATE AutomationJob SET State='queued',Stage='resuming',Version=Version+1,LeaseUntil=?,
@@ -87,7 +84,7 @@ internal static partial class JobActions
                     grant.PolicyRevision, payload, now, now + LeaseSeconds, now);
                 launch = true;
             }
-            var accepted = new Reply("ok", Jobs: new(id, Get(db, grant, id)));
+            var accepted = new Reply("ok", Jobs: new(id, Get(db, context, id)));
             return CollectionReceipts.Save(db, grant, request, action, digest, accepted, null);
         }).ConfigureAwait(false);
         if (launch) StartWorker(reply.Jobs!.JobId!);
@@ -125,18 +122,43 @@ internal static partial class JobActions
         }
     }
 
-    private static JobSummary Summary(BatchSql row)
+    private static string StepPath(string local, string id)
+    {
+        if (!JobCommand.ValidId(id)) throw new InvalidDataException("storage_error");
+        return Path.Combine(local, "LibraryAutomation", id + ".step");
+    }
+
+    // 每一步由实际执行进程持有 DeleteOnClose，确保 CLI 退出、租约过期或授权失效
+    // 都不会在原生 I/O 尚未返回时允许恢复或将任务显示为已取消。
+    private static bool HasExecutor(string local, string id) => LibraryLocation.Exists(StepPath(local, id));
+
+    private static void EnsureCapacity(sqlite3 db, AutomationContext context)
+    {
+        using var row = new BatchSql(db, """
+            SELECT JobId,LeaseUntil>unixepoch() FROM AutomationJob
+            WHERE InstanceId=? AND State IN ('queued','running','canceling')
+            """, context.Grant.InstanceId);
+        int count = 0;
+        while (row.Next(context.Token))
+            if ((row.Int(1) != 0 || HasExecutor(context.Local, row.Text(0)!)) && ++count >= 8)
+                throw new InvalidDataException("owner_busy");
+    }
+
+    private static JobSummary Summary(BatchSql row, string local, bool claiming = false)
     {
         string state = row.Text(2)!;
+        string stored = row.Text(11)!;
+        if (!claiming && state != stored && HasExecutor(local, row.Text(0)!)) state = stored;
         return new(row.Text(0)!, row.Text(1)!, state, row.Int(3), DateTimeOffset.FromUnixTimeSeconds(row.Number(4)),
             row.Text(5), row.Text(6)!, row.Int(7), row.Int(8), row.Int(9), row.Int(7) + row.Int(8) + row.Int(9),
             state is "paused" or "interrupted", row.Text(10));
     }
 
-    private static JobSummary Get(sqlite3 db, Registration grant, string id)
+    private static JobSummary Get(sqlite3 db, AutomationContext context, string id, bool claiming = false)
     {
+        var grant = context.Grant;
         using var row = new BatchSql(db, Select + " AND JobId=?", grant.InstanceId, AutomationCommands.EffectiveTier(grant), id);
-        return row.Next() ? Summary(row) : throw new InvalidDataException("not_found");
+        return row.Next() ? Summary(row, context.Local, claiming) : throw new InvalidDataException("not_found");
     }
 
     private static Reply Read(sqlite3 db, AutomationContext context, JobCommand command)
@@ -148,7 +170,7 @@ internal static partial class JobActions
         string? cursor = null;
         if (command.JobId is { } id)
         {
-            var job = Get(db, grant, id);
+            var job = Get(db, context, id);
             int sequence = after == null ? 0 : int.Parse(after, CultureInfo.InvariantCulture);
             List<JobItem> items = [];
             using var rows = new BatchSql(db, """
@@ -172,19 +194,21 @@ internal static partial class JobActions
         List<JobSummary> entries = [];
         long time = after == null ? long.MaxValue : long.Parse(after.AsSpan(0, after.IndexOf('|')), CultureInfo.InvariantCulture);
         using var jobs = new BatchSql(db, Select +
-            " AND (? IS NULL OR Kind=?) AND (? IS NULL OR (" + VisibleState + ")=?)" +
-            " AND (Created,JobId)<(?,?) ORDER BY Created DESC,JobId DESC LIMIT ?",
+            " AND (? IS NULL OR Kind=?) AND (? IS NULL OR State=? OR (" + VisibleState + ")=?)" +
+            " AND (Created,JobId)<(?,?) ORDER BY Created DESC,JobId DESC",
             grant.InstanceId, AutomationCommands.EffectiveTier(grant), command.Kind, command.Kind,
-            command.State, command.State, time, after == null ? "" : after[(after.IndexOf('|') + 1)..], limit + 1);
+            command.State, command.State, command.State, time, after == null ? "" : after[(after.IndexOf('|') + 1)..]);
         while (jobs.Next(context.Token))
         {
+            var entry = Summary(jobs, context.Local);
+            if (command.State != null && entry.State != command.State) continue;
             if (entries.Count == limit)
             {
                 var last = entries[^1];
                 cursor = AutomationCursor.Encode(grant, scope, FormattableString.Invariant($"{last.CreatedAt.ToUnixTimeSeconds()}|{last.JobId}"));
                 break;
             }
-            entries.Add(Summary(jobs));
+            entries.Add(entry);
         }
         return new("ok", Jobs: new(Entries: entries, Cursor: cursor));
     }

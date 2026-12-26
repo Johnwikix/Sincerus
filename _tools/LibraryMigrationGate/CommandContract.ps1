@@ -123,6 +123,8 @@ $shaderFile = Join-Path $Scratch 'shader.json'
 [IO.File]::WriteAllText($jsonFile,'{"general.language":"en"}')
 [IO.File]::WriteAllText($shaderFile,'{"x":1}')
 foreach ($arguments in @(
+    ,@('maintenance','scan-trigger','--scope','remote')
+    ,@('maintenance','scan-trigger','--scope','remote','--network','allow','--request-id','scan.remote')
     ,@('settings','set','--input',$jsonFile,'--dry-run')
     ,@('shaders','set-params','A','--input',$shaderFile)
     ,@('playlists','create','--name','A','--dry-run','--if-revision',$hash)
@@ -135,6 +137,8 @@ foreach ($arguments in @(
     }
 }
 foreach ($arguments in @(
+    ,@('maintenance','scan-trigger','--scope','remote','--request-id','scan.remote')
+    ,@('maintenance','scan-trigger','--source-id','1','--request-id','scan.source')
     ,@('analysis','get','--music-id','0')
     ,@('settings','get','general.defaultEntry','--view','current')
     ,@('settings','list','--view','saved')

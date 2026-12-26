@@ -38,10 +38,15 @@ public sealed class PlaybackAutomationService(
                 if (appViewModel.CurrentPlayingMusic == null) return new Reply("no_playable_items", Playback: new("play", Status: BuildStatus()));
                 if (!appViewModel.IsPlaybackEngineReady) return new Reply("device_failed", Playback: new("play", Status: BuildStatus()));
             }
+            long version = coordinator.SelectionVersion;
+            long intent = playbackCommands.IntentVersion + (command.Action == "play" ? 1 : 0);
+            long previousEntry = appViewModel.State.Queue.CurrentEntryId;
             Reply result = command.Action switch
             {
                 "status" => new Reply("ok", Playback: new("status", Status: BuildStatus())),
                 "queue-list" => BuildQueueList(command),
+                "play" when command.Launch => new Reply(await playbackCommands.TryPlayRequestedAsync(token)
+                    ? "ok" : "state_conflict", Playback: new("play", Status: BuildStatus())),
                 "play" => await ExecuteControlAsync(playbackCommands.PlayCommand.CanExecute(null),
                     () => playbackCommands.PlayCommand.ExecuteAsync(null), "play").ConfigureAwait(true),
                 "pause" => await ExecuteControlAsync(playbackCommands.PauseCommand.CanExecute(null),
@@ -53,7 +58,7 @@ public sealed class PlaybackAutomationService(
                 "seek" => ExecuteSeek(command),
                 "volume" => ExecuteVolume(command),
                 "mode" => ExecuteMode(command),
-                "start" => await ExecuteStartAsync(command).ConfigureAwait(true),
+                "start" => await ExecuteStartAsync(command, token).ConfigureAwait(true),
                 "queue-add" => ExecuteQueueAdd(command),
                 "queue-remove" => ExecuteQueueRemove(command),
                 "queue-reorder" => ExecuteQueueReorder(command),
@@ -62,28 +67,43 @@ public sealed class PlaybackAutomationService(
             };
             if (!command.Launch || result.Code != "ok") return result;
 
-            // The shared play command can finish before the audio process publishes its first acknowledgement.
-            // Only observe this occurrence. Never replay a request, or accept a subsequent selection as its result.
+            Reply Status(string code) => new(code, Playback: new(command.Action, Status: BuildStatus()));
             var current = appViewModel.CurrentPlayingMusic;
-            if (current == null || command.MusicId is int requested && current.Id != requested)
-                return new Reply("no_playable_items", Playback: result.Playback);
+            long selection = coordinator.SelectionVersion;
+            long entry = appViewModel.State.Queue.CurrentEntryId;
             long occurrence = coordinator.LocalPlaybackOccurrence;
-            if (!current.IsRemote)
+            bool selected = selection != version;
+            if (current == null || command.MusicId is int requested && current.Id != requested)
+                return Status("no_playable_items");
+            if (command.Action == "start" && !selected || selected && selection != version + 1 ||
+                !selected && entry != previousEntry || entry <= 0)
+                return Status("state_conflict");
+
+            try
             {
-                for (int i = 0; i < 20 && !appViewModel.IsPlaying; i++)
+                // A prior track may still be audible. Only a confirmation for this committed entry counts.
+                long deadline = Environment.TickCount64 + 10000;
+                while (true)
                 {
+                    token.ThrowIfCancellationRequested();
+                    if (intent != playbackCommands.IntentVersion || selection != coordinator.SelectionVersion || entry != appViewModel.State.Queue.CurrentEntryId ||
+                        !ReferenceEquals(current, appViewModel.CurrentPlayingMusic) ||
+                        !current.IsRemote && occurrence != coordinator.LocalPlaybackOccurrence)
+                        return Status("state_conflict");
                     if (!lifecycle.IsReady || !appViewModel.IsPlaybackEngineReady ||
-                        coordinator.IsFailedLocalOccurrence(occurrence) || occurrence != coordinator.LocalPlaybackOccurrence) break;
+                        (current.IsRemote ? coordinator.RemoteNeedsStart : coordinator.IsFailedLocalOccurrence(occurrence)))
+                        return Status("device_failed");
+                    if (appViewModel.IsPlaying && (!selected || coordinator.IsConfirmedSelection(selection, entry)))
+                        return Status("ok");
+                    if (Environment.TickCount64 >= deadline) return Status("not_ready");
                     await Task.Delay(40, token);
                 }
-                if (occurrence != coordinator.LocalPlaybackOccurrence || current != appViewModel.CurrentPlayingMusic)
-                    return new Reply("state_conflict", Playback: new(command.Action, Status: BuildStatus()));
-                if (!appViewModel.IsPlaybackEngineReady || coordinator.IsFailedLocalOccurrence(occurrence))
-                    return new Reply("device_failed", Playback: new(command.Action, Status: BuildStatus()));
-                if (!appViewModel.IsPlaying)
-                    return new Reply("not_ready", Playback: new(command.Action, Status: BuildStatus()));
             }
-            return new Reply("ok", Playback: new(command.Action, Status: BuildStatus()));
+            finally
+            {
+                if (selected && current.IsRemote && intent == playbackCommands.IntentVersion)
+                    await coordinator.CancelUnconfirmedRemoteAsync(selection);
+            }
         }).ConfigureAwait(false);
     }
 
@@ -134,8 +154,17 @@ public sealed class PlaybackAutomationService(
         return new Reply("ok", Playback: new("mode", Status: BuildStatus()));
     }
 
-    private async Task<Reply> ExecuteStartAsync(PlaybackCommand command)
+    private async Task<Reply> ExecuteStartAsync(PlaybackCommand command, CancellationToken token)
     {
+        long expected = coordinator.SelectionVersion + 1;
+        Reply Started(bool committed)
+        {
+            token.ThrowIfCancellationRequested();
+            string code = coordinator.SelectionVersion != expected ? "state_conflict" :
+                committed ? "ok" : "no_playable_items";
+            return new(code, Playback: new("start", Status: BuildStatus()));
+        }
+
         if (!appViewModel.CanStartPlayback)
             throw new InvalidDataException("not_ready");
 
@@ -167,8 +196,7 @@ public sealed class PlaybackAutomationService(
                 var added = queue.InsertAt(queue.Playing.Count, [music], exactFiles: true);
                 entryId = added.Length > 0 ? added[0] : 0;
             }
-            await coordinator.PlayAsync(music, entryId, exactVersion: true).ConfigureAwait(true);
-            return new Reply("ok", Playback: new("start", Status: BuildStatus()));
+            return Started(await coordinator.TryPlayAsync(music, entryId, exactVersion: true, token));
         }
 
         if (command.PlaylistId is int playlistId)
@@ -188,8 +216,7 @@ public sealed class PlaybackAutomationService(
             }
             if (target is null) throw new InvalidDataException(command.Launch && !command.StartEntryId.HasValue
                 ? "no_playable_items" : "not_found");
-            await MusicCommands.PlayPlaylistEntryAsync(target, playlistItems: items, sourceScope: -1).ConfigureAwait(true);
-            return new Reply("ok", Playback: new("start", Status: BuildStatus()));
+            return Started(await MusicCommands.TryPlayPlaylistEntryAsync(target, items, -1, token));
         }
 
         if (command.Album is string album)
@@ -201,9 +228,9 @@ public sealed class PlaybackAutomationService(
                 .ThenBy(m => m.Id)
                 .ToList();
             if (tracks.Count == 0) throw new InvalidDataException(command.Launch ? "no_playable_items" : "not_found");
+            token.ThrowIfCancellationRequested();
             appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks), sourceScope: -1);
-            await coordinator.PlayAtAsync(0).ConfigureAwait(true);
-            return new Reply("ok", Playback: new("start", Status: BuildStatus()));
+            return Started(await coordinator.TryPlayAtAsync(0, token));
         }
 
         if (command.Artist is string artist)
@@ -216,9 +243,9 @@ public sealed class PlaybackAutomationService(
                 .ThenBy(m => m.Id)
                 .ToList();
             if (tracks.Count == 0) throw new InvalidDataException(command.Launch ? "no_playable_items" : "not_found");
+            token.ThrowIfCancellationRequested();
             appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks), sourceScope: -1);
-            await coordinator.PlayAtAsync(0).ConfigureAwait(true);
-            return new Reply("ok", Playback: new("start", Status: BuildStatus()));
+            return Started(await coordinator.TryPlayAtAsync(0, token));
         }
 
         throw new InvalidDataException("invalid_arguments");

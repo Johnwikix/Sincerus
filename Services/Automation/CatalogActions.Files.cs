@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using SQLitePCL;
 using WinUIMusicPlayer.Utils;
@@ -90,52 +93,162 @@ internal static partial class CatalogActions
             catch (Exception e) when (FileError(e)) { return "changed"; }
         }
 
+        private const string LocalFiles = """
+            FROM Music WHERE COALESCE(SourceId,0)=0 AND COALESCE(IsDetached,0)=0 AND COALESCE(IsCueContainer,0)=0
+            """;
+
+        // 不依赖旧库可能缺失的 LocalLocatorKey。SQLite NOCASE 不能复现非 ASCII 路径的大小写匹配。
         private sealed class FileGroup(string path, int first)
         {
             internal string Path => path;
             internal int First => first;
-            internal List<int> Ids { get; } = [];
-            internal List<int> Cues { get; } = [];
+            internal List<int>? Others;
             internal bool Marked;
             internal bool Truncated;
+
+            internal void Add(int id, bool marked)
+            {
+                if (id != First)
+                {
+                    Others ??= [];
+                    if (Others.Count < MaxMembers - 1) Others.Add(id);
+                    else
+                    {
+                        Truncated = true;
+                        // 超出展示上限的首个缺失标记仍要在续页时复核。
+                        if (marked && !Marked) Others.Add(id);
+                    }
+                }
+                Marked |= marked;
+            }
+        }
+
+        private List<FileGroup> IndexLocalFiles(sqlite3 db)
+        {
+            var byPath = new Dictionary<string, FileGroup>(StringComparer.OrdinalIgnoreCase);
+            var ordered = new List<FileGroup>();
+            using var rows = new BatchSql(db, $"SELECT Id,Path,IsMissing {LocalFiles} ORDER BY Id");
+            while (rows.Next(Token))
+            {
+                var path = rows.Text(1) ?? "";
+                if (!byPath.TryGetValue(path, out var group))
+                {
+                    group = new FileGroup(path, rows.Int(0));
+                    byPath.Add(path, group);
+                    ordered.Add(group);
+                }
+                group.Add(rows.Int(0), rows.Int(2) != 0);
+            }
+            if (!command.VerifyLocal) ordered.RemoveAll(static group => !group.Marked);
+            return ordered;
+        }
+
+        // 按查询的页长分块，块中只有 ID、状态和路径摘要。续读时只访问相应的主键。
+        private byte[] EncodeFiles(List<FileGroup> files, int start)
+        {
+            using var data = new MemoryStream();
+            using var writer = new BinaryWriter(data);
+            for (int i = start; i < Math.Min(files.Count, start + limit); i++)
+            {
+                Token.ThrowIfCancellationRequested();
+                var group = files[i];
+                writer.Write(SHA256.HashData(Encoding.UTF8.GetBytes(group.Path)));
+                writer.Write(group.Marked);
+                writer.Write(group.Truncated);
+                writer.Write((byte)(1 + (group.Others?.Count ?? 0)));
+                writer.Write(group.First);
+                if (group.Others != null)
+                    foreach (int id in group.Others) writer.Write(id);
+            }
+            return data.ToArray();
+        }
+
+        private sealed record FileEntry(byte[] Digest, bool Marked, bool Truncated, int[] Ids);
+        private sealed record FileRow(string Path, bool Marked, int Cue);
+
+        private List<(string Path, MissingFile Item)> ResolveFiles(sqlite3 db, byte[] block)
+        {
+            using var reader = new BinaryReader(new MemoryStream(block));
+            var entries = new List<FileEntry>(limit);
+            while (reader.BaseStream.Position < block.Length)
+            {
+                byte[] digest = reader.ReadBytes(32);
+                bool marked = reader.ReadBoolean();
+                bool truncated = reader.ReadBoolean();
+                int[] ids = new int[reader.ReadByte()];
+                for (int i = 0; i < ids.Length; i++) ids[i] = reader.ReadInt32();
+                entries.Add(new(digest, marked, truncated, ids));
+            }
+
+            var rows = new Dictionary<int, FileRow>();
+            foreach (int[] ids in entries.SelectMany(e => e.Ids).Chunk(512))
+            {
+                var keys = string.Join(',', Enumerable.Repeat("?", ids.Length));
+                using var query = new BatchSql(db, $"SELECT Id,Path,IsMissing,CueTrackNo {LocalFiles} AND Id IN ({keys})",
+                    ids.Cast<object?>().ToArray());
+                while (query.Next(Token))
+                    rows.Add(query.Int(0), new(query.Text(1) ?? "", query.Int(2) != 0, query.Int(3)));
+            }
+            var page = new List<(string, MissingFile)>(entries.Count);
+            foreach (var entry in entries)
+            {
+                Token.ThrowIfCancellationRequested();
+                if (!rows.TryGetValue(entry.Ids[0], out var first) ||
+                    !SHA256.HashData(Encoding.UTF8.GetBytes(first.Path)).AsSpan().SequenceEqual(entry.Digest))
+                    throw InvalidCursor();
+                bool marked = false;
+                var cues = new List<int>();
+                for (int i = 0; i < entry.Ids.Length; i++)
+                {
+                    if (!rows.TryGetValue(entry.Ids[i], out var row) ||
+                        !StringComparer.OrdinalIgnoreCase.Equals(first.Path, row.Path)) throw InvalidCursor();
+                    marked |= row.Marked;
+                    if (i < MaxMembers && row.Cue > 0) cues.Add(row.Cue);
+                }
+                if (marked != entry.Marked) throw InvalidCursor();
+                var ids = entry.Ids.Length > MaxMembers ? entry.Ids[..MaxMembers] : entry.Ids;
+                page.Add((first.Path, new("marked_missing", marked, ids, cues.ToArray(), entry.Truncated)));
+            }
+            return page;
         }
 
         private async Task<CatalogResult> MissingAsync()
         {
-            var groups = await context.ReadAsync(db =>
+            string scope = "missing-files-v1|" + cursorScope;
+            string? cursor = null;
+            byte[] block;
+            if (command.Cursor == null)
             {
-                var files = new Dictionary<string, FileGroup>(StringComparer.OrdinalIgnoreCase);
-                using var rows = new BatchSql(db, """
-                    SELECT Id,Path,IsMissing,CueTrackNo FROM Music
-                    WHERE COALESCE(SourceId,0)=0 AND COALESCE(IsDetached,0)=0 AND COALESCE(IsCueContainer,0)=0
-                    ORDER BY Id
-                    """);
-                while (rows.Next(Token))
+                var files = await context.ReadAsync(IndexLocalFiles).ConfigureAwait(false);
+                block = EncodeFiles(files, 0);
+                if (files.Count > limit)
                 {
-                    string path = rows.Text(1) ?? "";
-                    if (!files.TryGetValue(path, out var file)) files.Add(path, file = new(path, rows.Int(0)));
-                    file.Marked |= rows.Int(2) != 0;
-                    if (file.Ids.Count < MaxMembers)
-                    {
-                        file.Ids.Add(rows.Int(0));
-                        if (rows.Int(3) > 0) file.Cues.Add(rows.Int(3));
-                    }
-                    else file.Truncated = true;
+                    var session = context.BeginDiagnostic(scope, null);
+                    for (int start = limit; start < files.Count; start += limit)
+                        session.Append(EncodeFiles(files, start));
+                    cursor = session.Continue("0");
                 }
-                return files.Values.Where(g => command.VerifyLocal || g.Marked).OrderBy(g => g.First).ToList();
-            }).ConfigureAwait(false);
-            var page = Page(groups, g => Id(g.First), out var cursor);
+            }
+            else
+            {
+                var session = context.BeginDiagnostic(scope, command.Cursor);
+                if (!long.TryParse(session.State, NumberStyles.None, CultureInfo.InvariantCulture, out long offset))
+                    throw InvalidCursor();
+                block = session.Read(offset).FirstOrDefault() ?? throw InvalidCursor();
+                if (session.Position < session.Length)
+                    cursor = session.Continue(session.Position.ToString(CultureInfo.InvariantCulture));
+            }
+            var page = await context.ReadAsync(db => ResolveFiles(db, block)).ConfigureAwait(false);
             var missing = new List<MissingFile>();
-            foreach (var file in page)
+            foreach (var (path, item) in page)
             {
                 Token.ThrowIfCancellationRequested();
-                string state = command.VerifyLocal ? Probe(file.Path, out _) : "marked_missing";
-                if (state == "present" && !file.Marked) continue;
-                missing.Add(new(state, file.Marked, file.Ids.ToArray(), file.Cues.ToArray(), file.Truncated));
+                string state = command.VerifyLocal ? Probe(path, out _) : "marked_missing";
+                if (state == "present" && !item.MarkedMissing) continue;
+                missing.Add(item with { Status = state });
             }
             var report = Report("files", missing.Count, missing.Select(f => Id(f.MusicIds[0]) + ":" + f.Status), null, cursor);
             return report with { MissingFiles = missing };
         }
-
     }
 }

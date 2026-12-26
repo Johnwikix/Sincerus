@@ -49,6 +49,23 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     internal long LocalPlaybackOccurrence => _activeLocalPlaybackId;
     public event Action? SelectionChanged;
     internal long SelectionVersion => _selectionVersion;
+    internal bool IsConfirmedSelection(long version, long entryId) =>
+        version == _selectionVersion && version == _activeSelectionVersion &&
+        _activeIntent is { Confirmed: true } active && active.Entry == entryId &&
+        ReferenceEquals(active.Music, state.CurrentPlayingMusic);
+
+    internal bool RemoteNeedsStart => remote.NeedsStart;
+    private long _preparingRequest;
+    internal bool PreparingRemoteRequest => _preparingRequest != 0 && _preparingRequest == _activeSelectionVersion &&
+        _selectionVersion == _activeSelectionVersion && state.CurrentPlayingMusic?.IsRemote == true;
+
+    internal Task CancelUnconfirmedRemoteAsync(long version)
+    {
+        if (_disposed || version != _selectionVersion || version != _activeSelectionVersion ||
+            _activeIntent is not { Music.IsRemote: true, Confirmed: false } || !remote.WantsPlay)
+            return Task.CompletedTask;
+        return remote.StopAsync(preserveFailedProgress: true);
+    }
     internal Task<bool> OutputPause { get; private set; } = Task.FromResult(true);
 
     // 流命令和本地输出走不同管道。远程准备期间，旧本地输出仍可能在播放。
@@ -134,12 +151,17 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     }
 
     public Task PlayAtAsync(int index, int direction = 1, bool stopWhenUnavailable = false, bool wrapAround = true)
+        => TryPlayAtAsync(index, default, direction, stopWhenUnavailable, wrapAround);
+
+    internal Task<bool> TryPlayAtAsync(int index, CancellationToken request, int direction = 1,
+        bool stopWhenUnavailable = false, bool wrapAround = true)
     {
-        if (index < 0 || index >= state.CurrentPlayingList.Count) return Task.CompletedTask;
+        request.ThrowIfCancellationRequested();
+        if (index < 0 || index >= state.CurrentPlayingList.Count) return Task.FromResult(false);
         if (direction is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(direction));
         _failedEntries.Clear();
         return RunSelectionAsync(token => PlayQueueCoreAsync(index, direction, stopWhenUnavailable, token, wrapAround: wrapAround),
-            state.CurrentPlayingList[index], state.State.Queue.EntryIdAt(index));
+            state.CurrentPlayingList[index], state.State.Queue.EntryIdAt(index), request: request);
     }
 
     internal Task PlayNextAsync() => TrySwitchAsync(1);
@@ -267,17 +289,24 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         => SelectMusicAsync(music, entryId, resumeInterrupted: false, exactVersion);
 
     /// <summary>播放按钮恢复同一首断流歌曲；主动选曲仍从曲首开始。</summary>
-    public Task ResumeCurrentAsync()
+    public Task ResumeCurrentAsync() => TryResumeAsync(default);
+
+    internal Task<bool> TryResumeAsync(CancellationToken request)
     {
         var music = state.CurrentPlayingMusic;
-        if (music is not { IsRemote: true }) return Task.CompletedTask;
+        if (music is not { IsRemote: true }) return Task.FromResult(false);
         return SelectMusicAsync(music, state.State.Queue.CurrentEntryId, resumeInterrupted: true,
-            exactVersion: !music.IsMissing && !music.IsDetached);
+            exactVersion: !music.IsMissing && !music.IsDetached, request);
     }
 
-    private Task SelectMusicAsync(Music music, long entryId, bool resumeInterrupted, bool exactVersion)
+    internal Task<bool> TryPlayAsync(Music music, long entryId, bool exactVersion, CancellationToken request)
+        => SelectMusicAsync(music, entryId, false, exactVersion, request);
+
+    private Task<bool> SelectMusicAsync(Music music, long entryId, bool resumeInterrupted, bool exactVersion,
+        CancellationToken request = default)
     {
-        if (_disposed || !state.CanStartPlayback || music is null) return Task.CompletedTask;
+        request.ThrowIfCancellationRequested();
+        if (_disposed || !state.CanStartPlayback || music is null) return Task.FromResult(false);
         _failedEntries.Clear();
         if (entryId == 0) entryId = state.State.Queue.EntryIdAt(state.State.Queue.IndexOf(music));
         if (exactVersion && !resumeInterrupted) state.State.Queue.SetRequestedVersion(entryId, music.Id);
@@ -286,10 +315,11 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         return RunSelectionAsync(async token =>
         {
             if (!await PlayVersionIntentAsync(token, resumeInterrupted)) ShowVersionFailure();
-        }, music, entryId);
+        }, music, entryId, request: request);
     }
 
-    private async Task<bool> RunSelectionAsync(Func<CancellationToken, Task> operation, Music music, long entryId, bool manualNext = false)
+    private async Task<bool> RunSelectionAsync(Func<CancellationToken, Task> operation, Music music, long entryId,
+        bool manualNext = false, CancellationToken request = default)
     {
         if (_disposed || !state.CanStartPlayback) return false;
         long version = ++_selectionVersion;
@@ -298,7 +328,20 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         _presentation?.Cancel(); // 收到新意图即停止上一轮等待，不等 ApplicationTasks 的下一次调度。
         SetPending(new(music, entryId), manualNext);
         RegisterPlaybackLifecycle();
-        await tasks.RunAsync(stoppingToken => RunSelectionCoreAsync(operation, stoppingToken, version));
+        if (request.CanBeCanceled) _preparingRequest = version;
+        try
+        {
+            await tasks.RunAsync(stoppingToken => RunSelectionCoreAsync(operation, stoppingToken, version, request));
+            if (request.IsCancellationRequested)
+            {
+                await CancelUnconfirmedRemoteAsync(version);
+                request.ThrowIfCancellationRequested();
+            }
+        }
+        finally
+        {
+            if (_preparingRequest == version) _preparingRequest = 0;
+        }
         // 普通选曲和无缝交接均在提交时记录代次。探活失败、取消或被新选择覆盖不算切歌成功。
         return !_disposed && state.CanStartPlayback && version == _selectionVersion && version == _activeSelectionVersion;
     }
@@ -312,15 +355,24 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         remote.PlaybackStarted += OnRemotePlaybackStarted;
     }
 
-    private async Task RunSelectionCoreAsync(Func<CancellationToken, Task> operation, CancellationToken stoppingToken, long version)
+    private async Task RunSelectionCoreAsync(Func<CancellationToken, Task> operation, CancellationToken stoppingToken,
+        long version, CancellationToken request)
     {
         // The notification pipe may have committed the promoted decoder before this task was dispatched.
         if (_disposed || !state.CanStartPlayback || version != _selectionVersion || version == _activeSelectionVersion) return;
         _presentation?.Cancel();
         _presentation?.Dispose();
-        _presentation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        // Disconnect only cancels preparation for this selection. After commit, closing the response
+        // pipe must not cancel the presentation, its confirmation, or a later Play request.
+        using var preparation = request.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(request) : null;
+        _presentation = preparation == null ? CancellationTokenSource.CreateLinkedTokenSource(stoppingToken)
+            : CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, preparation.Token);
         var token = _presentation.Token;
-        try { await operation(token); }
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            await operation(token);
+        }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { logger.LogError(ex, "播放音乐失败"); }
         finally
@@ -670,9 +722,9 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             StartGapless();
         });
         // 远程准备包含 PasswordVault 和缓存文件前置工作；只有展示发布回 UI 线程。
-        if (music.IsRemote && remoteGeneration != 0 && !token.IsCancellationRequested)
+        if (music.IsRemote && remoteGeneration != 0)
             await Task.Run(() => remote.PlayAsync(music, remoteGeneration, token), token);
-        else if (!music.IsRemote)
+        else if (!music.IsRemote && localPlaybackId > 0)
             _ = tasks.RunAsync(stopping => ConfirmLocalStartAsync(music, localPlaybackId, previousEpoch, token, stopping));
     }
 

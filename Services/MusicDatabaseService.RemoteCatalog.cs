@@ -112,37 +112,6 @@ public partial class MusicDatabaseService
         return changed;
     }
 
-    internal async Task<int> CompleteCatalogSyncAsync(WebDavSource source, string run, CancellationToken token, Action? onCommitted = null)
-    {
-        int missing = 0;
-        await _dbConnection.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            RequireCurrentCatalog(db, source);
-            db.Execute("UPDATE Music SET IsMissing=1 WHERE Id IN (SELECT MusicId FROM RemoteTrack WHERE SourceId=? AND SeenRun<>? AND Missing=0)",
-                source.Id, run);
-            missing = db.Execute("UPDATE RemoteTrack SET Missing=1 WHERE SourceId=? AND SeenRun<>? AND Missing=0", source.Id, run);
-            db.Execute("UPDATE WebDavSource SET LastScanUtc=? WHERE Id=?", DateTime.UtcNow, source.Id);
-            if (source.Kind != RemoteSourceKind.WebDav && missing != 0) AdvanceRemoteSyncCatalogRevision(db);
-        }).ConfigureAwait(false);
-        if (missing != 0)
-        {
-            onCommitted?.Invoke();
-            if (source.Kind != RemoteSourceKind.WebDav) NotifyRemoteSyncCatalogChanged();
-        }
-        return missing;
-    }
-
-    partial void AdvanceRemoteSyncCatalogRevision(SQLiteConnection db);
-    partial void NotifyRemoteSyncCatalogChanged();
-
-    private static void RequireCurrentCatalog(SQLiteConnection db, WebDavSource source)
-    {
-        var current = db.Find<WebDavSource>(source.Id);
-        if (current is null || !current.Enabled || current.Kind != source.Kind || current.ConfigurationRevision != source.ConfigurationRevision)
-            throw new WebDavException("SourceUnavailable");
-    }
-
     private static bool CatalogMusicChanged(Music music, CatalogTrack track, string folder, string folderName, string cover) =>
         music.Title != track.Title || music.Author != track.Artist || music.Album != track.Album ||
         music.AlbumArtist != track.AlbumArtist || music.Genre != track.Genre || music.TrackNumber != track.TrackNumber ||
