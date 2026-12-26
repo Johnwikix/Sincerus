@@ -45,6 +45,15 @@ internal static class AutomationCursor
         }
     }
 
+    // 任务续做允许重新授权。凭据代次在认领时单独核验，密文始终绑定物理库、实例、任务和项。
+    internal static string WorkData(Registration grant, string scope, string value, bool protect)
+    {
+        if (value.Length > 2 * 1024 * 1024) throw new InvalidDataException("too_large");
+        var stable = grant with { GrantRevision = 0, PolicyRevision = 0 };
+        return protect ? Convert.ToBase64String(Transform(stable, "work." + scope, Encoding.UTF8.GetBytes(value), true)) :
+            Encoding.UTF8.GetString(Transform(stable, "work." + scope, Convert.FromBase64String(value), false));
+    }
+
     internal static string Encode(Registration grant, string scope, string value) =>
         Convert.ToBase64String(Transform(grant, scope, Encoding.UTF8.GetBytes(value), true));
 

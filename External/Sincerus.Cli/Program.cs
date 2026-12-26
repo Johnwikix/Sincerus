@@ -61,8 +61,9 @@ internal static partial class Program
             Local playlist, favorite and preferred-version edits accept --dry-run, --if-revision <hash>
             and --request-id <id>. Read with request status. No batch undo. Use the M3U8 preview
             revision for file operations. Favorites import previews until --apply.
-            Playlist import requires a running player for new media scans, CUE sheet scans
-            and remote cache checks. Offline import never initiates a scan or network request.
+            Offline playlist import can scan new files, expand CUE sheets and check complete caches.
+            It never downloads playlist URLs. Offline remote scans and live provider requests need --network allow.
+            Use jobs get after scans, analysis retries, conversion or device transfers. MTP requires a running player.
             Snapshots use saved data only. A missing grant leaves availability unknown.
 
             Usage:
@@ -108,13 +109,14 @@ internal static partial class Program
               sincerus-cli.exe playlists export-m3u8 <playlistId> [--output <path.m3u8>] [--overwrite]
               sincerus-cli.exe playlists import-m3u8 --path <file.m3u8> [--on-conflict skip|replace]
               sincerus-cli.exe playlists import-m3u8 --name <name> --input <file|-> [--base-dir <dir>]
-              sincerus-cli.exe playlists remote-list [--source-id <id>]
-              sincerus-cli.exe playlists remote-pull --source-id <id> --remote-guids <g1,g2,...> [--account-key <key>]
-              sincerus-cli.exe playlists remote-publish <playlistId> --source-id <id>
-              sincerus-cli.exe playlists remote-bind <playlistId> --source-id <id> --remote-guid <guid> [--chosen-name <name>]
-              sincerus-cli.exe playlists remote-detach <playlistId> --source-id <id> [--remote-guid <guid>] [--account-key <key>]
-              sincerus-cli.exe playlists remote-delete <playlistId> --source-id <id> --remote-guid <guid> [--account-key <key>]
-              sincerus-cli.exe playlists remote-sync --source-id <id> [--push]
+              sincerus-cli.exe playlists remote-list [--source-id <id>] [--network allow]
+              sincerus-cli.exe playlists remote-pull --source-id <id> --remote-guids <g1,g2,...> [--account-key <key>] [--network allow]
+              sincerus-cli.exe playlists remote-publish <playlistId> --source-id <id> [--network allow]
+              sincerus-cli.exe playlists remote-bind <playlistId> --source-id <id> --remote-guid <guid> [--chosen-name <name>] [--network allow]
+              sincerus-cli.exe playlists remote-detach <playlistId> --source-id <id> [--remote-guid <guid>] [--account-key <key>] [--network allow]
+              sincerus-cli.exe playlists remote-delete <playlistId> --source-id <id> --remote-guid <guid> [--account-key <key>] [--network allow]
+                Offline delete requires --snapshot-token T and --account-key K, then --apply --plan-hash H --plan-token T --request-id R.
+              sincerus-cli.exe playlists remote-sync --source-id <id> [--push] [--network allow]
               sincerus-cli.exe playback status
               sincerus-cli.exe playback queue-list [--offset <n>] [--limit <1-500>]
               sincerus-cli.exe playback play|pause|toggle|next|previous|queue-clear
@@ -150,9 +152,10 @@ internal static partial class Program
               sincerus-cli.exe maintenance sources
               sincerus-cli.exe maintenance scan-status|analysis-status
               sincerus-cli.exe maintenance cache-stats
-              sincerus-cli.exe maintenance scan-trigger [--scope local|remote|all | --folder-id <id> | --source-id <id>]
-              sincerus-cli.exe maintenance sync-status|sync-issues [--source-id <id>]
-              sincerus-cli.exe maintenance sync-resolve --source-id <id> --issue-id <id> --resolution <keep-local|use-remote|retry>
+              sincerus-cli.exe maintenance scan-trigger [--scope local|remote|all | --folder-id <id> | --source-id <id>] [--request-id R] [--network allow]
+              sincerus-cli.exe maintenance sync-status [--source-id <id>] [--view live|saved]
+              sincerus-cli.exe maintenance sync-issues [--source-id <id>] [--limit N] [--cursor C]
+              sincerus-cli.exe maintenance sync-resolve --source-id <id> --issue-id <id> --resolution <keep-local|use-remote|retry> [--if-revision H]
               sincerus-cli.exe maintenance cache-trim [--scope audio|cli-audio|all] [--dry-run] (offline and preview require cli-audio)
               sincerus-cli.exe mcp [--access read|export|write]
 
@@ -167,13 +170,13 @@ internal static partial class Program
               Sincerus -> Settings -> General -> Command-line and MCP access
             """;
         const string prefix = "  sincerus-cli.exe ";
-        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp, DiscoveryHelp, SmartHelp, LyricHelp, ControlHelp).Split('\n'))
+        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp, DiscoveryHelp, SmartHelp, LyricHelp, ControlHelp, TransferHelp).Split('\n'))
         {
             string text = line.TrimEnd();
             if (text.StartsWith(prefix, StringComparison.Ordinal))
             {
                 string[] parts = text[prefix.Length..].Split(' ', 3);
-                string name = parts[0] == "capabilities" ? parts[0] : parts[0] + " " + parts[1].Split('|')[0];
+                string name = parts[0] is "capabilities" or "convert" ? parts[0] : parts[0] + " " + parts[1].Split('|')[0];
                 if (AutomationCommands.IsKnown(name))
                     text += " " + AutomationCommands.Catalog.First(item => item.Command == name).Help;
             }

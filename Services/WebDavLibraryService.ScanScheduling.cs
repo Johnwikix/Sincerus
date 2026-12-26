@@ -12,16 +12,19 @@ public sealed partial class WebDavLibraryService
     private readonly Dictionary<int, (CancellationTokenSource Cancel, Task<bool> Work)> _scans = [];
     private Task _configuredScans = Task.CompletedTask;
 
+    internal Task ScanAutomationAsync(WebDavSource source, CancellationToken token) =>
+        ScanAsync(source, refreshScope: false, deferRefresh: false, caller: token);
+
     public Task ScanAsync(WebDavSource source) => ScanAsync(source, refreshScope: false);
 
-    private Task<bool> ScanAsync(WebDavSource source, bool refreshScope, bool deferRefresh = false)
+    private Task<bool> ScanAsync(WebDavSource source, bool refreshScope, bool deferRefresh = false, CancellationToken caller = default)
     {
         lock (_gate)
         {
             if (_stop.IsCancellationRequested || !source.Enabled || _changingSources.Contains(source.Id)) return Task.FromResult(false);
             if (_scans.TryGetValue(source.Id, out var previous) && !previous.Work.IsCompleted) return previous.Work;
             previous.Cancel?.Dispose();
-            var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, caller);
             var work = Task.Run(() => RunScanAsync(source, refreshScope, deferRefresh, cancel.Token));
             _scans[source.Id] = (cancel, work);
             return work;

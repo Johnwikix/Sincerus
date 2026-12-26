@@ -229,10 +229,10 @@ internal static class PlaylistEdits
             Check(Edit(db, cueCommand with { Content = cueText.Replace("stop-time=3", "stop-time=5") }).Import is
                 { EntryCount: 1, UnavailableCount: 1 }, "mismatched range is retained as unavailable");
             File.AppendAllText(cue, "\r\n");
-            Reject("online_required", () => Edit(db, cueCommand));
-            Reject("online_required", () => Edit(db, cueCommand with { Content = "#EXTM3U\r\ntest.cue" }));
+            Reject("not_ready", () => Edit(db, cueCommand));
+            Reject("not_ready", () => Edit(db, cueCommand with { Content = "#EXTM3U\r\ntest.cue" }));
             db.Execute("UPDATE Music SET IsMissing=1 WHERE Id=22");
-            Reject("online_required", () => Edit(db, new("import-m3u8", Name: "cache", Content: contents)));
+            Reject("not_ready", () => Edit(db, new("import-m3u8", Name: "cache", Content: contents)));
             File.WriteAllText(extra, "unindexed");
             var stale = new CollectionOperation { Input = "#EXTM3U\r\n" + extra };
             Prepare(new("playlists", Playlist: new("import-m3u8", Name: "scan", Content: stale.Input)), stale, default);
@@ -244,7 +244,7 @@ internal static class PlaylistEdits
             Reject("state_conflict", () => VerifyPreparedAudio((ImportPlan)stale.State!, extra));
             File.WriteAllText(extra, "unindexed");
             int before = db.ExecuteScalar<int>("SELECT COUNT(*) FROM PlayList");
-            Reject("online_required", () => Edit(db, new("import-m3u8", Name: "unindexed", Content: "#EXTM3U\r\n" + extra)));
+            Reject("not_ready", () => Edit(db, new("import-m3u8", Name: "unindexed", Content: "#EXTM3U\r\n" + extra)));
             Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM PlayList") == before, "no partial import when a new scan is needed");
             Reject("invalid_m3u8", () => Edit(db, new("import-m3u8", Name: "invalid", Content: "invalid")));
             Reject("access_denied", () => ValidateM3u8Path(@"\\server\private\file.m3u8", true, false));

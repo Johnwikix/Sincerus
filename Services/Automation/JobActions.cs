@@ -65,6 +65,8 @@ internal static partial class JobActions
                 {
                     if (!current.Resumable || command!.Version != current.Version)
                         throw new InvalidDataException("state_conflict");
+                    string? resource = Scalar(db, "SELECT Resource FROM AutomationResource WHERE JobId=?", id);
+                    if (resource != null) EnsureFree(db, grant, resource, id);
                     string? cursor = ResumeCursor(db, grant, id);
                     RequireOne(db, """
                         UPDATE AutomationJob SET State='queued',Stage='resuming',Version=Version+1,LeaseUntil=?,
@@ -98,7 +100,7 @@ internal static partial class JobActions
             SELECT Payload,Cursor,GrantRevision,PolicyRevision FROM AutomationJob WHERE JobId=? AND InstanceId=?
             """, id, grant.InstanceId);
         if (!row.Next()) throw new InvalidDataException("not_found");
-        var query = JsonSerializer.Deserialize(row.Text(0)!, AutomationJson.Default.Query)!;
+        var query = ReadPayload(grant, id, row.Text(0)!);
         AutomationCommands.Authorize(AutomationCommands.Describe(query), grant);
         if (row.Text(1) is not { } cursor) return null;
         // 体检只记录已检查到的固定记录位置。校验旧凭据并绑定新授权，不放宽普通客户端游标。
@@ -115,12 +117,7 @@ internal static partial class JobActions
         // 包内固定程序，参数只含本地生成的任务标识。子进程不读取调用方 stdin 或 MCP 管道。
         try
         {
-            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Sincerus.Cli.exe"))
-            {
-                CreateNoWindow = true, UseShellExecute = false,
-                ArgumentList = { "--run-library-job", id }
-            };
-            using var worker = Process.Start(start);
+            using var worker = AutomationProcess.StartTask(id, worker: true);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
         {
@@ -132,7 +129,7 @@ internal static partial class JobActions
     {
         string state = row.Text(2)!;
         return new(row.Text(0)!, row.Text(1)!, state, row.Int(3), DateTimeOffset.FromUnixTimeSeconds(row.Number(4)),
-            row.Text(5), row.Text(6)!, row.Int(7), row.Int(8), row.Int(9), row.Int(7) + row.Int(9),
+            row.Text(5), row.Text(6)!, row.Int(7), row.Int(8), row.Int(9), row.Int(7) + row.Int(8) + row.Int(9),
             state is "paused" or "interrupted", row.Text(10));
     }
 

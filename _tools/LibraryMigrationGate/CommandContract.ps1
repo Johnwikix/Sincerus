@@ -5,6 +5,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $hash = 'A' * 64
 $examples = @(
+    'convert --music-id 1 --output D:\song.m4a --format aac'
+    'devices list'
+    "devices scan --device-id disk-$hash --request-id dev.1"
+    "devices sync-preview --device-id disk-$hash --playlist-id 42"
+    "devices sync --device-id disk-$hash --playlist-id 42 --apply --plan-hash $hash --plan-token abc --request-id dev.2"
     'app status'
     'app start --background --wait-ms 60000'
     'app quit --wait-ms 15000'
@@ -100,7 +105,7 @@ $proposal = Join-Path $Scratch 'contract-preview.jsonl'
 '{"musicId":1,"metadataRevision":1,"fields":{"year":"2020"},"evidence":"sample"}' | Set-Content -LiteralPath $proposal -Encoding utf8
 foreach ($sample in $examples) {
     $arguments = $sample.Split(' ')
-    $command = if ($arguments[0] -eq 'capabilities') { 'capabilities' } else { $arguments[0..1] -join ' ' }
+    $command = if ($arguments[0] -in 'capabilities','convert') { $arguments[0] } else { $arguments[0..1] -join ' ' }
     $name = if ($command -match '^playback (play|pause|toggle|next|previous)$') { 'playback_control' } else { $command -replace '[ -]','_' }
     $commands[$name] = 1
     if ($arguments[-1] -eq '-') { $arguments[-1] = $proposal }
@@ -166,14 +171,14 @@ $reference = Get-Content (Join-Path $PSScriptRoot '../../skills/sincerus-library
 foreach ($name in $commands.Keys) {
     if (-not $reference.Contains("| $name |")) { throw "Missing command reference $name" }
 }
-if ($commands.Count -ne 146 -or $examples.Count -ne 150) { throw 'Update the command examples' }
+if ($commands.Count -ne 151 -or $examples.Count -ne 155) { throw 'Update the command examples' }
 $help = @{}
 foreach ($line in (& $Cli --help)) {
     if ($line -match '^  sincerus-cli\.exe ([a-z]+) ([a-z0-9|-]+)') {
         $group = $Matches[1]
         foreach ($action in $Matches[2].Split('|')) { $help["$group $action"] = $line }
     }
-    if ($line -match '^  sincerus-cli\.exe capabilities ') { $help['capabilities'] = $line }
+    if ($line -match '^  sincerus-cli\.exe (capabilities|convert) ') { $help[$Matches[1]] = $line }
 }
 $handshake = @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}',
@@ -201,5 +206,5 @@ foreach ($tool in $catalog) {
         throw "Missing argument validation for $command"
     }
 }
-if (($catalog | Where-Object description -Match '\[dual').Count -ne 108) { throw 'Unexpected number of dual-mode tools' }
+if (($catalog | Where-Object description -Match '\[dual').Count -ne 126) { throw 'Unexpected number of dual-mode tools' }
 Write-Host "PASS $($examples.Count) CLI actions map to $($commands.Count) tools, validate unknown arguments, reject unpackaged access"

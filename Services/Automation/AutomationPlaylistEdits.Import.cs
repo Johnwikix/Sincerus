@@ -69,7 +69,7 @@ internal static partial class AutomationPlaylistEdits
             token.ThrowIfCancellationRequested();
             if (MusicPlaylistFile.IsRemote(entry.Path)) continue;
             if (entry.IsCueSheet) ReadCue(entry.Path);
-            else if (entry.TryGetCue(out _, out string sheet) && (entry.CueStart != null || entry.CueStop != null))
+            else if (entry.TryGetCue(out _, out string sheet))
                 ReadCue(sheet);
             if (entry.IsCueSheet || !MusicFileTypes.Contains(Path.GetExtension(entry.Path)) ||
                 !seen.Add(entry.Path) || !IsSafeAutomationLocalPath(entry.Path)) continue;

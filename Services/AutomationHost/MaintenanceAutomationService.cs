@@ -27,8 +27,15 @@ public sealed class MaintenanceAutomationService(
     AppState appState,
     AddFolderViewModel addFolderViewModel,
     WebDavSourcesViewModel webDavSourcesViewModel,
-    ILogger<MaintenanceAutomationService> logger) : IMaintenanceRuntime
+    UsbExportCoordinator usbExports,
+    ILogger<MaintenanceAutomationService> logger) : IMaintenanceRuntime, ITransferRuntime, IScanRuntime
 {
+    MusicDatabaseService IScanRuntime.Database => database;
+    internal WebDavLibraryService Library => webDavLibrary;
+    internal RemoteSyncService Sync => remoteSync;
+
+    Task<IAsyncDisposable> ITransferRuntime.HoldUsbAsync(CancellationToken token) => usbExports.HoldAutomationAsync(token);
+
     internal async Task<Reply> ExecuteAsync(MaintenanceCommand command, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -338,6 +345,7 @@ public sealed class MaintenanceAutomationService(
         RemoteSyncFailure.NotFound => "not_found",
         RemoteSyncFailure.AccountChanged => "remote_account_changed",
         RemoteSyncFailure.Connection => "remote_connection_failed",
+        RemoteSyncFailure.RateLimited => "remote_rate_limited",
         RemoteSyncFailure.PlaylistChanged => "state_conflict",
         RemoteSyncFailure.Rejected => "remote_rejected",
         RemoteSyncFailure.InvalidResponse => "remote_invalid_response",

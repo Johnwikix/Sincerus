@@ -30,7 +30,7 @@
     <PackageReference Include="ZLinq" Version="1.6.1" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
     <Compile Include="../UsbTransferRegression/App.cs;../UsbTransferRegression/Stubs.cs" />
-    <Compile Include="../../Reader/UsbStorageDeviceReader.cs;../../Reader/UsbPortableMusicReader.cs" />
+    <Compile Include="../../Reader/UsbVolume.cs;../../Reader/UsbStorageDeviceReader.cs;../../Reader/UsbPortableMusicReader.cs" />
     <Compile Include="../../Helper/UsbMusicScan.cs;../../Reader/UsbDiskMusicReader.cs" />
     <Compile Include="../../Helper/UsbExportConflicts.cs" />
     <Compile Include="../../Model/UsbStorageDevice.cs;../../Model/UsbDeviceMusic.cs;../../Model/UsbExportResult.cs;../../Model/LyricsDocument.cs;../../Model/ConversionMetadata.cs" />

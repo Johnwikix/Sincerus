@@ -28,7 +28,7 @@ internal static partial class AutomationPlaylistEdits
                 if (entry.IsCueSheet)
                 {
                     if (plan.ResolveExternal == null && plan.Cues.GetValueOrDefault(entry.Path) != null)
-                        throw new InvalidDataException("online_required");
+                        throw new InvalidDataException("not_ready");
                     continue;
                 }
                 if (TrackKey.From(entry) is not { } key) continue;
@@ -73,7 +73,7 @@ internal static partial class AutomationPlaylistEdits
             if (_plan.CanResolve?.Invoke(entry) == false) return null;
             bool remote = MusicPlaylistFile.IsRemote(entry.Path);
             if (!remote && !_plan.Readable.ContainsKey(entry.Path) && _plan.ResolveExternal == null) return null;
-            bool checkRange = key.CueTrack > 0 && (entry.CueStart != null || entry.CueStop != null);
+            bool checkRange = key.CueTrack > 0;
             if (checkRange && _plan.ResolveExternal == null && _plan.Cues.GetValueOrDefault(key.CuePath) == null) return null;
             if (_candidates.TryGetValue(key, out var candidates))
             {
@@ -83,7 +83,7 @@ internal static partial class AutomationPlaylistEdits
                     if (candidate.Missing)
                     {
                         if (!remote) continue;
-                        if (_plan.Cached == null) throw new InvalidDataException("online_required");
+                        if (_plan.Cached == null) throw new InvalidDataException("not_ready");
                         if (!_plan.Cached(candidate.Track.MusicId)) continue;
                     }
                     if (checkRange)
@@ -96,7 +96,7 @@ internal static partial class AutomationPlaylistEdits
             }
             if (remote) return null;
             // 可读的新音频、旧 CUE 指纹或缺失版本恢复需要扫描管线，不能把这些项悄悄当作缺失导入。
-            if (_plan.ResolveExternal == null) throw new InvalidDataException("online_required");
+            if (_plan.ResolveExternal == null) throw new InvalidDataException("not_ready");
             return _plan.ResolveExternal(entry, requested);
         }
     }

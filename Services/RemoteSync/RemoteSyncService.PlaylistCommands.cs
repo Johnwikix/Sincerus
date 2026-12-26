@@ -253,8 +253,8 @@ public sealed partial class RemoteSyncService
     }
 
     public Task DeletePlaylistPairAsync(int sourceId, int localId, string expectedRemoteGuid, string expectedAccountKey,
-        CancellationToken cancellationToken = default) =>
-        ChangePlaylistAsync(sourceId, async run =>
+        CancellationToken cancellationToken = default, Func<SQLiteConnection, string, string, bool>? authorize = null) =>
+        ChangeAccountStateAsync(sourceId, async run =>
         {
             if (expectedAccountKey.Length == 0 || !string.Equals(run.Settings.AccountKey, expectedAccountKey, StringComparison.Ordinal))
                 throw new RemoteSyncException(RemoteSyncFailure.AccountChanged);
@@ -281,6 +281,7 @@ public sealed partial class RemoteSyncService
                     throw new RemoteSyncException(RemoteSyncFailure.Forbidden);
                 if (!string.Equals(RemoteSyncStore.ComputePlaylistDeleteSnapshot(db, localId), deleteSnapshot, StringComparison.Ordinal))
                     throw new RemoteSyncException(RemoteSyncFailure.Rejected);
+                if (authorize != null && !authorize(db, deleteSnapshot, remoteDeleteSnapshot)) return;
                 db.Execute("""
                     UPDATE RemoteSyncPlaylistBinding SET DeleteRequested=1,DeleteSnapshot=?,DeleteSourceId=?,
                         DeleteSourceRevision=?,DeleteAutoRevision=?,DeleteRemoteSnapshot=? WHERE AccountKey=? AND LocalId=?
@@ -289,7 +290,7 @@ public sealed partial class RemoteSyncService
                 if (ReadOperation(db, run.Scope, "Delete", localId, expectedRemoteGuid) is { Attempted: false })
                     DeleteOperation(db, run.Scope, "Delete", localId, expectedRemoteGuid);
             }).ConfigureAwait(false);
-        }, requireIdentity: true, cancellationToken);
+        }, requireIdentity: true, requirePlaylists: true, cancellationToken, requestSync: authorize == null);
 
     private Task ChangePlaylistAsync(int sourceId, Func<SyncRun, Task> action, bool requireIdentity, CancellationToken token) =>
         ChangeAccountStateAsync(sourceId, action, requireIdentity, requirePlaylists: true, token);

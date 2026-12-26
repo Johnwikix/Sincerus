@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
@@ -12,7 +13,8 @@ internal sealed record MaintenanceCommand(
     long? IssueId = null,
     string? Resolution = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Details = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Details = false,
+    string? Network = null, string? View = null, string? Cursor = null, int? Limit = null, string? Revision = null)
 {
     [JsonIgnore]
     internal bool Writes => Action is "scan-trigger" or "sync-resolve" or "cache-trim";
@@ -28,6 +30,11 @@ internal sealed record MaintenanceCommand(
         static InvalidDataException Invalid() => new("invalid_arguments");
         void RequireOnly(bool valid) { if (!valid) throw Invalid(); }
 
+        if (Network != null && (Action != "scan-trigger" || Network != "allow" || SourceId == null && Scope is not ("all" or "remote")) ||
+            View != null && (Action != "sync-status" || View is not ("live" or "saved")) ||
+            (Cursor != null || Limit != null) && (Action != "sync-issues" || Limit is < 1 or > 200 || Cursor is { Length: 0 or > 4096 }) ||
+            Revision != null && (Action != "sync-resolve" || Revision.Length != 64 ||
+                Revision.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0)) throw Invalid();
         if (DryRun && (Action != "cache-trim" || Scope != "cli-audio")) throw Invalid();
         switch (Action)
         {
@@ -90,7 +97,7 @@ internal sealed record RemoteSourceBriefInfo(
     string? ScanError = null);
 
 internal sealed record ScanStatusInfo(
-    bool LocalBusy,
+    bool? LocalBusy,
     List<RemoteSourceBriefInfo> RemoteScans);
 
 internal sealed record ScanTriggerInfo(
@@ -109,7 +116,7 @@ internal sealed record SyncSourceStatusInfo(
     bool PlaylistsEnabled,
     bool PlaybackEnabled,
     string SyncMode,
-    bool IsBusy,
+    bool? IsBusy,
     int Pending,
     int Conflicts,
     int PlaybackPending,
@@ -128,7 +135,8 @@ internal sealed record SyncIssueInfo(
     bool CanRetry,
     int? SongId = null,
     int? LocalPlaylistId = null,
-    string? RemoteGuid = null);
+    string? RemoteGuid = null,
+    string? Revision = null);
 
 internal sealed record AnalysisStatusInfo(
     bool Enabled,
@@ -173,4 +181,5 @@ internal sealed record MaintenanceResult(
     bool? IssueResolved = null,
     AnalysisStatusInfo? Analysis = null,
     CacheStatsInfo? CacheStats = null,
-    CacheTrimInfo? CacheTrim = null, bool? Snapshot = null);
+    CacheTrimInfo? CacheTrim = null, bool? Snapshot = null, string? Cursor = null,
+    string? ResolutionState = null, int? ActiveScans = null);

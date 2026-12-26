@@ -97,7 +97,8 @@ internal enum RemoteSyncFailure
     Rejected,
     Connection,
     UnknownWriteOutcome,
-    PlaylistChanged
+    PlaylistChanged,
+    RateLimited
 }
 
 internal sealed class RemoteSyncException(RemoteSyncFailure failure, HttpStatusCode? status = null, long? businessCode = null)

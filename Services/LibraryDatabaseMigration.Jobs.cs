@@ -27,4 +27,26 @@ internal static partial class LibraryDatabaseMigration
                 PRIMARY KEY(JobId,Sequence))
             """);
     }
+
+    // 新建及 v31 或更早的库。旧 doctor / backup 行保持不变，不产生隐式续做。
+    private static void CreateAutomationWork(SQLiteConnection db)
+    {
+        db.Execute("""
+            CREATE TABLE IF NOT EXISTS AutomationResource(
+                JobId TEXT PRIMARY KEY, Resource TEXT NOT NULL, Total INTEGER NOT NULL, Version INTEGER NOT NULL)
+            """);
+        db.Execute("CREATE INDEX IF NOT EXISTS IX_AutomationResource_Target ON AutomationResource(Resource,JobId)");
+        db.Execute("""
+            CREATE TABLE IF NOT EXISTS AutomationWork(
+                JobId TEXT NOT NULL, Sequence INTEGER NOT NULL, Plan TEXT NOT NULL, Proof TEXT,
+                PRIMARY KEY(JobId,Sequence))
+            """);
+        db.Execute("""
+            CREATE TRIGGER IF NOT EXISTS AutomationResource_Delete AFTER DELETE ON AutomationJob
+            BEGIN
+                DELETE FROM AutomationResource WHERE JobId=OLD.JobId;
+                DELETE FROM AutomationWork WHERE JobId=OLD.JobId;
+            END
+            """);
+    }
 }

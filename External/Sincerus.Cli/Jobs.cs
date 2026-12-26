@@ -10,7 +10,7 @@ internal static partial class Program
     private const string JobsHelp = """
           sincerus-cli.exe library backups [--kind manual|migration|all] [--cursor C] [--limit 1..200]
           sincerus-cli.exe library backup --request-id R [--label N] (managed main database only)
-          sincerus-cli.exe jobs list [--kind backup|doctor] [--state S] [--cursor C] [--limit 1..200]
+          sincerus-cli.exe jobs list [--kind backup|doctor|convert|devices-scan|devices-sync|scan-local|scan-remote|analysis-retry] [--state S] [--cursor C] [--limit 1..200]
           sincerus-cli.exe jobs get J [--cursor C] [--limit 1..200]
           sincerus-cli.exe jobs cancel J --request-id R
           sincerus-cli.exe jobs resume J --version V --request-id R
@@ -39,7 +39,7 @@ internal static partial class Commands
                     if (reply.Jobs?.MoreWork != true) return 0;
                     retries = 0;
                 }
-                else if (reply.Code is "owner_busy" or "not_ready" or "outcome_unknown" or "timeout" && retries++ < 80)
+                else if (reply.Code is "owner_busy" or "not_ready" or "outcome_unknown" or "timeout" && retries++ < 240)
                     await Task.Delay(250);
                 else return 4;
             }
@@ -109,7 +109,7 @@ internal sealed partial class McpTools
     {
         "jobId" => new() { ["type"] = "string", ["pattern"] = "^[0-9a-f]{32}$" },
         "kind" => new() { ["type"] = "string", ["enum"] = name == "library_backups" ?
-            Strings("manual", "migration", "all") : Strings("backup", "doctor") },
+            Strings("manual", "migration", "all") : Strings("backup", "doctor", "convert", "devices-scan", "devices-sync", "scan-local", "scan-remote", "analysis-retry") },
         "state" => new() { ["type"] = "string", ["enum"] = Strings(JobCommand.States) },
         "requestId" => Identifier(),
         "cursor" => Text(4096),

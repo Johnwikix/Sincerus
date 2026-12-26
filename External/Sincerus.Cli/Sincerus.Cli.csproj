@@ -27,6 +27,8 @@
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
     <Compile Include="../../Services/Automation/*.cs" />
+    <Compile Include="../../External/AudioPlayer/Decode/PcmSampleRange.cs;../../External/AudioPlayer/Decode/CuePcmSource.cs" />
+    <Compile Include="../../AudioConverters/FFmpegAudioConverter.cs;../../Model/ConversionMetadata.cs;../../Helper/UsbExportPaths.cs;../../Reader/UsbVolume.cs" />
     <Compile Include="../../Services/Shaders/ShaderPluginManifest.cs;../../Services/Shaders/ShaderDirectoryScanner.cs;../../Services/Shaders/ShaderQuarantineStore.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Background/Hlsl/ShaderBytecodeCache.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/PlaybackSpectrumOptions.cs" />

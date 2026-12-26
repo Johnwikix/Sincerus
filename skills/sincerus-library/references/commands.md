@@ -2,7 +2,7 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 69 / 76 / 146 个 MCP 工具，其中 102 个完整支持双模，歌单导入、缓存清理、设置读取和更改、设置重置及着色器诊断部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。仅显式请求 app start 或 playback play/start 的 --launch 才启动播放器，已发出的请求不会自动重发。
+先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 70 / 79 / 151 个 MCP 工具，其中 126 个工具提供双模入口。适用限制见 onlineRequiredFor。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。仅显式请求 app start 或 playback play/start 的 --launch 才启动播放器，已发出的请求不会自动重发。
 
 文件与图片查重可在包内 `LibraryAutomation/Checks` 临时目录保存加密的分页进度。每个会话最多 64 MiB，最多 16 个并发会话，6 小时后过期，由后续检查回收。续页请保持参数、库和授权不变。
 
@@ -51,14 +51,14 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playlists_remove_tracks | playlists remove-tracks \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId，entryIds 和/或 musicIds（至少其一） |
 | playlists_reorder_tracks | playlists reorder-tracks \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、entryIds（置前，其余保持原序） |
 | playlists_export_m3u8 | playlists export-m3u8 \<playlistId\> | 双模，二档及以上。默认返回 UTF-8 `#EXTM3U` 正文；可选 outputPath（限 `.m3u8`/`.m3u` 且无重解析点）、overwrite |
-| playlists_import_m3u8 | playlists import-m3u8 | 部分双模，扫描新媒体、独立 CUE 及远程缓存核验仅在线。二档及以上，无批次撤销。文件模式（path + 可选 onConflict skip\|replace）或文本模式（name + content/CLI `--input` + 可选 baseDirectory）二选一 |
-| playlists_remote_list | playlists remote-list | 仅在线，一档及以上。可选 sourceId（返回脱敏同步源摘要、不透明 `accountKey` 摘要与本地/远程歌单对照；不会自动注册账号） |
-| playlists_remote_pull | playlists remote-pull | 仅在线，二档及以上，无批次撤销。sourceId、remoteGuids，可选 accountKey |
-| playlists_remote_publish | playlists remote-publish \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId |
-| playlists_remote_bind | playlists remote-bind \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 chosenName |
-| playlists_remote_detach | playlists remote-detach \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId，可选 remoteGuid、accountKey |
-| playlists_remote_delete | playlists remote-delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 accountKey（排入双端删除） |
-| playlists_remote_sync | playlists remote-sync | 仅在线，二档及以上。sourceId（需开启歌单同步），可选 push（会触发该源同步周期，可能一并推进收藏/播放待同步项） |
+| playlists_import_m3u8 | playlists import-m3u8 | 双模，可扫描新媒体、恢复缺失项、展开独立 CUE 和核验远程完整缓存，不下载列表中的 URL。二档及以上，无批次撤销。文件模式（path + 可选 onConflict skip\|replace）或文本模式（name + content/CLI `--input` + 可选 baseDirectory）二选一 |
+| playlists_remote_list | playlists remote-list | 双模，一档及以上。可选 sourceId（返回脱敏同步源摘要、不透明 `accountKey` 摘要与本地/远程歌单对照；并返回 snapshotToken，不自动注册账号） |
+| playlists_remote_pull | playlists remote-pull | 双模，二档及以上，无批次撤销。sourceId、remoteGuids，可选 accountKey |
+| playlists_remote_publish | playlists remote-publish \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、sourceId |
+| playlists_remote_bind | playlists remote-bind \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，可选 chosenName |
+| playlists_remote_detach | playlists remote-detach \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、sourceId，可选 remoteGuid、accountKey |
+| playlists_remote_delete | playlists remote-delete \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、sourceId、remoteGuid，离线必须 network=allow、accountKey 和 snapshotToken。预演后再加 apply、planHash、planToken、requestId 登记意图。旧版在线无快照调用直接登记 |
+| playlists_remote_sync | playlists remote-sync | 双模，二档及以上。sourceId（需开启歌单同步），可选 push（会触发该源同步周期，可能一并推进收藏/播放待同步项） |
 | playback_status | playback status | 仅在线，一档及以上。返回播放状态、规格摘要（无路径）、进度、音量、模式与队列概要 |
 | playback_queue_list | playback queue-list | 仅在线，一档及以上。可选 offset、limit（1..500） |
 | playback_control | playback play\|pause\|toggle\|next\|previous | 仅在线，二档及以上。MCP 传 action。仅 play 可显式传 --launch（MCP launch=true）后台启动，与 --mode offline 冲突 |
@@ -116,13 +116,13 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | artists_image_reset | artists image-reset | 双模，二档。artistKey 或唯一 artist。预演和提交同 covers_set，不允许修改未知艺人或 Various Artists |
 | library_backups | library backups | 双模，一档。kind 为 manual、migration 或 all，默认 manual。返回 jobs.backups 摘要，verified 为创建时已核验且大小和时间未变，迁移备份标记 not_rechecked |
 | library_backup | library backup | 双模，二档。必须提供 requestId，label 最多 120 字，作为清单说明。固定在独立受管目录生成主库副本，含敏感元数据。音频、独立图片、外部歌词、凭据及分析缓存另行保管。无覆盖恢复命令 |
-| jobs_list | jobs list | 双模，二档，MCP write。按创建时间和 ID 倒序。可按 kind（doctor、backup）和 state 过滤。与备份列表、任务明细共用 limit 1–200（默认 50）及 jobs.cursor 翻页 |
-| jobs_get | jobs get J | 双模，二档，MCP write。jobId 来自 jobs.jobId。返回 jobs.job 的状态、版本、阶段和已提交位置，jobs.items 是逐页体检结果或备份 ID |
+| jobs_list | jobs list | 双模，二档，MCP write。按创建时间和 ID 倒序。可按 kind（doctor、backup、convert、devices-scan、devices-sync、scan-local、scan-remote、analysis-retry）和 state 过滤。与备份列表、任务明细共用 limit 1–200（默认 50）及 jobs.cursor 翻页 |
+| jobs_get | jobs get J | 双模，二档，MCP write。jobId 来自 jobs.jobId。返回 jobs.job 的状态、版本、阶段和已提交位置，jobs.items 是逐项结果，包括体检、备份 ID、扫描和传输详情 |
 | jobs_cancel | jobs cancel J | 双模，二档，MCP write。传 jobId、requestId，canceling 表示等待当前单元收尾。已完成项保留 |
 | jobs_resume | jobs resume J | 双模，二档，MCP write。传 jobId、version 和新 requestId。只恢复 paused 或 interrupted。体检恢复时先复核权限，按原凭据校验已提交位置后重新签发续页凭据 |
 | analysis_get | analysis get | 双模，一档。musicId 查版本，discovery.enabled 与 track.state 分开。仅检查已提交特征，不打开分析开关。cache_unavailable 表示未知 |
 | analysis_missing | analysis missing | 双模，一档。可选 state（missing、stale、failed、unsupported）、sourceId、limit（1–200，默认 50）、cursor。计数为本页已检查版本，空页也应按 discovery.cursor 续读 |
-| analysis_retry | analysis retry | 仅在线，二档和 MCP write。必填 requestId。仅接受一轮截止请求时已有的失败项，返回 accepted、disabled、already_queued 或 no_failures。受理不保证完成，进度查 maintenance analysis-status |
+| analysis_retry | analysis retry | 双模，二档和 MCP write。必填 requestId。仅重试受理时已失败的版本一轮，返回 accepted、disabled、already_queued 或 no_failures。在线查 maintenance analysis-status。离线受理后按 jobs.jobId 查 jobs get，每页汇总完成数和失败、跳过的 musicId。远程版本仅使用完整缓存 |
 | recommend_similar | recommend similar | 双模，一档。musicId 按校准余弦找相似版本，排除同歌。无种子特征返回 analysis_missing，仅显式 fallback=tags 时改按标签。推荐均支持 limit（1–100，默认 50）、sourceId、favorite、excludePlayedDays，不写曝光，不联网 |
 | recommend_personal | recommend personal | 双模，一档。batch 默认 0。沿用首页候选和多样性规则，单独选择主列表。仅在线且当前账号内存缓存有效时使用社区数据。看 discovery.signalsUsed、signalsUnavailable 和 isColdStart |
 | recommend_rediscover | recommend rediscover | 双模，一档。olderThanDays 默认 90，只重听曾有效播放的歌曲。无历史时为空 |
@@ -153,12 +153,17 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | lyrics_export_lrc | lyrics export-lrc | 二档 export，musicId，可选 target、layout（默认 original、bilingual、separate）。三档 write 可加 output（本地 .lrc）、overwrite、requestId，独立布局按轨输出，外部导出不支持批次撤销 |
 | lyrics_import | lyrics import | 二档 write 计划，musicId、input（本地 LRC、TTML、KRC、QRC，最多 512 KiB）。可选 track（默认 original、translation 需 target、pronunciation）、intent（默认 fill，已有内容须 correct）、writeFile。只提交可无损保存的 LRC |
 | lyrics_romanize | lyrics romanize | 二档 export 预演，musicId，可选 language（mandarin、cantonese、japanese、korean）。遵守发音开关和语言设置，保护已有发音。write 提交。歌词计划提交时重传原参数并加 apply、planHash、planToken、requestId，三档 writeFile 需在预演时指定，提交后按 lyric.batchId 撤销 |
+| convert | convert | 双模。二档 export 预演，三档 write 执行。按 musicId 或 musicIds / playlistId 选择本地音频 |
+| devices_list | devices list | 一档。列出传输设备，MTP 需本体在线 |
+| devices_scan | devices scan | 二档 write。deviceId、requestId，更新设备索引 |
+| devices_sync_preview | devices sync-preview | 二档 export。deviceId、musicIds 或 playlistId，返回增量传输计划 |
+| devices_sync | devices sync | 三档 write。相同业务参数加 apply、planHash、planToken、requestId |
 | maintenance_sources | maintenance sources | 双模，一档。脱敏目录、歌曲数、来源与最后扫描时间。离线 snapshot 为 true，省略活动扫描进度 |
-| maintenance_scan_status | maintenance scan-status | 仅在线，一档及以上。返回本地曲库忙碌状态与远程扫描状态 |
-| maintenance_scan_trigger | maintenance scan-trigger | 仅在线，二档及以上。异步入队立即返回；`scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 至多选一 |
-| maintenance_sync_status | maintenance sync-status | 仅在线，一档及以上。可选 `sourceId`（脱敏远程同步配置与状态） |
-| maintenance_sync_issues | maintenance sync-issues | 仅在线，一档及以上。可选 `sourceId`（未解决远程同步冲突） |
-| maintenance_sync_resolve | maintenance sync-resolve | 仅在线，二档及以上。`sourceId`、`issueId`、`resolution`（`keep-local`\|`use-remote`\|`retry`） |
+| maintenance_scan_status | maintenance scan-status | 双模，一档。在线返回实时进度。离线显示活动任务数，不推断忙闲 |
+| maintenance_scan_trigger | maintenance scan-trigger | 二档及以上，`folderId` 扫描已登记的本地根，`scope=local` 合并嵌套根。双模返回入队字段和 jobs.jobId，可传 requestId 去重。独立执行必须从 `scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 中选一，涉及远程扫描需 `network=allow` 和受支持的来源 |
+| maintenance_sync_status | maintenance sync-status | 双模，一档。可选 sourceId。离线须加 view=saved，只看上次记录 |
+| maintenance_sync_issues | maintenance sync-issues | 双模，一档。可选 sourceId、limit（1..200）、cursor。返回各项 revision |
+| maintenance_sync_resolve | maintenance sync-resolve | 双模，二档及以上。离线须加 ifRevision，accepted 表示已登记决议。另传 `sourceId`、`issueId`、`resolution`（`keep-local`\|`use-remote`\|`retry`） |
 | maintenance_analysis_status | maintenance analysis-status | 仅在线，一档及以上。返回当前音频分析进度快照 |
 | maintenance_cache_stats | maintenance cache-stats | 双模，一档。WebDAV 包含远程音频，总量只计一次，uncounted 给出未完整计入的范围 |
 | maintenance_cache_trim | maintenance cache-trim | 部分双模，二档。cli-audio 可离线清理，支持 dryRun 预演和跳过占用项。audio 与 all 仅在线，all 只清远程和 CLI 音频。可选 `scope`（`audio`\|`cli-audio`\|`all`，默认 `all`） |
@@ -203,7 +208,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 ## 播放列表、M3U8 与远程同步歌单
 
-本地歌单、收藏、首选版本和 M3U8 支持在线与离线。远程命令仅在线。`playlists import-m3u8` 可独立导入已登记及缺失项，遇到需扫描的新媒体、独立 CUE 或远程缓存核验时返回 `online_required`。可通过 `capabilities` 的 `onlineRequiredFor` 检查限制。
+本地歌单、收藏、首选版本和 M3U8 支持在线与离线。`playlists import-m3u8` 可读取本地音频标签和内嵌歌词、展开 CUE 文件并重新核对分轨区间。找不到源或无法核实版本时保留未解析项。同一文件再次导入会尝试修复缺失项，并保留用户调整过的顺序。
 
 - 在二档及以上用 MCP `write` 或 CLI 预演和修改。纯正文导出允许 MCP `export`。新增的三个参数均可选，旧调用保留原有默认行为。关系修改没有批次撤销。
 - 传 `--dry-run`（`dryRun: true`）预演，`favorites import-m3u8` 仍默认为预演，应用时单独传 `--apply`。保留业务参数，用 `--if-revision`（`ifRevision`）传回预演的 `revision`。列表修订适用于建单和重排歌单，单个歌单编辑用 `playlists get`，收藏编辑用 `favorites list`，切换版本用 `versions get`。文件传输使用该操作自身的预演修订。冲突返回 `state_conflict`，需要重新读取。
@@ -215,7 +220,8 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 - `playlists get` 的 `musicId` 保留原始关联，`requestedMusicId` 表示固定版本。`resolvedMusicId` 对应当前显示和导出的版本。精确播放用 `playback start --music-id <resolvedMusicId>`。`isUnavailable=true` 时省略 `resolvedMusicId`，导出时保留已有的 M3U8 原条目。
 - **添加与去重**：`add-tracks` 默认按 `SongId` 去重（跳过项在 `skippedMusicIds`，不存在/已解绑/CUE 容器在 `invalidMusicIds`）；对 CUE 分轨可传 `pinCueTracks: true` 固定版本。`position` 省略时追加至末尾。
 - **M3U8 导入导出**：`export-m3u8` 不传 `--output` 时直接返回 `#EXTM3U` 正文；传 `--output` 时仅允许已存在且无重解析点父目录下的 `.m3u8`/`.m3u` 路径，覆盖需显式 `--overwrite`（否则返回 `file_exists`）。`import-m3u8` 文件模式（`--path`）复用增量导入与去重逻辑，文本模式（`--name` + `--input <file|->`）直接创建新歌单并可用 `--base-dir` 解析相对路径。
-- **远程联动与主动操作**：本地新建/重命名/删歌/增删曲目自动维护 `RemoteSync` 记录并通知同步服务。`delete` 仅删除本地歌单并解绑远程；需同步删除远端请调用 `remote-delete`（要求 `remoteGuid`）。远程常见返回码：`remote_auth_required`/`remote_forbidden`（退出码 `3`）、`remote_connection_failed`（`4`）、`remote_account_changed`/`remote_source_unavailable`/`remote_rejected`/`playlist_not_found`/`file_exists`（`5`）、`invalid_m3u8`（`2`）。
+- 离线获取实时远程列表、拉取、绑定、删除、主动同步和远程扫描需要显式授权联网（CLI --network allow，MCP network=allow）。只使用已登记且启用的来源。发布只登记 pending 意图，解绑不会删除远程列表。同步返回 pending 且 outcome=Partial 时仍需稍后回读核对，遇到限流请等待后再查询。
+- **远程联动与主动操作**：本地新建/重命名/删歌/增删曲目自动维护 `RemoteSync` 记录并通知同步服务。`delete` 仅删除本地歌单并解绑远程；需同步删除远端请调用 `remote-delete`（要求 `remoteGuid`）。远程常见返回码：`remote_auth_required`/`remote_forbidden`（退出码 `3`）、`remote_connection_failed` / `remote_rate_limited`（`4`）、`remote_account_changed`/`remote_source_unavailable`/`remote_rejected`/`playlist_not_found`/`file_exists`（`5`）、`invalid_m3u8`（`2`）。
 
 ```powershell
 & $cli tracks list --include-remote --search "jazz" --limit 20
@@ -255,7 +261,10 @@ Get-Content -Raw -Encoding UTF8 "D:\Music\jazz.m3u8" | & $cli playlists import-m
 & $cli shaders reset-params custom:my-shader --keys speed
 & $cli maintenance sources
 & $cli maintenance scan-status
-& $cli maintenance scan-trigger --scope remote
+& $cli maintenance scan-trigger --scope local --mode offline --request-id scan.001
+& $cli analysis retry --mode offline --request-id retry.001
+& $cli jobs get <jobId>
+& $cli maintenance scan-trigger --scope remote --mode online
 & $cli maintenance sync-status
 & $cli maintenance sync-issues
 & $cli maintenance analysis-status
@@ -329,3 +338,10 @@ if ($child.state -eq 'applying') {
 & $cli batch show $child.batchId
 & $cli batch status $b
 ```
+
+### 转换与设备传输
+
+- `convert` 传 `musicId + output`，或 `musicIds / playlistId + outputDir`。一次最多 500 个本地版本，目录须已存在。必填 `format=wav|flac|alac|mp3|aac|ogg|opus`，AAC/ALAC 输出 .m4a。有损格式默认 320 kbps，OGG 的 96/128/160/192/224/256/320 kbps 映射到质量 2/4/5/7/8/8/9。`metadata=preserve|basic|none` 默认 preserve，检查 warnings。默认同名失败，可选 `onConflict=skip`。二档 export 预演，三档 write 加计划参数创建外部文件。
+- `devices_list` 一档，返回传输设备的 deviceId。可移动磁盘支持双模，MTP 只在本体在线时开放。MTP 设备与存储区共同确定目标，禁止用音频输出设备键代替。容量未知不执行新增写入。
+- `devices_scan` 需要二档 write、deviceId 与 requestId，读取 MUSIC 并更新应用索引。`devices_sync_preview` 二档 export，传 deviceId 和 playlistId 或 musicIds。`devices_sync` 三档 write，携带相同业务参数及 apply、planHash、planToken、requestId。默认原件、无歌词、转码失败不回退。可传 format、bitrate、lyrics=none|original|all、fallback=fail|original。CUE 必须转换，不能回退整轨。仅发送新增文件，既有冲突文件不变。
+- 实际执行后用 `jobs_get` 查询 jobs.jobId，逐项查看 audio、lyrics、ledger、warnings。设备离开时暂停，重连后用 jobs_resume 和最新版本恢复。needs_review 先核对目标内容。MTP 未经本轮真实设备拔插验收。

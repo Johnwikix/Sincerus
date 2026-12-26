@@ -43,6 +43,26 @@ public sealed partial class RemoteSyncService
     private readonly object _lifecycle = new();
     private Task? _sourceLoop;
     private bool _started;
+    private bool _automation;
+
+    // Load saved capabilities and counts without registering accounts, starting workers or scheduling other sources.
+    internal async Task LoadAutomationAsync(int? sourceId, CancellationToken token)
+    {
+        _automation = true;
+        foreach (var row in await RemoteSyncStore.ReadSourcesAsync(Db).ConfigureAwait(false))
+        {
+            token.ThrowIfCancellationRequested();
+            if (sourceId != null && sourceId != row.SourceId || _api.GetCapabilities(row.SourceKind) == null) continue;
+            var worker = _workers.GetOrAdd(row.SourceId, id => new(id));
+            worker.Enabled = row.SourceEnabled;
+            worker.SourceRevision = row.SourceConfigurationRevision;
+            worker.Settings = row.ToSettings();
+            if (row.LastSuccessUnixMs > 0)
+                worker.Status = worker.Status with { LastSuccessUtc = DateTimeOffset.FromUnixTimeMilliseconds(row.LastSuccessUnixMs).UtcDateTime };
+            if (worker.Settings.AccountKey.Length != 0) await RefreshCountsAsync(worker, worker.Settings).ConfigureAwait(false);
+        }
+    }
+
 
     internal RemoteSyncService(MusicDatabaseService database, WebDavLibraryService library,
         IRemoteSyncApi api, ILogger<RemoteSyncService> logger)
@@ -106,7 +126,7 @@ public sealed partial class RemoteSyncService
         }
     }
 
-    private void RequestSync(int sourceId)
+    internal void RequestSync(int sourceId)
     {
         if (!_stop.IsCancellationRequested && _workers.TryGetValue(sourceId, out var worker)) RequestFullSync(worker);
     }
@@ -299,7 +319,7 @@ public sealed partial class RemoteSyncService
         await _database.WhenInitialized.WaitAsync(token).ConfigureAwait(false);
         if (!_workers.TryGetValue(sourceId, out var worker))
         {
-            await RefreshSourcesAsync(token).ConfigureAwait(false);
+            if (!_automation) await RefreshSourcesAsync(token).ConfigureAwait(false);
             if (!_workers.TryGetValue(sourceId, out worker)) throw new RemoteSyncException(RemoteSyncFailure.NotFound);
         }
         return worker;
@@ -514,6 +534,7 @@ public sealed partial class RemoteSyncService
         var settings = worker.Settings;
         if (settings.AccountKey.Length == 0)
         {
+            if (_automation) throw new RemoteSyncException(RemoteSyncFailure.Authentication);
             token.ThrowIfCancellationRequested();
             await Db.RunInTransactionAsync(db =>
             {
@@ -634,16 +655,39 @@ public sealed partial class RemoteSyncService
         db.Execute("DELETE FROM RemoteSyncOperation WHERE AccountKey=? AND Kind=? AND LocalId=? AND ItemKey=?",
             scope, kind, localId, key);
 
-    public async Task<IReadOnlyList<RemoteSyncIssue>> GetIssuesAsync(int sourceId, CancellationToken token = default)
+    private static string IssueRevision(RemoteSyncSettings settings, RemoteSyncOperation row)
+    {
+        using var buffer = new System.IO.MemoryStream();
+        using var writer = new System.IO.BinaryWriter(buffer);
+        writer.Write(settings.SourceId);
+        writer.Write(settings.AccountKey);
+        writer.Write(settings.Revision);
+        writer.Write(row.Id);
+        writer.Write(row.Kind);
+        writer.Write(row.LocalId);
+        writer.Write(row.ItemKey);
+        writer.Write(row.Title);
+        writer.Write(row.Desired);
+        writer.Write(row.Expected);
+        writer.Write(row.Attempted);
+        writer.Write(row.AttemptedAt);
+        writer.Write(row.RequestAcknowledged);
+        writer.Write((int)row.Resolution);
+        writer.Write(row.DeleteRetryAuthorized);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
+    }
+
+    public async Task<IReadOnlyList<RemoteSyncIssue>> GetIssuesAsync(int sourceId, CancellationToken token = default,
+        long after = 0, int limit = -1)
     {
         var settings = (await GetWorkerAsync(sourceId, token).ConfigureAwait(false)).Settings;
         if (settings.AccountKey.Length == 0) return [];
         var rows = await Db.QueryAsync<RemoteSyncOperation>(
             $"""
             SELECT o.*, {PlaylistDeleteRetryAuthorizedSql} AS DeleteRetryAuthorized
-            FROM RemoteSyncOperation o WHERE {VisibleRemoteSyncOperationSql} AND o.Conflict=1 ORDER BY o.Id
+            FROM RemoteSyncOperation o WHERE {VisibleRemoteSyncOperationSql} AND o.Conflict=1 AND o.Id>?3 ORDER BY o.Id LIMIT ?4
             """,
-            RemoteSyncStore.Scope(settings), sourceId)
+            RemoteSyncStore.Scope(settings), sourceId, after, limit)
             .ConfigureAwait(false);
         return rows.Select(row => new RemoteSyncIssue(row.Id, row.Kind, row.Title,
             row.Kind is "Rename" or "Member" or "Create" or "Delete" or "Unavailable" or "Verification",
@@ -651,10 +695,11 @@ public sealed partial class RemoteSyncService
             row.Kind is "Create" or "Favorite" or "Member" || row.DeleteRetryAuthorized,
             row.Kind == "Favorite" ? row.LocalId : 0,
             row.Kind == "Favorite" ? 0 : row.LocalId,
-            row.Kind is "Create" or "Delete" or "Unavailable" or "Verification" ? row.ItemKey : null)).ToArray();
+            row.Kind is "Create" or "Delete" or "Unavailable" or "Verification" ? row.ItemKey : null, IssueRevision(settings, row))).ToArray();
     }
 
-    public async Task<bool> ResolveIssueAsync(int sourceId, long id, RemoteIssueResolution resolution, CancellationToken token = default)
+    public async Task<bool> ResolveIssueAsync(int sourceId, long id, RemoteIssueResolution resolution, CancellationToken token = default,
+        string? revision = null)
     {
         bool resolved = false;
         await ChangeAccountStateAsync(sourceId, run => InTransactionAsync(run, db =>
@@ -665,7 +710,7 @@ public sealed partial class RemoteSyncService
                 FROM RemoteSyncOperation o WHERE {VisibleRemoteSyncOperationSql} AND o.Id=?3 AND o.Conflict=1
                 """,
                 run.Scope, sourceId, id);
-            if (row is null) return;
+            if (row is null || revision != null && revision != IssueRevision(run.Settings, row)) return;
             if (row.Kind == "Delete" && resolution == RemoteIssueResolution.Retry && !row.DeleteRetryAuthorized)
                 throw new RemoteSyncException(RemoteSyncFailure.Forbidden);
             if (resolution == RemoteIssueResolution.KeepLocal && row.Kind is "Unavailable" or "Create" or "Delete" or "Verification")

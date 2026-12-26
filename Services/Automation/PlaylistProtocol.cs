@@ -30,7 +30,8 @@ internal sealed record PlaylistCommand(
     string[]? RemoteGuids = null,
     string? AccountKey = null,
     string? ChosenName = null,
-    bool? Push = null)
+    bool? Push = null, string? Network = null, string? SnapshotToken = null,
+    bool? Apply = null, string? PlanHash = null, string? PlanToken = null)
 {
     internal const int MaxIds = 500;
     internal const int MaxPageLimit = 500;
@@ -53,6 +54,11 @@ internal sealed record PlaylistCommand(
     internal void Validate()
     {
         static InvalidDataException Invalid() => new("invalid_arguments");
+        if (Network != null && (Network != "allow" || !Action.StartsWith("remote-", StringComparison.Ordinal) || SourceId == null) ||
+            SnapshotToken != null && (Action != "remote-delete" || AccountKey == null || SnapshotToken.Length is 0 or > 4096) ||
+            (Apply != null || PlanHash != null || PlanToken != null) &&
+                (Apply != true || SnapshotToken == null || PlanHash is not { Length: 64 } || PlanToken is not { Length: > 0 and <= 4096 }))
+            throw Invalid();
 
         void RequireOnly(bool valid)
         {
@@ -402,4 +408,6 @@ internal sealed record PlaylistResult(
     List<RemoteLocalPlaylistInfo>? RemoteLocalPlaylists = null,
     List<RemotePlaylistItemInfo>? RemotePlaylists = null,
     int? PulledCount = null,
-    RemoteSyncRunInfo? Sync = null);
+    RemoteSyncRunInfo? Sync = null, string? SnapshotToken = null, string? State = null,
+    string? PlanHash = null, string? PlanToken = null, long? ExpiresAt = null,
+    int? SkippedCount = null, int? ConflictCount = null, string[]? SyncScope = null);

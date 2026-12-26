@@ -49,11 +49,11 @@ internal static partial class Commands
         {
             "ok" => 0,
             "invalid_arguments" or "invalid_cursor" or "unknown_setting" or "invalid_m3u8" => 2,
-            "access_denied" or "package_required" or "file_write_disabled" or "license_required" or "remote_auth_required" or "remote_forbidden" => 3,
-            "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" => 4,
+            "network_required" or "access_denied" or "package_required" or "file_write_disabled" or "license_required" or "remote_auth_required" or "remote_forbidden" => 3,
+            "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" or "remote_rate_limited" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" or "remote_invalid_response" => 8,
-            "queue_cleared_pause_unconfirmed" or "state_conflict" or "queue_empty" or "no_playable_items" or "device_failed" or "context_changed" or "analysis_missing" or "request_reused" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
+            "queue_cleared_pause_unconfirmed" or "state_conflict" or "queue_empty" or "no_playable_items" or "device_failed" or "context_changed" or "analysis_missing" or "request_reused" or "plan_required" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
             _ => 6
         };
     }
@@ -157,7 +157,13 @@ internal static partial class Commands
         int tier = AutomationCommands.EffectiveTier(grant);
         AutomationCommands.Authorize(description, grant);
         _ = Provider.Value;
-        var result = await RunOfflineAsync(location, grant, query, description, token);
+        Reply result;
+        try { result = await RunOfflineAsync(location, grant, query, description, token); }
+        catch (InvalidDataException ex) when (ex.Message == "owner_busy" &&
+            (query.Jobs?.Command is "jobs list" or "jobs get" or "jobs cancel" || query.Maintenance?.Action == "scan-status"))
+        {
+            result = await HeadlessClient.ForwardControlAsync(query, token);
+        }
         if (!description.Mutates && grant != AutomationIdentity.Load(location.Local))
             throw new UnauthorizedAccessException();
         AutomationCommands.RecheckRead(description, grant, tier);
@@ -184,6 +190,20 @@ internal static partial class Commands
                 consume(db);
                 return true;
             }, write, grant);
+        }
+
+        bool worker = query.Jobs?.Worker == true;
+        if (worker || HeadlessClient.Accepts(query))
+        {
+            bool headless = !worker;
+            Read(db =>
+            {
+                new LibraryReader(new Query("status"), grant).CheckAccess(db);
+                if (worker)
+                    headless = BatchSql.Scalar(db, "SELECT Kind FROM AutomationJob WHERE JobId=? AND InstanceId=?",
+                        query.Jobs!.JobId, grant.InstanceId) is "scan-local" or "scan-remote" or "analysis-retry";
+            });
+            if (headless) return await HeadlessClient.ExecuteAsync(query, description, grant, token);
         }
 
         if (query.Control != null || description.Kind == Execution.Saved)
@@ -390,6 +410,7 @@ internal static partial class Commands
         if (args.Length >= 2)
         {
             string action = args[0] + " " + args[1];
+            if (args[0] == "convert" || TransferActions.Descriptions.Any(d => d.Command == action)) return ParseTransfer(args);
             if (ControlActions.Descriptions.Any(d => d.Command == action)) return ParseControl(args);
             if (LyricActions.Descriptions.Any(d => d.Command == action)) return ParseLyric(args);
             if (DiscoveryActions.Descriptions.Any(d => d.Command == action)) return ParseDiscovery(args);
@@ -723,6 +744,8 @@ internal static partial class Commands
         string? remoteGuid = null;
         string[]? remoteGuids = null;
         string? accountKey = null;
+        string? network = null, snapshotToken = null, planHash = null, planToken = null;
+        bool? applyDelete = null;
         string? chosenName = null;
         bool? push = null;
         string mode = "auto";
@@ -744,6 +767,7 @@ internal static partial class Commands
             if (option == "--json" || edit.Parse(args, ref i)) continue;
             if (option == "--pin-cue-tracks" && action is "create" or "add-tracks") { pinCueTracks = true; continue; }
             if (option == "--overwrite" && action == "export-m3u8") { overwrite = true; continue; }
+            if (option == "--apply" && action == "remote-delete") { applyDelete = true; continue; }
             if (option == "--push" && action == "remote-sync") { push = true; continue; }
             if (++i >= args.Length) throw Invalid();
             string value = args[i];
@@ -764,6 +788,10 @@ internal static partial class Commands
                 case "--on-conflict" when action == "import-m3u8": onConflict = value; break;
                 case "--output" when action == "export-m3u8": outputPath = value; break;
                 case "--source-id" when action.StartsWith("remote-", StringComparison.Ordinal): sourceId = Positive(value); break;
+                case "--network": network = value; break;
+                case "--snapshot-token": snapshotToken = value; break;
+                case "--plan-hash": planHash = value; break;
+                case "--plan-token": planToken = value; break;
                 case "--remote-guid" when action is "remote-bind" or "remote-detach" or "remote-delete": remoteGuid = value; break;
                 case "--remote-guids" when action == "remote-pull":
                     if (string.IsNullOrWhiteSpace(value)) throw Invalid();
@@ -820,7 +848,7 @@ internal static partial class Commands
             RemoteGuids: remoteGuids,
             AccountKey: accountKey,
             ChosenName: chosenName,
-            Push: push);
+            Push: push, Network: network, SnapshotToken: snapshotToken, Apply: applyDelete, PlanHash: planHash, PlanToken: planToken);
         var query = new Query("playlists", Playlist: playlist, PlaylistInputStamp: inputStamp);
         query = edit.Apply(query);
         return (query, mode);
@@ -1221,6 +1249,8 @@ internal static partial class Commands
         int? folderId = null;
         int? sourceId = null;
         long? issueId = null;
+        string? network = null, view = null, requestId = null, cursor = null, revision = null;
+        int? limit = null;
         string? resolution = null;
         bool dryRun = false;
         string mode = "auto";
@@ -1240,14 +1270,21 @@ internal static partial class Commands
                 case "--scope" when action is "scan-trigger" or "cache-trim": scope = value; break;
                 case "--folder-id" when action == "scan-trigger": folderId = PositiveInt(value); break;
                 case "--source-id" when action is "scan-trigger" or "sync-status" or "sync-issues" or "sync-resolve": sourceId = PositiveInt(value); break;
+                case "--request-id" when action == "scan-trigger": requestId = value; break;
+                case "--network": network = value; break;
+                case "--view": view = value; break;
+                case "--limit": limit = PositiveInt(value); break;
+                case "--cursor": cursor = value; break;
+                case "--if-revision": revision = value; break;
                 case "--issue-id" when action == "sync-resolve": issueId = PositiveLong(value); break;
                 case "--resolution" when action == "sync-resolve": resolution = value; break;
                 default: throw Invalid();
             }
         }
 
-        var maintenance = new MaintenanceCommand(action, scope, folderId, sourceId, issueId, resolution, dryRun);
-        var query = new Query("maintenance", Maintenance: maintenance);
+        var maintenance = new MaintenanceCommand(action, scope, folderId, sourceId, issueId, resolution, dryRun,
+            Details: true, Network: network, View: view, Cursor: cursor, Limit: limit, Revision: revision);
+        var query = new Query("maintenance", Maintenance: maintenance, RequestId: requestId);
         query.Validate();
         return (query, mode);
     }

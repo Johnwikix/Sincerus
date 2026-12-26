@@ -118,7 +118,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
     }
 
     internal static bool CompatibleUpgrade(Registration previous, Registration? registered) =>
-        registered is { Schema: 27 or 28 or 29 or 30 } && previous.Schema == Wire.SupportedMain &&
+        registered is { Schema: 27 or 28 or 29 or 30 or 31 } && previous.Schema == Wire.SupportedMain &&
         registered with { Schema = Wire.SupportedMain } == previous;
 
     internal static int ResolveExistingTier(Registration previous, bool same, bool match, long now)
@@ -202,12 +202,15 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
 
     private async Task<Reply> RunPlaylistsAsync(Query query, Registration grant, CancellationToken token)
     {
-        if (runPlaylists == null) throw new InvalidDataException("not_ready");
         if (query.Playlist!.Writes) LibraryCompact.RequireWriteGrant(grant);
         await database.RunInTransactionAsync(db =>
             new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        if (query.Playlist.SnapshotToken != null || query.Playlist.Network != null ||
+            query.CollectionMetadata && query.Playlist.Action != "remote-delete")
+            return await RemoteAutomation.ExecuteAsync(MaintenanceContext(query, grant, token)).ConfigureAwait(false);
+        if (runPlaylists == null) throw new InvalidDataException("not_ready");
         return await runPlaylists.ExecuteAsync(query.Playlist!, grant, token).ConfigureAwait(false);
     }
 
@@ -260,7 +263,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
         var context = new AutomationContext(query, grant, location.Local, database.DatabasePath, true, token,
             (_, action) => database.RunInTransactionAsync(db => action(db.Handle)),
             () => service.EnterAutomationMetadataAsync(token), PublishArtAsync,
-            () => LibraryOperationGate.EnterAsync(token, reportBusy: false), runtime, publishSmart: PublishSmartAsync);
+            () => LibraryOperationGate.EnterAsync(token, reportBusy: false), runtime, publishSmart: PublishSmartAsync) { NativeDb = database };
         try { return await context.ExecuteAsync(description).ConfigureAwait(false); }
         catch (SQLiteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (SQLiteException error) { throw MapSqliteException(error); }
@@ -376,14 +379,23 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
         return await runShaders(query, grant, token).ConfigureAwait(false);
     }
 
+    private AutomationContext MaintenanceContext(Query query, Registration grant, CancellationToken token) =>
+        new(query, grant, location.Local, database.DatabasePath, true, token,
+            (_, action) => database.RunInTransactionAsync(db => action(db.Handle)), runtime: runtime) { NativeDb = database };
+
     private async Task<Reply> RunMaintenanceAsync(Query query, Registration grant, CancellationToken token)
     {
-        if (runMaintenance == null) throw new InvalidDataException("not_ready");
         if (query.Maintenance!.Writes) LibraryCompact.RequireWriteGrant(grant);
         await database.RunInTransactionAsync(db =>
             new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        if (query.Maintenance is { Action: "scan-trigger", Scope: "local" } or { Action: "scan-trigger", FolderId: not null })
+            return await ScanActions.ExecuteAsync(MaintenanceContext(query, grant, token)).ConfigureAwait(false);
+        if (query.Maintenance is { Action: "sync-status", View: "saved" } or { Action: "sync-issues" }
+            or { Action: "sync-resolve", Revision: not null } or { Action: "scan-trigger", Network: "allow" })
+            return await RemoteAutomation.ExecuteAsync(MaintenanceContext(query, grant, token)).ConfigureAwait(false);
+        if (runMaintenance == null) throw new InvalidDataException("not_ready");
         return await runMaintenance(query, grant, token).ConfigureAwait(false);
     }
 
@@ -627,7 +639,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
                         int tier = AutomationCommands.EffectiveTier(grant);
                         AutomationCommands.Authorize(description, grant);
                         bool mutates = description.Mutates;
-                        settingsMutation = mutates && description.Kind is Execution.Live or Execution.Collection or Execution.Extension or Execution.Saved;
+                        settingsMutation = mutates && query.Jobs?.Worker != true && description.Kind is Execution.Live or Execution.Collection or Execution.Extension or Execution.Saved;
                         if (settingsMutation) BeginSettingsMutation();
                         if (query.Control != null)
                         {

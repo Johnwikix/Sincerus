@@ -25,11 +25,11 @@ internal static class AutomationPipe
         return current.SessionId;
     }
 
-    internal static void VerifyPeer(PipeStream pipe, bool server)
+    internal static void VerifyPeer(PipeStream pipe, bool server, uint? expected = null)
     {
         bool ok = server ? GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int pid) :
             GetNamedPipeServerProcessId(pipe.SafePipeHandle, out pid);
-        if (!ok) throw new UnauthorizedAccessException();
+        if (!ok || expected.HasValue && pid != expected.Value) throw new UnauthorizedAccessException();
         VerifyProcess(pid);
     }
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,7 +8,6 @@ using Windows.Devices.Enumeration;
 using Windows.Devices.Portable;
 using Windows.Storage;
 using WinUIMusicPlayer.Model;
-using ZLinq;
 
 namespace WinUIMusicPlayer.Reader
 {
@@ -121,37 +120,7 @@ namespace WinUIMusicPlayer.Reader
         {
             try
             {
-                StorageFolder folder = await StorageFolder.GetFolderFromPathAsync(drivePath);
-                IDictionary<string, object> properties = await folder.Properties.RetrievePropertiesAsync(
-                    new List<string> { "System.Devices.DeviceInstanceId" });
-
-                if (properties.TryGetValue("System.Devices.DeviceInstanceId", out var instanceIdObj) &&
-                    instanceIdObj is string deviceInstanceId &&
-                    !string.IsNullOrEmpty(deviceInstanceId))
-                {
-                    string serialNumber = deviceInstanceId.Contains("\\")
-                        ? deviceInstanceId.Split('\\').AsValueEnumerable().Last()
-                        : string.Empty;
-
-                    if (!string.IsNullOrEmpty(serialNumber))
-                    {
-                        return serialNumber;
-                    }
-
-                    if (deviceInstanceId.Contains("VID_") && deviceInstanceId.Contains("PID_"))
-                    {
-                        int vidIndex = deviceInstanceId.IndexOf("VID_");
-                        int pidIndex = deviceInstanceId.IndexOf("PID_");
-                        if (vidIndex >= 0 && pidIndex >= 0)
-                        {
-                            string vendorId = deviceInstanceId.Substring(vidIndex + 4, 4);
-                            string productId = deviceInstanceId.Substring(pidIndex + 4, 4);
-                            return $"VID_{vendorId}_PID_{productId}";
-                        }
-                    }
-
-                    return deviceInstanceId;
-                }
+                if (await UsbVolume.InstanceAsync(drivePath) is { } id) return UsbVolume.LibraryKey(id);
             }
             catch (Exception ex)
             {

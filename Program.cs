@@ -20,6 +20,8 @@ internal static class Program
     private static int Main()
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        if (Environment.GetCommandLineArgs() is [_, "--automation-task", var taskId])
+            return HeadlessAutomation.RunAsync(taskId).GetAwaiter().GetResult();
 #if LIBRARY_MSIX_TEST
         using var fixtureMarker = Session = ControlSession.Open();
         return LibraryMsixHost.RunAsync().GetAwaiter().GetResult();

@@ -1,3 +1,11 @@
+## 2026-12-26 转码、设备传输、独立扫描与远程同步
+
+- `External/Sincerus.Cli` 和 `Services/Automation` 新增 5 个工具，read / export / write 共 70 / 79 / 151 个，其中 126 个提供双模入口。联网访问远程服务的独立请求需显式授权。
+- `JobActions.Durable.cs`、`HeadlessAutomation.cs` 和 v32 迁移增加任务明细、阶段、续做校验与设备台账。独立进程不启动播放器和音频引擎。
+- `Transfer*.cs` 和 `FFmpegAudioConverter.cs` 支持七种本地音频转换、CUE 分轨与单向增量传输。二档预演，三档执行，MTP 仍需本体运行。
+- `ScanActions*.cs` 支持扫描已登记的本地根、离线重试音频分析。歌单导入在退出后也能扫描新媒体、展开独立 CUE 并核实完整缓存。
+- `RemoteAutomation.cs` 和 `RemoteSyncService*.cs` 支持指定来源扫描、远程歌单和已保存的冲突分页与修订校验。独立双端删除须先查快照再预演，提交返回待同步状态。
+
 ## 2026-12-26 播放器启停、歌词工具、离线设置与音频输出
 
 - `External/Sincerus.Cli` 和 `Services/Automation` 增加 21 个 MCP 工具，read / export / write 共 69 / 76 / 146 个。108 个可用两种路由，其中 6 个受参数或目标限制。

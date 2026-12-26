@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using AudioDecoding.Shared;
 using BassPlayerIpc.Shared;
 using FFmpeg.AutoGen;
@@ -48,8 +49,10 @@ namespace WinUIMusicPlayer.AudioConverters
             => Convert(new AudioInput(inputPath), outputPath, format, dsdPcmFreq, dsdGainDb, bitRateKbps, metadata);
 
         public void Convert(AudioInput input, string outputPath, string format, int dsdPcmFreq = 0, int dsdGainDb = 0,
-            int bitRateKbps = 320, ConversionMetadata? metadata = null)
+            int bitRateKbps = 320, ConversionMetadata? metadata = null, CancellationToken token = default,
+            bool strictLocal = false)
         {
+            token.ThrowIfCancellationRequested();
             input.Validate();
             string inputPath = input.Path;
             if (string.Equals(Path.GetFullPath(inputPath), Path.GetFullPath(outputPath), StringComparison.OrdinalIgnoreCase))
@@ -75,6 +78,7 @@ namespace WinUIMusicPlayer.AudioConverters
 
             try
             {
+                if (strictLocal) SetLocalOptions(&inputOptions);
                 if (input.SampleRange is not null)
                     CuePcmSource.SetInputOptions(&inputOptions);
                 int ret = ffmpeg.avformat_open_input(&inFmt, inputPath, null, &inputOptions);
@@ -314,6 +318,7 @@ namespace WinUIMusicPlayer.AudioConverters
                     byte** offsetData = stackalloc byte*[64];
                     while (crop is not { EndReached: true } && ffmpeg.avcodec_receive_frame(decoderContext, decoded) >= 0)
                     {
+                        token.ThrowIfCancellationRequested();
                         AVFrame cropped = default;
                         AVFrame* frame = decoded;
                         if (crop is not null)
@@ -335,11 +340,14 @@ namespace WinUIMusicPlayer.AudioConverters
                     }
                 }
 
-                while (crop is not { EndReached: true } && ffmpeg.av_read_frame(inFmt, pkt) >= 0)
+                int read = 0;
+                while (crop is not { EndReached: true } && (read = ffmpeg.av_read_frame(inFmt, pkt)) >= 0)
                 {
+                    token.ThrowIfCancellationRequested();
                     if (pkt->stream_index == streamIndex)
                     {
-                        ffmpeg.avcodec_send_packet(decCtx, pkt);
+                        int sent = ffmpeg.avcodec_send_packet(decCtx, pkt);
+                        if (strictLocal && sent < 0) throw CreateException(sent, "音频包解码失败");
                         ConvertDecodedFrames(decCtx, encCtx, decFrame, gainSwr, gainFrame, swrFrame, ref swr);
                     }
                     ffmpeg.av_packet_unref(pkt);
@@ -348,6 +356,7 @@ namespace WinUIMusicPlayer.AudioConverters
 
                 if (crop is not { EndReached: true })
                 {
+                    if (strictLocal && read != ffmpeg.AVERROR_EOF) throw CreateException(read, "音频读取失败");
                     ffmpeg.avcodec_send_packet(decCtx, null);
                     ConvertDecodedFrames(decCtx, encCtx, decFrame, gainSwr, gainFrame, swrFrame, ref swr);
                     if (crop is not null && !crop.EndReached)
@@ -370,6 +379,8 @@ namespace WinUIMusicPlayer.AudioConverters
 
                 ret = ffmpeg.av_write_trailer(ofmtCtx);
                 if (ret < 0) throw CreateException(ret, "完成音频文件失败");
+                if (strictLocal && (samplesWritten == 0 || ofmtCtx->pb == null || ofmtCtx->pb->error < 0 ||
+                    ffmpeg.avio_closep(&ofmtCtx->pb) < 0)) throw new IOException("音频输出未完成。");
                 ReportProgress(totalSeconds, samplesWritten, outRate, ref lastPercent, force: true);
             }
             finally
@@ -395,6 +406,14 @@ namespace WinUIMusicPlayer.AudioConverters
         }
 
         // 初始化失败后调用方不能继续持有半初始化的原生资源。
+        internal static void SetLocalOptions(AVDictionary** options)
+        {
+            if (ffmpeg.av_dict_set(options, "protocol_whitelist", "file", 0) < 0 ||
+                ffmpeg.av_dict_set(options, "format_whitelist",
+                    "wav,flac,mp3,mov,mp4,m4a,3gp,3g2,mj2,ogg,asf,asf_o,aac,aiff,dsf,iff,ape,wv", 0) < 0)
+                throw new IOException("无法设置本地音频格式范围。");
+        }
+
         internal static void InitializeOwnedResampler(ref SwrContext* context)
         {
             int result = context == null ? -1 : ffmpeg.swr_init(context);
@@ -702,7 +721,7 @@ namespace WinUIMusicPlayer.AudioConverters
                 or AVCodecID.AV_CODEC_ID_PCM_F32LE;
 
         /// <summary>码率档位映射到 libvorbis 质量档（44.1k 立体声 VBR 参考码率）。</summary>
-        private static int VorbisQualityFor(int kbps) => kbps switch
+        internal static int VorbisQualityFor(int kbps) => kbps switch
         {
             >= 300 => 9,   // ~320k
             >= 220 => 8,   // ~256k

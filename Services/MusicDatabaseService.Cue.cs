@@ -58,17 +58,33 @@ public partial class MusicDatabaseService
         public IEnumerable<string> Paths => Mapping.Select(track => track.Path);
     }
 
+    // 任务宿主每次打开一个短事务，解析 CUE 和音源期间可交接曲库。普通扫描继续使用常驻连接。
+    private sealed record CueTransactions(Func<Action<SQLiteConnection>, Task> Read, Func<Action<SQLiteConnection>, Task> Write,
+        Func<string, bool> Allowed);
+
     private async Task<CueDirectoryResult> ReconcileCueDirectoryAsync(ScanDirectory inputs, CancellationToken token,
         string? previousDirectory = null, IReadOnlyDictionary<string, string>? renames = null,
         Func<IReadOnlyList<Music>, Task>? onBatchInserted = null, Action? onCommitted = null,
-        IReadOnlySet<string>? restrictedAudioPaths = null)
+        IReadOnlySet<string>? restrictedAudioPaths = null, CueTransactions? session = null)
     {
         token.ThrowIfCancellationRequested();
+        async Task<T> ReadAsync<T>(Func<SQLiteConnection, T> read)
+        {
+            if (session == null)
+                return await Task.Run(() =>
+                {
+                    var db = _dbConnection.GetConnection();
+                    using (db.Lock()) return read(db);
+                }, token).ConfigureAwait(false);
+            T result = default!;
+            await session.Read(db => result = read(db)).ConfigureAwait(false);
+            return result;
+        }
         string key = CuePathKey(inputs.Path);
         string previousKey = previousDirectory is null ? key : CuePathKey(previousDirectory);
-        var stored = await _dbConnection.QueryAsync<CueSheetRecord>(
+        var stored = await ReadAsync(db => db.Query<CueSheetRecord>(
             "SELECT Id,Path,Fingerprint,IsActive FROM CueSheet WHERE DirectoryKey=? OR DirectoryKey=?",
-            key, previousKey);
+            key, previousKey));
         if (renames is not null)
             foreach (var (oldPath, newPath) in renames)
             {
@@ -83,13 +99,13 @@ public partial class MusicDatabaseService
         if (stored.Count > 0)
         {
             string ids = string.Join(',', stored.Select(sheet => sheet.Id));
-            foreach (var source in await _dbConnection.QueryAsync<CueSourceRecord>($"SELECT * FROM CueSource WHERE CueSheetId IN ({ids})"))
+            foreach (var source in await ReadAsync(db => db.Query<CueSourceRecord>($"SELECT * FROM CueSource WHERE CueSheetId IN ({ids})")))
             {
                 if (!sources.TryGetValue(source.CueSheetId, out var list)) sources.Add(source.CueSheetId, list = []);
                 list.Add(source);
             }
-            var rows = await _dbConnection.QueryAsync<Music>(
-                $"SELECT Path,CueSheetId,CueTrackNo,StartSample,EndSample,IsMissing,IsDetached FROM Music WHERE CueSheetId IN ({ids}) AND CueMappingActive=1 ORDER BY CueTrackNo");
+            var rows = await ReadAsync(db => db.Query<Music>(
+                $"SELECT Path,CueSheetId,CueTrackNo,StartSample,EndSample,IsMissing,IsDetached FROM Music WHERE CueSheetId IN ({ids}) AND CueMappingActive=1 ORDER BY CueTrackNo"));
             foreach (var group in rows.GroupBy(row => row.CueSheetId!.Value)) currentRows.Add(group.Key, group.ToArray());
         }
 
@@ -108,6 +124,7 @@ public partial class MusicDatabaseService
             CueText? text = null;
             try
             {
+                if (session != null && !session.Allowed(path)) throw new UnauthorizedAccessException();
                 text = await CueSheetReader.ReadTextAsync(path, token);
                 if (prior is null)
                 {
@@ -132,7 +149,7 @@ public partial class MusicDatabaseService
                 if (restrictedAudioPaths is not null && parsed.Sources.Any(source => !restrictedAudioPaths.Contains(source.Path))) continue;
                 bool attemptedPending = false;
                 foreach (var source in parsed.Sources)
-                    if (attemptedWrites.Add(source.Path) && await TryFlushMetadataWriteAsync(source.Path, token))
+                    if (session == null && attemptedWrites.Add(source.Path) && await TryFlushMetadataWriteAsync(source.Path, token))
                         attemptedPending = true;
                 if (attemptedPending && !parsed.IsCurrent())
                 {
@@ -147,7 +164,8 @@ public partial class MusicDatabaseService
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException)
             {
-                ApplicationHost.CueWarnings.Report(_logger, path, text?.Fingerprint, ex);
+                if (session == null) ApplicationHost.CueWarnings.Report(_logger, path, text?.Fingerprint, ex);
+                else if (ex is IOException or UnauthorizedAccessException) throw;
             }
         }
 
@@ -194,15 +212,21 @@ public partial class MusicDatabaseService
                 .Select(source => source.Path).Distinct(CuePathComparer))
             {
                 if (covered.Contains(path) || !File.Exists(path)) continue;
-                if (await PrepareWholeRestorationAsync(path, token) is { } restoration) restorations.Add(path, restoration);
+                if (await PrepareWholeRestorationAsync(path, token, session) is { } restoration) restorations.Add(path, restoration);
             }
 
             await _metadataGate.WaitAsync(token);
             try
             {
-                await _dbConnection.RunInTransactionAsync(db =>
+                void Commit(SQLiteConnection db)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (session != null)
+                    {
+                        foreach (var old in stored)
+                            if (db.ExecuteScalar<int>("SELECT EXISTS(SELECT 1 FROM CueSheet WHERE Id=? AND Path=? AND Fingerprint=? AND IsActive=?)",
+                                old.Id, old.Path, old.Fingerprint, old.IsActive) == 0) throw new InvalidDataException("state_conflict");
+                    }
                     var reviewContainers = new HashSet<string>(CuePathComparer);
                     var valid = new List<CueCandidate>();
                     foreach (var item in accepted)
@@ -261,23 +285,25 @@ public partial class MusicDatabaseService
                         changed++;
                     }
                     token.ThrowIfCancellationRequested();
-                });
+                }
+                if (session == null) await _dbConnection.RunInTransactionAsync(Commit);
+                else await session.Write(Commit).ConfigureAwait(false);
             }
             finally { _metadataGate.Release(); }
         }
         if (changed > 0)
         {
             onCommitted?.Invoke();
-            changed += await ApplyAutomaticSongLinksAsync(added, token);
+            if (session == null) changed += await ApplyAutomaticSongLinksAsync(added, token);
             if (added.Count > 0 && onBatchInserted is not null) await onBatchInserted(added);
         }
         // Arbitration uses all CUE source paths. The whole-file scan still processes explicitly preserved sources.
         if (covered.Count > 0 && sources.Values.Any(static rows => rows.Exists(static source => source.PreserveWholeVersion)))
         {
-            var preserved = await _dbConnection.QueryScalarsAsync<string>("""
+            var preserved = await ReadAsync(db => db.QueryScalars<string>("""
                 SELECT c.Path FROM CueSource c JOIN CueSheet s ON s.Id=c.CueSheetId
                 WHERE s.IsActive=1 AND (s.DirectoryKey=? OR s.DirectoryKey=?) AND c.PreserveWholeVersion=1
-                """, key, previousKey);
+                """, key, previousKey));
             covered.ExceptWith(preserved);
         }
         return new(covered, aliases, changed);
@@ -320,9 +346,19 @@ public partial class MusicDatabaseService
         """;
     private const string HasWholeVersionSql = "SELECT EXISTS(SELECT 1 FROM Music WHERE SourceId=0 AND Path=? COLLATE NOCASE AND (COALESCE(CueTrackNo,0)=0 OR CueReusedWhole=1))";
 
-    private async Task<WholeRestoration?> PrepareWholeRestorationAsync(string path, CancellationToken token)
+    private async Task<WholeRestoration?> PrepareWholeRestorationAsync(string path, CancellationToken token, CueTransactions? session)
     {
-        if (await _dbConnection.ExecuteScalarAsync<int>(HasWholeVersionSql, path) != 0) return null;
+        if (session == null)
+        {
+            if (await _dbConnection.ExecuteScalarAsync<int>(HasWholeVersionSql, path) != 0) return null;
+        }
+        else
+        {
+            if (!session.Allowed(path)) return null;
+            bool exists = false;
+            await session.Read(db => exists = db.ExecuteScalar<int>(HasWholeVersionSql, path) != 0).ConfigureAwait(false);
+            if (exists) return null;
+        }
         try
         {
             var revision = CueFileRevision.Read(path);

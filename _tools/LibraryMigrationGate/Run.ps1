@@ -163,7 +163,11 @@ function Run-PublishedMigration {
                 ArtActions = @('ExecuteAsync')
                 MaintenanceQueries = @('ExecuteAsync')
                 ManagedBackups = @('RunAsync','List')
-                JobActions = @('ExecuteAsync','StepAsync')
+                JobActions = @('ExecuteAsync','StepAsync','AcceptAsync','ExecuteWorkAsync')
+                TransferActions = @('ExecuteAsync','StepAsync')
+                HeadlessAutomation = @('RunAsync','ExecuteAsync','ServeScanControlsAsync')
+                ScanActions = @('ExecuteAsync','StepAsync','RetryAsync')
+                RemoteAutomation = @('ExecuteAsync','PlaylistsAsync','StepAsync')
                 ShadersAutomationService = @('ExecuteAsync')
                 MaintenanceAutomationService = @('ExecuteAsync')
             }

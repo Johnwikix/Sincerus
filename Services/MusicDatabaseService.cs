@@ -949,9 +949,11 @@ namespace WinUIMusicPlayer.Services
 
         internal async Task PublishRemoteScanBatchAsync(Action publish, CancellationToken token)
         {
+            // An independent scan publishes through the database. A running window receives each batch.
+            if (App.MainWindow is not { } window) return;
             // A snapshot reads SQLite before reaching the UI. Keep a newer scan batch behind that publication.
             await _libraryPublishGate.WaitAsync(token).ConfigureAwait(false);
-            try { await App.MainWindow.DispatcherQueue.EnqueueAsync(publish).ConfigureAwait(false); }
+            try { await window.DispatcherQueue.EnqueueAsync(publish).ConfigureAwait(false); }
             finally { _libraryPublishGate.Release(); }
         }
 

@@ -238,18 +238,17 @@ namespace WinUIMusicPlayer
     {
         public static MainWindow MainWindow { get; set; }
         public static IServiceProvider Services { get; private set; }
-#if LIBRARY_MSIX_TEST
-        // 隔离宿主不启动播放器容器。工具方法仍需标题读取策略和日志实例。
-        internal static IDisposable UseFixtureServices()
+        // 无窗口任务和隔离夹具只装载标签读取所需的日志，不构建 UI、播放或网络服务。
+        internal static IDisposable UseMediaServices()
         {
             AudioMetadataTags.ConfigureTitleReading();
             var provider = new ServiceCollection()
+                .AddSingleton<ILogger<AddFolderService>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<AddFolderService>.Instance)
                 .AddSingleton<ILogger<ToolUtils>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolUtils>.Instance)
                 .BuildServiceProvider();
             Services = provider;
             return provider;
         }
-#endif
         private static ILogger<App> _logger;
         private readonly SingleInstanceEndpoint _activation;
         private readonly Task<IHost> _hostInitialization;

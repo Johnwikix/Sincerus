@@ -50,6 +50,7 @@ internal static class RemoteSyncHttp
             HttpStatusCode.Unauthorized => RemoteSyncFailure.Authentication,
             HttpStatusCode.Forbidden => RemoteSyncFailure.Forbidden,
             HttpStatusCode.NotFound => RemoteSyncFailure.NotFound,
+            HttpStatusCode.TooManyRequests => RemoteSyncFailure.RateLimited,
             HttpStatusCode.RequestTimeout => dispatched ? RemoteSyncFailure.UnknownWriteOutcome : RemoteSyncFailure.Connection,
             >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError => RemoteSyncFailure.Rejected,
             _ when error is RemoteMediaConnectionNotEstablishedException => RemoteSyncFailure.Connection,

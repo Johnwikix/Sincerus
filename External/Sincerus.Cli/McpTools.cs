@@ -26,6 +26,7 @@ internal sealed partial class McpTools(int access)
         .. SmartTools,
         .. LyricTools,
         .. ControlTools,
+        .. TransferTools,
         new("capabilities", "Discover commands, execution routes and current grant. Filter by CLI command or request only currently available actions.", Optional: "command available"),
         new("library_status", "Check library, instance and current player grant. Tier 1 is read-only (access=1). Tier 2, Manage library and player (access=3, allowFileWrites=false), can also change settings, export or overwrite external M3U/M3U8 files, delete remote playlists and clear caches. Tier 3, Also write tags and lyrics (access=3, allowFileWrites=true), adds local FLAC/MP3 tag and .lrc writes."),
         new("library_compact", "Inspect reclaimable space, expired CLI batches, and strictly safe orphan rows. Mutating flags (archiveExpired, pruneOrphans, vacuum) require mcp --access write and DB write permission. Never combine dryRun with mutating flags.", Optional: "dryRun archiveExpired pruneOrphans vacuum"),
@@ -61,14 +62,14 @@ internal sealed partial class McpTools(int access)
         new("playlists_remove_tracks", "Remove playlist occurrences by entryIds and/or musicIds (at least one required). Records remote sync removals when bound. Tier 2+, no batch undo.", "playlistId", "entryIds musicIds"),
         new("playlists_reorder_tracks", "Reorder tracks in a playlist by placing entryIds first in display order; unspecified entries follow in existing order. Tier 2+, no batch undo.", "playlistId entryIds"),
         new("playlists_export_m3u8", "Export a playlist as UTF-8 #EXTM3U text (requires export/write access because content contains track paths). Under tier 2+ (mcp --access write), optional outputPath writes a .m3u8/.m3u file atomically.", "playlistId", "outputPath overwrite"),
-        new("playlists_import_m3u8", "Unindexed media, CUE sheet scans and remote cache checks require a running player. Import a playlist from either a local .m3u8/.m3u file path (reuses incremental import; optional onConflict skip|replace) or inline M3U8 content+name (optional baseDirectory). Tier 2+, no batch undo.", Optional: "path content name baseDirectory onConflict"),
-        new("playlists_remote_list", "List remote sync sources (sanitized, no credentials or URLs) and optionally query local/remote playlists for one sourceId (returns opaque accountKey token; never enrolls). Online-only.", Optional: "sourceId"),
-        new("playlists_remote_pull", "Pull one or more remote playlists into local library by remoteGuids. Online-only, tier 2+, no batch undo.", "sourceId remoteGuids", "accountKey"),
-        new("playlists_remote_publish", "Queue a local playlist to be published to a remote sync source. Online-only, tier 2+, no batch undo.", "sourceId playlistId"),
-        new("playlists_remote_bind", "Bind an existing local playlist to a remote playlist by remoteGuid. Online-only, tier 2+, no batch undo.", "sourceId playlistId remoteGuid", "chosenName"),
-        new("playlists_remote_detach", "Detach a local playlist from its remote sync binding without deleting the remote playlist. Online-only, tier 2+, no batch undo.", "sourceId playlistId", "remoteGuid accountKey"),
-        new("playlists_remote_delete", "Request synchronized deletion of a bound local and remote playlist pair (requires remoteGuid). Online-only, tier 2+, no batch undo.", "sourceId playlistId remoteGuid", "accountKey"),
-        new("playlists_remote_sync", "Trigger immediate remote sync (or push=true) for a playlist-sync-enabled sourceId (may also drain pending favorites/playback sync on that source). Online-only, tier 2+.", "sourceId", "push"),
+        new("playlists_import_m3u8", "Both routes scan new local media, expand CUE sheets and check cached remote versions without downloading URLs. Import a playlist from either a local .m3u8/.m3u file path (reuses incremental import; optional onConflict skip|replace) or inline M3U8 content+name (optional baseDirectory). Tier 2+, no batch undo.", Optional: "path content name baseDirectory onConflict"),
+        new("playlists_remote_list", "List remote sync sources (sanitized, no credentials or URLs) and optionally query local/remote playlists for one sourceId (returns opaque accountKey token; never enrolls).", Optional: "sourceId network"),
+        new("playlists_remote_pull", "Pull one or more remote playlists into local library by remoteGuids. Tier 2+, no batch undo.", "sourceId remoteGuids", "accountKey network"),
+        new("playlists_remote_publish", "Queue a local playlist to be published to a remote sync source. Tier 2+, no batch undo.", "sourceId playlistId", "network"),
+        new("playlists_remote_bind", "Bind an existing local playlist to a remote playlist by remoteGuid. Tier 2+, no batch undo.", "sourceId playlistId remoteGuid", "chosenName network"),
+        new("playlists_remote_detach", "Detach a local playlist from its remote sync binding without deleting the remote playlist. Tier 2+, no batch undo.", "sourceId playlistId", "remoteGuid accountKey network"),
+        new("playlists_remote_delete", "Offline requires network=allow, accountKey and snapshotToken from remote-list. Preview first, then send apply, planHash, planToken and requestId. Legacy online calls without snapshotToken delete immediately.", "sourceId playlistId remoteGuid", "accountKey network snapshotToken apply planHash planToken requestId"),
+        new("playlists_remote_sync", "Trigger immediate remote sync (or push=true) for a playlist-sync-enabled sourceId (may also drain pending favorites/playback sync on that source). Tier 2+.", "sourceId", "push network"),
         new("playback_status", "Read current playback state, track brief (format/sampleRate/bitDepth/bitRate/channels, no file paths), position, volume, play mode and queue summary. Online-only.", Optional: ""),
         new("playback_queue_list", "Page the current playback queue in playback order (0-based position) with queueEntryId and isCurrent. Online-only.", Optional: "offset limit"),
         new("playback_control", "Send playback transport control (play, pause, toggle, next, previous). launch=true can start the player in background for play only. Tier 2+.", "action", "launch"),
@@ -102,11 +103,11 @@ internal sealed partial class McpTools(int access)
         new("shaders_set_params", "Validate and persist one or more shader parameter values (Slider/Toggle 0|1/Choice index) for shaderId. Online-only, tier 2+.", "shaderId params"),
         new("shaders_reset_params", "Reset specified parameter keys (or all parameters) of a shader (defaults to active shader). Online-only, tier 2+.", Optional: "shaderId keys"),
         new("maintenance_sources", "List configured local library folders and remote sources (sanitized: no paths, credentials or URLs). Offline omits live progress.", Optional: ""),
-        new("maintenance_scan_status", "Read current local library busy flag and remote source scan statuses. Online-only.", Optional: ""),
-        new("maintenance_scan_trigger", "Queue a non-blocking local folder or remote source scan (at most one of scope, folderId or sourceId). Returns immediately without waiting for scan completion. Online-only, tier 2+.", Optional: "scope folderId sourceId"),
-        new("maintenance_sync_status", "Read remote sync configuration and status across sources (sanitized: no credentials or URLs). Online-only.", Optional: "sourceId"),
-        new("maintenance_sync_issues", "List unresolved remote sync conflicts/issues (optionally filtered by sourceId). Online-only.", Optional: "sourceId"),
-        new("maintenance_sync_resolve", "Resolve a remote sync issue using keep-local, use-remote or retry when permitted by issue flags. Online-only, tier 2+.", "sourceId issueId resolution"),
+        new("maintenance_scan_status", "Read current local library busy flag and remote source scan statuses. Offline exposes durable scan counts only.", Optional: ""),
+        new("maintenance_scan_trigger", "Queue a non-blocking local folder or remote source scan (at most one of scope, folderId or sourceId). Returns immediately without waiting for scan completion. Tier 2+. Offline remote scans require network=allow.", Optional: "scope folderId sourceId requestId network"),
+        new("maintenance_sync_status", "Read remote sync configuration and status across sources (sanitized: no credentials or URLs). Offline sync-status requires view=saved.", Optional: "sourceId view"),
+        new("maintenance_sync_issues", "List unresolved remote sync conflicts/issues (optionally filtered by sourceId). Use cursor and limit for saved issues.", Optional: "sourceId cursor limit"),
+        new("maintenance_sync_resolve", "Resolve a remote sync issue using keep-local, use-remote or retry when permitted by issue flags. Tier 2+. Offline requires ifRevision.", "sourceId issueId resolution", "ifRevision"),
         new("maintenance_analysis_status", "Read current audio analysis progress snapshot (enabled, running, completed, discovered, pending, failed, phase). Online-only.", Optional: ""),
         new("maintenance_cache_stats", "Read cache disk usage breakdown. WebDAV includes remote audio. Uncounted scopes are reported.", Optional: ""),
         new("maintenance_cache_trim", "Clear remote audio cache and/or CLI transcoded audio cache. Offline and dryRun require scope cli-audio. audio and all require the player.", Optional: "scope dryRun")
@@ -281,7 +282,9 @@ internal sealed partial class McpTools(int access)
         "target" => new() { ["type"] = "string", ["description"] = "Target language, default zh-CN. Keep identical across export, preview and stage.", ["maxLength"] = 64 },
         "missing" => new() { ["type"] = "string", ["description"] = "Comma-separated fields, any missing. " + string.Join(",", LibraryReader.Fields) },
         "search" => new() { ["type"] = "string", ["description"] = "Non-blank substring match (ASCII case-insensitive) against title, artist, album or file path.", ["minLength"] = 1, ["maxLength"] = 128 },
-        "cursor" => Text(256),
+        "network" => new() { ["type"] = "string", ["enum"] = Strings("allow") },
+        "snapshotToken" or "planToken" => Text(4096),
+        "cursor" => Text(toolName == "maintenance_sync_issues" ? 4096 : 256),
         "dryRun" or "archiveExpired" or "pruneOrphans" or "vacuum" or "includeRemote" or "pinCueTracks" or "overwrite" or "push" or "favorite" or "apply" or "clear" => new() { ["type"] = "boolean" },
         "view" => new() { ["type"] = "string", ["enum"] = Strings("saved", "live") },
         "static" => new() { ["type"] = "boolean" },
@@ -320,7 +323,7 @@ internal sealed partial class McpTools(int access)
         access < 3 && tool.Name == "lyrics_romanize" && key is "apply" or "planHash" or "planToken" or "requestId" or "writeFile" ||
         tool.Definition.Kind == Execution.Extension &&
         (access < 2 && key is "includePath" or "export" || access < 3 && key is "asJob" or "requestId" ||
-         access < 3 && tool.Name == "playlists_generate" && key is "apply" or "planHash" or "planToken");
+         access < 3 && tool.Name is "playlists_generate" or "convert" && key is "apply" or "planHash" or "planToken");
 
     private JsonObject FieldSchema(Tool tool, string key)
     {
@@ -331,6 +334,7 @@ internal sealed partial class McpTools(int access)
         if (CatalogActions.Descriptions.Contains(tool.Definition)) return CatalogSchema(key, tool.Name);
         if (ArtActions.Descriptions.Contains(tool.Definition)) return ArtSchema(key, tool.Name);
         if (DiscoveryActions.Descriptions.Contains(tool.Definition)) return DiscoverySchema(key, tool.Name);
+        if (TransferActions.Descriptions.Contains(tool.Definition)) return TransferSchema(key, tool.Name);
         if (SmartActions.Descriptions.Contains(tool.Definition)) return SmartSchema(key, tool.Name);
         return JobsSchema(key, tool.Name);
     }
@@ -352,7 +356,7 @@ internal sealed partial class McpTools(int access)
                     continue;
                 if (!Restricted(tool, key)) properties[key] = FieldSchema(tool, key);
             }
-            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || (tool.Name is "library_doctor" or "playlists_generate" or "lyrics_export_lrc" or "lyrics_romanize" && access >= 3);
+            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || (tool.Name is "library_doctor" or "playlists_generate" or "lyrics_export_lrc" or "lyrics_romanize" or "convert" && access >= 3);
             list.Add((JsonNode)new JsonObject
             {
                 ["name"] = tool.Name, ["description"] = tool.Description + " " + tool.Definition.Help +
@@ -405,6 +409,7 @@ internal sealed partial class McpTools(int access)
                 CatalogActions.Descriptions.Contains(tool.Definition) ? BindCatalog(name, args) :
                 ArtActions.Descriptions.Contains(tool.Definition) ? BindArt(name, args) :
                 DiscoveryActions.Descriptions.Contains(tool.Definition) ? BindDiscovery(name, args) :
+                TransferActions.Descriptions.Contains(tool.Definition) ? BindTransfer(name, args) :
                 SmartActions.Descriptions.Contains(tool.Definition) ? BindSmart(name, args) : BindJobs(name, args);
             string route = Str("mode") ?? "auto";
             var action = AutomationCommands.Describe(extension);
@@ -581,7 +586,8 @@ internal sealed partial class McpTools(int access)
                 RemoteGuids: StrArray("remoteGuids"),
                 AccountKey: Str("accountKey"),
                 ChosenName: Str("chosenName"),
-                Push: OptFlag("push"));
+                Push: OptFlag("push"), Network: Str("network"), SnapshotToken: Str("snapshotToken"),
+                Apply: OptFlag("apply"), PlanHash: Str("planHash"), PlanToken: Str("planToken"));
         }
         PlaybackCommand? playback = null;
         if (command == "playback")
@@ -697,11 +703,12 @@ internal sealed partial class McpTools(int access)
                 FolderId: OptNum("folderId"),
                 SourceId: OptNum("sourceId"),
                 IssueId: OptLong("issueId"),
-                Resolution: Str("resolution"), DryRun: Flag("dryRun"));
+                Resolution: Str("resolution"), DryRun: Flag("dryRun"), Details: true, Network: Str("network"),
+                View: Str("view"), Cursor: Str("cursor"), Limit: OptNum("limit"), Revision: Str("ifRevision"));
         }
         var query = new Query(command,
             command is "tracks" or "missing" or "original_missing" or "batch" ? Num("limit", 20) : 20,
-            Str("cursor"), Str("missing"),
+            command == "maintenance" ? null : Str("cursor"), Str("missing"),
             command is "export" or "audio_export" ? Num("musicId") : 0,
             Str("target") ?? "zh-CN", items, Batch: batch,
             Search: command == "tracks" ? Str("search") : null,
@@ -721,6 +728,8 @@ internal sealed partial class McpTools(int access)
             MinSampleRate: command == "tracks" ? OptNum("minSampleRate") : null,
             MinBitDepth: command == "tracks" ? OptNum("minBitDepth") : null,
             Capabilities: command == "capabilities" ? new(Str("command"), Flag("available"), access) : null);
+        if (name is "maintenance_scan_trigger" or "playlists_remote_delete")
+            query = query with { RequestId = Str("requestId") };
         if (tool.Definition.Kind == Execution.Collection)
             query = query with { RequestId = Str("requestId"), IfRevision = Str("ifRevision"), DryRun = Flag("dryRun") };
         var description = AutomationCommands.Describe(query);

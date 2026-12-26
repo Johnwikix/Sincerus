@@ -187,7 +187,7 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
     Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*' OR name GLOB 'SmartPlaylistRule*'") == 0,
-        "backup predates v23-v31 automation objects");
+        "backup predates v23-v32 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -385,6 +385,7 @@ OpenLibrary(v28Dir, local, _ => throw new InvalidOperationException("Repeated v2
 Console.WriteLine("PASS v28 receipt, DDL rollback, independent backup restore, reuse, v29 reopen");
 
 VerifySchemaUpgrade(29, "AutomationJob", "IX_AutomationJob_Created", RemoveJobSchema);
+VerifySchemaUpgrade(31, "AutomationResource", "IX_AutomationResource_Target", RemoveWorkSchema);
 VerifySchemaUpgrade(30, "SmartPlaylistRule", "IX_SmartPlaylistRule_Due", RemoveSmartSchema);
 
 void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<SQLiteConnection> remove)
@@ -427,7 +428,7 @@ void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<S
         CheckVersionAndHealth(db, currentVersion);
         Check(backup != null && retry == backup, $"v{sourceVersion} backup reused");
         Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
-              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationJob','AutomationJobItem','SmartPlaylistRule')") == 3 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationJob','AutomationJobItem','SmartPlaylistRule','AutomationResource','AutomationWork','AutomationTransferLedger')") == 6 &&
               db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?", index) == 1,
               $"{table} schema and receipt");
         if (sourceVersion >= 30)
@@ -447,8 +448,17 @@ void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<S
     Console.WriteLine($"PASS v{sourceVersion} receipt, DDL rollback, independent backup restore, reuse, v{currentVersion} reopen");
 }
 
+void RemoveWorkSchema(SQLiteConnection db)
+{
+    db.Execute("DROP TRIGGER IF EXISTS AutomationResource_Delete");
+    db.Execute("DROP TABLE IF EXISTS AutomationResource");
+    db.Execute("DROP TABLE IF EXISTS AutomationWork");
+    db.Execute("DROP TABLE IF EXISTS AutomationTransferLedger");
+}
+
 void RemoveSmartSchema(SQLiteConnection db)
 {
+    RemoveWorkSchema(db);
     foreach (string table in new[] { "Music", "Song", "WebDavSource", "PlaybackHistory" })
         foreach (string operation in new[] { "INSERT", "UPDATE", "DELETE" })
             db.Execute($"DROP TRIGGER IF EXISTS SmartPlaylistRule_{table}_{operation}");

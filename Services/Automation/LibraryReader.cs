@@ -81,16 +81,21 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
     // 在 SQLite 快照中只复制有界数据。文件、缓存、解析和管道 I/O 均在事务外。
     internal void Capture(sqlite3 db) => Capture(db, true);
 
-    internal void Capture(sqlite3 db, bool planGroups)
+    internal void Capture(sqlite3 db, bool planGroups, int[]? transferIds = null)
     {
         CheckAccess(db);
         if (query.Command == "status") return;
-        bool lyrics = query.Lyric != null || query.Command is "missing" or "export" or "original_missing" or "audio_export" ||
+        bool lyrics = transferIds != null || query.Lyric != null || query.Command is "missing" or "export" or "original_missing" or "audio_export" ||
             query.Items?.Any(p => p.Lines != null || p.IsLyricsProposal) == true;
         int after = 0;
         int upper;
         string filter;
-        if (query.Items != null)
+        if (transferIds != null)
+        {
+            upper = int.MaxValue;
+            filter = "m.Id IN (" + string.Join(",", transferIds.Select(id => id.ToString(CultureInfo.InvariantCulture))) + ")";
+        }
+        else if (query.Items != null)
         {
             upper = int.MaxValue;
             filter = "m.Id IN (" + string.Join(",", query.Items.Select(p => p.MusicId.ToString(CultureInfo.InvariantCulture))) + ")";
@@ -148,15 +153,15 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         string searchClause = searchPattern != null
             ? " AND (m.Title LIKE ? ESCAPE '\\' OR m.Author LIKE ? ESCAPE '\\' OR m.Album LIKE ? ESCAPE '\\' OR m.Path LIKE ? ESCAPE '\\')"
             : "";
-        int limit = query.Items?.Length ?? query.Lyric?.Limit ?? (query.Lyric != null ? 50 : lyrics ? Math.Min(32, query.Limit) : query.Limit);
-        bool includeRemote = query.Lyric != null && query.Items == null || query.Command == "tracks" && (query.IncludeRemote == true || query.SourceId is > 0);
+        int limit = transferIds?.Length ?? query.Items?.Length ?? query.Lyric?.Limit ?? (query.Lyric != null ? 50 : lyrics ? Math.Min(32, query.Limit) : query.Limit);
+        bool includeRemote = transferIds != null || query.Lyric != null && query.Items == null || query.Command == "tracks" && (query.IncludeRemote == true || query.SourceId is > 0);
         string sourceFilter = includeRemote ? "" : " AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0";
         var extraWhere = new StringBuilder();
         var extraBinds = new List<object>();
-        if (query.Lyric != null)
+        if (query.Lyric != null || transferIds != null)
         {
             extraWhere.Append(" AND (COALESCE(m.CueTrackNo,0)=0 OR (m.CueMappingActive=1 AND m.StartSample>=0 AND m.EndSample>m.StartSample AND m.SampleRate>0))");
-            if (query.Lyric.SourceId is int selected)
+            if (query.Lyric?.SourceId is int selected)
             {
                 extraWhere.Append(" AND COALESCE(m.SourceId,0)=?");
                 extraBinds.Add(selected);
@@ -226,7 +231,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
                 AND COALESCE(m.IsDetached,0)=0 AND COALESCE(m.IsMissing,0)=0 AND COALESCE(m.IsCueContainer,0)=0
             ORDER BY m.Id LIMIT {limit + 1}
             """);
-        if (query.Items is null)
+        if (query.Items is null && transferIds == null)
         {
             raw.sqlite3_bind_int(row, 1, after);
             int bind = 2;
@@ -309,7 +314,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         {
             string idList = string.Join(",", _tracks.Select(t => t.Track.MusicId.ToString(CultureInfo.InvariantCulture)));
             var byId = _tracks.ToDictionary(t => t.Track.MusicId);
-            if (query.Lyric != null) LyricContext.Capture(db, idList, byId, ref size);
+            if (query.Lyric != null || transferIds != null) LyricContext.Capture(db, idList, byId, ref size);
             if (query.Command != "original_missing")
             {
                 using var tRow = new BatchSql(db, $"""

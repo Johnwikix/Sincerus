@@ -51,6 +51,11 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
     }
 
     internal HashSet<(string Key, long Length)>? CachedMedia { get; private set; }
+    internal IMaintenanceRuntime? Runtime => runtime;
+#if !SINCERUS_CLI
+    internal SQLite.SQLiteAsyncConnection? NativeDb { get; init; }
+    internal SQLite.SQLiteConnection Connection => NativeDb?.GetConnection() ?? throw new InvalidOperationException();
+#endif
     internal Query Query => query;
     internal Registration Grant => grant;
     internal string Local => local;
@@ -73,10 +78,17 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
     internal Task<T> ReadAsync<T>(Func<sqlite3, T> read) => RunAsync(false, read);
     internal Task<T> WriteAsync<T>(Func<sqlite3, T> write) => RunAsync(true, write);
 
+    internal AutomationContext WithToken(CancellationToken linked) =>
+        new(query, grant, local, databasePath, online, linked, transaction, metadata, publish, maintenance, runtime, holdFiles, publishSmart)
+#if !SINCERUS_CLI
+        { NativeDb = NativeDb }
+#endif
+        ;
+
     internal AutomationContext ForPage(Query page) =>
         new(page, grant, local, databasePath, online, token, transaction);
 
-    private void Verify()
+    internal void Verify()
     {
         token.ThrowIfCancellationRequested();
         AutomationCommands.Authorize(AutomationCommands.Describe(query), grant);
@@ -116,6 +128,7 @@ internal sealed class AutomationContext(Query query, Registration grant, string 
                 "art" => ArtActions.ExecuteAsync(this),
                 "discovery" => DiscoveryActions.ExecuteAsync(this, runtime),
                 "smart" => SmartActions.ExecuteAsync(this),
+                "transfer" => TransferActions.ExecuteAsync(this),
                 "maintenance" => MaintenanceQueries.ExecuteAsync(this, runtime),
                 "jobs" or "catalog" => JobActions.ExecuteAsync(this),
                 _ => throw new InvalidDataException("invalid_arguments")

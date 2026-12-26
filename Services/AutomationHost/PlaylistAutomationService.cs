@@ -45,13 +45,14 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         }
     }
 
-    private static InvalidDataException MapRemoteSyncException(RemoteSyncException ex) => new(ex.Failure switch
+    internal static InvalidDataException MapRemoteSyncException(RemoteSyncException ex) => new(ex.Failure switch
     {
         RemoteSyncFailure.Authentication => "remote_auth_required",
         RemoteSyncFailure.Forbidden => "remote_forbidden",
         RemoteSyncFailure.NotFound => "not_found",
         RemoteSyncFailure.AccountChanged => "remote_account_changed",
         RemoteSyncFailure.Connection => "remote_connection_failed",
+        RemoteSyncFailure.RateLimited => "remote_rate_limited",
         RemoteSyncFailure.PlaylistChanged => "state_conflict",
         RemoteSyncFailure.Rejected => "remote_rejected",
         RemoteSyncFailure.InvalidResponse => "remote_invalid_response",
@@ -199,6 +200,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
                     nameof(RemoteSyncFailure.Authentication) => "remote_auth_required",
                     nameof(RemoteSyncFailure.Forbidden) => "remote_forbidden",
                     nameof(RemoteSyncFailure.Connection) => "remote_connection_failed",
+                    nameof(RemoteSyncFailure.RateLimited) => "remote_rate_limited",
                     nameof(RemoteSyncFailure.AccountChanged) => "remote_account_changed",
                     nameof(RemoteSyncFailure.InvalidResponse) => "remote_invalid_response",
                     nameof(RemoteSyncFailure.NotFound) => "not_found",

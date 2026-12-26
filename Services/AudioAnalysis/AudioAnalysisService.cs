@@ -18,7 +18,7 @@ public sealed class AudioAnalysisService(MusicDatabaseService database, RemoteAu
     ILogger<AudioAnalysisFailureLog>? failureLogger = null) : WinUIMusicPlayer.Services.Recommendations.IAudioRecommendationSource, IAudioAnalysisSettingsSource
 {
     private sealed record RetryRequest(long FailureCutoff);
-    private static readonly TimeSpan FailureBackoff = TimeSpan.FromHours(24);
+    internal static readonly TimeSpan FailureBackoff = TimeSpan.FromHours(24);
     private readonly AudioAnalysisFailureLog _failures = new(failureLogger);
     private Task _failureLoop = Task.CompletedTask;
     private RetryRequest? _retry;
@@ -350,7 +350,7 @@ public sealed class AudioAnalysisService(MusicDatabaseService database, RemoteAu
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
-    private static string Fingerprint(AnalysisSource source, FileInfo file)
+    internal static string Fingerprint(AnalysisSource source, FileInfo file)
     {
         // 远程完整缓存的mtime由LRU播放触碰更新，不能把它当成音频版本。
         return source.SourceId == 0

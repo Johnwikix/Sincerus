@@ -11,7 +11,8 @@ internal static partial class Program
   sincerus-cli.exe analysis get --music-id M
   sincerus-cli.exe analysis missing [--state missing|stale|failed|unsupported] [--source-id S] [--limit 1..200] [--cursor C]
     Continue while discovery.cursor exists, even on empty pages. No analysis or cache initialization.
-  sincerus-cli.exe analysis retry --request-id R  (accept one live retry pass for existing failures only)
+  sincerus-cli.exe analysis retry --request-id R  (retry existing failures once, without enabling analysis)
+    Online: maintenance analysis-status. Offline: jobs get <jobId>. Only complete remote cache files are used.
   sincerus-cli.exe recommend similar --music-id M [--fallback tags]
   sincerus-cli.exe recommend personal [--batch N]
   sincerus-cli.exe recommend rediscover [--older-than-days N]  (default 90)
@@ -64,7 +65,7 @@ internal sealed partial class McpTools
     [
         new("analysis_get", "Check committed features for one version. Reports analysis enablement separately. Never starts analysis.", "musicId"),
         new("analysis_missing", "Check pages of candidate versions. Counts refer to the scanned page. Continue even on empty pages while cursor exists. An unavailable cache is unknown.", Optional: "state sourceId limit cursor"),
-        new("analysis_retry", "Request one live pass over failures existing now. Requires enabled analysis and requestId. Acceptance does not mean completion.", "requestId"),
+        new("analysis_retry", "Retry existing failures once. Requires enabled analysis and requestId. Offline returns jobs.jobId on acceptance. Check jobs_get offline or maintenance_analysis_status online.", "requestId"),
         new("recommend_similar", "Rank distinct songs by calibrated audio similarity. Tags are a fallback only when explicitly selected.", "musicId", "fallback " + DiscoveryFilters),
         new("recommend_personal", "Use saved preferences, recent exposure and available local signals. Batch defaults to zero. No network or exposure writes.", Optional: "batch " + DiscoveryFilters),
         new("recommend_rediscover", "Rank previously heard songs last played at least olderThanDays ago (default 90).", Optional: "olderThanDays " + DiscoveryFilters),

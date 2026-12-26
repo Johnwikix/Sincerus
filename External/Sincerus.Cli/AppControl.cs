@@ -150,7 +150,7 @@ internal static partial class Commands
                     if (ControlSession.Read() != null) continue;
                     last = new("stopped");
                     if (status || quit) return Result("ok", "offline");
-                    child = StartPlayer(launch || options?.Background == true);
+                    child = AutomationProcess.StartPlayer(launch || options?.Background == true);
                     if (child == null) return Result("not_ready");
                     started = true;
                     last = new("starting");
@@ -170,50 +170,6 @@ internal static partial class Commands
             child?.Dispose();
         }
     }
-
-    // Process.Start on Windows can pass inheritable CLI/MCP pipes through to the player.
-    // These pipes must reach EOF on CLI exit, even if the player runs for hours.
-    private static unsafe SafeProcessHandle? StartPlayer(bool background)
-    {
-        const uint CreateNoWindow = 0x08000000;
-        const uint UseStdHandles = 0x100;
-        var startup = new StartupInfo { Size = (uint)sizeof(StartupInfo), Flags = UseStdHandles };
-        string exe = Path.Combine(AppContext.BaseDirectory, "Sincerus.exe");
-        string option = background ? ControlSession.Background : ControlSession.Foreground;
-        var command = $"\"{exe}\" {option}\0".ToCharArray();
-        fixed (char* buffer = command)
-        {
-            if (!CreateProcessW(exe, buffer, 0, 0, 0, CreateNoWindow, 0, AppContext.BaseDirectory,
-                    ref startup, out var process)) return null;
-            CloseHandle(process.Thread);
-            return new SafeProcessHandle(process.Process, ownsHandle: true);
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct StartupInfo
-    {
-        public uint Size;
-        public nint Reserved, Desktop, Title;
-        public uint X, Y, Width, Height, ConsoleWidth, ConsoleHeight, Fill, Flags;
-        public ushort Show, ReservedSize;
-        public nint ReservedBytes, Input, Output, Error;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ProcessInfo
-    {
-        public nint Process, Thread;
-        public uint Pid, Tid;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern unsafe bool CreateProcessW(string application, char* command, nint processAttributes,
-        nint threadAttributes, int inheritHandles, uint flags, nint environment, string directory,
-        ref StartupInfo startup, out ProcessInfo process);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(nint handle);
 
     [DllImport("kernel32.dll")]
     private static extern uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);

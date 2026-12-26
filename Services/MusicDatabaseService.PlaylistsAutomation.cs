@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using WinUIMusicPlayer.Services.WebDav;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.WinUI;
@@ -49,8 +51,33 @@ public partial class MusicDatabaseService
         Dictionary<(PlaylistTrackRequest Key, int? Requested), Match?> committed = [];
         Dictionary<int, bool> verified = [];
         plan.CanResolve = entry => PlaylistTrackRequest.From(entry) is { } key &&
-            prepared.TryGetValue(key, out var item) && !item.IsUnavailable;
-        plan.Cached = id => VerifyPreparedPlaylistRemote((SQLiteConnection)op.Connection!, id, batch, remote, verified);
+            prepared.TryGetValue(key, out var item) && !item.IsUnavailable && (item.Cue == null || item.Cue.IsCurrent());
+        plan.Cached = Cached;
+        bool Cached(int id)
+        {
+            if (verified.TryGetValue(id, out bool exists)) return exists;
+            if (!VerifyPreparedPlaylistRemote((SQLiteConnection)op.Connection!, id, batch, remote, verified)) return false;
+            // 无窗口缓存实例收不到其他进程的淘汰事件。提交前复核当前完整文件和实际长度。
+            var item = remote[id];
+            var path = _playlistAudioCache.Policy is { } policy
+                ? Path.Combine(WebDavCachePaths.Audio(policy.Root), RemoteAudioCache.GetKey(
+                    RemoteTrackResource.Identity(item.Track), RemoteTrackResource.Entry(item.Track)) + ".audio")
+                : null;
+            try
+            {
+                if (path != null && LibraryLocation.IsLocalFile(path, AutomationIdentity.Local))
+                {
+                    using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    _ = AutomationIdentity.Key(file, path);
+                    if (RandomAccess.GetLength(file) == item.Track.Length &&
+                        ReadPlaylistCacheAvailability(item.Track) == item.Availability) return true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { }
+            batch.ProbedRemoteAvailability.Remove(id);
+            verified[id] = false;
+            return false;
+        }
         plan.ResolveExternal = Resolve;
         plan.Publish = result =>
         {

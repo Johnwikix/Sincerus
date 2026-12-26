@@ -21,8 +21,11 @@ internal static class Program
                 await JellyfinSyncChecks.RunAsync(deadline.Token);
                 await CrossProtocolSyncChecks.RunAsync(deadline.Token);
                 await LostSyncResponseChecks.RunAsync(deadline.Token);
+                await HeadlessProviderChecks.RunAsync(deadline.Token);
             }
             else if (args is ["catalog-storage-gate"]) await RemoteVersionSyncChecks.RunAsync(deadline.Token, includeStorageReport: true);
+            else if (args is ["serve-providers", var package]) await ProviderLoopback.ListenAsync(package, deadline.Token);
+            else if (args is ["headless-providers"]) await HeadlessProviderChecks.RunAsync(deadline.Token);
             else if (args[0] == "sync-manual") await ManualRemoteSyncChecks.RunAsync(deadline.Token);
             else if (args[0] == "sync-live") await LiveRemoteSyncChecks.RunAsync(deadline.Token);
             else await RunLiveAsync(args[0], deadline.Token);

@@ -65,7 +65,7 @@ internal static class CollectionReceipts
         Registration grant, Action<sqlite3> verify, CancellationToken token)
     {
         var reply = saved.Result;
-        if (saved.Command == "lyrics export-lrc" && AutomationCommands.EffectiveTier(grant) < 3)
+        if (saved.Command is "convert" or "devices sync" or "lyrics export-lrc" && AutomationCommands.EffectiveTier(grant) < 3)
             throw new UnauthorizedAccessException();
         if (reply.ReceiptState != "pending") return reply;
         string path = (reply.Playlist?.Export?.OutputPath ?? reply.Favorites?.Export?.OutputPath)!;

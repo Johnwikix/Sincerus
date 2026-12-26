@@ -44,7 +44,8 @@ try {
             Set-PlayerState 'stop' 'closed'
             $proc.Dispose()
             $proc = $null
-            $null = Invoke-Query 'offline' $retry 'online_required'
+            $replayed = Invoke-Query 'offline' $retry
+            Assert-Fixture ($replayed.expiresAt -eq $once.expiresAt) 'Offline retry repeated a receipted online request'
             $receipt = Invoke-Query 'offline' @('request','status','analysis.1')
             Assert-Fixture ($receipt.discovery.state -eq 'no_failures') 'Missing live retry receipt after shutdown'
         }

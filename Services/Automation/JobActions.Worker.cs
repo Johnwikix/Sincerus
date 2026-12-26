@@ -9,7 +9,7 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal static partial class JobActions
 {
-    private sealed record Work(string JobId, string Kind, Query Payload, int Generation, int Sequence, string? Cursor);
+    internal sealed record Work(string JobId, string Kind, Query Payload, int Generation, int Sequence, string? Cursor);
 
     // 每次领取仅执行一个可核对的单元。执行人持有独占文件句柄，旧管道回调还需通过代次条件。
     private static Work? Claim(sqlite3 db, AutomationContext context, JobCommand command)
@@ -35,9 +35,9 @@ internal static partial class JobActions
                 id, job.Version);
             return null;
         }
-        var payload = JsonSerializer.Deserialize(row.Text(0)!, AutomationJson.Default.Query)!;
+        var payload = ReadPayload(grant, id, row.Text(0)!);
         var expected = AutomationCommands.Describe(payload);
-        if (expected.Command != (job.Kind == "backup" ? "library backup" : "library doctor") || !expected.Mutates)
+        if (!Matches(job.Kind, expected.Command) || !expected.Mutates)
             throw new InvalidDataException("state_conflict");
         AutomationCommands.Authorize(expected, grant);
         var work = new Work(id, job.Kind, payload, row.Int(2) + 1, job.CommittedPosition + 1, row.Text(1));
@@ -69,6 +69,8 @@ internal static partial class JobActions
                 return new("ok", Jobs: new(MoreWork: false));
             }
 
+            if (work.Kind != "doctor")
+                return await ExecuteWorkAsync(context, work).ConfigureAwait(false);
             var page = work.Payload with
             {
                 RequestId = null, Catalog = work.Payload.Catalog! with { AsJob = false, Cursor = work.Cursor }

@@ -13,6 +13,10 @@ param(
     [switch]$ArtOnly,
     [switch]$ControlOnly,
     [switch]$LyricOnly,
+    [switch]$ScanOnly,
+    [switch]$TransferOnly,
+    [switch]$ProvidersOnly,
+    [switch]$RemoteOnly,
     [switch]$SavedOnly,
     [switch]$SmartOnly,
     [switch]$DiscoveryOnly,
@@ -218,6 +222,24 @@ try {
     if ($LyricOnly) {
         . "$PSScriptRoot\Mcp.ps1"
         . "$PSScriptRoot\Lyric.ps1"
+        return
+    }
+    if ($ScanOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Scan.ps1"
+        return
+    }
+    if ($TransferOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Transfer.ps1"
+        return
+    }
+    if ($ProvidersOnly) {
+        . "$PSScriptRoot\Providers.ps1"
+        return
+    }
+    if ($RemoteOnly) {
+        . "$PSScriptRoot\Remote.ps1"
         return
     }
     if ($SavedOnly) {

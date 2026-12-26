@@ -67,7 +67,7 @@ public sealed class AnalysisRepository(SQLiteAsyncConnection connection, Func<st
     private string Table => cacheRoot is null ? "main.AnalysisRecord" : "features.AnalysisRecord";
     private string FailureIndex => "CREATE INDEX IF NOT EXISTS " + (cacheRoot is null ? "main" : "features") +
         ".IX_AnalysisRecord_Failures ON AnalysisRecord(MusicId) WHERE " + FailedRecord;
-    private const string FailedRecord = "Version=2 AND RetryAfterTicks>0 AND length(Data)=0";
+    internal const string FailedRecord = "Version=2 AND RetryAfterTicks>0 AND length(Data)=0";
     /// <summary>缓存位置变化后按需切换连接；连接锁同时保护 ATTACH 和借用 BLOB 的生命周期。</summary>
     private void EnsureCache(SQLiteConnection database)
     {

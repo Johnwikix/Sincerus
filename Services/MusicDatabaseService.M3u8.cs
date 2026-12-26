@@ -523,7 +523,8 @@ public partial class MusicDatabaseService
                 continue;
             }
             if (!readable.Contains(entry.Path)) continue;
-            if (hint is { IsMissing: false } && request.Start is null && request.Stop is null)
+            if (hint is { IsMissing: false } && request.Start is null && request.Stop is null &&
+                (localPathPolicy == null || request.Track.CueTrack == 0))
                 prepared.Add(request, new(hint));
             else if (entry.TryGetCue(out int trackNumber, out string cuePath))
             {

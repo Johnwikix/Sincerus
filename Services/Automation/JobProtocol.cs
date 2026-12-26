@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
+using System.Text.Json;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
@@ -28,7 +29,7 @@ internal sealed record JobCommand(string Command, string? JobId = null, string? 
         {
             "library backups" when Kind is null or "manual" or "migration" or "all" => page with { Kind = Kind },
             "library backup" => simple with { Label = Label },
-            "jobs list" when (State == null || States.Contains(State)) && Kind is null or "backup" or "doctor" =>
+            "jobs list" when (State == null || States.Contains(State)) && Kind is null or "backup" or "doctor" or "convert" or "devices-scan" or "devices-sync" or "scan-local" or "scan-remote" or "analysis-retry" =>
                 page with { Kind = Kind, State = State },
             "jobs get" when ValidId(JobId) => page with { JobId = JobId },
             "jobs cancel" when ValidId(JobId) => simple with { JobId = JobId },
@@ -43,13 +44,14 @@ internal sealed record JobCommand(string Command, string? JobId = null, string? 
 internal sealed record JobSummary(string JobId, string Kind, string State, int Version, DateTimeOffset CreatedAt,
     string? Executor, string Stage, int Completed, int Failed, int Skipped, int CommittedPosition, bool Resumable,
     string? Error = null);
-internal sealed record JobItem(int Sequence, string Stage, string? BackupId = null, CatalogResult? Doctor = null);
+internal sealed record JobItem(int Sequence, string Stage, string? BackupId = null, CatalogResult? Doctor = null,
+    JsonElement? Data = null, string? Error = null);
 internal sealed record JobResult(string? JobId = null, JobSummary? Job = null, List<JobSummary>? Entries = null,
     List<JobItem>? Items = null, List<BackupSummary>? Backups = null, string? Cursor = null, bool? MoreWork = null);
 
 internal static partial class JobActions
 {
-    internal static readonly CommandDescription WorkerDescription = new("jobs step", Execution.Extension, Access: 3, Mutates: true, Timeout: 65);
+    internal static readonly CommandDescription WorkerDescription = new("jobs step", Execution.Extension, Access: 3, Mutates: true, Timeout: 3600);
     internal static readonly CommandDescription[] Descriptions =
     [
         new("library backups", Execution.Extension),

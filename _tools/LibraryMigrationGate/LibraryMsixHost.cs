@@ -18,9 +18,10 @@ namespace WinUIMusicPlayer.Services;
 // 仅测试发布编入。执行别名启动真实播放器入口，跳过 UI、单实例互斥和音频。
 internal static partial class LibraryMsixHost
 {
-    private sealed class FixtureCache(string local) : IMaintenanceRuntime
+    private sealed class FixtureCache(string local, MusicDatabaseService database, RemoteAudioCache cache) : IMaintenanceRuntime, IScanRuntime
     {
-        internal readonly RemoteAudioCache Cache = new();
+        internal readonly RemoteAudioCache Cache = cache;
+        public MusicDatabaseService Database => database;
         internal string Root => Path.Combine(local, "MusicCoverCache");
         internal string LeasedPath { get; private set; } = "";
         internal RemoteAudioCache.CacheFile? Lease;
@@ -55,12 +56,15 @@ internal static partial class LibraryMsixHost
         string marker = Path.Combine(local, "state.txt");
         try
         {
-            using var fixture = App.UseFixtureServices();
+            using var fixture = App.UseMediaServices();
             CheckGrantExpiry();
             var location = LibraryLocation.ForUser(local);
             var session = new PlayerLibrarySession();
-            var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, null!);
+            var audioCache = new RemoteAudioCache();
+            audioCache.Configure(false, Path.Combine(local, "MusicCoverCache"), null);
+            var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, audioCache);
             var db = await session.OpenAsync(location, service.InitializeFixtureSchemaAsync, _ => { }, _ => { }, _ => { }, default);
+            service.CompleteFixtureInitialization();
             // 只启用隔离包内的空账号，测试过程中不得读取用户凭据或启动网络同步。
             using var lastFmApi = new LastFmApiClient();
             await using var lastFmStore = new LastFmStore(null!, Path.Combine(local, "test-lastfm.json"));
@@ -92,7 +96,7 @@ internal static partial class LibraryMsixHost
                 File.AppendAllText(Path.Combine(local, "launch-count.txt"), "play\r\n");
                 return Task.FromResult(new Reply("queue_empty"));
             }
-            var cacheRuntime = new FixtureCache(local);
+            var cacheRuntime = new FixtureCache(local, service, audioCache);
             var host = new LibraryAutomationHost(db, location, service, editors, async engine =>
             {
                 // 发布回调已离开提交事务，此时结束宿主使调用者收不到回执。
@@ -122,6 +126,7 @@ internal static partial class LibraryMsixHost
                     File.Delete(command);
                     if (request == "stop") break;
                     if (await scale.HandleAsync(request)) continue;
+                    if (await HandleScanFixtureAsync(request, db, local)) continue;
                     if (await HandleConsistencyCheckAsync(request, db, service)) continue;
                     if (request.Split('|') is ["rebind-track", var rebindMusicText, var rebindSongText])
                     {
@@ -131,6 +136,9 @@ internal static partial class LibraryMsixHost
                     }
                     switch (request)
                     {
+                        case string setup when setup.StartsWith("provider-fixture|", StringComparison.Ordinal):
+                            await ConfigureProvidersAsync(db, setup["provider-fixture|".Length..]);
+                            continue;
                         case "revoke|multi|undo":
                             await db.ExecuteAsync("DELETE FROM AutomationApproval WHERE BatchId=? AND Direction=?", "multi", "undo");
                             continue;
@@ -189,6 +197,24 @@ internal static partial class LibraryMsixHost
                                 throw new InvalidDataException("Startup settings mismatch");
                             continue;
                         }
+                        case "seed-remote":
+                            await db.RunInTransactionAsync(c =>
+                            {
+                                c.Execute("""
+                                    INSERT INTO WebDavSource(Id,Name,Kind,Enabled,ConfigurationRevision,BaseUri,UserName)
+                                    VALUES(95,'Isolated',1,1,1,'https://127.0.0.1:1','private-test')
+                                    """);
+                                c.Execute("""
+                                    INSERT INTO RemoteSyncSource(SourceId,AccountKey,FavoritesEnabled,PlaylistsEnabled,Revision)
+                                    VALUES(95,'isolated-secret',1,1,1)
+                                    """);
+                                for (int i = 1; i <= 2; i++)
+                                    c.Execute("""
+                                        INSERT INTO RemoteSyncOperation(AccountKey,Kind,Title,LocalId,Conflict)
+                                        VALUES('95/isolated-secret','Favorite','Visible',?,1)
+                                        """, i);
+                            });
+                            continue;
                         case "seed-snapshots":
                             await db.RunInTransactionAsync(c =>
                             {
@@ -328,6 +354,50 @@ internal static partial class LibraryMsixHost
         {
             await File.WriteAllTextAsync(marker, ex.ToString());
             return 1;
+        }
+    }
+
+    private static async Task ConfigureProvidersAsync(SQLiteAsyncConnection db, string portText)
+    {
+        // Only this random test package can name its four disposable vault entries.
+        string package = Windows.ApplicationModel.Package.Current.Id.Name;
+        if (!package.StartsWith("Sincerus.LibraryTest.", StringComparison.Ordinal) ||
+            !ushort.TryParse(portText, out var port) || port is > 0 and < 1024)
+            throw new InvalidOperationException("Invalid test endpoint");
+        var vault = new Windows.Security.Credentials.PasswordVault();
+        foreach (var kind in Enum.GetValues<RemoteSourceKind>())
+        {
+            bool dav = kind == RemoteSourceKind.WebDav;
+            string resource = dav ? "OriginalSoundPlayer.WebDav" : "OriginalSoundPlayer.MediaCatalog";
+            string key = $"{package}.{kind}";
+            if (port == 0)
+            {
+                try { vault.Remove(vault.Retrieve(resource, key)); }
+                catch (Exception ex) when (ex.HResult == unchecked((int)0x80070490)) { }
+                continue;
+            }
+
+            var source = new WebDavSource
+            {
+                Kind = kind, Name = kind.ToString(), BaseUri = $"http://127.0.0.1:{port}/{kind}/",
+                CredentialKey = key, UserName = "listener", ReadMetadata = false
+            };
+            vault.Add(new Windows.Security.Credentials.PasswordCredential(resource, key, dav ? package : "v1:" + package));
+            await db.RunInTransactionAsync(sql =>
+            {
+                sql.Insert(source);
+                if (dav) return;
+                var identity = kind switch
+                {
+                    RemoteSourceKind.Jellyfin => new RemoteSources.RemoteAccountIdentity(kind, 4.ToString("x32"), 1.ToString("x32")),
+                    RemoteSourceKind.Navidrome => new RemoteSources.RemoteAccountIdentity(kind, source.BaseUri.TrimEnd('/'), source.UserName),
+                    _ => new RemoteSources.RemoteAccountIdentity(kind, "fixture-server", source.UserName)
+                };
+                RemoteSyncStore.RegisterNewSource(sql, source);
+                sql.Execute("UPDATE RemoteSyncSource SET AccountKey=?,PlaybackEnabled=0 WHERE SourceId=?", identity.AccountKey, source.Id);
+                sql.Execute("INSERT INTO RemoteSyncScope(AccountKey,SourceId) VALUES(?,?)", identity.AccountKey, source.Id);
+                sql.Execute("INSERT INTO PlayList(Id,Name,SortOrder) VALUES(?,?,1)", 700 + (int)kind, $"Publish {kind}");
+            });
         }
     }
 
@@ -590,6 +660,8 @@ public partial class MusicDatabaseService
                 throw new Exception("Acknowledgement lost active field or pending write");
         });
     }
+
+    internal void CompleteFixtureInitialization() => _initializedTcs.TrySetResult();
 
     internal Task InitializeFixtureSchemaAsync(SQLiteAsyncConnection db, LibraryDatabaseMigration.DatabaseVersion version)
     {

@@ -47,7 +47,7 @@ public sealed record RemoteSyncPlaylists(IReadOnlyList<RemoteLocalPlaylist> Loca
     string AccountKey = "");
 public sealed record RemoteTrackChoice(string Guid, string Name);
 public sealed record RemoteSyncIssue(long Id, string Kind, string Title, bool CanKeepLocal, bool CanUseRemote, bool CanRetry,
-    int SongId = 0, int LocalPlaylistId = 0, string? RemoteGuid = null);
+    int SongId = 0, int LocalPlaylistId = 0, string? RemoteGuid = null, string? Revision = null);
 public enum RemoteIssueResolution { KeepLocal = 1, UseRemote = 2, Retry = 3 }
 
 internal static class RemoteSyncStore

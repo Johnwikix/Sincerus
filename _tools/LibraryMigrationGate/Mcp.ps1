@@ -57,7 +57,7 @@ function Stop-McpSession {
 
 function Assert-McpCatalog($catalog, [string]$profile) {
     # The MCP session profile limits the tool surface independently of the player's persistent grant.
-    $expectedCounts = @{read=69; export=76; write=146}
+    $expectedCounts = @{read=70; export=79; write=151}
     Assert-Fixture ($catalog.Count -eq $expectedCounts[$profile] -and
         ($catalog.name | Sort-Object -Unique).Count -eq $catalog.Count) "Unexpected MCP $profile tool count"
     $status = ($catalog | Where-Object name -EQ 'library_status').description

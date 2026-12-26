@@ -1,0 +1,13 @@
+<Project>
+  <Import Project="../../External/Sincerus.Cli/Sincerus.Cli.csproj" />
+  <PropertyGroup>
+    <StartupObject>WinUIMusicPlayer.Services.Automation.TransferRegression</StartupObject>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../External/Sincerus.Cli/*.cs" />
+    <ProjectReference Remove="../Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+    <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+    <Content Include="../../Libraries/FFmpeg/x64/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

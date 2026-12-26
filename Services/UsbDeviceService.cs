@@ -355,6 +355,12 @@ namespace WinUIMusicPlayer.Services
             return new ExportPause(this);
         }
 
+        internal async Task WaitForScanAsync(CancellationToken token)
+        {
+            await _scanGate.WaitAsync(token).ConfigureAwait(false);
+            _scanGate.Release();
+        }
+
         private void ResumeScanAfterExport()
         {
             if (Interlocked.Decrement(ref _exportsInProgress) != 0 || _stopped) return;
