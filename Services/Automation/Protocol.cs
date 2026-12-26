@@ -32,10 +32,15 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     ShadersCommand? Shaders = null, MaintenanceCommand? Maintenance = null,
     string? Genre = null, string? Artist = null, string? Album = null,
     int? YearMin = null, int? YearMax = null, bool? Favorite = null,
-    int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null)
+    int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null,
+    CapabilityQuery? Capabilities = null)
 {
     internal void Validate()
     {
+        if (Command == "capabilities" && (Capabilities is not { Access: >= 1 and <= 3 } ||
+            Capabilities.Command != null && !AutomationCommands.IsKnown(Capabilities.Command) ||
+            Limit != 20 || Target != "zh-CN"))
+            throw new InvalidDataException("invalid_arguments");
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
         if (Command == "playlists" && Playlist != null) Playlist.Validate();
@@ -48,7 +53,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
         bool hasTrackFilters = Genre != null || Artist != null || Album != null || YearMin != null ||
             YearMax != null || Favorite != null || SourceId != null || Format != null ||
             MinSampleRate != null || MinBitDepth != null;
-        if (Protocol != 1 || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
+        if (Protocol != 1 || (Command == "capabilities") != (Capabilities != null) || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
             (Command == "playlists") != (Playlist != null) ||
             (Command == "playback") != (Playback != null) ||
             (Command == "stats") != (Stats != null) ||
@@ -56,7 +61,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             (Command == "versions") != (Versions != null) ||
             (Command == "shaders") != (Shaders != null) ||
             (Command == "maintenance") != (Maintenance != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
+            Command is not ("capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -148,12 +153,13 @@ internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask?
     AudioTask? Audio = null, LyricsPreview? LyricsEdit = null);
 internal sealed record Page(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
-    bool? AllowFileWrites = null);
+    bool? AllowFileWrites = null, int? EffectiveTier = null);
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
     CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null,
     PlaybackResult? Playback = null, StatsResult? Stats = null,
     FavoritesResult? Favorites = null, VersionsResult? Versions = null,
-    ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null);
+    ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null,
+    CapabilityResult? Capabilities = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]

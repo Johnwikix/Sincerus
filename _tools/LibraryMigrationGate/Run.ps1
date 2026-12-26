@@ -110,6 +110,10 @@ function Run-PublishedMigration {
         throw 'The normal CLI must reject an unpackaged process before opening a library.'
     }
     Write-Host 'PASS packaged CLI payload, rejects missing package identity'
+    & (Join-Path $PSScriptRoot 'CommandContract.ps1') -Cli $packagedCli -Scratch $scratch
+    $collections = Join-Path $repo '_tools/AutomationCollectionRegression/AutomationCollectionRegression.csproj'
+    Build-Regression $collections
+    Run-Regression $collections @('--verify-publish',$application)
     $fingerprint = Get-FileHash -LiteralPath $application -Algorithm SHA256
     Write-Host "Published DLL $($fingerprint.Path) (SHA256 $($fingerprint.Hash))"
     $stream = [IO.File]::OpenRead($application)
@@ -137,10 +141,12 @@ function Run-PublishedMigration {
                 LibraryEnrichmentReader = @('ReadSummaryAsync')
                 LyricsRefreshService = @('ResolveAcceptedTranslationAsync')
                 AlbumDetailsViewModel = @('MembersCurrent')
-                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync','RunSettingsAsync','RunPlaylistsAsync','RunPlaybackAsync','RunStatsAsync','RunFavoritesAsync','RunVersionsAsync','RunShadersAsync','RunMaintenanceAsync')
+                LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync','RunSettingsAsync','RunPlaylistsAsync','RunPlaybackAsync','RunSnapshotAsync','RunFavoritesAsync','RunVersionsAsync','RunShadersAsync','RunMaintenanceAsync')
                 PlaylistAutomationService = @('ExecuteAsync')
                 PlaybackAutomationService = @('ExecuteAsync')
-                StatsAutomationService = @('ExecuteAsync')
+                StatsQueries = @('Execute')
+                AutomationCollectionQueries = @('Execute')
+                AutomationCommands = @('Describe','Discover')
                 FavoritesAutomationService = @('ExecuteAsync')
                 VersionsAutomationService = @('ExecuteAsync')
                 ShadersAutomationService = @('ExecuteAsync')

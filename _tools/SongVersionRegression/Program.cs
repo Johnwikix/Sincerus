@@ -43,7 +43,8 @@ if (args.Length == 2 && args[0] == "--verify-publish")
                 var signature = metadata.GetBlobReader(method.Signature);
                 var header = signature.ReadSignatureHeader();
                 if (header.IsGeneric) signature.ReadCompressedInteger();
-                latestPlaylistIntent = signature.ReadCompressedInteger() == 4;
+                // CLI 指定来源范围时，需保留第五个参数 sourceScope。
+                latestPlaylistIntent = signature.ReadCompressedInteger() == 5;
             }
         if (!required.TryGetValue(name, out var members)) continue;
         var present = new HashSet<string>(type.GetMethods().Select(method => metadata.GetString(metadata.GetMethodDefinition(method).Name)));

@@ -11,25 +11,22 @@ internal sealed class StatementInterruption : IDisposable
     internal StatementInterruption(SQLiteConnection db, string sql, CancellationTokenSource? cancel = null)
     {
         _db = db;
-        db.Tracer = text =>
+        // SQLite 可在触发 trace 前缓存当前步的进度回调，需提前注册，避免错过一次 step 就完成的 COUNT。
+        bool active = false;
+        raw.sqlite3_progress_handler(db.Handle, 4096, _ =>
         {
-            if (!text.Contains(sql, StringComparison.Ordinal)) return;
-            raw.sqlite3_progress_handler(db.Handle, 4096, _ =>
-            {
-                if (Triggered) return 0;
-                Triggered = true;
-                if (cancel == null) return 1;
-                cancel.Cancel();
-                return 0;
-            }, this);
-        };
-        db.Trace = true;
+            if (!active || Triggered) return 0;
+            Triggered = true;
+            if (cancel == null) return 1;
+            cancel.Cancel();
+            return 0;
+        }, this);
+        raw.sqlite3_trace(db.Handle, (object _, string text) => active = text.Contains(sql, StringComparison.Ordinal), this);
     }
 
     public void Dispose()
     {
         raw.sqlite3_progress_handler(_db.Handle, 0, null, null);
-        _db.Trace = false;
-        _db.Tracer = null;
+        raw.sqlite3_trace(_db.Handle, (strdelegate_trace?)null, null);
     }
 }

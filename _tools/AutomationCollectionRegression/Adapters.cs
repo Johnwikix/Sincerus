@@ -3,19 +3,25 @@ using WinUIMusicPlayer.Services.Automation;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(PlaylistResult))]
+[JsonSerializable(typeof(OnlineBaseline))]
 internal partial class RegressionJson : JsonSerializerContext;
+
+internal sealed record OnlineBaseline(PlaylistResult Playlists, PlaylistResult Details, FavoritesResult Favorites,
+    VersionsResult Versions, VersionsResult Members);
 
 namespace WinUIMusicPlayer.Services.Automation
 {
+    internal sealed record Query(string Command, PlaylistCommand? Playlist = null, FavoritesCommand? Favorites = null,
+        VersionsCommand? Versions = null);
+    internal sealed record Reply(string Code, PlaylistResult? Playlist = null, FavoritesResult? Favorites = null,
+        VersionsResult? Versions = null);
+    internal sealed record ReadPolicy(long WriteUntil);
+    internal sealed record Registration(int Access, ReadPolicy Policy);
     internal static class Wire { internal const int MaxBytes = 4 * 1024 * 1024; }
 }
 
 namespace WinUIMusicPlayer.Model
 {
-    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8 }
-    public enum RemoteSourceKind { WebDav, Jellyfin, Navidrome, FeiNiu }
-
     public class PlayListMusicItem
     {
         public Music Music { get; set; } = null!;

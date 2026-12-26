@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)] [string]$MakeAppx,
     [switch]$AgentSession,
     [switch]$EditsOnly,
+    [switch]$SnapshotsOnly,
     [switch]$Scale
 )
 $ErrorActionPreference = 'Stop'
@@ -180,6 +181,14 @@ try {
         Assert-Fixture ($probe.WaitForExit(8000) -and $probe.ExitCode -eq 3 -and
             ($probe.StandardOutput.ReadToEnd() | ConvertFrom-Json).code -eq 'access_denied') 'Unauthorised owner probe'
     } finally { $probe.Dispose() }
+    $public = (Invoke-Query 'offline' @('capabilities','--command','playlists get')).capabilities
+    Assert-Fixture ($public.commands.Count -eq 1 -and $null -eq $public.commands[0].availableNow -and
+        -not $public.PSObject.Properties['effectiveTier']) 'Unregistered discovery exposed grant information'
+    if ($SnapshotsOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Snapshots.ps1"
+        return
+    }
     if ($Scale) {
         . "$PSScriptRoot\Scale.ps1"
         return

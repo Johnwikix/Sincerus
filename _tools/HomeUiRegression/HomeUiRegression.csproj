@@ -33,7 +33,7 @@
     <Page Include="../../View/Controls/OutputDeviceControl.xaml" Link="View/Controls/OutputDeviceControl.xaml" />
     <Compile Include="../../View/Controls/OutputDeviceControl.xaml.cs" />
     <Page Include="../../View/Controls/TrackBadges.xaml" Link="View/Controls/TrackBadges.xaml" />
-    <Compile Include="../../View/Controls/TrackBadges.xaml.cs;../../Utils/SourceAudioFormat.cs;../../Utils/WaveSourceFormat.cs" />
+    <Compile Include="../../View/Controls/TrackBadges.xaml.cs;../../Utils/SourceAudioFormat*.cs;../../Utils/WaveSourceFormat.cs" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

@@ -137,7 +137,6 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.SettingsAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.PlaylistAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.PlaybackAutomationService>();
-                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.StatsAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.FavoritesAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.VersionsAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.ShadersAutomationService>();
@@ -238,6 +237,18 @@ namespace WinUIMusicPlayer
     {
         public static MainWindow MainWindow { get; set; }
         public static IServiceProvider Services { get; private set; }
+#if LIBRARY_MSIX_TEST
+        // 隔离宿主不启动播放器容器。工具方法仍需标题读取策略和日志实例。
+        internal static IDisposable UseFixtureServices()
+        {
+            AudioMetadataTags.ConfigureTitleReading();
+            var provider = new ServiceCollection()
+                .AddSingleton<ILogger<ToolUtils>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolUtils>.Instance)
+                .BuildServiceProvider();
+            Services = provider;
+            return provider;
+        }
+#endif
         private static ILogger<App> _logger;
         private readonly SingleInstanceEndpoint _activation;
         private readonly Task<IHost> _hostInitialization;

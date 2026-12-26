@@ -17,7 +17,7 @@ namespace WinUIMusicPlayer.ViewModel;
 public sealed partial class LibraryAccessViewModel(MusicDatabaseService database, AppState state, LlmTranslationService llm,
     EditorSessions editors, LyricsLoader loader, SettingsAutomationService settingsAutomation,
     PlaylistAutomationService playlistAutomation, PlaybackAutomationService playbackAutomation,
-    StatsAutomationService statsAutomation, FavoritesAutomationService favoritesAutomation,
+    FavoritesAutomationService favoritesAutomation,
     VersionsAutomationService versionsAutomation, ShadersAutomationService shadersAutomation,
     MaintenanceAutomationService maintenanceAutomation, ILogger<LibraryAccessViewModel> logger) : ObservableObject
 {
@@ -140,7 +140,6 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
                 (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token),
                 (query, grant, token) => playlistAutomation.ExecuteAsync(query.Playlist!, grant, token),
                 (query, _, token) => playbackAutomation.ExecuteAsync(query.Playback!, token),
-                (query, _, token) => statsAutomation.ExecuteAsync(query.Stats!, token),
                 (query, _, token) => favoritesAutomation.ExecuteAsync(query.Favorites!, token),
                 (query, _, token) => versionsAutomation.ExecuteAsync(query.Versions!, token),
                 (query, grant, token) => shadersAutomation.ExecuteAsync(query.Shaders!, grant, token),

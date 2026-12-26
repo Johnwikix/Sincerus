@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using SQLite;
+using SQLitePCL;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -237,62 +238,53 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        /// <summary>
-        /// 统计页数据快照：SQL 聚合一次生成总时长、曲目数、Top 歌曲 / 歌手 / 专辑与时段分布。
-        /// 所有聚合下推数据库，避免把历史表整表物化到内存。
-        /// 汇总 / 活跃天数 / 小时分布 / 每日分布由同一次按 (本地日期, 小时) 分组扫描聚合得到，
-        /// 避免对同一范围做多遍重复扫描。
-        /// </summary>
+        /// <summary>在同一个只读快照中逐行累计本地日、小时与时长，三类榜单由 SQLite 聚合。</summary>
         public async Task<StatsSnapshot> GetStatsSnapshotAsync(
             DateTime startUtc, DateTime endUtc, int songLimit = 10, int artistLimit = 5, int albumLimit = 5, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             long startTicks = startUtc.ToUniversalTime().Ticks;
             long endTicks = endUtc.ToUniversalTime().Ticks;
-
-            var snapshot = new StatsSnapshot();
-
-            var rows = await Db.QueryAsync<SqlDayHourRow>(
-                "SELECT " +
-                "strftime('%Y-%m-%d', datetime((StartedAt / 10000000) - 62135596800, 'unixepoch', 'localtime')) AS Day, " +
-                "CAST(strftime('%H', datetime((StartedAt / 10000000) - 62135596800, 'unixepoch', 'localtime')) AS INTEGER) AS Hour, " +
-                "COUNT(*) AS Cnt, " +
-                "SUM(MIN(DurationPlayedMs, TotalDurationMs)) AS Ms " +
-                "FROM PlaybackHistory WHERE StartedAt >= ? AND StartedAt <= ? " +
-                "GROUP BY Day, Hour",
-                startTicks, endTicks);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            int tracks = 0;
-            double ms = 0;
-            for (int i = 0; i < rows.Count; i++)
+            ListeningSummary summary = null!;
+            await Db.RunInTransactionAsync(connection =>
             {
-                var r = rows[i];
-                tracks += r.Cnt;
-                ms += r.Ms;
-                if (r.Hour is >= 0 and < 24) snapshot.HourlyCounts[r.Hour] += r.Cnt;
-                // SQLite strftime 返回固定的公历日期。
-                if (DateTime.TryParseExact(r.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                cancellationToken.ThrowIfCancellationRequested();
+                var db = connection.Handle;
+                raw.sqlite3_progress_handler(db, 4096, static state => ((CancellationToken)state).IsCancellationRequested ? 1 : 0, cancellationToken);
+                try
                 {
-                    if (snapshot.DailyCounts.TryGetValue(day, out var existing))
-                    {
-                        snapshot.DailyCounts[day] = existing + r.Cnt;
-                    }
-                    else
-                    {
-                        snapshot.DailyCounts[day] = r.Cnt;
-                    }
+                    summary = ListeningSummaryQuery.Read(db, startTicks, endTicks, TimeZoneInfo.Local,
+                        songLimit, artistLimit, albumLimit, cancellationToken);
                 }
-            }
-            snapshot.TracksPlayedCount = tracks;
-            snapshot.ActiveDaysCount = snapshot.DailyCounts.Count;
-            snapshot.TotalListeningSeconds = ms / 1000.0;
-
-            snapshot.TopSongs = await BuildTopSongsAsync(startTicks, endTicks, songLimit, cancellationToken);
-            snapshot.TopArtists = await BuildTopArtistsAsync(startTicks, endTicks, artistLimit, cancellationToken);
-            snapshot.TopAlbums = await BuildTopAlbumsAsync(startTicks, endTicks, albumLimit, cancellationToken);
-
-            return snapshot;
+                finally
+                {
+                    raw.sqlite3_progress_handler(db, 0, null, null);
+                }
+            }).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new StatsSnapshot
+            {
+                TotalListeningSeconds = summary.TotalListeningSeconds,
+                TracksPlayedCount = summary.TracksPlayedCount,
+                ActiveDaysCount = summary.DailyCounts.Count,
+                HourlyCounts = summary.HourlyCounts,
+                DailyCounts = summary.DailyCounts,
+                TopSongs = summary.TopSongs.ConvertAll(static s => new SongPlayStat
+                {
+                    MusicId = s.MusicId, Title = s.Title, Artist = s.Artist, Album = s.Album,
+                    PlayCount = s.PlayCount, TotalDurationSeconds = s.TotalDurationSeconds
+                }),
+                TopArtists = summary.TopArtists.ConvertAll(static s => new ArtistPlayStat
+                {
+                    MusicId = s.MusicId, Artist = s.Artist,
+                    PlayCount = s.PlayCount, TotalDurationSeconds = s.TotalDurationSeconds
+                }),
+                TopAlbums = summary.TopAlbums.ConvertAll(static s => new AlbumPlayStat
+                {
+                    MusicId = s.MusicId, Album = s.Album,
+                    PlayCount = s.PlayCount, TotalDurationSeconds = s.TotalDurationSeconds
+                })
+            };
         }
 
         /// <summary>
@@ -321,126 +313,10 @@ namespace WinUIMusicPlayer.Services
             return result;
         }
 
-        private async Task<List<SongPlayStat>> BuildTopSongsAsync(long startTicks, long endTicks, int topLimit, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var rows = await Db.QueryAsync<SqlSongRow>(
-                "SELECT COALESCE(Title, '') AS Title, COALESCE(Author, '') AS Artist, COALESCE(MAX(Album), '') AS Album, " +
-                "MAX(MusicId) AS MusicId, COUNT(*) AS PlayCount, SUM(MIN(DurationPlayedMs, TotalDurationMs)) AS Ms " +
-                "FROM PlaybackHistory WHERE StartedAt >= ? AND StartedAt <= ? " +
-                "GROUP BY COALESCE(NULLIF((SELECT SongId FROM Music WHERE Id=PlaybackHistory.MusicId),0),NULLIF(SongIdAtPlay,0),-MusicId), " +
-                "CASE WHEN MusicId=0 THEN Title END, CASE WHEN MusicId=0 THEN Author END, CASE WHEN MusicId=0 THEN Album END " +
-                "ORDER BY PlayCount DESC, Ms DESC LIMIT ?",
-                startTicks, endTicks, topLimit);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var result = new List<SongPlayStat>(rows.Count);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                var r = rows[i];
-                result.Add(new SongPlayStat
-                {
-                    Title = r.Title,
-                    Artist = r.Artist,
-                    Album = r.Album,
-                    MusicId = r.MusicId,
-                    PlayCount = r.PlayCount,
-                    TotalDurationSeconds = r.Ms / 1000.0,
-                });
-            }
-            return result;
-        }
-
-        private async Task<List<ArtistPlayStat>> BuildTopArtistsAsync(long startTicks, long endTicks, int topLimit, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var rows = await Db.QueryAsync<SqlArtistRow>(
-                "SELECT COALESCE(Author, '') AS Artist, MAX(MusicId) AS MusicId, COUNT(*) AS PlayCount, " +
-                "SUM(MIN(DurationPlayedMs, TotalDurationMs)) AS Ms " +
-                "FROM PlaybackHistory WHERE StartedAt >= ? AND StartedAt <= ? " +
-                "GROUP BY Artist ORDER BY PlayCount DESC, Ms DESC LIMIT ?",
-                startTicks, endTicks, topLimit);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var result = new List<ArtistPlayStat>(rows.Count);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                var r = rows[i];
-                result.Add(new ArtistPlayStat
-                {
-                    Artist = r.Artist,
-                    MusicId = r.MusicId,
-                    PlayCount = r.PlayCount,
-                    TotalDurationSeconds = r.Ms / 1000.0,
-                });
-            }
-            return result;
-        }
-
-        private async Task<List<AlbumPlayStat>> BuildTopAlbumsAsync(long startTicks, long endTicks, int topLimit, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var rows = await Db.QueryAsync<SqlAlbumRow>(
-                "SELECT COALESCE(Album, '') AS Album, MAX(MusicId) AS MusicId, COUNT(*) AS PlayCount, " +
-                "SUM(MIN(DurationPlayedMs, TotalDurationMs)) AS Ms " +
-                "FROM PlaybackHistory WHERE StartedAt >= ? AND StartedAt <= ? " +
-                "GROUP BY Album ORDER BY PlayCount DESC, Ms DESC LIMIT ?",
-                startTicks, endTicks, topLimit);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var result = new List<AlbumPlayStat>(rows.Count);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                var r = rows[i];
-                result.Add(new AlbumPlayStat
-                {
-                    Album = r.Album,
-                    MusicId = r.MusicId,
-                    PlayCount = r.PlayCount,
-                    TotalDurationSeconds = r.Ms / 1000.0,
-                });
-            }
-            return result;
-        }
-
-        private sealed class SqlDayHourRow
-        {
-            public string Day { get; set; } = string.Empty;
-            public int Hour { get; set; }
-            public int Cnt { get; set; }
-            public double Ms { get; set; }
-        }
-
         private sealed class SqlDayRow
         {
             public string Day { get; set; } = string.Empty;
             public int Cnt { get; set; }
-        }
-
-        private sealed class SqlSongRow
-        {
-            public string Title { get; set; } = string.Empty;
-            public string Artist { get; set; } = string.Empty;
-            public string Album { get; set; } = string.Empty;
-            public int MusicId { get; set; }
-            public int PlayCount { get; set; }
-            public double Ms { get; set; }
-        }
-
-        private sealed class SqlArtistRow
-        {
-            public string Artist { get; set; } = string.Empty;
-            public int MusicId { get; set; }
-            public int PlayCount { get; set; }
-            public double Ms { get; set; }
-        }
-
-        private sealed class SqlAlbumRow
-        {
-            public string Album { get; set; } = string.Empty;
-            public int MusicId { get; set; }
-            public int PlayCount { get; set; }
-            public double Ms { get; set; }
         }
     }
 }

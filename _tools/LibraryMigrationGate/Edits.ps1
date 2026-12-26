@@ -197,6 +197,10 @@ $null = Invoke-Query 'online' @('batch','undo-plan','split','--only-fields','art
 $inverse = (Invoke-Query 'online' @('batch','undo-plan','split')).batch.items[0].edit.restoreGroup
 Assert-Fixture ($inverse.fromSongId -eq (Get-EditTrack 13).songId -and $inverse.toSongId -eq 113 -and
     $inverse.removeCreatedSong -and !$inverse.removeCreatedOverride) 'Wrong inverse group scope'
+Set-PlayerState 'legacy-split-digest' '3'
+$legacySplit = (Invoke-Query 'online' @('batch','undo-plan','split')).batch.items
+Assert-Fixture ($legacySplit.Count -eq 2 -and $legacySplit.field -contains 'title' -and $legacySplit.field -contains 'artist' -and
+    $legacySplit[0].state -eq 'schema_upgraded' -and $legacySplit[1].state -eq 'schema_upgraded') 'Legacy group digest was accepted'
 Set-PlayerState 'v25-split' '3'
 $null = Invoke-Query 'online' @('batch','undo-plan','split') 'schema_upgraded'
 Set-PlayerState 'restore-v28-split' '3'

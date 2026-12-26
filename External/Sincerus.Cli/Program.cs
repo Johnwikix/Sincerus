@@ -52,15 +52,18 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
-        Console.WriteLine("""
+        const string usage = """
             Sincerus Library CLI (sincerus-cli.exe)
             Query, inspect, and organize your local Sincerus library.
-            Commands automatically connect online when Sincerus is running, or offline when closed.
+            Use --mode auto|online|offline. Auto connects to the running player first and never starts it.
+            Dual actions also work after exit. Live actions require a running player.
+            Snapshots use saved data only. A missing grant leaves availability unknown.
 
             Usage:
+              sincerus-cli.exe capabilities [--command "playlists get"] [--available]
               sincerus-cli.exe library status [--mode auto|online|offline]
               sincerus-cli.exe library compact [--dry-run] [--archive-expired] [--prune-orphans] [--vacuum] [--mode auto|online|offline]
-              sincerus-cli.exe library probe
+              sincerus-cli.exe library probe [offline diagnostic, tier 1+, read]
               sincerus-cli.exe tracks list [--search <text>] [--missing <fields>] [--include-remote] [--genre <t>] [--artist <t>] [--album <t>] [--year-min <y>] [--year-max <y>] [--favorite true|false] [--source-id <0|id>] [--format <ext>] [--min-sample-rate <hz>] [--min-bit-depth <bits>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics missing [--target <lang>] [--limit <1-100>] [--cursor <token>]
               sincerus-cli.exe lyrics export --music-id <id> [--target <lang>]
@@ -128,8 +131,10 @@ internal static class Program
               sincerus-cli.exe versions list [--min-versions <n>] [--search <text>] [--offset <n>] [--limit <1-200>]
               sincerus-cli.exe versions get (<songId> | --music-id <id>)
               sincerus-cli.exe versions set-preferred (<songId> | --music-id <id>) (--preferred-music-id <id> | --clear)
-              sincerus-cli.exe shaders list|diagnostics|reload
-              sincerus-cli.exe shaders get|select (<shaderId> | --shader-id <id>)
+              sincerus-cli.exe shaders list|diagnostics
+              sincerus-cli.exe shaders reload
+              sincerus-cli.exe shaders get (<shaderId> | --shader-id <id>)
+              sincerus-cli.exe shaders select (<shaderId> | --shader-id <id>)
               sincerus-cli.exe shaders set-params (<shaderId> | --shader-id <id>) (--param <key=val>... | --input <file|->)
               sincerus-cli.exe shaders reset-params [<shaderId> | --shader-id <id>] [--keys <k1,k2,...>]
               sincerus-cli.exe maintenance sources|scan-status|analysis-status|cache-stats
@@ -148,7 +153,20 @@ internal static class Program
             exports <stem>_Pronunciation.lrc alongside <stem>.lrc.
             Install the bundled Agent Skill and copy MCP config in:
               Sincerus -> Settings -> General -> Command-line and MCP access
-            """);
+            """;
+        const string prefix = "  sincerus-cli.exe ";
+        foreach (string line in usage.Split('\n'))
+        {
+            string text = line.TrimEnd();
+            if (text.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                string[] parts = text[prefix.Length..].Split(' ', 3);
+                string name = parts[0] == "capabilities" ? parts[0] : parts[0] + " " + parts[1].Split('|')[0];
+                if (AutomationCommands.IsKnown(name))
+                    text += " " + AutomationCommands.Catalog.First(item => item.Command == name).Help;
+            }
+            Console.WriteLine(text);
+        }
     }
 #endif
 

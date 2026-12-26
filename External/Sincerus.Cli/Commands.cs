@@ -69,42 +69,33 @@ internal static class Commands
     {
         try
         {
-            query.Validate();
+            var description = AutomationCommands.Describe(query);
             if (mode is not ("auto" or "online" or "offline")) throw new InvalidDataException("invalid_arguments");
             if (!InPackage()) return new("package_required");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            bool extended = query.Command == "audio_export" ||
-                (query.Command == "playlists" && query.Playlist?.UsesExtendedTimeout == true) ||
-                (query.Command == "favorites" && query.Favorites?.UsesExtendedTimeout == true) ||
-                (query.Command == "shaders" && query.Shaders?.UsesExtendedTimeout == true) ||
-                (query.Command == "maintenance" && query.Maintenance?.UsesExtendedTimeout == true);
-            timeout.CancelAfter(TimeSpan.FromSeconds(extended ? 65 : 30));
+            timeout.CancelAfter(TimeSpan.FromSeconds(description.Timeout));
             timeout.Token.ThrowIfCancellationRequested();
-            // 即使离线也执行相同的帧大小检查，避免转义后的跨路由重试被另一端拒绝。
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
-            if (query.Command is "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
+            var reply = mode == "offline" ? null : await RequestAsync(description.Mutates, payload, timeout.Token);
+            if (reply == null && mode == "online") return new("not_ready");
+            if (reply == null && description.OnlineOnly) return new("online_required");
+            reply = reply != null ? reply with { Route = "online" } :
+                (await OfflineAsync(query, description, timeout.Token)) with { Route = "offline" };
+            // v1 客户端拒绝未知字段。状态的新增显示字段仅由输出端根据原有授权字段换算。
+            if (query.Command == "status" && reply.Data is { } status)
             {
-                if (mode == "offline") return new("online_required");
-                var onlineOnlyReply = await RequestAsync(query, payload, timeout.Token);
-                return onlineOnlyReply != null ? onlineOnlyReply with { Route = "online" } :
-                    mode == "online" ? new("not_ready") : new("online_required");
+                int tier = status.Access == 3 && status.WriteUntil > DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                    ? status.AllowFileWrites == true ? 3 : 2 : 1;
+                reply = reply with { Data = status with { EffectiveTier = tier } };
             }
-            var online = mode == "offline" ? null : await RequestAsync(query, payload, timeout.Token);
-            return online != null ? online with { Route = "online" } :
-                mode == "online" ? new("not_ready") :
-                (await OfflineAsync(query, timeout.Token)) with { Route = "offline" };
+            return reply;
         }
         catch (Exception error) { return Wire.Failure(error); }
     }
 
-    private static async Task<Reply?> RequestAsync(Query query, byte[] payload, CancellationToken token)
+    private static async Task<Reply?> RequestAsync(bool mutates, byte[] payload, CancellationToken token)
     {
-        bool mutates = query.Batch?.Writes == true || query.Compact?.Mutates == true ||
-            query.Settings?.Mutates == true || query.Playlist?.Mutates == true ||
-            query.Playback?.Mutates == true || query.Favorites?.Mutates == true ||
-            query.Versions?.Mutates == true || query.Shaders?.Mutates == true ||
-            query.Maintenance?.Mutates == true;
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using var pipe = new NamedPipeClientStream(".", AutomationPipe.Name, PipeDirection.InOut,
@@ -139,29 +130,37 @@ internal static class Commands
                 var reply = JsonSerializer.Deserialize(await AutomationPipe.ReceiveAsync(pipe, token), AutomationJson.Default.Reply);
                 return reply is { Protocol: 1 } ? reply : throw new InvalidDataException("protocol_mismatch");
             }
-            catch (Exception ex) when (mutates && ex is IOException or OperationCanceledException or JsonException)
+            catch (Exception ex) when (mutates && ex is IOException or InvalidDataException or OperationCanceledException or JsonException)
             {
                 return new("outcome_unknown");
             }
-            catch (IOException)
-            {
-                if (attempt == 0 && !token.IsCancellationRequested)
-                {
-                    await Task.Delay(80, token);
-                    continue;
-                }
-                return new("not_ready");
-            }
+            // 已开始发帧，不能重连或改走离线路径。
+            catch (IOException) { return new("not_ready"); }
+            catch (JsonException) { return new("protocol_mismatch"); }
         }
         return null;
     }
 
-    private static async Task<Reply> OfflineAsync(Query query, CancellationToken token)
+    private static async Task<Reply> OfflineAsync(Query query, CommandDescription description, CancellationToken token)
     {
         var location = LibraryLocation.ForUser(AutomationIdentity.Local);
+        var grant = AutomationIdentity.Load(location.Local);
+        if (grant == null && query.Capabilities != null)
+            return AutomationCommands.Discover(query.Capabilities, null, online: false);
+        if (grant == null) throw new UnauthorizedAccessException();
+        int tier = AutomationCommands.EffectiveTier(grant);
+        AutomationCommands.Authorize(description, grant);
         _ = Provider.Value;
-        var grant = AutomationIdentity.Load(location.Local) ?? throw new UnauthorizedAccessException();
-        var reader = new LibraryReader(query, grant);
+        var result = await RunOfflineAsync(location, grant, query, description, token);
+        if (!description.Mutates && grant != AutomationIdentity.Load(location.Local))
+            throw new UnauthorizedAccessException();
+        AutomationCommands.RecheckRead(description, grant, tier);
+        return result;
+    }
+
+    private static async Task<Reply> RunOfflineAsync(LibraryLocation location, Registration grant, Query query,
+        CommandDescription description, CancellationToken token)
+    {
 
         void Validate(string path)
         {
@@ -194,6 +193,38 @@ internal static class Commands
             }, token, () => fileOwner = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy"));
         }
 
+        if (description.Kind == Execution.Snapshot)
+        {
+            using var lease = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy");
+            using var handoff = CancellationTokenSource.CreateLinkedTokenSource(token);
+            // 离线端不持有 player.gate。长查询期间低频探测播放器接管请求，由 SQLite 进度回调让出 .owner。
+            await using var watch = new Timer(_ =>
+            {
+                try
+                {
+                    if (LibraryOwnership.IsPlayerWaiting(location)) handoff.Cancel();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    handoff.Cancel();
+                }
+            }, null, 250, 250);
+            try
+            {
+                var snapshot = LibraryProbe.WithDatabase(lease.ActivePath, (db, _) =>
+                    AutomationCommands.ReadSnapshot(db, query, grant, online: false, handoff.Token), expected: grant);
+                if (grant != AutomationIdentity.Load(location.Local) || grant.PhysicalKey != AutomationIdentity.Key(lease.ActivePath))
+                    throw new UnauthorizedAccessException();
+                handoff.Token.ThrowIfCancellationRequested();
+                return snapshot;
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && handoff.IsCancellationRequested)
+            {
+                throw new InvalidDataException("owner_busy");
+            }
+        }
+
+        var reader = new LibraryReader(query, grant);
         Read(reader.Capture);
         var result = await reader.EvaluateAsync(location.Local, token);
         token.ThrowIfCancellationRequested();
@@ -306,6 +337,7 @@ internal static class Commands
         static int Number(string value) => int.TryParse(value, out int number) && number > 0 ? number : throw Invalid();
         string command = args switch
         {
+            ["capabilities", ..] => "capabilities",
             ["library", "status", ..] => "status",
             ["library", "compact", ..] => "compact",
             ["tracks", "list", ..] => "tracks",
@@ -341,7 +373,7 @@ internal static class Commands
             return await ParseShadersAsync(args);
         if (command == "maintenance")
             return ParseMaintenance(args);
-        int start = 2;
+        int start = command == "capabilities" ? 1 : 2;
         BatchCommand? batch = null;
         if (command == "batch")
         {
@@ -349,7 +381,7 @@ internal static class Commands
             string id = action == "list" ? "list" : action == "stage" ? "" : args.Length > 2 ? args[start++] : throw Invalid();
             batch = new(action, id);
         }
-        var query = new Query(command);
+        var query = new Query(command, Capabilities: command == "capabilities" ? new() : null);
         string mode = "auto";
         string? input = null;
         bool compactDryRun = false, compactArchive = false, compactPrune = false, compactVacuum = false;
@@ -359,6 +391,11 @@ internal static class Commands
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
             if (option == "--json") continue;
+            if (option == "--available" && query.Capabilities != null)
+            {
+                query = query with { Capabilities = query.Capabilities with { Available = true } };
+                continue;
+            }
             if (option == "--include-remote" && command == "tracks")
             {
                 query = query with { IncludeRemote = true };
@@ -378,6 +415,9 @@ internal static class Commands
             string value = args[i];
             switch (option)
             {
+                case "--command" when query.Capabilities != null:
+                    query = query with { Capabilities = query.Capabilities with { Command = value } };
+                    break;
                 case "--mode" when value is "offline" or "online" or "auto": mode = value; break;
                 case "--limit" when command is "tracks" or "missing" or "original_missing" || batch?.Action is "show" or "list": query = query with { Limit = Number(value) }; break;
                 case "--cursor": query = query with { Cursor = value }; break;

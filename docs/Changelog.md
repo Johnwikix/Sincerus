@@ -1,3 +1,10 @@
+## 2026-12-26 CLI 和 MCP 支持离线查询听歌统计、歌单、收藏和版本
+
+- `Services/Automation/AutomationCommands.cs`、`External/Sincerus.Cli` 按动作选路并检查授权，新增 `capabilities` 和 `library status` 的 `data.effectiveTier`。MCP 三档分别提供 31 / 35 / 84 个工具。
+- `StatsQueries.cs`、`AutomationCollectionQueries*.cs` 与 `LibraryAutomationHost.cs` 共用 10 个查询，保留分页、版本和歌单条目身份。离线只读，不启动播放引擎。无损 PCM 位深未知时音质归入 other。
+- `Utils/MusicPlaylistEntry.cs` 将不可用 M3U8 条目标题中的完整路径或带查询串的网址缩短为文件名，导出内容不变。
+- `_tools/LibraryMigrationGate` 增加隔离 MSIX 双模对照，更新随包命令表、七种语言统计引导和中英文 README。
+
 ## 2026-12-26 艺术家网格换图、默认头像过滤与位图复用
 
 - `ArtistViewModel.cs`、`ArtistCoverCommands.cs` 让艺术家卡片的更多菜单和详情共用本机换图、恢复命令。

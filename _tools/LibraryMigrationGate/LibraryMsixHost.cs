@@ -28,6 +28,7 @@ internal static partial class LibraryMsixHost
         try
         {
             using var fixture = App.UseFixtureServices();
+            CheckGrantExpiry();
             var location = LibraryLocation.ForUser(local);
             var session = new PlayerLibrarySession();
             var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, null!);
@@ -67,6 +68,20 @@ internal static partial class LibraryMsixHost
                     }
                     switch (request)
                     {
+                        case "seed-snapshots":
+                            await db.RunInTransactionAsync(c =>
+                            {
+                                c.Execute("INSERT INTO PlayList(Id,Name,SortOrder) VALUES(51,'离线查询',1)");
+                                c.Execute("INSERT INTO PlayListMusic(Id,PlayListId,MusicId,SongId,[Order]) VALUES(510,51,1,101,1)");
+                                c.Execute("UPDATE Song SET IsFavorite=1,FavoriteOrder=1 WHERE Id=101");
+                                var started = new DateTime(2020, 1, 5, 12, 0, 0, DateTimeKind.Utc);
+                                c.Execute("""
+                                    INSERT INTO PlaybackHistory(Id,MusicId,SongIdAtPlay,Title,Author,Album,
+                                        DurationPlayedMs,TotalDurationMs,StartedAt,EndedAt)
+                                    VALUES(1,1,101,'原始标题','Artist','Album',120000,180000,?,?)
+                                    """, started.Ticks, started.AddMinutes(2).Ticks);
+                            });
+                            continue;
                         case "seed-edits": await SeedEditsAsync(db, local); continue;
                         case "crash-prepare": Interlocked.Exchange(ref CrashDuringPreparation, 1); continue;
                         case "crash-replace": Interlocked.Exchange(ref CrashAfterReplace, 1); continue;
@@ -163,6 +178,27 @@ internal static partial class LibraryMsixHost
             await File.WriteAllTextAsync(marker, ex.ToString());
             return 1;
         }
+    }
+
+    private static void CheckGrantExpiry()
+    {
+        var policy = new ReadPolicy("", "", false, "", "", WriteUntil: 1, AllowFileWrites: true);
+        var expired = new Registration("", "", 1, 1, 2, "", "", policy, Wire.SupportedMain, Wire.SupportedSong, 1);
+        if (AutomationCommands.EffectiveTier(expired) != 1) throw new Exception("Expired grant");
+        Query[] protectedReads =
+        [
+            new("audio_export", MusicId: 1),
+            new("playlists", Playlist: new("export-m3u8", PlaylistId: 1)),
+            new("batch", Batch: new("show", "test")),
+            new("playlists", Playlist: new("list"))
+        ];
+        foreach (var query in protectedReads)
+        {
+            try { AutomationCommands.RecheckRead(AutomationCommands.Describe(query), expired, 3); }
+            catch (UnauthorizedAccessException) { continue; }
+            throw new Exception("Grant expired during " + query.Command);
+        }
+        AutomationCommands.RecheckRead(AutomationCommands.Describe(new("compact", Compact: new(Vacuum: true))), expired, 3);
     }
 
     private static async Task SeedEditsAsync(SQLiteAsyncConnection db, string local)
@@ -335,8 +371,14 @@ public partial class MusicDatabaseService
             connection.Execute("UPDATE Music SET Composer='乙',Genre='手动',Year=2009,IsFavorite=1,MetadataRevision=MetadataRevision+1 WHERE Id=1");
             connection.Execute("UPDATE Music SET Genre='Jazz',MetadataRevision=MetadataRevision+1 WHERE Id=1");
             var version = connection.Get<VersionLyricsOverrideRecord>(2);
-            LyricsRepository.SaveInTransaction(connection, 2,
-                new(new(version.Lyrics, version.LyricsFormat), "[00:01.000]手动译文"), version.Revision, "User", true, -2);
+            // v28 将语言译文与原文自带译文分开。两处均由用户接管，撤销不得覆盖其中任何一处。
+            var translation = connection.Query<LyricsTranslationRecord>("SELECT * FROM LyricsTranslation WHERE MusicId=2")[0];
+            const string edited = "[00:01.000]手动译文";
+            LyricsRepository.SaveFieldsInTransaction(connection, 2,
+                new(new(version.Lyrics, version.LyricsFormat), edited), version.Revision, "User",
+                new(OriginalChanged: false, NativeTranslationChanged: true, LanguageTranslationChanged: true, PronunciationChanged: false),
+                expectedOwnerId: -2, languageKey: translation.LanguageKey, originalBindingKey: translation.OriginalBindingKey,
+                originalRevision: version.Revision + 1, languageTranslationLrc: edited, expectedTranslationRevision: translation.Revision);
         });
     }
 
@@ -346,6 +388,7 @@ public partial class MusicDatabaseService
             SELECT COUNT(*) FROM Music WHERE Id=1 AND Composer='乙' AND Lyricist IS NULL AND Genre='Jazz'
                 AND Conductor='指挥' AND Year=2009 AND IsFavorite=1 AND MetadataRevision=12
             """) != 1 || (await Lyrics.GetAsync(2)).Document.TranslationLrc != "[00:01.000]手动译文" ||
+            await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=2 AND Provenance='User' AND TranslationLrc='[00:01.000]手动译文'") != 1 ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMutationState WHERE CurrentChangeId IS NOT NULL") != 0 ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationChange WHERE ReversesChangeId IS NOT NULL") != 3)
             throw new Exception("Undo damaged ownership, NULL, user lyrics, unrelated fields or revisions");

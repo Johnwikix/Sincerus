@@ -26,8 +26,6 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         {
             return command.Action switch
             {
-                "list" => await ListAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "get" => await GetAsync(command, canExposePaths, token).ConfigureAwait(false),
                 "create" => await CreateAsync(command, canExposePaths, token).ConfigureAwait(false),
                 "rename" => await RenameAsync(command, canExposePaths, token).ConfigureAwait(false),
                 "delete" => await DeleteAsync(command, token).ConfigureAwait(false),
@@ -76,20 +74,6 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
     }, ex);
 
     private SQLiteAsyncConnection Db => database.GetDbConnection();
-
-    private async Task<Reply> ListAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        PlaylistResult? page = null;
-        await Db.RunInTransactionAsync(db => page = ListPlaylists(db, command, canExposePaths, token)).ConfigureAwait(false);
-        return new("ok", Playlist: page);
-    }
-
-    private async Task<Reply> GetAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        PlaylistResult? page = null;
-        await Db.RunInTransactionAsync(db => page = GetPlaylist(db, command, canExposePaths, token)).ConfigureAwait(false);
-        return new("ok", Playlist: page);
-    }
 
     private async Task<Reply> CreateAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
     {
@@ -372,7 +356,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
             .ConfigureAwait(false);
         await database.PublishPlaylistChangesAsync(token).ConfigureAwait(false);
         PlaylistSummaryInfo? summary = null;
-        await Db.RunInTransactionAsync(db => summary = ReadSummary(db, playlistId, canExposePaths, token)).ConfigureAwait(false);
+        await Db.RunInTransactionAsync(db => summary = AutomationCollectionQueries.ReadSummary(db.Handle, playlistId, canExposePaths, token)).ConfigureAwait(false);
         return new("ok", Playlist: new("remote-delete", Playlist: summary, SourceId: sourceId, AccountKey: OpaqueAccountToken(accountKey)));
     }
 
@@ -491,7 +475,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         await Db.RunInTransactionAsync(db =>
         {
             token.ThrowIfCancellationRequested();
-            summary = ReadSummary(db, playlistId, canExposePaths, token)
+            summary = AutomationCollectionQueries.ReadSummary(db.Handle, playlistId, canExposePaths, token)
                 ?? throw new InvalidDataException("playlist_not_found");
         }).ConfigureAwait(false);
         return summary!;
@@ -500,7 +484,7 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
     private async Task<List<PlaylistSummaryInfo>> ReadSummariesAsync(bool canExposePaths, CancellationToken token)
     {
         List<PlaylistSummaryInfo>? list = null;
-        await Db.RunInTransactionAsync(db => list = ReadSummaries(db, null, canExposePaths, token)).ConfigureAwait(false);
+        await Db.RunInTransactionAsync(db => list = AutomationCollectionQueries.ReadSummaries(db.Handle, null, canExposePaths, token)).ConfigureAwait(false);
         return list!;
     }
 

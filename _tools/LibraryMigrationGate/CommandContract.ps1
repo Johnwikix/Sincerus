@@ -1,0 +1,88 @@
+#requires -Version 7.0
+param([Parameter(Mandatory)][string]$Cli, [Parameter(Mandatory)][string]$Scratch)
+# Run outside the package. Valid forms reach the identity check, and must never touch a library.
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$hash = 'A' * 64
+$examples = @(
+    'capabilities --available','library status','library compact --dry-run','tracks list --limit 100',
+    'lyrics missing','lyrics export --music-id 1','lyrics original-missing','lyrics audio-export --music-id 1',
+    'batch preview --input -','batch stage --batch-id B --request-id S --frame 0 --input -',
+    "batch seal B --frames 1 --plan-hash $hash",'batch list','batch show B','batch status B',
+    "batch apply B --plan-hash $hash","batch resume B --version 1 --plan-hash $hash",
+    'batch pause B --version 1','batch cancel B --version 1','batch undo-plan B',"batch undo B --plan-hash $hash",
+    'request status R','settings list','settings get general.language','settings set general.language en --dry-run',
+    'settings reset general.language','playlists list --limit 500','playlists get 1 --limit 500','playlists create --name A',
+    'playlists rename 1 --name A','playlists delete 1','playlists reorder --playlist-ids 1',
+    'playlists add-tracks 1 --music-ids 1','playlists remove-tracks 1 --entry-ids 1',
+    'playlists reorder-tracks 1 --entry-ids 1','playlists export-m3u8 1','playlists import-m3u8 --path C:\A.m3u',
+    'playlists remote-list','playlists remote-pull --source-id 1 --remote-guids G',
+    'playlists remote-publish 1 --source-id 1','playlists remote-bind 1 --source-id 1 --remote-guid G',
+    'playlists remote-detach 1 --source-id 1','playlists remote-delete 1 --source-id 1 --remote-guid G',
+    'playlists remote-sync --source-id 1','playback status','playback queue-list','playback play','playback pause',
+    'playback toggle','playback next','playback previous','playback seek 100','playback volume 100','playback mode list',
+    'playback start --music-id 1','playback queue-add --music-ids 1','playback queue-remove --queue-entry-ids 1',
+    'playback queue-reorder --queue-entry-ids 1','playback queue-clear','stats summary --top-n 50',
+    'stats report --year 2100 --month 12','stats history --limit 200','stats unplayed --limit 200',
+    'stats audio-profile --include-remote','favorites list --limit 500','favorites add --music-ids 1',
+    'favorites remove --music-ids 1','favorites reorder --music-ids 1','favorites export-m3u8',
+    'favorites import-m3u8 --path C:\A.m3u','versions list --limit 200','versions get 101',
+    'versions set-preferred 101 --clear','shaders list','shaders get A','shaders diagnostics','shaders reload',
+    'shaders select A','shaders set-params A --param x=1','shaders reset-params A',
+    'maintenance sources','maintenance scan-status','maintenance scan-trigger --scope local','maintenance sync-status',
+    'maintenance sync-issues','maintenance sync-resolve --source-id 1 --issue-id 1 --resolution retry',
+    'maintenance analysis-status','maintenance cache-stats','maintenance cache-trim'
+)
+$commands = @{}
+$proposal = Join-Path $Scratch 'contract-preview.jsonl'
+'{"musicId":1,"metadataRevision":1,"fields":{"year":"2020"},"evidence":"sample"}' | Set-Content -LiteralPath $proposal -Encoding utf8
+foreach ($sample in $examples) {
+    $arguments = $sample.Split(' ')
+    $command = if ($arguments[0] -eq 'capabilities') { 'capabilities' } else { $arguments[0..1] -join ' ' }
+    $name = if ($command -match '^playback (play|pause|toggle|next|previous)$') { 'playback_control' } else { $command -replace '[ -]','_' }
+    $commands[$name] = 1
+    if ($arguments[-1] -eq '-') { $arguments[-1] = $proposal }
+    $response = & $Cli @arguments --mode offline
+    if ($LASTEXITCODE -ne 3 -or ($response | ConvertFrom-Json).code -ne 'package_required') {
+        throw "CLI failed to bind $sample ($response)"
+    }
+    $response = & $Cli @arguments --unknown 1
+    if ($LASTEXITCODE -ne 2 -or ($response | ConvertFrom-Json).code -ne 'invalid_arguments') {
+        throw "CLI accepted unknown option for $sample"
+    }
+}
+$reference = Get-Content (Join-Path $PSScriptRoot '../../skills/sincerus-library/references/commands.md') -Raw
+foreach ($name in $commands.Keys) {
+    if (-not $reference.Contains("| $name |")) { throw "Missing command reference $name" }
+}
+if ($commands.Count -ne 84 -or $examples.Count -ne 88) { throw 'Update the command examples' }
+$help = @{}
+foreach ($line in (& $Cli --help)) {
+    if ($line -match '^  sincerus-cli\.exe ([a-z]+) ([a-z0-9|-]+)') {
+        $group = $Matches[1]
+        foreach ($action in $Matches[2].Split('|')) { $help["$group $action"] = $line }
+    }
+    if ($line -match '^  sincerus-cli\.exe capabilities ') { $help['capabilities'] = $line }
+}
+$handshake = @(
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}',
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+)
+$results = $handshake | & $Cli mcp --access write
+if ($LASTEXITCODE -ne 0 -or $results.Count -ne 2) { throw 'Expected initialization and tool catalog' }
+$catalog = ($results[1] | ConvertFrom-Json -Depth 32).result.tools
+if (Compare-Object @($commands.Keys) $catalog.name) { throw 'MCP and CLI actions differ' }
+foreach ($tool in $catalog) {
+    $command = if ($tool.name -eq 'playback_control') { 'playback play' } else {
+        ($tool.name -replace '^([^_]+)_','$1 ') -replace '_','-'
+    }
+    if (-not $help.ContainsKey($command)) {
+        throw "Missing CLI help for $command"
+    }
+    if ($tool.inputSchema.additionalProperties -or -not $tool.inputSchema.properties.mode) {
+        throw "Missing argument validation for $command"
+    }
+}
+if (($catalog | Where-Object description -Match '\[dual').Count -ne 31) { throw 'Unexpected number of dual-mode tools' }
+Write-Host "PASS $($examples.Count) CLI actions map to $($commands.Count) tools, validate unknown arguments, reject unpackaged access"

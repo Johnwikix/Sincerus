@@ -1,4 +1,5 @@
 using SQLite;
+using SQLitePCL;
 using WinUIMusicPlayer.Services.Automation;
 using static WinUIMusicPlayer.Services.Automation.AutomationCollectionReader;
 using System.Diagnostics;
@@ -26,7 +27,7 @@ db.Execute("""
     CREATE TABLE Music(Id INTEGER PRIMARY KEY, SongId INTEGER, Title TEXT, Author TEXT, Album TEXT, Duration INTEGER,
                        SourceId INTEGER, CueTrackNo INTEGER, Extension TEXT, SampleRate INTEGER, BitDepth INTEGER,
                        IsMissing INTEGER, IsDetached INTEGER, IsCueContainer INTEGER, CueMappingActive INTEGER,
-                       Path TEXT, CuePath TEXT, StartSample INTEGER, EndSample INTEGER)
+                       Path TEXT, CuePath TEXT, StartSample INTEGER, EndSample INTEGER, BitRate INTEGER, Channel INTEGER)
     """);
 db.Execute("CREATE INDEX IX_Music_SongId ON Music(SongId)");
 db.Execute("CREATE INDEX IX_Song_FavoriteOrder ON Song(FavoriteOrder) WHERE IsFavorite=1 AND MergedIntoSongId IS NULL");
@@ -35,6 +36,31 @@ void Check(bool condition, string name)
 {
     if (!condition) throw new InvalidOperationException(name);
     Console.WriteLine("PASS " + name);
+}
+
+var read = new Registration(1, new(0));
+var write = new Registration(2, new(4102444800));
+
+PlaylistResult Playlists(PlaylistCommand command, bool paths, CancellationToken token) =>
+    AutomationCollectionQueries.Execute(db.Handle, new("playlists", Playlist: command), paths ? write : read, token).Playlist!;
+
+FavoritesResult Favorites(FavoritesCommand command, CancellationToken token) =>
+    AutomationCollectionQueries.Execute(db.Handle, new("favorites", Favorites: command), read, token).Favorites!;
+
+VersionsResult Versions(VersionsCommand command, CancellationToken token = default) =>
+    AutomationCollectionQueries.Execute(db.Handle, new("versions", Versions: command), read, token).Versions!;
+
+void Reject(Action action, string code)
+{
+    try
+    {
+        action();
+        throw new InvalidOperationException("Unexpected success, expected " + code);
+    }
+    catch (InvalidDataException ex) when (ex.Message == code)
+    {
+        Check(true, code);
+    }
 }
 
 db.RunInTransaction(() =>
@@ -74,7 +100,6 @@ db.RunInTransaction(() =>
 
 if (args is ["--verify-publish", var path])
 {
-    // sqlite-net caches mappings by full type name. Do not mix source-linked and published types in one run.
     db.Execute("UPDATE Music SET EndSample=100000 WHERE Id=31");
     db.Execute("INSERT INTO PlayListMusic(Id,PlayListId,MusicId,SongId,RequestedMusicId,[Order]) VALUES(106,1,10,1,10,9)");
     await PublishedQueries.VerifyAsync(path, connection);
@@ -84,13 +109,51 @@ if (args is ["--verify-publish", var path])
 
 db.RunInTransaction(() =>
 {
-    var list = ListPlaylists(db, new("list", Search: "中文é_%", Limit: 1), false, default);
+    // 由 c57f6baa 在线查询对上述原始夹具生成，避免两个路由同时引入相同的字段/顺序回归。
+    var current = new OnlineBaseline(Playlists(new("list"), false, default), Playlists(new("get", 1), false, default),
+        Favorites(new("list", IncludeRemote: true), default), Versions(new("list")), Versions(new("get", SongId: 1)));
+    using var baseline = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "OnlineBaseline.json")));
+    Check(JsonElement.DeepEquals(baseline.RootElement, JsonSerializer.SerializeToElement(current, RegressionJson.Default.OnlineBaseline)),
+        "all five queries match the original online payloads");
+
+    var expired = AutomationCollectionQueries.Execute(db.Handle, new("playlists", Playlist: new("get", 1)), new(2, new(1)), default);
+    Check(expired.Playlist is { Playlist.M3u8SourcePath: null } && expired.Playlist.Tracks!.All(t => t.M3u8Path == null),
+        "expired write grant hides nested M3U8 paths");
+    Reject(() => Playlists(new("get", 42), false, default), "playlist_not_found");
+    Reject(() => Versions(new("get", SongId: 6)), "not_found");
+    Reject(() => Versions(new("get", MusicId: 42)), "not_found");
+    Reject(() => Versions(new("get", SongId: 1, MusicId: 10)), "invalid_arguments");
+    Reject(() => Versions(new("set-preferred", SongId: 1, PreferredMusicId: 10)), "invalid_arguments");
+
+    Check(Versions(new("list", Offset: 1, Limit: 1)) is
+        { Groups: [{ SongId: 2, PreferredMusicId: 22 }], HasMore: true, Total: 3 }, "version count ties and page order");
+    Check(Versions(new("list", MinVersions: 1)) is { Total: 5 } &&
+        Versions(new("list", MinVersions: 3)) is { Groups.Count: 0, Total: 0, HasMore: false } &&
+        Versions(new("list", Offset: int.MaxValue)) is { Groups.Count: 0, Total: 3, HasMore: false },
+        "merged songs, detached media and cue containers do not contribute to version counts");
+    Check(Versions(new("get", MusicId: 22)).Group is { SongId: 2, Members: [{ MusicId: 20 }, { MusicId: 22, SourceId: 8, IsPreferred: true }] },
+        "resolve exact remote music ID");
+    db.Execute("UPDATE Music SET BitRate=1234, Channel=2, Duration=123450000 WHERE Id=31");
+    var group = Versions(new("get", SongId: 3));
+    Check(group.Group is { Members: [
+        { MusicId: 31, Format: "flac", CueTrackNo: 2, BitDepth: 16, SampleRate: 44100, BitRate: 1234, Channels: 2, DurationMs: 12345 },
+        { MusicId: 30, IsMissing: true }] } &&
+        JsonElement.DeepEquals(JsonSerializer.SerializeToElement(group, RegressionJson.Default.VersionsResult),
+            JsonSerializer.SerializeToElement(Versions(new("get", MusicId: 30)), RegressionJson.Default.VersionsResult)),
+        "music and song selectors agree including missing members, audio format and duration");
+    db.Execute("UPDATE Song SET Title=? WHERE Id=1", @"Éa\_%");
+    Check(Versions(new("list", Search: @"ÉA\_%")) is { Total: 1, Groups: [{ SongId: 1 }] } &&
+        Versions(new("list", Search: @"éA\_%")).Total == 0 && Versions(new("list", Search: "_%")).Total == 1,
+        "versions use escaped SQLite LIKE, retaining ASCII folding only");
+    db.Execute("UPDATE Song SET Title='fallback' WHERE Id=1");
+
+    var list = Playlists(new("list", Search: "中文é_%", Limit: 1), false, default);
     Check(list is { TotalPlaylists: 2, HasMore: true, Playlists: [{ Id: 1, SongCount: 5, M3u8SourcePath: null,
         RemoteBindings: [{ SourceId: 8, RemoteGuid: "remote", VerificationPending: true }] }] }, "playlist search, scope, counts and tier-1 redaction");
-    Check(ListPlaylists(db, new("list", Offset: 2), true, default) is
+    Check(Playlists(new("list", Offset: 2), true, default) is
         { TotalPlaylists: 3, HasMore: false, Playlists: [{ Id: 2, RemoteBindings: [{ IsPendingCreate: true, DeleteRequested: true }] }] },
         "playlist stable tie order and paged binding");
-    var page = GetPlaylist(db, new("get", 1), true, default);
+    var page = Playlists(new("get", 1), true, default);
     Check(page is { Playlist.M3u8SourcePath: @"D:\input.m3u8", TotalTracks: 5, Tracks: [
         { MusicId: 10, ResolvedMusicId: 11, Title: "中文É_%" },
         { MusicId: 10, RequestedMusicId: 10, ResolvedMusicId: 10 },
@@ -103,10 +166,10 @@ db.RunInTransaction(() =>
     Check(tracks[0].GetProperty("resolvedMusicId").GetInt32() == 11 && !tracks[3].TryGetProperty("resolvedMusicId", out _),
         "wire exposes resolvedMusicId only for available tracks");
     db.Execute("UPDATE Music SET StartSample=44100 WHERE Id=31");
-    Check(GetPlaylist(db, new("get", 1, Offset: 2, Limit: 1), false, default) is
+    Check(Playlists(new("get", 1, Offset: 2, Limit: 1), false, default) is
         { HasMore: true, Tracks: [{ Position: 2, Title: "原始标题", M3u8Path: null, IsUnavailable: true, ResolvedMusicId: null }] },
         "rescan invalidates imported range");
-    Check(ListPlaylists(db, new("list", Search: "not present"), true, default) is
+    Check(Playlists(new("list", Search: "not present"), true, default) is
         { Playlists.Count: 0, TotalPlaylists: 0, HasMore: false }, "empty playlist search");
     var output = new StringBuilder();
     var result = WriteEntries(db, 1, "test", output, default);
@@ -120,40 +183,69 @@ db.RunInTransaction(() =>
         D:\album.flac
         """), "export preferred, pinned and original M3U8 range");
     db.Execute("UPDATE Music SET StartSample=102900,EndSample=100000 WHERE Id=31");
-    Check(GetPlaylist(db, new("get", 1, Offset: 2, Limit: 1), true, default).Tracks![0].IsUnavailable, "stop-only CUE drift");
+    Check(Playlists(new("get", 1, Offset: 2, Limit: 1), true, default).Tracks![0].IsUnavailable, "stop-only CUE drift");
     db.Execute("UPDATE Music SET EndSample=132300 WHERE Id=31");
     db.Execute("UPDATE PlayListMusic SET M3u8CueStop='not-a-time' WHERE Id=103");
     var malformed = new StringBuilder();
-    Check(GetPlaylist(db, new("get", 1, Offset: 2, Limit: 1), false, default).Tracks is
+    Check(Playlists(new("get", 1, Offset: 2, Limit: 1), false, default).Tracks is
         [{ IsUnavailable: true, ResolvedMusicId: null, M3u8Path: null }] &&
         WriteEntries(db, 1, "test", malformed, default) == (3, 2) &&
         malformed.ToString().Contains("#EXTVLCOPT:stop-time=not-a-time"),
         "invalid imported CUE boundary is unavailable and retained verbatim");
     db.Execute("UPDATE PlayListMusic SET M3u8CueStop='3.000000' WHERE Id=103");
     db.Execute("UPDATE Music SET CueMappingActive=0 WHERE Id=31");
-    Check(GetPlaylist(db, new("get", 1, Offset: 2, Limit: 1), true, default).Tracks is
+    Check(Playlists(new("get", 1, Offset: 2, Limit: 1), true, default).Tracks is
         [{ IsUnavailable: true, ResolvedMusicId: null }], "inactive CUE with matching range");
     db.Execute("UPDATE Music SET CueMappingActive=1 WHERE Id=31");
-    Check(GetPlaylist(db, new("get", 1, Offset: int.MaxValue), true, default) is
+    Check(Playlists(new("get", 1, Offset: int.MaxValue), true, default) is
         { Tracks.Count: 0, TotalTracks: 5, HasMore: false }, "out-of-range offset");
-    Check(ListFavorites(db, new("list"), default) is { Total: 3, Items: [
+    Check(Favorites(new("list"), default) is { Total: 3, Items: [
         { MusicId: 11, Artist: "歌手" }, { MusicId: 20 }, { MusicId: 31, Title: "local", Format: "flac", CueTrackNo: 2 }] },
         "local favorites use visible representatives with metadata fallbacks");
-    Check(ListFavorites(db, new("list", IncludeRemote: true, Offset: 1, Limit: 1), default) is
+    Check(Favorites(new("list", IncludeRemote: true, Offset: 1, Limit: 1), default) is
         { Total: 4, HasMore: true, Items: [{ MusicId: 22, SourceId: 8, Position: 1 }] }, "remote preferred, order and pagination");
-    Check(ListFavorites(db, new("list", Search: "中文é_%"), default) is { Total: 1, Items: [{ MusicId: 11 }] } &&
-        ListFavorites(db, new("list", Search: "original"), default).Total == 0 &&
-        ListFavorites(db, new("list", Search: "专辑"), default).Total == 1, "literal Unicode representative-only search");
+    Check(Favorites(new("list", Search: "中文é_%"), default) is { Total: 1, Items: [{ MusicId: 11 }] } &&
+        Favorites(new("list", Search: "original"), default).Total == 0 &&
+        Favorites(new("list", Search: "专辑"), default).Total == 1, "literal Unicode representative-only search");
     db.Execute("INSERT INTO PlayListMusic(Id,PlayListId,MusicId,SongId,RequestedMusicId,[Order]) VALUES(106,1,10,1,10,9)");
-    Check(GetPlaylist(db, new("get", 1, Offset: 1, Limit: 2), false, default) is
+    Check(Playlists(new("get", 1, Offset: 1, Limit: 2), false, default) is
         { TotalTracks: 6, Tracks: [{ EntryId: 102, ResolvedMusicId: 10 }, { EntryId: 106, ResolvedMusicId: 10 }] },
         "preserve repeated occurrences with the same order, song and fixed ID");
+    db.Execute("""
+        UPDATE PlayListMusic SET M3u8Path='D:\secret\private.flac', M3u8ExtInfo='-1,D:\secret\private.flac' WHERE Id=105
+        """);
+    Check(Playlists(new("get", 1, Offset: 5), false, default).Tracks is
+        [{ Title: "private.flac", IsUnavailable: true, M3u8Path: null }], "missing EXTINF path is not used verbatim as title");
+    db.Execute("""
+        UPDATE PlayListMusic SET M3u8Path='https://host/album/track.flac?token=secret', M3u8ExtInfo=NULL WHERE Id=105
+        """);
+    Check(Playlists(new("get", 1, Offset: 5), true, default).Tracks is
+        [{ Title: "track.flac", IsUnavailable: true, M3u8Path: not null }], "display title never duplicates URL credentials");
+    foreach (var label in new[]
+    {
+        @"Artist - D:\private\song.flac",
+        "\"D:/private/song.flac\"",
+        @"Artist - '\\server\private\song.flac'",
+        "“//server/private/song.flac”",
+        "Artist - \"https://user:password@host/private/song.flac?token=secret\""
+    })
+    {
+        db.Execute("UPDATE PlayListMusic SET M3u8ExtInfo=? WHERE Id=105", "-1," + label);
+        Check(Playlists(new("get", 1, Offset: 5), false, default).Tracks is
+            [{ Title: "track.flac", IsUnavailable: true, M3u8Path: null }] &&
+            Playlists(new("get", 1, Offset: 5), true, default).Tracks![0].Title == "track.flac",
+            "embedded path in EXTINF falls back to safe entry filename");
+    }
+    const string humanTitle = "AC/DC - “现场: Side A // Side B”";
+    db.Execute("UPDATE PlayListMusic SET M3u8ExtInfo=? WHERE Id=105", "-1," + humanTitle);
+    Check(Playlists(new("get", 1, Offset: 5), false, default).Tracks![0].Title == humanTitle,
+        "ordinary punctuation in EXTINF preserved");
     db.Execute("UPDATE Music SET Author=? WHERE Id=11", new string('歌', 512) + "Δ");
-    Check(ListFavorites(db, new("list", Search: "歌δ"), default) is { Total: 1, Items: [{ MusicId: 11 }] },
+    Check(Favorites(new("list", Search: "歌δ"), default) is { Total: 1, Items: [{ MusicId: 11 }] },
         "long representative fields preserve Unicode case folding");
     db.Execute("UPDATE Music SET IsMissing=1 WHERE Id=11");
-    Check(ListFavorites(db, new("list", Limit: 1), default).Items![0].MusicId == 11 &&
-        GetPlaylist(db, new("get", 1, Limit: 1), false, default).Tracks![0].ResolvedMusicId == 10,
+    Check(Favorites(new("list", Limit: 1), default).Items![0].MusicId == 11 &&
+        Playlists(new("get", 1, Limit: 1), false, default).Tracks![0].ResolvedMusicId == 10,
         "preserve distinct favorite and playlist policies for missing preferred version");
 });
 
@@ -186,38 +278,38 @@ void Measure(string name, Func<bool> run)
 
 db.RunInTransaction(() =>
 {
-    Measure("50k playlist first", () => GetPlaylist(db, new("get", 1, Limit: 1), false, default) is
+    Measure("50k playlist first", () => Playlists(new("get", 1, Limit: 1), false, default) is
         { TotalTracks: 50000, HasMore: true, Tracks: [{ EntryId: 1, ResolvedMusicId: 1 }] });
-    Measure("50k playlist deep", () => GetPlaylist(db, new("get", 1, Offset: 49999, Limit: 1), false, default) is
+    Measure("50k playlist deep", () => Playlists(new("get", 1, Offset: 49999, Limit: 1), false, default) is
         { TotalTracks: 50000, HasMore: false, Tracks: [{ EntryId: 50000, Position: 49999 }] });
-    Measure("50k playlist list", () => ListPlaylists(db, new("list", Limit: 1), false, default) is
+    Measure("50k playlist list", () => Playlists(new("list", Limit: 1), false, default) is
         { TotalPlaylists: 50000, Playlists: [{ Id: 1, SongCount: 50000 }] });
-    Measure("50k playlist search", () => ListPlaylists(db, new("list", Search: "中文é", Offset: 49999, Limit: 1), false, default) is
+    Measure("50k playlist search", () => Playlists(new("list", Search: "中文é", Offset: 49999, Limit: 1), false, default) is
         { TotalPlaylists: 50000, Playlists: [{ Id: 50000 }] });
-    Measure("50k favorites first", () => ListFavorites(db, new("list", Limit: 1), default) is
+    Measure("50k favorites first", () => Favorites(new("list", Limit: 1), default) is
         { Total: 50000, HasMore: true, Items: [{ MusicId: 1 }] });
-    Measure("50k favorites deep", () => ListFavorites(db, new("list", Offset: 49999, Limit: 1), default) is
+    Measure("50k favorites deep", () => Favorites(new("list", Offset: 49999, Limit: 1), default) is
         { Total: 50000, HasMore: false, Items: [{ MusicId: 50000, Position: 49999 }] });
-    Measure("50k favorites search", () => ListFavorites(db, new("list", Search: "专辑", Offset: 49999, Limit: 1), default) is
+    Measure("50k favorites search", () => Favorites(new("list", Search: "专辑", Offset: 49999, Limit: 1), default) is
         { Total: 50000, HasMore: false, Items: [{ MusicId: 50000 }] });
-    Measure("50k favorites full page", () => ListFavorites(db, new("list", Offset: 49500, Limit: 500), default) is
+    Measure("50k favorites full page", () => Favorites(new("list", Offset: 49500, Limit: 500), default) is
         { Total: 50000, HasMore: false, Items.Count: 500 });
+    Measure("50k versions deep", () => Versions(new("list", Offset: 49999, Limit: 1)) is
+        { Total: 50000, HasMore: false, Groups: [{ SongId: 50000, VersionCount: 2 }] });
     var statements = new List<string>();
-    db.Tracer = statements.Add;
-    db.Trace = true;
+    raw.sqlite3_trace(db.Handle, (object _, string sql) => statements.Add(sql), statements);
     try
     {
-        var tracks = GetPlaylist(db, new("get", 1, Offset: 49500, Limit: 500), false, default);
+        var tracks = Playlists(new("get", 1, Offset: 49500, Limit: 500), false, default);
         Check(tracks is { Tracks.Count: 500, HasMore: false } && statements.Count == 3,
             "500-entry final playlist page uses three statements");
         statements.Clear();
-        ListFavorites(db, new("list", Offset: 49500, Limit: 500), default);
+        Favorites(new("list", Offset: 49500, Limit: 500), default);
         Check(statements.Count == 3, "500-entry final favorite page uses three statements");
     }
     finally
     {
-        db.Trace = false;
-        db.Tracer = null;
+        raw.sqlite3_trace(db.Handle, (strdelegate_trace?)null, null);
     }
 
     void RejectPartial(string sql, Action action, string name)
@@ -237,12 +329,15 @@ db.RunInTransaction(() =>
     var partial = new StringBuilder();
     RejectPartial("SELECT p.Id AS EntryId", () => WriteEntries(db, 1, "test", partial, default), "interrupted export");
     Check(partial.Length > 256, "interruption occurs after some entries have been exported");
-    RejectPartial("SELECT p.Id AS EntryId", () => GetPlaylist(db, new("get", 1, Limit: 500), false, default),
+    RejectPartial("SELECT p.Id AS EntryId", () => Playlists(new("get", 1, Limit: 500), false, default),
         "interrupted playlist page");
-    RejectPartial("SELECT Id FROM PlayList", () => ListPlaylists(db, new("list", Limit: 500), false, default),
+    RejectPartial("SELECT Id FROM PlayList", () => Playlists(new("list", Limit: 500), false, default),
         "interrupted playlist list");
-    RejectPartial("SELECT s.Id FROM Song", () => ListFavorites(db, new("list", Limit: 500), default),
+    RejectPartial("SELECT s.Id FROM Song", () => Favorites(new("list", Limit: 500), default),
         "interrupted favorites page");
+
+    RejectPartial("SELECT COUNT(*) FROM (SELECT s.Id", () => Versions(new("list")), "interrupted versions count");
+    RejectPartial("SELECT s.Id, s.Title, s.Artist", () => Versions(new("list")), "interrupted versions page");
 
     using (var countCancellation = new CancellationTokenSource())
     using (var cancelCount = new StatementInterruption(db, "SELECT COUNT(*) FROM PlayListMusic", countCancellation))
@@ -259,6 +354,28 @@ db.RunInTransaction(() =>
         }
     }
 
+    using (var interruptVersions = new CancellationTokenSource())
+    {
+        raw.sqlite3_progress_handler(db.Handle, 4096, static state =>
+        {
+            ((CancellationTokenSource)state).Cancel();
+            return 1;
+        }, interruptVersions);
+        try
+        {
+            Versions(new("list"), interruptVersions.Token);
+            throw new InvalidOperationException("version count completed after cancellation");
+        }
+        catch (OperationCanceledException ex) when (ex.CancellationToken == interruptVersions.Token)
+        {
+            Check(true, "SQLite interruption during version count propagates cancellation");
+        }
+        finally
+        {
+            raw.sqlite3_progress_handler(db.Handle, 0, null, null);
+        }
+    }
+
     using var cancellation = new CancellationTokenSource();
     SQLitePCL.raw.sqlite3_progress_handler(db.Handle, 4096, static state =>
     {
@@ -267,7 +384,7 @@ db.RunInTransaction(() =>
     }, cancellation);
     try
     {
-        ListFavorites(db, new("list", Search: "专辑"), cancellation.Token);
+        Favorites(new("list", Search: "专辑"), cancellation.Token);
         throw new InvalidOperationException("cancellation was not observed");
     }
     catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

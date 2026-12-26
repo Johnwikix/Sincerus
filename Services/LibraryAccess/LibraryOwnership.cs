@@ -80,6 +80,12 @@ internal sealed class LibraryOwnership : IDisposable
         }
     }
 
+    internal static bool IsPlayerWaiting(LibraryLocation location)
+    {
+        using var gate = TryGate(location);
+        return gate == null;
+    }
+
     private static FileStream? TryGate(LibraryLocation location)
     {
         string gate = Path.Combine(location.Local, "LibraryAutomation", "player.gate");

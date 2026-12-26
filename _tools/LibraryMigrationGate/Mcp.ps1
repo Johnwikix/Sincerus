@@ -57,7 +57,7 @@ function Stop-McpSession {
 
 function Assert-McpCatalog($catalog, [string]$profile) {
     # The MCP session profile limits the tool surface independently of the player's persistent grant.
-    $expectedCounts = @{read=30; export=34; write=83}
+    $expectedCounts = @{read=31; export=35; write=84}
     Assert-Fixture ($catalog.Count -eq $expectedCounts[$profile] -and
         ($catalog.name | Sort-Object -Unique).Count -eq $catalog.Count) "Unexpected MCP $profile tool count"
     $status = ($catalog | Where-Object name -EQ 'library_status').description
@@ -87,7 +87,7 @@ function Assert-McpCatalog($catalog, [string]$profile) {
     }
 }
 
-if ($EditsOnly) { return }
+if ($EditsOnly -or $SnapshotsOnly) { return }
 
 foreach ($profile in 'read','export') {
     if ($profile -eq 'read') { Set-PlayerState '1' '1' }
@@ -173,12 +173,13 @@ try {
     $original = @{musicId=5;taskId=$audioTask.taskId;instrumental=$true;evidence='Fixture'}
     $preview = (Invoke-McpTool 'batch_preview' @{items=@($original);target='en'}).data.items[0]
     Assert-Fixture ($preview.state -eq 'would_mark_instrumental') 'Instrumental preview failed'
-    foreach ($lyricsBatchId in 'lyrics-first','lyrics-correction') {
-        if ($lyricsBatchId -eq 'lyrics-correction') {
+    foreach ($lyricsBatchId in 'lyrics-first','lyrics-linked','lyrics-correction') {
+        if ($lyricsBatchId -ne 'lyrics-first') {
             $proposal.taskId = (Invoke-McpTool 'lyrics_audio_export' @{musicId=5;target='en';prepare='none'}).data.items[0].audio.taskId
             $proposal.intent = 'correct'
-            $proposal.lyrics = '[00:01.00]Revised'
-            $proposal.translation = '[00:01.00]Revision'
+            # 相同原文的译文覆盖依赖上次变更。改写原文时 v28 按新的绑定键独立保存语言译文。
+            if ($lyricsBatchId -eq 'lyrics-correction') { $proposal.lyrics = '[00:01.00]Revised' }
+            $proposal.translation = "[00:01.00]$lyricsBatchId"
             $original.taskId = $proposal.taskId
             $original.intent = 'correct'
             $blocked = (Invoke-McpTool 'batch_preview' @{items=@($original);target='en'}).data.items[0]
@@ -188,13 +189,16 @@ try {
         $plan = (Invoke-McpTool 'batch_seal' @{batchId=$lyricsBatchId;frames=1;requestId="$lyricsBatchId.seal";planHash=$frame.planHash}).batch.batch
         $done = (Invoke-McpTool 'batch_apply' @{batchId=$lyricsBatchId;requestId="$lyricsBatchId.apply";planHash=$plan.planHash}).batch.batch
         Assert-Fixture ($done.changed -eq 2 -and $done.state -eq 'completed') 'Original and translation commit failed'
+        if ($lyricsBatchId -eq 'lyrics-linked') {
+            $null = Invoke-McpTool 'batch_undo_plan' @{batchId=$lyricsBatchId;onlyFields='translation'} 'partial_dependency'
+        }
     }
-    $null = Invoke-McpTool 'batch_undo_plan' @{batchId='lyrics-correction';onlyFields='translation'} 'partial_dependency'
-    foreach ($lyricsBatchId in 'lyrics-correction','lyrics-first') {
+    $null = Invoke-McpTool 'batch_undo_plan' @{batchId='lyrics-correction';onlyFields='lyrics'} 'partial_dependency'
+    foreach ($lyricsBatchId in 'lyrics-correction','lyrics-linked','lyrics-first') {
         $undo = (Invoke-McpTool 'batch_undo_plan' @{batchId=$lyricsBatchId}).batch
         $done = (Invoke-McpTool 'batch_undo' @{batchId=$lyricsBatchId;requestId="$lyricsBatchId.undo";planHash=$undo.undoHash}).batch.batch
         Assert-Fixture ($done.changed -eq 2 -and $done.state -eq 'completed') 'Original and translation undo failed'
-        if ($lyricsBatchId -eq 'lyrics-correction') {
+        if ($lyricsBatchId -ne 'lyrics-first') {
             $restored = (Invoke-McpTool 'lyrics_export' @{musicId=5;target='en'}).data.items[0]
             Assert-Fixture ($restored.state -eq 'translation_present') 'Restored translation lost ownership'
         }

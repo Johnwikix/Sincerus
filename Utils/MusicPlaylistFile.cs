@@ -142,24 +142,15 @@ internal static class MusicPlaylistFile
             sourceId == scope;
     }
 
-    internal static string DisplayTitle(Entry entry)
-    {
-        if (entry.ExtInfo is { } info)
-        {
-            int separator = info.IndexOf(',');
-            if (separator >= 0 && separator + 1 < info.Length) return info[(separator + 1)..].Trim();
-        }
-        return FileName(entry.Path);
-    }
+    internal static string DisplayTitle(Entry entry) =>
+        MusicPlaylistEntry.ExtInfoTitle(entry.ExtInfo) ?? MusicPlaylistEntry.FileName(entry.Path);
 
     internal static string CueMarker(int track, string cuePath, string audioPath)
     {
         string reference = string.Equals(Path.GetDirectoryName(audioPath), Path.GetDirectoryName(cuePath), StringComparison.OrdinalIgnoreCase)
-            ? FileName(cuePath) : cuePath;
+            ? MusicPlaylistEntry.FileName(cuePath) : cuePath;
         return FormattableString.Invariant($"{track}|{reference}");
     }
-
-    private static string FileName(string path) => path[(Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\')) + 1)..];
 
     internal readonly record struct TrackKey(string Path, int CueTrack, string CuePath)
     {
@@ -192,11 +183,7 @@ internal static class MusicPlaylistFile
         MatchesCueRange(entry.CueStart, entry.CueStop, music.StartSample, music.EndSample, music.SampleRate);
 
     internal static bool MatchesCueRange(string? start, string? stop, long startSample, long endSample, int rate) =>
-        MatchesSampleTime(start, startSample, rate) && MatchesSampleTime(stop, endSample, rate);
-
-    private static bool MatchesSampleTime(string? time, long sample, int rate) =>
-        time is null || rate > 0 && double.TryParse(time, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) &&
-        Math.Abs(seconds * rate - sample) <= 0.51;
+        MusicPlaylistEntry.MatchesCueRange(start, stop, startSample, endSample, rate);
 
     internal sealed class LibraryIndex
     {

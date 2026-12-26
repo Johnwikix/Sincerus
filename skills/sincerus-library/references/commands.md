@@ -2,10 +2,13 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
+先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 31 / 35 / 84 个 MCP 工具，其中共 31 个支持双模。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
+
 播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**曲库与播放器管理**（可修改曲库、撤销更改、压缩数据库、导出原词和音频路径、导出或覆盖 M3U/M3U8 文件、删除远程歌单、控制播放、清理缓存和修改设置，拦截 `writeFile: true`）、**另可写入标签与歌词**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
+| capabilities | capabilities | 双模，一档及以上。可选 command（如 "playlists get"）、available（CLI 用 --available）。只列出当前访问级别允许的动作 |
 | library_status | library status | 无 |
 | library_compact | library compact | 可选 dryRun（默认只读检查）、archiveExpired、pruneOrphans、vacuum（写入需二档及以上） |
 | tracks_list | tracks list | 可选 search、missing、includeRemote、genre、artist、album、yearMin/yearMax、favorite、sourceId（0=仅本地）、format、minSampleRate、minBitDepth、limit、cursor（在线/离线双模） |
@@ -21,7 +24,8 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | batch_status | batch status B | 无额外参数 |
 | batch_apply | batch apply B | planHash |
 | batch_resume | batch resume B | version、planHash |
-| batch_pause / batch_cancel | batch pause B / batch cancel B | version |
+| batch_pause | batch pause B | version |
+| batch_cancel | batch cancel B | version |
 | batch_undo_plan | batch undo-plan B | 可选 offset、onlyMusicId、onlyFields、提交设置 |
 | batch_undo | batch undo B | planHash 取预演的 batch.undoHash、相同筛选及提交设置 |
 | request_status | request status R | MCP 传 requestId |
@@ -29,8 +33,8 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | settings_get | settings get | 仅在线，一档及以上。CLI `<key>` 或 `--keys k1,k2`；MCP 传 keys 数组 |
 | settings_set | settings set | 仅在线，二档及以上（默认允许）。CLI `<key> <value>` 或 `--input <file\|->`（JSON 对象），可选 `--dry-run`；MCP 传 values 对象、可选 dryRun |
 | settings_reset | settings reset | 仅在线，二档及以上（默认允许）。CLI `<key>`、`--keys k1,k2` 或 `--category <cat>`（三选一），可选 `--dry-run`；MCP 传 keys 或 category（二选一）、可选 dryRun |
-| playlists_list | playlists list | 仅在线，一档及以上（隐藏本地 M3U8 来源路径）。可选 search、offset、limit（1..500） |
-| playlists_get | playlists get \<playlistId\> | 仅在线，一档及以上（隐藏本地 M3U8 路径）。playlistId，可选 offset、limit（1..500） |
+| playlists_list | playlists list | 双模，一档及以上（隐藏本地 M3U8 来源路径）。可选 search、offset、limit（1..500） |
+| playlists_get | playlists get \<playlistId\> | 双模，一档及以上（隐藏本地 M3U8 路径）。playlistId，可选 offset、limit（1..500） |
 | playlists_create | playlists create | 仅在线，二档及以上，无批次撤销。name，可选 musicIds、pinCueTracks |
 | playlists_rename | playlists rename \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、name |
 | playlists_delete | playlists delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。仅删本地并解绑远程 |
@@ -58,19 +62,19 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playback_queue_remove | playback queue-remove | 仅在线，二档及以上。`queueEntryIds`（唯一正整数数组） |
 | playback_queue_reorder | playback queue-reorder | 仅在线，二档及以上。`queueEntryIds`（置前，其余保持原序） |
 | playback_queue_clear | playback queue-clear | 仅在线，二档及以上。清空当前队列并暂停播放，包括正在缓冲的曲目。`queue_cleared_pause_unconfirmed`（退出码 5）表示队列已清空、暂停未确认。`playback.removedCount` 是已清除的条数，`playback.status` 是回执时的状态。先查播放状态，必要时只重试暂停 |
-| stats_summary | stats summary | 仅在线，一档及以上。可选 `range`（`7d`\|`30d`\|`90d`\|`365d`\|`all`）或 `from`/`to`（`YYYY-MM-DD`，互斥）、`topN`（1..50） |
-| stats_report | stats report | 仅在线，一档及以上。`year`（2000..2100），可选 `month`（1..12） |
-| stats_history | stats history | 仅在线，一档及以上。可选 `from`、`to`、`musicId`、`offset`、`limit`（1..200） |
-| stats_unplayed | stats unplayed | 仅在线，一档及以上。可选 `olderThanDays`、`genre`、`yearMin`、`yearMax`、`includeRemote`、`offset`、`limit`（1..200） |
-| stats_audio_profile | stats audio-profile | 仅在线，一档及以上。可选 `includeRemote`（按格式、音质档位、声道、流派、年代聚合） |
-| favorites_list | favorites list | 仅在线，一档及以上。可选 `search`、`includeRemote`、`offset`、`limit`（1..500） |
+| stats_summary | stats summary | 双模，一档及以上。可选 `range`（`7d`\|`30d`\|`90d`\|`365d`\|`all`）或 `from`/`to`（`YYYY-MM-DD`，互斥）、`topN`（1..50） |
+| stats_report | stats report | 双模，一档及以上。`year`（2000..2100），可选 `month`（1..12） |
+| stats_history | stats history | 双模，一档及以上。可选 `from`、`to`、`musicId`、`offset`、`limit`（1..200） |
+| stats_unplayed | stats unplayed | 双模，一档及以上。可选 `olderThanDays`、`genre`、`yearMin`、`yearMax`、`includeRemote`、`offset`、`limit`（1..200） |
+| stats_audio_profile | stats audio-profile | 双模，一档及以上。可选 `includeRemote`（按格式、音质档位、声道、流派、年代聚合） |
+| favorites_list | favorites list | 双模，一档及以上。可选 `search`、`includeRemote`、`offset`、`limit`（1..500） |
 | favorites_add | favorites add | 仅在线，二档及以上。`musicIds`（按 `SongId` 去重并同步 Last.fm/远程） |
 | favorites_remove | favorites remove | 仅在线，二档及以上。`musicIds` |
 | favorites_reorder | favorites reorder | 仅在线，二档及以上。`musicIds`（置前，其余保持原序） |
 | favorites_export_m3u8 | favorites export-m3u8 | 仅在线，二档及以上。默认返回 `#EXTM3U` 正文；可选 `outputPath`（限 `.m3u8`/`.m3u` 且无重解析点）、`overwrite` |
 | favorites_import_m3u8 | favorites import-m3u8 | 仅在线，二档及以上。`path`（默认仅预览，传 `apply: true` 应用） |
-| versions_list | versions list | 仅在线，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
-| versions_get | versions get \<songId\> | 仅在线，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
+| versions_list | versions list | 双模，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
+| versions_get | versions get \<songId\> | 双模，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
 | versions_set_preferred | versions set-preferred \<songId\> | 仅在线，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
 | shaders_list | shaders list | 仅在线，一档及以上。返回内置与社区着色器摘要（仅暴露插件子目录名 `folderName`；`rootDirectory` 仅二档及以上返回） |
 | shaders_get | shaders get \<shaderId\> | 仅在线，一档及以上。返回着色器详情、当前参数值与可选项 |
@@ -127,7 +131,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 ## 播放列表、M3U8 与远程同步歌单
 
-全部 `playlists` 命令仅限在线模式（离线返回 `online_required` 退出码 `4`，强制在线找不到播放器返回 `not_ready` 退出码 `4`），不使用 `batch`/`requestId`，也不提供批次撤销。
+除 `playlists list/get` 外的歌单命令仅限在线模式（离线返回 `online_required` 退出码 `4`，强制在线找不到播放器返回 `not_ready` 退出码 `4`），不使用 `batch`/`requestId`，也不提供批次撤销。
 
 - **权限**：`playlists list`、`playlists get`、`playlists remote-list` 与 `tracks list --include-remote` 支持一档只读（但隐藏 `m3u8SourcePath`/`m3u8Path` 磁盘路径）；其余全部写操作与 `export-m3u8`（正文含曲目路径）均要求二档及以上。
 - **顺序语义**：`playlists list` 按 `sortOrder` 升序返回；`playlists get` 按 0-based `position`（底层 `[Order]` 降序）返回。`reorder` / `reorder-tracks` 只需传入要置前的 ID 序列，其余项自动保持相对顺序跟在后面。
@@ -138,6 +142,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 ```powershell
 & $cli tracks list --include-remote --search "jazz" --limit 20
+& $cli capabilities --available
 & $cli playlists list
 & $cli playlists create --name "深夜爵士" --music-ids 12,34,56
 & $cli playlists get 5 --offset 0 --limit 100

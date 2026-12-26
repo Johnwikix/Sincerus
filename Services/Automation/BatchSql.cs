@@ -51,17 +51,21 @@ internal sealed class BatchSql : IDisposable
         });
     }
 
-    internal bool Next()
+    internal bool Next(CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         int result = raw.sqlite3_step(_statement);
         if (result == raw.SQLITE_ROW) return true;
         if (result == raw.SQLITE_DONE) return false;
-        Check(result);
+        Check(result, token);
         return false;
     }
 
     internal string? Text(int i) => raw.sqlite3_column_type(_statement, i) == raw.SQLITE_NULL ? null :
         raw.sqlite3_column_text(_statement, i).utf8_to_string();
+    internal int Int(int i) => raw.sqlite3_column_int(_statement, i);
+    internal int? NullableInt(int i) => raw.sqlite3_column_type(_statement, i) == raw.SQLITE_NULL ? null : Int(i);
+    internal double Double(int i) => raw.sqlite3_column_double(_statement, i);
     internal long Number(int i) => raw.sqlite3_column_int64(_statement, i);
     public void Dispose() => _statement.Dispose();
 

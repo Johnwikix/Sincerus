@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
 using SQLite;
+using SQLitePCL;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Model.Stats;
 using WinUIMusicPlayer.Services;
@@ -67,20 +68,22 @@ internal static class ReadonlyQueryChecks
             var stats = new PlaybackStatsService(app, database, NullLogger<PlaybackStatsService>.Instance);
             using var cancellation = new CancellationTokenSource();
             int historyQueries = 0;
-            native.Tracer = sql =>
+            // The shared reader uses SQLitePCL directly, below sqlite-net's managed tracer.
+            raw.sqlite3_trace(native.Handle, (object _, string sql) =>
             {
                 if (sql.Contains("SELECT", StringComparison.OrdinalIgnoreCase) && sql.Contains("FROM PlaybackHistory", StringComparison.OrdinalIgnoreCase))
                 {
                     Interlocked.Increment(ref historyQueries);
                     cancellation.Cancel();
                 }
-            };
+            }, null);
             try
             {
                 await stats.GetStatsSnapshotAsync(DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, cancellationToken: cancellation.Token);
                 throw new Exception("cancelled statistics request returned a snapshot");
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+            finally { raw.sqlite3_trace(native.Handle, (strdelegate_trace?)null, null); }
             Check(historyQueries == 1, "cancelled statistics range still started top-song/artist/album SQL queries");
             native.Tracer = _ => { };
             var snapshot = await stats.GetStatsSnapshotAsync(DateTime.UtcNow.AddDays(-7), DateTime.UtcNow);

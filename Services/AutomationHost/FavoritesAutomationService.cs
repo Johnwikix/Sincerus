@@ -26,7 +26,6 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
         token.ThrowIfCancellationRequested();
         return command.Action switch
         {
-            "list" => await ListAsync(command, token).ConfigureAwait(false),
             "add" => await AddAsync(command, token).ConfigureAwait(false),
             "remove" => await RemoveAsync(command, token).ConfigureAwait(false),
             "reorder" => await ReorderAsync(command, token).ConfigureAwait(false),
@@ -34,13 +33,6 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
             "import-m3u8" => await ImportM3u8Async(command, token).ConfigureAwait(false),
             _ => throw new InvalidDataException("invalid_arguments")
         };
-    }
-
-    private async Task<Reply> ListAsync(FavoritesCommand command, CancellationToken token)
-    {
-        FavoritesResult? page = null;
-        await Db.RunInTransactionAsync(db => page = AutomationCollectionReader.ListFavorites(db, command, token)).ConfigureAwait(false);
-        return new("ok", Favorites: page);
     }
 
     private async Task<Reply> AddAsync(FavoritesCommand command, CancellationToken token)
