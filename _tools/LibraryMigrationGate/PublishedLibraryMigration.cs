@@ -130,6 +130,7 @@ using (var source = new SQLiteConnection(seedPath))
         source.Execute($"DROP TRIGGER [{name}]");
     foreach (string table in new[] { "AutomationLibrary", "AutomationBatch", "AutomationItem", "AutomationChange",
         "AutomationFieldState", "LyricsTranslation", "LyricsMutationState", "LyricsMigrationConflict", "AutomationReceipt", "AutomationUsage",
+        "AutomationFavoriteOwner", "AutomationFavoriteIntent", "AutomationFavoriteScope",
         "AutomationApproval", "AutomationGroupMutation", "AutomationGroupOperation", "AutomationFileOperation" })
         source.Execute($"DROP TABLE [{table}]");
     source.Execute($"PRAGMA main.user_version={oldVersion}");
@@ -282,9 +283,9 @@ try
     CheckIdentity(db, historicalSongId: songId);
 }
 finally { same.CloseAsync().GetAwaiter().GetResult(); }
-string[] backups = Directory.GetFiles(Path.Combine(preferred, "Backups"), "*.db");
-Check(backups.Length == 1 && backups[0] == snapshot && Hash(snapshot) == backupHash &&
-    Hash(oldPath) == oldHash && !Directory.EnumerateFiles(local).Any(),
+var backups = new DirectoryInfo(Path.Combine(preferred, "Backups")).EnumerateFiles("*.db").ToArray();
+Check(backups.Length == 1 && backups[0].FullName == snapshot && Hash(snapshot) == backupHash &&
+    Hash(oldPath) == oldHash && !new DirectoryInfo(local).EnumerateFiles("*").Any(),
     "same generation creates no backup; legacy source and verified backup remain intact with no fallback write");
 
 // Additional CLI read fixtures derive from the same closed, production-initialized database.
@@ -309,6 +310,7 @@ using (var seed27 = new SQLiteConnection(v27Path, SQLiteOpenFlags.ReadWrite))
     seed27.Execute("INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,LyricsSourceMusicId) VALUES(401,'Trim','Art','Alb',1,301,301)");
     foreach (string name in seed27.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'LyricsGuard_*'").ToArray())
         seed27.Execute($"DROP TRIGGER [{name}]");
+    RemoveCollectionSchema(seed27);
     seed27.Execute("DROP TABLE IF EXISTS LyricsTranslation");
     seed27.Execute("DROP TABLE IF EXISTS LyricsMutationState");
     seed27.Execute("DROP TABLE IF EXISTS LyricsMigrationConflict");
@@ -334,6 +336,64 @@ try
         "Release-trimmed DLL preserved non-empty v27 AutomationLyrics and AutomationTranslation rows");
 }
 finally { v27Upgraded.CloseAsync().GetAwaiter().GetResult(); }
+// 已有 v28 仍保留旧批次回执和库身份。模拟升级在写入 user_version 前中断。
+string v28Dir = Directory.CreateDirectory(Path.Combine(root, "v28-collections")).FullName;
+string v28Path = Path.Combine(v28Dir, activeName);
+OpenLibrary(v28Dir, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+using (var seed28 = new SQLiteConnection(v28Path, SQLiteOpenFlags.ReadWrite))
+{
+    RemoveCollectionSchema(seed28);
+    seed28.Execute("INSERT INTO AutomationReceipt(InstanceId,RequestId,Digest,Result,BatchId) VALUES('i','r','d','unchanged','b')");
+    seed28.Execute("PRAGMA main.user_version=28");
+    // 冲突对象阻断 v29 的索引创建，保留其它迁移表，验证整个升级事务回滚。
+    seed28.Execute("CREATE TABLE IX_AutomationReceipt_Expiry (Id INTEGER)");
+}
+string? v28Backup = null;
+try
+{
+    OpenLibrary(v28Dir, local, path => v28Backup = path).CloseAsync().GetAwaiter().GetResult();
+    throw new InvalidOperationException("v29 interruption not exercised");
+}
+catch (SQLiteException error) when (error.Message.Contains("IX_AutomationReceipt_Expiry", StringComparison.Ordinal)) { }
+using (var failed28 = new SQLiteConnection(v28Path, SQLiteOpenFlags.ReadWrite))
+{
+    CheckVersionAndHealth(failed28, 28);
+    Check(failed28.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info('AutomationReceipt') WHERE name='Command'") == 0,
+        "failed v29 DDL rolled back");
+    failed28.Execute("DROP TABLE IX_AutomationReceipt_Expiry");
+}
+string? v28Retry = null;
+var upgraded28 = OpenLibrary(v28Dir, local, path => v28Retry = path);
+try
+{
+    var db28 = upgraded28.GetConnection();
+    CheckVersionAndHealth(db28, currentVersion);
+    Check(v28Backup != null && v28Retry == v28Backup, "v28 backup reused");
+    Check(db28.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
+          db28.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationFavoriteOwner','AutomationFavoriteIntent','AutomationFavoriteScope')") == 3, "v29 schema and receipt");
+}
+finally { upgraded28.CloseAsync().GetAwaiter().GetResult(); }
+string copy28 = Path.Combine(root, "v28-restored.db");
+File.Copy(v28Backup!, copy28);
+using (var restored28 = new SQLiteConnection(copy28, SQLiteOpenFlags.ReadOnly))
+{
+    CheckVersionAndHealth(restored28, 28);
+    Check(restored28.ExecuteScalar<string>("SELECT Result FROM AutomationReceipt WHERE RequestId='r'") == "unchanged", "v28 restored receipt");
+}
+OpenLibrary(v28Dir, local, _ => throw new InvalidOperationException("Repeated v29 backup")).CloseAsync().GetAwaiter().GetResult();
+Console.WriteLine("PASS v28 receipt, DDL rollback, independent backup restore, reuse, v29 reopen");
+
+void RemoveCollectionSchema(SQLiteConnection db)
+{
+    db.Execute("DROP TRIGGER IF EXISTS AutomationFavorite_Rebind");
+    db.Execute("DROP TRIGGER IF EXISTS AutomationFavorite_Revoke");
+    db.Execute("DROP INDEX IF EXISTS IX_AutomationReceipt_Expiry");
+    foreach (var column in new[] { "Command", "ExpiresAt", "OutputDigest" })
+        db.Execute($"ALTER TABLE AutomationReceipt DROP COLUMN {column}");
+    foreach (var table in new[] { "AutomationFavoriteScope", "AutomationFavoriteOwner", "AutomationFavoriteIntent" })
+        db.Execute($"DROP TABLE {table}");
+}
+
 Console.WriteLine("PASS published migration, injected interruption, verified backup reuse, independent restore, same-generation reopen and non-empty v27 trimmed upgrade.");
 return;
 

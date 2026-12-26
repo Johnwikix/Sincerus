@@ -65,7 +65,7 @@ public sealed partial class RemoteSyncService
             RemoteSyncOperation? attempt = null;
             await InTransactionAsync(run, db =>
             {
-                local = ReadFavoriteSong(db, songId, run.Scope);
+                local = ReadFavoriteSong(db, songId, run);
                 attempt = ReadOperation(db, run.Scope, "Favorite", songId, track.TrackGuid);
             }).ConfigureAwait(false);
             if (local is null) continue;
@@ -74,7 +74,8 @@ public sealed partial class RemoteSyncService
             bool explicitChange = pair is null || local.EditRevision > pair.LocalRevision;
             bool localLoved = !local.FromOtherAccount && (explicitChange && pair is not null ? local.EditLoved : local.Loved);
             bool remoteChanged = remoteLoved != baseLoved;
-            bool desired = pair is null ? localLoved || remoteLoved :
+            // A scoped removal is explicit even before the first successful pairing.
+            bool desired = pair is null ? localLoved || !local.ScopedEdit && remoteLoved :
                 explicitChange ? localLoved : remoteChanged ? remoteLoved : baseLoved;
             if (desired != remoteLoved)
             {
@@ -157,22 +158,28 @@ public sealed partial class RemoteSyncService
 
     private static bool IsCurrentFavorite(SQLiteConnection db, SyncRun run, RemoteTrackCandidate track, RemoteSyncFavoriteSong previous) =>
         RemoteTrackEligibility.IsEligible(db, run.Source.Id, track.TrackGuid, track.SongId) &&
-        ReadFavoriteSong(db, track.SongId, run.Scope) is { } current &&
+        ReadFavoriteSong(db, track.SongId, run) is { } current &&
         current.Loved == previous.Loved && current.EditRevision == previous.EditRevision &&
         current.FromOtherAccount == previous.FromOtherAccount;
 
-    private static RemoteSyncFavoriteSong? ReadFavoriteSong(SQLiteConnection db, int songId, string scope) =>
+    // An offline edit cannot be claimed by a later login. Use the same guard again immediately before writing.
+    private static RemoteSyncFavoriteSong? ReadFavoriteSong(SQLiteConnection db, int songId, SyncRun run) =>
         db.FindWithQuery<RemoteSyncFavoriteSong>("""
             SELECT g.Id AS SongId,g.IsFavorite AS Loved,g.Title,COALESCE(e.Revision,0) AS EditRevision,
                 COALESCE(e.Loved,0) AS EditLoved, EXISTS(
                     SELECT 1 FROM RemoteSyncFavoriteOrigin o JOIN Music v ON o.MusicId=v.Id
-                    WHERE v.SongId=g.Id AND o.AccountKey<>?) AS FromOtherAccount, EXISTS(
+                    WHERE v.SongId=g.Id AND o.AccountKey<>?) AS FromOtherAccount, a.MusicId IS NOT NULL AS ScopedEdit, EXISTS(
                     SELECT 1 FROM RemoteSyncFavoriteOrigin o JOIN Music v ON o.MusicId=v.Id WHERE v.SongId=g.Id) AS HasRemoteOrigin
             FROM Song g LEFT JOIN RemoteSyncFavoriteEdit e ON e.MusicId=(
                 SELECT f.MusicId FROM RemoteSyncFavoriteEdit f JOIN Music v ON f.MusicId=v.Id
                 WHERE v.SongId=g.Id ORDER BY f.Revision DESC LIMIT 1)
-            WHERE g.Id=? AND g.MergedIntoSongId IS NULL
-            """, scope, songId);
+            LEFT JOIN AutomationFavoriteScope a ON a.SongId=g.Id AND a.SourceId=0 AND a.EditRevision>=COALESCE(e.Revision,0)
+            WHERE g.Id=? AND g.MergedIntoSongId IS NULL AND
+                (a.MusicId IS NULL OR EXISTS(
+                    SELECT 1 FROM AutomationFavoriteScope
+                    WHERE SongId=g.Id AND EditRevision=e.Revision AND MusicId=e.MusicId
+                      AND SourceId=? AND AccountKey=? AND ConfigurationRevision=?))
+            """, run.Scope, songId, run.Source.Id, run.Settings.AccountKey, run.Source.ConfigurationRevision);
 }
 
 internal sealed class RemoteSyncFavoriteSong
@@ -181,6 +188,7 @@ internal sealed class RemoteSyncFavoriteSong
     public int MusicId { get; set; }
     public string AccountKey { get; set; } = "";
     public bool HasRemoteOrigin { get; set; }
+    public bool ScopedEdit { get; set; }
     public bool Loved { get; set; }
     public long EditRevision { get; set; }
     public bool EditLoved { get; set; }

@@ -28,7 +28,7 @@
     <Compile Include="../../Utils/PlaylistPresentation.cs" Link="PlaylistPresentation.cs" />
     <Compile Include="../../Model/PlayListMusic.cs" Link="PlayListMusic.cs" />
     <Compile Include="../../Services/PlaylistSummaryProjection.cs" Link="PlaylistSummaryProjection.cs" />
-    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistEntry.cs;../../Model/PlayListMusicItem.cs" />
+    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistFile.Shared.cs;../../Utils/MusicPlaylistEntry.cs;../../Model/PlayListMusicItem.cs" />
     <Compile Include="../../Services/PlaylistCollectionChanges.cs" Link="PlaylistCollectionChanges.cs" />
     <Compile Include="../../Services/LibraryQueries.cs" Link="LibraryQueries.cs" />
     <Compile Include="../../Services/SongVersionPolicy.cs" />

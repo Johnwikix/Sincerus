@@ -51,6 +51,36 @@ foreach ($sample in $examples) {
         throw "CLI accepted unknown option for $sample"
     }
 }
+$jsonFile = Join-Path $Scratch 'settings.json'
+$shaderFile = Join-Path $Scratch 'shader.json'
+[IO.File]::WriteAllText($jsonFile,'{"general.language":"en"}')
+[IO.File]::WriteAllText($shaderFile,'{"x":1}')
+foreach ($arguments in @(
+    ,@('settings','set','--input',$jsonFile,'--dry-run')
+    ,@('shaders','set-params','A','--input',$shaderFile)
+    ,@('playlists','create','--name','A','--dry-run','--if-revision',$hash)
+    ,@('versions','set-preferred','101','--clear','--request-id','select.1')
+    ,@('favorites','remove','--music-ids','1','--if-revision',$hash)
+)) {
+    $response = & $Cli @arguments --mode offline
+    if ($LASTEXITCODE -ne 3 -or ($response | ConvertFrom-Json).code -ne 'package_required') {
+        throw "CLI failed to bind $arguments ($response)"
+    }
+}
+foreach ($arguments in @(
+    ,@('favorites','list','--dry-run')
+    ,@('versions','get','101','--request-id','read')
+    ,@('playlists','remote-publish','1','--source-id','1','--dry-run')
+    ,@('playlists','create','--name','A','--request-id','a/b')
+    ,@('favorites','remove','--music-ids','1','--if-revision','invalid')
+    ,@('favorites','import-m3u8','--path','C:\A.m3u8','--apply','--dry-run')
+    ,@('playlists','add-tracks','1','--music-ids',((1..501) -join ','))
+)) {
+    $response = & $Cli @arguments --mode offline
+    if ($LASTEXITCODE -ne 2 -or ($response | ConvertFrom-Json).code -ne 'invalid_arguments') {
+        throw "Unexpected option accepted for $arguments"
+    }
+}
 $reference = Get-Content (Join-Path $PSScriptRoot '../../skills/sincerus-library/references/commands.md') -Raw
 foreach ($name in $commands.Keys) {
     if (-not $reference.Contains("| $name |")) { throw "Missing command reference $name" }
@@ -80,9 +110,15 @@ foreach ($tool in $catalog) {
     if (-not $help.ContainsKey($command)) {
         throw "Missing CLI help for $command"
     }
+    if ($tool.name -match '^(playlists_(?!remote|list|get)|favorites_(?!list)|versions_set_preferred)') {
+        foreach ($key in 'ifRevision','requestId','dryRun') {
+            if (!$tool.inputSchema.properties.$key) { throw "Missing $key for $command" }
+        }
+        if ($tool.description -match 'Online-only') { throw "Outdated route for $command" }
+    }
     if ($tool.inputSchema.additionalProperties -or -not $tool.inputSchema.properties.mode) {
         throw "Missing argument validation for $command"
     }
 }
-if (($catalog | Where-Object description -Match '\[dual').Count -ne 31) { throw 'Unexpected number of dual-mode tools' }
+if (($catalog | Where-Object description -Match '\[dual').Count -ne 46) { throw 'Unexpected number of dual-mode tools' }
 Write-Host "PASS $($examples.Count) CLI actions map to $($commands.Count) tools, validate unknown arguments, reject unpackaged access"

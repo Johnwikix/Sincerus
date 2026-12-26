@@ -33,10 +33,15 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     string? Genre = null, string? Artist = null, string? Album = null,
     int? YearMin = null, int? YearMax = null, bool? Favorite = null,
     int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null,
-    CapabilityQuery? Capabilities = null)
+    CapabilityQuery? Capabilities = null, string? RequestId = null, string? IfRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollectionMetadata = false, string? PlaylistInputStamp = null)
 {
     internal void Validate()
     {
+        if (PlaylistInputStamp != null && (Playlist?.Content == null || PlaylistInputStamp.Length != 64 ||
+            PlaylistInputStamp.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0))
+            throw new InvalidDataException("invalid_arguments");
         if (Command == "capabilities" && (Capabilities is not { Access: >= 1 and <= 3 } ||
             Capabilities.Command != null && !AutomationCommands.IsKnown(Capabilities.Command) ||
             Limit != 20 || Target != "zh-CN"))
@@ -159,7 +164,8 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
     PlaybackResult? Playback = null, StatsResult? Stats = null,
     FavoritesResult? Favorites = null, VersionsResult? Versions = null,
     ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null,
-    CapabilityResult? Capabilities = null);
+    CapabilityResult? Capabilities = null, string? Revision = null, string? Publication = null,
+    string? RequestId = null, bool? DryRun = null, string? ReceiptState = null, long? ExpiresAt = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -297,7 +303,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 28;
+    internal const int SupportedMain = 29;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 

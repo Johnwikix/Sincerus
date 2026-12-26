@@ -9,8 +9,9 @@
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <None Update="OnlineBaseline.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Services/Automation/AutomationCollectionQueries*.cs;../../Services/Automation/VersionsProtocol.cs" />
-    <Compile Include="../../Services/AutomationHost/AutomationCollectionReader.cs" />
+    <Compile Include="../../Services/Automation/AutomationPlaylistEdits*.cs;../../Services/Automation/CollectionOperation.cs" />
+    <Compile Include="../../Utils/MusicFileTypes.cs" />
     <Compile Include="../../Services/Automation/PlaylistProtocol.cs;../../Services/Automation/FavoritesProtocol.cs;../../Services/Automation/BatchSql.cs" />
-    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistEntry.cs;../../Model/PlayListMusic.cs" />
+    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistFile.Shared.cs;../../Utils/MusicPlaylistEntry.cs;../../Model/PlayListMusic.cs" />
   </ItemGroup>
 </Project>

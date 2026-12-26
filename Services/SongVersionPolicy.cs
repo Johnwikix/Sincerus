@@ -78,36 +78,52 @@ public static class SongVersionPolicy
 #if !SINCERUS_CLI
     /// <summary>返回按稳定分桶排序的候选；可用性必须由播放服务另行验证。</summary>
     public static List<Music> Order(IReadOnlyList<Music> versions, int? preferredMusicId = null, bool forPlayback = false)
+        => Order(versions, preferredMusicId, static m => new(m.Id, m.IsDetached, m.IsRemote, m.IsRemoteCached,
+            m.IsMissing, m.EncodingKind, m.CodecId, m.Extension, m.SampleRate, m.Channel, m.BitDepth, m.BitRate), forPlayback);
+
+    internal static bool InScope(Music music, int sourceId) => !music.IsDetached &&
+        (sourceId == -1 || sourceId == music.SourceId || sourceId == -2 && music.IsRemote);
+#endif
+
+    internal readonly record struct Selection(int Id, bool IsDetached, bool IsRemote, bool IsRemoteCached,
+        bool IsMissing, int EncodingKind, string? CodecId, string? Extension, int SampleRate, int Channel, int BitDepth, int BitRate);
+
+    internal static List<T> Order<T>(IReadOnlyList<T> versions, int? preferredMusicId,
+        Func<T, Selection> describe, bool forPlayback = false)
     {
         if (versions.Count == 0) return [];
-        if (versions.Count == 1) return versions[0].IsDetached ? [] : [versions[0]];
-        List<Music> result = new(versions.Count);
+        if (versions.Count == 1) return describe(versions[0]).IsDetached ? [] : [versions[0]];
+        List<T> result = new(versions.Count);
         // 同来源、同类的可比规格组成一组。组间使用最早入库身份，排序保持传递性。
-        var groups = new Dictionary<(int Source, int Kind, string Codec, int Rate, int Channels), List<Music>>();
-        foreach (var music in versions)
+        var groups = new Dictionary<(int Source, int Kind, string Codec, int Rate, int Channels), List<(T Value, Selection Info)>>();
+        foreach (var value in versions)
         {
+            var music = describe(value);
             if (music.IsDetached) continue;
             int kind = Kind(music);
             bool pcm = kind == 0 && !IsDsd(music);
             var key = (Source(music, forPlayback), kind, pcm ? "" : Codec(music),
                 kind == 1 ? music.SampleRate : 0, music.Channel);
             if (!groups.TryGetValue(key, out var group)) groups.Add(key, group = []);
-            group.Add(music);
+            group.Add((value, music));
         }
-        var ordered = new List<(int Source, int Kind, int First, List<Music> Items)>(groups.Count);
+        var ordered = new List<(int Source, int Kind, int First, List<(T Value, Selection Info)> Items)>(groups.Count);
         foreach (var (key, group) in groups)
         {
-            int first = group[0].Id;
-            foreach (var member in group) first = Math.Min(first, member.Id);
-            group.Sort(key.Kind == 1 ? LossyComparer : key.Kind == 0 && !IsDsd(group[0]) ? PcmComparer : IdComparer);
+            int first = group[0].Info.Id;
+            foreach (var member in group) first = Math.Min(first, member.Info.Id);
+            if (key.Kind == 1) group.Sort(static (a, b) => CompareLossy(a.Info, b.Info));
+            else if (key.Kind == 0 && !IsDsd(group[0].Info)) group.Sort(static (a, b) => ComparePcm(a.Info, b.Info));
+            else group.Sort(static (a, b) => a.Info.Id.CompareTo(b.Info.Id));
             ordered.Add((key.Source, key.Kind, first, group));
         }
         ordered.Sort(static (a, b) => (a.Source, a.Kind, a.First).CompareTo((b.Source, b.Kind, b.First)));
-        foreach (var group in ordered) result.AddRange(group.Items);
+        foreach (var group in ordered)
+            foreach (var item in group.Items) result.Add(item.Value);
         if (preferredMusicId is int preferred)
         {
             for (int i = 0; i < result.Count; i++)
-                if (result[i].Id == preferred)
+                if (describe(result[i]).Id == preferred)
                 {
                     var music = result[i];
                     result.RemoveAt(i);
@@ -118,27 +134,23 @@ public static class SongVersionPolicy
         return result;
     }
 
-    private static bool IsDsd(Music music) => music.BitDepth == 1 ||
+    private static bool IsDsd(Selection music) => music.BitDepth == 1 ||
         music.Extension?.TrimStart('.').Equals("DSF", StringComparison.OrdinalIgnoreCase) == true ||
         music.Extension?.TrimStart('.').Equals("DFF", StringComparison.OrdinalIgnoreCase) == true ||
         music.CodecId?.Contains("DSD", StringComparison.OrdinalIgnoreCase) == true;
-    private static readonly IComparer<Music> PcmComparer = Comparer<Music>.Create(static (a, b) =>
+    private static int ComparePcm(Selection a, Selection b)
     {
         int depth = b.BitDepth.CompareTo(a.BitDepth);
         if (depth != 0) return depth;
         int rate = b.SampleRate.CompareTo(a.SampleRate);
         return rate != 0 ? rate : a.Id.CompareTo(b.Id);
-    });
-    private static readonly IComparer<Music> IdComparer = Comparer<Music>.Create((a, b) => a.Id.CompareTo(b.Id));
-    private static readonly IComparer<Music> LossyComparer = Comparer<Music>.Create((a, b) =>
+    }
+    private static int CompareLossy(Selection a, Selection b)
     {
         int rate = b.BitRate.CompareTo(a.BitRate);
         return rate != 0 ? rate : a.Id.CompareTo(b.Id);
-    });
-    internal static bool InScope(Music music, int sourceId) => !music.IsDetached &&
-        (sourceId == -1 || sourceId == music.SourceId || sourceId == -2 && music.IsRemote);
-
-    private static int Source(Music music, bool playback)
+    }
+    private static int Source(Selection music, bool playback)
     {
         bool cached = music.IsRemote && music.IsRemoteCached;
         int source = !music.IsRemote ? 0 : playback && cached ? 1 : 2;
@@ -146,7 +158,6 @@ public static class SongVersionPolicy
         if (cached) return playback ? source : 3;
         return source + 4;
     }
-    private static string Codec(Music music) => !string.IsNullOrEmpty(music.CodecId) ? music.CodecId.ToUpperInvariant() : (music.Extension ?? "").ToUpperInvariant();
-    private static int Kind(Music music) => music.EncodingKind switch { 1 => 0, 2 => 1, _ => 2 };
-#endif
+    private static string Codec(Selection music) => !string.IsNullOrEmpty(music.CodecId) ? music.CodecId.ToUpperInvariant() : (music.Extension ?? "").ToUpperInvariant();
+    private static int Kind(Selection music) => music.EncodingKind switch { 1 => 0, 2 => 1, _ => 2 };
 }

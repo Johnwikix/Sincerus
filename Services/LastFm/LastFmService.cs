@@ -52,7 +52,7 @@ public sealed partial class LastFmService(LastFmApiClient api, ILastFmStore stor
         var identity = saved.HasCredentials ? await store.ReadIdentityAsync(token).ConfigureAwait(false) : null;
         _saved = saved;
         _identity = identity;
-        await RetainFavoritesAsync(identity).ConfigureAwait(false);
+        await RetainFavoritesAsync(identity, saved.Enabled).ConfigureAwait(false);
         _ready = true;
         _problem = LastFmProblem.None;
         Publish(true);
@@ -125,7 +125,7 @@ public sealed partial class LastFmService(LastFmApiClient api, ILastFmStore stor
         var saved = _saved with { Enabled = true, Pending = pending, Known = known };
         saved = await SaveStateAsync(saved, token).ConfigureAwait(false);
         await store.SaveIdentityAsync(identity, token).ConfigureAwait(false);
-        await RetainFavoritesAsync(identity).ConfigureAwait(false);
+        await RetainFavoritesAsync(identity, saved.Enabled).ConfigureAwait(false);
         RotateIdentity();
         _identity = identity;
         _saved = saved;
@@ -164,6 +164,7 @@ public sealed partial class LastFmService(LastFmApiClient api, ILastFmStore stor
             RotateIdentity();
             var saved = _saved with { Enabled = enabled };
             saved = await SaveStateAsync(saved, token).ConfigureAwait(false);
+            await RetainFavoritesAsync(_identity, enabled).ConfigureAwait(false);
             _saved = saved;
             Publish(true);
             Wake();
@@ -579,7 +580,11 @@ public sealed partial class LastFmService(LastFmApiClient api, ILastFmStore stor
                 RotateIdentity();
                 _identity = _identity! with { Account = new(_identity!.Account!.Name, "") };
                 Publish(true);
-                try { await store.SaveIdentityAsync(_identity, _stop.Token).ConfigureAwait(false); }
+                try
+                {
+                    await store.SaveIdentityAsync(_identity, _stop.Token).ConfigureAwait(false);
+                    await RetainFavoritesAsync(_identity, _saved.Enabled).ConfigureAwait(false);
+                }
                 catch (Exception) when (!_stop.IsCancellationRequested) { _problem = LastFmProblem.Storage; }
             }
             else if (error is LastFmApiException { Retryable: false }) _blocked = true;

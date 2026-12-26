@@ -1,20 +1,21 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.WinUI;
 using SQLite;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.Automation;
+using WinUIMusicPlayer.Utils;
+using static WinUIMusicPlayer.Services.Automation.AutomationPlaylistEdits;
 
 namespace WinUIMusicPlayer.Services;
 
 public partial class MusicDatabaseService
 {
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(AutomationPlaylistIdRow))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(AutomationPlaylistEntryRow))]
+    // CanPublishState 在退出时单向关闭。发布返回后复核，避免将被跳过的 UI 回调确认为已应用。
+    internal bool CanConfirmAutomationPublication => App.MainWindow != null && AppViewModel?.CanPublishState == true;
+
     internal async Task PublishPlaylistChangesAsync(CancellationToken token = default)
     {
         var window = App.MainWindow;
@@ -36,260 +37,69 @@ public partial class MusicDatabaseService
         finally { _remoteSyncPublishGate.Release(); }
     }
 
-    internal async Task<(List<int> AddedEntryIds, List<int> SkippedMusicIds, List<int> InvalidMusicIds)>
-        AddTracksToPlayListForAutomationAsync(int playlistId, IReadOnlyList<int> musicIds, int? position,
-            bool pinCueTracks, CancellationToken token = default)
+    // 共享事务只处理库中身份和关系。新文件扫描、CUE 解码和远端缓存验证先在宿主准备，
+    // 提交时仅允许使用相同的版本、来源和本次事务连接。
+    internal async Task PreparePlaylistImportAsync(CollectionOperation op, CancellationToken token)
     {
-        List<int> added = [];
-        List<int> skipped = [];
-        List<int> invalid = [];
-        bool changed = false;
-
-        await _dbConnection.RunInTransactionAsync(db =>
+        var plan = (ImportPlan)op.State!;
+        var batch = new M3u8ImportBatch();
+        var remote = new Dictionary<int, PreparedPlaylistRemote>();
+        var prepared = await PrepareM3u8TracksAsync(plan.Entries, batch, plan.Sheets, remote, token,
+            IsSafeAutomationLocalPath).ConfigureAwait(false);
+        Dictionary<(PlaylistTrackRequest Key, int? Requested), Match?> committed = [];
+        Dictionary<int, bool> verified = [];
+        plan.CanResolve = entry => PlaylistTrackRequest.From(entry) is { } key &&
+            prepared.TryGetValue(key, out var item) && !item.IsUnavailable;
+        plan.Cached = id => VerifyPreparedPlaylistRemote((SQLiteConnection)op.Connection!, id, batch, remote, verified);
+        plan.ResolveExternal = Resolve;
+        plan.Publish = result =>
         {
-            token.ThrowIfCancellationRequested();
-            if (db.Find<PlayList>(playlistId) is null)
-                throw new InvalidDataException("playlist_not_found");
-
-            var existingRows = db.Query<AutomationPlaylistEntryRow>(
-                "SELECT Id,[Order],SongId,MusicId,RequestedMusicId FROM PlayListMusic WHERE PlayListId=? ORDER BY [Order] DESC,Id ASC",
-                playlistId);
-            var existingSongs = new HashSet<int>();
-            var existingPinned = new HashSet<int>();
-            var existingUnlinkedMusic = new HashSet<int>();
-            var orderedIds = new List<int>(existingRows.Count + musicIds.Count);
-            var originalOrder = new Dictionary<int, int>(existingRows.Count);
-            foreach (var row in existingRows)
-            {
-                orderedIds.Add(row.Id);
-                originalOrder[row.Id] = row.Order;
-                if (row.RequestedMusicId.HasValue) existingPinned.Add(row.RequestedMusicId.Value);
-                if (row.SongId > 0) existingSongs.Add(row.SongId);
-                else if (row.MusicId > 0) existingUnlinkedMusic.Add(row.MusicId);
-            }
-
-            int insertAt = position.HasValue ? Math.Clamp(position.Value, 0, orderedIds.Count) : orderedIds.Count;
-            int insertedOffset = 0;
-            foreach (int id in musicIds)
-            {
-                token.ThrowIfCancellationRequested();
-                var music = db.Find<Music>(id);
-                if (music is null || music.IsDetached || music.IsCueContainer)
-                {
-                    invalid.Add(id);
-                    continue;
-                }
-
-                bool pin = pinCueTracks && music.IsCueTrack;
-                bool duplicate = pin
-                    ? existingPinned.Contains(id)
-                    : music.SongId > 0 ? existingSongs.Contains(music.SongId) : existingUnlinkedMusic.Contains(id);
-                if (duplicate)
-                {
-                    skipped.Add(id);
-                    continue;
-                }
-
-                var entry = new PlayListMusic
-                {
-                    PlayListId = playlistId,
-                    MusicId = id,
-                    SongId = music.SongId,
-                    RequestedMusicId = pin ? id : null,
-                    Order = 0
-                };
-                db.Insert(entry);
-                added.Add(entry.Id);
-                orderedIds.Insert(insertAt + insertedOffset++, entry.Id);
-                if (pin) existingPinned.Add(id);
-                if (music.SongId > 0) existingSongs.Add(music.SongId);
-                else existingUnlinkedMusic.Add(id);
-            }
-
-            if (added.Count == 0) return;
-
-            int total = orderedIds.Count;
-            for (int i = 0; i < total; i++)
-            {
-                int entryId = orderedIds[i];
-                int desiredOrder = total - i;
-                if (!originalOrder.TryGetValue(entryId, out int currentOrder) || currentOrder != desiredOrder)
-                {
-                    db.Execute("UPDATE PlayListMusic SET [Order]=? WHERE PlayListId=? AND Id=?",
-                        desiredOrder, playlistId, entryId);
-                }
-            }
-            RemoteSyncStore.AdvanceRevision(db);
-            changed = true;
-        }).ConfigureAwait(false);
-
-        if (changed)
+            batch.PlaylistsChanged = result.Status is "imported" or "updated";
+            if (result.Status == "imported") batch.NewPlaylists.Add(result.PlaylistId);
+            return FinalizeM3u8BatchAsync(batch);
+        };
+        foreach (var item in prepared.Values)
         {
-            RemoteSyncDataChanged?.Invoke();
-            await PublishPlaylistChangesAsync(token).ConfigureAwait(false);
+            if (item.Cue == null) continue;
+            await _metadataGate.WaitAsync(token).ConfigureAwait(false);
+            op.Release = () => _metadataGate.Release();
+            break;
         }
-        return (added, skipped, invalid);
-    }
 
-    internal async Task<int> RemoveTracksFromPlayListForAutomationAsync(int playlistId,
-        IReadOnlyList<int>? entryIds, IReadOnlyList<int>? musicIds, CancellationToken token = default)
-    {
-        int removed = 0;
-        await _dbConnection.RunInTransactionAsync(db =>
+        Match? Resolve(MusicPlaylistFile.Entry entry, int? requested)
         {
-            token.ThrowIfCancellationRequested();
-            if (db.Find<PlayList>(playlistId) is null)
-                throw new InvalidDataException("playlist_not_found");
-
-            if ((entryIds is null || entryIds.Count == 0) && (musicIds is null || musicIds.Count == 0)) return;
-
-            var entrySet = entryIds is { Count: > 0 } ? entryIds.ToHashSet() : null;
-            var musicSet = musicIds is { Count: > 0 } ? musicIds.ToHashSet() : null;
-            HashSet<int>? songSet = null;
-            if (musicSet != null)
+            if (PlaylistTrackRequest.From(entry) is not { } key || !prepared.TryGetValue(key, out var ready) ||
+                ready.Parsed is not { } parsed || ready.IsUnavailable) return null;
+            if (committed.TryGetValue((key, requested), out var previous)) return previous;
+            if (ready.Cue is { } sheet && !sheet.IsCurrent()) return null;
+            var db = (SQLiteConnection)op.Connection!;
+            bool changed = false;
+            var music = FindCurrentPlaylistTrack(db, entry, requested ?? ready.Hint?.Id, requested != null,
+                ready.Cue == null ? null : parsed);
+            if (music == null && ready.Cue is { } cue)
             {
-                songSet = [];
-                foreach (int mid in musicSet)
-                {
-                    var m = db.Find<Music>(mid);
-                    if (m is { IsDetached: false, IsCueContainer: false, SongId: > 0 })
-                        songSet.Add(m.SongId);
-                }
+                var whole = new PlaylistTrackRequest(new(key.Track.Path, 0, ""));
+                if (prepared.ContainsKey(whole)) Resolve(new(entry.Path, null, null, null, null), null);
+                music = CommitPlaylistCueTrack(db, cue, parsed, requested, out changed);
             }
-            var rows = db.Query<AutomationPlaylistEntryRow>(
-                "SELECT Id,SongId,MusicId,RequestedMusicId FROM PlayListMusic WHERE PlayListId=?",
-                playlistId);
-            var matchedIds = new List<int>();
-            foreach (var row in rows)
+            else if (music == null && (requested == null || db.Find<Music>(requested.Value) is { } prior &&
+                MusicPlaylistFile.Matches(entry, prior, includeUnavailable: true)))
             {
-                token.ThrowIfCancellationRequested();
-                bool matchEntry = entrySet != null && entrySet.Contains(row.Id);
-                bool matchMusic = musicSet != null &&
-                    (musicSet.Contains(row.MusicId) ||
-                     (row.RequestedMusicId.HasValue && musicSet.Contains(row.RequestedMusicId.Value)) ||
-                     (row.RequestedMusicId is null && row.SongId > 0 && songSet!.Contains(row.SongId)));
-                if (matchEntry || matchMusic) matchedIds.Add(row.Id);
+                VerifyPreparedAudio(plan, entry.Path);
+                parsed.Id = requested.GetValueOrDefault();
+                var write = CommitScanMusic(db, parsed, ready.Lyrics);
+                changed = write.Added != null || write.Updated > 0;
+                music = FindCurrentPlaylistTrack(db, entry, requested ?? parsed.Id, requested != null);
             }
-            if (matchedIds.Count == 0) return;
-
-            foreach (int id in matchedIds)
+            if (changed && !batch.LibraryChanged)
             {
-                token.ThrowIfCancellationRequested();
-                RemoteSyncStore.RecordPlaylistRemoval(db, playlistId, id);
-                removed += db.Execute("DELETE FROM PlayListMusic WHERE PlayListId=? AND Id=?", playlistId, id);
+                EnsureExternalFolder(db);
+                batch.LibraryChanged = true;
+                batch.GroupingNeeded = true;
             }
-            if (removed > 0) RemoteSyncStore.AdvanceRevision(db);
-        }).ConfigureAwait(false);
-
-        if (removed > 0)
-        {
-            RemoteSyncDataChanged?.Invoke();
-            await PublishPlaylistChangesAsync(token).ConfigureAwait(false);
+            Match? match = music == null ? null : new(music.Id, music.SongId);
+            committed.Add((key, requested), match);
+            return match;
         }
-        return removed;
-    }
-
-    internal async Task<int> ReorderPlayListsForAutomationAsync(IReadOnlyList<int> playlistIds,
-        CancellationToken token = default)
-    {
-        int updated = 0;
-        await _dbConnection.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            var existing = db.Query<AutomationPlaylistIdRow>("SELECT Id FROM PlayList ORDER BY SortOrder,Id");
-            var existingSet = existing.Select(static r => r.Id).ToHashSet();
-            foreach (int id in playlistIds)
-            {
-                if (!existingSet.Contains(id))
-                    throw new InvalidDataException("playlist_not_found");
-            }
-
-            var requestedSet = playlistIds.ToHashSet();
-            var finalOrder = new List<int>(existing.Count);
-            finalOrder.AddRange(playlistIds);
-            foreach (var row in existing)
-            {
-                if (!requestedSet.Contains(row.Id))
-                    finalOrder.Add(row.Id);
-            }
-
-            for (int i = 0; i < finalOrder.Count; i++)
-            {
-                token.ThrowIfCancellationRequested();
-                int desiredOrder = i + 1;
-                updated += db.Execute("UPDATE PlayList SET [SortOrder]=? WHERE Id=? AND [SortOrder] IS NOT ?",
-                    desiredOrder, finalOrder[i], desiredOrder);
-            }
-        }).ConfigureAwait(false);
-
-        if (updated > 0)
-            await PublishPlaylistChangesAsync(token).ConfigureAwait(false);
-        return updated;
-    }
-
-    internal async Task<int> ReorderPlayListTracksForAutomationAsync(int playlistId, IReadOnlyList<int> entryIds,
-        CancellationToken token = default)
-    {
-        int updated = 0;
-        await _dbConnection.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            if (db.Find<PlayList>(playlistId) is null)
-                throw new InvalidDataException("playlist_not_found");
-
-            var existing = db.Query<AutomationPlaylistEntryRow>(
-                "SELECT Id,[Order],SongId,MusicId,RequestedMusicId FROM PlayListMusic WHERE PlayListId=? ORDER BY [Order] DESC,Id ASC",
-                playlistId);
-            var existingOrder = existing.ToDictionary(static r => r.Id, static r => r.Order);
-            foreach (int id in entryIds)
-            {
-                if (!existingOrder.ContainsKey(id))
-                    throw new InvalidDataException("not_found");
-            }
-
-            var requestedSet = entryIds.ToHashSet();
-            var finalOrder = new List<int>(existing.Count);
-            finalOrder.AddRange(entryIds);
-            foreach (var row in existing)
-            {
-                if (!requestedSet.Contains(row.Id))
-                    finalOrder.Add(row.Id);
-            }
-
-            int total = finalOrder.Count;
-            for (int i = 0; i < total; i++)
-            {
-                token.ThrowIfCancellationRequested();
-                int entryId = finalOrder[i];
-                int desiredOrder = total - i;
-                if (existingOrder[entryId] != desiredOrder)
-                {
-                    updated += db.Execute("UPDATE PlayListMusic SET [Order]=? WHERE PlayListId=? AND Id=? AND [Order]<>?",
-                        desiredOrder, playlistId, entryId, desiredOrder);
-                }
-            }
-            if (updated > 0) RemoteSyncStore.AdvanceRevision(db);
-        }).ConfigureAwait(false);
-
-        if (updated > 0)
-        {
-            RemoteSyncDataChanged?.Invoke();
-            await PublishPlaylistChangesAsync(token).ConfigureAwait(false);
-        }
-        return updated;
-    }
-
-    private sealed class AutomationPlaylistIdRow
-    {
-        public int Id { get; set; }
-    }
-
-    private sealed class AutomationPlaylistEntryRow
-    {
-        public int Id { get; set; }
-        public int Order { get; set; }
-        public int SongId { get; set; }
-        public int MusicId { get; set; }
-        public int? RequestedMusicId { get; set; }
     }
 }

@@ -1,7 +1,7 @@
 using SQLite;
 using SQLitePCL;
 using WinUIMusicPlayer.Services.Automation;
-using static WinUIMusicPlayer.Services.Automation.AutomationCollectionReader;
+using static WinUIMusicPlayer.Services.Automation.AutomationPlaylistEdits;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -98,6 +98,7 @@ db.RunInTransaction(() =>
 
 });
 
+PlaylistEdits.Initialize(db);
 if (args is ["--verify-publish", var path])
 {
     db.Execute("UPDATE Music SET EndSample=100000 WHERE Id=31");
@@ -172,7 +173,7 @@ db.RunInTransaction(() =>
     Check(Playlists(new("list", Search: "not present"), true, default) is
         { Playlists.Count: 0, TotalPlaylists: 0, HasMore: false }, "empty playlist search");
     var output = new StringBuilder();
-    var result = WriteEntries(db, 1, "test", output, default);
+    var result = WriteEntries(db.Handle, 1, "test", output, default);
     var text = output.ToString();
     Check(result == (3, 2) && text.IndexOf(@"D:\new.flac", StringComparison.Ordinal) < text.IndexOf(@"D:\old.flac", StringComparison.Ordinal)
         && text.Contains(@"D:\new.flac") && text.Contains("""
@@ -189,7 +190,7 @@ db.RunInTransaction(() =>
     var malformed = new StringBuilder();
     Check(Playlists(new("get", 1, Offset: 2, Limit: 1), false, default).Tracks is
         [{ IsUnavailable: true, ResolvedMusicId: null, M3u8Path: null }] &&
-        WriteEntries(db, 1, "test", malformed, default) == (3, 2) &&
+        WriteEntries(db.Handle, 1, "test", malformed, default) == (3, 2) &&
         malformed.ToString().Contains("#EXTVLCOPT:stop-time=not-a-time"),
         "invalid imported CUE boundary is unavailable and retained verbatim");
     db.Execute("UPDATE PlayListMusic SET M3u8CueStop='3.000000' WHERE Id=103");
@@ -249,6 +250,8 @@ db.RunInTransaction(() =>
         "preserve distinct favorite and playlist policies for missing preferred version");
 });
 
+PlaylistEdits.Verify(db);
+
 db.RunInTransaction(() =>
 {
     db.Execute("DELETE FROM PlayListMusic");
@@ -259,7 +262,7 @@ db.RunInTransaction(() =>
         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<50000)
         INSERT INTO Song(Id,Title,IsFavorite,FavoriteOrder) SELECT n,'中文É'||n,1,50001-n FROM seq
         """);
-    db.Execute("INSERT INTO PlayList SELECT Id,Title,Id,0 FROM Song");
+    db.Execute("INSERT INTO PlayList(Id,Name,SortOrder,CreationOrigin) SELECT Id,Title,Id,0 FROM Song");
     db.Execute("INSERT INTO Music(Id,SongId,Title,Author,Album,SourceId,IsMissing) SELECT Id,Id,Title,'歌手','专辑',0,0 FROM Song");
     db.Execute("INSERT INTO Music(Id,SongId,Title,SourceId,IsMissing) SELECT Id+50000,Id,'missing',0,1 FROM Song");
     db.Execute("INSERT INTO PlayListMusic(Id,PlayListId,MusicId,SongId,[Order]) SELECT Id,1,Id,Id,FavoriteOrder FROM Song");
@@ -327,7 +330,7 @@ db.RunInTransaction(() =>
     }
 
     var partial = new StringBuilder();
-    RejectPartial("SELECT p.Id AS EntryId", () => WriteEntries(db, 1, "test", partial, default), "interrupted export");
+    RejectPartial("SELECT p.Id AS EntryId", () => WriteEntries(db.Handle, 1, "test", partial, default), "interrupted export");
     Check(partial.Length > 256, "interruption occurs after some entries have been exported");
     RejectPartial("SELECT p.Id AS EntryId", () => Playlists(new("get", 1, Limit: 500), false, default),
         "interrupted playlist page");
@@ -345,7 +348,7 @@ db.RunInTransaction(() =>
         var content = new StringBuilder();
         try
         {
-            WriteEntries(db, 1, "test", content, countCancellation.Token);
+            WriteEntries(db.Handle, 1, "test", content, countCancellation.Token);
             throw new InvalidOperationException("Export did not observe cancellation while counting");
         }
         catch (OperationCanceledException) when (countCancellation.IsCancellationRequested)
@@ -397,4 +400,5 @@ db.RunInTransaction(() =>
     }
 });
 
+PlaylistEdits.MeasureReorder(db);
 await connection.CloseAsync();

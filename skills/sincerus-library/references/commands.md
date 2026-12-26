@@ -2,7 +2,7 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 31 / 35 / 84 个 MCP 工具，其中共 31 个支持双模。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
+先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 31 / 35 / 84 个 MCP 工具，其中 45 个完整支持双模，歌单导入部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
 
 播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**曲库与播放器管理**（可修改曲库、撤销更改、压缩数据库、导出原词和音频路径、导出或覆盖 M3U/M3U8 文件、删除远程歌单、控制播放、清理缓存和修改设置，拦截 `writeFile: true`）、**另可写入标签与歌词**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
@@ -35,15 +35,15 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | settings_reset | settings reset | 仅在线，二档及以上（默认允许）。CLI `<key>`、`--keys k1,k2` 或 `--category <cat>`（三选一），可选 `--dry-run`；MCP 传 keys 或 category（二选一）、可选 dryRun |
 | playlists_list | playlists list | 双模，一档及以上（隐藏本地 M3U8 来源路径）。可选 search、offset、limit（1..500） |
 | playlists_get | playlists get \<playlistId\> | 双模，一档及以上（隐藏本地 M3U8 路径）。playlistId，可选 offset、limit（1..500） |
-| playlists_create | playlists create | 仅在线，二档及以上，无批次撤销。name，可选 musicIds、pinCueTracks |
-| playlists_rename | playlists rename \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、name |
-| playlists_delete | playlists delete \<playlistId\> | 仅在线，二档及以上，无批次撤销。仅删本地并解绑远程 |
-| playlists_reorder | playlists reorder | 仅在线，二档及以上，无批次撤销。playlistIds（置前，其余保持原序） |
-| playlists_add_tracks | playlists add-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、musicIds，可选 position（0-based）、pinCueTracks |
-| playlists_remove_tracks | playlists remove-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId，entryIds 和/或 musicIds（至少其一） |
-| playlists_reorder_tracks | playlists reorder-tracks \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、entryIds（置前，其余保持原序） |
-| playlists_export_m3u8 | playlists export-m3u8 \<playlistId\> | 仅在线，二档及以上。默认返回 UTF-8 `#EXTM3U` 正文；可选 outputPath（限 `.m3u8`/`.m3u` 且无重解析点）、overwrite |
-| playlists_import_m3u8 | playlists import-m3u8 | 仅在线，二档及以上，无批次撤销。文件模式（path + 可选 onConflict skip\|replace）或文本模式（name + content/CLI `--input` + 可选 baseDirectory）二选一 |
+| playlists_create | playlists create | 双模，二档及以上，无批次撤销。name，可选 musicIds、pinCueTracks |
+| playlists_rename | playlists rename \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、name |
+| playlists_delete | playlists delete \<playlistId\> | 双模，二档及以上，无批次撤销。仅删本地并解绑远程 |
+| playlists_reorder | playlists reorder | 双模，二档及以上，无批次撤销。playlistIds（置前，其余保持原序） |
+| playlists_add_tracks | playlists add-tracks \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、musicIds，可选 position（0-based）、pinCueTracks |
+| playlists_remove_tracks | playlists remove-tracks \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId，entryIds 和/或 musicIds（至少其一） |
+| playlists_reorder_tracks | playlists reorder-tracks \<playlistId\> | 双模，二档及以上，无批次撤销。playlistId、entryIds（置前，其余保持原序） |
+| playlists_export_m3u8 | playlists export-m3u8 \<playlistId\> | 双模，二档及以上。默认返回 UTF-8 `#EXTM3U` 正文；可选 outputPath（限 `.m3u8`/`.m3u` 且无重解析点）、overwrite |
+| playlists_import_m3u8 | playlists import-m3u8 | 部分双模，扫描新媒体、独立 CUE 及远程缓存核验仅在线。二档及以上，无批次撤销。文件模式（path + 可选 onConflict skip\|replace）或文本模式（name + content/CLI `--input` + 可选 baseDirectory）二选一 |
 | playlists_remote_list | playlists remote-list | 仅在线，一档及以上。可选 sourceId（返回脱敏同步源摘要、不透明 `accountKey` 摘要与本地/远程歌单对照；不会自动注册账号） |
 | playlists_remote_pull | playlists remote-pull | 仅在线，二档及以上，无批次撤销。sourceId、remoteGuids，可选 accountKey |
 | playlists_remote_publish | playlists remote-publish \<playlistId\> | 仅在线，二档及以上，无批次撤销。playlistId、sourceId |
@@ -68,14 +68,14 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | stats_unplayed | stats unplayed | 双模，一档及以上。可选 `olderThanDays`、`genre`、`yearMin`、`yearMax`、`includeRemote`、`offset`、`limit`（1..200） |
 | stats_audio_profile | stats audio-profile | 双模，一档及以上。可选 `includeRemote`（按格式、音质档位、声道、流派、年代聚合） |
 | favorites_list | favorites list | 双模，一档及以上。可选 `search`、`includeRemote`、`offset`、`limit`（1..500） |
-| favorites_add | favorites add | 仅在线，二档及以上。`musicIds`（按 `SongId` 去重并同步 Last.fm/远程） |
-| favorites_remove | favorites remove | 仅在线，二档及以上。`musicIds` |
-| favorites_reorder | favorites reorder | 仅在线，二档及以上。`musicIds`（置前，其余保持原序） |
-| favorites_export_m3u8 | favorites export-m3u8 | 仅在线，二档及以上。默认返回 `#EXTM3U` 正文；可选 `outputPath`（限 `.m3u8`/`.m3u` 且无重解析点）、`overwrite` |
-| favorites_import_m3u8 | favorites import-m3u8 | 仅在线，二档及以上。`path`（默认仅预览，传 `apply: true` 应用） |
+| favorites_add | favorites add | 双模，二档及以上。`musicIds`（按 `SongId` 去重并同步 Last.fm/远程） |
+| favorites_remove | favorites remove | 双模，二档及以上。`musicIds` |
+| favorites_reorder | favorites reorder | 双模，二档及以上。`musicIds`（置前，其余保持原序） |
+| favorites_export_m3u8 | favorites export-m3u8 | 双模，二档及以上。默认返回 `#EXTM3U` 正文；可选 `outputPath`（限 `.m3u8`/`.m3u` 且无重解析点）、`overwrite` |
+| favorites_import_m3u8 | favorites import-m3u8 | 双模，二档及以上。`path`（默认仅预览，传 `apply: true` 应用） |
 | versions_list | versions list | 双模，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
 | versions_get | versions get \<songId\> | 双模，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
-| versions_set_preferred | versions set-preferred \<songId\> | 仅在线，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
+| versions_set_preferred | versions set-preferred \<songId\> | 双模，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
 | shaders_list | shaders list | 仅在线，一档及以上。返回内置与社区着色器摘要（仅暴露插件子目录名 `folderName`；`rootDirectory` 仅二档及以上返回） |
 | shaders_get | shaders get \<shaderId\> | 仅在线，一档及以上。返回着色器详情、当前参数值与可选项 |
 | shaders_diagnostics | shaders diagnostics | 仅在线，一档及以上。返回非 `Ready` 着色器诊断信息与启动崩溃隔离记录 |
@@ -131,7 +131,12 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 ## 播放列表、M3U8 与远程同步歌单
 
-除 `playlists list/get` 外的歌单命令仅限在线模式（离线返回 `online_required` 退出码 `4`，强制在线找不到播放器返回 `not_ready` 退出码 `4`），不使用 `batch`/`requestId`，也不提供批次撤销。
+本地歌单、收藏、首选版本和 M3U8 支持在线与离线。远程命令仅在线。`playlists import-m3u8` 可独立导入已登记及缺失项，遇到需扫描的新媒体、独立 CUE 或远程缓存核验时返回 `online_required`。可通过 `capabilities` 的 `onlineRequiredFor` 检查限制。
+
+- 在二档及以上用 MCP `write` 或 CLI 预演和修改。纯正文导出允许 MCP `export`。新增的三个参数均可选，旧调用保留原有默认行为。关系修改没有批次撤销。
+- 传 `--dry-run`（`dryRun: true`）预演，`favorites import-m3u8` 仍默认为预演，应用时单独传 `--apply`。保留业务参数，用 `--if-revision`（`ifRevision`）传回预演的 `revision`。列表修订适用于建单和重排歌单，单个歌单编辑用 `playlists get`，收藏编辑用 `favorites list`，切换版本用 `versions get`。文件传输使用该操作自身的预演修订。冲突返回 `state_conflict`，需要重新读取。
+- 实际写入传 `--request-id`（`requestId`）。ID 与批次共用 1 到 80 位字母、数字或 `._-`，每次新操作分配新 ID。同 ID 同参数会返回原回执，不同参数返回 `request_reused`。用 `request status ID` 查询，回执保留 30 天。没有 ID 时先读取目标。已提交的文件重试不会覆盖后续编辑，未确认的发布返回 `outcome_unknown`，请核对原文件。
+- `publication=next_start` 表示已入库，待本体重新加载。收藏的 `syncState` 为 `disabled`、`pending` 或 `needs_review`，本地结果不代表远端已确认。
 
 - **权限**：`playlists list`、`playlists get`、`playlists remote-list` 与 `tracks list --include-remote` 支持一档只读（但隐藏 `m3u8SourcePath`/`m3u8Path` 磁盘路径）；其余全部写操作与 `export-m3u8`（正文含曲目路径）均要求二档及以上。
 - **顺序语义**：`playlists list` 按 `sortOrder` 升序返回；`playlists get` 按 0-based `position`（底层 `[Order]` 降序）返回。`reorder` / `reorder-tracks` 只需传入要置前的 ID 序列，其余项自动保持相对顺序跟在后面。

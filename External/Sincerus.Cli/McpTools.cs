@@ -11,7 +11,8 @@ internal sealed class McpTools(int access)
     {
         internal readonly CommandDescription Definition = AutomationCommands.ForTool(Name);
         internal readonly string[] RequiredKeys = Required.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        internal readonly string[] Keys = (Required + " " + Optional + " mode").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        internal readonly string[] Keys = (Required + " " + Optional + " mode" +
+            (AutomationCommands.ForTool(Name).Kind == Execution.Collection ? " requestId ifRevision dryRun" : "")).Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private const string Settings = "chunkSize commitMode onConflict";
@@ -45,15 +46,15 @@ internal sealed class McpTools(int access)
         new("settings_reset", "Reset specified setting keys or an entire category to defaults and persist immediately. Pass either keys or category (not both). Requires Tier 2+ and running Sincerus.", Optional: "keys category dryRun"),
         new("playlists_list", "List playlists in user display order (ascending sortOrder) with song counts and remote sync binding status. Tier 1 hides local M3U8 source paths.", Optional: "search offset limit"),
         new("playlists_get", "Get one playlist summary and paged tracks in display order (0-based position). musicId is the original ID. For exact playback pass resolvedMusicId to playback_start as musicId. Unavailable entries omit resolvedMusicId. Tier 1 hides local M3U8 track paths.", "playlistId", "offset limit"),
-        new("playlists_create", "Create a playlist and optionally add tracks by musicId. Online-only, tier 2+, no batch undo. Keeps remote sync create intent up to date.", "name", "musicIds pinCueTracks"),
-        new("playlists_rename", "Rename a playlist. Online-only, tier 2+, no batch undo. Updates remote sync desired name when bound.", "playlistId name"),
-        new("playlists_delete", "Delete a local playlist and detach any remote sync binding (does not delete the remote playlist). Online-only, tier 2+, no batch undo.", "playlistId"),
-        new("playlists_reorder", "Reorder playlists by placing playlistIds first in display order; unspecified playlists follow in existing order. Online-only, tier 2+, no batch undo.", "playlistIds"),
-        new("playlists_add_tracks", "Add tracks by musicId to a playlist (deduplicated by SongId unless pinCueTracks=true for CUE tracks). Optional 0-based position; omits to append. Online-only, tier 2+, no batch undo.", "playlistId musicIds", "position pinCueTracks"),
-        new("playlists_remove_tracks", "Remove playlist occurrences by entryIds and/or musicIds (at least one required). Records remote sync removals when bound. Online-only, tier 2+, no batch undo.", "playlistId", "entryIds musicIds"),
-        new("playlists_reorder_tracks", "Reorder tracks in a playlist by placing entryIds first in display order; unspecified entries follow in existing order. Online-only, tier 2+, no batch undo.", "playlistId entryIds"),
+        new("playlists_create", "Create a playlist and optionally add tracks by musicId. Tier 2+, no batch undo. Keeps remote sync create intent up to date.", "name", "musicIds pinCueTracks"),
+        new("playlists_rename", "Rename a playlist. Tier 2+, no batch undo. Updates remote sync desired name when bound.", "playlistId name"),
+        new("playlists_delete", "Delete a local playlist and detach any remote sync binding (does not delete the remote playlist). Tier 2+, no batch undo.", "playlistId"),
+        new("playlists_reorder", "Reorder playlists by placing playlistIds first in display order; unspecified playlists follow in existing order. Tier 2+, no batch undo.", "playlistIds"),
+        new("playlists_add_tracks", "Add tracks by musicId to a playlist (deduplicated by SongId unless pinCueTracks=true for CUE tracks). Optional 0-based position; omits to append. Tier 2+, no batch undo.", "playlistId musicIds", "position pinCueTracks"),
+        new("playlists_remove_tracks", "Remove playlist occurrences by entryIds and/or musicIds (at least one required). Records remote sync removals when bound. Tier 2+, no batch undo.", "playlistId", "entryIds musicIds"),
+        new("playlists_reorder_tracks", "Reorder tracks in a playlist by placing entryIds first in display order; unspecified entries follow in existing order. Tier 2+, no batch undo.", "playlistId entryIds"),
         new("playlists_export_m3u8", "Export a playlist as UTF-8 #EXTM3U text (requires export/write access because content contains track paths). Under tier 2+ (mcp --access write), optional outputPath writes a .m3u8/.m3u file atomically.", "playlistId", "outputPath overwrite"),
-        new("playlists_import_m3u8", "Import a playlist from either a local .m3u8/.m3u file path (reuses incremental import; optional onConflict skip|replace) or inline M3U8 content+name (optional baseDirectory). Online-only, tier 2+, no batch undo.", Optional: "path content name baseDirectory onConflict"),
+        new("playlists_import_m3u8", "Unindexed media, CUE sheet scans and remote cache checks require a running player. Import a playlist from either a local .m3u8/.m3u file path (reuses incremental import; optional onConflict skip|replace) or inline M3U8 content+name (optional baseDirectory). Tier 2+, no batch undo.", Optional: "path content name baseDirectory onConflict"),
         new("playlists_remote_list", "List remote sync sources (sanitized, no credentials or URLs) and optionally query local/remote playlists for one sourceId (returns opaque accountKey token; never enrolls). Online-only.", Optional: "sourceId"),
         new("playlists_remote_pull", "Pull one or more remote playlists into local library by remoteGuids. Online-only, tier 2+, no batch undo.", "sourceId remoteGuids", "accountKey"),
         new("playlists_remote_publish", "Queue a local playlist to be published to a remote sync source. Online-only, tier 2+, no batch undo.", "sourceId playlistId"),
@@ -78,14 +79,14 @@ internal sealed class McpTools(int access)
         new("stats_unplayed", "Page never-played tracks (or tracks not played within olderThanDays) with optional genre/year/includeRemote filters (no file paths).", Optional: "olderThanDays genre yearMin yearMax includeRemote offset limit"),
         new("stats_audio_profile", "Read library audio profile aggregated by format, quality tier (dsd/hi_res/cd_lossless/lossy/other), channels, top genres and decade (no file paths).", Optional: "includeRemote"),
         new("favorites_list", "Page favorite song groups in display order (0-based position). No file paths.", Optional: "search includeRemote offset limit"),
-        new("favorites_add", "Add tracks to favorites by musicIds (deduplicated by SongId, synced with Last.fm and remote sync). Online-only, tier 2+.", "musicIds"),
-        new("favorites_remove", "Remove tracks from favorites by musicIds (deduplicated by SongId, synced with Last.fm and remote sync). Online-only, tier 2+.", "musicIds"),
-        new("favorites_reorder", "Reorder favorites by placing musicIds' songs first in display order. Online-only, tier 2+.", "musicIds"),
+        new("favorites_add", "Add tracks to favorites by musicIds (deduplicated by SongId, synced with Last.fm and remote sync). Tier 2+.", "musicIds"),
+        new("favorites_remove", "Remove tracks from favorites by musicIds (deduplicated by SongId, synced with Last.fm and remote sync). Tier 2+.", "musicIds"),
+        new("favorites_reorder", "Reorder favorites by placing musicIds' songs first in display order. Tier 2+.", "musicIds"),
         new("favorites_export_m3u8", "Export favorites as UTF-8 #EXTM3U text (requires export/write access because content contains track paths). Under tier 2+ (mcp --access write), optional outputPath writes a .m3u8/.m3u file atomically.", Optional: "outputPath overwrite"),
-        new("favorites_import_m3u8", "Preview (default) or apply (apply=true) favorite import from a local .m3u8/.m3u file path. Online-only, tier 2+.", "path", "apply"),
+        new("favorites_import_m3u8", "Preview (default) or apply (apply=true) favorite import from a local .m3u8/.m3u file path. Tier 2+.", "path", "apply"),
         new("versions_list", "Page song version groups (default minVersions=2). No file paths.", Optional: "minVersions search offset limit"),
         new("versions_get", "Read one song version group and its member versions (pass songId or musicId, not both). No file paths.", Optional: "songId musicId"),
-        new("versions_set_preferred", "Set or clear the preferred playback version for a song group (pass songId or musicId, and preferredMusicId or clear=true). Online-only, tier 2+.", Optional: "songId musicId preferredMusicId clear"),
+        new("versions_set_preferred", "Set or clear the preferred playback version for a song group (pass songId or musicId, and preferredMusicId or clear=true). Tier 2+.", Optional: "songId musicId preferredMusicId clear"),
         new("shaders_list", "List built-in and community HLSL background shaders with status, capabilities, parameter count, active state and plugin folder name. Online-only.", Optional: ""),
         new("shaders_get", "Read full metadata, current parameter values and choices for one background shader by shaderId. Online-only.", "shaderId"),
         new("shaders_diagnostics", "List non-Ready background shader diagnostics (manifest/compile/duplicate/quarantined) and startup crash quarantine info. Online-only.", Optional: ""),
@@ -220,7 +221,7 @@ internal sealed class McpTools(int access)
             ? new() { ["type"] = "string", ["enum"] = Strings("skip", "replace") }
             : new() { ["type"] = "string", ["enum"] = Strings("pause", "skip-conflicts") },
         "batchId" or "requestId" => Identifier(),
-        "planHash" => Hash(),
+        "planHash" or "ifRevision" => Hash(),
         "musicId" or "onlyMusicId" or "playlistId" or "songId" or "preferredMusicId" or "folderId" => Integer(1, int.MaxValue),
         "issueId" => Integer(1, long.MaxValue),
         "shaderId" => Text(ShadersCommand.MaxShaderIdLength),
@@ -317,14 +318,16 @@ internal sealed class McpTools(int access)
             {
                 if (tool.Name == "library_compact" && access < 3 && key is "archiveExpired" or "pruneOrphans" or "vacuum")
                     continue;
-                if (tool.Name is "playlists_export_m3u8" or "favorites_export_m3u8" && access < 3 && key is "outputPath" or "overwrite")
+                if (tool.Name is "playlists_export_m3u8" or "favorites_export_m3u8" && access < 3 && key is "outputPath" or "overwrite" or "requestId" or "dryRun")
                     continue;
                 properties[key] = Schema(key, tool.Name == "batch_preview", tool.Name);
             }
             bool writes = tool.Definition.Mutates || compactWritable || exportWritable;
             list.Add((JsonNode)new JsonObject
             {
-                ["name"] = tool.Name, ["description"] = tool.Description + " " + tool.Definition.Help,
+                ["name"] = tool.Name, ["description"] = tool.Description + " " + tool.Definition.Help +
+                    (tool.Definition.Kind == Execution.Collection && access >= 3
+                        ? " Use dryRun to preview, ifRevision to guard the change and requestId for replay. No batch undo." : ""),
                 ["inputSchema"] = ObjectSchema(properties, tool.RequiredKeys),
                 ["annotations"] = new JsonObject
                 {
@@ -346,7 +349,8 @@ internal sealed class McpTools(int access)
         {
             if (args.ValueKind != JsonValueKind.Object) throw Invalid();
             foreach (var p in args.EnumerateObject())
-                if (!tool.Keys.Contains(p.Name) || p.Value.ValueKind == JsonValueKind.Null ||
+                if (tool.Definition.Kind == Execution.Collection && access < 3 && p.Name is "requestId" or "dryRun" ||
+                    !tool.Keys.Contains(p.Name) || p.Value.ValueKind == JsonValueKind.Null ||
                     access < 3 && p.Name is "archiveExpired" or "pruneOrphans" or "vacuum" or "outputPath" or "overwrite")
                     throw Invalid();
         }
@@ -671,6 +675,8 @@ internal sealed class McpTools(int access)
             MinSampleRate: command == "tracks" ? OptNum("minSampleRate") : null,
             MinBitDepth: command == "tracks" ? OptNum("minBitDepth") : null,
             Capabilities: command == "capabilities" ? new(Str("command"), Flag("available"), access) : null);
+        if (tool.Definition.Kind == Execution.Collection)
+            query = query with { RequestId = Str("requestId"), IfRevision = Str("ifRevision"), DryRun = Flag("dryRun") };
         var description = AutomationCommands.Describe(query);
         string mode = Str("mode") ?? "auto";
         if (description.Access > access || mode is not ("auto" or "online" or "offline")) throw Invalid();

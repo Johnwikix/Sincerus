@@ -13,9 +13,12 @@
     <Compile Include="../../Model/PlayListMusic.cs;../../Model/WebDavSource.cs" />
     <Compile Include="../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/AdditionalMusicMetadata.cs;../../Model/LyricsDocument.cs;../../Model/PlayListMusicItem.cs;../../Model/SongRecord.cs;../../Model/FavoriteM3u8Transfer.cs" />
     <Compile Include="../../Services/SongVersionStore*.cs" />
+    <Compile Include="../../Services/Automation/AutomationFavoriteEdits.cs;../../Services/Automation/CollectionOperation.cs" />
+    <Compile Include="../../Services/Automation/AutomationCollectionQueries*.cs;../../Services/Automation/AutomationPlaylistEdits.Revision.cs" />
+    <Compile Include="../../Services/Automation/PlaylistProtocol.cs;../../Services/Automation/VersionsProtocol.cs;../../Services/Automation/FavoritesProtocol.cs" />
     <Compile Include="../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs;../../Services/Lyrics/LyricsParser*.cs" />
-    <Compile Include="../../Services/FavoriteM3u8Transfer.cs;../../Services/FavoriteLocatorSchema.cs;../../Services/LibraryPath.cs;../../Services/SongVersionPolicy.cs;../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistEntry.cs" />
-    <Compile Include="../../Services/LastFm/LastFmFavoriteStore*.cs;../../Services/LastFm/LastFmModels.cs;../../Services/LastFm/LastFmHistory.cs;../../Services/LastFm/LastFmStore.cs" />
+    <Compile Include="../../Services/FavoriteM3u8Transfer.cs;../../Services/FavoriteM3u8Catalog.cs;../../Services/Automation/BatchSql.cs;../../Services/FavoriteLocatorSchema.cs;../../Services/LibraryPath.cs;../../Services/SongVersionPolicy.cs;../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistFile.Shared.cs;../../Utils/MusicPlaylistEntry.cs" />
+    <Compile Include="../../Services/LastFm/LastFmFavoriteStore*.cs;../../Services/LastFm/LastFmModels.cs;../../Services/LastFm/LastFmHistory.cs;../../Services/LastFm/LastFmTrackIdentity.cs;../../Services/LastFm/LastFmStore.cs" />
     <Compile Include="../../Services/RemoteSync/RemoteSync*.cs;../../Services/RemoteSync/RemoteTrackEligibility.cs;../../Services/LibraryDatabaseMigration*.cs;../../Services/LibraryAccess/*.cs" />
     <Compile Include="../../Services/RemoteSync/RemotePlaybackStore.cs;../../Services/RemoteSources/IRemoteSyncProvider.cs;../../Services/RemoteSources/RemoteMediaProvider.cs;../../Services/WebDav/WebDavTransport.cs;../../Services/WebDav/WebDavCertificates.cs" />
   </ItemGroup>

@@ -21,7 +21,16 @@ internal sealed class StatementInterruption : IDisposable
             cancel.Cancel();
             return 0;
         }, this);
-        raw.sqlite3_trace(db.Handle, (object _, string text) => active = text.Contains(sql, StringComparison.Ordinal), this);
+        raw.sqlite3_trace(db.Handle, (object _, string text) =>
+        {
+            active = text.Contains(sql, StringComparison.Ordinal);
+            // 发布版写事务有自己的进度处理器，在语句开始时触发取消以验证实际回滚和文件保护。
+            if (active && cancel != null && !Triggered)
+            {
+                Triggered = true;
+                cancel.Cancel();
+            }
+        }, this);
     }
 
     public void Dispose()

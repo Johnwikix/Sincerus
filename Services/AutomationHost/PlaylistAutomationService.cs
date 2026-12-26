@@ -3,21 +3,16 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using SQLite;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.RemoteSources;
-using static WinUIMusicPlayer.Services.Automation.AutomationCollectionReader;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
 public sealed class PlaylistAutomationService(MusicDatabaseService database, RemoteSyncService remoteSync)
 {
-    private const long MaxM3u8ImportBytes = 16 * 1024 * 1024;
-    private const int ExportContentJsonMarginBytes = 64 * 1024;
-
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(RemoteSourceRow))]
     internal async Task<Reply> ExecuteAsync(PlaylistCommand command, Registration grant, CancellationToken token)
     {
@@ -26,15 +21,6 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         {
             return command.Action switch
             {
-                "create" => await CreateAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "rename" => await RenameAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "delete" => await DeleteAsync(command, token).ConfigureAwait(false),
-                "reorder" => await ReorderAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "add-tracks" => await AddTracksAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "remove-tracks" => await RemoveTracksAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "reorder-tracks" => await ReorderTracksAsync(command, canExposePaths, token).ConfigureAwait(false),
-                "export-m3u8" => await ExportM3u8Async(command, token).ConfigureAwait(false),
-                "import-m3u8" => await ImportM3u8Async(command, token).ConfigureAwait(false),
                 "remote-list" => await RemoteListAsync(command, token).ConfigureAwait(false),
                 "remote-pull" => await RemotePullAsync(command, canExposePaths, token).ConfigureAwait(false),
                 "remote-publish" => await RemotePublishAsync(command, canExposePaths, token).ConfigureAwait(false),
@@ -75,193 +61,27 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
 
     private SQLiteAsyncConnection Db => database.GetDbConnection();
 
-    private async Task<Reply> CreateAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        string name = command.Name!.Trim();
-        var playList = new PlayList { Name = name, CreationOrigin = PlaylistCreationOrigin.Local };
-        int id = await database.InsertPlayList(playList).ConfigureAwait(false);
+    internal Task PrepareImportAsync(Query query, CollectionOperation op, CancellationToken token) =>
+        database.PreparePlaylistImportAsync(op, token);
 
-        List<int>? added = null;
-        List<int>? skipped = null;
-        List<int>? invalid = null;
-        if (command.MusicIds is { Length: > 0 })
+    internal async Task PublishAsync(Query query, Reply result, CollectionOperation op)
+    {
+        if (query.Playlist?.Action == "import-m3u8")
         {
-            var result = await database.AddTracksToPlayListForAutomationAsync(
-                id, command.MusicIds, position: null, pinCueTracks: command.PinCueTracks == true, token).ConfigureAwait(false);
-            added = result.AddedEntryIds;
-            skipped = result.SkippedMusicIds;
-            invalid = result.InvalidMusicIds;
-            if (added.Count == 0)
-                await database.PublishPlaylistChangesAsync().ConfigureAwait(false);
+            if (op.State is AutomationPlaylistEdits.ImportPlan { Publish: { } publish } && result.Playlist?.Import is { } import)
+                await publish(import).ConfigureAwait(false);
+            return;
         }
-        else
-        {
-            await database.PublishPlaylistChangesAsync().ConfigureAwait(false);
-        }
-
-        var summary = await ReadSummaryAsync(id, canExposePaths, token).ConfigureAwait(false);
-        return new("ok", Playlist: new(
-            "create",
-            Playlist: summary,
-            AddedEntryIds: added,
-            SkippedMusicIds: skipped,
-            InvalidMusicIds: invalid));
-    }
-
-    private async Task<Reply> RenameAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        int id = command.PlaylistId!.Value;
-        string name = command.Name!.Trim();
-        await RequirePlaylistExistsAsync(id, token).ConfigureAwait(false);
-        await database.UpdatePlayList(new PlayList { Id = id, Name = name }).ConfigureAwait(false);
-        await database.PublishPlaylistChangesAsync(token).ConfigureAwait(false);
-        var summary = await ReadSummaryAsync(id, canExposePaths, token).ConfigureAwait(false);
-        return new("ok", Playlist: new("rename", Playlist: summary));
-    }
-
-    private async Task<Reply> DeleteAsync(PlaylistCommand command, CancellationToken token)
-    {
-        int id = command.PlaylistId!.Value;
-        await RequirePlaylistExistsAsync(id, token).ConfigureAwait(false);
-        await database.RemovePlayLists([id]).ConfigureAwait(false);
-        await database.PublishPlaylistChangesAsync(token).ConfigureAwait(false);
-        return new("ok", Playlist: new("delete", RemovedCount: 1));
-    }
-
-    private async Task<Reply> ReorderAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        int updated = await database.ReorderPlayListsForAutomationAsync(command.PlaylistIds!, token).ConfigureAwait(false);
-        var playlists = await ReadSummariesAsync(canExposePaths, token).ConfigureAwait(false);
-        return new("ok", Playlist: new("reorder", Playlists: playlists, UpdatedCount: updated));
-    }
-
-    private async Task<Reply> AddTracksAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        int id = command.PlaylistId!.Value;
-        var (added, skipped, invalid) = await database.AddTracksToPlayListForAutomationAsync(
-            id, command.MusicIds!, command.Position, command.PinCueTracks == true, token).ConfigureAwait(false);
-        var summary = await ReadSummaryAsync(id, canExposePaths, token).ConfigureAwait(false);
-        return new("ok", Playlist: new(
-            "add-tracks",
-            Playlist: summary,
-            AddedEntryIds: added,
-            SkippedMusicIds: skipped,
-            InvalidMusicIds: invalid));
-    }
-
-    private async Task<Reply> RemoveTracksAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        int id = command.PlaylistId!.Value;
-        int removed = await database.RemoveTracksFromPlayListForAutomationAsync(
-            id, command.EntryIds, command.MusicIds, token).ConfigureAwait(false);
-        var summary = await ReadSummaryAsync(id, canExposePaths, token).ConfigureAwait(false);
-        return new("ok", Playlist: new("remove-tracks", Playlist: summary, RemovedCount: removed));
-    }
-
-    private async Task<Reply> ReorderTracksAsync(PlaylistCommand command, bool canExposePaths, CancellationToken token)
-    {
-        int id = command.PlaylistId!.Value;
-        int updated = await database.ReorderPlayListTracksForAutomationAsync(id, command.EntryIds!, token).ConfigureAwait(false);
-        var summary = await ReadSummaryAsync(id, canExposePaths, token).ConfigureAwait(false);
-        return new("ok", Playlist: new("reorder-tracks", Playlist: summary, UpdatedCount: updated));
-    }
-
-    private async Task<Reply> ExportM3u8Async(PlaylistCommand command, CancellationToken token)
-    {
-        int playlistId = command.PlaylistId!.Value;
-        string? outputPath = command.OutputPath != null
-            ? ValidateM3u8Path(command.OutputPath, mustExist: false, command.Overwrite == true)
-            : null;
-
-        string playlistName = "";
-        int entryCount = 0;
-        int skippedCount = 0;
-        var content = new StringBuilder();
-
-        await Db.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            var pl = db.Find<PlayList>(playlistId) ?? throw new InvalidDataException("playlist_not_found");
-            playlistName = pl.Name ?? "";
-            (entryCount, skippedCount) = WriteEntries(db, playlistId, playlistName, content, token);
-        }).ConfigureAwait(false);
-
-        string text = content.ToString();
-        byte[] bytes = new UTF8Encoding(false).GetBytes(text);
-        if (outputPath == null)
-        {
-            if (bytes.Length > Wire.MaxBytes - ExportContentJsonMarginBytes)
-                throw new InvalidDataException("too_large");
-            return new("ok", Playlist: new(
-                "export-m3u8",
-                Export: new(playlistId, playlistName, entryCount, skippedCount, Content: text)));
-        }
-
-        string dir = Path.GetDirectoryName(outputPath)!;
-        string temporary = Path.Combine(dir, $".{Guid.NewGuid():N}.part");
+        if (result.Playlist is { AddedEntryIds.Count: 0, Action: "add-tracks" } or { RemovedCount: 0 } or { UpdatedCount: 0 })
+            return;
         try
         {
-            await File.WriteAllBytesAsync(temporary, bytes, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            File.Move(temporary, outputPath, overwrite: command.Overwrite == true);
+            if (query.Playlist?.Action != "reorder") database.NotifyRemoteSyncDataChanged();
         }
         finally
         {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch { }
+            await database.PublishPlaylistChangesAsync().ConfigureAwait(false);
         }
-
-        return new("ok", Playlist: new(
-            "export-m3u8",
-            Export: new(playlistId, playlistName, entryCount, skippedCount, OutputPath: outputPath, WrittenBytes: bytes.Length)));
-    }
-
-    private async Task<Reply> ImportM3u8Async(PlaylistCommand command, CancellationToken token)
-    {
-        if (command.Path != null)
-        {
-            string fullPath = ValidateM3u8Path(command.Path, mustExist: true, overwrite: false);
-            bool replace = command.OnConflict == "replace";
-            var results = await database.ImportM3u8FilesAsync(
-                [fullPath], (_, _) => Task.FromResult(replace), token, localPathPolicy: IsSafeAutomationLocalPath).ConfigureAwait(false);
-            if (results.Count == 0) throw new InvalidDataException("storage_error");
-            var r = results[0];
-            if (r.Status == M3u8ImportStatus.Failed)
-                throw new InvalidDataException(r.FailureCode ?? "invalid_m3u8");
-            return new("ok", Playlist: new(
-                "import-m3u8",
-                Import: new(
-                    Mode: "file",
-                    Status: r.Status.ToString().ToLowerInvariant(),
-                    PlaylistId: r.PlaylistId,
-                    PlaylistName: r.PlaylistName,
-                    EntryCount: r.EntryCount,
-                    UnavailableCount: r.UnavailableCount,
-                    SourcePath: r.SourcePath,
-                    ConflictReason: r.ConflictReason == M3u8ImportConflictReason.None ? null : r.ConflictReason.ToString())));
-        }
-
-        string? baseDir = ValidateBaseDirectory(command.BaseDirectory);
-        M3u8ImportResult imported;
-        try
-        {
-            imported = await database.ImportM3u8ContentAsync(command.Name!.Trim(), command.Content!, baseDir, token,
-                localPathPolicy: IsSafeAutomationLocalPath).ConfigureAwait(false);
-        }
-        catch (FormatException ex)
-        {
-            throw new InvalidDataException("invalid_m3u8", ex);
-        }
-
-        return new("ok", Playlist: new(
-            "import-m3u8",
-            Import: new(
-                Mode: "text",
-                Status: imported.Status.ToString().ToLowerInvariant(),
-                PlaylistId: imported.PlaylistId,
-                PlaylistName: imported.PlaylistName,
-                EntryCount: imported.EntryCount,
-                UnavailableCount: imported.UnavailableCount)));
     }
 
     private async Task<Reply> RemoteListAsync(PlaylistCommand command, CancellationToken token)
@@ -486,143 +306,6 @@ public sealed class PlaylistAutomationService(MusicDatabaseService database, Rem
         List<PlaylistSummaryInfo>? list = null;
         await Db.RunInTransactionAsync(db => list = AutomationCollectionQueries.ReadSummaries(db.Handle, null, canExposePaths, token)).ConfigureAwait(false);
         return list!;
-    }
-
-    internal static string ValidateM3u8Path(string rawPath, bool mustExist, bool overwrite)
-    {
-        if (string.IsNullOrWhiteSpace(rawPath) || rawPath.Any(char.IsControl) ||
-            rawPath.StartsWith(@"\\.\", StringComparison.Ordinal) || rawPath.StartsWith(@"\\?\", StringComparison.Ordinal))
-            throw new InvalidDataException("invalid_arguments");
-        if (!Path.IsPathFullyQualified(rawPath))
-            throw new InvalidDataException("invalid_arguments");
-
-        string full;
-        try { full = Path.GetFullPath(rawPath); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            throw new InvalidDataException("invalid_arguments", ex);
-        }
-
-        EnsureLocalDriveNoAds(full);
-
-        string ext = Path.GetExtension(full);
-        if (!ext.Equals(".m3u8", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".m3u", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("invalid_arguments");
-
-        string? parent = Path.GetDirectoryName(full);
-        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
-            throw new InvalidDataException("not_found");
-        EnsureNoReparseAncestors(parent);
-
-        if (mustExist)
-        {
-            if (!File.Exists(full))
-                throw new InvalidDataException("not_found");
-            var attrs = File.GetAttributes(full);
-            if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
-                throw new InvalidDataException("access_denied");
-            if (new FileInfo(full).Length > MaxM3u8ImportBytes)
-                throw new InvalidDataException("too_large");
-        }
-        else
-        {
-            if (Directory.Exists(full))
-                throw new InvalidDataException("access_denied");
-            if (File.Exists(full))
-            {
-                var attrs = File.GetAttributes(full);
-                if ((attrs & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("access_denied");
-                if (!overwrite)
-                    throw new InvalidDataException("file_exists");
-            }
-        }
-        return full;
-    }
-
-    internal static string? ValidateBaseDirectory(string? rawDir)
-    {
-        if (rawDir == null) return null;
-        if (string.IsNullOrWhiteSpace(rawDir) || rawDir.Any(char.IsControl) ||
-            rawDir.StartsWith(@"\\.\", StringComparison.Ordinal) || rawDir.StartsWith(@"\\?\", StringComparison.Ordinal) ||
-            !Path.IsPathFullyQualified(rawDir))
-            throw new InvalidDataException("invalid_arguments");
-
-        string full;
-        try { full = Path.GetFullPath(rawDir); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            throw new InvalidDataException("invalid_arguments", ex);
-        }
-        EnsureLocalDriveNoAds(full);
-        if (!Directory.Exists(full))
-            throw new InvalidDataException("not_found");
-        EnsureNoReparseAncestors(full);
-        return full;
-    }
-
-    internal static bool IsSafeAutomationLocalPath(string rawPath)
-    {
-        if (string.IsNullOrWhiteSpace(rawPath) || rawPath.Any(char.IsControl) ||
-            rawPath.StartsWith(@"\\.\", StringComparison.Ordinal) || rawPath.StartsWith(@"\\?\", StringComparison.Ordinal) ||
-            !Path.IsPathFullyQualified(rawPath))
-            return false;
-
-        string full;
-        try { full = Path.GetFullPath(rawPath); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-
-        try
-        {
-            EnsureLocalDriveNoAds(full);
-            string? parent = Path.GetDirectoryName(full);
-            if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
-                EnsureNoReparseAncestors(parent);
-            if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
-                return false;
-            return true;
-        }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    private static void EnsureLocalDriveNoAds(string full)
-    {
-        // Reject UNC shares (\\server\share), non-drive roots, and NTFS alternate data streams (: after drive root).
-        if (full.Length < 3 || !char.IsAsciiLetter(full[0]) || full[1] != ':' || full[2] != '\\')
-            throw new InvalidDataException("access_denied");
-        if (full.IndexOf(':', 2) >= 0)
-            throw new InvalidDataException("invalid_arguments");
-        try
-        {
-            var drive = new DriveInfo(full[..3]);
-            if (drive.DriveType == DriveType.Network)
-                throw new InvalidDataException("access_denied");
-        }
-        catch (InvalidDataException) { throw; }
-        catch (Exception ex) when (ex is ArgumentException or IOException)
-        {
-            throw new InvalidDataException("access_denied", ex);
-        }
-    }
-
-    private static void EnsureNoReparseAncestors(string directory)
-    {
-        string? current = directory;
-        while (!string.IsNullOrEmpty(current))
-        {
-            var attrs = File.GetAttributes(current);
-            if ((attrs & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("access_denied");
-            string? next = Path.GetDirectoryName(current);
-            if (string.Equals(next, current, StringComparison.OrdinalIgnoreCase)) break;
-            current = next;
-        }
     }
 
     private sealed class RemoteSourceRow

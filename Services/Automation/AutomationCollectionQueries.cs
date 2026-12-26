@@ -18,9 +18,11 @@ internal static partial class AutomationCollectionQueries
         Reply result = query switch
         {
             { Command: "playlists", Playlist: { Action: "list" } command } =>
-                new("ok", Playlist: ListPlaylists(db, command, paths, token)),
+                new("ok", Playlist: ListPlaylists(db, command, paths, token),
+                    Revision: query.CollectionMetadata ? AutomationPlaylistEdits.Revision(db, null, token) : null),
             { Command: "playlists", Playlist: { Action: "get" } command } =>
-                new("ok", Playlist: GetPlaylist(db, command, paths, token)),
+                new("ok", Playlist: GetPlaylist(db, command, paths, token),
+                    Revision: query.CollectionMetadata ? AutomationPlaylistEdits.Revision(db, command.PlaylistId, token) : null),
             { Command: "favorites", Favorites: { Action: "list" } command } =>
                 new("ok", Favorites: ListFavorites(db, command, token)),
             { Command: "versions", Versions: { Action: "list" } command } =>

@@ -1,3 +1,10 @@
+## 2026-12-26 本地歌单、收藏、首选版本与 M3U8 支持离线编辑
+
+- `Services/Automation/CollectionEdits.cs` 与 `External/Sincerus.Cli` 共用 15 个动作，增加可选预演、修订条件与请求回执。MCP 31 / 35 / 84 个工具中 45 个完整支持双模，另 1 个歌单导入工具部分支持离线。本期新增 14 个完整双模动作和 1 个受限动作。
+- `AutomationPlaylistEdits*.cs` 在单次事务内创建歌单及其条目。导入时扫描新媒体、独立 CUE 和远程缓存核对仍需本体，能力查询列出限制。
+- `AutomationFavoriteEdits.cs` 与 `LibraryDatabaseMigration*.cs` 升级到 v29，保留旧批次回执，同事务记录本地收藏与同步范围，重启核对账号及代次。
+- `CollectionFiles.cs` 与 `CollectionReceipts.cs` 在写出前校验 M3U8 目标，原子发布并按文件摘要核对，已提交的同 ID 重试不会覆盖后续修改。
+
 ## 2026-12-26 CLI 和 MCP 支持离线查询听歌统计、歌单、收藏和版本
 
 - `Services/Automation/AutomationCommands.cs`、`External/Sincerus.Cli` 按动作选路并检查授权，新增 `capabilities` 和 `library status` 的 `data.effectiveTier`。MCP 三档分别提供 31 / 35 / 84 个工具。

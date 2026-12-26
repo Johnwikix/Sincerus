@@ -13,9 +13,9 @@ internal sealed record CapabilityResult(int? EffectiveTier, List<CommandCapabili
 internal sealed record CommandCapability(string Command, string[] Routes, int MinTier, string McpAccess,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? AvailableNow,
     string? Reason, bool NeedsNetwork, bool NeedsEngine, bool Mutates, bool SupportsPreview,
-    string? ReceiptKind, int Timeout, int? WriteTier = null, string? WriteMcpAccess = null);
+    string? ReceiptKind, int Timeout, int? WriteTier = null, string? WriteMcpAccess = null, string[]? OnlineRequiredFor = null);
 
-internal enum Execution { Library, Snapshot, Live }
+internal enum Execution { Library, Snapshot, Collection, Live }
 
 internal sealed record CommandDescription(string Command, Execution Kind, int Access = 1, bool Mutates = false,
     bool Idempotent = true, bool OpenWorld = false, int Timeout = 30, bool NeedsNetwork = false, int? RequiredTier = null)
@@ -24,9 +24,11 @@ internal sealed record CommandDescription(string Command, Execution Kind, int Ac
     internal bool OnlineOnly => Kind == Execution.Live;
     internal bool OptionalWrite => Command is "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
     internal bool NeedsEngine => Command.StartsWith("playback ", StringComparison.Ordinal);
-    internal bool SupportsPreview => Command is "library compact" or "batch preview" or "batch undo-plan" or
+    internal bool SupportsPreview => Kind == Execution.Collection || Command is "library compact" or "batch preview" or "batch undo-plan" or
         "settings set" or "settings reset" or "favorites import-m3u8";
-    internal string? ReceiptKind => Mutates && Command.StartsWith("batch ", StringComparison.Ordinal) ? "batch" : null;
+    internal string? ReceiptKind => Kind == Execution.Collection ? "collection" : Mutates && Command.StartsWith("batch ", StringComparison.Ordinal) ? "batch" : null;
+    internal string[]? OnlineRequiredFor => Command == "playlists import-m3u8"
+        ? ["unindexed_media_scan", "cue_sheet_scan", "remote_cache_check"] : null;
     internal string Help => $"[{(OnlineOnly ? "live" : Kind == Execution.Snapshot ? "dual snapshot" : "dual")}, tier {MinTier}+, " +
         (OptionalWrite ? "optional write at tier 2+" : Mutates ? "changes state" : "read") + "]";
 }
@@ -63,15 +65,15 @@ internal static class AutomationCommands
         new("settings reset", Execution.Live, Access: 3, Mutates: true),
         new("playlists list", Execution.Snapshot),
         new("playlists get", Execution.Snapshot),
-        new("playlists create", Execution.Live, Access: 3, Mutates: true, Idempotent: false),
-        new("playlists rename", Execution.Live, Access: 3, Mutates: true),
-        new("playlists delete", Execution.Live, Access: 3, Mutates: true),
-        new("playlists reorder", Execution.Live, Access: 3, Mutates: true),
-        new("playlists add-tracks", Execution.Live, Access: 3, Mutates: true, Idempotent: false),
-        new("playlists remove-tracks", Execution.Live, Access: 3, Mutates: true),
-        new("playlists reorder-tracks", Execution.Live, Access: 3, Mutates: true),
-        new("playlists export-m3u8", Execution.Live, Access: 2),
-        new("playlists import-m3u8", Execution.Live, Access: 3, Mutates: true, Idempotent: false, Timeout: 65),
+        new("playlists create", Execution.Collection, Access: 3, Mutates: true, Idempotent: false),
+        new("playlists rename", Execution.Collection, Access: 3, Mutates: true),
+        new("playlists delete", Execution.Collection, Access: 3, Mutates: true),
+        new("playlists reorder", Execution.Collection, Access: 3, Mutates: true),
+        new("playlists add-tracks", Execution.Collection, Access: 3, Mutates: true, Idempotent: false),
+        new("playlists remove-tracks", Execution.Collection, Access: 3, Mutates: true),
+        new("playlists reorder-tracks", Execution.Collection, Access: 3, Mutates: true),
+        new("playlists export-m3u8", Execution.Collection, Access: 2),
+        new("playlists import-m3u8", Execution.Collection, Access: 3, Mutates: true, Idempotent: false, Timeout: 65),
         new("playlists remote-list", Execution.Live, OpenWorld: true, Timeout: 65, NeedsNetwork: true),
         new("playlists remote-pull", Execution.Live, Access: 3, Mutates: true, Idempotent: false, OpenWorld: true, Timeout: 65, NeedsNetwork: true),
         new("playlists remote-publish", Execution.Live, Access: 3, Mutates: true, OpenWorld: true, Timeout: 65),
@@ -100,14 +102,14 @@ internal static class AutomationCommands
         new("stats unplayed", Execution.Snapshot),
         new("stats audio-profile", Execution.Snapshot),
         new("favorites list", Execution.Snapshot),
-        new("favorites add", Execution.Live, Access: 3, Mutates: true),
-        new("favorites remove", Execution.Live, Access: 3, Mutates: true),
-        new("favorites reorder", Execution.Live, Access: 3, Mutates: true),
-        new("favorites export-m3u8", Execution.Live, Access: 2, Timeout: 65),
-        new("favorites import-m3u8", Execution.Live, Access: 3, Mutates: true, Timeout: 65),
+        new("favorites add", Execution.Collection, Access: 3, Mutates: true),
+        new("favorites remove", Execution.Collection, Access: 3, Mutates: true),
+        new("favorites reorder", Execution.Collection, Access: 3, Mutates: true),
+        new("favorites export-m3u8", Execution.Collection, Access: 2, Timeout: 65),
+        new("favorites import-m3u8", Execution.Collection, Access: 3, Mutates: true, Timeout: 65),
         new("versions list", Execution.Snapshot),
         new("versions get", Execution.Snapshot),
-        new("versions set-preferred", Execution.Live, Access: 3, Mutates: true),
+        new("versions set-preferred", Execution.Collection, Access: 3, Mutates: true),
         new("shaders list", Execution.Live),
         new("shaders get", Execution.Live),
         new("shaders diagnostics", Execution.Live),
@@ -154,6 +156,17 @@ internal static class AutomationCommands
                 query.Shaders?.Action ?? query.Maintenance?.Action)
         };
         if (!Index.TryGetValue(command, out var description)) throw new InvalidDataException("invalid_arguments");
+        if (query.RequestId != null || query.IfRevision != null || query.DryRun)
+        {
+            if (description.Kind != Execution.Collection ||
+                query.RequestId != null && !BatchCommand.ValidId(query.RequestId) ||
+                query.IfRevision is { } revision && (revision.Length != 64 || revision.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0) ||
+                query.DryRun && query.Favorites?.Apply == true ||
+                query.RequestId != null && description.OptionalWrite && query.Playlist?.OutputPath == null && query.Favorites?.OutputPath == null)
+                throw new InvalidDataException("invalid_arguments");
+            if (query.DryRun)
+                return description with { Mutates = false, Access = 3 };
+        }
         if (query.Playlist is { Action: "remote-list", SourceId: null } ||
             query.Maintenance is { Action: "scan-trigger", Scope: "local" } or { Action: "scan-trigger", FolderId: not null })
             return description with { NeedsNetwork = false };
@@ -207,7 +220,7 @@ internal static class AutomationCommands
                 action.Access switch { 1 => "read", 2 => "export", _ => "write" },
                 available, available == false ? "online_required" : null, action.NeedsNetwork, action.NeedsEngine,
                 action.Mutates, action.SupportsPreview, action.ReceiptKind, action.Timeout,
-                canWrite ? 2 : null, canWrite ? "write" : null));
+                canWrite ? 2 : null, canWrite ? "write" : null, action.OnlineRequiredFor));
         }
         return new("ok", Capabilities: new(tier, commands));
     }
@@ -227,6 +240,8 @@ internal static class AutomationCommands
                 "playlists" or "favorites" or "versions" => AutomationCollectionQueries.Execute(db, query, grant, token),
                 _ => throw new InvalidDataException("invalid_arguments")
             };
+            if (query.CollectionMetadata && (query.Favorites?.Action == "list" || query.Versions?.Action == "get"))
+                result = result with { Revision = AutomationFavoriteEdits.Revision(db, query, token) };
         });
         token.ThrowIfCancellationRequested();
         if (tier != EffectiveTier(grant)) throw new UnauthorizedAccessException();

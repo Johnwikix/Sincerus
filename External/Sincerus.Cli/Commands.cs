@@ -53,7 +53,7 @@ internal static class Commands
             "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" or "remote_invalid_response" => 8,
-            "queue_cleared_pause_unconfirmed" or "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
+            "queue_cleared_pause_unconfirmed" or "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
             _ => 6
         };
     }
@@ -75,6 +75,8 @@ internal static class Commands
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(description.Timeout));
             timeout.Token.ThrowIfCancellationRequested();
+            if (query.Command is "favorites" or "playlists" or "versions")
+                query = query with { CollectionMetadata = true };
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
             var reply = mode == "offline" ? null : await RequestAsync(description.Mutates, payload, timeout.Token);
@@ -193,9 +195,8 @@ internal static class Commands
             }, token, () => fileOwner = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy"));
         }
 
-        if (description.Kind == Execution.Snapshot)
+        if (description.Kind is Execution.Snapshot or Execution.Collection)
         {
-            using var lease = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy");
             using var handoff = CancellationTokenSource.CreateLinkedTokenSource(token);
             // 离线端不持有 player.gate。长查询期间低频探测播放器接管请求，由 SQLite 进度回调让出 .owner。
             await using var watch = new Timer(_ =>
@@ -211,6 +212,20 @@ internal static class Commands
             }, null, 250, 250);
             try
             {
+                if (description.Kind == Execution.Collection)
+                {
+                    var op = new CollectionOperation { Preview = query.DryRun || query.Favorites is { Action: "import-m3u8", Apply: not true } };
+                    var edits = new CollectionEdits(query, description, grant, op, (write, action) =>
+                    {
+                        Read(action, write);
+                        return Task.CompletedTask;
+                    }, () =>
+                    {
+                        if (grant != AutomationIdentity.Load(location.Local)) throw new UnauthorizedAccessException();
+                    });
+                    return await edits.ExecuteAsync(handoff.Token);
+                }
+                using var lease = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy");
                 var snapshot = LibraryProbe.WithDatabase(lease.ActivePath, (db, _) =>
                     AutomationCommands.ReadSnapshot(db, query, grant, online: false, handoff.Token), expected: grant);
                 if (grant != AutomationIdentity.Load(location.Local) || grant.PhysicalKey != AutomationIdentity.Key(lease.ActivePath))
@@ -593,6 +608,32 @@ internal static class Commands
         return (query, mode);
     }
 
+    private sealed class CollectionOptions
+    {
+        private string? _requestId;
+        private string? _revision;
+        private bool _dryRun;
+
+        internal bool Parse(string[] args, ref int i)
+        {
+            switch (args[i])
+            {
+                case "--dry-run": _dryRun = true; break;
+                case "--request-id" when i + 1 < args.Length: _requestId = args[++i]; break;
+                case "--if-revision" when i + 1 < args.Length: _revision = args[++i]; break;
+                default: return false;
+            }
+            return true;
+        }
+
+        internal Query Apply(Query query)
+        {
+            query = query with { RequestId = _requestId, IfRevision = _revision, DryRun = _dryRun };
+            AutomationCommands.Describe(query);
+            return query;
+        }
+    }
+
     private static async Task<(Query, string)> ParsePlaylistsAsync(string[] args)
     {
         static InvalidDataException Invalid() => new("invalid_arguments");
@@ -621,6 +662,7 @@ internal static class Commands
         bool? pinCueTracks = null;
         string? path = null;
         string? content = null;
+        string? inputStamp = null;
         string? input = null;
         string? baseDirectory = null;
         string? onConflict = null;
@@ -642,12 +684,13 @@ internal static class Commands
             playlistId = Positive(args[start++]);
         }
 
+        var edit = new CollectionOptions();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = start; i < args.Length; i++)
         {
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
-            if (option == "--json") continue;
+            if (option == "--json" || edit.Parse(args, ref i)) continue;
             if (option == "--pin-cue-tracks" && action is "create" or "add-tracks") { pinCueTracks = true; continue; }
             if (option == "--overwrite" && action == "export-m3u8") { overwrite = true; continue; }
             if (option == "--push" && action == "remote-sync") { push = true; continue; }
@@ -683,7 +726,14 @@ internal static class Commands
 
         if (input != null)
         {
-            using var stream = input == "-" ? Console.OpenStandardInput() : File.OpenRead(input);
+            string? source = input == "-" ? null :
+                AutomationPlaylistEdits.ValidateM3u8Path(Path.GetFullPath(input), mustExist: true, overwrite: false);
+            using var stream = source == null ? Console.OpenStandardInput() : File.OpenRead(source);
+            if (source != null)
+            {
+                inputStamp = Wire.Digest(AutomationIdentity.Stamp((FileStream)stream, source));
+                baseDirectory ??= Path.GetDirectoryName(source);
+            }
             using var buffer = new MemoryStream();
             var bytes = new byte[8192];
             int count;
@@ -720,8 +770,8 @@ internal static class Commands
             AccountKey: accountKey,
             ChosenName: chosenName,
             Push: push);
-        var query = new Query("playlists", Playlist: playlist);
-        query.Validate();
+        var query = new Query("playlists", Playlist: playlist, PlaylistInputStamp: inputStamp);
+        query = edit.Apply(query);
         return (query, mode);
     }
 
@@ -935,12 +985,13 @@ internal static class Commands
         bool? apply = null;
         string mode = "auto";
 
+        var edit = new CollectionOptions();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 2; i < args.Length; i++)
         {
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
-            if (option == "--json") continue;
+            if (option == "--json" || edit.Parse(args, ref i)) continue;
             if (option == "--include-remote" && action == "list") { includeRemote = true; continue; }
             if (option == "--overwrite" && action == "export-m3u8") { overwrite = true; continue; }
             if (option == "--apply" && action == "import-m3u8") { apply = true; continue; }
@@ -961,7 +1012,7 @@ internal static class Commands
 
         var favorites = new FavoritesCommand(action, search, includeRemote, offset, limit, musicIds, outputPath, overwrite, path, apply);
         var query = new Query("favorites", Favorites: favorites);
-        query.Validate();
+        query = edit.Apply(query);
         return (query, mode);
     }
 
@@ -986,12 +1037,13 @@ internal static class Commands
         if (action is "get" or "set-preferred" && start < args.Length && !args[start].StartsWith("--", StringComparison.Ordinal))
             songId = PositiveInt(args[start++]);
 
+        var edit = new CollectionOptions();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = start; i < args.Length; i++)
         {
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
-            if (option == "--json") continue;
+            if (option == "--json" || edit.Parse(args, ref i)) continue;
             if (option == "--clear" && action == "set-preferred") { clear = true; continue; }
             if (++i >= args.Length) throw Invalid();
             string value = args[i];
@@ -1011,7 +1063,7 @@ internal static class Commands
 
         var versions = new VersionsCommand(action, songId, musicId, preferredMusicId, clear, minVersions, search, offset, limit);
         var query = new Query("versions", Versions: versions);
-        query.Validate();
+        query = edit.Apply(query);
         return (query, mode);
     }
 

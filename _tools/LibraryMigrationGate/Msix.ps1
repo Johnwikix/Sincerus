@@ -7,6 +7,7 @@ param(
     [switch]$AgentSession,
     [switch]$EditsOnly,
     [switch]$SnapshotsOnly,
+    [switch]$CollectionsOnly,
     [switch]$Scale
 )
 $ErrorActionPreference = 'Stop'
@@ -184,6 +185,11 @@ try {
     $public = (Invoke-Query 'offline' @('capabilities','--command','playlists get')).capabilities
     Assert-Fixture ($public.commands.Count -eq 1 -and $null -eq $public.commands[0].availableNow -and
         -not $public.PSObject.Properties['effectiveTier']) 'Unregistered discovery exposed grant information'
+    if ($CollectionsOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Collections.ps1"
+        return
+    }
     if ($SnapshotsOnly) {
         . "$PSScriptRoot\Mcp.ps1"
         . "$PSScriptRoot\Snapshots.ps1"

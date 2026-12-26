@@ -10,6 +10,7 @@ using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.Services.Automation;
 using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.Services.Llm;
+using WinUIMusicPlayer.Services.LastFm;
 
 namespace WinUIMusicPlayer.Services;
 
@@ -18,6 +19,7 @@ internal static partial class LibraryMsixHost
 {
     internal static int CrashDuringPreparation;
     internal static int CrashAfterReplace;
+    internal static int CrashCollection;
 
     internal static async Task<int> RunAsync()
     {
@@ -33,6 +35,10 @@ internal static partial class LibraryMsixHost
             var session = new PlayerLibrarySession();
             var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, null!);
             var db = await session.OpenAsync(location, service.InitializeFixtureSchemaAsync, _ => { }, _ => { }, _ => { }, default);
+            // 只启用隔离包内的空账号，测试过程中不得读取用户凭据或启动网络同步。
+            using var lastFmApi = new LastFmApiClient();
+            await using var lastFmStore = new LastFmStore(null!, Path.Combine(local, "test-lastfm.json"));
+            var lastFm = new LastFmService(lastFmApi, lastFmStore, new LastFmFavoriteStore(() => db));
             var editors = new EditorSessions();
             IDisposable? editor = null;
             int exitAfterCommit = 0;
@@ -41,9 +47,12 @@ internal static partial class LibraryMsixHost
                 // 发布回调已离开提交事务，此时结束宿主使调用者收不到回执。
                 if (Interlocked.Exchange(ref exitAfterCommit, 0) != 0) Environment.Exit(86);
                 await CheckPublicationAsync(db, engine);
-            });
+            }, runPlaylists: new PlaylistAutomationService(service, null!),
+                runFavorites: new FavoritesAutomationService(service, lastFm),
+                runVersions: new VersionsAutomationService(service));
             try
             {
+                await lastFm.StartAsync();
                 if (await db.ExecuteScalarAsync<int>("SELECT count(*) FROM Music") == 0) await SeedAsync(db, local);
                 await using var scale = new LibraryScaleFixture(db, service);
                 await LibraryChanges.ReadSnapshotAsync(db, includePlaylists: true);
@@ -68,6 +77,35 @@ internal static partial class LibraryMsixHost
                     }
                     switch (request)
                     {
+                        case "revoke|multi|undo":
+                            await db.ExecuteAsync("DELETE FROM AutomationApproval WHERE BatchId=? AND Direction=?", "multi", "undo");
+                            continue;
+                        case "collection-crash":
+                            Interlocked.Exchange(ref CrashCollection, 1);
+                            continue;
+                        case "collection-output-fault":
+                            await db.ExecuteAsync("""
+                                CREATE TRIGGER LoseOutputReceipt BEFORE UPDATE ON AutomationReceipt
+                                WHEN NEW.RequestId='collection.lost-output'
+                                BEGIN SELECT RAISE(ABORT,'test'); END
+                                """);
+                            continue;
+                        case "collection-output-recover":
+                            await db.ExecuteAsync("DROP TRIGGER LoseOutputReceipt");
+                            continue;
+                        case "collection-fault":
+                            for (int i = 1; i <= 3; i++)
+                            {
+                                string path = Path.Combine(Path.GetDirectoryName(db.DatabasePath)!, $"track{i}.flac");
+                                File.WriteAllBytes(path, File.ReadAllBytes(Path.Combine(local, $"track{i}.flac")));
+                                await db.ExecuteAsync("UPDATE Music SET Path=?,LocalLocatorKey=? WHERE Id=?", path, Music.GetLocalLocatorKey(path), i);
+                            }
+                            await db.ExecuteAsync("""
+                                CREATE TRIGGER FailCollectionReceipt BEFORE INSERT ON AutomationReceipt
+                                WHEN NEW.RequestId='collection.fault'
+                                BEGIN SELECT RAISE(ABORT,'test'); END
+                                """);
+                            continue;
                         case "seed-snapshots":
                             await db.RunInTransactionAsync(c =>
                             {
@@ -168,6 +206,7 @@ internal static partial class LibraryMsixHost
             {
                 ReleaseGate();
                 await host.StopAsync();
+                await lastFm.StopAsync();
                 await session.CloseAsync(true);
             }
             await File.WriteAllTextAsync(marker, "closed");
@@ -185,6 +224,18 @@ internal static partial class LibraryMsixHost
         var policy = new ReadPolicy("", "", false, "", "", WriteUntil: 1, AllowFileWrites: true);
         var expired = new Registration("", "", 1, 1, 2, "", "", policy, Wire.SupportedMain, Wire.SupportedSong, 1);
         if (AutomationCommands.EffectiveTier(expired) != 1) throw new Exception("Expired grant");
+        foreach (int version in new[] { 27, 28 })
+        {
+            var active = expired with { Policy = policy with { WriteUntil = 1234 } };
+            var earlier = active with { Schema = version };
+            if (!LibraryAutomationHost.CompatibleUpgrade(active, earlier) ||
+                LibraryAutomationHost.CompatibleUpgrade(active, earlier with { GrantRevision = 2 }) ||
+                LibraryAutomationHost.CompatibleUpgrade(active, earlier with { PolicyRevision = 2 }) ||
+                LibraryAutomationHost.CompatibleUpgrade(active, earlier with { PhysicalKey = "moved" }) ||
+                LibraryAutomationHost.ResolveExistingTier(active, true, true, 1233) != 3 ||
+                LibraryAutomationHost.ResolveExistingTier(active, true, true, 1234) != 1)
+                throw new Exception("Incompatible registration upgrade");
+        }
         Query[] protectedReads =
         [
             new("audio_export", MusicId: 1),
@@ -277,6 +328,7 @@ internal static partial class LibraryMsixHost
                 INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,LyricsSourceMusicId)
                 VALUES(?,?,'Artist','Album',1,?,?)
                 """, id + 100, $"歌曲 {id}", id, id);
+            if (id != 10) await db.ExecuteAsync("UPDATE Music SET LocalLocatorKey=? WHERE Id=?", Music.GetLocalLocatorKey(path), id);
             string original = words + (id is 7 or 8 ? id.ToString() : "");
             if (id != 5)
                 await db.ExecuteAsync("""

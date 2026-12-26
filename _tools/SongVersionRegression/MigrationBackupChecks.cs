@@ -388,7 +388,7 @@ internal static class MigrationBackupChecks
         }, backups.Add);
         try
         {
-            check(await upgraded.ExecuteScalarAsync<int>("PRAGMA user_version") == 28, "v27 upgraded to v28");
+            check(await upgraded.ExecuteScalarAsync<int>("PRAGMA user_version") == LibraryDatabaseMigration.CurrentVersion, "v27 upgraded to current generation");
             check(await upgraded.ExecuteScalarAsync<string>("SELECT SourceKind FROM VersionLyricsOverride WHERE MusicId=63") == "Automation" &&
                 await upgraded.ExecuteScalarAsync<string>("SELECT Lyrics FROM VersionLyricsOverride WHERE MusicId=63") == "[00:01.000]心象的フラクタル",
                 "v28 preserves Automation original despite lazy SongLyrics insert during init");

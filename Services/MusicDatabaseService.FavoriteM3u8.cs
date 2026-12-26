@@ -46,12 +46,7 @@ public partial class MusicDatabaseService
         if (preview.Candidates.Count == 0) return new(0, 0, Array.Empty<FavoriteM3u8Rejection>());
         await WhenInitialized.WaitAsync(token).ConfigureAwait(false);
 
-        long editVersion;
-        lock (_favoriteTransferEditGate)
-        {
-            _favoriteTransfers++;
-            editVersion = _favoriteTransferEditVersion;
-        }
+        long editVersion = BeginFavoriteTransfer();
         try
         {
             var lastFm = App.Services.GetRequiredService<LastFmService>();
@@ -70,9 +65,23 @@ public partial class MusicDatabaseService
         }
         finally
         {
-            lock (_favoriteTransferEditGate)
-                if (--_favoriteTransfers == 0) _favoriteTransferEdits = null;
+            EndFavoriteTransfer();
         }
+    }
+
+    internal long BeginFavoriteTransfer()
+    {
+        lock (_favoriteTransferEditGate)
+        {
+            _favoriteTransfers++;
+            return _favoriteTransferEditVersion;
+        }
+    }
+
+    internal void EndFavoriteTransfer()
+    {
+        lock (_favoriteTransferEditGate)
+            if (--_favoriteTransfers == 0) _favoriteTransferEdits = null;
     }
 
     private void ObserveEditDuringFavoriteTransfer(int songId)
@@ -83,7 +92,7 @@ public partial class MusicDatabaseService
                 (_favoriteTransferEdits ??= [])[songId] = ++_favoriteTransferEditVersion;
     }
 
-    private async Task PublishImportedFavoritesAsync(IReadOnlyList<FavoriteM3u8Transfer.AppliedFavorite> favorites,
+    internal async Task PublishImportedFavoritesAsync(IReadOnlyList<FavoriteM3u8Transfer.AppliedFavorite> favorites,
         long editVersion)
     {
         await _libraryPublishGate.WaitAsync().ConfigureAwait(false);

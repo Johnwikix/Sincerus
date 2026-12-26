@@ -20,11 +20,41 @@ public sealed partial class LastFmService
     private FavoriteAcknowledgement? _favoriteAcknowledged;
     public bool SupportsFavorites => favorites is not null;
 
-    private async Task RetainFavoritesAsync(LastFmIdentity? identity)
+    private async Task RetainFavoritesAsync(LastFmIdentity? identity, bool enabled = false)
     {
         if (favorites is null) return;
-        _favoritePending = await favorites.RetainAsync(identity?.Credentials.ApiKey, identity?.Account?.Name).ConfigureAwait(false);
+        _favoritePending = await favorites.BindAutomationAsync(identity, enabled).ConfigureAwait(false);
         _favoriteAcknowledged = null;
+    }
+
+    internal async Task<T> RunFavoriteEditAsync<T>(Func<Action<object>, Task<T>> run, Func<bool> committed, CancellationToken token)
+    {
+        if (favorites == null) throw new InvalidOperationException("The library favorite store is not configured.");
+        var owner = Status;
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (!_ready || _stopped || owner.Revision != _revision) throw new System.IO.InvalidDataException("not_ready");
+            List<LastFmFavoriteChange> changes = [];
+            int pending = _favoritePending;
+            T result = await run(connection =>
+            {
+                var db = (SQLite.SQLiteConnection)connection;
+                if (CanSend(owner.Revision)) changes = favorites.DrainAutomation(db, _identity!, token);
+                pending = db.ExecuteScalar<int>("SELECT COUNT(*) FROM LastFmFavoriteOutbox");
+            }).ConfigureAwait(false);
+            if (committed() && (changes.Count != 0 || pending != _favoritePending))
+            {
+                _favoritePending = pending;
+                if (_favoriteImportSession is { } importing && importing.Revision == _revision)
+                    foreach (var change in changes)
+                        if (favorites.EligibleTrackKey(change.Track) is { } key) importing.ChangedTracks.Add(key);
+                Publish();
+                Wake();
+            }
+            return result;
+        }
+        finally { _gate.Release(); }
     }
 
     public async Task SaveFavoriteAsync(LastFmFavoriteChange change)

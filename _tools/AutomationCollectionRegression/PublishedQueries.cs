@@ -1,9 +1,9 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SQLite;
+using SQLitePCL;
 
 internal static class PublishedQueries
 {
@@ -21,17 +21,21 @@ internal static class PublishedQueries
             Type AutomationType(string name) => assembly.GetType("WinUIMusicPlayer.Services.Automation." + name, true)!;
             var context = (JsonSerializerContext)AutomationType("AutomationJson").GetProperty("Default")!.GetValue(null)!;
             object Parse(string type, string json) => JsonSerializer.Deserialize(json, AutomationType(type), context)!;
-            Type databaseType = assembly.GetType("WinUIMusicPlayer.Services.MusicDatabaseService", true)!;
-            object database = RuntimeHelpers.GetUninitializedObject(databaseType);
-            databaseType.GetField("_dbConnection", instance)!.SetValue(database, connection);
-            object playlists = Activator.CreateInstance(AutomationType("PlaylistAutomationService"), database, null)!;
-            object grant = Parse("Registration", """{"access":2,"policy":{"writeUntil":4102444800}}""");
+            var db = connection.GetConnection();
+            db.Execute("CREATE TABLE AutomationLibrary(Id,LibraryId,InstanceId,GrantRevision,PolicyRevision,Access,PackageFamily,PhysicalKey,Policy)");
+            db.Execute("""INSERT INTO AutomationLibrary VALUES(1,'library','instance',1,1,2,'package','key','{"writeUntil":4102444800}')""");
+            db.Execute("CREATE TABLE AutomationFileOperation(InstanceId,Cleaned,Ticket)");
+            db.Execute("""
+                CREATE TABLE AutomationReceipt(InstanceId,RequestId,Digest,Result,Command,OutputDigest,ExpiresAt,
+                    PRIMARY KEY(InstanceId,RequestId))
+                """);
+            const BindingFlags shared = BindingFlags.NonPublic | BindingFlags.Static;
+            object grant = AutomationType("LibraryReader").GetMethod("RegistrationFrom", shared)!.Invoke(null, [db.Handle])!;
 
             JsonElement Read(string json)
             {
                 object query = Parse("Query", json);
                 object? result = null;
-                var db = connection.GetConnection();
                 db.RunInTransaction(() =>
                 {
                     var execute = AutomationType("AutomationCollectionQueries").GetMethod("Execute", BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -40,10 +44,17 @@ internal static class PublishedQueries
                 return JsonSerializer.SerializeToElement(result, result!.GetType(), context);
             }
 
-            async Task<JsonElement> ExportAsync(string command, CancellationToken token = default)
+            async Task<JsonElement> EditAsync(string command, CancellationToken token = default, string? request = null)
             {
-                object[] arguments = [Parse("PlaylistCommand", command), grant, token];
-                var task = (Task)playlists.GetType().GetMethod("ExecuteAsync", instance)!.Invoke(playlists, arguments)!;
+                string json = "{\"command\":\"playlists\",\"playlist\":" + command +
+                    (request == null ? "" : ",\"requestId\":" + JsonSerializer.Serialize(request)) + "}";
+                object query = Parse("Query", json);
+                object description = AutomationType("AutomationCommands").GetMethod("Describe", shared)!.Invoke(null, [query])!;
+                object operation = Activator.CreateInstance(AutomationType("CollectionOperation"), nonPublic: true)!;
+                Func<bool, Action<sqlite3>, Task> run = (_, action) => connection.RunInTransactionAsync(tx => action(tx.Handle));
+                object edits = Activator.CreateInstance(AutomationType("CollectionEdits"),
+                    query, description, grant, operation, run, (Action)(() => { }))!;
+                var task = (Task)edits.GetType().GetMethod("ExecuteAsync", instance)!.Invoke(edits, [token, null])!;
                 await task;
                 object reply = task.GetType().GetProperty("Result")!.GetValue(task)!;
                 return JsonSerializer.SerializeToElement(reply, reply.GetType(), context);
@@ -53,7 +64,7 @@ internal static class PublishedQueries
             var page = get.GetProperty("playlist");
             var tracks = page.GetProperty("tracks");
             var list = Read("""{"command":"playlists","playlist":{"action":"list","search":"中文é_%","limit":1}}""");
-            var export = await ExportAsync("""{"action":"export-m3u8","playlistId":1}""");
+            var export = await EditAsync("""{"action":"export-m3u8","playlistId":1}""");
             var liked = Read("""{"command":"favorites","favorites":{"action":"list","search":"中文é_%"}}""");
             var versions = Read("""{"command":"versions","versions":{"action":"list"}}""");
             var members = Read("""{"command":"versions","versions":{"action":"get","musicId":11}}""");
@@ -70,7 +81,19 @@ internal static class PublishedQueries
                 throw new InvalidOperationException("Published automation response mismatch");
             Console.WriteLine("PASS published five shared collection queries, M3U8 export and AutomationJson " + file);
 
-            var db = connection.GetConnection();
+            const string create = """{"action":"create","name":"兼容","musicIds":[10,11,20]}""";
+            var created = await EditAsync(create, request: "playlist.test.create");
+            var replay = await EditAsync(create, request: "playlist.test.create");
+            if (!JsonElement.DeepEquals(created, replay) || db.ExecuteScalar<int>("SELECT COUNT(*) FROM PlayList WHERE Name='兼容'") != 1 ||
+                db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE RequestId='playlist.test.create'") != 1)
+                throw new InvalidOperationException("Published receipt did not replay the committed result");
+            try
+            {
+                await EditAsync("""{"action":"create","name":"different"}""", request: "playlist.test.create");
+                throw new InvalidOperationException("Reused request ID unexpectedly accepted");
+            }
+            catch (InvalidDataException ex) when (ex.Message == "request_reused") { }
+            Console.WriteLine("PASS published shared playlist edit, transaction receipt, replay and reuse conflict");
             db.Execute("""
                 WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<4096)
                 INSERT INTO PlayListMusic(PlayListId,MusicId,SongId,RequestedMusicId,[Order]) SELECT 1,10,1,10,n FROM seq
@@ -89,7 +112,7 @@ internal static class PublishedQueries
                         cancel ? "SELECT COUNT(*) FROM PlayListMusic" : "SELECT p.Id AS EntryId", cancel ? cancellation : null);
                     try
                     {
-                        await ExportAsync(command, cancellation.Token);
+                        await EditAsync(command, cancel ? cancellation.Token : default);
                         throw new InvalidOperationException("Incomplete export unexpectedly succeeded");
                     }
                     catch (InvalidDataException ex) when (!cancel && fault.Triggered && ex.Message == "storage_error") { }
@@ -98,7 +121,7 @@ internal static class PublishedQueries
                         throw new InvalidOperationException("Interrupted export changed the target or left a temporary file");
                 }
 
-                var retry = await ExportAsync(command);
+                var retry = await EditAsync(command);
                 if (retry.GetProperty("playlist").GetProperty("export").GetProperty("entryCount").GetInt32() != 4100 ||
                     !(await File.ReadAllTextAsync(target)).Contains("stop-time=3.000000") || scratch.EnumerateFiles().Count() != 1)
                     throw new InvalidOperationException("Retry did not export the complete playlist");

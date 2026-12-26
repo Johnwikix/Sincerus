@@ -318,7 +318,7 @@ try {
     $null = Initialize-McpSession
     $item = New-EditItem 16 @{genre='Classical';year='2002'}
     $mcpPlan = (Invoke-McpTool 'batch_preview' @{items=@($item)}).data.items[0]
-    Assert-Fixture ($mcpPlan.state -eq 'would_edit' -and -not $mcpPlan.edit.requiresApproval) 'Missing MCP correction plan'
+    Assert-Fixture ($mcpPlan.state -eq 'would_edit' -and $null -eq $mcpPlan.edit.PSObject.Properties['requiresApproval']) 'Missing MCP correction plan'
     $staged = (Invoke-McpTool 'batch_stage' @{batchId='manual';frame=0;requestId='manual.stage';items=@($item)}).batch.batch
     $sealed = (Invoke-McpTool 'batch_seal' @{batchId='manual';frames=1;requestId='manual.seal';planHash=$staged.planHash}).batch.batch
     $apply = @{batchId='manual';planHash=$sealed.planHash;requestId='manual.apply'}

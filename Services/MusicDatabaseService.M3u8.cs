@@ -29,6 +29,26 @@ public partial class MusicDatabaseService
     private sealed record PreparedPlaylistTrack(Music? Hint, Music? Parsed = null, LyricsDocument? Lyrics = null,
         CueSheetReader? Cue = null, bool IsUnavailable = false);
 
+    private readonly record struct PreparedPlaylistRemote(RemoteTrack Track, RemoteAudioCache.CompleteFileAvailability Availability);
+
+    private bool VerifyPreparedPlaylistRemote(SQLiteConnection db, int id, M3u8ImportBatch batch,
+        Dictionary<int, PreparedPlaylistRemote> remote, Dictionary<int, bool> verified)
+    {
+        if (!remote.TryGetValue(id, out var probe)) return false;
+        if (probe.Availability.Revision != _playlistAudioCache.ContentsRevision)
+        {
+            batch.ProbedRemoteAvailability.Remove(id);
+            return false;
+        }
+        if (verified.TryGetValue(id, out bool cached)) return cached;
+        var current = db.FindWithQuery<RemoteTrack>(RemotePlaylistTrackSql, id, probe.Track.SourceId);
+        bool valid = current is not null && RemoteTrackResource.IsSameVersion(probe.Track, current) &&
+            probe.Availability.Exists && probe.Availability.Revision == _playlistAudioCache.ContentsRevision;
+        if (valid) batch.ProbedRemoteAvailability[id] = probe.Availability;
+        verified[id] = valid;
+        return valid;
+    }
+
     private sealed class M3u8ImportBatch
     {
         internal readonly MusicPlaylistFile.LibraryIndex Index = new([]);
@@ -62,7 +82,7 @@ public partial class MusicDatabaseService
         try
         {
             var cueExpansions = new Dictionary<string, List<MusicPlaylistFile.Entry>>(StringComparer.OrdinalIgnoreCase);
-            var cachedRemoteTracks = new Dictionary<int, RemoteTrack>();
+            var cachedRemoteTracks = new Dictionary<int, PreparedPlaylistRemote>();
             Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = entries.Count == 0
                 ? []
                 : await PrepareM3u8TracksAsync(entries, batch, cueExpansions, cachedRemoteTracks, token, localPathPolicy).ConfigureAwait(false);
@@ -147,7 +167,8 @@ public partial class MusicDatabaseService
 
             bool IsCachedRemoteCurrent(SQLiteConnection db, int id)
             {
-                if (!cachedRemoteTracks.TryGetValue(id, out var expectedRemote)) return false;
+                if (!cachedRemoteTracks.TryGetValue(id, out var probe)) return false;
+                var expectedRemote = probe.Track;
                 if (!verifiedRemoteTracks.TryGetValue(id, out var currentRemote))
                 {
                     currentRemote = db.FindWithQuery<RemoteTrack>(RemotePlaylistTrackSql, id, expectedRemote.SourceId);
@@ -330,7 +351,7 @@ public partial class MusicDatabaseService
         }
         token.ThrowIfCancellationRequested();
         var cueExpansions = new Dictionary<string, List<MusicPlaylistFile.Entry>>(StringComparer.OrdinalIgnoreCase);
-        var cachedRemoteTracks = new Dictionary<int, RemoteTrack>();
+        var cachedRemoteTracks = new Dictionary<int, PreparedPlaylistRemote>();
         Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = pathsToResolve.Count == 0
             ? [] : await PrepareM3u8TracksAsync(pathsToResolve, batch, cueExpansions, cachedRemoteTracks, token, localPathPolicy).ConfigureAwait(false);
         if (unchanged && prepared.Count == 0 && cueExpansions.Count == 0)
@@ -383,7 +404,8 @@ public partial class MusicDatabaseService
 
         bool IsCachedRemoteCurrent(SQLiteConnection db, int id)
         {
-            if (!cachedRemoteTracks.TryGetValue(id, out var expectedRemote)) return false;
+            if (!cachedRemoteTracks.TryGetValue(id, out var probe)) return false;
+            var expectedRemote = probe.Track;
             if (!verifiedRemoteTracks.TryGetValue(id, out var currentRemote))
             {
                 currentRemote = db.FindWithQuery<RemoteTrack>(RemotePlaylistTrackSql, id, expectedRemote.SourceId);
@@ -459,7 +481,7 @@ public partial class MusicDatabaseService
 
     private async Task<Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack>> PrepareM3u8TracksAsync(
         IReadOnlyList<MusicPlaylistFile.Entry> entries, M3u8ImportBatch batch,
-        Dictionary<string, List<MusicPlaylistFile.Entry>> cueExpansions, Dictionary<int, RemoteTrack> cachedRemoteTracks, CancellationToken token,
+        Dictionary<string, List<MusicPlaylistFile.Entry>> cueExpansions, Dictionary<int, PreparedPlaylistRemote> cachedRemoteTracks, CancellationToken token,
         Func<string, bool>? localPathPolicy = null)
     {
         Dictionary<PlaylistTrackRequest, PreparedPlaylistTrack> prepared = [];
@@ -495,7 +517,7 @@ public partial class MusicDatabaseService
                         batch.ProbedRemoteAvailability[hint.Id] = availability;
                         continue;
                     }
-                    if (track is not null) cachedRemoteTracks.TryAdd(hint.Id, track);
+                    if (track is not null) cachedRemoteTracks.TryAdd(hint.Id, new(track, availability));
                 }
                 prepared.Add(request, new(hint));
                 continue;

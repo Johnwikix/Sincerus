@@ -187,6 +187,23 @@ internal static partial class AutomationCollectionQueries
             M3u8Cue is not null && !MusicPlaylistEntry.MatchesCueRange(M3u8CueStart, M3u8CueStop, StartSample, EndSample, SampleRate);
     }
 
+    // 修订值与导出必须选择相同版本。
+    internal const string PlaylistMediaJoin = """
+            LEFT JOIN Song s ON s.Id=p.SongId AND s.MergedIntoSongId IS NULL
+            LEFT JOIN Music m ON m.Id=COALESCE(
+                p.RequestedMusicId,
+                CASE WHEN p.SongId > 0 THEN COALESCE(
+                    (SELECT pm.Id FROM Music pm
+                     WHERE pm.Id=s.PreferredMusicId AND pm.SongId=p.SongId
+                       AND COALESCE(pm.IsDetached,0)=0 AND COALESCE(pm.IsCueContainer,0)=0 AND COALESCE(pm.IsMissing,0)=0),
+                    (SELECT am.Id FROM Music am
+                     WHERE am.SongId=p.SongId
+                       AND COALESCE(am.IsDetached,0)=0 AND COALESCE(am.IsCueContainer,0)=0
+                     ORDER BY am.IsMissing ASC, am.Id ASC LIMIT 1),
+                    p.MusicId)
+                ELSE p.MusicId END)
+            """;
+
     // 先用窄索引确定页内条目，再解析固定/首选版本。只有不分页的导出需要媒体和 CUE 文件路径。
     internal static IEnumerable<EntryDetailRow> ReadEntryDetails(sqlite3 db, int playlistId, CancellationToken token,
         int? limit = null, int offset = 0)
@@ -202,19 +219,7 @@ internal static partial class AutomationCollectionQueries
                    m.SourceId AS MusicSourceId, m.CueTrackNo, m.IsMissing, m.IsDetached, m.IsCueContainer, m.CueMappingActive,
                    {(limit.HasValue ? "NULL, NULL" : "m.Path, m.CuePath")}, m.StartSample, m.EndSample, m.SampleRate
             FROM {source}
-            LEFT JOIN Song s ON s.Id=p.SongId AND s.MergedIntoSongId IS NULL
-            LEFT JOIN Music m ON m.Id=COALESCE(
-                p.RequestedMusicId,
-                CASE WHEN p.SongId > 0 THEN COALESCE(
-                    (SELECT pm.Id FROM Music pm
-                     WHERE pm.Id=s.PreferredMusicId AND pm.SongId=p.SongId
-                       AND COALESCE(pm.IsDetached,0)=0 AND COALESCE(pm.IsCueContainer,0)=0 AND COALESCE(pm.IsMissing,0)=0),
-                    (SELECT am.Id FROM Music am
-                     WHERE am.SongId=p.SongId
-                       AND COALESCE(am.IsDetached,0)=0 AND COALESCE(am.IsCueContainer,0)=0
-                     ORDER BY am.IsMissing ASC, am.Id ASC LIMIT 1),
-                    p.MusicId)
-                ELSE p.MusicId END)
+            {PlaylistMediaJoin}
             {filter}
             ORDER BY p.[Order] DESC, p.Id ASC
             """, limit.HasValue ? [playlistId, limit.Value, offset] : [playlistId]);

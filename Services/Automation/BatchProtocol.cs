@@ -12,10 +12,11 @@ internal sealed record BatchCommand(string Action, string Id, string? PlanHash =
 {
     [JsonIgnore] internal bool Writes => Action is not ("show" or "status" or "request" or "undo-plan" or "list");
 
+    internal static bool ValidId(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 80 &&
+            id.AsSpan().IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") < 0;
+
     internal void Validate(Query query)
     {
-        static bool ValidId(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 80 &&
-            id.AsSpan().IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") < 0;
         if (!ValidId(Id) || RequestId != null && !ValidId(RequestId) ||
             Action is not ("stage" or "seal" or "show" or "status" or "apply" or "resume" or "pause" or "cancel"
                 or "undo-plan" or "undo" or "request" or "list") || Frame is < 0 or >= 500 || Frames is < 1 or > 500 ||

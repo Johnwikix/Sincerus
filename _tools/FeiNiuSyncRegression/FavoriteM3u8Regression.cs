@@ -16,6 +16,7 @@ internal static partial class FavoriteM3u8Regression
         try
         {
             await CheckLocatorMigrationAsync(NewDirectory(root.FullName, "v18"));
+            await CheckAutomationAsync(NewDirectory(root.FullName, "automation"));
             await CheckMatchingAsync(NewDirectory(root.FullName, "matching"));
             await CheckTransferAsync(NewDirectory(root.FullName, "transfer"));
             await CheckExportRepresentativesAsync(NewDirectory(root.FullName, "representatives"));

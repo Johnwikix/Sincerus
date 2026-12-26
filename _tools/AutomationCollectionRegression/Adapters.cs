@@ -12,9 +12,9 @@ internal sealed record OnlineBaseline(PlaylistResult Playlists, PlaylistResult D
 namespace WinUIMusicPlayer.Services.Automation
 {
     internal sealed record Query(string Command, PlaylistCommand? Playlist = null, FavoritesCommand? Favorites = null,
-        VersionsCommand? Versions = null);
+        VersionsCommand? Versions = null, bool CollectionMetadata = false);
     internal sealed record Reply(string Code, PlaylistResult? Playlist = null, FavoritesResult? Favorites = null,
-        VersionsResult? Versions = null);
+        VersionsResult? Versions = null, string? Revision = null);
     internal sealed record ReadPolicy(long WriteUntil);
     internal sealed record Registration(int Access, ReadPolicy Policy);
     internal static class Wire { internal const int MaxBytes = 4 * 1024 * 1024; }

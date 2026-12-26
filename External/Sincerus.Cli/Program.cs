@@ -57,6 +57,11 @@ internal static class Program
             Query, inspect, and organize your local Sincerus library.
             Use --mode auto|online|offline. Auto connects to the running player first and never starts it.
             Dual actions also work after exit. Live actions require a running player.
+            Local playlist, favorite and preferred-version edits accept --dry-run, --if-revision <hash>
+            and --request-id <id>. Read with request status. No batch undo. Use the M3U8 preview
+            revision for file operations. Favorites import previews until --apply.
+            Playlist import requires a running player for new media scans, CUE sheet scans
+            and remote cache checks. Offline import never initiates a scan or network request.
             Snapshots use saved data only. A missing grant leaves availability unknown.
 
             Usage:

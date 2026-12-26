@@ -138,10 +138,10 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
                 await _host.WaitForSettingsMutationsAsync(_lifetime);
             _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime,
                 (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token),
-                (query, grant, token) => playlistAutomation.ExecuteAsync(query.Playlist!, grant, token),
+                playlistAutomation,
                 (query, _, token) => playbackAutomation.ExecuteAsync(query.Playback!, token),
-                (query, _, token) => favoritesAutomation.ExecuteAsync(query.Favorites!, token),
-                (query, _, token) => versionsAutomation.ExecuteAsync(query.Versions!, token),
+                favoritesAutomation,
+                versionsAutomation,
                 (query, grant, token) => shadersAutomation.ExecuteAsync(query.Shaders!, grant, token),
                 (query, _, token) => maintenanceAutomation.ExecuteAsync(query.Maintenance!, token));
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));

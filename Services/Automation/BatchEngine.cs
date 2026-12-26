@@ -98,6 +98,11 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
     internal async Task<Reply> ExecuteAsync(Func<bool, Action<sqlite3>, Task> transaction, CancellationToken token,
         Func<IDisposable>? reserveFiles = null)
     {
+        if (_command.Action == "request")
+        {
+            var existing = await CollectionReceipts.StatusAsync(transaction, grant, _command.Id, Verify, token).ConfigureAwait(false);
+            if (existing != null) return existing;
+        }
         BatchResult? result = null;
         IDisposable? reservation = null;
         IDisposable? mediaGate = null;

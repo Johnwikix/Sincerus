@@ -87,7 +87,7 @@ function Assert-McpCatalog($catalog, [string]$profile) {
     }
 }
 
-if ($EditsOnly -or $SnapshotsOnly) { return }
+if ($EditsOnly -or $SnapshotsOnly -or $CollectionsOnly) { return }
 
 foreach ($profile in 'read','export') {
     if ($profile -eq 'read') { Set-PlayerState '1' '1' }

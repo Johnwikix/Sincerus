@@ -138,4 +138,5 @@ internal sealed record FavoritesResult(
     List<int>? InvalidMusicIds = null,
     int? UpdatedCount = null,
     FavoriteM3u8ExportInfo? Export = null,
-    FavoriteM3u8ImportInfo? Import = null);
+    FavoriteM3u8ImportInfo? Import = null,
+    string? SyncState = null);

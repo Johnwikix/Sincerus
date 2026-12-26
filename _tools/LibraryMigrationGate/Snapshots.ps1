@@ -36,7 +36,7 @@ try {
     $null = Invoke-McpRequest 'tools/call' @{name='playlists_get';arguments=@{playlistId=51;name='x'}} -32602
     $null = Invoke-McpRequest 'tools/call' @{name='stats_history';arguments=@{limit=201}} -32602
     $null = Invoke-Query 'offline' @('playlists','get','51') 'owner_busy'
-    $null = Invoke-Query 'offline' @('playlists','create','--name','test') 'online_required'
+    $null = Invoke-Query 'offline' @('playlists','create','--name','test') 'access_denied'
     $null = Invoke-Query 'online' @('playlists','create','--name','test') 'access_denied'
     $null = Invoke-Query 'auto' @('capabilities','--command','unknown') 'invalid_arguments'
     $null = Invoke-Query 'auto' @('stats','history','--mode','offline') 'invalid_arguments'

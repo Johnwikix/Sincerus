@@ -14,10 +14,10 @@ namespace WinUIMusicPlayer.Services.Automation;
 internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, LibraryLocation location,
     MusicDatabaseService service, EditorSessions editors, Func<BatchEngine, Task>? publish = null, CancellationToken lifetime = default,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runSettings = null,
-    Func<Query, Registration, CancellationToken, Task<Reply>>? runPlaylists = null,
+    PlaylistAutomationService? runPlaylists = null,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runPlayback = null,
-    Func<Query, Registration, CancellationToken, Task<Reply>>? runFavorites = null,
-    Func<Query, Registration, CancellationToken, Task<Reply>>? runVersions = null,
+    FavoritesAutomationService? runFavorites = null,
+    VersionsAutomationService? runVersions = null,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runShaders = null,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runMaintenance = null)
 {
@@ -51,9 +51,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             string active = database.DatabasePath;
             var registered = AutomationIdentity.Load(location.Local);
             bool exactMatch = previous == registered;
-            bool compatibleUpgrade = registered is { Schema: 27 } && previous.Schema == 28 &&
-                registered with { Schema = 28 } == previous;
-            bool match = exactMatch || compatibleUpgrade;
+            bool match = exactMatch || CompatibleUpgrade(previous, registered);
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             location.ValidateAutomationPaths();
             LibraryLocation.IsLocalFile(active + ".owner", location.Local);
@@ -115,7 +113,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         }
     }
 
-    private static int ResolveExistingTier(Registration previous, bool same, bool match, long now)
+    internal static bool CompatibleUpgrade(Registration previous, Registration? registered) =>
+        registered is { Schema: 27 or 28 } && previous.Schema == Wire.SupportedMain &&
+        registered with { Schema = Wire.SupportedMain } == previous;
+
+    internal static int ResolveExistingTier(Registration previous, bool same, bool match, long now)
     {
         if (same && match && previous.Access == 2 && previous.Policy.WriteUntil > now)
             return previous.Policy.AllowFileWrites ? 3 : 2;
@@ -200,7 +202,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
             new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
-        return await runPlaylists(query, grant, token).ConfigureAwait(false);
+        return await runPlaylists.ExecuteAsync(query.Playlist!, grant, token).ConfigureAwait(false);
     }
 
     private async Task<Reply> RunPlaybackAsync(Query query, Registration grant, CancellationToken token)
@@ -229,26 +231,87 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         return result!;
     }
 
-    private async Task<Reply> RunFavoritesAsync(Query query, Registration grant, CancellationToken token)
+    private async Task<Reply> RunCollectionAsync(Query query, CommandDescription description, Registration grant, CancellationToken token)
     {
-        if (runFavorites == null) throw new InvalidDataException("not_ready");
-        if (query.Favorites!.Writes) LibraryCompact.RequireWriteGrant(grant);
-        await database.RunInTransactionAsync(db =>
-            new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
-        if (grant != AutomationIdentity.Load(location.Local) ||
-            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
-        return await runFavorites(query, grant, token).ConfigureAwait(false);
-    }
+        var op = new CollectionOperation
+        {
+            Online = true,
+            Preview = query.DryRun || query.Favorites is { Action: "import-m3u8", Apply: not true }
+        };
+        void CheckOwner()
+        {
+            if (grant != AutomationIdentity.Load(location.Local) || grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath))
+                throw new UnauthorizedAccessException();
+        }
 
-    private async Task<Reply> RunVersionsAsync(Query query, Registration grant, CancellationToken token)
-    {
-        if (runVersions == null) throw new InvalidDataException("not_ready");
-        if (query.Versions!.Writes) LibraryCompact.RequireWriteGrant(grant);
-        await database.RunInTransactionAsync(db =>
-            new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
-        if (grant != AutomationIdentity.Load(location.Local) ||
-            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
-        return await runVersions(query, grant, token).ConfigureAwait(false);
+        async Task<Reply> Execute()
+        {
+            using var maintenance = description.OptionalWrite ? null :
+                await LibraryOperationGate.EnterAsync(token, reportBusy: false).ConfigureAwait(false);
+            try
+            {
+                var edits = new CollectionEdits(query, description, grant, op, (_, action) =>
+                    database.RunInTransactionAsync(db =>
+                    {
+                        op.Connection = db;
+                        try { action(db.Handle); }
+                        finally { op.Connection = null; }
+                    }), CheckOwner);
+                return await edits.ExecuteAsync(token, runPlaylists == null ? null :
+                    () => runPlaylists.PrepareImportAsync(query, op, token)).ConfigureAwait(false);
+            }
+            catch (SQLiteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
+            catch (SQLiteException ex) { throw MapSqliteException(ex); }
+            finally { op.Release?.Invoke(); }
+        }
+
+        async Task<Reply> RecordPublicationAsync(Reply published)
+        {
+            if (!op.Committed || published.Publication != "applied") return published;
+            if (!service.CanConfirmAutomationPublication) return published with { Publication = "next_start" };
+            if (published.RequestId is not { } id) return published;
+            try
+            {
+                await database.RunInTransactionAsync(db =>
+                {
+                    CheckOwner();
+                    AutomationCommands.Authorize(description, grant);
+                    BatchSql.RequireOne(db.Handle, """
+                        UPDATE AutomationReceipt SET Result=?
+                        WHERE InstanceId=? AND RequestId=? AND Command=?
+                        """, CollectionReceipts.Serialize(published), grant.InstanceId, id, description.Command);
+                }).ConfigureAwait(false);
+                return published;
+            }
+            catch (Exception)
+            {
+                // 首次提交已经持久化保守的发布状态。确认落库失败时与查询回执保持一致。
+                return published with { Publication = "next_start" };
+            }
+        }
+
+        using var reservation = description.Mutates && !description.OptionalWrite ? editors.ReserveBatch() : null;
+        if (query.Favorites != null && runFavorites != null)
+        {
+            var favorites = await runFavorites.ExecuteAsync(query, op, Execute, token).ConfigureAwait(false);
+            return await RecordPublicationAsync(favorites).ConfigureAwait(false);
+        }
+        Reply result = await Execute().ConfigureAwait(false);
+        if (!op.Committed) return result;
+#if LIBRARY_MSIX_TEST
+        if (Interlocked.Exchange(ref LibraryMsixHost.CrashCollection, 0) != 0) Environment.Exit(89);
+#endif
+        // 发布与数据库事务分离。客户端断开不能撤销已提交结果。
+        try
+        {
+            if (query.Playlist != null && runPlaylists != null)
+                await runPlaylists.PublishAsync(query, result, op).ConfigureAwait(false);
+            else if (query.Versions != null && runVersions != null)
+                await runVersions.PublishAsync(query, result, op).ConfigureAwait(false);
+            else return result;
+            return await RecordPublicationAsync(result with { Publication = "applied" }).ConfigureAwait(false);
+        }
+        catch (Exception) { return result with { Publication = "next_start" }; }
     }
 
     private async Task<Reply> RunShadersAsync(Query query, Registration grant, CancellationToken token)
@@ -513,9 +576,25 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         int tier = AutomationCommands.EffectiveTier(grant);
                         AutomationCommands.Authorize(description, grant);
                         bool mutates = description.Mutates;
-                        settingsMutation = mutates && description.Kind == Execution.Live;
+                        settingsMutation = mutates && description.Kind is Execution.Live or Execution.Collection;
                         if (settingsMutation) BeginSettingsMutation();
-                        if (mutates)
+                        if (description.Kind == Execution.Collection)
+                        {
+                            await _writeGate.WaitAsync(token).ConfigureAwait(false);
+                            try
+                            {
+                                result = await RunCollectionAsync(query, description, grant, token).ConfigureAwait(false);
+                            }
+                            finally { _writeGate.Release(); }
+                            if (!query.CollectionMetadata)
+                                result = result with
+                                {
+                                    Publication = null, Revision = null, RequestId = null, DryRun = null,
+                                    ReceiptState = null, ExpiresAt = null,
+                                    Favorites = result.Favorites == null ? null : result.Favorites with { SyncState = null }
+                                };
+                        }
+                        else if (mutates)
                         {
                             await _writeGate.WaitAsync(token).ConfigureAwait(false);
                             try
@@ -528,15 +607,11 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                                             ? await RunPlaylistsAsync(query, grant, token).ConfigureAwait(false)
                                             : query.Command == "playback"
                                                 ? await RunPlaybackAsync(query, grant, token).ConfigureAwait(false)
-                                                : query.Command == "favorites"
-                                                    ? await RunFavoritesAsync(query, grant, token).ConfigureAwait(false)
-                                                    : query.Command == "versions"
-                                                        ? await RunVersionsAsync(query, grant, token).ConfigureAwait(false)
-                                                        : query.Command == "shaders"
-                                                            ? await RunShadersAsync(query, grant, token).ConfigureAwait(false)
-                                                            : query.Command == "maintenance"
-                                                                ? await RunMaintenanceAsync(query, grant, token).ConfigureAwait(false)
-                                                                : await RunBatchAsync(query, grant, token).ConfigureAwait(false);
+                                                : query.Command == "shaders"
+                                                    ? await RunShadersAsync(query, grant, token).ConfigureAwait(false)
+                                                    : query.Command == "maintenance"
+                                                        ? await RunMaintenanceAsync(query, grant, token).ConfigureAwait(false)
+                                                        : await RunBatchAsync(query, grant, token).ConfigureAwait(false);
                             }
                             finally { _writeGate.Release(); }
                         }
@@ -545,8 +620,6 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         else if (query.Command == "settings") result = await RunSettingsAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "playlists") result = await RunPlaylistsAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "playback") result = await RunPlaybackAsync(query, grant, token).ConfigureAwait(false);
-                        else if (query.Command == "favorites") result = await RunFavoritesAsync(query, grant, token).ConfigureAwait(false);
-                        else if (query.Command == "versions") result = await RunVersionsAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "shaders") result = await RunShadersAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "maintenance") result = await RunMaintenanceAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
