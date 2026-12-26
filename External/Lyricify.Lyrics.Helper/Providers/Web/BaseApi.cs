@@ -20,8 +20,8 @@ namespace Lyricify.Lyrics.Providers.Web
 
         protected Task<string> GetAsync(string url) => GetAsync(url, CancellationToken.None);
 
-        protected Task<string> GetAsync(string url, CancellationToken cancellationToken)
-            => SendAsync(HttpMethod.Get, url, null, cancellationToken);
+        protected Task<string> GetAsync(string url, CancellationToken cancellationToken, bool includeClientCookie = true)
+            => SendAsync(HttpMethod.Get, url, null, cancellationToken, includeClientCookie);
 
         protected Task<string> PostAsync(string url, Dictionary<string, string> paramDict)
             => PostAsync(url, paramDict, CancellationToken.None);
@@ -41,14 +41,15 @@ namespace Lyricify.Lyrics.Providers.Web
         protected Task<string> PostAsync(string url, string param)
             => SendAsync(HttpMethod.Post, url, new StringContent(param, Encoding.UTF8, "application/json"), CancellationToken.None);
 
-        private async Task<string> SendAsync(HttpMethod method, string url, HttpContent? content, CancellationToken cancellationToken)
+        private async Task<string> SendAsync(HttpMethod method, string url, HttpContent? content,
+            CancellationToken cancellationToken, bool includeClientCookie = true)
         {
             using var request = new HttpRequestMessage(method, url) { Content = content };
             cancellationToken.ThrowIfCancellationRequested();
             request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
             if (!string.IsNullOrEmpty(HttpRefer))
                 request.Headers.TryAddWithoutValidation("Referer", HttpRefer);
-            if (!string.IsNullOrEmpty(HttpCookie))
+            if (includeClientCookie && !string.IsNullOrEmpty(HttpCookie))
                 request.Headers.TryAddWithoutValidation("Cookie", HttpCookie);
 
             if (AdditionalHeaders is { } additional)

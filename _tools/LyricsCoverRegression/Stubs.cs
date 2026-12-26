@@ -3,6 +3,7 @@ namespace WinUIMusicPlayer
     internal static class AppData
     {
         public static string[] UnknownAlbums = [];
+        public static HashSet<string> UnknownArtists = ["Unknown Artist"];
         public static string SystemLanguage = "zh-CN";
     }
 }

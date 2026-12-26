@@ -68,6 +68,7 @@ public sealed class PreferencesState : ObservableObject
     public string LyricsSourceOrder { get => Lyrics.LyricsSourceOrder; set => Lyrics.LyricsSourceOrder = value; }
     public string ArtistSplitSymbols { get => General.ArtistSplitSymbols; set => General.ArtistSplitSymbols = value; }
     public bool IsAutoCoverEnabled { get => General.IsAutoCoverEnabled; set => General.IsAutoCoverEnabled = value; }
+    public bool IsAutoArtistImageEnabled { get => General.IsAutoArtistImageEnabled; set => General.IsAutoArtistImageEnabled = value; }
     public bool IsRunningBackend { get => General.IsRunningBackend; set => General.IsRunningBackend = value; }
     public bool IsCustomAppSize { get => Appearance.IsCustomAppSize; set => Appearance.IsCustomAppSize = value; }
     public int AppWidth { get => Appearance.AppWidth; set => Appearance.AppWidth = value; }

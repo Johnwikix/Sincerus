@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>Önceden yüklenen en fazla kapak sayısı</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>Sanatçı görsellerini otomatik olarak al</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>Otomatik kapak eşleştirme</value>
   </data>

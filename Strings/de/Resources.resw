@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>Max. Anzahl vorab geladener Cover</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>Künstlerbilder automatisch abrufen</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>Automatischer Cover-Abgleich</value>
   </data>

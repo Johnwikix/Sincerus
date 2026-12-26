@@ -57,7 +57,9 @@
                             Canvas.ZIndex="1"
                             Stretch="UniformToFill">
                             <interactivity:Interaction.Behaviors>
-                                <behaviors:AlbumCoverBehavior Music="{x:Bind ViewModel.CoverSource, Mode=OneWay}" />
+                                <behaviors:AlbumCoverBehavior
+                                    ArtistName="{x:Bind ViewModel.CoverArtistName, Mode=OneWay}"
+                                    Music="{x:Bind ViewModel.CoverSource, Mode=OneWay}" />
                             </interactivity:Interaction.Behaviors>
                         </Image>
                     </Grid>

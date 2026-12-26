@@ -58,6 +58,9 @@ public sealed partial class App
         {
             await CheckQueueCancellationAndVersionAsync(png, otherPng);
             await CheckQueueDimensionsAsync();
+            await CheckArtistPortraitAsync(png);
+            await CheckArtistScrollAsync(frame, otherPng);
+            await CheckArtistReuseAsync(png, otherPng);
             await CheckQueueFullAsync(png);
             await CheckQueueCacheDuringStalledReadsAsync(png);
             await CheckWatchedThumbnailsAsync(png);
@@ -110,6 +113,134 @@ public sealed partial class App
                 "an audio notification stopped reuse of stale pixels");
         }
         finally { LocalCoverSource.EndWatch(root); }
+    }
+
+    private sealed class ScrollPortraits(ArtistImage cached) : IArtistImageSource
+    {
+        internal readonly TaskCompletionSource<ArtistImage?> Late = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal CancellationToken Pending;
+        internal int Lookups;
+        public event Action? Changed;
+        public bool CanLoad(string name) => true;
+        internal bool HasSubscribers => Changed is not null;
+        public ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token)
+        {
+            Lookups++;
+            return ValueTask.FromResult(name == "second" ? cached : null);
+        }
+        public Task<ArtistImage?> RefreshAsync(string name, string title, string album, ArtistImage? previous, CancellationToken token)
+        {
+            Pending = token;
+            return Late.Task;
+        }
+    }
+
+    private async Task CheckArtistScrollAsync(ContentControl frame, byte[] png)
+    {
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png));
+        string path = Path.Combine(AppSettings.MusicCoverCache, "Cache", "Artists", hash + ".bin");
+        await PlaybackCoverCache.StoreAsync(path, png, default);
+        var cached = new ArtistImage(path, hash, DateTime.UtcNow.AddDays(1));
+        var portraits = new ScrollPortraits(cached);
+        var duet = QueuedCover(2053);
+        VisibleCoverLoader.ArtistImages = portraits;
+        try
+        {
+            var stack = new StackPanel { Spacing = 1024 };
+            var first = Add("first");
+            var second = Add("second");
+            var viewer = new ScrollViewer { Height = 180, Content = stack };
+            frame.Content = viewer;
+            await Until(() => portraits.Pending.CanBeCanceled && viewer.ScrollableHeight > 1000, "visible artist request");
+            Check(portraits.Lookups == 1 && second.Source is null, "offscreen duet partner never queried");
+            viewer.ChangeView(null, viewer.ScrollableHeight, null, true);
+            await Until(() => portraits.Pending.IsCancellationRequested && second.Source is WriteableBitmap bitmap &&
+                ReadGreen(bitmap) == 64, "artist scroll cancellation and second portrait");
+            portraits.Late.SetResult(cached);
+            await Task.Delay(100);
+            Check(first.Source is null && duet.ImageHash.Length == 0, "late offscreen portrait cannot change the duet or reattach");
+            var bitmapRef = CaptureSource(second);
+            frame.Content = null;
+            await Until(() => second.Source is null && !portraits.HasSubscribers, "artist unsubscribe on detach");
+            await AssertCollectedAsync(bitmapRef, "artist portrait detach");
+
+            Image Add(string name)
+            {
+                var image = new Image();
+                Interaction.GetBehaviors(image).Add(new AlbumCoverBehavior { Music = duet, ArtistName = name });
+                stack.Children.Add(new Border { Child = image, Width = 100, Height = 100 });
+                return image;
+            }
+        }
+        finally
+        {
+            portraits.Late.TrySetResult(null);
+            VisibleCoverLoader.ArtistImages = null;
+            frame.Content = null;
+        }
+    }
+
+    private async Task CheckArtistReuseAsync(byte[] png, byte[] other)
+    {
+        var page = new Page();
+        LibraryCoverScope.SetActive(page, true);
+        var scope = LibraryCoverScope.Find(page)!;
+        try
+        {
+            async Task<WriteableBitmap> Load(byte[] bytes)
+            {
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                var path = Path.Combine(AppSettings.MusicCoverCache, "Cache", "Artists", hash + ".bin");
+                await PlaybackCoverCache.StoreAsync(path, bytes, default);
+                var version = CoverRequest.Capture(QueuedCover(2054)).ForArtist(path, hash);
+                var result = await CoverLoadQueue.EnqueueVisibleAsync(version, MainWindow.DispatcherQueue, default,
+                    150, false, false, foreground: true, artistGrid: scope);
+                return (WriteableBitmap)result.Source!;
+            }
+
+            var first = await Load(png);
+            var visible = await Load(png);
+            scope.ReturnBitmap(first);
+            var second = await Load(other);
+            Check(ReferenceEquals(first, second) && ReadGreen(second) == 64 && ReadGreen(visible) == 128,
+                "only detached buffers can be reused and all pixels must be replaced");
+            scope.ReturnBitmap(second);
+            Check(scope.TakeBitmap(160, 160) is null, "wrong bitmap dimensions");
+            scope.ReturnBitmap(visible);
+            LibraryCoverScope.SetActive(page, false);
+            LibraryCoverScope.SetActive(page, true);
+            Check(scope.TakeBitmap(150, 150) is null, "spare bitmap survived navigation");
+            scope.ReturnBitmap(new WriteableBitmap(257, 257));
+            Check(scope.TakeBitmap(257, 257) is null, "oversize bitmap retained");
+        }
+        finally { LibraryCoverScope.SetActive(page, false); }
+    }
+
+    private async Task CheckArtistPortraitAsync(byte[] png)
+    {
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png));
+        string path = Path.Combine(AppSettings.MusicCoverCache, "Cache", "Artists", hash + ".bin");
+        var music = QueuedCover(2052, "duet-album");
+        var version = CoverRequest.Capture(music);
+        var portrait = version.ForArtist(path, hash);
+        var queue = MainWindow.DispatcherQueue;
+        int reads = 0;
+        ToolUtils.TestRead = (request, _) =>
+        {
+            Interlocked.Increment(ref reads);
+            return Task.FromResult<CoverData?>(null);
+        };
+        var placeholder = await CoverLoadQueue.EnqueueVisibleAsync(version, queue, default, 150, false, false, thumbnailOnly: true);
+        Check(placeholder.Source is null && reads == 0, "portrait preview does not trigger a WebDAV album lookup");
+        await PlaybackCoverCache.StoreAsync(path, png, default);
+        var initial = await CoverLoadQueue.EnqueueVisibleAsync(portrait, queue, default, 150, false, false);
+        File.Delete(path);
+        var hot = await CoverLoadQueue.EnqueueVisibleAsync(portrait, queue, default, 150, false, false);
+        CoverLoadQueue.ClearMemoryCache();
+        var offline = await CoverLoadQueue.EnqueueVisibleAsync(portrait, queue, default, 150, false, false);
+        Check(initial.Source is WriteableBitmap && hot.Source is WriteableBitmap && offline.Source is WriteableBitmap &&
+            !ReferenceEquals(hot.Source, initial.Source) && music.ImageHash == "duet-album" && reads == 0,
+            "artist WIC decode, warm pixels and offline thumbnail reuse never read or update the representative song");
     }
 
     private async Task CheckQueueDimensionsAsync()

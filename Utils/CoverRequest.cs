@@ -11,21 +11,27 @@ internal readonly record struct CoverRequest(
     string CoverSourceStamp, string CoverOverridePath, long CoverAudioWriteTicks,
     string Extension, string Title, string Author, string Album)
 {
-    internal bool IsRemote => SourceId != 0;
+    // Portraits have immutable, content-addressed files. Never resolve them through song metadata.
+    internal string? ArtistImagePath { get; init; }
+    internal bool IsRemote => ArtistImagePath is null && SourceId != 0;
+
+    internal CoverRequest ForArtist(string path, string hash) =>
+        this with { ArtistImagePath = path, ImageHash = hash, CoverOverridePath = "" };
 
     internal static CoverRequest Capture(Music music) => new(
         music, music.Id, music.SourceId, music.Path ?? "", music.ImageHash ?? "",
         music.CoverSourceStamp ?? "", music.CoverOverridePath ?? "", music.CoverAudioWriteTicks,
         music.Extension ?? "", music.Title ?? "", music.Author ?? "", music.Album ?? "");
 
-    internal bool IsCurrent() => this == Capture(Music);
+    internal bool IsCurrent() => ArtistImagePath is not null || this == Capture(Music);
 
-    internal bool IsKnownLocalCacheCurrent() => CoverOverridePath.Length == 0 &&
+    internal bool IsKnownLocalCacheCurrent() => ArtistImagePath is not null || CoverOverridePath.Length == 0 &&
         (IsRemote || LocalCoverSource.IsKnownCacheCurrent(Path, CoverSourceStamp, CoverAudioWriteTicks));
 
     internal bool IsLocalCacheCurrent(string cache, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (ArtistImagePath is not null) return true;
         if (CoverOverridePath.Length != 0)
             return File.Exists(CoverOverridePath) && ImageHash == System.IO.Path.GetFileNameWithoutExtension(CoverOverridePath);
         if (IsRemote) return true;

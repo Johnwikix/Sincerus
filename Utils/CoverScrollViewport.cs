@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Windows.Foundation;
 
 namespace WinUIMusicPlayer.Utils;
@@ -93,6 +94,26 @@ internal sealed class CoverScrollViewport
 
     internal FrameworkElement ClipElement { get; }
     internal ScrollViewer? Viewer => _scrollViewer;
+
+    // Only cache misses need a motion sample. All visible tiles on this viewport
+    // await the same UI-thread sample, with no per-frame handler or permanent timer.
+    private Task<bool>? _artistMotionSample;
+
+    internal Task<bool> IsArtistViewportStillAsync() => _scrollViewer is null
+        ? Task.FromResult(true)
+        : _artistMotionSample ??= SampleArtistViewportAsync(_scrollViewer);
+
+    private async Task<bool> SampleArtistViewportAsync(ScrollViewer viewer)
+    {
+        double x = viewer.HorizontalOffset;
+        double y = viewer.VerticalOffset;
+        try
+        {
+            await Task.Delay(150);
+            return Math.Abs(viewer.VerticalOffset - y) < 1 && Math.Abs(viewer.HorizontalOffset - x) < 1;
+        }
+        finally { _artistMotionSample = null; }
+    }
     internal bool IsSettling => _waitingForLayout && _settleMode;
 
     internal bool AreAncestorsVisible

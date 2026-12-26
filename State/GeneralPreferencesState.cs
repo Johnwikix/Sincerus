@@ -17,6 +17,7 @@ public sealed class GeneralPreferencesState : ObservableObject
     public bool IsFolderWatchEnabled { get; set => SetProperty(ref field, value); } = true;
     public string ArtistSplitSymbols { get; set => SetProperty(ref field, value); } = AppSettings.ArtistSplitSymbols;
     public bool IsAutoCoverEnabled { get; set => SetProperty(ref field, value); } = true;
+    public bool IsAutoArtistImageEnabled { get; set => SetProperty(ref field, value); } = true;
     public bool IsRunningBackend { get; set => SetProperty(ref field, value); } = true;
     public string MusicCoverCache { get; set => SetProperty(ref field, value); }
     public bool EnableGlobalHotKey { get; set => SetProperty(ref field, value); } = false;

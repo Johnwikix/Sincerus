@@ -36,6 +36,7 @@ namespace Lyricify.Lyrics.Providers.Web.Netease
             [Description("单曲")] SONG_ID = 0,
             [Description("专辑")] ALBUM_ID = 1,
             [Description("歌单")] PLAYLIST_ID = 2,
+            [Description("歌手")] ARTIST = 3,
         }
 
         public Task<SearchResult?> Search(string keyword, SearchTypeEnum searchType) => Search(keyword, searchType, CancellationToken.None);
@@ -48,12 +49,15 @@ namespace Lyricify.Lyrics.Providers.Web.Netease
                 SearchTypeEnum.SONG_ID => "1",
                 SearchTypeEnum.ALBUM_ID => "10",
                 SearchTypeEnum.PLAYLIST_ID => "1000",
+                SearchTypeEnum.ARTIST => "100",
                 _ => "1",
             };
 
-            string url = $"http://music.163.com/api/search/get/web?csrf_token=hlpretag=&hlposttag=&s={Uri.EscapeDataString(keyword)}&type={type}&offset=0&total=true&limit=20";
+            string scheme = searchType == SearchTypeEnum.ARTIST ? "https" : "http";
+            string url = $"{scheme}://music.163.com/api/search/get/web?csrf_token=hlpretag=&hlposttag=&s={Uri.EscapeDataString(keyword)}&type={type}&offset=0&total=true&limit=20";
 
-            var res = await GetAsync(url, cancellationToken);
+            // Public artist search does not use the desktop client's legacy cookie.
+            var res = await GetAsync(url, cancellationToken, includeClientCookie: searchType != SearchTypeEnum.ARTIST);
 
             var result = LyricsJson.Deserialize<SearchResult>(res);
             if (result is null || result.Code != 200 || result.NeedLogin || result.Result is null)

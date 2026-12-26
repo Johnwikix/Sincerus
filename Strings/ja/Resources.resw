@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>最大ジャケットプリロード数</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>アーティスト画像を自動取得</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>自動ジャケットマッチング</value>
   </data>

@@ -96,6 +96,13 @@ namespace Lyricify.Lyrics.Providers.Web.QQMusic
                     /// </summary>
                     public MusicFcgReq1DataBodyPlayList Songlist { get; set; }
 
+                    public ArtistResults Singer { get; set; }
+
+                    public class ArtistResults
+                    {
+                        public ArtistResult[] List { get; set; }
+                    }
+
                     public class MusicFcgReq1DataBodyAlbum
                     {
                         public MusicFcgReq1DataBodyAlbumInfo[] List { get; set; }
@@ -731,6 +738,13 @@ namespace Lyricify.Lyrics.Providers.Web.QQMusic
         public string Ppurl { get; set; }
         public int Tid { get; set; }
         public int Ov { get; set; }
+    }
+
+    public class ArtistResult
+    {
+        public string SingerName { get; set; }
+        public string SingerMid { get; set; }
+        public string SingerPic { get; set; }
     }
 
     public class Singer

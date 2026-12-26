@@ -73,6 +73,7 @@ namespace WinUIMusicPlayer.Model
         public bool IsJapanesePronunciationEnabled { get; set; } = true;
         public bool IsKoreanPronunciationEnabled { get; set; } = true;
         public bool IsAutoCoverEnabled { get; set; } = true;
+        public bool? IsAutoArtistImageEnabled { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? IsDopEnabled { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

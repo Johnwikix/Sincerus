@@ -34,6 +34,9 @@ namespace Lyricify.Lyrics.Providers.Web.Netease
         public SimplePlaylist[] Playlists { get; set; }
 
         public long PlaylistCount { get; set; }
+
+        public Artist[] Artists { get; set; }
+        public long? ArtistCount { get; set; }
     }
 
     public class EapiSearchResultData : SearchResultData

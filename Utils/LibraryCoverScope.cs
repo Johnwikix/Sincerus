@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -89,8 +90,28 @@ internal sealed class LibraryCoverScope
         _deferred.Clear();
     }
 
+    // Scratch space for one row of detached artist cards, never an image lookup.
+    // Only the owning page's UI thread touches these buffers. Limit idle pixels to 2 MiB.
+    private Stack<WriteableBitmap>? _spares;
+
+    internal void ReturnBitmap(WriteableBitmap bitmap)
+    {
+        if (!IsActive || bitmap.PixelWidth > 256 || bitmap.PixelHeight > 256 ||
+            _spares is { Count: >= 8 }) return;
+        (_spares ??= new(8)).Push(bitmap);
+    }
+
+    internal WriteableBitmap? TakeBitmap(int width, int height)
+    {
+        if (!IsActive || _spares is null) return null;
+        while (_spares.TryPop(out var bitmap))
+            if (bitmap.PixelWidth == width && bitmap.PixelHeight == height) return bitmap;
+        return null;
+    }
+
     private void StopDeferring()
     {
+        _spares?.Clear();
         _viewer = null;
         _deferred.Clear();
         if (_resume is null) return;

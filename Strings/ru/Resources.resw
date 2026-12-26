@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>Макс. количество 미리 загруженных обложек</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>Автоматически загружать фотографии исполнителей</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>Автоматическое сопоставление обложек</value>
   </data>

@@ -15,7 +15,7 @@ namespace WinUIMusicPlayer.Model
         ];
         public static readonly HashSet<string> UnknownArtists =
         [
-            "未知艺术家", "Unknown Artist", "Artista desconocido", "不明なアーティスト", "Неизвестный артист","Unbekannter Künstler"
+            "未知艺术家", "Unknown Artist", "Artista desconocido", "不明なアーティスト", "Неизвестный артист","Unbekannter Künstler", "Bilinmeyen sanatçı"
         ];
         //public static IReadOnlyCollection<Music> allSongs { get; set; } = [];
         public static List<PlayListMusic> AllPlayListMusics { get; set; } = [];

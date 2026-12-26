@@ -627,8 +627,32 @@ internal sealed partial class TestWindow
     private async Task CheckCoverGrids()
     {
         await CheckCompositionLifetime();
-        await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
-        await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
+        var portraits = new FixtureArtistImages();
+        VisibleCoverLoader.ArtistImages = portraits;
+        try
+        {
+            await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
+            Check(!portraits.HasSubscribers, "album grid and detail do not subscribe to artist settings");
+            await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
+        }
+        finally { VisibleCoverLoader.ArtistImages = null; }
+    }
+
+    private sealed class FixtureArtistImages : IArtistImageSource
+    {
+        private string? _name;
+        public event Action? Changed;
+        internal bool HasSubscribers => Changed is not null;
+        internal void Show(string? name)
+        {
+            _name = name;
+            Changed?.Invoke();
+        }
+        public bool CanLoad(string name) => name == _name;
+        public ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token) =>
+            ValueTask.FromResult<ArtistImage?>(new("fixture-portrait", "portrait-" + name, DateTime.UtcNow.AddDays(1)));
+        public Task<ArtistImage?> RefreshAsync(string name, string title, string album, ArtistImage? previous, CancellationToken token)
+            => throw new InvalidOperationException("Fresh portrait must not issue a network request.");
     }
 
     private async Task CheckGroupCoverGrid<T>(string tag, string gridName, CollectionViewSource source) where T : Page
@@ -754,6 +778,15 @@ internal sealed partial class TestWindow
             return high - low > 70;
         }
         var realSong = representative.ArtistTileSource ?? representative;
+        if (tag == "artist" && VisibleCoverLoader.ArtistImages is FixtureArtistImages portraits)
+        {
+            string before = realSong.ImageHash;
+            portraits.Show(representative.Author);
+            await Wait(() => MatchesPortrait(first.Image));
+            Check(realSong.ImageHash == before, "artist tile uses its own name and keeps the representative song hash");
+            portraits.Show(null);
+            await Wait(() => MatchesCover(first.Image, realSong.Id));
+        }
         string hash = "cover-revision-" + tag;
         int revisionEvent = CoverLoadQueue.Events.Count;
         realSong.ImageHash = hash;
@@ -826,6 +859,7 @@ internal sealed partial class TestWindow
         }
         var detail = ((ILibraryTab)page).Views.Detail ?? throw new InvalidOperationException($"{tag} missed detail creation");
         var image = (Image)detail.FindName("DetailCoverImage");
+        if (tag == "artist") detail.ViewModel.CoverArtistName = representative.Author;
         detail.ViewModel.CoverSource = realSong;
         await Wait(() => detail.Opacity == 1 && MatchesCover(image, realSong.Id));
         detail.UpdateLayout();
@@ -857,6 +891,15 @@ internal sealed partial class TestWindow
 
         var next = CoverTile(grid, firstVisible)!.Value.Card.Music!;
         var nextSong = next.ArtistTileSource ?? next;
+        if (tag == "artist" && VisibleCoverLoader.ArtistImages is FixtureArtistImages detailImages)
+        {
+            detailImages.Show(representative.Author);
+            await Wait(() => MatchesPortrait(image));
+            detail.ViewModel.CoverArtistName = next.Author;
+            await Wait(() => MatchesCover(image, realSong.Id));
+            Check(true, "artist detail independently tracks the name even when the representative is unchanged");
+            detailImages.Show(null);
+        }
         detail.ViewModel.CoverSource = nextSong;
         await Wait(() => MatchesCover(image, nextSong.Id));
         Check(true, $"{tag} detail updates its header when its representative changes");
@@ -864,6 +907,13 @@ internal sealed partial class TestWindow
         await Wait(() => image.Source is null);
         if (page is AlbumPage albumPage) albumPage.CollapseDetail();
         if (page is ArtistPage artistPage) artistPage.CollapseDetail();
+
+        static bool MatchesPortrait(Image image)
+        {
+            if (image.Source is not WriteableBitmap bitmap) return false;
+            using var pixels = bitmap.PixelBuffer.AsStream();
+            return pixels.ReadByte() == 254;
+        }
 
         static bool MatchesCover(Image image, int musicId)
         {

@@ -35,6 +35,7 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         newSettings.IsJapanesePronunciationEnabled = state.Preferences.IsJapanesePronunciationEnabled;
         newSettings.IsKoreanPronunciationEnabled = state.Preferences.IsKoreanPronunciationEnabled;
         newSettings.IsAutoCoverEnabled = state.Preferences.IsAutoCoverEnabled;
+        newSettings.IsAutoArtistImageEnabled = state.Preferences.IsAutoArtistImageEnabled;
         newSettings.CoverSize = state.Preferences.CoverSize;
         newSettings.Win2dTextEffectType = state.Preferences.Win2dTextEffectType.Value;
         newSettings.IsFluidBackgroundEnabled = state.Preferences.IsFluidBackgroundEnabled;

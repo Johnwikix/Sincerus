@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>Número máximo de portadas pre cargadas</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>Obtener imágenes de artistas automáticamente</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>Coincidencia automática de portada</value>
   </data>

@@ -33,7 +33,7 @@
     <Compile Include="../../Services/LibraryQueries.cs" Link="LibraryQueries.cs" />
     <Compile Include="../../Services/SongVersionPolicy.cs" />
     <Compile Include="../../State/LibraryState.cs" Link="LibraryState.cs" />
-    <Compile Include="../../Behaviors/AlbumCoverBehavior.cs;../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Utils/LocalCoverSource.cs;../../Helper/PlaybackCoverCache.cs;../../Services/WebDav/WebDavCachePaths.cs" />
+    <Compile Include="../../Behaviors/AlbumCoverBehavior.cs;../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/ArtistImageSource.cs;../../Helper/CoverEncodedData.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Utils/LocalCoverSource.cs;../../Helper/PlaybackCoverCache.cs;../../Services/WebDav/WebDavCachePaths.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverThumbnail.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <Compile Include="../../Behaviors/CoverGridItemHover.cs" Link="CoverGridItemHover.cs" />
     <Compile Include="../../Behaviors/CoverGridMotion.cs" Link="CoverGridMotion.cs" />

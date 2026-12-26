@@ -24,7 +24,9 @@
                     </Grid>
                     <Image HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="UniformToFill">
                         <interactivity:Interaction.Behaviors>
-                            <behaviors:AlbumCoverBehavior Music="{x:Bind GetCoverSource(Music, Music.ArtistTileSource), Mode=OneWay}" />
+                            <behaviors:AlbumCoverBehavior
+                                ArtistName="{x:Bind GetArtistName(Music.Author, IsArtist), Mode=OneWay}"
+                                Music="{x:Bind GetCoverSource(Music, Music.ArtistTileSource), Mode=OneWay}" />
                         </interactivity:Interaction.Behaviors>
                     </Image>
                 </Grid>

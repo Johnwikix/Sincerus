@@ -42,6 +42,11 @@ internal sealed class VisibleCoverLoader
     private List<CoverVisibilityObserver>? _fixedAncestorObservers;
     private UIElement? _fixedAncestorRoot;
     private LibraryCoverScope? _scope;
+    internal static IArtistImageSource? ArtistImages { get; set; }
+    internal LibraryCoverScope? ArtistGrid => _usesCoverSize && !_prioritize && _artistName is not null &&
+        _scrollViewport?.Viewer is not null ? _scope : null;
+    private IArtistImageSource? _artistSource;
+    private string? _artistName;
     private Music? _music;
     private Music? _observed;
     private Rect _viewport;
@@ -178,6 +183,22 @@ internal sealed class VisibleCoverLoader
         _usesEffectiveViewport = false;
         _forceLiveClipCheck = false;
         UpdateIntersection();
+    }
+
+    internal void SetArtistName(string? name)
+    {
+        // WinUI's generated string setter also supplies "" for a null album binding.
+        if (string.IsNullOrWhiteSpace(name)) name = null;
+        if (_artistName == name) return;
+        _artistName = name;
+        UpdateSubscription();
+        OnArtistSettingsChanged();
+    }
+
+    private void OnArtistSettingsChanged()
+    {
+        ClearDisplayedSource();
+        if (_intersects) ScheduleRefresh();
     }
 
     internal void SetMusic(Music? music, bool retainSource)
@@ -365,7 +386,8 @@ internal sealed class VisibleCoverLoader
             if (retainSource)
             {
                 _clearDeferred = true;
-                Cancel(preserveCompletedAttempt: true);
+                // Artist settings may change while this cached page has no subscriptions.
+                Cancel(preserveCompletedAttempt: _artistName is null);
                 if (_scope is not { IsActive: false })
                     _scrollViewport?.ObserveNextLayout(includeHostListeners: _usesEffectiveViewport);
             }
@@ -619,6 +641,13 @@ internal sealed class VisibleCoverLoader
     private void UpdateSubscription()
     {
         var observed = _intersects ? _music : null;
+        var source = observed is not null && _artistName is not null ? ArtistImages : null;
+        if (!ReferenceEquals(_artistSource, source))
+        {
+            if (_artistSource is not null) _artistSource.Changed -= OnArtistSettingsChanged;
+            _artistSource = source;
+            if (source is not null) source.Changed += OnArtistSettingsChanged;
+        }
         if (ReferenceEquals(_observed, observed)) return;
         if (_observed is not null) _observed.PropertyChanged -= OnCoverChanged;
         _observed = observed;
@@ -680,11 +709,16 @@ internal sealed class VisibleCoverLoader
         ImageSource? ownedSource = null;
         try
         {
+            if (_artistName is { } name && _artistSource is { } source && source.CanLoad(name))
+            {
+                if (await TryShowArtistAsync(source, name, version, size, token)) return;
+                token.ThrowIfCancellationRequested();
+            }
             const int maxAttempts = 2;
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size, _prioritize, _readColor,
-                    foreground: _scope is not null);
+                    foreground: _scope is not null, artistGrid: ArtistGrid);
                 ownedSource = artwork.Source;
                 if (!ReferenceEquals(_load, request) || !_intersects) return;
                 var resultVersion = artwork.Version ?? version;
@@ -741,6 +775,57 @@ internal sealed class VisibleCoverLoader
                 _load = null;
                 if (!(_attempted ?? version).IsCurrent()) ScheduleRefresh();
             }
+        }
+    }
+
+    private async Task<bool> TryShowArtistAsync(IArtistImageSource source, string name, CoverRequest song,
+        int size, CancellationToken token)
+    {
+        var cached = await source.LookupAsync(name, token);
+        token.ThrowIfCancellationRequested();
+        bool displayed = false;
+        if (cached is { Path: { } file, Hash: { } hash })
+        {
+            displayed = await ShowAsync(song.ForArtist(file, hash), thumbnailOnly: false);
+            if (displayed && cached.RetryUtc > DateTime.UtcNow) return true;
+        }
+        else if (cached is not null && cached.RetryUtc > DateTime.UtcNow)
+            return false;
+
+        // While waiting for a portrait, reuse a ready song thumbnail. Never start another
+        // file scan, WebDAV read or online album search just to populate the placeholder.
+        bool hasPortrait = displayed;
+        if (!displayed && song.ImageHash.Length != 0)
+            displayed = await ShowAsync(song, thumbnailOnly: true);
+        token.ThrowIfCancellationRequested();
+        // Never delay reading a cached portrait or showing a ready song thumbnail.
+        // Leave a recycled tile quietly at the next sample, before creating a network flight.
+        if (!_prioritize && _scrollViewport is { Viewer: not null } viewport)
+        {
+            while (!await viewport.IsArtistViewportStillAsync())
+            {
+                if (token.IsCancellationRequested) return true;
+            }
+            if (token.IsCancellationRequested || !_intersects || !song.IsCurrent()) return true;
+        }
+        var updated = await source.RefreshAsync(name, song.Title, song.Album, cached, token);
+        token.ThrowIfCancellationRequested();
+        if (updated is { Path: { } path, Hash: { } digest } && (digest != cached?.Hash || !hasPortrait))
+            return await ShowAsync(song.ForArtist(path, digest), thumbnailOnly: false) || displayed;
+        return displayed;
+
+        async Task<bool> ShowAsync(CoverRequest version, bool thumbnailOnly)
+        {
+            var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size,
+                _prioritize, readColor: false, foreground: _scope is not null, thumbnailOnly: thumbnailOnly, artistGrid: ArtistGrid);
+            if (artwork.Source is null) return false;
+            if (token.IsCancellationRequested || !_intersects || !song.IsCurrent())
+            {
+                (artwork.Source as IDisposable)?.Dispose();
+                return false;
+            }
+            _show(artwork);
+            return true;
         }
     }
 

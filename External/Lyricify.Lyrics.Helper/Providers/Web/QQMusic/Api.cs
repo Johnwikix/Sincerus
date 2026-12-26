@@ -28,6 +28,7 @@ namespace Lyricify.Lyrics.Providers.Web.QQMusic
             [Description("单曲")] SONG_ID = 0,
             [Description("专辑")] ALBUM_ID = 1,
             [Description("歌单")] PLAYLIST_ID = 2,
+            [Description("歌手")] ARTIST = 3,
         }
 
         public Task<MusicFcgApiResult?> Search(string keyword, SearchTypeEnum searchType) => Search(keyword, searchType, CancellationToken.None);
@@ -47,6 +48,7 @@ namespace Lyricify.Lyrics.Providers.Web.QQMusic
                 SearchTypeEnum.SONG_ID => 0,
                 SearchTypeEnum.ALBUM_ID => 2,
                 SearchTypeEnum.PLAYLIST_ID => 3,
+                SearchTypeEnum.ARTIST => 1,
                 _ => 0,
             };
             var data = new Dictionary<string, object>

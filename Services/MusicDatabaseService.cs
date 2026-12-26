@@ -1232,6 +1232,7 @@ namespace WinUIMusicPlayer.Services
                 AppViewModel.State.Preferences.LocalLyricsFormatOrder = WinUIMusicPlayer.Services.Lyrics.LyricsFilePolicy.NormalizeOrder(settings.LocalLyricsFormatOrder);
                 AppViewModel.State.Preferences.LyricsSourceOrder = LyricsSourcePriority.NormalizeOrder(settings.LyricsSourceOrder, settings.PreferDatabaseLyrics);
                 AppViewModel.IsAutoCoverEnabled = settings.IsAutoCoverEnabled;
+                AppViewModel.IsAutoArtistImageEnabled = settings.IsAutoArtistImageEnabled ?? settings.IsAutoCoverEnabled;
                 AppViewModel.DsdGain = audio.DsdGain;
                 AppViewModel.DsdPcmFreq = audio.DsdPcmFreq;
                 AppViewModel.CoverSize = settings.CoverSize;

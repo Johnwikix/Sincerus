@@ -71,6 +71,7 @@ namespace WinUIMusicPlayer.View.Controls
         public System.Windows.Input.ICommand? PrepareMenuCommand => null;
         public IList<MenuModel> MenuOptions { get; } = [];
         public Music? CoverSource { get; set => SetProperty(ref field, value); }
+        public string? CoverArtistName { get; set => SetProperty(ref field, value); }
         public CornerRadius CoverCornerRadius => new(8);
         public string CoverGlyph => "";
         public string Title => "";

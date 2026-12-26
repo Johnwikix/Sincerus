@@ -78,7 +78,8 @@ namespace WinUIMusicPlayer.Utils
             Math.Max(minimum, (int)Math.Ceiling(Math.Max(width, height) * scale));
 
         internal static async Task<CoverArtwork> EnqueueVisibleAsync(CoverRequest version, DispatcherQueue queue,
-            CancellationToken token, int size, bool prioritize, bool readColor, bool foreground = false)
+            CancellationToken token, int size, bool prioritize, bool readColor, bool foreground = false, bool thumbnailOnly = false,
+            LibraryCoverScope? artistGrid = null)
         {
             Events.Add(new(Stopwatch.GetTimestamp(), version.Id, size, "request", version.ImageHash));
             if (Hold)
@@ -98,7 +99,7 @@ namespace WinUIMusicPlayer.Utils
                 using var pixels = source.PixelBuffer.AsStream();
                 var data = new byte[size * size * 4];
                 Array.Fill(data, (byte)216);
-                data[0] = (byte)(version.Id % 251);
+                data[0] = version.ArtistImagePath is null ? (byte)(version.Id % 251) : (byte)254;
                 for (int i = 3; i < data.Length; i += 4) data[i] = 255;
                 pixels.Write(data);
                 source.Invalidate();

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Xaml.Interactivity;
 using System;
 using WinUIMusicPlayer.Model;
@@ -21,6 +22,17 @@ public class AlbumCoverBehavior : Behavior<Image>, IBehavior
         set => SetValue(MusicProperty, value);
     }
 
+    public static readonly DependencyProperty ArtistNameProperty =
+        DependencyProperty.Register(nameof(ArtistName), typeof(string), typeof(AlbumCoverBehavior),
+            new PropertyMetadata(null, static (sender, args) =>
+                ((AlbumCoverBehavior)sender)._loader?.SetArtistName((string?)args.NewValue)));
+
+    public string? ArtistName
+    {
+        get => (string?)GetValue(ArtistNameProperty);
+        set => SetValue(ArtistNameProperty, value);
+    }
+
     public bool Prioritize
     {
         get => _prioritize;
@@ -34,6 +46,8 @@ public class AlbumCoverBehavior : Behavior<Image>, IBehavior
     private bool _prioritize;
     private VisibleCoverLoader? _loader;
     private Storyboard? _fadeInStoryboard;
+    private LibraryCoverScope? _bitmapOwner;
+    private WriteableBitmap? _ownedBitmap;
 
     private static void OnMusicChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
@@ -46,6 +60,7 @@ public class AlbumCoverBehavior : Behavior<Image>, IBehavior
         var image = AssociatedObject;
         _loader = new VisibleCoverLoader(image, ShowSource, ClearSource, usesCoverSize: true);
         _loader.SetSizing(0, Prioritize);
+        _loader.SetArtistName(ArtistName);
         _loader.SetMusic(Music, retainSource: false);
         image.Loaded += OnLoaded;
         image.Unloaded += OnUnloaded;
@@ -112,7 +127,12 @@ public class AlbumCoverBehavior : Behavior<Image>, IBehavior
         if (!ReferenceEquals(previous, artwork.Source))
         {
             image.Source = artwork.Source;
-            DisposeSource(previous);
+            ReleasePrevious(previous);
+            if (_loader?.ArtistGrid is { } grid && artwork.Source is WriteableBitmap bitmap)
+            {
+                _bitmapOwner = grid;
+                _ownedBitmap = bitmap;
+            }
         }
         if (_fadeInStoryboard is null)
         {
@@ -140,7 +160,17 @@ public class AlbumCoverBehavior : Behavior<Image>, IBehavior
         var previous = image.Source;
         image.Source = null;
         image.Opacity = 0;
-        DisposeSource(previous);
+        ReleasePrevious(previous);
+    }
+
+    private void ReleasePrevious(ImageSource? previous)
+    {
+        if (_ownedBitmap is { } bitmap && ReferenceEquals(previous, bitmap))
+            _bitmapOwner?.ReturnBitmap(bitmap);
+        else
+            DisposeSource(previous);
+        _ownedBitmap = null;
+        _bitmapOwner = null;
     }
 
     private static void DisposeSource(ImageSource? source)

@@ -47,6 +47,13 @@ namespace WinUIMusicPlayer.Services
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
             shutdown.RegisterLibraryClose(MusicDatabaseService.CloseLibraryAsync);
             shutdown.RegisterStop(() => _libraryAccess?.StopAsync() ?? Task.CompletedTask);
+            var artistImages = App.Services.GetRequiredService<ArtistImageService>();
+            VisibleCoverLoader.ArtistImages = artistImages;
+            shutdown.RegisterStop(() =>
+            {
+                VisibleCoverLoader.ArtistImages = null;
+                return artistImages.StopAsync();
+            });
             shutdown.RegisterStop(CoverLoadQueue.ShutdownAsync);
             shutdown.RegisterStop(UiLayoutDiagnostics.StopAsync);
             // 先停止 USB 发现/扫描，再等待导出任务排空，避免台账提交被长扫描阻塞。

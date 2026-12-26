@@ -1,3 +1,16 @@
+## 2026-12-26 艺术家头像过滤与快速滚动优化
+
+- `LrcService.ArtistImages.cs`、`ArtistImageService.cs` 过滤已确认的 QQ 默认头像及其旧缓存，继续尝试网易云。各来源连续失败 3 次后独立暂停 30 秒。
+- `CoverScrollViewport.cs`、`VisibleCoverLoader.cs` 优先显示本地头像和歌曲缩略图，视口稳定后只为仍可见的艺人补查，复用已有索引记录磁盘缺图。
+- `AlbumCoverBehavior.cs`、`LibraryCoverScope.cs`、`CoverLoadQueue.cs` 在当前艺术家网格内复用已卸下的同尺寸位图，备用像素最多 2 MiB，离页释放。
+
+## 2026-12-26 艺术家网格和详情页自动获取头像
+
+- `MusicGroupGridCardControl.xaml`、`MusicGroupDetailControl.xaml` 按独立艺术家名称显示头像，无匹配时沿用歌曲封面，保留原有歌曲、专辑和播放图片。
+- `LrcService.ArtistImages.cs`、`Lyricify.Lyrics.Helper` 依次查询 QQ 音乐和网易云音乐，同名候选用代表曲目及歌手 ID 核对。
+- `ArtistImageService.cs`、`VisibleCoverLoader.cs`、`CoverLoadQueue.cs` 按可见区域合并和取消请求，复用现有缩略图、像素缓存、磁盘配额与清理流程。
+- `CoverBackgroundSettingsControl.xaml`、`SaveSettings.cs` 新增独立开关，首次升级沿用自动封面匹配选项，之后分别保存。
+
 ## 2026-12-26 修复快速切页和换句时的动画残留与资源占用
 
 - `MusicDetailsPresenter.cs`、`ConnectedAnimationScope.cs` 在布局或查找封面期间切换详情时，阻止旧请求重复订阅逐帧渲染事件或重新绑定已取消的封面动画。

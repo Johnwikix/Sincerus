@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
@@ -198,13 +199,14 @@ internal static class CoverLoadQueue
             prioritize: false, readColor: true);
 
     internal static async Task<CoverArtwork> EnqueueVisibleAsync(CoverRequest version, DispatcherQueue dispatcher,
-        CancellationToken token, int pixelSize, bool prioritize, bool readColor, bool foreground = false)
+        CancellationToken token, int pixelSize, bool prioritize, bool readColor, bool foreground = false,
+        bool thumbnailOnly = false, LibraryCoverScope? artistGrid = null)
     {
         var priority = prioritize ? WorkPriority.Priority : foreground ? WorkPriority.Foreground : WorkPriority.Ordinary;
         int size = NormalizeSize(pixelSize);
-        var decoded = await EnqueuePixelsAsync(version, size, priority, token).ConfigureAwait(false);
+        var decoded = await EnqueuePixelsAsync(version, size, priority, token, thumbnailOnly).ConfigureAwait(false);
         bool isFallback = false;
-        if (decoded?.Pixels is null && version.IsCurrent() && CanUseThumbnail(version))
+        if (!thumbnailOnly && version.ArtistImagePath is null && decoded?.Pixels is null && version.IsCurrent() && CanUseThumbnail(version))
         {
             // The requested resolution may be new for this display. An existing thumbnail remains
             // useful when the current original is unavailable, including when the source is offline.
@@ -238,8 +240,8 @@ internal static class CoverLoadQueue
         if (result.Pixels is not { } pixels) return new(null, default, result.Version);
 
         var color = readColor ? ReadEdgeColor(pixels) : default;
-        if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token);
-        return await dispatcher.EnqueueAsync(() => CreateArtwork(result.Version, pixels, color, isFallback, token),
+        if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid);
+        return await dispatcher.EnqueueAsync(() => CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid),
             prioritize ? DispatcherQueuePriority.High : DispatcherQueuePriority.Normal)
             .WaitAsync(token).ConfigureAwait(false);
     }
@@ -247,10 +249,11 @@ internal static class CoverLoadQueue
     // A bitmap belongs to the dispatcher and consumer that requested it. Its native backing
     // storage is independent of all other consumers and of the queue's managed pixel cache.
     private static CoverArtwork CreateArtwork(CoverRequest version, CoverThumbnail.Pixels pixels, Color color, bool isFallback,
-        CancellationToken token)
+        CancellationToken token, LibraryCoverScope? artistGrid)
     {
         if (token.IsCancellationRequested || Volatile.Read(ref _stopped) || !version.IsCurrent()) return default;
-        var bitmap = new WriteableBitmap(pixels.Width, pixels.Height);
+        // A returned buffer has no active consumer. Always replace every pixel before assigning it.
+        var bitmap = artistGrid?.TakeBitmap(pixels.Width, pixels.Height) ?? new WriteableBitmap(pixels.Width, pixels.Height);
         using (var stream = bitmap.PixelBuffer.AsStream())
             stream.Write(pixels.Bytes);
         bitmap.Invalidate();
@@ -576,7 +579,17 @@ internal static class CoverLoadQueue
         int size = request.Key.Size;
         token.ThrowIfCancellationRequested();
         if (!version.IsCurrent()) return null;
-        var raw = await ToolUtils.ReadCoverAsync(version, token).ConfigureAwait(false);
+        CoverData? raw;
+        if (version.ArtistImagePath is { } portrait)
+        {
+            var bytes = await CoverEncodedData.ReadFileAsync(portrait, token).ConfigureAwait(false);
+            if (bytes is null || version.ImageHash != Convert.ToHexString(SHA256.HashData(bytes))) return null;
+            raw = new CoverData(bytes, version);
+        }
+        else
+        {
+            raw = await ToolUtils.ReadCoverAsync(version, token).ConfigureAwait(false);
+        }
         token.ThrowIfCancellationRequested();
         if (raw is not { } data || !data.Version.IsCurrent()) return null;
         if (!CoverImageLimits.IsEncodedSizeSupported(data.Bytes.Length)) return new(data.Version, null);

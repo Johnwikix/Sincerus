@@ -56,6 +56,7 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     private double GetCardHeight(bool isArtist) => isArtist ? 200 : 210;
     private string GetCoverGlyph(bool isArtist) => isArtist ? "\uE77B" : "\uE93C";
     private Music? GetCoverSource(Music? group, Music? artistSource) => artistSource ?? group;
+    private string? GetArtistName(string? name, bool isArtist) => isArtist ? name : null;
     private string? GetTitle(string? album, string? artist, bool isArtist) => isArtist ? artist : album;
     private string GetAlbumSongCountText(string? album, bool isArtist) =>
         isArtist || string.IsNullOrEmpty(album)

@@ -175,6 +175,8 @@ internal static class CoverDiskMaintenance
             yield return file;
         foreach (var file in EnumerateOwned(Path.Combine(cache, "Display"), IsDisplay))
             yield return file;
+        foreach (var file in EnumerateOwned(Path.Combine(cache, "Artists"), IsArtistFile))
+            yield return file;
         foreach (var file in EnumerateOwned(Path.Combine(cache, "Matched"), IsMatch))
             yield return file;
     }
@@ -184,6 +186,11 @@ internal static class CoverDiskMaintenance
 
     private static bool IsDisplay(string name) =>
         PlaybackCoverImage.GetDisplayCacheSuffix(name) is { } suffix && HasKeySuffix(name, suffix);
+
+    private static bool IsArtistFile(string name) =>
+        (name.Length == 68 && name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) ||
+         name.Length == 69 && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) &&
+        name.AsSpan(0, 64).IndexOfAnyExcept("0123456789ABCDEF") < 0;
 
     private static bool IsMatch(string name) => name.Length == 68 && HasKeySuffix(name, ".bin");
     private static bool IsRemoteCover(string name) => HasKeySuffix(name, "_raw.bin") || IsDisplay(name);
@@ -211,6 +218,8 @@ internal static class CoverDiskMaintenance
             return IsThumbnail(name);
         if (string.Equals(directory, Path.Combine(cache, "Display"), StringComparison.OrdinalIgnoreCase))
             return IsDisplay(name);
+        if (string.Equals(directory, Path.Combine(cache, "Artists"), StringComparison.OrdinalIgnoreCase))
+            return IsArtistFile(name);
         return string.Equals(directory, Path.Combine(cache, "Matched"), StringComparison.OrdinalIgnoreCase) && IsMatch(name);
     }
 

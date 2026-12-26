@@ -18,6 +18,8 @@ const string qqEmpty = """{"code":0,"req_1":{"code":0,"data":{"code":0,"body":{"
 const string neteaseEmpty = """{"code":200,"result":{"songCount":0,"songs":[]}}""";
 int failed = 0;
 using var service = new LrcService(NullLogger<LrcService>.Instance);
+await Run("艺术家图片合并请求、限制并发、隔离缓存与离线恢复", ArtistImageChecks.CacheAsync);
+await Run("艺术家图片同名与合唱匹配、服务失败和取消", () => ArtistImageChecks.ProviderAsync(service));
 await Run("切歌 500 ms 防抖、在途取消与迟到缓存守卫", () => Task.Run(() => LoaderCancellationChecks.RunSwitching(service)));
 await Run("统一在线搜索状态、强制请求与自动取消", () => UnifiedSearchChecks.RunAsync(service));
 await Run("QQ 无结果时回退到酷狗 KRC", OnlineLyricsFallbackChecks.KugouFallbackAsync);

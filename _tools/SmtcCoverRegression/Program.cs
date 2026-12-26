@@ -393,7 +393,20 @@ static async Task CheckDiskCacheAsync(string fixtures)
         Check(!File.Exists(oldRemote) && reader.ReadByte() == 0 && File.Exists(raw) && File.Exists(recentRaw),
             "Lowering the combined limit did not preserve the active cover reader.");
 
+        string artists = Directory.CreateDirectory(Path.Combine(root, "Cache", "Artists")).FullName;
+        string artistFile = Path.Combine(artists, new string('A', 64) + ".bin");
+        string artistIndex = Path.Combine(artists, new string('B', 64) + ".json");
+        string customPhoto = Path.Combine(artists, "user.bin");
+        File.WriteAllBytes(artistFile, [1]);
+        File.WriteAllBytes(artistIndex, [2]);
+        File.WriteAllBytes(customPhoto, [3]);
+        Check(CoverDiskMaintenance.TracksPublication(root, artistFile, true) &&
+            CoverDiskMaintenance.TracksPublication(root, artistIndex, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, customPhoto, true), "Wrong artist cache ownership.");
         using (PlaybackCoverCache.BeginClear()) CoverDiskMaintenance.Clear(root);
+        Check(!File.Exists(artistFile) && !File.Exists(artistIndex) && File.Exists(customPhoto),
+            "Manual clear must remove only managed artist files.");
+        File.Delete(customPhoto);
         Check(File.Exists(legacyMatch) && !CoverDiskMaintenance.CanReadLegacyMatches(root) && !File.Exists(recentRaw) &&
             !File.Exists(raw) && !File.Exists(valid) && File.Exists(version) && File.Exists(marker),
             "Manual clearing left managed covers or removed unrelated files.");

@@ -60,7 +60,7 @@
     <Page Include="../../Style/BtnStyle.xaml" Link="Style/BtnStyle.xaml" />
     <Page Include="../../Style/ColorStyle.xaml" Link="Style/ColorStyle.xaml" />
     <Page Include="../../Style/CoverGridItemHover.xaml" Link="Style/CoverGridItemHover.xaml" />
-    <Compile Include="../../Model/UsbStorageDevice.cs;../../Behaviors/AlbumCoverBehavior.cs;../../Behaviors/CoverGridItemHover.cs;../../Behaviors/CoverGridMotion.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/CoverRequest.cs;../../Utils/CoverScrollViewport.cs;../../Utils/ArtistHelper.cs" />
+    <Compile Include="../../Model/UsbStorageDevice.cs;../../Behaviors/AlbumCoverBehavior.cs;../../Behaviors/CoverGridItemHover.cs;../../Behaviors/CoverGridMotion.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/ArtistImageSource.cs;../../Utils/CoverRequest.cs;../../Utils/CoverScrollViewport.cs;../../Utils/ArtistHelper.cs" />
     <Compile Include="../../Controls/AutoScrollView.cs;../../Controls/RedirectVisualView.cs;../../Controls/CompositionShadow*.cs" />
     <Compile Include="../../View/Controls/MusicListRowControl.xaml.cs;../../View/Controls/MusicRowPanel.cs;../../View/Controls/MusicGroupGridCardControl.xaml.cs;../../View/Controls/MusicGroupGridCardActions.cs;../../Converters/CollectionViewGroupsConverter.cs" />
     <Compile Include="../../View/Controls/BoundedGridSplitter.cs;../../View/FolderBrowsePage.xaml.cs;../../Model/FolderBrowserNode.cs;../../View/Controls/FolderTreeMotion.cs;../../View/Controls/FolderTreeAnimations.cs" />

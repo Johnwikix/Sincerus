@@ -384,6 +384,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>最大封面预载数量</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>自动获取艺术家图片</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>自动封面匹配</value>
   </data>

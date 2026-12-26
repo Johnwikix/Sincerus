@@ -46,6 +46,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         private readonly List<string> _authorsList = new(8);
 
         public Music? CoverSource { get; set => SetProperty(ref field, value); }
+        public string? CoverArtistName { get; private set => SetProperty(ref field, value); }
         public string Title { get; set => SetProperty(ref field, value); } = string.Empty;
         public string SecondTitle { get; set => SetProperty(ref field, value); } = string.Empty;
         public string ThirdTitle { get; set => SetProperty(ref field, value); } = string.Empty;
@@ -172,6 +173,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
                         _kind = GroupKind.Album;
                         _songsBound = true;
                         CoverSource = album;
+                        CoverArtistName = null;
                         Title = album.Album;
                         CoverGlyph = "\uE93C";
                         CoverCornerRadius = new CornerRadius(5);
@@ -187,6 +189,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
                         _kind = GroupKind.Artist;
                         _songsBound = true;
                         CoverSource = artist.ArtistTileSource ?? artist;
+                        CoverArtistName = artist.Author;
                         Title = artist.Author;
                         CoverGlyph = "\uE77B";
                         CoverCornerRadius = new CornerRadius(75);
@@ -204,6 +207,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
                         _kind = GroupKind.Folder;
                         _songsBound = true;
                         CoverSource = null;
+                        CoverArtistName = null;
                         Title = folder.Name;
                         CoverGlyph = "\uE8B7";
                         CoverCornerRadius = new CornerRadius(10);
@@ -219,6 +223,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             _songsBound = false;
             Songs = [];
             CoverSource = null;
+            CoverArtistName = null;
             Title = string.Empty;
             SecondTitle = string.Empty;
             ThirdTitle = string.Empty;
