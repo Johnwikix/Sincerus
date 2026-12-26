@@ -84,7 +84,12 @@ public sealed class MusicDetailsPanel : UserControl
         return true;
     }
     public void UpdatePlaybackContext(MusicDetailsRequest request) { }
-    public void FocusHeader() => Focus(FocusState.Programmatic);
+    public int HeaderFocusRequests { get; private set; }
+    public void FocusHeader()
+    {
+        HeaderFocusRequests++;
+        Focus(FocusState.Programmatic);
+    }
     public void BeginClose() { }
     public void Release() { Music = null; Content = null; }
 }

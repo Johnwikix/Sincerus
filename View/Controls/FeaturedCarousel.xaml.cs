@@ -167,6 +167,7 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        if (IsLoaded) return;
         UnobserveCollections();
         _pointerInside = false;
         _focusInside = false;

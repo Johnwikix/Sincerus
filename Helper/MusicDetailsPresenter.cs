@@ -157,12 +157,15 @@ public sealed class MusicDetailsPresenter : IDisposable
     private void AfterRenderReady(Action ready)
     {
         StopRenderWait();
+        int revision = _revision;
         _frame.UpdateLayout();
+        // 布局回调可能同步关闭或替换详情，不能覆盖新请求的全局 Rendering 订阅。
+        if (revision != _revision) return;
         int frames = 0;
         _renderReady = (_, _) =>
         {
             // Loaded/UpdateLayout 只保证布局，模板视觉状态还需经过渲染提交。
-            if (++frames < 2) return;
+            if (revision != _revision || ++frames < 2) return;
             StopRenderWait();
             ready();
         };

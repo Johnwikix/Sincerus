@@ -29,6 +29,8 @@ namespace WinUIMusicPlayer.Model
         public LyricsFormat LyricsFormat => throw new InvalidOperationException();
         public LyricsDocument? ReadDocument() => throw new InvalidOperationException();
     }
+    public sealed record LyricsTranslationRecord(int Suppressed, string StorageKind, string? TranslationPathHash,
+        string? TranslationFileHash, int Override, string? TranslationLrc);
     public sealed class WebDavSource
     {
         public RemoteSourceKind Kind { get; }
@@ -56,6 +58,8 @@ namespace WinUIMusicPlayer.Services
     }
     public sealed class UnusedLyricsRepository
     {
+        public Task<LyricsTranslationRecord?> GetTranslationAsync(int id, string language, string bindingKey, CancellationToken token)
+            => throw new InvalidOperationException("Unexpected translation read");
         public Task<LyricsSnapshot> GetAsync(int id, CancellationToken token) => throw new InvalidOperationException("Unexpected database read");
         public Task<AutomaticLyricsRecord?> GetAutomaticAsync(int id, string kind) => throw new InvalidOperationException("Unexpected automatic cache read");
         public Task<bool> SaveAutomaticAsync(int id, string kind, string path, int sourceRevision, LyricsDocument document, long revision, CancellationToken token)

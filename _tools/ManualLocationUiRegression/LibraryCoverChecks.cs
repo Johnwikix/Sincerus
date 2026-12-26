@@ -626,6 +626,7 @@ internal sealed partial class TestWindow
 
     private async Task CheckCoverGrids()
     {
+        await CheckCompositionLifetime();
         await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
         await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
     }

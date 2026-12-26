@@ -45,12 +45,14 @@ public sealed partial class HomeHeroCard : UserControl
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
         _shadow.Attach();
+        Artwork.ArtworkColorChanged -= UpdateTone;
         Artwork.ArtworkColorChanged += UpdateTone;
         UpdateTone(Artwork.ArtworkColor);
         PlayTextTransition();
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        if (IsLoaded) return;
         _shadow.Dispose();
         Artwork.ArtworkColorChanged -= UpdateTone;
         ResetText();

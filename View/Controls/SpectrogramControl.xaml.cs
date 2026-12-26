@@ -72,6 +72,9 @@ public sealed partial class SpectrogramControl : UserControl
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
         if (ViewModel is not null) { ViewModel.PropertyChanged -= ModelPropertyChanged; ViewModel.PropertyChanged += ModelPropertyChanged; }
+        // 同轮换父级时，Loaded 可能先于旧的 Unloaded 到达。已挂载的画布仍有原生回调，
+        // 覆盖其引用会导致真正离树时无法 RemoveFromVisualTree。
+        if (_canvas is not null) return;
         _canvas = new CanvasControl();
         _canvas.CreateResources += Canvas_CreateResources;
         _canvas.Draw += Canvas_Draw;
@@ -86,6 +89,7 @@ public sealed partial class SpectrogramControl : UserControl
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        if (IsLoaded) return;
         if (ViewModel is not null) ViewModel.PropertyChanged -= ModelPropertyChanged;
         Bindings.StopTracking();
         DetachCommands();
@@ -97,6 +101,7 @@ public sealed partial class SpectrogramControl : UserControl
         _cursorEasing?.Dispose();
         _cursorEasing = null;
         _cursor = null;
+        _wasPlaying = false;
         _bitmap?.Dispose();
         _bitmap = null;
         _text?.Dispose();

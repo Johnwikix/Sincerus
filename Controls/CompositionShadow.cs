@@ -180,7 +180,8 @@ public partial class CompositionShadow : Control
 
     private void UpdateShadow()
     {
-        DropShadow.BlurRadius = (float)BlurRadius;
+        // 重挂或重新应用模板时，写入 BlurRadius 会打断仍在执行的呼吸动画。
+        if (_breathAnimation is null) DropShadow.BlurRadius = (float)BlurRadius;
         DropShadow.Color = Color;
         DropShadow.Opacity = (float)ShadowOpacity;
         DropShadow.Offset = new Vector3((float)OffsetX, (float)OffsetY, (float)OffsetZ);
@@ -196,6 +197,14 @@ public partial class CompositionShadow : Control
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        // 同一轮移除并重新挂载时，旧 Unloaded 可能晚于新 Loaded。
+        if (IsLoaded) DispatcherQueue.TryEnqueue(DetachIfUnloaded);
+        else DetachIfUnloaded();
+    }
+
+    private void DetachIfUnloaded()
+    {
+        if (IsLoaded) return;
         StopObservingContent();
         DetachShadow();
         StopBreathCore();

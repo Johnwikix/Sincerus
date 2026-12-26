@@ -120,7 +120,24 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 ? mode
                 : DesktopLyricsMode.Floating;
             _isOverlayVisible = _mode == DesktopLyricsMode.Floating;
-            InitializeComponent();
+            try
+            {
+                InitializeComponent();
+                _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                _observedAppWindow = AppWindow;
+                InitializePresentation();
+            }
+            catch
+            {
+                // 构造尚未返回，管理器拿不到窗口。先解绑再关闭，避免误报为用户关窗。
+                Cleanup(() => ReleaseResources(persistBounds: false));
+                Cleanup(Close);
+                throw;
+            }
+        }
+
+        private void InitializePresentation()
+        {
             // Window 的 x:Bind 默认等到 Activated 才初始化；歌词窗口以 Show(false)
             // 显示，任务栏模式还会成为 WS_CHILD，必须主动连接命令、图标和双向绑定。
             Bindings.Initialize();
@@ -144,8 +161,6 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 UpdateTaskbarControlPanelVisual();
                 ConfigureTaskbarToolTips();
             }
-            _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            _observedAppWindow = AppWindow;
 
             // 渲染器按"逐字效果"开关选择：CanvasLyricsRenderer（Win2D 逐字扫光）或
             // TextBlockLyricsRenderer（文本描边）。开关变化经 PropertyChanged 热切换（EnsureRenderer）。
@@ -154,7 +169,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
 
             // 复用 WinUIEx 自带的完全透明背景（与主程序"透明"样式同源）
             SystemBackdrop = new TransparentTintBackdrop();
-            ConfigureWindow();
+            var defaultPosition = ConfigureWindow();
             UpdateAdaptiveColorMode();
 
             // 跟随主程序明暗主题（MusicDetailsWindow 同款）：只转发 themeChanged，
@@ -180,6 +195,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             LyricsSyncRequestBus.Request();
             UpdateTaskbarMedia();
             UpdateTaskbarSpectrumState();
+            if (defaultPosition is { } position) SaveDefaultBounds(position);
         }
 
         private void InitializeTaskbarSpectrum()
@@ -606,12 +622,14 @@ namespace WinUIMusicPlayer.DesktopLyrics
         {
             _adaptiveColorTimer = DispatcherQueue.CreateTimer();
             _adaptiveColorTimer.Interval = TimeSpan.FromMilliseconds(AdaptiveSamplingIntervalMs);
-            _adaptiveColorTimer.Tick += (_, _) => RefreshAdaptiveColor();
+            _adaptiveColorTimer.Tick += OnAdaptiveColorTimerTick;
         }
         _adaptiveColorTimer.Start();
     }
 
     private void StopAdaptiveColorTimer() => _adaptiveColorTimer?.Stop();
+
+    private void OnAdaptiveColorTimerTick(DispatcherQueueTimer sender, object args) => RefreshAdaptiveColor();
 
     /// <summary>采样歌词实际绘制区域（渲染器上报边界，环带 36px）周围的环境亮度，
     /// 无文本时回退窗口外圈；经滞回判定黑/白文字色，判定不变则跳过重绘。</summary>
@@ -814,14 +832,24 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 ViewModel.PersistBounds();
                 return;
             }
-            var bounds = ViewModel.BoundsState;
+            SaveDefaultBounds(MoveToDefaultPosition());
+        }
+
+        private PointInt32 MoveToDefaultPosition()
+        {
             var work = DisplayArea.Primary.WorkArea;
             int x = work.X + (work.Width - DefaultWidth) / 2;
             int y = work.Y + work.Height - DefaultHeight - BottomMargin;
             WindowSizeHelper.MoveAndResizeExact(AppWindow, x, y, DefaultWidth, DefaultHeight);
+            return new PointInt32(x, y);
+        }
+
+        private void SaveDefaultBounds(PointInt32 position)
+        {
+            var bounds = ViewModel.BoundsState;
             bounds.HasBounds = true;
-            bounds.X = x;
-            bounds.Y = y;
+            bounds.X = position.X;
+            bounds.Y = position.Y;
             bounds.Width = DefaultWidth;
             bounds.Height = DefaultHeight;
             ViewModel.PersistBounds();
@@ -834,7 +862,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
             finally { ReleaseResources(); }
         }
 
-        private void ConfigureWindow()
+        private PointInt32? ConfigureWindow()
         {
             // MainWindow 同款组合：内容延伸进标题栏 + SetBorderAndTitleBar(true,false) 移除
             // 系统标题栏与右上角系统按钮，保留边框与边缘调整大小。此为解锁态基线，
@@ -857,7 +885,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 AppWindow.TitleBar.ExtendsContentIntoTitleBar = false;
                 if (AppWindow.Presenter is OverlappedPresenter taskbarPresenter)
                     taskbarPresenter.SetBorderAndTitleBar(false, false);
-                return;
+                return null;
             }
 
             var bounds = ViewModel.BoundsState;
@@ -869,11 +897,10 @@ namespace WinUIMusicPlayer.DesktopLyrics
                 // 多显示器：IsBoundsOnScreen 遍历所有显示器 WorkArea 校验可见性。
                 // 跨 DPI 显示器还原需先 Move 后 Resize,见 WindowSizeHelper.MoveAndResizeExact
                 WindowSizeHelper.MoveAndResizeExact(AppWindow, bounds.X, bounds.Y, width, height);
+                return null;
             }
-            else
-            {
-                ApplyDefaultBounds();
-            }
+            // 先定位供环境取色使用，首次同步成功后才更新用户保存的边界。
+            return MoveToDefaultPosition();
         }
 
         private void ApplyClickThrough(bool enable)
@@ -1004,6 +1031,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
 
         private void OnHoverTimerTick(DispatcherQueueTimer sender, object args)
         {
+            if (_disposed) return;
             // The menu can extend beyond the overlay HWND. Keep clicks enabled until it closes.
             if (LyricsModeFlyout.IsOpen) return;
             // 离开窗口：还原按钮组与穿透，停快轮询，回到慢速自愈轮询
@@ -1333,16 +1361,14 @@ namespace WinUIMusicPlayer.DesktopLyrics
         private void OnWindowClosed(object sender, WindowEventArgs args)
         {
             try { ReleaseResources(); }
-            finally
-            {
-                if (_mode == DesktopLyricsMode.Taskbar) DesktopLyricsManager.OnTaskbarWindowClosed(this);
-            }
+            finally { DesktopLyricsManager.OnWindowClosed(this); }
         }
 
-        internal void ReleaseResources()
+        internal void ReleaseResources(bool persistBounds = true)
         {
             if (_disposed) return;
             _disposed = true;
+            _isOverlayVisible = false;
             if (App.MainWindow is not null)
             {
                 App.MainWindow.themeChanged -= MainWindow_themeChanged;
@@ -1354,53 +1380,57 @@ namespace WinUIMusicPlayer.DesktopLyrics
             ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             AppViewModel.PropertyChanged -= OnAppViewModelPropertyChanged;
             _taskbarHost = null;
-            if (_taskbarSpectrumTimer is { } spectrumTimer)
-            {
-                spectrumTimer.Stop();
-                spectrumTimer.Tick -= OnTaskbarSpectrumTick;
-                _taskbarSpectrumTimer = null;
-            }
-            StopHoverTimer();
-            StopIdleTimer();
-            StopAdaptiveColorTimer();
+            ReleaseTimer(ref _taskbarSpectrumTimer, OnTaskbarSpectrumTick);
+            ReleaseTimer(ref _hoverTimer, OnHoverTimerTick);
+            ReleaseTimer(ref _idleTimer, OnIdleTimerTick);
+            ReleaseTimer(ref _adaptiveColorTimer, OnAdaptiveColorTimerTick);
+            ReleaseWindowEvents();
             if (_taskbarFftRequested)
             {
                 _taskbarFftRequested = false;
-                PlayerService.SetFftEnabled(FftConsumer.Taskbar, enabled: false);
+                Cleanup(() => PlayerService.SetFftEnabled(FftConsumer.Taskbar, enabled: false));
             }
-            ViewModel.PersistBounds();
-            _renderer?.Dispose();
+            if (persistBounds) Cleanup(ViewModel.PersistBounds);
+            var renderer = _renderer;
             _renderer = null;
-            Bindings?.StopTracking();
-            ReleaseWindowEvents();
-            if (LyricsModeFlyout.IsOpen) LyricsModeFlyout.Hide();
-            TaskbarCoverFade.Enable = false;
+            if (renderer is not null) Cleanup(renderer.Dispose);
+            Cleanup(() => Bindings?.StopTracking());
+            Cleanup(() => { if (LyricsModeFlyout?.IsOpen == true) LyricsModeFlyout.Hide(); });
+            Cleanup(() => { if (TaskbarCoverFade is { } fade) fade.Enable = false; });
             if (_mode == DesktopLyricsMode.Taskbar)
             {
-                if (TaskbarOutputFlyout.IsOpen) TaskbarOutputFlyout.Hide();
-                TaskbarOutputFlyout.Content = null;
-                SetTaskbarCursor(TaskbarResizeEdge.None);
+                Cleanup(() => { if (TaskbarOutputFlyout?.IsOpen == true) TaskbarOutputFlyout.Hide(); });
+                Cleanup(() => { if (TaskbarOutputFlyout is { } flyout) flyout.Content = null; });
+                Cleanup(() => SetTaskbarCursor(TaskbarResizeEdge.None));
             }
+        }
+
+        // Stop 只暂停调度。窗口最终关闭时还需断开原生计时器经 Tick 对窗口的引用。
+        private static void ReleaseTimer(ref DispatcherQueueTimer? field, TypedEventHandler<DispatcherQueueTimer, object> tick)
+        {
+            if (field is not { } timer) return;
+            field = null;
+            Cleanup(timer.Stop);
+            Cleanup(() => timer.Tick -= tick);
         }
 
         private void ReleaseWindowEvents()
         {
-            try
-            {
-                try { Closed -= OnWindowClosed; }
-                finally
-                {
-                    try { _observedAppWindow.Changed -= OnAppWindowChanged; }
-                    finally
-                    {
-                        if (_mode == DesktopLyricsMode.Taskbar)
-                            _observedAppWindow.Closing -= OnTaskbarWindowClosing;
-                    }
-                }
-            }
+            Cleanup(() => Closed -= OnWindowClosed);
+            if (_observedAppWindow is null) return;
+            Cleanup(() => _observedAppWindow.Changed -= OnAppWindowChanged);
+            if (_mode == DesktopLyricsMode.Taskbar)
+                Cleanup(() => _observedAppWindow.Closing -= OnTaskbarWindowClosing);
+        }
+
+        // 原生窗口可能已失效。单项失败不能阻断其他解绑，也不能覆盖初始化的原始异常。
+        private static void Cleanup(Action release)
+        {
+            try { release(); }
             catch (Exception ex)
             {
-                App.GetLogger<DesktopLyricsWindow>().LogDebug(ex, "解除桌面歌词窗口事件订阅失败");
+                try { App.GetLogger<DesktopLyricsWindow>().LogDebug(ex, "释放桌面歌词窗口资源失败"); }
+                catch (Exception) { /* 应用退出时日志服务也可能已释放。 */ }
             }
         }
     }

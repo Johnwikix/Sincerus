@@ -92,6 +92,7 @@ public sealed partial class MusicDetailControl : UserControl
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        if (IsLoaded) return;
         ViewModel?.Spectrogram.SetActive(false);
         if (ViewModel is { } current) current.PropertyChanged -= ModelPropertyChanged;
         Bindings.StopTracking();

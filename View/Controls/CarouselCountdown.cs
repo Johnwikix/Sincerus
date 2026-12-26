@@ -78,5 +78,8 @@ public sealed partial class CarouselCountdown : UserControl
         _arc.Point = new Point(10 + 9 * Math.Cos(angle), 10 + 9 * Math.Sin(angle));
         _arc.IsLargeArc = fraction > .5;
     }
-    private void OnUnloaded(object sender, RoutedEventArgs args) => _storyboard.Stop();
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (!IsLoaded) _storyboard.Stop();
+    }
 }

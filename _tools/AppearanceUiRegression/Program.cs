@@ -145,8 +145,17 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             host.Children.Remove(background);
             await Task.Delay(100);
             if (background.HasImage) throw new Exception("Unloaded image published a late result");
-            await AttachAsync(host, background);
+            // Clearing multiple layers can deliver the background's Unloaded after its next Loaded.
+            var layers = new Grid { Children = { new Border(), new Border(), background } };
+            await AttachAsync(host, layers);
             await WaitUntilAsync(() => background.HasImage);
+            layers.Children.Clear();
+            layers.Children.Add(background);
+            await Task.Delay(100);
+            await ElementCompositionPreview.GetElementVisual(background).Compositor.RequestCommitAsync();
+            await WaitUntilAsync(() => background.IsLoaded && background.HasImage);
+            if (ElementCompositionPreview.GetElementChildVisual(background) is null)
+                throw new Exception("Same-turn reattachment lost the active background visual");
             background.Dispose();
             background.Dispose();
             if (background.HasImage || ElementCompositionPreview.GetElementChildVisual(background) is not null)
@@ -154,7 +163,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             File.Delete(fixture);
             File.Delete(invalid);
             result = "PASS: shipping DSP upsampling card, master enable/disable, three choices and two-way selection persistence\nPASS: " + result;
-            result += "\nPASS: all 9 saved/user rates, legacy custom rate, initialization guard\nPASS: real composition load, blur, stale request, missing/corrupt image, clear, unload/reload and idempotent disposal";
+            result += "\nPASS: all 9 saved/user rates, legacy custom rate, initialization guard\nPASS: real composition load, blur, stale request, missing/corrupt image, clear, unload/reload, same-turn reattachment and idempotent disposal";
             result += "\nPASS: shipping background SettingsExpander expansion, collapse/re-expansion and warning visibility";
             result += "\nPASS: shipping PCM compiled bindings; resample dependency/labels, shared peak ceiling, nonseekable stream, custom crossfeed and multichannel/bypass guards";
             result += "\n" + TransitionResult;

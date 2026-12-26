@@ -282,7 +282,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         Check(!before.Pixels.SequenceEqual(after.Pixels), "Actual composition frames move");
         scroll.Spacing = 45;
         scroll.ScrollingPixelsPreSecond = 90;
-        Check(scroll.ScrollingVisual.TryGetAnimationController("Offset.X") is not null, "Spacing and speed can change during scrolling");
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        await scroll.ScrollingVisual.Compositor.RequestCommitAsync();
+        Check(scroll.ScrollingVisual.TryGetAnimationController("Offset.X") is not null, "A scrolling speed change survives GC before the next commit");
         scroll.IsPlaying = false;
         await Wait(() => !scroll.Attached, "scroll stop");
         Check(scroll.Source?.SourceVisual is null && scroll.ScrollingVisual.Offset == Vector3.Zero, "Stop releases the source and resets the offset");
@@ -392,16 +396,27 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         await RemoveAsync(panel, shadow);
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation") is null && Field<CompositionGeometry>(shadow, "_maskGeometry") is null, "Unload stops breathing and releases geometry resources");
         Check(ElementCompositionPreview.GetElementVisual(content).Clip == originalClip, "Unload restores the caller-owned clip");
-        panel.Children.Add(shadow);
+        // Clearing multiple children can deliver the last child's Unloaded after its next Loaded.
+        var container = new Grid { Children = { new Border(), new Border(), shadow } };
+        panel.Children.Add(container);
         await Wait(() => shadow.IsLoaded, "rounded shadow reload");
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation") is not null, "Reload resumes breathing");
+        container.Children.Clear();
+        container.Children.Add(shadow);
+        await Task.Delay(100);
+        await shadow.compositor.RequestCommitAsync();
+        Check(shadow.IsLoaded && shadow.DropShadow.Mask is not null
+            && ElementCompositionPreview.GetElementVisual(content).Clip is CompositionGeometricClip
+            && shadow.DropShadow.TryGetAnimationController("BlurRadius") is not null,
+            "Same-turn reattachment preserves the active shadow mask, clip and breathing animation");
         shadow.IsBreathing = false;
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation") is null && shadow.DropShadow.BlurRadius == shadow.BlurRadius, "Stopping breathing restores the configured radius");
         shadow.StartBreath(breathDuration: TimeSpan.FromMilliseconds(800));
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation")!.Duration == TimeSpan.FromMilliseconds(800), "Direct breathing API accepts an explicit duration");
         shadow.StopBreath();
         await WindowCapture.CaptureAsync(window, "rounded-shadow.png");
-        await RemoveAsync(panel, shadow);
+        await RemoveAsync(panel, container, shadow);
+        ElementCompositionPreview.GetElementVisual(content).Clip = null;
         originalClip.Dispose();
     }
 

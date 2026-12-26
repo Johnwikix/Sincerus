@@ -21,8 +21,10 @@ using WinUIMusicPlayer.View.Controls;
 namespace WinUIMusicPlayer.View;
 
 /// <summary>显示首页并转发拖放交互，状态和播放均由 ViewModel 管理。</summary>
-public sealed partial class HomePage : Page
+public sealed partial class HomePage : Page, IBrowsePage
 {
+    private bool _isCurrent = true;
+    private bool _active;
     private readonly DispatcherQueueTimer _openPreviewTimer;
     private readonly DispatcherQueueTimer _closePreviewTimer;
     private FrameworkElement? _previewSource;
@@ -81,10 +83,25 @@ public sealed partial class HomePage : Page
             Featured.AutoShuffle = shuffle;
         }
     }
-    private void Page_Loaded(object sender, RoutedEventArgs args)
+    void IBrowsePage.Enter(BrowseHost host, bool returning)
     {
-        _openPreviewTimer.Tick -= OpenPreview_Tick;
-        _closePreviewTimer.Tick -= ClosePreview_Tick;
+        _isCurrent = true;
+        if (IsLoaded) ActivateView();
+    }
+    void IBrowsePage.Leave()
+    {
+        // 新旧首页共用一个 ViewModel。在下一页激活前结束本次访问，旧 Unloaded 不能停掉新首页。
+        _isCurrent = false;
+        DeactivateView();
+    }
+    void IBrowsePage.Release() => Bindings.StopTracking();
+
+    private void Page_Loaded(object sender, RoutedEventArgs args) => ActivateView();
+
+    private void ActivateView()
+    {
+        if (!_isCurrent || _active) return;
+        _active = true;
         _openPreviewTimer.Tick += OpenPreview_Tick;
         _closePreviewTimer.Tick += ClosePreview_Tick;
         Bindings.Initialize();
@@ -95,6 +112,12 @@ public sealed partial class HomePage : Page
     }
     private void Page_Unloaded(object sender, RoutedEventArgs args)
     {
+        if (!IsLoaded) DeactivateView();
+    }
+    private void DeactivateView()
+    {
+        if (!_active) return;
+        _active = false;
         // Stop 只停止调度；解绑 WinRT 定时器回调，避免队列通过委托继续保留页面。
         _openPreviewTimer.Tick -= OpenPreview_Tick;
         _closePreviewTimer.Tick -= ClosePreview_Tick;
@@ -553,7 +576,7 @@ public sealed partial class HomePage : Page
     }
     private void PreviewBounds_SizeChanged(object sender, SizeChangedEventArgs args)
     {
-        if (_hoverTarget is not null || ViewModel.PreviewSong is not null) DismissPreview();
+        if (_active && (_hoverTarget is not null || ViewModel.PreviewSong is not null)) DismissPreview();
     }
     private void Empty_DragOver(object sender, DragEventArgs args)
     {

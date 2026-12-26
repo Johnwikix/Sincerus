@@ -1,3 +1,14 @@
+## 2026-12-26 修复快速切页和换句时的动画残留与资源占用
+
+- `MusicDetailsPresenter.cs`、`ConnectedAnimationScope.cs` 在布局或查找封面期间切换详情时，阻止旧请求重复订阅逐帧渲染事件或重新绑定已取消的封面动画。
+- `CompositionShadow.cs`、`WindowBackgroundImage.cs` 在控件移出后立即重新挂载时保留背景、阴影、裁剪与呼吸动画，离开页面后释放资源。
+- `MusicDetailControl.xaml.cs`、`SpectrogramControl.xaml.cs` 在快速切回频谱时复用现有画布，避免叠加画布、丢失播放光标或停用当前频谱。
+- `HomePage.xaml.cs`、`FeaturedCarousel.xaml.cs`、`HomeHeroCard.xaml.cs`、`CarouselCountdown.cs` 避免旧首页卸载时停用新首页的播放命令，快速重挂轮播时保留灯光、阴影与倒计时。
+- `TextBlockSwitchAnimator.cs`、`TextBlockLyricsRenderer.cs` 快速换句、隐藏或卸载时结束旧动画批次并恢复文字透明度，释放渲染器时解除文字尺寸事件订阅。
+- `TextBlockLyricsRenderer.cs` 切到无歌词的歌曲或尚未到达首句时清空桌面歌词，避免旧句重新显示。
+- `DesktopLyricsWindow.xaml.cs` 启动同步失败时停止跟踪绑定，解除窗口、ViewModel 与全局事件订阅，释放渲染器并关闭窗口，保留原有位置设置。
+- `DesktopLyricsWindow.xaml.cs`、`DesktopLyricsManager.cs` 关闭歌词窗口时解除计时器订阅，通过系统关闭浮窗时同步释放宿主并关闭桌面歌词。
+
 ## 2026-12-26 修复首页预览、播放控制和歌单自动化
 
 - `HomeSongPreview.xaml.cs`、`HomePage.xaml.cs` 避免矮窗口展开或收起预览时歌名与正文重叠，滚动时仅清理待开或已显示的预览。

@@ -1,0 +1,214 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Windows.UI.ViewManagement;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.View;
+using WinUIMusicPlayer.View.Controls;
+using WinUIMusicPlayer.ViewModel;
+
+internal sealed partial class RegressionApplication
+{
+    private async Task CheckCompositionLifetimeAsync(Window window, HomeViewModel home, MusicDatabaseService data, AppViewModel app)
+    {
+        var root = new Grid();
+        window.Content = root;
+        PolishNative.ShowWithoutActivation(window);
+        await Wait(() => root.IsLoaded);
+        var compositor = ElementCompositionPreview.GetElementVisual(root).Compositor;
+        var references = new Dictionary<string, WeakReference>();
+        app.State.Lifecycle.TransitionTo(AppPhase.Initializing);
+        app.State.Lifecycle.TransitionTo(AppPhase.Ready);
+        app.IsPlaybackEngineReady = true;
+        await CheckHomeReentryAsync(root, home, references);
+        await CheckCarouselReentryAsync(root, references);
+        await CheckCancelledBatchesAsync(root, references);
+        await CheckSpectrumReentryAsync(root, data, app, references);
+
+        // Keep the window and the singleton VM alive while detached instances and COM projections drain.
+        for (int i = 0; i < 6; i++)
+        {
+            await CollectAndCommitAsync(compositor);
+            await Task.Delay(100);
+        }
+        string retained = string.Join(", ", references.Where(pair => pair.Value.IsAlive).Select(pair => pair.Key));
+        Check(retained.Length == 0, $"{references.Count} detached objects released after GC and compositor commits. Retained [{retained}]");
+    }
+
+    private static async Task CollectAndCommitAsync(Compositor compositor)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        await compositor.RequestCommitAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private sealed partial class FailingPage : Page, IBrowsePage
+    {
+        void IBrowsePage.Enter(BrowseHost host, bool returning) => throw new InvalidOperationException("fixture");
+        void IBrowsePage.Release() { }
+    }
+
+    private async Task CheckHomeReentryAsync(Grid root, HomeViewModel home, Dictionary<string, WeakReference> weak)
+    {
+        var music = new Music { Id = 7722 };
+        var song = new HomeSong(music, "", new[] { music }, home.PlaySongCommand);
+        var host = new BrowseHost
+        {
+            CreatePage = static type => type == typeof(HomePage) ? new HomePage()
+                : type == typeof(FailingPage) ? new FailingPage() : new Page()
+        };
+        root.Children.Add(host);
+        host.Navigate(typeof(HomePage));
+        await Wait(() => ((HomePage)host.Content).IsLoaded);
+        var first = host.Content;
+        try { host.Navigate(typeof(FailingPage)); }
+        catch (InvalidOperationException e) when (e.Message == "fixture") { }
+        await Task.Delay(100);
+        Check(ReferenceEquals(first, host.Content) && home.PlaySongCommand.CanExecute(song),
+            "a failed destination restores the previous Home visit");
+
+        int inactive = 0;
+        for (int i = 0; i < 10; i++)
+        {
+            weak[$"Home {i}"] = new(host.Content);
+            host.Navigate(typeof(Page));
+            host.Navigate(typeof(HomePage));
+            if (i % 2 == 0) root.UpdateLayout();
+            await Wait(() => ((HomePage)host.Content).IsLoaded);
+            await Task.Delay(40);
+            if (!home.PlaySongCommand.CanExecute(song)) inactive++;
+        }
+        host.Shutdown();
+        root.Children.Remove(host);
+        Check(inactive == 0 && !home.PlaySongCommand.CanExecute(song),
+            $"10 rapid Home returns keep playback available until shutdown. Inactive visits {inactive}");
+    }
+
+    private async Task CheckCarouselReentryAsync(Grid root, Dictionary<string, WeakReference> weak)
+    {
+        var hero = new HomeHeroCard();
+        var carousel = new FeaturedCarousel { MainContent = hero, ItemsSource = new List<string> { "A", "B" } };
+        var lighting = Field<CarouselLighting>(carousel, "_lighting");
+        var shadows = Field<CarouselArtworkShadow[]>(carousel, "_thumbnailShadows");
+        var shadow = Field<CarouselArtworkShadow>(hero, "_shadow");
+        var timer = Field<DispatcherQueueTimer>(carousel, "_shuffleTimer");
+        bool effects = new UISettings().AdvancedEffectsEnabled;
+        root.Children.Add(carousel);
+        await Wait(() => carousel.IsLoaded && hero.IsLoaded);
+        weak["spotlight"] = new(Field<SpotLight>(lighting, "_light"));
+        weak["hero"] = new(hero);
+        weak["carousel"] = new(carousel);
+        int stopped = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            lighting.ShowHover(new(50, 50), true);
+            if (i % 2 == 0) lighting.Pulse(new(20, 20));
+            await ReattachAsync(root, carousel, i);
+            if (!lighting.IsAttached || !timer.IsRunning || effects && (!shadow.IsAttached || shadows.Any(s => !s.IsAttached)))
+                stopped++;
+        }
+        root.Children.Remove(carousel);
+        await Wait(() => !carousel.IsLoaded && !lighting.IsAttached && !timer.IsRunning);
+        Check(stopped == 0 && !shadow.IsAttached && shadows.All(s => !s.IsAttached),
+            $"16 rapid carousel reattachments keep lights, shadows and timer until removal. Lost effects {stopped}");
+    }
+
+    private static async Task ReattachAsync(Grid root, FrameworkElement element, int iteration)
+    {
+        // WinUI can deliver Loaded first and then Unloaded with IsLoaded still true.
+        int events = 0;
+        void Observed(object sender, RoutedEventArgs args) => events++;
+        element.Loaded += Observed;
+        element.Unloaded += Observed;
+        try
+        {
+            root.Children.Remove(element);
+            root.Children.Add(element);
+            if (iteration % 2 == 0) root.UpdateLayout();
+            await Wait(() => element.IsLoaded && events >= 2);
+            await Task.Delay(40);
+        }
+        finally
+        {
+            element.Loaded -= Observed;
+            element.Unloaded -= Observed;
+        }
+    }
+
+    private async Task CheckCancelledBatchesAsync(Grid root, Dictionary<string, WeakReference> weak)
+    {
+        var preview = new HomeSongPreview { Width = 360, Height = 460 };
+        var current = new Border();
+        var previous = new Border();
+        var host = new Grid { Children = { preview, current, previous } };
+        var compositor = ElementCompositionPreview.GetElementVisual(root).Compositor;
+        int completions = 0;
+        preview.CloseAnimationCompleted += (_, _) => completions++;
+        weak["preview"] = new(preview);
+        bool animations = new UISettings().AnimationsEnabled;
+        for (int i = 0; i < 8; i++)
+        {
+            root.Children.Add(host);
+            await Wait(() => preview.IsLoaded && preview.ActualWidth > 0);
+            using (var motion = new StoreCarouselImageMotion(current, previous))
+            {
+                weak[$"image motion {i}"] = new(motion);
+                motion.Completed += () => completions++;
+                motion.Attach();
+                motion.Start(200);
+                preview.Reveal(new Windows.Foundation.Rect(10, 10, 100, 100), default);
+                preview.CollapseToCover();
+                preview.Restore();
+                motion.Start(-200);
+                preview.CollapseToCover();
+            }
+            root.Children.Remove(host);
+            await Wait(() => !preview.IsLoaded && Field<Visual?>(preview, "_visual") is null);
+            await CollectAndCommitAsync(compositor);
+        }
+        Check(completions == (animations ? 0 : 16), "interrupted image and preview batches do not deliver stale callbacks");
+    }
+
+    private async Task CheckSpectrumReentryAsync(Grid root, MusicDatabaseService data, AppViewModel app, Dictionary<string, WeakReference> weak)
+    {
+        var music = new Music { Id = 7723, Path = "fixture.wav" };
+        app.CurrentPlayingMusic = music;
+        app.IsPlaying = true;
+        var vm = new SpectrogramViewModel(music, app, new FixtureSpectrogramService(), NullLogger<SpectrogramViewModel>.Instance);
+        var factory = new FixtureEditorFactory(data, app);
+        var presentation = new MusicDetailsViewModel(factory.Create(music), app, data, factory.Sessions,
+            NullLogger<MusicDetailsViewModel>.Instance, new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }), null, vm);
+        var details = new MusicDetailControl { ViewModel = presentation };
+        var spectrum = (SpectrogramControl)details.FindName("SpectrumView");
+        var chart = (Grid)spectrum.FindName("ChartHost");
+        var tabs = (Pivot)details.FindName("WorkspaceTabs");
+        root.Children.Add(details);
+        await Wait(() => details.IsLoaded);
+        tabs.SelectedItem = details.FindName("SpectrumTab");
+        await Wait(() => spectrum.IsLoaded && vm.Data is not null);
+        weak["details"] = new(details);
+        weak["spectrum"] = new(spectrum);
+        weak["canvas"] = new(Field<CanvasControl>(spectrum, "_canvas"));
+        int broken = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            app.CurrentPlayingTime = TimeSpan.FromSeconds(.1 * (i + 1));
+            await ReattachAsync(root, details, i);
+            if (!vm.RetryCommand.CanExecute(null) || Field<Visual?>(spectrum, "_cursor") is null
+                || chart.Children.OfType<CanvasControl>().Count() != 1)
+                broken++;
+        }
+        await Wait(() => Field<Microsoft.Graphics.Canvas.CanvasBitmap?>(spectrum, "_bitmap") is not null);
+        root.Children.Remove(details);
+        await Wait(() => !details.IsLoaded && !spectrum.IsLoaded && Field<CanvasControl?>(spectrum, "_canvas") is null);
+        int remaining = chart.Children.OfType<CanvasControl>().Count();
+        await presentation.StopAsync();
+        Check(broken == 0 && remaining == 0 && Field<Visual?>(spectrum, "_cursor") is null,
+            $"12 rapid spectrum reattachments keep one canvas and cursor. Broken visits {broken}, canvases after removal {remaining}");
+    }
+}

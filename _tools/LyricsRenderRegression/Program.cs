@@ -45,11 +45,13 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         File.WriteAllText(output, "RUNNING\n");
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         bool transparent = Environment.GetCommandLineArgs().Contains("--transparent-layout");
-        if (transparent || Environment.GetCommandLineArgs().Contains("--taskbar-layout"))
+        bool switches = Environment.GetCommandLineArgs().Contains("--switch-lifetime");
+        if (transparent || switches || Environment.GetCommandLineArgs().Contains("--taskbar-layout"))
         {
             try
             {
                 if (transparent) await CheckTransparentLayoutAsync(output);
+                else if (switches) await CheckSwitchLifetimeAsync(output);
                 else await TaskbarLayoutChecks.RunAsync(output);
                 File.AppendAllText(output, "PASS\n");
             }

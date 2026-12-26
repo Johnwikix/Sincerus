@@ -142,6 +142,12 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             window = App.MainWindow;
             window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 820));
             window.AppWindow.Move(new Windows.Graphics.PointInt32(-30000, -30000));
+            if (Environment.GetCommandLineArgs().Contains("--composition-lifetime"))
+            {
+                await CheckCompositionLifetimeAsync(window, home, data, app);
+                File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--playlist-row"))
             {
                 await CheckPlaylistRowAsync(window);
