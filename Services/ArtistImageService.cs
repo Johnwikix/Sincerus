@@ -119,10 +119,22 @@ public sealed class ArtistImageService : IArtistImageSource
                 throw new InvalidOperationException("Invalid artist.");
             root = _root;
         }
-        await ManualCoverStore.SetArtistAsync(root, name, bytes, token);
+        await ManualCoverStore.ArtistGate.WaitAsync(token);
+        try
+        {
+            lock (_gate)
+                if (_stopped || root != _root) throw new InvalidOperationException("Image root changed.");
+            await ManualCoverStore.SetArtistAsync(root, name, bytes, token);
+        }
+        finally { ManualCoverStore.ArtistGate.Release(); }
+        InvalidateManual(root);
+    }
+
+    internal void InvalidateManual(string? root = null)
+    {
         lock (_gate)
         {
-            if (_stopped || root != _root) return;
+            if (_stopped || root != null && root != _root) return;
             _manualDirectoryMissing = false;
             Invalidate();
         }

@@ -11,12 +11,37 @@ using WinUIMusicPlayer.Services.Automation;
 using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.Services.Llm;
 using WinUIMusicPlayer.Services.LastFm;
+using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Services;
 
 // 仅测试发布编入。执行别名启动真实播放器入口，跳过 UI、单实例互斥和音频。
 internal static partial class LibraryMsixHost
 {
+    private sealed class FixtureCache(string local) : IMaintenanceRuntime
+    {
+        internal readonly RemoteAudioCache Cache = new();
+        internal string Root => Path.Combine(local, "MusicCoverCache");
+        internal string LeasedPath { get; private set; } = "";
+        internal RemoteAudioCache.CacheFile? Lease;
+        public long CacheRevision { get; set; }
+        public string CacheRoot => "";
+        public RemoteSourceBriefInfo WithProgress(RemoteSourceBriefInfo source) => source;
+        public (bool Enabled, long? Limit) Policy => (Cache.Enabled, Cache.Policy?.LimitBytes);
+        public void ClearRemote(string root) => Cache.Clear(root, local);
+        public void Refresh() { }
+
+        internal void Acquire()
+        {
+            Cache.Configure(true, Root, null);
+            var entry = new WebDavEntry("/sample", "sample", false, 3, "tag", null);
+            var directory = Directory.CreateDirectory(WebDavCachePaths.Audio(Root)).FullName;
+            LeasedPath = Path.Combine(directory, RemoteAudioCache.GetKey("fixture", entry) + ".audio");
+            File.WriteAllBytes(LeasedPath, new byte[] { 1, 2, 3 });
+            Lease = Cache.AcquireCompleteRead("fixture", entry) ?? throw new IOException("Audio lease missing");
+        }
+    }
+
     internal static int CrashDuringPreparation;
     internal static int CrashAfterReplace;
     internal static int CrashCollection;
@@ -42,6 +67,7 @@ internal static partial class LibraryMsixHost
             var editors = new EditorSessions();
             IDisposable? editor = null;
             int exitAfterCommit = 0;
+            var cacheRuntime = new FixtureCache(local);
             var host = new LibraryAutomationHost(db, location, service, editors, async engine =>
             {
                 // 发布回调已离开提交事务，此时结束宿主使调用者收不到回执。
@@ -49,7 +75,7 @@ internal static partial class LibraryMsixHost
                 await CheckPublicationAsync(db, engine);
             }, runPlaylists: new PlaylistAutomationService(service, null!),
                 runFavorites: new FavoritesAutomationService(service, lastFm),
-                runVersions: new VersionsAutomationService(service));
+                runVersions: new VersionsAutomationService(service), runtime: cacheRuntime);
             try
             {
                 await lastFm.StartAsync();
@@ -106,6 +132,18 @@ internal static partial class LibraryMsixHost
                                 BEGIN SELECT RAISE(ABORT,'test'); END
                                 """);
                             continue;
+                        case "art-remote":
+                            await db.ExecuteAsync("""
+                                UPDATE Music SET SourceId=1, Album=CASE WHEN Id<=5 THEN 'First' ELSE 'Second' END,
+                                    ImageHash=printf('%064X',Id), CoverOverridePath=''
+                                WHERE Id BETWEEN 1 AND 10
+                                """);
+                            continue;
+                        case "art-rescan":
+                            string hash = "1-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                                File.ReadAllBytes(Path.Combine(local, "rescan.png"))));
+                            await db.ExecuteAsync("UPDATE Music SET ImageHash=? WHERE Id=1", hash);
+                            continue;
                         case "seed-snapshots":
                             await db.RunInTransactionAsync(c =>
                             {
@@ -120,6 +158,22 @@ internal static partial class LibraryMsixHost
                                     """, started.Ticks, started.AddMinutes(2).Ticks);
                             });
                             continue;
+                        case "audio-lease":
+                            cacheRuntime.Acquire();
+                            continue;
+                        case "audio-release":
+                            if (!File.Exists(cacheRuntime.LeasedPath)) throw new IOException("Playing file was removed");
+                            await cacheRuntime.Lease!.DisposeAsync();
+                            cacheRuntime.Lease = null;
+                            if (File.Exists(cacheRuntime.LeasedPath)) throw new IOException("Cache did not release the played file");
+                            continue;
+                        case "audio-move":
+                            cacheRuntime.Cache.Configure(true, Path.Combine(local, "ChangedCache"), null);
+                            continue;
+                        case "job-expire":
+                            await db.ExecuteAsync("UPDATE AutomationJob SET LeaseUntil=0 WHERE State IN ('canceling','running')");
+                            continue;
+                        case "seed-catalog": await SeedCatalogAsync(db, local); continue;
                         case "seed-edits": await SeedEditsAsync(db, local); continue;
                         case "crash-prepare": Interlocked.Exchange(ref CrashDuringPreparation, 1); continue;
                         case "crash-replace": Interlocked.Exchange(ref CrashAfterReplace, 1); continue;
@@ -206,6 +260,7 @@ internal static partial class LibraryMsixHost
             {
                 ReleaseGate();
                 await host.StopAsync();
+                if (cacheRuntime.Lease != null) await cacheRuntime.Lease.DisposeAsync();
                 await lastFm.StopAsync();
                 await session.CloseAsync(true);
             }
@@ -224,7 +279,7 @@ internal static partial class LibraryMsixHost
         var policy = new ReadPolicy("", "", false, "", "", WriteUntil: 1, AllowFileWrites: true);
         var expired = new Registration("", "", 1, 1, 2, "", "", policy, Wire.SupportedMain, Wire.SupportedSong, 1);
         if (AutomationCommands.EffectiveTier(expired) != 1) throw new Exception("Expired grant");
-        foreach (int version in new[] { 27, 28 })
+        foreach (int version in new[] { 27, 28, 29 })
         {
             var active = expired with { Policy = policy with { WriteUntil = 1234 } };
             var earlier = active with { Schema = version };

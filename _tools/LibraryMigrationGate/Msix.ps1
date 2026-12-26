@@ -7,6 +7,10 @@ param(
     [switch]$AgentSession,
     [switch]$EditsOnly,
     [switch]$SnapshotsOnly,
+    [switch]$CatalogScale,
+    [switch]$CatalogOnly,
+    [switch]$ArtOnly,
+    [switch]$JobsOnly,
     [switch]$CollectionsOnly,
     [switch]$Scale
 )
@@ -185,6 +189,25 @@ try {
     $public = (Invoke-Query 'offline' @('capabilities','--command','playlists get')).capabilities
     Assert-Fixture ($public.commands.Count -eq 1 -and $null -eq $public.commands[0].availableNow -and
         -not $public.PSObject.Properties['effectiveTier']) 'Unregistered discovery exposed grant information'
+    if ($CatalogScale) {
+        . "$PSScriptRoot\CatalogScale.ps1"
+        return
+    }
+    if ($CatalogOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Catalog.ps1"
+        return
+    }
+    if ($ArtOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Art.ps1"
+        return
+    }
+    if ($JobsOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Jobs.ps1"
+        return
+    }
     if ($CollectionsOnly) {
         . "$PSScriptRoot\Mcp.ps1"
         . "$PSScriptRoot\Collections.ps1"

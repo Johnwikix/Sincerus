@@ -204,11 +204,24 @@ internal static class CatalogDatabaseChecks
             updated.IsFavorite && updated.PlayCount == 42 && updated.LyricsOffsetMs == 71 &&
             resource.ResourcePath == first.Path && resource.ResourcePath.Contains("a%2Fb%3F", StringComparison.Ordinal) && resource.ETag.Length == 0,
             "repeat sync overwrote stable row, statistics, or remote byte identity");
-        await db.ExecuteAsync("UPDATE Music SET CoverOverridePath=?, ImageHash=? WHERE Id=?", "manual-image", "manual-hash", first.Id);
+        string manual = $"{first.Id}-{new string('A', 64)}.manual";
+        await db.ExecuteAsync("UPDATE Music SET CoverOverridePath=? WHERE Id=?", manual, first.Id);
+        string oldHash = updated.ImageHash;
+        var refreshed = item with { Title = "After", AlbumId = "a/3", CoverId = "cover-2", CoverVersion = "new-cover-2" };
+        await SyncAsync(store, jellyfin, "manual-refresh", [refreshed], token);
+        updated = await db.FindAsync<Music>(first.Id);
+        string serverKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{jellyfin.Id}\ncover-2\nnew-cover-2")));
+        Program.Check(updated.CoverOverridePath == manual && updated.ImageHash != oldHash &&
+            WebDavCachePaths.GetServerCoverKey(updated.ImageHash) == serverKey &&
+            (await db.FindAsync<RemoteTrack>(first.Id)).CoverId == "cover-2",
+            "Jellyfin rescan froze a server cover under a display-only override");
+        string versionKey = $"{first.Id}-{new string('B', 64)}";
+        await db.ExecuteAsync("UPDATE Music SET ImageHash=? WHERE Id=?", versionKey, first.Id);
         var withoutArt = item with { Id = "no-art", CoverId = "", CoverVersion = "" };
         await SyncAsync(store, jellyfin, "covers", [item with { Title = "New title", CoverVersion = "new-cover-2" }, withoutArt], token);
         updated = await db.FindAsync<Music>(first.Id);
-        Program.Check(updated.Title == "New title" && updated.ImageHash == "manual-hash" && updated.CoverOverridePath == "manual-image",
+        Program.Check(updated.Title == "New title" && updated.ImageHash == versionKey && updated.CoverOverridePath == manual,
             "Jellyfin sync changed the preferred manual cover");
         var coverless = await db.FindWithQueryAsync<Music>("SELECT m.* FROM Music m JOIN RemoteTrack r ON m.Id=r.MusicId WHERE r.SourceId=? AND r.Href=?", jellyfin.Id, withoutArt.Id);
         Program.Check(coverless.ImageHash == WebDavCachePaths.GetJellyfinImageHash(jellyfin.Id, withoutArt.Id, "", withoutArt.Title,

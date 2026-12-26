@@ -19,7 +19,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     PlaylistAutomationService playlistAutomation, PlaybackAutomationService playbackAutomation,
     FavoritesAutomationService favoritesAutomation,
     VersionsAutomationService versionsAutomation, ShadersAutomationService shadersAutomation,
-    MaintenanceAutomationService maintenanceAutomation, ILogger<LibraryAccessViewModel> logger) : ObservableObject
+    MaintenanceAutomationService maintenanceAutomation, ArtistImageService artistImages, ILogger<LibraryAccessViewModel> logger) : ObservableObject
 {
     private LibraryAutomationHost? _host;
     private DispatcherQueue? _dispatcher;
@@ -91,7 +91,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
 
     private void GeneralChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(GeneralPreferencesState.MusicCoverCache))
+        if (e.PropertyName is nameof(GeneralPreferencesState.MusicCoverCache) or
+            nameof(GeneralPreferencesState.ArtistSplitSymbols) or nameof(GeneralPreferencesState.IsAutoArtistImageEnabled))
             TargetChanged(sender, e);
     }
 
@@ -104,7 +105,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             PronunciationEnabled: lyrics.IsLyricsPronunciationEnabled,
             PronunciationLanguages: WinUIMusicPlayer.Services.Lyrics.LyricsLanguagePolicy.FormatEnabledLanguages(
                 lyrics.IsMandarinPronunciationEnabled, lyrics.IsCantonesePronunciationEnabled,
-                lyrics.IsJapanesePronunciationEnabled, lyrics.IsKoreanPronunciationEnabled));
+                lyrics.IsJapanesePronunciationEnabled, lyrics.IsKoreanPronunciationEnabled),
+            ArtistSplitSymbols: state.Preferences.ArtistSplitSymbols, AutoArtistImage: state.Preferences.IsAutoArtistImageEnabled);
     }
 
     private void TargetChanged(object? sender, EventArgs e)
@@ -143,7 +145,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
                 favoritesAutomation,
                 versionsAutomation,
                 (query, grant, token) => shadersAutomation.ExecuteAsync(query.Shaders!, grant, token),
-                (query, _, token) => maintenanceAutomation.ExecuteAsync(query.Maintenance!, token));
+                (query, _, token) => maintenanceAutomation.ExecuteAsync(query.Maintenance!, token), artistImages, maintenanceAutomation);
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
             _configuredPolicy = policy;
             _expiration?.Stop();

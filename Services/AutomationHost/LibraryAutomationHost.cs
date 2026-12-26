@@ -19,7 +19,8 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
     FavoritesAutomationService? runFavorites = null,
     VersionsAutomationService? runVersions = null,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runShaders = null,
-    Func<Query, Registration, CancellationToken, Task<Reply>>? runMaintenance = null)
+    Func<Query, Registration, CancellationToken, Task<Reply>>? runMaintenance = null,
+    ArtistImageService? artistImages = null, IMaintenanceRuntime? runtime = null)
 {
     private const int MaxPipeInstances = 16;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -114,7 +115,7 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
     }
 
     internal static bool CompatibleUpgrade(Registration previous, Registration? registered) =>
-        registered is { Schema: 27 or 28 } && previous.Schema == Wire.SupportedMain &&
+        registered is { Schema: 27 or 28 or 29 } && previous.Schema == Wire.SupportedMain &&
         registered with { Schema = Wire.SupportedMain } == previous;
 
     internal static int ResolveExistingTier(Registration previous, bool same, bool match, long now)
@@ -214,6 +215,39 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
         return await runPlayback(query, grant, token).ConfigureAwait(false);
+    }
+
+    private async Task<bool> PublishArtAsync(int? musicId, string? artist)
+    {
+        if (!service.CanConfirmAutomationPublication) return false;
+        if (musicId != null)
+        {
+            await service.PublishLibraryChangesAsync(CancellationToken.None, refreshAllViews: true).ConfigureAwait(false);
+            return service.CanConfirmAutomationPublication;
+        }
+        if (artist == null || artistImages == null) return false;
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                if (service.CanConfirmAutomationPublication) artistImages.InvalidateManual();
+                done.TrySetResult(service.CanConfirmAutomationPublication);
+            }
+            catch (Exception error) { done.TrySetException(error); }
+        }) != true) return false;
+        return await done.Task.WaitAsync(lifetime).ConfigureAwait(false);
+    }
+
+    private async Task<Reply> RunExtensionAsync(Query query, CommandDescription description, Registration grant, CancellationToken token)
+    {
+        var context = new AutomationContext(query, grant, location.Local, database.DatabasePath, true, token,
+            (_, action) => database.RunInTransactionAsync(db => action(db.Handle)),
+            () => service.EnterAutomationMetadataAsync(token), PublishArtAsync,
+            () => LibraryOperationGate.EnterAsync(token, reportBusy: false), runtime);
+        try { return await context.ExecuteAsync(description).ConfigureAwait(false); }
+        catch (SQLiteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
+        catch (SQLiteException error) { throw MapSqliteException(error); }
     }
 
     private async Task<Reply> RunSnapshotAsync(Query query, Registration grant, CancellationToken token)
@@ -576,9 +610,15 @@ internal sealed class LibraryAutomationHost(SQLiteAsyncConnection database, Libr
                         int tier = AutomationCommands.EffectiveTier(grant);
                         AutomationCommands.Authorize(description, grant);
                         bool mutates = description.Mutates;
-                        settingsMutation = mutates && description.Kind is Execution.Live or Execution.Collection;
+                        settingsMutation = mutates && description.Kind is Execution.Live or Execution.Collection or Execution.Extension;
                         if (settingsMutation) BeginSettingsMutation();
-                        if (description.Kind == Execution.Collection)
+                        if (description.Kind == Execution.Extension)
+                        {
+                            if (mutates && query.Jobs?.Worker != true) await _writeGate.WaitAsync(token).ConfigureAwait(false);
+                            try { result = await RunExtensionAsync(query, description, grant, token).ConfigureAwait(false); }
+                            finally { if (mutates && query.Jobs?.Worker != true) _writeGate.Release(); }
+                        }
+                        else if (description.Kind == Execution.Collection)
                         {
                             await _writeGate.WaitAsync(token).ConfigureAwait(false);
                             try

@@ -12,7 +12,7 @@ namespace WinUIMusicPlayer.Services.Automation;
 // 旧批次与关系写入共用主键。先查回执，再访问导入源或校验可能已经改变的集合。
 internal static class CollectionReceipts
 {
-    internal sealed record Saved(Reply Result, string? OutputDigest);
+    internal sealed record Saved(Reply Result, string? OutputDigest, string Command);
 
     internal static Saved? Find(sqlite3 db, Registration grant, string id, string? digest)
     {
@@ -26,7 +26,7 @@ internal static class CollectionReceipts
         if (row.Text(0) == null) return null;
         if (row.Number(4) <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) throw new InvalidDataException("history_expired");
         return new(JsonSerializer.Deserialize(row.Text(2)!, AutomationJson.Default.Reply)
-            ?? throw new InvalidDataException("storage_error"), row.Text(3));
+            ?? throw new InvalidDataException("storage_error"), row.Text(3), row.Text(0)!);
     }
 
     internal static string Serialize(Reply result)
@@ -69,7 +69,10 @@ internal static class CollectionReceipts
         string path = (reply.Playlist?.Export?.OutputPath ?? reply.Favorites?.Export?.OutputPath)!;
         try
         {
-            if (CollectionFiles.Inspect(path, token).Digest != saved.OutputDigest)
+            bool confirmed = saved.Command is "artists image-set" or "artists image-reset"
+                ? ArtActions.ConfirmPortrait(saved, grant, AutomationIdentity.Local)
+                : path != null && CollectionFiles.Inspect(path, token).Digest == saved.OutputDigest;
+            if (!confirmed)
                 return reply with { Code = "outcome_unknown" };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

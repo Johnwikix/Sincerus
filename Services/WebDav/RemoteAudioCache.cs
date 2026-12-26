@@ -2,8 +2,6 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -33,7 +31,7 @@ public sealed class RemoteAudioCache
     public event Action? ContentsChanged;
 
     internal static string GetKey(string resource, WebDavEntry entry) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(resource + "\n" + entry.ETag + "\n" + entry.Modified + "\n" + entry.Length)));
+        WebDavCachePaths.AudioKey(resource, entry.ETag, entry.Modified, entry.Length);
 
     internal readonly record struct CompleteFileAvailability(int Revision, bool Exists);
 
@@ -269,12 +267,21 @@ public sealed class RemoteAudioCache
             return total;
         }
     }
-    public void Clear()
+    public void Clear() => Clear(null);
+
+    internal void Clear(string? expectedRoot, string? packageLocal = null)
     {
         lock (_gate)
         {
+            if (expectedRoot != null && !string.Equals(Path.TrimEndingDirectorySeparator(expectedRoot), _policy?.Root,
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("owner_busy");
             if (string.IsNullOrEmpty(_directory) || !Directory.Exists(_directory)) return;
-            if (HasReparsePointAncestor(_directory)) return;
+            if (HasReparsePointAncestor(_directory, packageLocal))
+            {
+                if (expectedRoot != null) throw new InvalidDataException("unsupported_location");
+                return;
+            }
             _generation++;
             Interlocked.Increment(ref _contentsRevision);
             foreach (string path in _active)
@@ -282,6 +289,11 @@ public sealed class RemoteAudioCache
             foreach (string path in Directory.EnumerateFiles(_directory, "*.audio"))
             {
                 if (_active.Contains(path)) continue;
+                if (expectedRoot != null)
+                {
+                    var key = Path.GetFileNameWithoutExtension(path.AsSpan());
+                    if (key.Length != 64 || key.IndexOfAnyExcept("0123456789ABCDEF") >= 0) continue;
+                }
                 try
                 {
                     if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
@@ -296,13 +308,15 @@ public sealed class RemoteAudioCache
         ContentsChanged?.Invoke();
     }
 
-    private static bool HasReparsePointAncestor(string directory)
+    private static bool HasReparsePointAncestor(string directory, string? packageLocal = null)
     {
         try
         {
             string? current = Path.GetFullPath(directory);
             while (!string.IsNullOrEmpty(current))
             {
+                // LocalState 本身可由 Windows 重定向。只允许调用者提供已经核验的本包根，仍逐级检查所有子目录。
+                if (packageLocal != null && current.Equals(packageLocal, StringComparison.OrdinalIgnoreCase)) break;
                 if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return true;
                 string? parent = Path.GetDirectoryName(current);
                 if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase)) break;

@@ -181,10 +181,22 @@ internal static partial class AutomationCollectionQueries
         int MusicSourceId, int CueTrackNo, bool IsMissing, bool IsDetached, bool IsCueContainer, bool CueMappingActive,
         string? MusicPath, string? CuePath, long StartSample, long EndSample, int SampleRate)
     {
-        internal bool IsUnavailable =>
-            ResolvedMusicId is not > 0 || IsDetached || IsCueContainer ||
-            CueTrackNo > 0 && !CueMappingActive || IsMissing && MusicSourceId == 0 ||
-            M3u8Cue is not null && !MusicPlaylistEntry.MatchesCueRange(M3u8CueStart, M3u8CueStop, StartSample, EndSample, SampleRate);
+        internal bool IsUnavailable => UnavailableReason(ResolvedMusicId, IsDetached, IsCueContainer, CueTrackNo,
+            CueMappingActive, IsMissing, MusicSourceId, M3u8Cue, M3u8CueStart, M3u8CueStop,
+            StartSample, EndSample, SampleRate) != null;
+    }
+
+    internal static string? UnavailableReason(int? resolved, bool detached, bool container, int cueTrackNo,
+        bool cueActive, bool missing, int source, string? cue, string? start, string? stop,
+        long startSample, long endSample, int sampleRate)
+    {
+        if (resolved is not > 0) return "unresolved";
+        if (detached) return "detached";
+        if (container) return "container";
+        if (cueTrackNo > 0 && !cueActive) return "cue_inactive";
+        if (missing && source == 0) return "missing";
+        return cue != null && !MusicPlaylistEntry.MatchesCueRange(start, stop, startSample, endSample, sampleRate)
+            ? "cue_range_changed" : null;
     }
 
     // 修订值与导出必须选择相同版本。

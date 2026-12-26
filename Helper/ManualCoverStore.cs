@@ -11,6 +11,8 @@ namespace WinUIMusicPlayer.Helper;
 // thumbnails participate in the normal cover quota and cache clear.
 internal static class ManualCoverStore
 {
+    internal static readonly SemaphoreSlim ArtistGate = new(1, 1);
+
     internal static string ArtistPath(string root, string name)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name.ToUpperInvariant())));

@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+#if !SINCERUS_CLI
 using System.Threading;
 using WinUIMusicPlayer.Model;
+#endif
 
 namespace WinUIMusicPlayer.Utils
 {
+#if !SINCERUS_CLI
     public static class ArtistHelper
     {
         private const int NameCacheLimit = 4096;
@@ -29,7 +32,7 @@ namespace WinUIMusicPlayer.Utils
                     return cached;
             }
 
-            var names = SplitCore(author, splitters);
+            var names = ArtistNameParser.SplitCore(author, splitters);
             lock (s_cacheLock)
             {
                 if (s_nameCache.Count >= NameCacheLimit)
@@ -102,7 +105,52 @@ namespace WinUIMusicPlayer.Utils
             };
         }
 
-        private static string[] SplitCore(string author, string[] splitters)
+        private static bool SegmentEquals(ReadOnlySpan<char> segment, string name)
+        {
+            return segment.Trim().Equals(name.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int SeparatorAt(ReadOnlySpan<char> s, int i, string[] splitters)
+        {
+            int best = 0;
+            for (int k = 0; k < splitters.Length; k++)
+            {
+                var sep = splitters[k];
+                int sepLen = sep.Length;
+                if (sepLen <= best) continue;
+                if (sepLen <= s.Length - i && s.Slice(i, sepLen).SequenceEqual(sep.AsSpan()))
+                    best = sepLen;
+            }
+            return best;
+        }
+    }
+#endif
+
+    internal static class ArtistNameParser
+    {
+        internal static string[] ParseArtistSplitSymbols(string symbols)
+        {
+            if (string.IsNullOrWhiteSpace(symbols))
+                return [];
+
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var segment in symbols.Split(','))
+            {
+                if (segment.Length == 0)
+                {
+                    if (seen.Add(",")) list.Add(",");
+                    continue;
+                }
+                foreach (var token in segment.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (seen.Add(token)) list.Add(token);
+                }
+            }
+            return list.ToArray();
+        }
+
+        internal static string[] SplitCore(string author, string[] splitters)
         {
             if (splitters.Length == 0)
                 return [author.Trim()];
@@ -135,25 +183,6 @@ namespace WinUIMusicPlayer.Utils
             if (names.Count == 0)
                 return [author.Trim()];
             return names.ToArray();
-        }
-
-        private static bool SegmentEquals(ReadOnlySpan<char> segment, string name)
-        {
-            return segment.Trim().Equals(name.AsSpan(), StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static int SeparatorAt(ReadOnlySpan<char> s, int i, string[] splitters)
-        {
-            int best = 0;
-            for (int k = 0; k < splitters.Length; k++)
-            {
-                var sep = splitters[k];
-                int sepLen = sep.Length;
-                if (sepLen <= best) continue;
-                if (sepLen <= s.Length - i && s.Slice(i, sepLen).SequenceEqual(sep.AsSpan()))
-                    best = sepLen;
-            }
-            return best;
         }
     }
 }

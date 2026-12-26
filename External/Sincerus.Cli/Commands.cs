@@ -8,7 +8,7 @@ using WinUIMusicPlayer.Services.Automation;
 
 namespace Sincerus.Cli;
 
-internal static class Commands
+internal static partial class Commands
 {
     internal static bool InPackage()
     {
@@ -53,7 +53,7 @@ internal static class Commands
             "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" or "remote_invalid_response" => 8,
-            "queue_cleared_pause_unconfirmed" or "state_conflict" or "request_reused" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
+            "queue_cleared_pause_unconfirmed" or "state_conflict" or "request_reused" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
             _ => 6
         };
     }
@@ -75,6 +75,8 @@ internal static class Commands
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(description.Timeout));
             timeout.Token.ThrowIfCancellationRequested();
+            if (query.Maintenance != null && description.Kind == Execution.Extension)
+                query = query with { Maintenance = query.Maintenance with { Details = true } };
             if (query.Command is "favorites" or "playlists" or "versions")
                 query = query with { CollectionMetadata = true };
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
@@ -195,7 +197,7 @@ internal static class Commands
             }, token, () => fileOwner = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy"));
         }
 
-        if (description.Kind is Execution.Snapshot or Execution.Collection)
+        if (description.Kind is Execution.Snapshot or Execution.Collection or Execution.Extension)
         {
             using var handoff = CancellationTokenSource.CreateLinkedTokenSource(token);
             // 离线端不持有 player.gate。长查询期间低频探测播放器接管请求，由 SQLite 进度回调让出 .owner。
@@ -212,6 +214,18 @@ internal static class Commands
             }, null, 250, 250);
             try
             {
+                if (description.Kind == Execution.Extension)
+                {
+                    string path;
+                    using (var initial = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy"))
+                        path = initial.ActivePath;
+                    var context = new AutomationContext(query, grant, location.Local, path, false, handoff.Token, (write, action) =>
+                    {
+                        Read(action, write);
+                        return Task.CompletedTask;
+                    }, holdFiles: () => LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy"));
+                    return await context.ExecuteAsync(description);
+                }
                 if (description.Kind == Execution.Collection)
                 {
                     var op = new CollectionOperation { Preview = query.DryRun || query.Favorites is { Action: "import-m3u8", Apply: not true } };
@@ -350,6 +364,13 @@ internal static class Commands
     {
         static InvalidDataException Invalid() => new("invalid_arguments");
         static int Number(string value) => int.TryParse(value, out int number) && number > 0 ? number : throw Invalid();
+        if (args.Length >= 2)
+        {
+            string action = args[0] + " " + args[1];
+            if (CatalogActions.Descriptions.Any(d => d.Command == action)) return ParseCatalog(args);
+            if (ArtActions.Descriptions.Any(d => d.Command == action)) return ParseArt(args);
+            if (JobActions.Descriptions.Any(d => d.Command == action)) return ParseJobs(args);
+        }
         string command = args switch
         {
             ["capabilities", ..] => "capabilities",
@@ -1166,6 +1187,7 @@ internal static class Commands
         int? sourceId = null;
         long? issueId = null;
         string? resolution = null;
+        bool dryRun = false;
         string mode = "auto";
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1174,6 +1196,7 @@ internal static class Commands
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
             if (option == "--json") continue;
+            if (option == "--dry-run") { dryRun = true; continue; }
             if (++i >= args.Length) throw Invalid();
             string value = args[i];
             switch (option)
@@ -1188,7 +1211,7 @@ internal static class Commands
             }
         }
 
-        var maintenance = new MaintenanceCommand(action, scope, folderId, sourceId, issueId, resolution);
+        var maintenance = new MaintenanceCommand(action, scope, folderId, sourceId, issueId, resolution, dryRun);
         var query = new Query("maintenance", Maintenance: maintenance);
         query.Validate();
         return (query, mode);

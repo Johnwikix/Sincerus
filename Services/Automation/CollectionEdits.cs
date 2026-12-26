@@ -160,7 +160,7 @@ internal sealed class CollectionEdits(Query query, CommandDescription command, R
                 publish();
                 published = true;
             }), token).ConfigureAwait(false);
-            return await CollectionReceipts.ResolveAsync(new(reply, outputDigest), transaction, grant, Verify, token).ConfigureAwait(false);
+            return await CollectionReceipts.ResolveAsync(new(reply, outputDigest, command.Command), transaction, grant, Verify, token).ConfigureAwait(false);
         }
         catch (Exception) when (published)
         {

@@ -10,6 +10,10 @@ namespace WinUIMusicPlayer.Services.WebDav;
 public static class WebDavCachePaths
 {
     public static string Root(string cacheRoot) => Path.Combine(Path.GetFullPath(cacheRoot), "WebDav");
+    // 保持已发布缓存文件名的日期和长度格式，命令行与播放器共享身份推导。
+    internal static string AudioKey(string resource, string etag, DateTimeOffset? modified, long length) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(resource + "\n" + etag + "\n" + modified + "\n" + length)));
+
     public static string Audio(string cacheRoot) => Path.Combine(Root(cacheRoot), "Audio");
     public static string Covers(string cacheRoot) => Path.Combine(Root(cacheRoot), "Covers");
     public static string Cover(string cacheRoot, string imageHash) =>

@@ -5,7 +5,7 @@ using WinUIMusicPlayer.Services.Automation;
 namespace Sincerus.Cli;
 
 // 工具目录和参数白名单使用同一份定义。任何参数都不能指定程序、文件、SQL、授权或任意 CLI 选项。
-internal sealed class McpTools(int access)
+internal sealed partial class McpTools(int access)
 {
     private sealed record Tool(string Name, string Description, string Required = "", string Optional = "")
     {
@@ -19,6 +19,9 @@ internal sealed class McpTools(int access)
     private const string UndoOptions = "onlyMusicId onlyFields " + Settings;
     private static readonly Tool[] Catalog =
     [
+        .. CatalogTools,
+        .. ArtTools,
+        .. JobsTools,
         new("capabilities", "Discover commands, execution routes and current grant. Filter by CLI command or request only currently available actions.", Optional: "command available"),
         new("library_status", "Check library, instance and current player grant. Tier 1 is read-only (access=1). Tier 2, Manage library and player (access=3, allowFileWrites=false), can also change settings, export or overwrite external M3U/M3U8 files, delete remote playlists and clear caches. Tier 3, Also write tags and lyrics (access=3, allowFileWrites=true), adds local FLAC/MP3 tag and .lrc writes."),
         new("library_compact", "Inspect reclaimable space, expired CLI batches, and strictly safe orphan rows. Mutating flags (archiveExpired, pruneOrphans, vacuum) require mcp --access write and DB write permission. Never combine dryRun with mutating flags.", Optional: "dryRun archiveExpired pruneOrphans vacuum"),
@@ -94,15 +97,15 @@ internal sealed class McpTools(int access)
         new("shaders_select", "Switch the active background shader to a Ready shaderId (never bypasses TDR quarantine). Online-only, tier 2+.", "shaderId"),
         new("shaders_set_params", "Validate and persist one or more shader parameter values (Slider/Toggle 0|1/Choice index) for shaderId. Online-only, tier 2+.", "shaderId params"),
         new("shaders_reset_params", "Reset specified parameter keys (or all parameters) of a shader (defaults to active shader). Online-only, tier 2+.", Optional: "shaderId keys"),
-        new("maintenance_sources", "List configured local library folders and remote sources (sanitized: no paths, credentials or URLs). Online-only.", Optional: ""),
+        new("maintenance_sources", "List configured local library folders and remote sources (sanitized: no paths, credentials or URLs). Offline omits live progress.", Optional: ""),
         new("maintenance_scan_status", "Read current local library busy flag and remote source scan statuses. Online-only.", Optional: ""),
         new("maintenance_scan_trigger", "Queue a non-blocking local folder or remote source scan (at most one of scope, folderId or sourceId). Returns immediately without waiting for scan completion. Online-only, tier 2+.", Optional: "scope folderId sourceId"),
         new("maintenance_sync_status", "Read remote sync configuration and status across sources (sanitized: no credentials or URLs). Online-only.", Optional: "sourceId"),
         new("maintenance_sync_issues", "List unresolved remote sync conflicts/issues (optionally filtered by sourceId). Online-only.", Optional: "sourceId"),
         new("maintenance_sync_resolve", "Resolve a remote sync issue using keep-local, use-remote or retry when permitted by issue flags. Online-only, tier 2+.", "sourceId issueId resolution"),
         new("maintenance_analysis_status", "Read current audio analysis progress snapshot (enabled, running, completed, discovered, pending, failed, phase). Online-only.", Optional: ""),
-        new("maintenance_cache_stats", "Read cache disk usage breakdown (no raw cache paths). Online-only.", Optional: ""),
-        new("maintenance_cache_trim", "Clear remote audio cache and/or CLI transcoded audio cache (scope: audio|cli-audio|all). Online-only, tier 2+.", Optional: "scope")
+        new("maintenance_cache_stats", "Read cache disk usage breakdown. WebDAV includes remote audio. Uncounted scopes are reported.", Optional: ""),
+        new("maintenance_cache_trim", "Clear remote audio cache and/or CLI transcoded audio cache. Offline and dryRun require scope cli-audio. audio and all require the player.", Optional: "scope dryRun")
     ];
 
     private static JsonObject Text(int max) => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = max };
@@ -305,6 +308,18 @@ internal sealed class McpTools(int access)
         _ => throw new InvalidOperationException()
     };
 
+    private bool Restricted(Tool tool, string key) => tool.Definition.Kind == Execution.Extension &&
+        (access < 2 && key is "includePath" or "export" || access < 3 && key is "asJob" or "requestId");
+
+    private JsonObject FieldSchema(Tool tool, string key)
+    {
+        if (key == "mode" || tool.Definition.Kind != Execution.Extension || tool.Name.StartsWith("maintenance_", StringComparison.Ordinal))
+            return Schema(key, tool.Name == "batch_preview", tool.Name);
+        if (CatalogActions.Descriptions.Contains(tool.Definition)) return CatalogSchema(key, tool.Name);
+        if (ArtActions.Descriptions.Contains(tool.Definition)) return ArtSchema(key, tool.Name);
+        return JobsSchema(key, tool.Name);
+    }
+
     internal JsonObject List()
     {
         var list = new JsonArray();
@@ -320,9 +335,9 @@ internal sealed class McpTools(int access)
                     continue;
                 if (tool.Name is "playlists_export_m3u8" or "favorites_export_m3u8" && access < 3 && key is "outputPath" or "overwrite" or "requestId" or "dryRun")
                     continue;
-                properties[key] = Schema(key, tool.Name == "batch_preview", tool.Name);
+                if (!Restricted(tool, key)) properties[key] = FieldSchema(tool, key);
             }
-            bool writes = tool.Definition.Mutates || compactWritable || exportWritable;
+            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || tool.Name == "library_doctor" && access >= 3;
             list.Add((JsonNode)new JsonObject
             {
                 ["name"] = tool.Name, ["description"] = tool.Description + " " + tool.Definition.Help +
@@ -349,7 +364,7 @@ internal sealed class McpTools(int access)
         {
             if (args.ValueKind != JsonValueKind.Object) throw Invalid();
             foreach (var p in args.EnumerateObject())
-                if (tool.Definition.Kind == Execution.Collection && access < 3 && p.Name is "requestId" or "dryRun" ||
+                if (Restricted(tool, p.Name) || tool.Definition.Kind == Execution.Collection && access < 3 && p.Name is "requestId" or "dryRun" ||
                     !tool.Keys.Contains(p.Name) || p.Value.ValueKind == JsonValueKind.Null ||
                     access < 3 && p.Name is "archiveExpired" or "pruneOrphans" or "vacuum" or "outputPath" or "overwrite")
                     throw Invalid();
@@ -367,6 +382,16 @@ internal sealed class McpTools(int access)
         foreach (string key in tool.RequiredKeys)
             if (!Get(key, out _)) throw Invalid();
 
+        if (tool.Definition.Kind == Execution.Extension && !name.StartsWith("maintenance_", StringComparison.Ordinal))
+        {
+            var extension = CatalogActions.Descriptions.Contains(tool.Definition) ? BindCatalog(name, args) :
+                ArtActions.Descriptions.Contains(tool.Definition) ? BindArt(name, args) : BindJobs(name, args);
+            string route = Str("mode") ?? "auto";
+            var action = AutomationCommands.Describe(extension);
+            if (action.Command != tool.Definition.Command || action.Access > access ||
+                route is not ("auto" or "online" or "offline")) throw Invalid();
+            return (extension, route);
+        }
         string command = name switch
         {
             "capabilities" => "capabilities",
@@ -651,7 +676,7 @@ internal sealed class McpTools(int access)
                 FolderId: OptNum("folderId"),
                 SourceId: OptNum("sourceId"),
                 IssueId: OptLong("issueId"),
-                Resolution: Str("resolution"));
+                Resolution: Str("resolution"), DryRun: Flag("dryRun"));
         }
         var query = new Query(command,
             command is "tracks" or "missing" or "original_missing" or "batch" ? Num("limit", 20) : 20,

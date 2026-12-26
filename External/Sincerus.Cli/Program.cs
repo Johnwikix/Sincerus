@@ -13,7 +13,7 @@ internal sealed record ProbeResult(string Code, int? Schema = null, int? SongSch
 [JsonSerializable(typeof(ProbeResult))]
 internal partial class ProbeJson : JsonSerializerContext;
 
-internal static class Program
+internal static partial class Program
 {
     private static int Main(string[] args)
     {
@@ -23,6 +23,7 @@ internal static class Program
             PrintUsage();
             return 0;
         }
+        if (args is ["--run-library-job", var id]) return Commands.WorkAsync(id).GetAwaiter().GetResult();
         if (args is ["mcp", ..]) return McpServer.RunAsync(args).GetAwaiter().GetResult();
         if (args is not ["library", "probe"]) return Commands.RunAsync(args).GetAwaiter().GetResult();
 #endif
@@ -142,11 +143,13 @@ internal static class Program
               sincerus-cli.exe shaders select (<shaderId> | --shader-id <id>)
               sincerus-cli.exe shaders set-params (<shaderId> | --shader-id <id>) (--param <key=val>... | --input <file|->)
               sincerus-cli.exe shaders reset-params [<shaderId> | --shader-id <id>] [--keys <k1,k2,...>]
-              sincerus-cli.exe maintenance sources|scan-status|analysis-status|cache-stats
+              sincerus-cli.exe maintenance sources
+              sincerus-cli.exe maintenance scan-status|analysis-status
+              sincerus-cli.exe maintenance cache-stats
               sincerus-cli.exe maintenance scan-trigger [--scope local|remote|all | --folder-id <id> | --source-id <id>]
               sincerus-cli.exe maintenance sync-status|sync-issues [--source-id <id>]
               sincerus-cli.exe maintenance sync-resolve --source-id <id> --issue-id <id> --resolution <keep-local|use-remote|retry>
-              sincerus-cli.exe maintenance cache-trim [--scope audio|cli-audio|all]
+              sincerus-cli.exe maintenance cache-trim [--scope audio|cli-audio|all] [--dry-run] (offline and preview require cli-audio)
               sincerus-cli.exe mcp [--access read|export|write]
 
             All commands return UTF-8 JSON (except --help).
@@ -160,7 +163,7 @@ internal static class Program
               Sincerus -> Settings -> General -> Command-line and MCP access
             """;
         const string prefix = "  sincerus-cli.exe ";
-        foreach (string line in usage.Split('\n'))
+        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp).Split('\n'))
         {
             string text = line.TrimEnd();
             if (text.StartsWith(prefix, StringComparison.Ordinal))

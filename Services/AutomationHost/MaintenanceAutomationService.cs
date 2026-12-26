@@ -26,7 +26,7 @@ public sealed class MaintenanceAutomationService(
     AppState appState,
     AddFolderViewModel addFolderViewModel,
     WebDavSourcesViewModel webDavSourcesViewModel,
-    ILogger<MaintenanceAutomationService> logger)
+    ILogger<MaintenanceAutomationService> logger) : IMaintenanceRuntime
 {
     internal async Task<Reply> ExecuteAsync(MaintenanceCommand command, CancellationToken token)
     {
@@ -35,15 +35,12 @@ public sealed class MaintenanceAutomationService(
         {
             return command.Action switch
             {
-                "sources" => await SourcesAsync(token).ConfigureAwait(false),
                 "scan-status" => await ScanStatusAsync(token).ConfigureAwait(false),
                 "scan-trigger" => await ScanTriggerAsync(command, token).ConfigureAwait(false),
                 "sync-status" => await SyncStatusAsync(command, token).ConfigureAwait(false),
                 "sync-issues" => await SyncIssuesAsync(command, token).ConfigureAwait(false),
                 "sync-resolve" => await SyncResolveAsync(command, token).ConfigureAwait(false),
                 "analysis-status" => AnalysisStatus(),
-                "cache-stats" => await CacheStatsAsync(token).ConfigureAwait(false),
-                "cache-trim" => await CacheTrimAsync(command, token).ConfigureAwait(false),
                 _ => throw new InvalidDataException("invalid_arguments")
             };
         }
@@ -59,26 +56,6 @@ public sealed class MaintenanceAutomationService(
         {
             throw new InvalidDataException("state_conflict", ex);
         }
-    }
-
-    private async Task<Reply> SourcesAsync(CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        var folders = await database.GetFoldersWithSongCountsAsync(token).ConfigureAwait(false);
-        var remotes = await database.GetRemoteSourcesAsync().ConfigureAwait(false);
-
-        var localList = folders.Select(f => new LocalFolderSummaryInfo(
-            Id: f.Id,
-            Name: f.Name ?? "",
-            Type: f.Type ?? "",
-            IsExternalImport: f.IsExternalImport,
-            SongCount: f.SongCount)).ToList();
-
-        var remoteList = remotes.Select(ToRemoteBrief).ToList();
-        return new("ok", Maintenance: new(
-            "sources",
-            LocalFolders: localList,
-            RemoteSources: remoteList));
     }
 
     private async Task<Reply> ScanStatusAsync(CancellationToken token)
@@ -297,91 +274,24 @@ public sealed class MaintenanceAutomationService(
                 CurrentTitle: string.IsNullOrEmpty(p.CurrentTitle) ? null : p.CurrentTitle)));
     }
 
-    private async Task<Reply> CacheStatsAsync(CancellationToken token)
+    RemoteSourceBriefInfo IMaintenanceRuntime.WithProgress(RemoteSourceBriefInfo source)
     {
-        token.ThrowIfCancellationRequested();
-        string root = appState.Preferences.MusicCoverCache ?? "";
-        var stats = await Task.Run(() => ComputeCacheStats(root), token).ConfigureAwait(false);
-        return new("ok", Maintenance: new("cache-stats", CacheStats: stats));
+        var scan = webDavLibrary.GetStatus(source.SourceId);
+        return source with
+        {
+            ScanPhase = scan?.Phase, ScanFound = scan?.Found, ScanTagged = scan?.Tagged,
+            ScanError = string.IsNullOrEmpty(scan?.Error) ? null : "scan_failed"
+        };
     }
 
-    private async Task<Reply> CacheTrimAsync(MaintenanceCommand command, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        string scope = command.Scope ?? "all";
-        string root = appState.Preferences.MusicCoverCache ?? "";
-        bool clearAudio = scope is "audio" or "all";
-        bool clearCliAudio = scope is "cli-audio" or "all";
+    (bool Enabled, long? Limit) IMaintenanceRuntime.Policy => (remoteAudioCache.Enabled, remoteAudioCache.Policy?.LimitBytes);
 
-        var (before, after) = await Task.Run(() =>
-        {
-            long sizeBefore = ComputeCacheStats(root).TotalBytes;
-            if (clearAudio) remoteAudioCache.Clear();
-            if (clearCliAudio) AutomationAudioCache.Clear(root);
-            long sizeAfter = ComputeCacheStats(root).TotalBytes;
-            return (sizeBefore, sizeAfter);
-        }, token).ConfigureAwait(false);
+    string IMaintenanceRuntime.CacheRoot => AppSettings.MusicCoverCache;
+    long IMaintenanceRuntime.CacheRevision => AppSettings.CacheRevision;
+    void IMaintenanceRuntime.ClearRemote(string root) => remoteAudioCache.Clear(root, AutomationIdentity.Local);
 
+    void IMaintenanceRuntime.Refresh() =>
         App.MainWindow?.DispatcherQueue.TryEnqueue(() => _ = webDavSourcesViewModel.RefreshCacheSizeAsync());
-
-        return new("ok", Maintenance: new(
-            "cache-trim",
-            CacheTrim: new(
-                Scope: scope,
-                SizeBeforeBytes: before,
-                SizeAfterBytes: after,
-                ReclaimedBytes: Math.Max(0, before - after),
-                RemoteAudioCleared: clearAudio,
-                CliAudioCleared: clearCliAudio)));
-    }
-
-    private CacheStatsInfo ComputeCacheStats(string root)
-    {
-        long legacy = string.IsNullOrWhiteSpace(root) ? 0 : CacheSizeCalculator.GetLegacyCoverBytes(root);
-        long cacheDir = string.IsNullOrWhiteSpace(root) ? 0 : SumDirectory(Path.Combine(root, "Cache"));
-        long webDav = string.IsNullOrWhiteSpace(root) ? 0 : SumDirectory(Path.Combine(root, "WebDav"));
-        long analysis = string.IsNullOrWhiteSpace(root) ? 0 : SumDirectory(Path.Combine(root, "Analysis"));
-        long cliAudio = string.IsNullOrWhiteSpace(root) ? 0 : SumDirectory(Path.Combine(root, "CliAudio"));
-        long remoteAudio = remoteAudioCache.GetSize();
-        long total = legacy + cacheDir + webDav + analysis + cliAudio;
-        return new(
-            TotalBytes: total,
-            LegacyCoverBytes: legacy,
-            CacheBytes: cacheDir,
-            WebDavBytes: webDav,
-            RemoteAudioBytes: remoteAudio,
-            AnalysisBytes: analysis,
-            CliAudioBytes: cliAudio,
-            RemoteAudioCacheEnabled: remoteAudioCache.Enabled,
-            DiskLimitBytes: remoteAudioCache.Policy?.LimitBytes);
-    }
-
-    private static long SumDirectory(string directory)
-    {
-        long size = 0;
-        try
-        {
-            var folder = new DirectoryInfo(directory);
-            if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0)
-                return 0;
-            var options = new EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                IgnoreInaccessible = false,
-                AttributesToSkip = FileAttributes.ReparsePoint
-            };
-            foreach (var file in folder.EnumerateFiles("*", options))
-            {
-                try { size += file.Length; }
-                catch (FileNotFoundException) { }
-                catch (DirectoryNotFoundException) { }
-            }
-        }
-        catch (DirectoryNotFoundException) { }
-        catch (UnauthorizedAccessException) { }
-        catch (IOException) { }
-        return size;
-    }
 
     private async Task<List<WebDavSource>> ResolveSyncCapableRemotesAsync(int? sourceId)
     {

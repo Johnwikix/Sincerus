@@ -1,3 +1,11 @@
+## 2026-12-26 曲库浏览、体检任务、受管备份与图片管理
+
+- `External/Sincerus.Cli` 与 `Services/Automation` 新增 29 个 MCP 工具，read / export / write 共 51 / 55 / 113 个。76 个完整双模，歌单导入及缓存清理部分双模。
+- `CatalogActions*.cs` 增加版本详情、专辑、艺术家及目录浏览、重复与失效条目检查，体检支持分页或持久任务。文件和图片查重的续页进度保存在包内临时目录，最长 6 小时。
+- `LibraryDatabaseMigration.Jobs.cs` 升级至 v30。`JobActions*.cs` 增加任务回执、取消与恢复，`ManagedBackups.cs` 在单独受管目录发布经独立校验的主库备份。
+- `ArtActions*.cs` 提供曲目图片和艺术家头像查询及预演式编辑，手动覆盖与音频原件分开保存。
+- `MaintenanceQueries.cs` 增加双模来源与缓存占用，CLI 音频缓存支持预演和离线清理，远程音频仍依赖播放器，仅清理受管文件，播放占用项释放后删除。
+
 ## 2026-12-26 本地歌单、收藏、首选版本与 M3U8 支持离线编辑
 
 - `Services/Automation/CollectionEdits.cs` 与 `External/Sincerus.Cli` 共用 15 个动作，增加可选预演、修订条件与请求回执。MCP 31 / 35 / 84 个工具中 45 个完整支持双模，另 1 个歌单导入工具部分支持离线。本期新增 14 个完整双模动作和 1 个受限动作。

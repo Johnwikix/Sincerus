@@ -15,19 +15,20 @@ internal sealed record CommandCapability(string Command, string[] Routes, int Mi
     string? Reason, bool NeedsNetwork, bool NeedsEngine, bool Mutates, bool SupportsPreview,
     string? ReceiptKind, int Timeout, int? WriteTier = null, string? WriteMcpAccess = null, string[]? OnlineRequiredFor = null);
 
-internal enum Execution { Library, Snapshot, Collection, Live }
+internal enum Execution { Library, Snapshot, Collection, Extension, Live }
 
 internal sealed record CommandDescription(string Command, Execution Kind, int Access = 1, bool Mutates = false,
     bool Idempotent = true, bool OpenWorld = false, int Timeout = 30, bool NeedsNetwork = false, int? RequiredTier = null)
 {
     internal int MinTier => RequiredTier ?? (Access == 1 ? 1 : 2);
     internal bool OnlineOnly => Kind == Execution.Live;
-    internal bool OptionalWrite => Command is "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
+    internal bool OptionalWrite => Command is "library doctor" or "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
     internal bool NeedsEngine => Command.StartsWith("playback ", StringComparison.Ordinal);
-    internal bool SupportsPreview => Kind == Execution.Collection || Command is "library compact" or "batch preview" or "batch undo-plan" or
+    internal bool SupportsPreview => Kind == Execution.Collection || Command is "covers set" or "covers reset" or "artists image-set" or "artists image-reset" or "maintenance cache-trim" || Command is "library compact" or "batch preview" or "batch undo-plan" or
         "settings set" or "settings reset" or "favorites import-m3u8";
-    internal string? ReceiptKind => Kind == Execution.Collection ? "collection" : Mutates && Command.StartsWith("batch ", StringComparison.Ordinal) ? "batch" : null;
-    internal string[]? OnlineRequiredFor => Command == "playlists import-m3u8"
+    internal string? ReceiptKind => Kind == Execution.Extension && (Mutates || OptionalWrite) && Command != "maintenance cache-trim" ? (SupportsPreview ? "plan" : "job") :
+        Kind == Execution.Collection ? "collection" : Mutates && Command.StartsWith("batch ", StringComparison.Ordinal) ? "batch" : null;
+    internal string[]? OnlineRequiredFor => Command == "maintenance cache-trim" ? ["audio", "all"] : Command == "playlists import-m3u8"
         ? ["unindexed_media_scan", "cue_sheet_scan", "remote_cache_check"] : null;
     internal string Help => $"[{(OnlineOnly ? "live" : Kind == Execution.Snapshot ? "dual snapshot" : "dual")}, tier {MinTier}+, " +
         (OptionalWrite ? "optional write at tier 2+" : Mutates ? "changes state" : "read") + "]";
@@ -38,6 +39,9 @@ internal static class AutomationCommands
     // 每个可调用动作都需显式登记。MCP 的 playback_control 映射到五个独立动作。
     internal static readonly CommandDescription[] Catalog =
     [
+        .. CatalogActions.Descriptions,
+        .. ArtActions.Descriptions,
+        .. JobActions.Descriptions,
         new("capabilities", Execution.Snapshot),
         new("library status", Execution.Library),
         new("library compact", Execution.Library),
@@ -117,15 +121,15 @@ internal static class AutomationCommands
         new("shaders select", Execution.Live, Access: 3, Mutates: true),
         new("shaders set-params", Execution.Live, Access: 3, Mutates: true),
         new("shaders reset-params", Execution.Live, Access: 3, Mutates: true),
-        new("maintenance sources", Execution.Live),
+        new("maintenance sources", Execution.Extension),
         new("maintenance scan-status", Execution.Live),
         new("maintenance scan-trigger", Execution.Live, Access: 3, Mutates: true, Idempotent: false, OpenWorld: true, NeedsNetwork: true),
         new("maintenance sync-status", Execution.Live, OpenWorld: true),
         new("maintenance sync-issues", Execution.Live, OpenWorld: true),
         new("maintenance sync-resolve", Execution.Live, Access: 3, Mutates: true, OpenWorld: true, Timeout: 65),
         new("maintenance analysis-status", Execution.Live),
-        new("maintenance cache-stats", Execution.Live),
-        new("maintenance cache-trim", Execution.Live, Access: 3, Mutates: true, Timeout: 65),
+        new("maintenance cache-stats", Execution.Extension),
+        new("maintenance cache-trim", Execution.Extension, Access: 3, Mutates: true, Timeout: 65),
     ];
 
     private static readonly Dictionary<string, CommandDescription> Index = Catalog.ToDictionary(c => c.Command, StringComparer.Ordinal);
@@ -142,8 +146,12 @@ internal static class AutomationCommands
     internal static CommandDescription Describe(Query query)
     {
         query.Validate();
+        if (query.Jobs?.Worker == true) return JobActions.WorkerDescription;
         string command = query.Command switch
         {
+            "catalog" => query.Catalog!.Command,
+            "art" => query.Art!.Command,
+            "jobs" => query.Jobs!.Command,
             "capabilities" => "capabilities",
             "status" => "library status",
             "compact" => "library compact",
@@ -156,6 +164,12 @@ internal static class AutomationCommands
                 query.Shaders?.Action ?? query.Maintenance?.Action)
         };
         if (!Index.TryGetValue(command, out var description)) throw new InvalidDataException("invalid_arguments");
+        if (query.Catalog != null && CatalogActions.Descriptions.Contains(description))
+            return CatalogActions.Describe(query, description);
+        if (query.Art != null && ArtActions.Descriptions.Contains(description))
+            return ArtActions.Describe(query, description);
+        if (query.Jobs != null && JobActions.Descriptions.Contains(description)) return description;
+        if (query.Command is "catalog" or "art" or "jobs") throw new InvalidDataException("invalid_arguments");
         if (query.RequestId != null || query.IfRevision != null || query.DryRun)
         {
             if (description.Kind != Execution.Collection ||
@@ -167,6 +181,7 @@ internal static class AutomationCommands
             if (query.DryRun)
                 return description with { Mutates = false, Access = 3 };
         }
+        if (query.Maintenance?.DryRun == true) return description with { Mutates = false };
         if (query.Playlist is { Action: "remote-list", SourceId: null } ||
             query.Maintenance is { Action: "scan-trigger", Scope: "local" } or { Action: "scan-trigger", FolderId: not null })
             return description with { NeedsNetwork = false };

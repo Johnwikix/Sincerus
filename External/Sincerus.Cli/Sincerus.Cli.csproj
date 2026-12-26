@@ -17,12 +17,15 @@
   <ItemGroup>
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
     <PackageReference Include="z440.atl.core" Version="7.20.1" />
-    <Compile Include="../../Services/SongVersionPolicy.cs" />
-    <Compile Include="../../Utils/MusicFileTypes.cs" />
+    <Compile Include="../../Services/SongVersionPolicy.cs;../../Services/LibraryPath.cs" />
+    <Compile Include="../../Utils/MusicFileTypes.cs;../../Utils/ArtistHelper.cs" />
     <PackageReference Include="SQLitePCLRaw.core" Version="3.0.3" />
     <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="3.0.3" />
     <PackageReference Include="SourceGear.sqlite3" Version="3.53.3" />
     <Compile Include="../../Services/LibraryAccess/*.cs" />
+    <Compile Include="../../Services/WebDav/WebDavCachePaths.cs;../../Helper/ManualCoverStore.cs;../../Helper/CoverEncodedData.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
+    <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
     <Compile Include="../../Services/Automation/*.cs" />
     <Compile Include="../../Services/ListeningSql.cs;../../Services/ListeningSummaryQuery.cs;../../Services/ListeningReportQuery.cs;../../Model/Stats/ListeningReport.cs" />
     <Compile Include="../../Utils/SourceAudioFormat.Quality.cs;../../Utils/WaveSourceFormat.cs;../../Utils/MusicPlaylistEntry.cs;../../Services/LastFm/LastFmTrackIdentity.cs;../../Services/FavoriteM3u8Catalog.cs;../../Utils/MusicPlaylistFile.Shared.cs" />

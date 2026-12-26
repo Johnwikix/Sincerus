@@ -76,8 +76,10 @@ public partial class MusicDatabaseService
                 }
                 else
                 {
-                    string coverHash = source.Kind == RemoteSourceKind.Jellyfin && !string.IsNullOrEmpty(music.CoverOverridePath)
-                        ? music.ImageHash
+                    // A display-only .manual image must not freeze the underlying server revision.
+                    string coverHash = source.Kind == RemoteSourceKind.Jellyfin && !string.IsNullOrEmpty(music.CoverOverridePath) &&
+                        WebDavCachePaths.IsVersionCoverKey(music.ImageHash ?? "")
+                        ? music.ImageHash!
                         : CoverHash(source, track);
                     if (CatalogMusicChanged(music, track, folder, folderName, coverHash))
                     {

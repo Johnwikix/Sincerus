@@ -2,7 +2,9 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 31 / 35 / 84 个 MCP 工具，其中 45 个完整支持双模，歌单导入部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
+先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 51 / 55 / 113 个 MCP 工具，其中 76 个完整支持双模，歌单导入和缓存清理部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
+
+文件与图片查重可在包内 `LibraryAutomation/Checks` 临时目录保存加密的分页进度。每个会话最多 64 MiB，最多 16 个并发会话，6 小时后过期，由后续检查回收。续页请保持参数、库和授权不变。
 
 播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**曲库与播放器管理**（可修改曲库、撤销更改、压缩数据库、导出原词和音频路径、导出或覆盖 M3U/M3U8 文件、删除远程歌单、控制播放、清理缓存和修改设置，拦截 `writeFile: true`）、**另可写入标签与歌词**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
@@ -83,15 +85,44 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | shaders_select | shaders select \<shaderId\> | 仅在线，二档及以上。仅允许切换至 `Ready` 状态着色器（拒绝绕过 TDR 隔离） |
 | shaders_set_params | shaders set-params \<shaderId\> | 仅在线，二档及以上。CLI `--param k=v` 或 `--input <file\|->`；MCP 传 `params` 数字映射 |
 | shaders_reset_params | shaders reset-params [shaderId] | 仅在线，二档及以上。省略 `shaderId` 默认活动着色器；可选 `keys` 指定重置键 |
-| maintenance_sources | maintenance sources | 仅在线，一档及以上。返回脱敏本地目录与远程源摘要（无路径、凭据或 URL） |
+| tracks_get | tracks get | 双模，一档。musicId。二档和 MCP export 可加 includePath，仅返回已验证本地路径。tagState=not_loaded 表示扩展标签未读，lyricsStatus 仅反映数据库。浏览默认所有登记源，sourceId=0 限本地 |
+| albums_list | albums list | 双模，一档。可选 search、artistKey、sourceId。按精确专辑名合并来源。以下列表及体检通过 limit（默认 50，1–200）、cursor 续读，保留原参数，直至 catalog.cursor 消失 |
+| albums_get | albums get K | 双模，一档。albumKey 或精确 name。返回分盘统计、总时长毫秒及标签分歧。缺号仅计已观察区间，未知轨号单列 |
+| albums_tracks | albums tracks K | 双模，一档。albumKey 或精确 name。按盘轨列代表版本，allVersions 展开版本。键绑定原来源范围，不能换源使用 |
+| artists_list | artists list | 双模，一档。可选 search、sourceId。按已保存分隔符拆分，同曲署名去重。修改分隔符后重新获取 artistKey |
+| artists_get | artists get K | 双模，一档。artistKey 或精确 name。返回参与统计、发行年份范围、头像状态和可定制性 |
+| artists_albums | artists albums K | 双模，一档。artistKey 或精确 name。matchedCount 为该艺人参与的歌曲数 |
+| artists_tracks | artists tracks K | 双模，一档。artistKey 或精确 name。仅返回署名命中的歌曲。CLI 精确名称用 --name N 代替 K |
+| folders_list | folders list | 双模，一档。可选 sourceId，传 parent 目录键列直接子目录。不扫描磁盘，外部导入为虚拟根 |
+| folders_tracks | folders tracks K | 双模，一档。folderKey 或精确 name，重名只返回 candidateKeys。recursive 包含子目录 |
+| duplicates_list | duplicates list | 双模，一档。method=tags 比较规范化标题、专辑和固定署名集合。bytes 按大小筛选本地整文件后流式比对，不把共享音源的 CUE 分轨判作相同文件。includeGrouped 含同组版本。每组最多列 100 项，绝不自动合并。空页也需按 catalog.cursor 续读。bytes 与 covers_duplicates 在包内使用加密临时检查文件（每次最多 64 MiB，共 16 个会话）。完成后删除，未续读的会话 6 小时过期，后续检查回收。授权变化或候选身份失效时重新发起检查 |
+| tracks_missing_files | tracks missing-files | 双模，一档。默认只看已标记文件，verifyLocal 明确探测本地音源，按共享路径合并 CUE 分轨。空页也要按游标续读 |
+| playlists_broken | playlists broken | 双模，一档。可选 playlistId。按 entryId 报告不可用原因，alternativeMusicId 仅作候选，原固定版本保持不变 |
+| library_doctor | library doctor | 双模，一档。scope=quick 检查 version、pending、orphans、preferred、metadata、playlists、expired。full 增加 integrity、files、cache，后两项分块读取。checks 接受上述子集（MCP 数组、CLI 逗号分隔）。检查每页 catalog.health 与 checks，发现问题仍返回 ok。二档与 MCP write 可加 asJob、requestId 持久执行 |
+| covers_get | covers get | 双模，一档。musicId。二档和 MCP export 可加 export，返回最长边 256 像素的 PNG 缩略图 art.thumbnailPng（Base64） |
+| covers_missing | covers missing | 双模，一档。可选 sourceId、minEdge、limit、cursor。区分未缓存、未检查、解码失败、确认缺失和短边不足。art.cursor 存在时继续翻页，包括空页 |
+| covers_duplicates | covers duplicates | 双模，一档。可选 scope（albums 跨专辑，tracks 包含同专辑）、limit、cursor。按图片字节核验复用候选，每组最多列 24 个 musicId，计数含整组。首次固定版本和专辑清单，沿用 duplicates_list 的临时检查会话，6 小时内沿 art.cursor 依次续读，遇到空页也继续。每页最多核验 32 个图片键、读取 48 MiB，art.checkedFiles 和 art.readBytes 表示本页进度。扫描完成后再分组，结果页不重读图片。游标失效时重新开始 |
+| covers_set | covers set | 双模，二档，默认预演。musicId、input（绝对本地 JPEG/PNG 路径，最多 16 MiB、6400 万像素）。仅改此版本显示，保留音频与服务器图片。原参数加 apply、art.planHash 对应的 planHash、planToken 和 requestId 提交 |
+| covers_reset | covers reset | 双模，二档。musicId，预演和提交同 covers_set，仅清除手动覆盖 |
+| artists_image_get | artists image-get | 双模，一档。artistKey，仅读取已有头像，不联网 |
+| artists_image_missing | artists image-missing | 双模，一档。可选 limit、cursor。列出缺失、失败、暂缓获取、禁用或不可自定义的艺人。沿 art.cursor 继续 |
+| artists_image_set | artists image-set | 双模，二档。artistKey 或唯一 artist，另传 input。图片限制、预演和提交同 covers_set，保留自动缓存 |
+| artists_image_reset | artists image-reset | 双模，二档。artistKey 或唯一 artist。预演和提交同 covers_set，不允许修改未知艺人或 Various Artists |
+| library_backups | library backups | 双模，一档。kind 为 manual、migration 或 all，默认 manual。返回 jobs.backups 摘要，verified 为创建时已核验且大小和时间未变，迁移备份标记 not_rechecked |
+| library_backup | library backup | 双模，二档。必须提供 requestId，label 最多 120 字，作为清单说明。固定在独立受管目录生成主库副本，含敏感元数据。音频、独立图片、外部歌词、凭据及分析缓存另行保管。无覆盖恢复命令 |
+| jobs_list | jobs list | 双模，二档，MCP write。按创建时间和 ID 倒序。可按 kind（doctor、backup）和 state 过滤。与备份列表、任务明细共用 limit 1–200（默认 50）及 jobs.cursor 翻页 |
+| jobs_get | jobs get J | 双模，二档，MCP write。jobId 来自 jobs.jobId。返回 jobs.job 的状态、版本、阶段和已提交位置，jobs.items 是逐页体检结果或备份 ID |
+| jobs_cancel | jobs cancel J | 双模，二档，MCP write。传 jobId、requestId，canceling 表示等待当前单元收尾。已完成项保留 |
+| jobs_resume | jobs resume J | 双模，二档，MCP write。传 jobId、version 和新 requestId。只恢复 paused 或 interrupted。体检恢复时先复核权限，按原凭据校验已提交位置后重新签发续页凭据 |
+| maintenance_sources | maintenance sources | 双模，一档。脱敏目录、歌曲数、来源与最后扫描时间。离线 snapshot 为 true，省略活动扫描进度 |
 | maintenance_scan_status | maintenance scan-status | 仅在线，一档及以上。返回本地曲库忙碌状态与远程扫描状态 |
 | maintenance_scan_trigger | maintenance scan-trigger | 仅在线，二档及以上。异步入队立即返回；`scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 至多选一 |
 | maintenance_sync_status | maintenance sync-status | 仅在线，一档及以上。可选 `sourceId`（脱敏远程同步配置与状态） |
 | maintenance_sync_issues | maintenance sync-issues | 仅在线，一档及以上。可选 `sourceId`（未解决远程同步冲突） |
 | maintenance_sync_resolve | maintenance sync-resolve | 仅在线，二档及以上。`sourceId`、`issueId`、`resolution`（`keep-local`\|`use-remote`\|`retry`） |
 | maintenance_analysis_status | maintenance analysis-status | 仅在线，一档及以上。返回当前音频分析进度快照 |
-| maintenance_cache_stats | maintenance cache-stats | 仅在线，一档及以上。返回磁盘缓存占用明细（无磁盘路径） |
-| maintenance_cache_trim | maintenance cache-trim | 仅在线，二档及以上。可选 `scope`（`audio`\|`cli-audio`\|`all`，默认 `all`） |
+| maintenance_cache_stats | maintenance cache-stats | 双模，一档。WebDAV 包含远程音频，总量只计一次，uncounted 给出未完整计入的范围 |
+| maintenance_cache_trim | maintenance cache-trim | 部分双模，二档。cli-audio 可离线清理，支持 dryRun 预演和跳过占用项。audio 与 all 仅在线，all 只清远程和 CLI 音频。可选 `scope`（`audio`\|`cli-audio`\|`all`，默认 `all`） |
 
 `B` 在 MCP 中是 `batchId`，`R` 是写请求的 `requestId`。每个批次写操作都传不同的稳定 `requestId`，限 1 至 80 个英文字母、数字、点、下划线或连字符。可用 GUID。保留完整摘要，避免调整原请求的字段顺序。批次头在 `batch.batch`，结果在 `batch.items`。提交设置为 `chunkSize`（1 到 16）、`commitMode`（默认 `chunked`，单块可选 `atomic`）、`onConflict`（默认 `pause`，部分恢复用 `skip-conflicts`，不能配合原子模式）。主动取消只停止尚未执行的部分。
 

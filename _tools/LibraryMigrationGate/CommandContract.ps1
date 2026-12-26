@@ -5,6 +5,35 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $hash = 'A' * 64
 $examples = @(
+    'tracks get --music-id 1'
+    'albums list --search Tour'
+    'albums get K'
+    'albums tracks K --all-versions'
+    'artists list --source-id 0'
+    'artists get K'
+    'artists albums K'
+    'artists tracks K'
+    'folders list'
+    'folders tracks K --recursive'
+    'duplicates list --method tags'
+    'tracks missing-files --verify-local'
+    'playlists broken --playlist-id 1'
+    'library doctor --scope full --checks metadata,files'
+    'covers get --music-id 1'
+    'covers missing --source-id 0 --min-edge 600 --limit 50'
+    'covers duplicates --scope tracks'
+    'covers set --music-id 1 --input C:\Images\cover.png'
+    'covers reset --music-id 1'
+    'artists image-missing --limit 20'
+    'artists image-get --artist-key K'
+    'artists image-set --artist Artist --input C:\Images\artist.jpg'
+    'artists image-reset --artist-key K'
+    'library backup --request-id B --label test'
+    'library backups --kind manual'
+    'jobs list --kind doctor --limit 50'
+    'jobs get 11111111111111111111111111111111'
+    'jobs cancel 11111111111111111111111111111111 --request-id C'
+    'jobs resume 11111111111111111111111111111111 --version 1 --request-id V'
     'capabilities --available','library status','library compact --dry-run','tracks list --limit 100',
     'lyrics missing','lyrics export --music-id 1','lyrics original-missing','lyrics audio-export --music-id 1',
     'batch preview --input -','batch stage --batch-id B --request-id S --frame 0 --input -',
@@ -72,6 +101,11 @@ foreach ($arguments in @(
     ,@('versions','get','101','--request-id','read')
     ,@('playlists','remote-publish','1','--source-id','1','--dry-run')
     ,@('playlists','create','--name','A','--request-id','a/b')
+    ,@('library','backup','--request-id','B','--output','C:\data.db')
+    ,@('library','backups','--kind','unknown')
+    ,@('jobs','list','--limit','201')
+    ,@('library','doctor','--as-job')
+    ,@('maintenance','cache-trim','--scope','all','--dry-run')
     ,@('favorites','remove','--music-ids','1','--if-revision','invalid')
     ,@('favorites','import-m3u8','--path','C:\A.m3u8','--apply','--dry-run')
     ,@('playlists','add-tracks','1','--music-ids',((1..501) -join ','))
@@ -85,7 +119,7 @@ $reference = Get-Content (Join-Path $PSScriptRoot '../../skills/sincerus-library
 foreach ($name in $commands.Keys) {
     if (-not $reference.Contains("| $name |")) { throw "Missing command reference $name" }
 }
-if ($commands.Count -ne 84 -or $examples.Count -ne 88) { throw 'Update the command examples' }
+if ($commands.Count -ne 113 -or $examples.Count -ne 117) { throw 'Update the command examples' }
 $help = @{}
 foreach ($line in (& $Cli --help)) {
     if ($line -match '^  sincerus-cli\.exe ([a-z]+) ([a-z0-9|-]+)') {
@@ -110,7 +144,7 @@ foreach ($tool in $catalog) {
     if (-not $help.ContainsKey($command)) {
         throw "Missing CLI help for $command"
     }
-    if ($tool.name -match '^(playlists_(?!remote|list|get)|favorites_(?!list)|versions_set_preferred)') {
+    if ($tool.name -match '^(playlists_(?!remote|list|get|broken)|favorites_(?!list)|versions_set_preferred)') {
         foreach ($key in 'ifRevision','requestId','dryRun') {
             if (!$tool.inputSchema.properties.$key) { throw "Missing $key for $command" }
         }
@@ -120,5 +154,5 @@ foreach ($tool in $catalog) {
         throw "Missing argument validation for $command"
     }
 }
-if (($catalog | Where-Object description -Match '\[dual').Count -ne 46) { throw 'Unexpected number of dual-mode tools' }
+if (($catalog | Where-Object description -Match '\[dual').Count -ne 78) { throw 'Unexpected number of dual-mode tools' }
 Write-Host "PASS $($examples.Count) CLI actions map to $($commands.Count) tools, validate unknown arguments, reject unpackaged access"

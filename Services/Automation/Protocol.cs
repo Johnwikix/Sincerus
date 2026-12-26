@@ -11,7 +11,8 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
     string Location = "", long WriteUntil = 0, bool? RequireFileApproval = null, bool AllowFileWrites = false,
-    string CacheRoot = "", bool PronunciationEnabled = false, string PronunciationLanguages = "");
+    string CacheRoot = "", bool PronunciationEnabled = false, string PronunciationLanguages = "",
+    string ArtistSplitSymbols = ", ; / 、 & feat. :", bool AutoArtistImage = true);
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);
@@ -35,7 +36,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null,
     CapabilityQuery? Capabilities = null, string? RequestId = null, string? IfRevision = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollectionMetadata = false, string? PlaylistInputStamp = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollectionMetadata = false, string? PlaylistInputStamp = null,
+    CatalogCommand? Catalog = null, ArtCommand? Art = null, JobCommand? Jobs = null)
 {
     internal void Validate()
     {
@@ -46,6 +48,13 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             Capabilities.Command != null && !AutomationCommands.IsKnown(Capabilities.Command) ||
             Limit != 20 || Target != "zh-CN"))
             throw new InvalidDataException("invalid_arguments");
+        if ((Command == "catalog") != (Catalog != null) || (Command == "art") != (Art != null) ||
+            (Command == "jobs") != (Jobs != null) ||
+            Command is "catalog" or "art" or "jobs" && (Limit != 20 || Target != "zh-CN" || CollectionMetadata || DryRun || IfRevision != null))
+            throw new InvalidDataException("invalid_arguments");
+        Catalog?.Validate();
+        Art?.Validate();
+        Jobs?.Validate(RequestId);
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
         if (Command == "playlists" && Playlist != null) Playlist.Validate();
@@ -66,7 +75,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             (Command == "versions") != (Versions != null) ||
             (Command == "shaders") != (Shaders != null) ||
             (Command == "maintenance") != (Maintenance != null) ||
-            Command is not ("capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
+            Command is not ("catalog" or "art" or "jobs" or "capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -165,10 +174,13 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
     FavoritesResult? Favorites = null, VersionsResult? Versions = null,
     ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null,
     CapabilityResult? Capabilities = null, string? Revision = null, string? Publication = null,
-    string? RequestId = null, bool? DryRun = null, string? ReceiptState = null, long? ExpiresAt = null);
+    string? RequestId = null, bool? DryRun = null, string? ReceiptState = null, long? ExpiresAt = null,
+    CatalogResult? Catalog = null, ArtResult? Art = null, JobResult? Jobs = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(JobItem))]
+[JsonSerializable(typeof(BackupManifest))]
 [JsonSerializable(typeof(Registration))]
 [JsonSerializable(typeof(ReadPolicy))]
 [JsonSerializable(typeof(Proposal[]))]
@@ -303,7 +315,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 29;
+    internal const int SupportedMain = 30;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 

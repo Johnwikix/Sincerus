@@ -128,6 +128,7 @@ using (var source = new SQLiteConnection(seedPath))
     source.Execute("CREATE INDEX Music_SongId ON Music(SongId)");
     foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND (name GLOB 'Automation*' OR name GLOB 'LyricsGuard_*')").ToArray())
         source.Execute($"DROP TRIGGER [{name}]");
+    RemoveJobSchema(source);
     foreach (string table in new[] { "AutomationLibrary", "AutomationBatch", "AutomationItem", "AutomationChange",
         "AutomationFieldState", "LyricsTranslation", "LyricsMutationState", "LyricsMigrationConflict", "AutomationReceipt", "AutomationUsage",
         "AutomationFavoriteOwner", "AutomationFavoriteIntent", "AutomationFavoriteScope",
@@ -186,7 +187,7 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
     Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*'") == 0,
-        "backup predates v23-v27 automation objects");
+        "backup predates v23-v30 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -383,8 +384,62 @@ using (var restored28 = new SQLiteConnection(copy28, SQLiteOpenFlags.ReadOnly))
 OpenLibrary(v28Dir, local, _ => throw new InvalidOperationException("Repeated v29 backup")).CloseAsync().GetAwaiter().GetResult();
 Console.WriteLine("PASS v28 receipt, DDL rollback, independent backup restore, reuse, v29 reopen");
 
+// 已有 v29 仍保留旧批次回执和库身份。模拟升级在写入 user_version 前中断。
+string v29Dir = Directory.CreateDirectory(Path.Combine(root, "v29-jobs")).FullName;
+string v29Path = Path.Combine(v29Dir, activeName);
+OpenLibrary(v29Dir, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+using (var seed29 = new SQLiteConnection(v29Path, SQLiteOpenFlags.ReadWrite))
+{
+    RemoveJobSchema(seed29);
+    seed29.Execute("INSERT INTO AutomationReceipt(InstanceId,RequestId,Digest,Result,BatchId) VALUES('i','r','d','unchanged','b')");
+    seed29.Execute("PRAGMA main.user_version=29");
+    // 冲突对象阻断 v30 的索引创建，保留其它迁移表，验证整个升级事务回滚。
+    seed29.Execute("CREATE TABLE IX_AutomationJob_Created (Id INTEGER)");
+}
+string? v29Backup = null;
+try
+{
+    OpenLibrary(v29Dir, local, path => v29Backup = path).CloseAsync().GetAwaiter().GetResult();
+    throw new InvalidOperationException("v30 interruption not exercised");
+}
+catch (SQLiteException error) when (error.Message.Contains("IX_AutomationJob_Created", StringComparison.Ordinal)) { }
+using (var failed29 = new SQLiteConnection(v29Path, SQLiteOpenFlags.ReadWrite))
+{
+    CheckVersionAndHealth(failed29, 29);
+    Check(failed29.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info('AutomationJob')") == 0,
+        "failed v30 DDL rolled back");
+    failed29.Execute("DROP TABLE IX_AutomationJob_Created");
+}
+string? v29Retry = null;
+var upgraded29 = OpenLibrary(v29Dir, local, path => v29Retry = path);
+try
+{
+    var db29 = upgraded29.GetConnection();
+    CheckVersionAndHealth(db29, currentVersion);
+    Check(v29Backup != null && v29Retry == v29Backup, "v29 backup reused");
+    Check(db29.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
+          db29.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationJob','AutomationJobItem')") == 2, "v30 schema and receipt");
+}
+finally { upgraded29.CloseAsync().GetAwaiter().GetResult(); }
+string copy29 = Path.Combine(root, "v29-restored.db");
+File.Copy(v29Backup!, copy29);
+using (var restored29 = new SQLiteConnection(copy29, SQLiteOpenFlags.ReadOnly))
+{
+    CheckVersionAndHealth(restored29, 29);
+    Check(restored29.ExecuteScalar<string>("SELECT Result FROM AutomationReceipt WHERE RequestId='r'") == "unchanged", "v29 restored receipt");
+}
+OpenLibrary(v29Dir, local, _ => throw new InvalidOperationException("Repeated v30 backup")).CloseAsync().GetAwaiter().GetResult();
+Console.WriteLine("PASS v29 receipt, DDL rollback, independent backup restore, reuse, v30 reopen");
+
+void RemoveJobSchema(SQLiteConnection db)
+{
+    db.Execute("DROP TABLE IF EXISTS AutomationJobItem");
+    db.Execute("DROP TABLE IF EXISTS AutomationJob");
+}
+
 void RemoveCollectionSchema(SQLiteConnection db)
 {
+    RemoveJobSchema(db);
     db.Execute("DROP TRIGGER IF EXISTS AutomationFavorite_Rebind");
     db.Execute("DROP TRIGGER IF EXISTS AutomationFavorite_Revoke");
     db.Execute("DROP INDEX IF EXISTS IX_AutomationReceipt_Expiry");

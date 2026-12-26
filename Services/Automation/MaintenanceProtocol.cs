@@ -10,7 +10,9 @@ internal sealed record MaintenanceCommand(
     int? FolderId = null,
     int? SourceId = null,
     long? IssueId = null,
-    string? Resolution = null)
+    string? Resolution = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Details = false)
 {
     [JsonIgnore]
     internal bool Writes => Action is "scan-trigger" or "sync-resolve" or "cache-trim";
@@ -26,6 +28,7 @@ internal sealed record MaintenanceCommand(
         static InvalidDataException Invalid() => new("invalid_arguments");
         void RequireOnly(bool valid) { if (!valid) throw Invalid(); }
 
+        if (DryRun && (Action != "cache-trim" || Scope != "cli-audio")) throw Invalid();
         switch (Action)
         {
             case "sources":
@@ -147,7 +150,8 @@ internal sealed record CacheStatsInfo(
     long AnalysisBytes,
     long CliAudioBytes,
     bool RemoteAudioCacheEnabled,
-    long? DiskLimitBytes = null);
+    long? DiskLimitBytes = null, bool? RemoteAudioIncludedInWebDav = null, List<string>? Uncounted = null,
+    bool? LivePolicyKnown = null);
 
 internal sealed record CacheTrimInfo(
     string Scope,
@@ -155,7 +159,8 @@ internal sealed record CacheTrimInfo(
     long SizeAfterBytes,
     long ReclaimedBytes,
     bool RemoteAudioCleared,
-    bool CliAudioCleared);
+    bool CliAudioCleared, bool? DryRun = null, int? Candidates = null, long? EstimatedBytes = null,
+    int? Deleted = null, int? Skipped = null);
 
 internal sealed record MaintenanceResult(
     string Action,
@@ -168,4 +173,4 @@ internal sealed record MaintenanceResult(
     bool? IssueResolved = null,
     AnalysisStatusInfo? Analysis = null,
     CacheStatsInfo? CacheStats = null,
-    CacheTrimInfo? CacheTrim = null);
+    CacheTrimInfo? CacheTrim = null, bool? Snapshot = null);

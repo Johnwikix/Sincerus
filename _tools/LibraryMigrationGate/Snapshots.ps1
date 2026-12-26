@@ -30,7 +30,7 @@ try {
     $catalog = Initialize-McpSession
     Assert-McpCatalog $catalog 'read'
     $actions = (Invoke-McpTool 'capabilities').capabilities
-    Assert-Fixture ($actions.effectiveTier -eq 1 -and $actions.commands.Count -eq 31 -and
+    Assert-Fixture ($actions.effectiveTier -eq 1 -and $actions.commands.Count -eq 51 -and
         $actions.commands.command -notcontains 'playlists create') 'Read-only capabilities'
     $null = Invoke-McpRequest 'tools/call' @{name='capabilities';arguments=@{access=3}} -32602
     $null = Invoke-McpRequest 'tools/call' @{name='playlists_get';arguments=@{playlistId=51;name='x'}} -32602
@@ -55,7 +55,7 @@ try {
     }
     Set-PlayerState '2' '2'
     Assert-Fixture ((Invoke-McpTool 'library_status').data.effectiveTier -eq 2) 'Tier 2 status'
-    Assert-Fixture ((Invoke-McpTool 'capabilities').capabilities.commands.Count -eq 31) 'MCP ceiling'
+    Assert-Fixture ((Invoke-McpTool 'capabilities').capabilities.commands.Count -eq 51) 'MCP ceiling'
     $track = (Invoke-McpTool 'tracks_list' @{limit=1}).data.items[0].track
     $proposal = @{musicId=$track.musicId;taskId=$track.taskId;metadataRevision=$track.metadataRevision;fields=@{year='2024'};evidence='test'}
     $preview = (Invoke-McpTool 'batch_preview' @{items=@($proposal)}).data.items[0]
@@ -72,7 +72,7 @@ try {
     $actions = (Invoke-McpTool 'capabilities').capabilities
     Assert-Fixture ($actions.effectiveTier -eq 1 -and ($actions.commands | Where-Object command -EQ 'playback status').reason -eq 'online_required') 'Offline discovery'
     $available = (Invoke-Query 'offline' @('capabilities','--available')).capabilities.commands
-    Assert-Fixture ($available.Count -eq 17 -and $available.command -contains 'playlists get' -and
+    Assert-Fixture ($available.Count -eq 39 -and $available.command -contains 'playlists get' -and
         $available.command -notcontains 'playback status') 'Available filter'
     $null = Invoke-Query 'auto' @('playback','status') 'online_required'
     $null = Invoke-Query 'online' @('stats','history') 'not_ready'
