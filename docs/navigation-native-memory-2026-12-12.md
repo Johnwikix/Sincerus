@@ -153,3 +153,24 @@
 分帧准备会将一部分工作移入更新阶段。把每个绘制间隔内最后一次场景更新耗时与歌词绘制耗时相加，30 次切歌各自的峰值中位数从 9.43 降到 5.79 ms。新歌词稍后开始绘制。用切歌 470 ms 后连续 6 帧中至少 4 帧歌词绘制超过 0.08 ms 的首个达标帧估算，全部切歌的中位数从 661 到 688 ms，重开后的首次切歌从 663 到 694 ms。该估算包含歌词等待时间，未测屏幕实际呈现、真实音频负载或 HDR 设备表现。
 
 另用 `PlaybackHdrProbe --check-track-switch --reopen` 和附加 `--stroke --fast-handoff` 的变体各跑 16 次切歌，并验证连续改选、调整字号、跳转和清空。两组重建后第一次切歌的歌词首次可见时间分别为 593 和 217 ms。该夹具窗口较小、目标 60 fps，直接检查绘制回调中的歌词内容及透明度。用 `LyricsRenderRegression` 比较即时与分帧蒙版的像素，覆盖中途取消、斜体、组合字符、连字、换行与从右向左的文字。
+
+## 2026-12-27 播放页标题与透明歌词的图集留存
+
+隔离桌面，Release/x64 剪裁与 R2R，1720×1180，150%，自然 GC。静态播放页显示 1.05 秒，退出 3.475 秒后确认过期，12 轮末静置 5 秒。有词组用 18 行合成歌词，模拟进度。
+
+ETW 限定测试 PID，零丢失。按 DirectComposition 的 AtlasId、EntryId 配对分配和释放（18、19），复用（29）另计。标题 508×104 或 508×151，歌词 1275×1126。Win2D 1.4.0 匹配 PDB 确认标题分配经过 `CanvasControl::DrawControl` → `CanvasImageSource::CreateDrawingSession`。
+
+[上游代码](https://github.com/microsoft/Win2D/blob/25680382dd2136779e10ea6084f0c5ba437ae288/winrt/lib/xaml/BaseControl.h#L149-L151)中画布持有父级和渲染目标，`Border.Child` 指回画布。[移除逻辑](https://github.com/microsoft/Win2D/blob/25680382dd2136779e10ea6084f0c5ba437ae288/winrt/lib/xaml/RemoveFromVisualTree.h#L17-L54)与本机 `RemoveFromVisualTreeImpl`（+0x5bab0）都只处理 Panel、UserControl 和 ContentControl。只清 `Image.Source` 仍留 12 份。仅断开 `Border.Child` 后分配 24、释放 23。
+
+| 组别 | 标题分配 / 释放 / 余量 | 歌词余量 | LOCAL | 专用计数 | 进程提交 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 空歌词，原版 | 24 / 12 / 12 | 3 | 154.3 | 283.6 | 242.5 |
+| 空歌词，修复 | 24 / 20 / 4 | 0 | 126.7 | 224.4 | 261.8 |
+| 有词，原版 | 216 / 204 / 12 | 4 | 243.9 | 516.1 | 277.5 |
+| 有词，修复 | 216 / 212 / 4 | 4 | 208.0 | 815.8 | 281.2 |
+
+末三列依次为静置后 DXGI LOCAL、同 LUID 的 DedicatedUsage 和私有字节（MiB）。初始 LOCAL 均为 54。标题余量从每轮累加变为 1 至 4 循环。有词组宽逾 3000 的图集创建/释放由 6/2 变为 16/13，创建更频繁，进程提交未降低。[微软 KB 4490156](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/gpu-process-memory-counters-report-wrong-value) 提及 Windows 10 计数偏高，本机原因未定。
+
+修复组混合导航第 1 至 8 轮，静置后 LOCAL 145.3→250.3 MiB。首页预览触发的 3 张大图集均释放，合成端仍余 1 个关联纹理对象。再测 8 轮，D3D11 设备和上下文各建 16、销毁 14。额外用量成因未定。
+
+另用 xperf 限定 PID 采集第 3、4 轮默认堆，每轮放慢至约 32 秒。按堆、地址和 QPC 配对。预热末至第 4 轮静置 9 秒后，忙块总量 140.22→167.74 MiB。新分配且在途 112.55 MiB，其中小于 16 KiB 的占 76.57 MiB。按跳过分配器后的首个模块统计小块字节，XAML 占 70.39%，合成模块 9.63%，DirectWrite 4.87%，Win2D 0.012%。该比例不代表净增或最终持有者。

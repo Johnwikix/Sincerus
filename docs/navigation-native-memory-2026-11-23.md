@@ -343,3 +343,20 @@ if ($LASTEXITCODE -ne 0) { throw '分配批次分析失败' }
 ```
 
 可用独立测试进程验证阶段解析。先用 `HeapAlloc` 分配 229,461 字节，暂停并记 QPC，再以 `HeapReAlloc` 增加到 321,197 字节后记 QPC，最后 `HeapFree` 并记 QPC。核验 `SIZE` 中两尺寸依次出现、释放后均不在途，`MATCH` 能区分移动与原地 realloc。
+
+## 2026-12-26 复测 16 KiB 块的跨轮留存
+
+基线为 `c57f6baa`。修复组的 `MusicListRowControl` 和 `TrackBadges` 卸载时调用 `Bindings.StopTracking()`，`Loaded` 时补做 `Initialize()`。同运行库，隔离发布 Release/x64 剪裁与 R2R。1720×1180 窗口，合成 2400 首、600 专辑、400 艺人、18 歌单。轮访曲库、歌单、首页预览、详情、静态播放页、设置和文件夹。无音频和网络。第 1、4 轮末各静置 9 秒，仅自然 GC。
+
+xperf 按 PID 录制第 3、4 轮至静置结束，每次约 65 秒，均零丢失。沿用 HeapCohorts 按 QPC、线程配栈，按堆、地址和分配时刻区分复用，统计默认堆 16,384 字节块，含短期分配。
+
+| 块数 | 修复前 | 修复后 |
+| --- | ---: | ---: |
+| 忙块，预热末→第 4 轮末→静置后 | 1308→2182→2200 | 1328→1103→1139 |
+| 窗口内分配 / 不同地址 / 匹配释放 | 5123 / 1962 / 3199 | 4999 / 1872 / 3937 |
+| 其中 DirectWrite 分配 / 静置后仍在 | 5115 / 1916 | 4990 / 1057 |
+| 第 3 轮分配的 DirectWrite，轮末→第 4 轮末→静置后 | 974→876→876 | 992→17→17 |
+
+PDB 确认 DWrite.dll 10.0.26100.9949 的 `+0x4a04e` 为 `DWriteTextAnalyzer::GetGlyphs`。静置后按 XAML 首帧分组，`CTextBlock::ArrangeOverride`（+0x46a29）1096→612，`MeasureOverride`（+0x1025da）642→347，`ConfigureDWriteTextLayout`（+0x93f14，省略号）178→98。
+
+第 3 轮末旧块释放 98→975。仅退订的中间版为 691，受自然回收时序影响，差额不能归因于 `Loaded`。窗口前的块无栈，释放另计。跨轮留存不代表永久泄漏。

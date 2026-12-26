@@ -122,7 +122,9 @@ public sealed partial class AdvanceLyricsCanvasControl
             if (size.Width * dpi < 96 || size.Height * dpi < 96) return;
             var navigation = _navigationFrames.Pending;
             bool replace = _transparentSource is null || size != _transparentSize || dpi != _transparentDpi;
-            if (!replace && navigation is null && !_coordinator.NeedsTransparentFrame()) return;
+            // 空歌词不需要画布，但有旧画面要清除，或新快照待处理时仍需更新。
+            bool needsSurfaceUpdate = _coordinator.HasLyrics ? replace : _transparentSource is not null;
+            if (navigation is null && !needsSurfaceUpdate && !_coordinator.NeedsTransparentFrame()) return;
 
             // Resizing the image does not replace the device. SizeChanged invalidates the
             // layout; resetting all resources here would restart each unfinished batch.
@@ -140,6 +142,15 @@ public sealed partial class AdvanceLyricsCanvasControl
                 // while building a newly installed snapshot or signal a navigation frame yet.
                 if (_transparentSource is not null && !_coordinator.HasArrangedLyrics)
                     ResetTransparentSurface();
+                return;
+            }
+
+            // 空态移除旧画面即可。导航仍需跨两帧确认，后续收到歌词再创建表面。
+            if (!_coordinator.HasLyrics)
+            {
+                if (_transparentSource is not null) ResetTransparentSurface();
+                navigation?.Updated();
+                navigation?.Drawn();
                 return;
             }
 

@@ -1,3 +1,9 @@
+## 2026-12-26 释放播放详情标题画布并避免空歌词占用显存
+
+- `AnimatedTextBlock.cs` 在播放详情销毁时断开标题模板与 Win2D 画布的引用，临时离页仍可复用。
+- `AdvanceLyricsCanvasControl.Transparent.cs` 在歌词为空时清除旧画面，不再创建全尺寸透明表面，保留导航和歌词淡入淡出。
+- `_tools/PlaybackHdrProbe` 覆盖标题重挂与销毁、空歌词和占位行切换，并同步背景着色器绑定。
+
 ## 2026-12-26 修正自动化任务交接、回执权限和跨页检查
 
 - 任务调度与曲库锁（`JobActions`、`LibraryOwnership`）区分短暂争用和播放器接管，等待在途操作结束再确认取消，按原任务档位检查重放和回执。
@@ -7,6 +13,11 @@
 - `LyricSidecarUsers`、`TransferSource` 检查同名音频的歌词文件冲突，转码预演在单次请求内复用受保护的共用音源摘要。
 - `AutomationFavoriteEdits` 和 `SmartActions` 校验收藏清单的实际匹配结果，动态歌单暂停后需显式刷新。
 - `CatalogActions.Files` 与 `DiagnosticSession` 为丢失文件多页检查复用临时索引，避免每页重新分组。
+
+## 2026-12-26 释放歌曲行卸载后保留的文本控件
+
+- `View/Controls/MusicListRowControl.xaml.cs` 和 `View/Controls/TrackBadges.xaml.cs` 在确认卸载后停止绑定跟踪，解除文字缩放服务和曲目对旧文本控件的引用。
+- `_tools/HomeUiRegression/CompositionLifetimeChecks.cs` 验证歌曲行换曲重挂、宽窄切换和卸载后文本控件的回收。
 
 ## 2026-12-26 转码、设备传输、独立扫描与远程同步
 

@@ -65,7 +65,16 @@ namespace WinUIMusicPlayer.ViewModel
     {
         public object? DisplayedPlaybackMusic { get; set => SetProperty(ref field, value); }
         public string? LyricPageBackgroundHash { get; set => SetProperty(ref field, value); }
-        public int BackgroundShaderIndex { get; init; }
+        private readonly WinUIMusicPlayer.State.AppearancePreferencesState _appearance = new();
+        public int BackgroundShaderIndex
+        {
+            get => (int)_appearance.BackgroundShader;
+            init => _appearance.BackgroundShader = (AnimatedWin2dControls.BackgroundShaderMode)value;
+        }
+        public string BackgroundShaderId => _appearance.BackgroundShaderId;
+        public int BackgroundShaderParamsVersion => _appearance.BackgroundShaderParamsVersion;
+        public IReadOnlyDictionary<string, double>? ResolveShaderParameters(string? id, int version)
+            => _appearance.GetShaderParamsSnapshot(id ?? string.Empty);
         public double WindowBackgroundBlurAmount => 0;
         public bool IsDarkMode => true;
         public bool IsPlayingDetailVisible { get => field; set => SetProperty(ref field, value); } = true;

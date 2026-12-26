@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using AnimatedWin2dControls.Controls;
+using AnimatedWin2dControls.Controls.AnimatedTextBlock;
 using AnimatedWin2dControls.Controls.AnimatedLyricsLineControl;
 using AnimatedWin2dControls.Controls.AnimatedLyricsLineControl.Advance;
 using AnimatedWin2dControls.Messages;
@@ -8,6 +9,7 @@ using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel;
 
@@ -32,6 +34,74 @@ public sealed partial class ProbeApp
             await Task.Delay(250);
         }
         await RunTrackSwitchesAsync(window, primeOnly: false);
+        await CheckRetiredSurfacesAsync(window);
+    }
+
+    private static async Task CheckRetiredSurfacesAsync(Window window)
+    {
+        using var page = new PlayingDetailControl(new AppViewModel());
+        var title = new AnimatedTextBlock
+        {
+            Width = 338, Height = 68, IsActive = true,
+            Document = new AnimatedTextDocument(new AnimatedTextParagraph("First song", 24, Microsoft.UI.Text.FontWeights.Bold, 30))
+        };
+        var slot = (Grid)page.FindName("AnimatedTextBlock");
+        slot.Children.Add(title);
+        window.Content = page;
+        try
+        {
+            await WaitUntilAsync(() => page.StandaloneLyrics is { IsLoaded: true, ActualWidth: > 0 } && title.IsLoaded,
+                "standalone lyrics and title");
+            var lyrics = page.StandaloneLyrics;
+            var image = FindLyricImage(lyrics) ?? throw new InvalidOperationException("Missing transparent lyric image.");
+            var border = FindChild<Border>(title, "ContentBorder") ?? throw new InvalidOperationException("Missing title border.");
+            var canvas = (CanvasControl)border.Child;
+
+            async Task VerifyFrameAsync(bool visible)
+            {
+                if (!await lyrics.WaitForNavigationFrameAsync(default) || (image.Source is CanvasImageSource) != visible)
+                    throw new InvalidOperationException($"Unexpected transparent lyric frame. Expected surface: {visible}.");
+            }
+            UILyricsBus.Publish([]);
+            await VerifyFrameAsync(false);
+            using var cancel = new CancellationTokenSource();
+            var cancelled = lyrics.WaitForNavigationFrameAsync(cancel.Token);
+            cancel.Cancel();
+            try { await cancelled; throw new InvalidOperationException("Navigation ignored cancellation."); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+
+            // An unavailable-lyrics placeholder is still one real display line.
+            var placeholder = new LyricLine { StartMs = 0, EndMs = 10500 };
+            placeholder.Words.Add(new LyricWord { Word = "Lyrics unavailable", StartMs = 0, DurationMs = 0 });
+            UILyricsBus.Publish([placeholder]);
+            await VerifyFrameAsync(true);
+            UILyricsBus.Publish([], animateChange: true);
+            await WaitUntilAsync(() => image.Source is null, "finished lyric fade-out");
+            await VerifyFrameAsync(false);
+            UILyricsBus.Publish(MakeTrack(1, 12), animateChange: true);
+            await WaitUntilAsync(() => image.Source is CanvasImageSource, "late lyric snapshot");
+            var pending = lyrics.WaitForNavigationFrameAsync(default);
+            lyrics.PauseRendering();
+            if (await pending || image.Source is not null)
+                throw new InvalidOperationException("Paused lyrics kept a surface or acknowledged a stale navigation.");
+            lyrics.ResumeRendering();
+            await VerifyFrameAsync(true);
+
+            slot.Children.Remove(title);
+            await WaitUntilAsync(() => !title.IsLoaded, "temporary title unload");
+            slot.Children.Add(title);
+            await WaitUntilAsync(() => title.IsLoaded && canvas.IsLoaded && canvas.ReadyToDraw, "reattached title canvas");
+            if (!ReferenceEquals(border.Child, canvas)) throw new InvalidOperationException("Reentry replaced the title canvas.");
+            window.Content = null;
+            title.PrepareForShutdown();
+            if (border.Child is not null) throw new InvalidOperationException("Retired title retained its Win2D canvas.");
+            Console.WriteLine("PASS standalone lyric transitions, navigation and title teardown");
+        }
+        finally
+        {
+            window.Content = null;
+            title.PrepareForShutdown();
+        }
     }
 
     private static async Task RunTrackSwitchesAsync(Window window, bool primeOnly)

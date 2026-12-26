@@ -69,6 +69,7 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
     public MusicListRowControl()
     {
         InitializeComponent();
+        Loaded += Row_Loaded;
         UpdatePlayAction();
     }
 
@@ -234,16 +235,22 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
         if (AlbumScroll is not null) AlbumScroll.IsPlaying = false;
     }
 
+    // 快速重挂时旧 Unloaded 可能介于新 Loading 和 Loaded 之间。Initialize 对已启动的绑定无操作。
+    private void Row_Loaded(object sender, RoutedEventArgs e) => Bindings.Initialize();
+
     private void Row_Unloaded(object sender, RoutedEventArgs e)
     {
         // 旧 Unloaded 可能在快速重入的新 Loaded 后发出。
-        if (IsLoaded) DispatcherQueue.TryEnqueue(StopAutoScrollIfUnloaded);
-        else StopAutoScroll();
+        if (IsLoaded) DispatcherQueue.TryEnqueue(DetachIfUnloaded);
+        else DetachIfUnloaded();
     }
 
-    private void StopAutoScrollIfUnloaded()
+    private void DetachIfUnloaded()
     {
-        if (!IsLoaded) StopAutoScroll();
+        if (IsLoaded) return;
+        StopAutoScroll();
+        // 文字缩放单例和曲目会通过生成的绑定跟踪器保留文本控件。
+        Bindings.StopTracking();
     }
 
     private void TitleButton_Click(object sender, RoutedEventArgs e)

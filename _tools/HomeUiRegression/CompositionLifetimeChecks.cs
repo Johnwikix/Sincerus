@@ -29,6 +29,12 @@ internal sealed partial class RegressionApplication
         await CheckCarouselReentryAsync(root, references);
         await CheckCancelledBatchesAsync(root, references);
         await CheckSpectrumReentryAsync(root, data, app, references);
+        var rowMusic = new Music
+        {
+            Id = 7724, Title = "After", Duration = TimeSpan.FromSeconds(92),
+            Extension = ".flac", SampleRate = 44100, BitDepth = 24, Channel = 2
+        };
+        await CheckRowReentryAsync(root, rowMusic, references);
 
         // Keep the window and the singleton VM alive while detached instances and COM projections drain.
         for (int i = 0; i < 6; i++)
@@ -37,7 +43,61 @@ internal sealed partial class RegressionApplication
             await Task.Delay(100);
         }
         string retained = string.Join(", ", references.Where(pair => pair.Value.IsAlive).Select(pair => pair.Key));
+        GC.KeepAlive(rowMusic);
         Check(retained.Length == 0, $"{references.Count} detached objects released after GC and compositor commits. Retained [{retained}]");
+    }
+
+    private async Task CheckRowReentryAsync(Grid root, Music music, Dictionary<string, WeakReference> weak)
+    {
+        var row = new MusicListRowControl { Music = new Music { Title = "Before" }, ShowTrackNumbers = true };
+        var title = (TextBlock)row.TitleElement;
+        var duration = (TextBlock)row.FindName("DurationText");
+        root.Children.Add(row);
+        await Wait(() => row.IsLoaded && title.Text == "Before");
+        int unloaded = 0;
+        row.Unloaded += (_, _) => unloaded++;
+        root.Children.Remove(row);
+        await Wait(() => !row.IsLoaded && unloaded > 0);
+        row.Music = music;
+        root.Children.Add(row);
+        await Wait(() => row.IsLoaded && title.Text == music.Title);
+        Check(duration.Text == WinUIMusicPlayer.Utils.BindUtils.TimeSpanToTextConverter(music.Duration),
+            "reloading a recycled row reads the replacement song");
+
+        // UpdateLayout can put the previous Unloaded between the new Loading and Loaded.
+        for (int i = 0; i < 4; i++)
+        {
+            await ReattachAsync(root, row, i);
+            music.Title = $"Updated {i}";
+            music.SampleRate = i % 2 == 0 ? 96000 : 44100;
+            string expected = i % 2 == 0 ? "HR" : "SQ";
+            var current = (TrackBadges)row.FindName("RowTrackBadges");
+            string actual = ((TextBlock)current.FindName("QualityText")).Text;
+            Check(title.Text == music.Title, $"row reentry {i} title expected {music.Title}, got {title.Text}");
+            Check(actual == expected, $"row reentry {i} quality expected {expected}, got {actual}");
+        }
+
+        // Each x:Load cycle retires a badge even though the row and its Music remain live.
+        var badge = (TrackBadges)row.FindName("RowTrackBadges");
+        for (int i = 0; i < 3; i++)
+        {
+            weak[$"retired quality {i}"] = new(badge.FindName("QualityText"));
+            row.ColumnTier = TrackListColumnTier.Narrow;
+            await Wait(() => !badge.IsLoaded);
+            row.ColumnTier = TrackListColumnTier.Full;
+            await Wait(() => row.FindName("RowTrackBadges") is TrackBadges { IsLoaded: true });
+            badge = (TrackBadges)row.FindName("RowTrackBadges");
+        }
+
+        // The tracker can retain the child TextBlocks after their parent wrapper is gone.
+        weak["row"] = new(row);
+        weak["row duration"] = new(duration);
+        weak["row track number"] = new(row.FindName("TrackNumberText"));
+        var quality = (TextBlock)badge.FindName("QualityText");
+        Check(quality.Text == "SQ", "the recreated badge reads the current song");
+        weak["row quality"] = new(quality);
+        root.Children.Remove(row);
+        await Wait(() => !row.IsLoaded && !badge.IsLoaded);
     }
 
     private static async Task CollectAndCommitAsync(Compositor compositor)

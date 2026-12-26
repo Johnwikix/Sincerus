@@ -38,6 +38,8 @@ public sealed partial class TrackBadges : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
+        // 快速重挂时旧 Unloaded 可能在新 Loading 初始化绑定之后才到达。
+        Bindings.Initialize();
         if (!_visibilityRegistered)
         {
             _visibilityToken = RegisterPropertyChangedCallback(VisibilityProperty, OnVisibilityChanged);
@@ -68,6 +70,8 @@ public sealed partial class TrackBadges : UserControl
             _visibilityRegistered = false;
         }
         StopTracking();
+        // 曲目的 PropertyChanged 会通过生成的绑定跟踪器保留 QualityText。
+        Bindings.StopTracking();
     }
 
     private void TrackMusic()
