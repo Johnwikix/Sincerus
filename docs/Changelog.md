@@ -1,3 +1,9 @@
+## 2026-12-26 改为无悬停外框的整项放大动效
+
+- `AlbumPage.xaml`、`ArtistPage.xaml`、`PlayListPage.xaml*`、`CoverGridItemHover.*` 移除常规主题的悬停外框和未选项按压底色，保留固定命中区域、键盘焦点、歌单编辑选中态和高对比度主题的系统高亮。
+- `CoverGridMotion.cs`、`MusicGroupGridCardActions.cs`、`MusicGroupGridCardControl.xaml*` 让封面、文字与操作一起轻微放大，离开时平滑回落，快速重入时从当前状态接续。
+- `BtnStyle.xaml` 为播放和更多按钮使用半透明背景，悬停、按下时逐步提高背景不透明度，减轻按压缩放。高对比度主题沿用系统实色底。两套封面回归检查整项缩放、操作层显隐和容器复用。
+
 ## 2026-12-26 修复断线后的播放进度与听歌统计
 
 - `StartupCoordinator.AudioRecovery.cs`、`PlaybackCoordinator.cs`、`IpcService*.cs` 区分暂停与主动停止，保留播放器确认的曲目编号，避免恢复定位阻塞下一首的进度。

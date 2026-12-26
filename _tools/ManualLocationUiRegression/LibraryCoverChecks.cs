@@ -40,14 +40,18 @@ internal sealed partial class TestWindow
         double windowScale = _root.XamlRoot.RasterizationScale;
         AppWindow.ResizeClient(new((int)Math.Ceiling(860 * windowScale), (int)Math.Ceiling(850 * windowScale)));
         _app.SelectedPlaybackMusic = _all[1];
+        if (Environment.GetCommandLineArgs().Contains("--cover-grid-motion"))
+        {
+            await CheckCoverGrids();
+            return;
+        }
         var songList = Songs(ActiveTab!);
         await VerifyFirstCoverRows(songList, "initial songs");
         await CheckNarrowTrackRowSpacing(songList, windowScale);
         await CheckExplicitCoverBehaviorRemoval(songList);
         await CheckNestedFolderRows();
 
-        await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
-        await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
+        await CheckCoverGrids();
         var favoritesPage = await SelectCoverTab<FavouritePlayListPage>("favourite");
         var list = Songs(favoritesPage);
         var port = Find<ScrollContentPresenter>(list);
@@ -620,6 +624,12 @@ internal sealed partial class TestWindow
         return (T)ActiveTab!;
     }
 
+    private async Task CheckCoverGrids()
+    {
+        await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
+        await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
+    }
+
     private async Task CheckGroupCoverGrid<T>(string tag, string gridName, CollectionViewSource source) where T : Page
     {
         var groups = source.Source;
@@ -654,10 +664,24 @@ internal sealed partial class TestWindow
         // Drive the production hover path without moving the user's pointer.
         var tracker = CoverGridItemHover.For(grid);
         var item = (GridViewItem)grid.ContainerFromIndex(0);
+        var card = ElementCompositionPreview.GetElementVisual(first.Card);
         var artwork = ElementCompositionPreview.GetElementVisual(first.Frame);
+        Check(((Grid)item.ContentTemplateRoot).FindName("CoverGridHoverBackground") is null,
+            $"{tag} template has no outer hover frame");
+        bool highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        if (!highContrast)
+        {
+            var presenter = Find<Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter>(item);
+            Check(presenter.PointerOverBackground is SolidColorBrush { Color.A: 0 } &&
+                presenter.PointerOverBorderBrush is SolidColorBrush { Color.A: 0 } &&
+                presenter.PressedBackground is SolidColorBrush { Color.A: 0 } &&
+                presenter.SelectedPressedBackground is SolidColorBrush { Color.A: > 0 },
+                $"{tag} native hover and press stay frameless without suppressing selection");
+        }
         tracker.Enter(item);
-        Check((artwork.TryGetAnimationController("Scale") is not null) == animations,
-            $"{tag} first hover respects the system animation preference ({animations})");
+        Check((card.TryGetAnimationController("Scale") is not null) == animations &&
+            artwork.TryGetAnimationController("Scale") is null,
+            $"{tag} first hover animates the entire card and respects motion settings ({animations})");
         await Wait(() => TryFind<Button>(first.Card) is { IsTabStop: true });
         var play = (Button)first.Card.FindName("PlayBtn");
         var more = (Button)first.Card.FindName("MoreBtn");
@@ -665,14 +689,68 @@ internal sealed partial class TestWindow
             $"{tag} first activation reveals the correct play target and menu");
         await Wait(() => play.IsLoaded && more.IsLoaded && play.ActualWidth > 0 && more.ActualWidth > 0);
         Check(HitsButton(play) && HitsButton(more), $"{tag} both actions are hittable on first hover");
+        var overlay = (Grid)first.Card.FindName("ActionOverlay");
+        await Wait(() => overlay.Opacity >= .99f && (!animations || card.Scale.X > 1.01f));
+        Check(card.Scale.X == card.Scale.Y && artwork.Scale == System.Numerics.Vector3.One,
+            $"{tag} title and cover enlarge together without a second artwork zoom");
+        // A transparent XAML subtree can still pass hit tests. Inspect its actual offscreen window pixels.
+        await Task.Delay(350);
+        var frame = WindowCapture.ReadFrame(this);
+        Check(IconVisible(play) && IconVisible(more), $"{tag} both lazy buttons render on the very first hover");
+        if (!highContrast)
+        {
+            foreach (var button in new[] { play, more })
+            {
+                var surface = (Grid)VisualTreeHelper.GetChild(button, 0);
+                byte previous = 0;
+                foreach (var state in new[] { "Normal", "PointerOver", "Pressed" })
+                {
+                    bool applied = VisualStateManager.GoToState(button, state, false);
+                    byte alpha = (surface.Background as SolidColorBrush)?.Color.A ?? 0;
+                    Check(applied && alpha > previous && alpha < 255,
+                        $"{tag} {button.Name} {state} strengthens the fill while preserving the cover underneath");
+                    previous = alpha;
+                }
+                VisualStateManager.GoToState(button, "Normal", false);
+            }
+        }
         tracker.Leave(item);
         Check(!play.IsTabStop && !more.IsTabStop && !HitsButton(play) && !HitsButton(more),
             $"{tag} leaving releases hit testing and keyboard navigation immediately");
+        tracker.Enter(item);
+        tracker.Leave(item);
+        await Wait(() => card.Scale == System.Numerics.Vector3.One && overlay.Opacity == 0);
+        Check(item.Focus(FocusState.Keyboard), $"{tag} the card remains a keyboard focus target");
+        await Wait(() => play.IsTabStop && more.IsTabStop);
+        tracker.Enter(item);
+        tracker.Leave(item);
+        Check(HitsButton(play) && HitsButton(more), $"{tag} pointer exit preserves keyboard access");
+        Check(Selector.Focus(FocusState.Keyboard), $"{tag} keyboard focus can leave the grid");
+        await Wait(() => !play.IsTabStop && !more.IsTabStop && overlay.Opacity == 0);
 
         bool HitsButton(Button button)
         {
             var center = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
             return VisualTreeHelper.FindElementsInHostCoordinates(center, _root, false).Contains(button);
+        }
+
+        bool IconVisible(Button button)
+        {
+            // The fixture cover is uniform gray. A rendered glyph contrasts with the button fill.
+            var center = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            double scale = _root.XamlRoot.RasterizationScale;
+            int x0 = (int)Math.Round(center.X * scale), y0 = (int)Math.Round(center.Y * scale);
+            int radius = (int)Math.Ceiling(12 * scale);
+            if (x0 < radius || y0 < radius || x0 + radius >= frame.Width || y0 + radius >= frame.Height) return false;
+            int low = 255, high = 0;
+            for (int y = y0 - radius; y <= y0 + radius; y++)
+                for (int x = x0 - radius; x <= x0 + radius; x++)
+                {
+                    int green = frame.Pixels[(y * frame.Width + x) * 4 + 1];
+                    low = Math.Min(low, green);
+                    high = Math.Max(high, green);
+                }
+            return high - low > 70;
         }
         var realSong = representative.ArtistTileSource ?? representative;
         string hash = "cover-revision-" + tag;
@@ -691,16 +769,16 @@ internal sealed partial class TestWindow
         // The native GridView can retain the first item for keyboard focus.
         const int departingIndex = 2;
         var departing = (GridViewItem)grid.ContainerFromIndex(departingIndex);
-        var departingArt = ElementCompositionPreview.GetElementVisual(CoverTile(grid, departingIndex)!.Value.Frame);
+        var departingCard = ElementCompositionPreview.GetElementVisual(CoverTile(grid, departingIndex)!.Value.Card);
         tracker.Enter(departing);
         Check(scroll.ChangeView(null, 1610, null, true), $"{tag} grid can scroll beyond its first screen");
         await Wait(() => Math.Abs(scroll.VerticalOffset - 1610) < 1);
         int firstVisible = await VerifyCoverTiles(grid, $"{tag} distant grid");
         Check(firstVisible >= 16, $"{tag} validates recycled grid containers");
         await Wait(() => !departing.IsLoaded || grid.IndexFromContainer(departing) != departingIndex);
-        Check(tracker.Card is null && departingArt.Scale == System.Numerics.Vector3.One &&
-            departingArt.TryGetAnimationController("Scale") is null,
-            $"{tag} recycling clears hover and cancels the previous artwork zoom (new index={grid.IndexFromContainer(departing)})");
+        Check(tracker.Card is null && departingCard.Scale == System.Numerics.Vector3.One &&
+            departingCard.TryGetAnimationController("Scale") is null,
+            $"{tag} recycling clears hover and cancels the card zoom (new index={grid.IndexFromContainer(departing)})");
 
         // Repeated viewport-sized jumps must resume the final visible covers even if no
         // further layout, scroll, or navigation event fires after the burst.
@@ -711,13 +789,24 @@ internal sealed partial class TestWindow
             await Task.Delay(32);
         }
         int activeIndex = await VerifyCoverTiles(grid, $"{tag} after a burst of rapid jumps");
-        var activeArt = ElementCompositionPreview.GetElementVisual(CoverTile(grid, activeIndex)!.Value.Frame);
+        var activeCard = ElementCompositionPreview.GetElementVisual(CoverTile(grid, activeIndex)!.Value.Card);
         tracker.Enter((GridViewItem)grid.ContainerFromIndex(activeIndex));
-        await SelectCoverTab<SongListPage>("song");
-        await Wait(() => !page.IsLoaded);
-        Check(tracker.Card is null && activeArt.Scale == System.Numerics.Vector3.One &&
-            activeArt.TryGetAnimationController("Scale") is null,
-            $"{tag} detaching a hovered page resets its artwork");
+        // Page.IsLoaded can become false before GridView.Unloaded runs the production cleanup.
+        bool gridUnloaded = false;
+        void OnGridUnloaded(object sender, RoutedEventArgs args) => gridUnloaded = true;
+        grid.Unloaded += OnGridUnloaded;
+        try
+        {
+            await SelectCoverTab<SongListPage>("song");
+            await Wait(() => !page.IsLoaded && gridUnloaded && !grid.IsLoaded);
+        }
+        finally
+        {
+            grid.Unloaded -= OnGridUnloaded;
+        }
+        Check(tracker.Card is null && activeCard.Scale == System.Numerics.Vector3.One &&
+            activeCard.TryGetAnimationController("Scale") is null,
+            $"{tag} detaching a hovered page resets the whole card");
         Check(ReferenceEquals(page, await SelectCoverTab<T>(tag)), $"{tag} detaches and reattaches the same scrolled page");
         await VerifyCoverTiles(grid, $"{tag} cached grid at a nonzero offset");
         Check(Math.Abs(scroll.VerticalOffset - 1610) < 1, $"{tag} cached grid preserves its scrolling position");

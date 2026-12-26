@@ -161,10 +161,9 @@ public static class CoverGridItemHover
             if (container.ContentTemplateRoot is not Grid card || ReferenceEquals(card, Card)) return;
 
             Reset();
-            Motion.FinishEntrance(card);
             _container = container;
             Card = card;
-            SetHover(card, true);
+            HoverChanged?.Invoke(card);
         }
 
         internal void Leave(GridViewItem container)
@@ -185,14 +184,7 @@ public static class CoverGridItemHover
             var card = Card;
             _container = null;
             Card = null;
-            if (card is not null) SetHover(card, false);
-        }
-
-        private void SetHover(Grid card, bool isHovered)
-        {
-            if (card.FindName("CoverGridHoverBackground") is Border background)
-                background.Opacity = isHovered ? 1 : 0;
-            HoverChanged?.Invoke(card);
+            if (card is not null) HoverChanged?.Invoke(card);
         }
     }
 }

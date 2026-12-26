@@ -17,12 +17,12 @@ internal sealed class CoverGridMotion
     private static readonly UISettings Settings = new();
     private List<Grid>? _entering;
     private CompositionScopedBatch? _entrance;
-    private Border? _returning;
-    private Vector3KeyFrameAnimation? _zoomIn;
-    private Vector3KeyFrameAnimation? _zoomOut;
-    private Vector3KeyFrameAnimation? _play;
-    private Vector3KeyFrameAnimation? _more;
-    private ScalarKeyFrameAnimation? _reveal;
+    // 只跟踪实际交互过且尚未回收的模板。各自反向过渡，不强制结束相邻卡片的回落。
+    private readonly Dictionary<FrameworkElement, Layers> _cards = new();
+    private Vector3KeyFrameAnimation? _grow;
+    private Vector3KeyFrameAnimation? _settle;
+    private ScalarTransition? _show;
+    private ScalarTransition? _hide;
 
     internal bool TryEnter(GridView grid)
     {
@@ -101,117 +101,79 @@ internal sealed class CoverGridMotion
         _entering!.Clear();
     }
 
-    internal void SetActions(Border cover, Grid overlay, Border? tint, Button play, Button more, bool show, bool animate = true)
+    internal void SetActions(FrameworkElement card, Grid overlay, Grid? badge, bool show, bool animate = true)
     {
-        overlay.Opacity = show ? 1 : 0;
-        if (tint is not null) tint.Opacity = show ? .58 : 0;
-
-        // 只推近圆角裁剪框内部。CoverBorder 保持原尺寸，仍是详情连接动画的源和目标。
-        if (cover.Child is not FrameworkElement art) return;
-        if (ReferenceEquals(_returning, cover)) _returning = null;
-        if (!show)
+        if (!_cards.TryGetValue(card, out var layers))
         {
-            StopReveal(play, _play);
-            StopReveal(more, _more);
+            layers = new(ElementCompositionPreview.GetElementVisual(card), overlay, badge);
+            _cards.Add(card, layers);
         }
-        if (!animate || !cover.IsLoaded || !Settings.AnimationsEnabled)
+
+        if (!animate || !card.IsLoaded || !Settings.AnimationsEnabled)
         {
-            ResetZoom(art);
+            layers.Reset(show);
+            if (!show) _cards.Remove(card);
             return;
         }
 
-        var visual = ElementCompositionPreview.GetElementVisual(art);
-        if (!show)
+        if (_grow is null) CreateAnimations(layers.Content.Compositor);
+        // 略低于中心的支点让封面自然抬起。158 DIP 的封面放大后仍在 170 DIP 的固定命中区内。
+        layers.Content.CenterPoint = new((float)card.ActualWidth * .5f, (float)card.ActualHeight * .56f, 0);
+        layers.Content.StartAnimation("Scale", show ? _grow : _settle);
+        // XAML 会跳过透明度为零的子树，首次 x:Load 时应直接驱动控件的 Opacity。
+        layers.SetVisibility(show, show ? _show : _hide);
+    }
+
+    internal void ResetCard(FrameworkElement card)
+    {
+        if (_cards.Remove(card, out var layers)) layers.Reset(false);
+    }
+
+    private readonly record struct Layers(Visual Content, Grid Actions, Grid? Badge)
+    {
+        internal void Reset(bool show)
         {
-            // 快速扫过时最多有一张封面缓退，上一张直接归位。
-            FinishReturn();
-            if (_zoomOut is null) return;
-            _returning = cover;
-            visual.StartAnimation("Scale", _zoomOut);
-            return;
+            Content.StopAnimation("Scale");
+            Content.Scale = Vector3.One;
+            SetVisibility(show, null);
         }
 
-        if (_zoomIn is null) CreateAnimations(visual.Compositor);
-        visual.CenterPoint = new((float)art.ActualWidth * .5f, (float)art.ActualHeight * .5f, 0);
-        visual.StartAnimation("Scale", _zoomIn);
-        Reveal(play, _play!);
-        Reveal(more, _more!);
-    }
-
-    internal void FinishReturn(Border? cover = null)
-    {
-        if (_returning is null || (cover is not null && !ReferenceEquals(cover, _returning))) return;
-        if (_returning.Child is { } art) ResetZoom(art);
-        _returning = null;
-    }
-
-    private static void ResetZoom(UIElement art)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(art);
-        visual.StopAnimation("Scale");
-        visual.Scale = Vector3.One;
-    }
-
-    private void Reveal(Button button, Vector3KeyFrameAnimation slide)
-    {
-        // 位移只作用在图标上，按钮的命中范围、焦点框及原生按压反馈均保持不变。
-        if (button.Content is not UIElement icon) return;
-        icon.StartAnimation(slide);
-        ElementCompositionPreview.GetElementVisual(button).StartAnimation("Opacity", _reveal);
-    }
-
-    private static void StopReveal(Button button, Vector3KeyFrameAnimation? slide)
-    {
-        if (slide is null || button.Content is not UIElement icon) return;
-        icon.StopAnimation(slide);
-        icon.Translation = Vector3.Zero;
-        var visual = ElementCompositionPreview.GetElementVisual(button);
-        visual.StopAnimation("Opacity");
-        visual.Opacity = 1;
+        internal void SetVisibility(bool show, ScalarTransition? transition)
+        {
+            Actions.OpacityTransition = transition;
+            Actions.Opacity = show ? 1 : 0;
+            if (Badge is null) return;
+            Badge.OpacityTransition = transition;
+            Badge.Opacity = show ? 0 : 1;
+        }
     }
 
     private void CreateAnimations(Compositor compositor)
     {
-        using var ease = compositor.CreateCubicBezierEasingFunction(new(.2f, .8f), new(.25f, 1));
-        // 不设置缩放的起始帧，反向时从当前合成值平滑接续。
-        _zoomIn = compositor.CreateVector3KeyFrameAnimation();
-        _zoomIn.Duration = TimeSpan.FromMilliseconds(280);
-        _zoomIn.InsertKeyFrame(1, new(1.075f, 1.075f, 1), ease);
-        _zoomOut = compositor.CreateVector3KeyFrameAnimation();
-        _zoomOut.Duration = TimeSpan.FromMilliseconds(165);
-        _zoomOut.InsertKeyFrame(1, Vector3.One, ease);
-        _reveal = compositor.CreateScalarKeyFrameAnimation();
-        _reveal.Duration = TimeSpan.FromMilliseconds(125);
-        _reveal.InsertKeyFrame(0, .32f);
-        _reveal.InsertKeyFrame(1, 1, ease);
-        _play = Slide(6, 180);
-        _more = Slide(-6, 215);
-
-        Vector3KeyFrameAnimation Slide(float dx, int milliseconds)
-        {
-            var animation = compositor.CreateVector3KeyFrameAnimation();
-            animation.Target = "Translation";
-            animation.Duration = TimeSpan.FromMilliseconds(milliseconds);
-            animation.InsertKeyFrame(0, new(dx, 4, 0));
-            animation.InsertKeyFrame(1, Vector3.Zero, ease);
-            return animation;
-        }
+        using var enter = compositor.CreateCubicBezierEasingFunction(new(.22f, .68f), new(.22f, 1));
+        using var exit = compositor.CreateCubicBezierEasingFunction(new(.28f, .12f), new(.25f, 1));
+        // 省略起始帧，快速重入时从合成器当前值反向接续。
+        _grow = compositor.CreateVector3KeyFrameAnimation();
+        _grow.Duration = TimeSpan.FromMilliseconds(270);
+        _grow.InsertKeyFrame(1, new(1.042f, 1.042f, 1), enter);
+        _settle = compositor.CreateVector3KeyFrameAnimation();
+        _settle.Duration = TimeSpan.FromMilliseconds(195);
+        _settle.InsertKeyFrame(1, Vector3.One, exit);
+        _show = new() { Duration = TimeSpan.FromMilliseconds(150) };
+        _hide = new() { Duration = TimeSpan.FromMilliseconds(115) };
     }
 
     internal void Unload()
     {
         while (_entering is { Count: > 0 }) FinishEntrance(_entering[^1]);
         EndEntrance();
-        FinishReturn();
-        _zoomIn?.Dispose();
-        _zoomIn = null;
-        _zoomOut?.Dispose();
-        _zoomOut = null;
-        _reveal?.Dispose();
-        _reveal = null;
-        _play?.Dispose();
-        _play = null;
-        _more?.Dispose();
-        _more = null;
+        foreach (var layers in _cards.Values) layers.Reset(false);
+        _cards.Clear();
+        _grow?.Dispose();
+        _grow = null;
+        _settle?.Dispose();
+        _settle = null;
+        _show = null;
+        _hide = null;
     }
 }

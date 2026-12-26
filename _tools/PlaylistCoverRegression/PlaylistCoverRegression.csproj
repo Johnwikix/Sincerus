@@ -23,6 +23,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <PackageReference Include="ZLinq" Version="1.5.6" />
     <Compile Include="../../Model/PlayList.cs" Link="PlayList.cs" />
     <Compile Include="../../Utils/PlaylistPresentation.cs" Link="PlaylistPresentation.cs" />
     <Compile Include="../../Model/PlayListMusic.cs" Link="PlayListMusic.cs" />
@@ -36,6 +37,9 @@
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverThumbnail.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <Compile Include="../../Behaviors/CoverGridItemHover.cs" Link="CoverGridItemHover.cs" />
     <Compile Include="../../Behaviors/CoverGridMotion.cs" Link="CoverGridMotion.cs" />
+    <Compile Include="../../Helper/Animations/*.cs" />
+    <Page Include="../../Style/BtnStyle.xaml" Link="Style/BtnStyle.xaml" />
+    <Page Include="../../Style/ColorStyle.xaml" Link="Style/ColorStyle.xaml" />
     <Page Include="../../Style/CoverGridItemHover.xaml" Link="Style/CoverGridItemHover.xaml" />
     <Compile Include="../../View/Controls/TrackListAdaptiveColumns.cs;../../View/Controls/MusicLibraryHeaderPanel.cs;../../Services/UiLayoutDiagnostics.cs" />
     <Page Include="$(PlaylistPageXaml)" Link="View/PlayListPage.xaml" />

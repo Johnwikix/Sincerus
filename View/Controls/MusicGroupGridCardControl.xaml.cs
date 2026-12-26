@@ -76,7 +76,7 @@ public sealed partial class MusicGroupGridCardControl : UserControl
         // Flyout.Closed 可能晚于容器复用。现在就解除菜单对操作层的保持。
         ClearMenuState();
         UpdateActions(animate: false);
-        _motion?.FinishReturn(CoverBorder);
+        _motion?.ResetCard(this);
         _motion = null;
     }
 
@@ -124,10 +124,12 @@ public sealed partial class MusicGroupGridCardControl : UserControl
 
         overlay.IsHitTestVisible = show;
         if (_motion is { } motion)
-            motion.SetActions(CoverBorder, overlay, null, PlayBtn, MoreBtn, show, animate);
+            motion.SetActions(this, overlay, DeviceBadge, show, animate);
         else
+        {
             overlay.Opacity = show ? 1 : 0;
-        DeviceBadge.Opacity = show ? 0 : 1;
+            DeviceBadge.Opacity = show ? 0 : 1;
+        }
         SetButtonActive(PlayBtn, show);
         SetButtonActive(MoreBtn, show);
     }

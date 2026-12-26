@@ -10,7 +10,6 @@
     <Grid
         Width="170"
         Height="{x:Bind GetCardHeight(IsArtist), Mode=OneWay}"
-        Background="Transparent"
         RowDefinitions="Auto,Auto,*">
         <Grid Width="158" Height="158" Margin="0,6,0,2" HorizontalAlignment="Center">
             <Border
@@ -51,7 +50,7 @@
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                     CornerRadius="{x:Bind GetCoverCornerRadius(IsArtist), Mode=OneWay}"
                     IsHitTestVisible="False"
-                    Opacity="0.58" />
+                    Opacity="0.16" />
                 <Button
                     x:Name="PlayBtn"
                     Width="36"

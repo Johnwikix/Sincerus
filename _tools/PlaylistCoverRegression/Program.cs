@@ -81,7 +81,7 @@ public sealed partial class App : Application
             MainWindow = new Window { Content = host, Title = "Playlist cover regression" };
             MainWindow.AppWindow.Resize(new Windows.Graphics.SizeInt32(700, 500));
             MainWindow.AppWindow.Move(new Windows.Graphics.PointInt32(-10000, -10000));
-            MainWindow.Activate();
+            MainWindow.AppWindow.Show(false);
             await Until(() => CoverImage(page.TestGrid, playlist) != null, "card renders before library and mappings");
             Check(CoverImage(page.TestGrid, playlist)!.Source == null, "initial placeholder is empty");
             var firstItem = (GridViewItem)page.TestGrid.ContainerFromItem(playlist);
@@ -222,37 +222,40 @@ public sealed partial class App : Application
         var grid = page.TestGrid;
         var tracker = CoverGridItemHover.For(grid);
         GridViewItem? Item() => grid.ContainerFromItem(playlist) as GridViewItem;
-        Border Background(GridViewItem item) => (Border)((Grid)item.ContentTemplateRoot).FindName("CoverGridHoverBackground");
+        static Grid Content(GridViewItem item) => (Grid)((Grid)item.ContentTemplateRoot).FindName("CardContent");
+        static Grid Overlay(GridViewItem item) => (Grid)((Grid)item.ContentTemplateRoot).FindName("ActionOverlay");
 
         var first = Item()!;
         Check(CoverGridItemHover.GetIsEnabled(first), "the native item style installs the shared pointer handlers");
-        // This fixture uses the production template but substitutes playlist navigation.
-        // Exercise the same composited layers the page passes to the shared motion helper.
-        var card = (Grid)first.ContentTemplateRoot;
-        var cover = (Border)card.FindName("CoverBorder");
-        var overlay = (Grid)card.FindName("ActionOverlay");
-        var tint = (Border)card.FindName("CoverHoverTint");
-        var play = (Button)card.FindName("PlayBtn");
-        var more = (Button)card.FindName("MoreBtn");
-        var artwork = ElementCompositionPreview.GetElementVisual(cover.Child);
+        var template = (Grid)first.ContentTemplateRoot;
+        var card = Content(first);
+        var overlay = Overlay(first);
+        var cover = (Border)template.FindName("CoverBorder");
+        var contentVisual = ElementCompositionPreview.GetElementVisual(card);
+        Check(template.FindName("CoverGridHoverBackground") is null && ReferenceEquals(cover.Parent, card) &&
+            card.Children.OfType<Grid>().Any(row => Grid.GetRow(row) == 1 && row.Children.OfType<TextBlock>().Any()),
+            "one frameless surface contains both artwork and caption");
         bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-        tracker.Motion.SetActions(cover, overlay, tint, play, more, true);
-        Check(overlay.Opacity == 1 && tint.Opacity > 0 &&
-            (artwork.TryGetAnimationController("Scale") is not null) == animations,
-            "playlist actions and cover zoom respect system motion settings");
-        tracker.Motion.SetActions(cover, overlay, tint, play, more, false);
-        tracker.Motion.SetActions(cover, overlay, tint, play, more, true);
-        tracker.Motion.SetActions(cover, overlay, tint, play, more, false, animate: false);
-        Check(overlay.Opacity == 0 && tint.Opacity == 0 && artwork.Scale == System.Numerics.Vector3.One &&
-            artwork.TryGetAnimationController("Scale") is null,
-            "an immediate reset cancels reentry motion without leaving a zoom or tint on a reused card");
+        // This host substitutes playlist navigation. Drive the production helper on the actual template.
+        tracker.Motion.SetActions(card, overlay, null, true);
+        Check((contentVisual.TryGetAnimationController("Scale") is not null) == animations &&
+            ElementCompositionPreview.GetElementVisual(cover.Child).TryGetAnimationController("Scale") is null,
+            "playlist motion scales the whole item and respects system motion settings");
+        await Until(() => overlay.Opacity >= .99f && (!animations || contentVisual.Scale.X > 1.01f),
+            "the playlist action layer is visible while zoomed");
+        tracker.Motion.SetActions(card, overlay, null, false);
+        tracker.Motion.SetActions(card, overlay, null, true);
+        tracker.Motion.SetActions(card, overlay, null, false, animate: false);
+        Check(overlay.Opacity == 0 && contentVisual.Scale == System.Numerics.Vector3.One &&
+            contentVisual.TryGetAnimationController("Scale") is null && overlay.OpacityTransition is null,
+            "an immediate reset cancels both scale and opacity without leaving stale actions");
         tracker.Enter(first);
-        Check(Background(first).Opacity == 1, "a realized card highlights");
+        Check(ReferenceEquals(tracker.Card, template), "a realized card receives hover");
 
         var next = (GridViewItem)grid.ContainerFromIndex(1);
         tracker.Enter(next);
         tracker.Leave(first);
-        Check(Background(first).Opacity == 0 && Background(next).Opacity == 1, "hover switches cards in the same UI turn");
+        Check(ReferenceEquals(tracker.Card, next.ContentTemplateRoot), "a late exit leaves the new card active");
         tracker.Enter(first);
 
         // Reattach the same visual before Windows dispatches all pending load notifications.
@@ -265,18 +268,23 @@ public sealed partial class App : Application
         var current = Item()!;
         tracker.Enter(current);
         await Task.Delay(150);
-        Check(CoverGridItemHover.GetIsEnabled(current) && ReferenceEquals(tracker.Card, current.ContentTemplateRoot)
-            && Background(current).Opacity == 1, "a queued unload cannot clear the card highlighted after rapid A to B to A");
+        Check(CoverGridItemHover.GetIsEnabled(current) && ReferenceEquals(tracker.Card, current.ContentTemplateRoot),
+            "a queued unload cannot clear the card highlighted after rapid A to B to A");
 
+        var departing = Content(current);
+        var actions = Overlay(current);
+        tracker.Motion.SetActions(departing, actions, null, true);
         host.Children.Remove(page);
         await Until(() => !grid.IsLoaded && tracker.Card is null, "detaching the grid releases its active card");
-        Check(Background(current).Opacity == 0, "the departing template no longer carries hover opacity");
+        Check(ElementCompositionPreview.GetElementVisual(departing).Scale == System.Numerics.Vector3.One &&
+            actions.Opacity == 0 && actions.OpacityTransition is null,
+            "unloading during hover clears both the playlist scale and action fade");
 
         host.Children.Add(page);
         await Until(() => Item() is { IsLoaded: true, ContentTemplateRoot: Grid }, "fresh attachment restores the item container");
         current = Item()!;
         tracker.Enter(current);
-        Check(Background(current).Opacity == 1, "hover recovers after a full detach and reattach");
+        Check(ReferenceEquals(tracker.Card, current.ContentTemplateRoot), "hover recovers after a full detach and reattach");
         page.ViewModel.AppViewModel.AllPlayList.Remove(playlist);
         await Until(() => tracker.Card is null, "native container recycling clears the hovered item");
     }

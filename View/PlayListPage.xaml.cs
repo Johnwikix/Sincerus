@@ -173,7 +173,7 @@ namespace WinUIMusicPlayer.View
             if (ReferenceEquals(grid, _focusedPlaylistCard)) _focusedPlaylistCard = null;
             if (ReferenceEquals(grid, _playlistMenuCard)) _playlistMenuCard = null;
             SetPlaylistCardActions(grid, false, animate: false);
-            if (grid.FindName("CoverBorder") is Border cover) _hover.Motion.FinishReturn(cover);
+            if (grid.FindName("CardContent") is Grid content) _hover.Motion.ResetCard(content);
         }
 
         private void PlayListGridView_FocusChanged(object sender, RoutedEventArgs e) => UpdateFocusedPlaylistCard();
@@ -194,7 +194,12 @@ namespace WinUIMusicPlayer.View
             if (XamlRoot is not { } root || FocusManager.GetFocusedElement(root) is not Control
                 { FocusState: FocusState.Keyboard or FocusState.Programmatic } focus) return null;
 
-            for (DependencyObject? element = focus; element is not null; element = VisualTreeHelper.GetParent(element))
+            return FindPlaylistCard(focus);
+        }
+
+        private Grid? FindPlaylistCard(DependencyObject? element)
+        {
+            for (; element is not null; element = VisualTreeHelper.GetParent(element))
             {
                 if (element is GridViewItem item && ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(item), PlayListGridView))
                     return item.ContentTemplateRoot as Grid;
@@ -204,7 +209,7 @@ namespace WinUIMusicPlayer.View
 
         private void OnPlaylistActionsOpening(object sender, object args)
         {
-            if (sender is not MenuFlyout { Target: Button { Parent: Grid { Parent: Grid card } } }) return;
+            if (sender is not MenuFlyout { Target: Button button } || FindPlaylistCard(button) is not { } card) return;
 
             var previous = _playlistMenuCard;
             _playlistMenuCard = card;
@@ -234,18 +239,17 @@ namespace WinUIMusicPlayer.View
         {
             bool show = _isCurrent && grid.IsLoaded && !ViewModel.IsEditMode && !ViewModel.IsInDetailMode &&
                 (ReferenceEquals(grid, _hover.Card) || ReferenceEquals(grid, _focusedPlaylistCard) || ReferenceEquals(grid, _playlistMenuCard));
-            if (show) _hover.Motion.FinishEntrance(grid);
             SetPlaylistCardActions(grid, show, !ViewModel.IsInDetailMode && !ViewModel.IsEditMode);
         }
 
         private void SetPlaylistCardActions(Grid grid, bool show, bool animate = false)
         {
             if (grid.FindName("ActionOverlay") is not Grid overlay || overlay.IsHitTestVisible == show ||
-                grid.FindName("CoverBorder") is not Border cover || grid.FindName("CoverHoverTint") is not Border tint ||
+                grid.FindName("CardContent") is not Grid content ||
                 grid.FindName("PlayBtn") is not Button playButton || grid.FindName("MoreBtn") is not Button moreButton) return;
 
             overlay.IsHitTestVisible = show;
-            _hover.Motion.SetActions(cover, overlay, tint, playButton, moreButton, show, animate);
+            _hover.Motion.SetActions(content, overlay, null, show, animate);
             SetPlaylistCardButtonActive(playButton, show);
             SetPlaylistCardButtonActive(moreButton, show);
         }
