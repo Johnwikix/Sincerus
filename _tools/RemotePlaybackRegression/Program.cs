@@ -182,10 +182,58 @@ static async Task RunAsync()
     await coordinator.PlayAsync(network);
     await WaitAsync(() => state.IsPlaying && remote.GetProgress() is { CurrentMs: 0, PlaybackId: > 0 });
     Check(remote.GetProgress()!.Value.PlaybackId != zeroOccurrence, "explicit replay receives a different playback occurrence");
+
+    peer.SetPosition(24000);
+    await WaitAsync(() => remote.GetProgress()?.CurrentMs == 24000);
+    long interruptedOccurrence = remote.GetProgress()!.Value.PlaybackId;
+    state.IsPlaying = false;
+    await Task.WhenAll(coordinator.DisconnectPlayerAsync(), remote.DisconnectPlayerAsync(preserveProgress: true));
+    int starts = statistics.Starts, sessions = statistics.Sessions, flushes = statistics.Flushes, resumes = statistics.Resumes;
+    int confirmations = confirmedStarts;
+    await coordinator.ResumeCurrentAsync();
+    await WaitAsync(() => state.IsPlaying);
+    Check(peer.LastPreparePositionMs == 24000 && remote.GetProgress()?.PlaybackId == interruptedOccurrence &&
+        confirmedStarts == confirmations + 1, "reconnecting the player resumes the same WebDAV occurrence and notifies subscribers");
+    await remote.SetIntentAsync(false);
+    await WaitAsync(() => !state.IsPlaying);
+    Check(statistics.Starts == starts && statistics.Sessions == sessions && statistics.Flushes == flushes &&
+        statistics.Resumes == resumes + 1, "reconnect keeps one listening session without recording another play");
+    await coordinator.PlayAsync(network);
+    await WaitAsync(() => state.IsPlaying && statistics.Starts == starts + 1);
+    Check(statistics.Sessions == sessions + 1 && statistics.Flushes == flushes + 1 &&
+        remote.GetProgress()?.PlaybackId != interruptedOccurrence, "explicit replay after recovery counts as a new listen");
+
+    // Lose the player while opening, before the first Playing confirmation of a different occurrence.
     await remote.StopAsync();
     library.SourceKind = RemoteSourceKind.Jellyfin;
     library.Extension = "flac";
     library.Entry = library.Entry with { Href = "/dav/opaque-track-id", Length = -1, ETag = "" };
+    var beforeStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    library.BlockAudioOpening = beforeStart;
+    var unconfirmed = coordinator.PlayAsync(network2);
+    await beforeStart.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    await Task.WhenAll(coordinator.DisconnectPlayerAsync(), remote.DisconnectPlayerAsync(preserveProgress: true));
+    await unconfirmed;
+    library.BlockAudioOpening = null;
+    await coordinator.ResumeCurrentAsync();
+    await WaitAsync(() => state.IsPlaying && statistics.Starts == starts + 2);
+    Check(statistics.Sessions == sessions + 2 && statistics.Resumes == resumes + 1,
+        "reconnection before Playing records the first successful start once");
+    await remote.StopAsync();
+    await remote.DisconnectPlayerAsync(preserveProgress: true);
+    Check(remote.GetProgress() is null, "a later disconnection cannot revive an already stopped WebDAV occurrence");
+    await coordinator.ResumeCurrentAsync();
+    await WaitAsync(() => state.IsPlaying && statistics.Starts == starts + 3);
+    Check(!remote.IsResumingConfirmedOccurrence, "playing after a normal stop starts a separate occurrence");
+
+    // Hold this UI turn while the real status pipe publishes Ended. Disconnect before dispatching its callback.
+    peer.EndTrack();
+    Check(SpinWait.SpinUntil(() => remote.GetProgress() is { CurrentMs: 60000, Playing: false },
+        TimeSpan.FromSeconds(3)), "the decoder reported Ended before the UI callback");
+    await remote.DisconnectPlayerAsync(preserveProgress: true);
+    Check(remote.GetProgress() is null, "an in-flight Ended notification cannot restore a completed WebDAV stream");
+    peer.SetPosition(0);
+    await remote.StopAsync();
     await coordinator.PlayAsync(network);
     await WaitAsync(() => state.IsPlaying && state.State.Playback.CanSeekRemote);
     Check(peer.LastSource is { CanSeek: true, FileExtension: ".flac" } && peer.LastSource.ContentLength == recoveredOrigin.Bytes.Length,

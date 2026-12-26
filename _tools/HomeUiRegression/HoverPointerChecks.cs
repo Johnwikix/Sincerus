@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using WinUIMusicPlayer.View;
@@ -91,6 +92,40 @@ internal sealed partial class RegressionApplication
         await Task.Delay(750);
         Check(home.PreviewSong is null && cards.All(card => card.Opacity == 1 && card.IsHitTestVisible),
             "leaving a queued adjacent card cancels the handoff before the old animation finishes");
+
+        Move(source);
+        await Wait(() => home.PreviewSong is not null);
+        preview.FocusActions();
+        Check(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), preview.FindName("PlayButton")),
+            "a preview action has keyboard focus before Escape");
+        Call("ClosePreviewFromKeyboard");
+        await Wait(() => home.PreviewSong is null);
+        var focused = FocusManager.GetFocusedElement(page.XamlRoot);
+        Check(ReferenceEquals(focused, source) && source.FocusState == FocusState.Keyboard &&
+            source.Opacity == 1 && source.IsHitTestVisible,
+            $"Escape restores keyboard focus to the original card (focused: {focused?.GetType().Name})");
+
+        Move(source);
+        await Wait(() => home.PreviewSong is not null);
+        preview.FocusActions();
+        Call("ClosePreviewFromKeyboard");
+        var refresh = (Button)page.FindName("RefreshButton");
+        Check(refresh.Focus(FocusState.Keyboard), "keyboard focus moves during dismissal");
+        await Wait(() => home.PreviewSong is null);
+        Check(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), refresh),
+            "a pending close cannot steal keyboard focus from another control");
+
+        Move(source);
+        // Simulate the open timer firing while a viewport resize is awaiting layout.
+        Check(ReferenceEquals(Field<FrameworkElement?>(page, "_hoverTarget"), source), "the card is pending before resize");
+        scroll.Height = scroll.ActualHeight - 8;
+        Call("OpenPreview");
+        page.UpdateLayout();
+        Check(home.PreviewSong is null && source.Opacity == 1 && source.IsHitTestVisible &&
+            preview.Visibility == Visibility.Collapsed,
+            "a synchronous resize during preview layout leaves the original card visible and clickable");
+        scroll.ClearValue(FrameworkElement.HeightProperty);
+        page.UpdateLayout();
 
         Move(source);
         var original = source.Tag;

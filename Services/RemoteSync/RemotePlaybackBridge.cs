@@ -30,7 +30,7 @@ internal sealed class RemotePlaybackBridge(AppState state, PlaybackCoordinator c
         public int MusicId { get; } = music.Id;
         public int SourceId { get; } = music.SourceId;
         public bool Remote { get; } = remote;
-        public long Id { get; } = id;
+        public long Id { get; set; } = id;
         public IReadOnlyList<RemoteSyncSettings> Connections { get; } = connections;
         public string EventId { get; } = Guid.NewGuid().ToString("N");
         public long OccurredAt { get; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -50,6 +50,7 @@ internal sealed class RemotePlaybackBridge(AppState state, PlaybackCoordinator c
         coordinator.PlaybackSelecting += SampleBeforeSelection;
         coordinator.TrackStarted += Selecting;
         coordinator.LocalPlaybackEnded += LocalEnded;
+        coordinator.LocalPlaybackRestored += LocalRestored;
         remote.PlaybackCompleted += RemoteEnded;
         coordinator.PlaybackConfirmed += LocalConfirmed;
         remote.PlaybackStarted += RemoteConfirmed;
@@ -87,6 +88,18 @@ internal sealed class RemotePlaybackBridge(AppState state, PlaybackCoordinator c
 
     private void LocalConfirmed(Music music, ProgressSnapshot progress) =>
         Confirm(music, progress, remote: false, coordinator.LocalPlaybackOccurrence);
+
+    private void LocalRestored(long previousId, long restoredId)
+    {
+        if (!_confirmed || state.Playback.CurrentPlayingMusic is not { IsRemote: false } music ||
+            _observedOccurrence != (music.Id, false, previousId)) return;
+
+        // Keep the original outbox identity and any pending target lookup across the decoder restart.
+        _observedOccurrence = (music.Id, false, restoredId);
+        if (_occurrence is not { } occurrence) return;
+        occurrence.Id = restoredId;
+        occurrence.Progress.RestoreLocal(restoredId);
+    }
 
     private void RemoteConfirmed(Music music, ProgressSnapshot progress, bool resumed) =>
         Confirm(music, progress, remote: true, progress.PlaybackId);
@@ -287,6 +300,7 @@ internal sealed class RemotePlaybackBridge(AppState state, PlaybackCoordinator c
         coordinator.PlaybackSelecting -= SampleBeforeSelection;
         coordinator.TrackStarted -= Selecting;
         coordinator.LocalPlaybackEnded -= LocalEnded;
+        coordinator.LocalPlaybackRestored -= LocalRestored;
         remote.PlaybackCompleted -= RemoteEnded;
         coordinator.PlaybackConfirmed -= LocalConfirmed;
         remote.PlaybackStarted -= RemoteConfirmed;

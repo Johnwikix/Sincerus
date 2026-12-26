@@ -128,6 +128,10 @@ public sealed class PlaybackProgressService(AppState state, SystemMediaControlsS
         _clock.ResetConnection();
         return position;
     }
+
+    internal void RememberRestoredPosition(long positionMs) =>
+        _clock.RememberRestoredPosition(state.Playback.LocalPlaybackId, positionMs);
+
     public void BeginProgressSeek(long positionMs, long seekId) => _clock.Confirmed.BeginSeek(positionMs, seekId);
     public void CancelProgressSeek(long seekId) => _clock.Confirmed.CancelSeek(seekId);
     public (long curMs, long totalMs) GetDisplayedTimeProgressCache() => _clock.ReadAt(Stopwatch.GetTimestamp());

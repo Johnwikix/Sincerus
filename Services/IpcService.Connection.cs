@@ -98,6 +98,21 @@ namespace WinUIMusicPlayer.Services
             Disconnected?.Invoke();
         }
 
+        internal void RestorePosition(long positionMs)
+        {
+            // 恢复时轮询还未启动，不能建立等待 SeekId 的用户定位屏障。直接换曲可能覆盖确认帧。
+            if (!TryPublishPosition(positionMs, seekId: 0))
+                throw new InvalidOperationException("Audio recovery seek could not be queued.");
+        }
+
+        private bool TryPublishPosition(long positionMs, long seekId)
+        {
+            var request = new ChangePositionRequest { PositionMs = positionMs, SeekId = seekId };
+            Span<byte> payload = stackalloc byte[BinarySerializer.ChangePositionRequestSize];
+            BinarySerializer.WriteChangePositionRequest(payload, request);
+            return _transport?.Publish(CommandId.ChangePosition, payload, coalesce: false) == true;
+        }
+
         internal Task ReconnectAsync()
         {
             lock (_lifecycleGate)

@@ -143,7 +143,7 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        internal async Task InitializeMusic(Music? music, long interruptedPosition = 0)
+        internal async Task InitializeMusic(Music? music, bool preparePausedSession = false)
         {
             if (music is { IsRemote: false, IsCueTrack: true })
             {
@@ -158,11 +158,8 @@ namespace WinUIMusicPlayer.Services
             }
             UpdateEq();
             // 仅 SetAudioInput 不会创建解码会话。先按设置打开暂停会话，再在同一命令队列定位。
-            bool restorePosition = interruptedPosition > 0 && music is { IsRemote: false }
-                && ReferenceEquals(music, AppViewModel.CurrentPlayingMusic);
-            UpdateSettings(isSettingChanged: restorePosition);
+            UpdateSettings(isSettingChanged: preparePausedSession && ReferenceEquals(music, AppViewModel.CurrentPlayingMusic));
             UpdateDsp();
-            if (restorePosition) SetPosition(interruptedPosition);
         }
 
         private void NotifyDspStateChanged()
@@ -565,10 +562,7 @@ namespace WinUIMusicPlayer.Services
             {
                 long seekId = Interlocked.Increment(ref _nextSeekId);
                 AppViewModel.BeginProgressSeek(positionMs, seekId);
-                var req = new ChangePositionRequest { PositionMs = positionMs, SeekId = seekId };
-                Span<byte> buf = stackalloc byte[BinarySerializer.ChangePositionRequestSize];
-                BinarySerializer.WriteChangePositionRequest(buf, req);
-                if (_transport?.Publish(CommandId.ChangePosition, buf, coalesce: false) != true)
+                if (!TryPublishPosition(positionMs, seekId))
                 {
                     AppViewModel.CancelProgressSeek(seekId);
                     _logger.LogWarning("Audio seek could not be queued");

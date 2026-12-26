@@ -46,13 +46,19 @@ public partial class StartupCoordinator
             stopping.ThrowIfCancellationRequested();
             _engineInitialized = false;
             var music = AppViewModel.CurrentPlayingMusic;
-            var progress = App.Services.GetRequiredService<PlaybackProgressService>()
-                .DisconnectPlayerAsync(AppViewModel.State.Playback.LocalPlaybackId);
-            AppViewModel.RemotePlaybackStatus = "";
             var playback = App.Services.GetRequiredService<PlaybackCoordinator>();
             var remote = App.Services.GetRequiredService<RemotePlaybackService>();
-            await Task.WhenAll(progress, ipc.ClosePipesAsync(), playback.DisconnectPlayerAsync(),
-                remote.DisconnectPlayerAsync(music?.IsRemote == true));
+            long previousId = AppViewModel.State.Playback.LocalPlaybackId;
+            bool interrupted = !playback.IsStopped;
+            var progressService = App.Services.GetRequiredService<PlaybackProgressService>();
+            var progress = progressService.DisconnectPlayerAsync(previousId);
+            AppViewModel.RemotePlaybackStatus = "";
+            var pipes = ipc.ClosePipesAsync();
+            var disconnect = playback.DisconnectPlayerAsync();
+            // DisconnectPlayerAsync 先同步作废旧播放意图。之后的停止命令必须覆盖待恢复的位置。
+            long stopIntent = playback.StopIntentVersion;
+            await Task.WhenAll(progress, pipes, disconnect,
+                remote.DisconnectPlayerAsync(interrupted && music?.IsRemote == true));
             stopping.ThrowIfCancellationRequested();
 
             long position = await progress;
@@ -66,10 +72,26 @@ public partial class StartupCoordinator
             await ipc.PrepareInitialOutputAsync(stopping);
             stopping.ThrowIfCancellationRequested();
             // 未确认的 PlayButton 是切换命令，重放可能违背用户暂停或停止意图。
-            await ipc.InitializeMusic(AppViewModel.CurrentPlayingMusic,
-                ReferenceEquals(music, AppViewModel.CurrentPlayingMusic) ? position : 0);
+            bool restoringLocal = interrupted && music is { IsRemote: false }
+                && ReferenceEquals(music, AppViewModel.CurrentPlayingMusic) && stopIntent == playback.StopIntentVersion;
+            await ipc.InitializeMusic(AppViewModel.CurrentPlayingMusic, preparePausedSession: restoringLocal && position > 0);
             stopping.ThrowIfCancellationRequested();
             if (!ipc.IsConnected) throw new InvalidOperationException("Audio player disconnected during recovery.");
+            if (interrupted && ReferenceEquals(music, AppViewModel.CurrentPlayingMusic)
+                && stopIntent == playback.StopIntentVersion)
+            {
+                // 只解除内部断线屏障，不发 Play；再次断线时仍能区分暂停与用户主动停止。
+                playback.ResumeAfterStop(stopIntent);
+                if (restoringLocal)
+                {
+                    if (position > 0)
+                    {
+                        ipc.RestorePosition(position);
+                        progressService.RememberRestoredPosition(position);
+                    }
+                    playback.NotifyLocalRestored(previousId);
+                }
+            }
             _engineInitialized = true;
             UpdatePlaybackEngineReady();
             logger.LogInformation("Audio player reconnected, waiting for playback input");

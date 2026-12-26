@@ -115,6 +115,11 @@ namespace WinUIMusicPlayer.Model
     {
         public BulkObservableCollection() { }
         public BulkObservableCollection(IEnumerable<T> items) : base(items) { }
+        public void FillFrom(ReadOnlySpan<T> items)
+        {
+            Items.Clear();
+            InsertRange(0, items.ToArray());
+        }
         public void AddRange(IEnumerable<T> items) => InsertRange(Count, items);
         public void InsertRange(int index, IEnumerable<T> items)
         {
@@ -176,7 +181,7 @@ namespace WinUIMusicPlayer.ViewModel
             };
         }
         public bool CanPublishState => CanStartPlayback;
-        public bool IsPlaybackEngineReady => true;
+        public bool IsPlaybackEngineReady { get; set; } = true;
         public bool CanStartPlayback { get; set; } = true;
         public bool MqaCoreAllowed { get; set; } = true;
         partial void NotifyMqaCoreLicenseChanged();
@@ -373,9 +378,15 @@ namespace WinUIMusicPlayer.Services
     public sealed class PlaybackStatsService
     {
         public int Starts;
-        public void FlushSession() { }
-        public void StartSession(Music music) { }
-        public Task RecordPlaybackStartAsync(Music music) { Starts++; return Task.CompletedTask; }
+        public int Sessions, Resumes, Flushes;
+        public void FlushSession() => Flushes++;
+        public void StartSession(Music music) => Sessions++;
+        public void ResumeSession(Music music) => Resumes++;
+        public Task RecordPlaybackStartAsync(Music music)
+        {
+            Interlocked.Increment(ref Starts);
+            return Task.CompletedTask;
+        }
     }
     #if !REAL_REMOTE
     public sealed class RemotePlaybackService
@@ -384,6 +395,7 @@ namespace WinUIMusicPlayer.Services
         public int OpenDelayMs;
         public Func<Task>? StopReply;
         public bool NeedsStart { get; set; } = true;
+        internal bool IsResumingConfirmedOccurrence => false;
         public bool WantsPlay { get; private set; }
         public Task SetIntentAsync(bool? playing)
         {

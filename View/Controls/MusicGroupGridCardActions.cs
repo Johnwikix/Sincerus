@@ -175,7 +175,8 @@ public sealed class MusicGroupGridCardActions
     private void UpdateCard(Grid card)
     {
         bool show = card.IsLoaded && (ReferenceEquals(card, _hover.Card) || ReferenceEquals(card, _focused) || ReferenceEquals(card, _touch));
-        FindCardControl(card)?.SetActionsActive(show);
+        if (show) _hover.Motion.FinishEntrance(card);
+        FindCardControl(card)?.SetActionsActive(show, _hover.Motion);
     }
 
     private static MusicGroupGridCardControl? FindCardControl(Grid card) => card.FindName("GroupCard") as MusicGroupGridCardControl;

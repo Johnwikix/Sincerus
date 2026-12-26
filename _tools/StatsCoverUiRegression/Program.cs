@@ -81,6 +81,7 @@ public sealed partial class App : Application
             var app = new AppViewModel();
             var service = new PlaybackStatsService(app, new MusicDatabaseService(db), NullLogger<PlaybackStatsService>.Instance);
             await CheckHistoryNotificationsAsync(db, service, surviving);
+            await CheckResumedSessionAsync(db, service, app, surviving);
             stats = new StatsViewModel(app, service, NullLogger<StatsViewModel>.Instance,
                 new ShutdownCoordinator(new AppLifecycle(), NullLogger<ShutdownCoordinator>.Instance));
             var remote = new WebDavLibraryService();
@@ -466,6 +467,28 @@ public sealed partial class App : Application
             await db.DeleteAllAsync<PlaybackHistory>();
         }
         finally { service.StatsUpdated -= HistoryChanged; }
+    }
+
+    private async Task CheckResumedSessionAsync(SQLiteAsyncConnection db, PlaybackStatsService service, AppViewModel app, Music track)
+    {
+        service.StartSession(track);
+        var original = service.CurrentSession!;
+        app.IsPlaying = true;
+        app.PublishPosition(0);
+        app.PublishPosition(60000);
+        app.IsPlaying = false;
+        service.ResumeSession(track);
+        app.IsPlaying = true;
+        app.PublishPosition(90000);
+        app.PublishPosition(150000);
+        app.IsPlaying = false;
+        Check(ReferenceEquals(original, service.CurrentSession) && original.DurationPlayedMs == 120000,
+            "the first progress after resume rebases the clock without counting the interrupted interval");
+        await service.FlushSessionAsync();
+        var history = await db.Table<PlaybackHistory>().ToListAsync();
+        Check(history.Count == 1 && history[0].DurationPlayedMs == 120000,
+            "two sub-threshold listening segments qualify together as one restored history entry");
+        await db.DeleteAllAsync<PlaybackHistory>();
     }
 
     private static PlaybackHistory StartQualifiedPlayback(PlaybackStatsService service, Music track)

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -83,6 +84,13 @@ public sealed partial class App : Application
             MainWindow.Activate();
             await Until(() => CoverImage(page.TestGrid, playlist) != null, "card renders before library and mappings");
             Check(CoverImage(page.TestGrid, playlist)!.Source == null, "initial placeholder is empty");
+            var firstItem = (GridViewItem)page.TestGrid.ContainerFromItem(playlist);
+            var firstVisual = ElementCompositionPreview.GetElementVisual(firstItem.ContentTemplateRoot);
+            if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            {
+                await Until(() => firstVisual.TryGetAnimationController("Scale") is not null,
+                    "first screen starts a native card animation before cover data arrives");
+            }
 
             // Prime the empty index, then deliver the library/mapping asynchronously like startup.
             queries.FindById(1);
@@ -162,7 +170,7 @@ public sealed partial class App : Application
             await CheckHoverLifecycleAsync(host, page, playlist);
             await PlaylistOrderChecks.RunAsync(page, _resultPath);
             File.AppendAllText(_resultPath, "PASS: real card XAML, image behavior, late data, reorder, library removal, new/empty playlists, notifications and SQLite Ignore.\n");
-            File.AppendAllText(_resultPath, "PASS: hover survives rapid reentry and resets on actual unload and container recycle.\n");
+            File.AppendAllText(_resultPath, "PASS: card motion, rapid reentry, actual unload and container recycling.\n");
         }
         catch (Exception ex)
         {
@@ -218,11 +226,26 @@ public sealed partial class App : Application
 
         var first = Item()!;
         Check(CoverGridItemHover.GetIsEnabled(first), "the native item style installs the shared pointer handlers");
+        // This fixture uses the production template but substitutes playlist navigation.
+        // Exercise the same composited layers the page passes to the shared motion helper.
         var card = (Grid)first.ContentTemplateRoot;
-        Check(Background(first).OpacityTransition is null
-            && card.FindName("CoverHoverTint") is Border { OpacityTransition: null }
-            && card.FindName("ActionOverlay") is Grid { OpacityTransition: null },
-            "the hover background, cover tint and playlist actions change without a fade");
+        var cover = (Border)card.FindName("CoverBorder");
+        var overlay = (Grid)card.FindName("ActionOverlay");
+        var tint = (Border)card.FindName("CoverHoverTint");
+        var play = (Button)card.FindName("PlayBtn");
+        var more = (Button)card.FindName("MoreBtn");
+        var artwork = ElementCompositionPreview.GetElementVisual(cover.Child);
+        bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        tracker.Motion.SetActions(cover, overlay, tint, play, more, true);
+        Check(overlay.Opacity == 1 && tint.Opacity > 0 &&
+            (artwork.TryGetAnimationController("Scale") is not null) == animations,
+            "playlist actions and cover zoom respect system motion settings");
+        tracker.Motion.SetActions(cover, overlay, tint, play, more, false);
+        tracker.Motion.SetActions(cover, overlay, tint, play, more, true);
+        tracker.Motion.SetActions(cover, overlay, tint, play, more, false, animate: false);
+        Check(overlay.Opacity == 0 && tint.Opacity == 0 && artwork.Scale == System.Numerics.Vector3.One &&
+            artwork.TryGetAnimationController("Scale") is null,
+            "an immediate reset cancels reentry motion without leaving a zoom or tint on a reused card");
         tracker.Enter(first);
         Check(Background(first).Opacity == 1, "a realized card highlights");
 

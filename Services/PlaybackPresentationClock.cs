@@ -13,6 +13,7 @@ internal sealed class PlaybackPresentationClock
     private ProgressSnapshot _snapshot;
     private long _position;
     private bool _paused;
+    private (long PlaybackId, long PositionMs) _restored;
     public PlaybackTimeline Confirmed { get; private set; } = new();
 
     // 进程重启后 Epoch 会从 1 重新计数。旧曲结束屏障和未确认的定位只属于上一代。
@@ -21,6 +22,7 @@ internal sealed class PlaybackPresentationClock
         lock (_gate)
         {
             _snapshot = default;
+            _restored = default;
             _target = null;
             _position = 0;
             _paused = true;
@@ -37,10 +39,17 @@ internal sealed class PlaybackPresentationClock
         }
     }
 
+    internal void RememberRestoredPosition(long playbackId, long positionMs)
+    {
+        lock (_gate) _restored = (playbackId, positionMs);
+    }
+
     internal long GetInterruptedPosition(long playbackId)
     {
         lock (_gate)
         {
+            // 重连后尚未播放时没有轮询帧，下一次断线仍可沿用上次的确认位置。
+            if (_snapshot.Revision == 0 && _restored.PlaybackId == playbackId) return _restored.PositionMs;
             if (playbackId <= 0 || _snapshot.PlaybackId != playbackId || _snapshot.Epoch <= 0) return 0;
             // 自然结束通知可能先于最后一帧进度，不能把已结束曲目恢复到末尾前一瞬。
             var (current, total) = Confirmed.Load();

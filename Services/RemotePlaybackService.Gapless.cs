@@ -138,7 +138,8 @@ public sealed partial class RemotePlaybackService
             _active = incoming is not null;
             _music = next;
             _intent = playing;
-            _needsRestart = _holdFailedProgress = _resumedOccurrence = _canResumeOccurrence = false;
+            _needsRestart = _holdFailedProgress = _resumedOccurrence = false;
+            _canResumeOccurrence = incoming is not null;
             _failedPositionMs = _startPositionMs = 0;
             _snapshot = null;
             _engineEpoch = incoming is null ? 0 : renderProgress.Epoch;
@@ -148,6 +149,7 @@ public sealed partial class RemotePlaybackService
                 if (ReferenceEquals(_candidate, incoming)) _candidate = null;
                 ReleaseCandidateSlot(incoming);
                 _playbackOccurrence = generation;
+                _confirmedOccurrence = generation;
                 _snapshot = renderProgress with { Epoch = -generation, Playing = playing, SeekId = 0, PlaybackId = generation };
             }
 

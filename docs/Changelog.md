@@ -1,3 +1,20 @@
+## 2026-12-26 修复断线后的播放进度与听歌统计
+
+- `StartupCoordinator.AudioRecovery.cs`、`PlaybackCoordinator.cs`、`IpcService*.cs` 区分暂停与主动停止，保留播放器确认的曲目编号，避免恢复定位阻塞下一首的进度。
+- `PlaybackPresentationClock.cs`、`PlaybackProgressService.cs` 在恢复后尚未继续播放就再次断线时保留已确认的位置。
+- `RemotePlaybackService*.cs`、`PlaybackStatsService.cs` 合并同一次远程播放的收听时长，避免续播重复计次。首次成功播放与显式重播单独计次，已结束的流不会恢复。
+- `RemotePlaybackBridge.cs`、`RemotePlaybackProgress.cs`、`LastFmPlaybackBridge.cs` 在本地曲目重连后沿用原上报记录，按新播放编号继续累计收听时间。
+
+## 2026-12-26 修复首页预览展开时调整视口导致原卡片消失
+
+- `HomePage.xaml.cs`、`HomeUiRegression/HoverPointerChecks.cs` 在同步布局后重新检查预览与原卡片，避免卡片消失且无法点击，并验证 Esc 回焦和收起期间切换焦点。
+
+## 2026-12-26 为专辑、艺术家和播放列表添加封面动效
+
+- `CoverGridItemHover.cs`、`CoverGridMotion.cs` 让首屏可见卡片错峰缩放淡入，滚动时不重播。每个网格复用交互动效，遵循系统动画开关。
+- `MusicGroupGridCardActions.cs`、`MusicGroupGridCardControl.xaml.cs`、`PlayListPage.xaml.cs` 在悬停或键盘聚焦时轻推近封面，播放和更多图标向两侧滑入，保留按钮命中区域和详情转场。
+- `ManualLocationUiRegression`、`PlaylistCoverRegression` 检查封面动画、操作状态和容器复用。
+
 ## 2026-12-26 修复首页悬浮卡片靠近滚动区域边缘时的阴影截断
 
 - `View/HomePage.xaml*`、`View/Controls/HomeSongPreview.xaml.cs` 按阴影范围统一测量和定位，底部预留 32 DIP，窄视口减小投影并保留操作按钮，视口尺寸变化时收起旧卡片。

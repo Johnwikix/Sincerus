@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using System.Windows.Input;
+using WinUIMusicPlayer.Behaviors;
 using WinUIMusicPlayer.Extensions;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -22,6 +23,7 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     public static readonly DependencyProperty PlayCommandProperty = DependencyProperty.Register(
         nameof(PlayCommand), typeof(ICommand), typeof(MusicGroupGridCardControl), new PropertyMetadata(null));
 
+    private CoverGridMotion? _motion;
     private bool _actionsActive;
     private bool _menuOpen;
     private MusicGroupGridCardActions? _menuTracker;
@@ -60,8 +62,9 @@ public sealed partial class MusicGroupGridCardControl : UserControl
             ? string.Empty
             : string.Format(ToolUtils.GetString("AlbumCardSongCount"), BindUtils.AlbumSongsConverter(album));
 
-    internal void SetActionsActive(bool active)
+    internal void SetActionsActive(bool active, CoverGridMotion motion)
     {
+        if (active) _motion = motion;
         _actionsActive = active;
         UpdateActions();
     }
@@ -70,7 +73,11 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     {
         _actionsActive = false;
         CloseMenu();
-        UpdateActions();
+        // Flyout.Closed 可能晚于容器复用。现在就解除菜单对操作层的保持。
+        ClearMenuState();
+        UpdateActions(animate: false);
+        _motion?.FinishReturn(CoverBorder);
+        _motion = null;
     }
 
     internal void CloseMenu()
@@ -92,13 +99,18 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     private void OnMenuClosed(object sender, object args)
     {
         if (sender is MenuFlyout flyout) flyout.Items.Clear();
-        _menuOpen = false;
-        _menuTracker?.ClearOpenMenu(this);
-        _menuTracker = null;
+        ClearMenuState();
         UpdateActions();
     }
 
-    private void UpdateActions()
+    private void ClearMenuState()
+    {
+        _menuOpen = false;
+        _menuTracker?.ClearOpenMenu(this);
+        _menuTracker = null;
+    }
+
+    private void UpdateActions(bool animate = true)
     {
         bool show = _actionsActive || _menuOpen;
         // Inactive and recycled cards must not create a flyout just to hide it.
@@ -111,7 +123,10 @@ public sealed partial class MusicGroupGridCardControl : UserControl
         if (overlay.IsHitTestVisible == show) return;
 
         overlay.IsHitTestVisible = show;
-        overlay.Opacity = show ? 1 : 0;
+        if (_motion is { } motion)
+            motion.SetActions(CoverBorder, overlay, null, PlayBtn, MoreBtn, show, animate);
+        else
+            overlay.Opacity = show ? 1 : 0;
         DeviceBadge.Opacity = show ? 0 : 1;
         SetButtonActive(PlayBtn, show);
         SetButtonActive(MoreBtn, show);

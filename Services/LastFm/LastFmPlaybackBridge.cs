@@ -26,6 +26,7 @@ public sealed class LastFmPlaybackBridge(AppState state, PlaybackCoordinator coo
     private string _unknownArtist = "", _unknownAlbum = "";
     private CancellationTokenSource _nowPlaying = new();
     private long _revision = -1, _lastNowPlayingAttempt, _nextQueueAttempt, _gaplessToken;
+    private long _confirmedLocalId;
     private bool _stopped;
 
     public void Start(DispatcherQueue dispatcher)
@@ -39,6 +40,7 @@ public sealed class LastFmPlaybackBridge(AppState state, PlaybackCoordinator coo
         _timer.Tick += Tick;
         coordinator.TrackStarted += Selected;
         coordinator.PlaybackConfirmed += Confirmed;
+        coordinator.LocalPlaybackRestored += LocalRestored;
         remote.PlaybackStarted += RemoteConfirmed;
         state.Playback.PropertyChanged += PlaybackChanged;
         service.Changed += ServiceChanged;
@@ -56,10 +58,22 @@ public sealed class LastFmPlaybackBridge(AppState state, PlaybackCoordinator coo
 
     private void Confirmed(Music music, ProgressSnapshot progress) => RemoteConfirmed(music, progress, false);
 
+    private void LocalRestored(long previousId, long restoredId)
+    {
+        if (_stopped || _confirmedLocalId != previousId || _confirmedMusic is not { IsRemote: false } music ||
+            !ReferenceEquals(state.Playback.CurrentPlayingMusic, music)) return;
+
+        // A gapless handoff becomes a regular paused input. Keep the same scrobble and listening time.
+        _confirmedLocalId = restoredId;
+        _gaplessToken = 0;
+        _session?.Rebase(default);
+    }
+
     private void RemoteConfirmed(Music music, ProgressSnapshot progress, bool resumed)
     {
         if (_stopped || !ReferenceEquals(state.Playback.CurrentPlayingMusic, music)) return;
         _confirmedMusic = music;
+        _confirmedLocalId = music.IsRemote ? 0 : coordinator.LocalPlaybackOccurrence;
         if (resumed && ReferenceEquals(_sessionMusic, music) && _session is not null)
         {
             _session.Rebase(progress);
@@ -208,6 +222,7 @@ public sealed class LastFmPlaybackBridge(AppState state, PlaybackCoordinator coo
         if (_timer is not null) _timer.Tick -= Tick;
         coordinator.TrackStarted -= Selected;
         coordinator.PlaybackConfirmed -= Confirmed;
+        coordinator.LocalPlaybackRestored -= LocalRestored;
         remote.PlaybackStarted -= RemoteConfirmed;
         state.Playback.PropertyChanged -= PlaybackChanged;
         service.Changed -= ServiceChanged;

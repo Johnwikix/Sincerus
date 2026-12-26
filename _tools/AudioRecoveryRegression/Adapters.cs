@@ -35,7 +35,18 @@ namespace WinUIMusicPlayer.Services
 
     internal sealed class PlaybackCoordinator
     {
-        public Task DisconnectPlayerAsync() => Task.CompletedTask;
+        public long StopIntentVersion { get; private set; }
+        private long _resumedVersion;
+        public bool IsStopped => StopIntentVersion != _resumedVersion;
+        public void ResumeAfterStop(long version) => _resumedVersion = version;
+        public long? RestoredId { get; private set; }
+        public void NotifyLocalRestored(long previousId) => RestoredId = previousId;
+        public void StopPendingSelection() => StopIntentVersion++;
+        public Task DisconnectPlayerAsync()
+        {
+            StopPendingSelection();
+            return Task.CompletedTask;
+        }
     }
 
     internal sealed class RemotePlaybackService
@@ -46,6 +57,8 @@ namespace WinUIMusicPlayer.Services
     internal sealed class PlaybackProgressService
     {
         public Task<long> DisconnectPlayerAsync(long id) => Task.FromResult(id == 42 ? 1200L : 0L);
+        public long Remembered { get; private set; }
+        public void RememberRestoredPosition(long positionMs) => Remembered = positionMs;
     }
 
     internal sealed class AudioProcessService(Func<CancellationToken, Task> restart)
@@ -109,7 +122,8 @@ namespace WinUIMusicPlayer.Services
         private bool _legacyFft;
         private bool FftRequested => false;
         public bool ShutdownRequested { get; private set; }
-        public long RestoredPosition { get; private set; }
+        public bool PreparedPausedSession { get; private set; }
+        public Action? DuringPreparation;
         public IpcService(AppLifecycle lifecycle)
         {
             _logger = App.GetLogger<IpcService>();
@@ -117,12 +131,13 @@ namespace WinUIMusicPlayer.Services
         }
 
         internal Task PrepareInitialOutputAsync(CancellationToken token) => InitializingAsync().WaitAsync(token);
-        internal Task InitializeMusic(Track track, long position)
+        internal async Task InitializeMusic(Track track, bool preparePausedSession)
         {
             if (_lastAtmosFailureSequence != 0 || _lastSurroundFailureSequence != 0 || _legacyFft)
                 throw new Exception("Previous connection state leaked into replacement");
-            RestoredPosition = position;
-            return Task.CompletedTask;
+            await Task.Yield();
+            DuringPreparation?.Invoke();
+            PreparedPausedSession = preparePausedSession;
         }
         internal async Task<MessageTypeId> ToggleAsync()
             => (await _transport!.RequestAsync(CommandId.PlayButton, [], [])).Type;

@@ -105,6 +105,16 @@ internal static partial class Regression
         ack.SetResult();
         Check(!await retry && playback.LocalPlaybackId == id && !vm.IsPlaying,
             "explicit stop during retry preparation suppresses the late PlayButton");
+
+        vm.IsPlaybackEngineReady = false;
+        await test.Coordinator.DisconnectPlayerAsync();
+        ack = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restore = test.Coordinator.PrepareRestoredLocalAsync(music);
+        test.Coordinator.StopPendingSelection();
+        ack.SetResult();
+        await restore;
+        Check(test.Coordinator.IsStopped && playback.LocalPlaybackId == test.Ipc.PreparedOccurrences.Last().Id
+            && playback.LocalPlaybackId > id && !vm.IsPlaying, "stop while reconnecting retains the paused decoder identity");
     }
 
     private static async Task MqaCoreFailuresAsync()
@@ -1888,11 +1898,13 @@ internal static partial class Regression
             stopped.Coordinator.StopPendingSelection();
             stopped.Player.MusicEnd();
             stopped.Coordinator.ResumeAfterStop(staleResume);
+            Check(stopped.Coordinator.IsStopped, "a stale acknowledgement cannot make stopped progress restorable");
             await ReportEndedAsync(stopped);
             Check(stopped.Player.Played.SequenceEqual([from]) && stopped.Remote.Played.Count == 0,
                 $"{style}: late EOF and stale resume acknowledgement cannot restart after explicit stop");
 
             stopped.Coordinator.ResumeAfterStop(stopped.Coordinator.StopIntentVersion);
+            Check(!stopped.Coordinator.IsStopped, "a new acknowledged play makes progress restorable");
             await ReportEndedAsync(stopped);
             Check(stopped.Remote.Played.SequenceEqual([next]), $"{style}: confirmed resume restores ordinary natural advance");
 

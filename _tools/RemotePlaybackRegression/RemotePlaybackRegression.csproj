@@ -14,7 +14,7 @@
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../PlaybackNavigationRegression/Adapters.cs;../WebDavRegression/Fixture.cs" />
     <Compile Include="../../State/PlaybackState.cs;../../Services/PlaybackCoordinator.cs;../../Services/ApplicationTasks.cs;../../Services/AppLifecycle.cs;../../Services/ShutdownCoordinator.cs;../../Services/RemotePlaybackService.cs;../../Services/WebDavLibraryService.Availability.cs" />
-    <Compile Include="../../Services/WebDav/*.cs" Exclude="../../Services/WebDav/RemoteMetadataProbe.cs" />
+    <Compile Include="../../Services/WebDav/*.cs" Exclude="../../Services/WebDav/RemoteMetadataProbe.cs;../../Services/WebDav/RemoteTrackResource.cs" />
     <Compile Include="../../Services/RemoteSources/*.cs" Exclude="../../Services/RemoteSources/RemoteSyncApi.cs" />
     <Compile Include="../../Services/RemotePlaybackService.*.cs" />
   </ItemGroup>

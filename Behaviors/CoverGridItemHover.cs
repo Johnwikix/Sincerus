@@ -21,7 +21,7 @@ public static class CoverGridItemHover
     public static bool GetIsEnabled(DependencyObject element) => (bool)element.GetValue(IsEnabledProperty);
     public static void SetIsEnabled(DependencyObject element, bool value) => element.SetValue(IsEnabledProperty, value);
 
-    internal static Tracker For(GridView grid) => Trackers.GetValue(grid, static _ => new());
+    internal static Tracker For(GridView grid) => Trackers.GetValue(grid, static grid => new(grid));
 
     private static void OnIsEnabledChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
     {
@@ -30,14 +30,17 @@ public static class CoverGridItemHover
         {
             if (enabled)
             {
+                grid.Loaded += OnGridLoaded;
                 grid.ContainerContentChanging += OnContainerContentChanging;
+                if (grid.IsLoaded) For(grid).Load();
                 grid.Unloaded += OnGridUnloaded;
             }
             else
             {
+                grid.Loaded -= OnGridLoaded;
                 grid.ContainerContentChanging -= OnContainerContentChanging;
                 grid.Unloaded -= OnGridUnloaded;
-                if (Trackers.TryGetValue(grid, out var tracker)) tracker.Reset();
+                if (Trackers.TryGetValue(grid, out var tracker)) tracker.Unload();
             }
         }
         else if (element is GridViewItem item)
@@ -86,10 +89,13 @@ public static class CoverGridItemHover
 
     private static void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (sender is GridView grid && args.InRecycleQueue && args.ItemContainer is GridViewItem item &&
-            Trackers.TryGetValue(grid, out var tracker))
+        if (sender is not GridView grid || !Trackers.TryGetValue(grid, out var tracker)) return;
+        if (args.InRecycleQueue && args.ItemContainer is GridViewItem item)
             tracker.Recycle(item);
+        else if (tracker.AwaitingItems) tracker.QueueEntrance();
     }
+
+    private static void OnGridLoaded(object sender, RoutedEventArgs args) => For((GridView)sender).Load();
 
     private static void OnGridUnloaded(object sender, RoutedEventArgs args)
     {
@@ -97,22 +103,65 @@ public static class CoverGridItemHover
         if (!Trackers.TryGetValue(grid, out var tracker)) return;
 
         // 快速重新挂入时，旧 Unloaded 可能晚于新 Loaded。
-        if (!grid.IsLoaded) tracker.Reset();
-        else grid.DispatcherQueue.TryEnqueue(() => { if (!grid.IsLoaded) tracker.Reset(); });
+        if (!grid.IsLoaded) tracker.Unload();
+        else grid.DispatcherQueue.TryEnqueue(tracker.CheckUnloaded);
     }
 
-    internal sealed class Tracker
+    internal sealed class Tracker(GridView grid)
     {
+        internal CoverGridMotion Motion { get; } = new();
+        internal bool AwaitingItems { get; private set; }
+        private bool _queued;
+        private bool _loaded;
         private GridViewItem? _container;
         internal Grid? Card { get; private set; }
         internal event Action<Grid>? HoverChanged;
         internal event Action<Grid>? CardRecycled;
+
+        internal void Load()
+        {
+            if (_loaded) return;
+            _loaded = true;
+            AwaitingItems = !Motion.TryEnter(grid);
+            if (AwaitingItems && grid.Items.Count > 0) QueueEntrance();
+        }
+
+        // 分组可能晚于 Loaded 才发布。仅在首次容器就绪后等待一次布局，空库不驻留帧回调。
+        internal void QueueEntrance()
+        {
+            if (_queued) return;
+            _queued = true;
+            grid.LayoutUpdated += OnFirstLayout;
+        }
+
+        private void OnFirstLayout(object? sender, object args)
+        {
+            grid.LayoutUpdated -= OnFirstLayout;
+            _queued = false;
+            if (_loaded && grid.IsLoaded) AwaitingItems = !Motion.TryEnter(grid);
+        }
+
+        internal void CheckUnloaded()
+        {
+            if (!grid.IsLoaded) Unload();
+        }
+
+        internal void Unload()
+        {
+            _loaded = false;
+            AwaitingItems = false;
+            if (_queued) grid.LayoutUpdated -= OnFirstLayout;
+            _queued = false;
+            Reset();
+            Motion.Unload();
+        }
 
         internal void Enter(GridViewItem container)
         {
             if (container.ContentTemplateRoot is not Grid card || ReferenceEquals(card, Card)) return;
 
             Reset();
+            Motion.FinishEntrance(card);
             _container = container;
             Card = card;
             SetHover(card, true);
@@ -126,7 +175,9 @@ public static class CoverGridItemHover
         internal void Recycle(GridViewItem container)
         {
             Leave(container);
-            if (container.ContentTemplateRoot is Grid card) CardRecycled?.Invoke(card);
+            if (container.ContentTemplateRoot is not Grid card) return;
+            Motion.FinishEntrance(card);
+            CardRecycled?.Invoke(card);
         }
 
         internal void Reset()

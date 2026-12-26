@@ -42,6 +42,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     /// <summary>Committed selection and its starting position, including audio already consumed during a handoff.</summary>
     internal event Action? PlaybackSelecting;
     internal event Action<BassPlayerIpc.Shared.PlaybackEnded>? LocalPlaybackEnded;
+    internal event Action<long, long>? LocalPlaybackRestored;
     public event Action<Music, long, CancellationToken>? TrackStarted;
     /// <summary>UI-thread notification after the engine confirms this playback occurrence.</summary>
     public event Action<Music, BassPlayerIpc.Shared.ProgressSnapshot>? PlaybackConfirmed;
@@ -58,7 +59,9 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         long version = _selectionVersion;
         long playbackId = ++_nextToken;
         await ipc.SetAudioOccurrenceAsync(music.Path, playbackId);
-        if (_disposed || version != _selectionVersion || !state.CanPublishState || !ReferenceEquals(music, state.CurrentPlayingMusic)) return;
+        if (_disposed || !state.CanPublishState || !ReferenceEquals(music, state.CurrentPlayingMusic)) return;
+        // 恢复中停止会取消选曲，但播放器仍保留已确认的输入编号，下一次 Play 仍使用它。
+        if (version != _selectionVersion && (state.IsPlaybackEngineReady || _activeLocalPlaybackId != 0)) return;
         SetPreparedOccurrence(playbackId);
     }
 
@@ -78,6 +81,8 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         SetPreparedOccurrence(playbackId);
         return true;
     }
+
+    internal void NotifyLocalRestored(long previousId) => LocalPlaybackRestored?.Invoke(previousId, _activeLocalPlaybackId);
 
     internal Task DisconnectPlayerAsync()
     {
@@ -166,7 +171,9 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         while (_autoAdvance.Complete());
     }
 
-    private bool CanAdvanceAfterEnd => !_disposed && state.CanStartPlayback && _stopIntentVersion == _resumeStopIntentVersion;
+    private bool CanAdvanceAfterEnd => !_disposed && state.CanStartPlayback && !IsStopped;
+
+    internal bool IsStopped => _stopIntentVersion != _resumeStopIntentVersion;
 
     internal long StopIntentVersion => _stopIntentVersion;
 
@@ -603,7 +610,11 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             FinishTrackPresentation(music, entryId, previousEpoch, keepTargetClock);
             state.RemotePlaybackStatus = music.IsRemote ? Utils.ToolUtils.GetString("WebDavOpening") : "";
             if (music.IsRemote) { state.IsPlaying = false; state.StopProgressTimer(); }
-            try { if (music.IsRemote) statistics.FlushSession(); else statistics.StartSession(music); }
+            try
+            {
+                if (!music.IsRemote) statistics.StartSession(music);
+                else if (!remote.IsResumingConfirmedOccurrence) statistics.FlushSession();
+            }
             catch (Exception ex) { logger.LogError(ex, "记录播放统计会话失败"); }
             if (!lyricsAlreadyPresented)
             {
@@ -686,6 +697,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         SelectionChanged = null;
         PlaybackSelecting = null;
         LocalPlaybackEnded = null;
+        LocalPlaybackRestored = null;
         TrackStarted = null;
         PlaybackConfirmed = null;
     }

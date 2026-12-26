@@ -159,9 +159,25 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
             coordinator.Select(music);
             Set(0, 300000, epoch: 3, gapless: 1);
             coordinator.Confirm(music, ipc.Progress);
-            for (int second = 1; second <= 90; second++) { Set(second * 1000, 300000 + second * 1000, epoch: 3, gapless: 1); bridge.Sample(); }
+            for (int second = 1; second <= 45; second++) { Set(second * 1000, 300000 + second * 1000, epoch: 3, gapless: 1); bridge.Sample(); }
+            state.Playback.IsPlaying = false;
+            coordinator.RestoreLocal(2);
+            Set(45000, 355000);
+            state.Playback.IsPlaying = true;
+            for (int second = 46; second <= 89; second++) { Set(second * 1000, 310000 + second * 1000); bridge.Sample(); }
+            await Task.Delay(80);
+            Check(handler.Scrobbles == 1, "The disconnected interval was counted as listening time.");
+            Set(90000, 400000);
+            bridge.Sample();
             await WaitFor(() => handler.Scrobbles == 2);
-            Check(handler.Scrobbles == 2, "Gapless repeat of the same object did not create a fresh occurrence.");
+            Check(handler.Scrobbles == 2, "Reconnecting a gapless repeat lost its first 45 seconds of listening.");
+            state.Playback.IsPlaying = false;
+            coordinator.RestoreLocal(3);
+            Set(90000, 410000);
+            state.Playback.IsPlaying = true;
+            for (int second = 91; second <= 180; second++) { Set(second * 1000, 320000 + second * 1000); bridge.Sample(); }
+            await Task.Delay(80);
+            Check(handler.Scrobbles == 2, "Reconnecting an already scrobbled track submitted a second report.");
 
             music = new Music { IsRemote = true };
             state.Playback.CurrentPlayingMusic = music;
@@ -280,7 +296,8 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
             File.WriteAllText(resultPath, $"PASS: {_checks} real WinUI checks; production XAML/compiled bindings, background status dispatch, commands, local/seek/pause/gapless/WebDAV bridge, account changes, disable and light/dark themes.");
 
             void Set(int position, int timestamp, bool playing = true, long seek = 0, long epoch = 1, long gapless = 0)
-                => ipc.Progress = new(timestamp, epoch, position, 180000, (long)(timestamp / 1000.0 * Stopwatch.Frequency), playing, seek, GaplessToken: gapless);
+                => ipc.Progress = new(timestamp, epoch, position, 180000, (long)(timestamp / 1000.0 * Stopwatch.Frequency), playing, seek,
+                    GaplessToken: gapless, PlaybackId: epoch < 0 ? 0 : coordinator.LocalPlaybackOccurrence);
         }
         catch (Exception error) { File.WriteAllText(resultPath, "FAIL: " + error); }
         finally

@@ -36,6 +36,14 @@ namespace WinUIMusicPlayer.Services
     {
         public event Action<Model.Music, long, CancellationToken>? TrackStarted;
         public event Action<Model.Music, ProgressSnapshot>? PlaybackConfirmed;
+        internal event Action<long, long>? LocalPlaybackRestored;
+        internal long LocalPlaybackOccurrence { get; private set; } = 1;
+        internal void RestoreLocal(long restoredId)
+        {
+            long previousId = LocalPlaybackOccurrence;
+            LocalPlaybackOccurrence = restoredId;
+            LocalPlaybackRestored?.Invoke(previousId, restoredId);
+        }
         public void Select(Model.Music music) => TrackStarted?.Invoke(music, 0, default);
         public void Confirm(Model.Music music, ProgressSnapshot snapshot) => PlaybackConfirmed?.Invoke(music, snapshot);
     }

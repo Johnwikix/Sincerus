@@ -63,8 +63,15 @@ namespace WinUIMusicPlayer.Services
         internal event Action? PlaybackSelecting;
         internal event Action<Music, long, CancellationToken>? TrackStarted;
         internal event Action<PlaybackEnded>? LocalPlaybackEnded;
+        internal event Action<long, long>? LocalPlaybackRestored;
         internal event Action<Music, ProgressSnapshot>? PlaybackConfirmed;
         internal long LocalPlaybackOccurrence { get; set; } = 1;
+        internal void RestoreLocal(long restoredId)
+        {
+            long previousId = LocalPlaybackOccurrence;
+            LocalPlaybackOccurrence = restoredId;
+            LocalPlaybackRestored?.Invoke(previousId, restoredId);
+        }
         internal void Confirm(Music music, ProgressSnapshot progress) => PlaybackConfirmed?.Invoke(music, progress);
         internal void Select(Music music)
         {

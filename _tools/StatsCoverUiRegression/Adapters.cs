@@ -40,7 +40,8 @@ namespace WinUIMusicPlayer.ViewModel
         public event Action<long>? CurrentPlayingTimeChanged;
         public bool CanPublishState => true;
         public bool IsBackBtnEnable { get; set; }
-        public bool IsPlaying => false;
+        public bool IsPlaying { get; set; }
+        public void PublishPosition(long positionMs) => CurrentPlayingTimeChanged?.Invoke(positionMs);
         public bool TryFindById(int id, out Music? music)
         {
             music = SongsSource.Find(item => item.Id == id);

@@ -104,6 +104,21 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
+        /// <summary>同一播放实例重新起播时保留已听时长，首个心跳重新建立进度基准。</summary>
+        internal void ResumeSession(Music music)
+        {
+            lock (_sessionLock)
+            {
+                if (_currentSession is { } session && session.MusicId == music.Id)
+                {
+                    _lastPositionMs = -1;
+                    return;
+                }
+            }
+            // 断流后若旧会话已经结算，继续累计后半段，但不重复增加播放次数。
+            StartSession(music);
+        }
+
         /// <summary>Called once by a confirmed playback start, independently of lyric loading and history qualification.</summary>
         public async Task RecordPlaybackStartAsync(Music music)
         {

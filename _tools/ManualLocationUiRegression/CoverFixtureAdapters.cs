@@ -70,7 +70,8 @@ namespace WinUIMusicPlayer.Utils
         internal static bool Hold { get; set; }
         internal static readonly List<CancellationToken> HeldTokens = [];
         internal static readonly List<(string Hash, CancellationToken Token)> HeldRequests = [];
-        internal readonly record struct CoverArtwork(ImageSource? Source, Windows.UI.Color EdgeColor, CoverRequest? Version, bool IsFallback = false);
+        internal readonly record struct CoverArtwork(ImageSource? Source, Windows.UI.Color EdgeColor, CoverRequest? Version,
+            bool IsFallback = false, int PixelWidth = 0, int PixelHeight = 0);
         internal static event Action? CoverSizeChanged { add { } remove { } }
         internal static int CoverSize => 24;
         internal static int GetPhysicalSize(double width, double height, double scale, int minimum) =>
@@ -102,7 +103,7 @@ namespace WinUIMusicPlayer.Utils
                 pixels.Write(data);
                 source.Invalidate();
                 Events.Add(new(Stopwatch.GetTimestamp(), version.Id, size, "complete", version.ImageHash));
-                return new CoverArtwork(source, Colors.Red, version);
+                return new CoverArtwork(source, Colors.Red, version, PixelWidth: size, PixelHeight: size);
             }
             catch (OperationCanceledException)
             {

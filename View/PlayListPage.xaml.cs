@@ -172,7 +172,8 @@ namespace WinUIMusicPlayer.View
         {
             if (ReferenceEquals(grid, _focusedPlaylistCard)) _focusedPlaylistCard = null;
             if (ReferenceEquals(grid, _playlistMenuCard)) _playlistMenuCard = null;
-            SetPlaylistCardActions(grid, false);
+            SetPlaylistCardActions(grid, false, animate: false);
+            if (grid.FindName("CoverBorder") is Border cover) _hover.Motion.FinishReturn(cover);
         }
 
         private void PlayListGridView_FocusChanged(object sender, RoutedEventArgs e) => UpdateFocusedPlaylistCard();
@@ -233,19 +234,20 @@ namespace WinUIMusicPlayer.View
         {
             bool show = _isCurrent && grid.IsLoaded && !ViewModel.IsEditMode && !ViewModel.IsInDetailMode &&
                 (ReferenceEquals(grid, _hover.Card) || ReferenceEquals(grid, _focusedPlaylistCard) || ReferenceEquals(grid, _playlistMenuCard));
-            SetPlaylistCardActions(grid, show);
+            if (show) _hover.Motion.FinishEntrance(grid);
+            SetPlaylistCardActions(grid, show, !ViewModel.IsInDetailMode && !ViewModel.IsEditMode);
         }
 
-        private static void SetPlaylistCardActions(Grid grid, bool show)
+        private void SetPlaylistCardActions(Grid grid, bool show, bool animate = false)
         {
-            if (grid.FindName("ActionOverlay") is not Grid overlay || overlay.IsHitTestVisible == show) return;
+            if (grid.FindName("ActionOverlay") is not Grid overlay || overlay.IsHitTestVisible == show ||
+                grid.FindName("CoverBorder") is not Border cover || grid.FindName("CoverHoverTint") is not Border tint ||
+                grid.FindName("PlayBtn") is not Button playButton || grid.FindName("MoreBtn") is not Button moreButton) return;
 
             overlay.IsHitTestVisible = show;
-            overlay.Opacity = show ? 1 : 0;
-            if (grid.FindName("CoverHoverTint") is Border tint)
-                tint.Opacity = show ? 0.58 : 0;
-            if (grid.FindName("PlayBtn") is Button playButton) SetPlaylistCardButtonActive(playButton, show);
-            if (grid.FindName("MoreBtn") is Button moreButton) SetPlaylistCardButtonActive(moreButton, show);
+            _hover.Motion.SetActions(cover, overlay, tint, playButton, moreButton, show, animate);
+            SetPlaylistCardButtonActive(playButton, show);
+            SetPlaylistCardButtonActive(moreButton, show);
         }
 
         private static void SetPlaylistCardButtonActive(Button button, bool active)

@@ -20,11 +20,15 @@ static async Task RunAsync()
     clock.Confirmed.MarkPlaybackEnded(90_000);
     Check(clock.GetInterruptedPosition(7) == 0);
     clock.ResetConnection();
+    clock.RememberRestoredPosition(8, 61_000);
+    Check(clock.GetInterruptedPosition(8) == 61_000 && clock.GetInterruptedPosition(7) == 0);
     clock.Apply(outgoing with { Revision = 1, CurrentMs = 250 });
+    Check(clock.GetInterruptedPosition(7) == 250 && clock.GetInterruptedPosition(8) == 0);
     Check(clock.ReadAt(5000) == (250, 90_000));
     Console.WriteLine("PASS fresh revision and reused epoch after ended track");
 
-    foreach (string scenario in new[] { "state EOF", "command EOF", "shutdown", "exit during reconnect", "mismatched replacement", "before ready", "ready callback EOF" })
+    foreach (string scenario in new[] { "state EOF", "command EOF", "shutdown", "exit during reconnect",
+        "mismatched replacement", "before ready", "ready callback EOF", "stopped", "stop during restart", "stop during preparation" })
     {
         var lifecycle = new AppLifecycle();
         lifecycle.TransitionTo(AppPhase.Initializing);
@@ -34,13 +38,17 @@ static async Task RunAsync()
         var ipc = new IpcService(lifecycle);
         await using var first = new Peer();
         Peer? replacement = null;
+        var playback = new PlaybackCoordinator();
+        if (scenario == "stopped") playback.StopPendingSelection();
+        if (scenario == "stop during preparation") ipc.DuringPreparation = playback.StopPendingSelection;
         var process = new AudioProcessService(async token =>
         {
             await first.DisposeAsync();
+            if (scenario == "stop during restart") playback.StopPendingSelection();
             if (scenario != "exit during reconnect")
                 replacement = new Peer(scenario == "mismatched replacement");
         });
-        using var services = new ServiceCollection().AddSingleton(process).AddSingleton<PlaybackCoordinator>()
+        using var services = new ServiceCollection().AddSingleton(process).AddSingleton(playback)
             .AddSingleton<RemotePlaybackService>().AddSingleton<PlaybackProgressService>().BuildServiceProvider();
         App.Services = services;
         startup.Start(ipc, lifecycle, shutdown);
@@ -90,9 +98,17 @@ static async Task RunAsync()
                 else
                 {
                     await Until(() => ipc.HasProgress);
-                    Check(view.IsPlaybackEngineReady && !view.IsPlaying && ipc.RestoredPosition == 1200);
+                    bool stopped = scenario is "stopped" or "stop during restart" or "stop during preparation";
+                    Check(view.IsPlaybackEngineReady && !view.IsPlaying);
+                    Check(ipc.PreparedPausedSession == (!stopped || scenario == "stop during preparation"));
+                    Check(playback.RestoredId == (stopped ? null : 42L));
+                    Check(playback.IsStopped == stopped);
+                    Check(services.GetRequiredService<PlaybackProgressService>().Remembered == (stopped ? 0 : 1200));
                     Check(replacement!.Toggles == 0);
+                    // A request on the same command pipe drains the recovery seek, even if no progress frame arrives.
                     Check(await ipc.ToggleAsync() == MessageTypeId.Success);
+                    Check(replacement.Seeks == (stopped ? 0 : 1));
+                    Check(replacement.LastSeek.SeekId == 0 && replacement.LastSeek.PositionMs == (stopped ? 0 : 1200));
                     Check(await ipc.ToggleAsync() == MessageTypeId.Success && replacement.Toggles == 2);
                     await replacement.BreakStateAsync();
                     await Until(() => view.InfoBarIsOpen);
@@ -142,12 +158,19 @@ sealed class Peer : IAsyncDisposable
     private readonly Task _commands, _states;
     private bool _disposed;
     public int Toggles;
+    public int Seeks;
+    public ChangePositionRequest LastSeek;
 
     public Peer(bool mismatch = false)
     {
         var id = Guid.NewGuid();
-        _commands = new PipeCommandServer(IpcConstants.ControlPipeName, id, (command, _) =>
+        _commands = new PipeCommandServer(IpcConstants.ControlPipeName, id, (command, payload) =>
         {
+            if (command == CommandId.ChangePosition)
+            {
+                LastSeek = BinarySerializer.ReadChangePositionRequest(payload);
+                Interlocked.Increment(ref Seeks);
+            }
             if (command == CommandId.PlayButton) Interlocked.Increment(ref Toggles);
             return new(MessageTypeId.Success, ReadOnlyMemory<byte>.Empty);
         }).RunAsync(_stopCommands.Token, singleSession: true);

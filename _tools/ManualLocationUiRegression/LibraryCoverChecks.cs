@@ -631,6 +631,13 @@ internal sealed partial class TestWindow
             $"the actual {tag} GridView is active before its grouped items are published");
 
         source.Source = groups;
+        bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        if (animations)
+        {
+            await Wait(() => grid.ContainerFromIndex(0) is GridViewItem { ContentTemplateRoot: Grid card } &&
+                ElementCompositionPreview.GetElementVisual(card).TryGetAnimationController("Scale") is not null);
+            Check(true, $"{tag} starts the entrance animation when late groups arrive");
+        }
         await VerifyCoverTiles(grid, $"{tag} initial grid");
         var scroll = Find<ScrollViewer>(grid);
         Check(scroll.VerticalOffset == 0, $"{tag} first screen covers loaded without scrolling");
@@ -648,7 +655,6 @@ internal sealed partial class TestWindow
         var tracker = CoverGridItemHover.For(grid);
         var item = (GridViewItem)grid.ContainerFromIndex(0);
         var artwork = ElementCompositionPreview.GetElementVisual(first.Frame);
-        bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
         tracker.Enter(item);
         Check((artwork.TryGetAnimationController("Scale") is not null) == animations,
             $"{tag} first hover respects the system animation preference ({animations})");
@@ -657,7 +663,7 @@ internal sealed partial class TestWindow
         var more = (Button)first.Card.FindName("MoreBtn");
         Check(ReferenceEquals(play.CommandParameter, representative) && more.Flyout is MenuFlyout && more.IsTabStop,
             $"{tag} first activation reveals the correct play target and menu");
-        grid.UpdateLayout();
+        await Wait(() => play.IsLoaded && more.IsLoaded && play.ActualWidth > 0 && more.ActualWidth > 0);
         Check(HitsButton(play) && HitsButton(more), $"{tag} both actions are hittable on first hover");
         tracker.Leave(item);
         Check(!play.IsTabStop && !more.IsTabStop && !HitsButton(play) && !HitsButton(more),
@@ -682,16 +688,19 @@ internal sealed partial class TestWindow
         await Wait(() => grid.IsActiveView);
         await VerifyCoverTiles(grid, $"{tag} after returning from its letter index");
 
-        var departing = (GridViewItem)grid.ContainerFromIndex(0);
-        var departingArt = ElementCompositionPreview.GetElementVisual(CoverTile(grid, 0)!.Value.Frame);
+        // The native GridView can retain the first item for keyboard focus.
+        const int departingIndex = 2;
+        var departing = (GridViewItem)grid.ContainerFromIndex(departingIndex);
+        var departingArt = ElementCompositionPreview.GetElementVisual(CoverTile(grid, departingIndex)!.Value.Frame);
         tracker.Enter(departing);
         Check(scroll.ChangeView(null, 1610, null, true), $"{tag} grid can scroll beyond its first screen");
         await Wait(() => Math.Abs(scroll.VerticalOffset - 1610) < 1);
         int firstVisible = await VerifyCoverTiles(grid, $"{tag} distant grid");
         Check(firstVisible >= 16, $"{tag} validates recycled grid containers");
+        await Wait(() => !departing.IsLoaded || grid.IndexFromContainer(departing) != departingIndex);
         Check(tracker.Card is null && departingArt.Scale == System.Numerics.Vector3.One &&
             departingArt.TryGetAnimationController("Scale") is null,
-            $"{tag} recycling clears hover and cancels the previous artwork zoom");
+            $"{tag} recycling clears hover and cancels the previous artwork zoom (new index={grid.IndexFromContainer(departing)})");
 
         // Repeated viewport-sized jumps must resume the final visible covers even if no
         // further layout, scroll, or navigation event fires after the burst.
@@ -701,9 +710,14 @@ internal sealed partial class TestWindow
             await Wait(() => Math.Abs(scroll.VerticalOffset - offset) < 1);
             await Task.Delay(32);
         }
-        await VerifyCoverTiles(grid, $"{tag} after a burst of rapid jumps");
+        int activeIndex = await VerifyCoverTiles(grid, $"{tag} after a burst of rapid jumps");
+        var activeArt = ElementCompositionPreview.GetElementVisual(CoverTile(grid, activeIndex)!.Value.Frame);
+        tracker.Enter((GridViewItem)grid.ContainerFromIndex(activeIndex));
         await SelectCoverTab<SongListPage>("song");
         await Wait(() => !page.IsLoaded);
+        Check(tracker.Card is null && activeArt.Scale == System.Numerics.Vector3.One &&
+            activeArt.TryGetAnimationController("Scale") is null,
+            $"{tag} detaching a hovered page resets its artwork");
         Check(ReferenceEquals(page, await SelectCoverTab<T>(tag)), $"{tag} detaches and reattaches the same scrolled page");
         await VerifyCoverTiles(grid, $"{tag} cached grid at a nonzero offset");
         Check(Math.Abs(scroll.VerticalOffset - 1610) < 1, $"{tag} cached grid preserves its scrolling position");

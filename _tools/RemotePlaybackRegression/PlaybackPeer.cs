@@ -15,6 +15,14 @@ internal sealed class PlaybackPeer : IAsyncDisposable
     public Guid Current;
     public PlaybackPeer() => _server = Task.Run(ServeAsync);
     public void FailDecoder() => _phase = StreamPhase.Failed;
+    public void EndTrack()
+    {
+        lock (_locations)
+        {
+            _phase = StreamPhase.Ended;
+            SetPosition(60000);
+        }
+    }
     public void SetPosition(long positionMs) => Interlocked.Exchange(ref _positionMs, positionMs);
     private long _positionMs;
     public async Task<byte[]> ReadAsync(long start, long end)

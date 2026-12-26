@@ -414,6 +414,13 @@ public sealed partial class HomePage : Page
         var bounds = SongPreview.Prepare(viewport, artwork, source);
         SongPreview.Visibility = Visibility.Visible;
         SongPreview.UpdateLayout();
+        // UpdateLayout 可同步触发视口尺寸变化并收起预览。此时原卡片已经恢复，不能再次隐藏它。
+        if (!ReferenceEquals(_previewSource, source) || !ReferenceEquals(ViewModel.PreviewSong, song)) return;
+        if (_collapsingPreview || !source.IsLoaded || !ReferenceEquals(source.Tag, song) || SongPreview.ActualWidth <= 0)
+        {
+            DismissPreview();
+            return;
+        }
         var destination = new Point(
             Math.Clamp(origin.X + (sourceSize.Width - SongPreview.ActualWidth) / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - SongPreview.ActualWidth)),
             Math.Clamp(origin.Y - 20, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - SongPreview.ActualHeight)));
@@ -482,12 +489,16 @@ public sealed partial class HomePage : Page
     private void Preview_KeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (args.Key != Windows.System.VirtualKey.Escape) return;
+        ClosePreviewFromKeyboard();
+        args.Handled = true;
+    }
+    private void ClosePreviewFromKeyboard()
+    {
         var source = _previewSource;
         if (source is Control control) control.Focus(FocusState.Keyboard);
         ClearHoverTarget();
         SongPreview.IsHitTestVisible = false;
         BeginPreviewClose();
-        args.Handled = true;
     }
     private void ResetPreview()
     {

@@ -15,6 +15,10 @@ internal sealed class RemotePlaybackProgress(ProgressSnapshot initial)
     public long PositionMs => Math.Max(_last.CurrentMs, 0);
     public bool HasFirstProgress { get; private set; }
 
+    // A restored input has no gapless token. Keep the last rendered position for a pending report.
+    public void RestoreLocal(long playbackId) =>
+        _last = _last with { Playing = false, PlaybackId = playbackId, GaplessToken = 0 };
+
     public void Rebase(ProgressSnapshot progress)
     {
         _last = progress;
