@@ -42,8 +42,8 @@ public sealed class PlaybackAutomationService(
                     () => playbackCommands.PauseCommand.ExecuteAsync(null), "pause").ConfigureAwait(true),
                 "toggle" => await ExecuteControlAsync(playbackCommands.ToggleCommand.CanExecute(null),
                     () => playbackCommands.ToggleCommand.ExecuteAsync(null), "toggle").ConfigureAwait(true),
-                "next" => await ExecuteSwitchAsync(1, () => coordinator.PlayNextAsync(), "next").ConfigureAwait(true),
-                "previous" => await ExecuteSwitchAsync(-1, () => playbackCommands.PreviousCommand.ExecuteAsync(null), "previous").ConfigureAwait(true),
+                "next" => await ExecuteSwitchAsync(1, "next").ConfigureAwait(true),
+                "previous" => await ExecuteSwitchAsync(-1, "previous").ConfigureAwait(true),
                 "seek" => ExecuteSeek(command),
                 "volume" => ExecuteVolume(command),
                 "mode" => ExecuteMode(command),
@@ -64,14 +64,11 @@ public sealed class PlaybackAutomationService(
         return new Reply("ok", Playback: new(name, Status: BuildStatus()));
     }
 
-    private async Task<Reply> ExecuteSwitchAsync(int delta, Func<Task> action, string name)
+    private async Task<Reply> ExecuteSwitchAsync(int delta, string name)
     {
         if (!playbackCommands.CanSwitch) throw new InvalidDataException("not_ready");
-        bool allowSingle = appViewModel.CurrentPlayMode is PlayMode.ListLoop or PlayMode.RandomLoop;
-        bool wrapAround = appViewModel.CurrentPlayMode != PlayMode.NoRepeat;
-        if (PlaybackCommands.FindCandidateIndex(appViewModel, appViewModel.GetCurrentIndex(), delta, allowSingle, wrapAround) < 0)
+        if (!await coordinator.TrySwitchAsync(delta).ConfigureAwait(true))
             throw new InvalidDataException("state_conflict");
-        await action().ConfigureAwait(true);
         return new Reply("ok", Playback: new(name, Status: BuildStatus()));
     }
 
@@ -223,6 +220,7 @@ public sealed class PlaybackAutomationService(
     {
         var valid = new List<Music>(command.MusicIds!.Length);
         var invalid = new List<int>();
+        int[]? requestedVersions = null;
         foreach (int id in command.MusicIds)
         {
             var music = appViewModel.FindById(id);
@@ -230,6 +228,11 @@ public sealed class PlaybackAutomationService(
             {
                 invalid.Add(id);
                 continue;
+            }
+            if (music.IsCueTrack)
+            {
+                requestedVersions ??= new int[command.MusicIds.Length];
+                requestedVersions[valid.Count] = music.Id;
             }
             valid.Add(music);
         }
@@ -252,12 +255,7 @@ public sealed class PlaybackAutomationService(
             {
                 insertIndex = queue.Playing.Count;
             }
-            added = queue.InsertAt(insertIndex, valid);
-            for (int i = 0; i < added.Length && i < valid.Count; i++)
-            {
-                if (valid[i].IsCueTrack)
-                    queue.SetRequestedVersion(added[i], valid[i].Id);
-            }
+            added = queue.InsertAt(insertIndex, valid, requestedVersions: requestedVersions);
         }
 
         return new Reply("ok", Playback: new(
@@ -282,12 +280,11 @@ public sealed class PlaybackAutomationService(
     private async Task<Reply> ExecuteQueueClearAsync()
     {
         coordinator.StopPendingSelection();
-        if (appViewModel.IsPlaying && playbackCommands.PauseCommand.CanExecute(null))
-        {
-            await playbackCommands.PauseCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
+        Task<bool> paused = playbackCommands.PauseForQueueClearAsync();
+        // 与停止意图在同一轮 UI 调度中清队，等待暂停回执时的新入队不属于本次清理。
         int removed = appViewModel.State.Queue.Clear();
-        return new Reply("ok", Playback: new("queue-clear", Status: BuildStatus(), RemovedCount: removed));
+        string code = await paused.ConfigureAwait(true) ? "ok" : "queue_cleared_pause_unconfirmed";
+        return new Reply(code, Playback: new("queue-clear", Status: BuildStatus(), RemovedCount: removed));
     }
 
     private Reply BuildQueueList(PlaybackCommand command)

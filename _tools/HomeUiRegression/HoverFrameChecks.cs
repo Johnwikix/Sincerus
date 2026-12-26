@@ -36,13 +36,16 @@ internal sealed partial class HomePolishWindow
         var surface = ElementCompositionPreview.GetElementVisual((Border)preview.FindName("PanelRoot"));
         var title = ElementCompositionPreview.GetElementVisual((TextBlock)preview.FindName("PreviewTitle"));
         var clip = (InsetClip)ElementCompositionPreview.GetElementVisual((StackPanel)preview.FindName("PanelContent")).Clip;
+        var details = ElementCompositionPreview.GetElementVisual((StackPanel)preview.FindName("Details"));
         var controllers = new[] { visual.TryGetAnimationController("Scale"), visual.TryGetAnimationController("Translation"),
             surface.TryGetAnimationController("Scale"), clip.TryGetAnimationController("BottomInset"),
-            title.TryGetAnimationController("Scale"), title.TryGetAnimationController("Translation") };
+            title.TryGetAnimationController("Scale"), title.TryGetAnimationController("Translation"),
+            details.TryGetAnimationController("Translation") };
         // Slow only this native animation instance for frame capture, without changing product timing or its curve.
-        foreach (var controller in controllers) if (controller is not null) controller.PlaybackRate = .2f;
         try
         {
+            foreach (var controller in controllers)
+                if (controller is not null) controller.PlaybackRate = .2f;
             int closedFrames = 0;
             for (int i = 0; i < 90; i++)
             {
@@ -96,7 +99,13 @@ internal sealed partial class HomePolishWindow
         }
         finally
         {
-            foreach (var controller in controllers) controller?.Dispose();
+            // A failed capture may leave the animations running. Restore their normal speed
+            // without closing the controllers borrowed from the compositor.
+            if (_home.PreviewSong is not null)
+            {
+                foreach (var controller in controllers)
+                    if (controller is not null) controller.PlaybackRate = 1;
+            }
         }
     }
 }

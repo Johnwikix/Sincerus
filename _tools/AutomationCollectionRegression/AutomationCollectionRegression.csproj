@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../../Services/AutomationHost/AutomationCollectionReader.cs" />
+    <Compile Include="../../Services/Automation/PlaylistProtocol.cs;../../Services/Automation/FavoritesProtocol.cs;../../Services/Automation/BatchSql.cs" />
+    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Model/PlayListMusic.cs" />
+  </ItemGroup>
+</Project>

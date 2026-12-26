@@ -324,6 +324,7 @@ static async Task RunAsync()
     Check(true, "shutdown closes a prepared candidate and shares concurrent retirement");
     cache.Clear();
     Console.WriteLine("PASS: remote recovery integration completed");
+    await PlaybackAutomationChecks.RunAsync(peer, recoveredOrigin.Root, directory);
 }
 
 static async Task CheckCancelledAsync(Task task)

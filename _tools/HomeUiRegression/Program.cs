@@ -214,9 +214,13 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             var songs = Enumerable.Range(1, 40).Select(i => new Music { Id = i, Title = "Song " + i, Author = "Artist " + i,
                 Album = "Album " + i, Genre = i % 3 == 0 ? "Jazz" : "Pop", Year = 2000 + i % 20,
                 ImageHash = "fixture-" + i, Path = Path.Combine(AppContext.BaseDirectory, "track-" + i + ".flac") }).ToList();
+            bool previewLayout = Environment.GetCommandLineArgs().Contains("--preview-layout");
+            int artworkSize = previewLayout ? 400 : 256;
             foreach (var song in songs)
             {
-                WinUIMusicPlayer.Utils.ToolUtils.PrepareArtwork(song.Id);
+                // The 400px preview fixture must not reuse a previous run's 256px thumbnails.
+                if (previewLayout) song.ImageHash = "preview-400-" + song.Id;
+                WinUIMusicPlayer.Utils.ToolUtils.PrepareArtwork(song.Id, artworkSize, artworkSize);
                 await database.InsertAsync(song);
             }
             bool offThread = false;
@@ -252,6 +256,12 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             app.State.Lifecycle.TransitionTo(AppPhase.Ready);
             app.IsPlaybackEngineReady = true;
             await Wait(() => Descendants<MusicCoverControl>(page).Any(c => c.DecodePixelSize == 800 && c.ArtworkColor.A == 255));
+            if (previewLayout)
+            {
+                await CheckPreviewLayoutAsync(window, page, home);
+                File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--hover-pointer"))
             {
                 await CheckHoverPointerAsync(page, home);

@@ -765,8 +765,9 @@ public sealed partial class PlaybackEngine : IDisposable
         CancelGapless();
         if (_streamSlots.TryGetValue(_requestedStream, out var pending)) pending.WantsPlay = false;
         if (_streamSlots.TryGetValue(_currentStream, out var current)) current.WantsPlay = false;
+        // 设备失效等待重建时 IsPlaying 也可能为 false，显式暂停仍须取消自动恢复。
+        _recovery = null;
         if (!IsPlaying) return;
-        _recovery = null; // 用户暂停：接管，自动恢复计划作废
         if (IsFadingEnabled && _session is { Kind: RenderKind.Pcm, Gain: not null } && _output is { IsFailed: false })
         {
             // 淡出（bass：按下即通知，音频在后台淡完）。渲染领先可闻播放一个端点缓冲，

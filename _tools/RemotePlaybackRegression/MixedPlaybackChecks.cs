@@ -63,6 +63,20 @@ internal static class MixedPlaybackChecks
                     DsdGain = 6, DsdPcmFreq = 88200
                 });
                 await SendAsync(CommandId.UpdateSettings, settings.AsMemory(0, count));
+                if (origin == "queue-clear")
+                {
+                    WriteTone(fixture, 20_000, 440, 48000, 2);
+                    byte[] input = new byte[BinarySerializer.PlayOccurrenceSize];
+                    int size = BinarySerializer.WritePlayOccurrence(input, 71, fixture);
+                    await SendAsync(CommandId.PlayOccurrence, input.AsMemory(0, size));
+                    bool? Playing() => statePipe.TryGetProgress(out var p) && p.PlaybackId == 71 ? p.Playing : null;
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(10));
+                    while (Playing() != true) await Task.Delay(10, deadline.Token);
+                    await PlaybackAutomationChecks.CheckNativeClearAsync(workspace,
+                        () => SendAsync(CommandId.FadeOut, ReadOnlyMemory<byte>.Empty), Playing, deadline.Token);
+                    return;
+                }
                 long peakBytes = process.PrivateMemorySize64;
                 long peakWorkingSet = process.WorkingSet64;
                 int scenarioNumber = 0;

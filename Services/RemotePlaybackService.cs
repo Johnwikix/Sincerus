@@ -169,44 +169,59 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         lock (_gate) return generation == _generation;
     }
 
-    public async Task SetIntentAsync(bool? playing)
+    // 选曲的令牌已取消时，打开中的会话会被回收。同步登记重开，避免下一次 Play 发给空会话。
+    internal async Task<bool> PauseAfterCancellationAsync()
+    {
+        bool interrupted;
+        lock (_gate)
+            interrupted = _active && !_needsRestart && (_opening != null || _session?.Generation != _generation);
+        if (!interrupted) return await SetIntentAsync(false).ConfigureAwait(false);
+        await StopAsync(preserveFailedProgress: true).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<bool> SetIntentAsync(bool? playing)
     {
         long generation;
         Music? music;
         StreamSession? session;
         lock (_gate)
         {
-            if (!_active) return;
+            if (!_active) return true;
             if (playing.HasValue) { _intent = playing.Value; _intentVersion++; }
-            if (_needsRestart) return;
+            if (_needsRestart) return true;
             generation = _generation;
             music = _music;
             session = _session;
         }
-        if (session is null) return;
+        if (session is null) return true;
         await _control.WaitAsync().ConfigureAwait(false);
         try
         {
             while (true)
             {
-                if (session.Token.IsCancellationRequested) return;
+                if (session.Token.IsCancellationRequested) return !IsCurrent(generation);
                 bool intent; long version;
                 lock (_gate)
                 {
-                    if (generation != _generation || session.Generation != generation || !ReferenceEquals(_session, session)) return;
+                    if (generation != _generation || session.Generation != generation || !ReferenceEquals(_session, session)) return true;
                     intent = _intent;
                     version = _intentVersion;
                 }
                 var response = intent
                     ? await _client.PlayAsync(session.Id, session.Token).ConfigureAwait(false)
                     : await _client.PauseAsync(session.Id, session.Token).ConfigureAwait(false);
-                if (!response.Accepted) return;
+                if (!response.Accepted) return false;
                 session.Bridge.SetPlaying(intent && response.Phase == StreamPhase.Playing);
-                lock (_gate) { if (version == _intentVersion) return; }
+                lock (_gate) { if (version == _intentVersion) return true; }
             }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception) { if (music is not null) ReportFailure("PlaybackFailed", generation, music); }
+        catch (OperationCanceledException) { return !IsCurrent(generation); }
+        catch (Exception)
+        {
+            if (music is not null) ReportFailure("PlaybackFailed", generation, music);
+            return false;
+        }
         finally { _control.Release(); }
     }
     public async Task SeekAsync(long milliseconds)
@@ -243,12 +258,14 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         bool previousCanSeek = false;
         StreamPhase? previous = confirmed is { Playing: true } ? StreamPhase.Playing : null;
         long? previousDuration = confirmed?.TotalMs;
+        long previousIntent = Volatile.Read(ref _intentVersion);
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
             do
             {
                 // 先识别已渲染成交接的旧 ID，再处理旧来源断流或结束。
+                long intent = Volatile.Read(ref _intentVersion);
                 var reply = await _client.StatusAsync(session.Id, token).ConfigureAwait(false);
                 if (reply is { Accepted: true, Phase: StreamPhase.Stopped, GaplessToken: > 0, TimelineEpoch: > 0 })
                 {
@@ -265,6 +282,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                 lock (_gate)
                 {
                     if (generation != _generation) return;
+                    if (intent != _intentVersion && reply.Phase is StreamPhase.Playing or StreamPhase.Paused) continue;
                     _engineEpoch = reply.TimelineEpoch;
                     long positionMs = reply.PositionMs;
                     // 解码器失败回复可能已清掉当前位置；同一次定位内保留最后一次实际播放进度。
@@ -290,10 +308,12 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                     PublishTimelineChange(generation, seekChanged ? canSeek : null, reply.DurationMs, token);
                 previousDuration = reply.DurationMs;
                 session.Bridge.SetPlaying(reply.Phase == StreamPhase.Playing);
-                if (reply.Phase != previous)
+                // 暂停和恢复可能都落在两次轮询之间，下一次 Playing 仍须同步已暂停的 UI。
+                if (reply.Phase != previous || (reply.Phase == StreamPhase.Playing && intent != previousIntent))
                 {
                     previous = reply.Phase;
-                    if (await PublishPhaseAsync(session, music, generation, reply.Phase, progress, started, resumeSession).ConfigureAwait(false))
+                    previousIntent = intent;
+                    if (await PublishPhaseAsync(session, music, generation, intent, reply.Phase, progress, started, resumeSession).ConfigureAwait(false))
                     {
                         started = true;
                         if (!resumeSession) await statistics.RecordPlaybackStartAsync(music).ConfigureAwait(false);
@@ -330,13 +350,19 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         });
     }
 
-    private async Task<bool> PublishPhaseAsync(StreamSession session, Music music, long generation,
+    private async Task<bool> PublishPhaseAsync(StreamSession session, Music music, long generation, long intent,
         StreamPhase phase, ProgressSnapshot progress, bool started, bool resumeSession)
     {
         bool confirmedStart = false;
         await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
         {
             if (session.Token.IsCancellationRequested || !IsCurrent(generation) || !state.CanPublishState) return;
+            if (phase is StreamPhase.Playing or StreamPhase.Paused)
+            {
+                lock (_gate)
+                    if (intent != _intentVersion || (phase == StreamPhase.Playing && !_intent)) return;
+                if (started && phase == StreamPhase.Playing && state.IsPlaying) return;
+            }
             // EOF can race a handoff on a separate telemetry pipe.
             if (phase == StreamPhase.Ended)
             {

@@ -2,7 +2,7 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**数据库读写操作**（含原词导出、`lyrics audio-export` 音频路径导出及全部仅数据库修改/撤销/`library compact` 写入，拦截 `writeFile: true`）、**允许写入文件**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
+播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的三档权限：**数据库只读**（默认）、**曲库与播放器管理**（可修改曲库、撤销更改、压缩数据库、导出原词和音频路径、导出或覆盖 M3U/M3U8 文件、删除远程歌单、控制播放、清理缓存和修改设置，拦截 `writeFile: true`）、**另可写入标签与歌词**（额外允许本地 FLAC / MP3 音频标签与同目录 `.lrc` / `_Translated.lrc` / `_Pronunciation.lrc` 歌词文件写回，覆盖时保留 `.bak` 原件）。单次授权配额 50,000 项 / 256 MiB。
 
 | MCP | CLI 子命令 | 参数 |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playback_queue_add | playback queue-add | 仅在线，二档及以上。`musicIds`，可选 `insertMode`（`next`\|`end`）或 0-based `position`（互斥） |
 | playback_queue_remove | playback queue-remove | 仅在线，二档及以上。`queueEntryIds`（唯一正整数数组） |
 | playback_queue_reorder | playback queue-reorder | 仅在线，二档及以上。`queueEntryIds`（置前，其余保持原序） |
-| playback_queue_clear | playback queue-clear | 仅在线，二档及以上。若播放中先暂停再清空队列 |
+| playback_queue_clear | playback queue-clear | 仅在线，二档及以上。清空当前队列并暂停播放，包括正在缓冲的曲目。`queue_cleared_pause_unconfirmed`（退出码 5）表示队列已清空、暂停未确认。`playback.removedCount` 是已清除的条数，`playback.status` 是回执时的状态。先查播放状态，必要时只重试暂停 |
 | stats_summary | stats summary | 仅在线，一档及以上。可选 `range`（`7d`\|`30d`\|`90d`\|`365d`\|`all`）或 `from`/`to`（`YYYY-MM-DD`，互斥）、`topN`（1..50） |
 | stats_report | stats report | 仅在线，一档及以上。`year`（2000..2100），可选 `month`（1..12） |
 | stats_history | stats history | 仅在线，一档及以上。可选 `from`、`to`、`musicId`、`offset`、`limit`（1..200） |
@@ -116,8 +116,8 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 `intent` 默认 `fill`。`regroup` 至少带一个分组字段，可用 `targetSongId` 指定兼容组，0 表示独立分组。通常省略并先核对 `edit.group`。不直接修改排除规则。未读曲目用 `readTags: true` 申请同时核对并导入完整六项。
 
-- 二档「数据库读写操作」下，仅改数据库的 `correct`、`regroup`、`readTags` 直接执行并保留撤销记录；`writeFile: true` 返回 `file_write_disabled`。
-- 三档「允许写入文件」下，支持本地 FLAC 或 MP3（512 MiB 内、常规非共享非链接文件），始终在同目录保留 `.bak` 原件用于撤销恢复。预演成功为 `would_edit`。
+- 二档「曲库与播放器管理」下，仅改数据库的 `correct`、`regroup`、`readTags` 直接执行并保留撤销记录；`writeFile: true` 返回 `file_write_disabled`。
+- 三档「另可写入标签与歌词」下，支持本地 FLAC 或 MP3（512 MiB 内、常规非共享非链接文件），始终在同目录保留 `.bak` 原件用于撤销恢复。预演成功为 `would_edit`。
 
 `batch.recovery=recovery_required` 表示业务提交已成功，文件清理待完成。可用 `request_status` 核对回执，等待播放器重开恢复，勿重新写入。`batch.recovery=cleanup_pending` 表示撤销已完成且曲库可用，播放器下次启动将重试核验 `.undo` 临时文件。检查原回执或子批次状态，不要再次撤销或手工删除文件。
 
@@ -131,6 +131,7 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 - **权限**：`playlists list`、`playlists get`、`playlists remote-list` 与 `tracks list --include-remote` 支持一档只读（但隐藏 `m3u8SourcePath`/`m3u8Path` 磁盘路径）；其余全部写操作与 `export-m3u8`（正文含曲目路径）均要求二档及以上。
 - **顺序语义**：`playlists list` 按 `sortOrder` 升序返回；`playlists get` 按 0-based `position`（底层 `[Order]` 降序）返回。`reorder` / `reorder-tracks` 只需传入要置前的 ID 序列，其余项自动保持相对顺序跟在后面。
+- `playlists get` 的 `musicId` 保留原始关联，`requestedMusicId` 表示固定版本。`resolvedMusicId` 对应当前显示和导出的版本。精确播放用 `playback start --music-id <resolvedMusicId>`。`isUnavailable=true` 时省略 `resolvedMusicId`，导出时保留已有的 M3U8 原条目。
 - **添加与去重**：`add-tracks` 默认按 `SongId` 去重（跳过项在 `skippedMusicIds`，不存在/已解绑/CUE 容器在 `invalidMusicIds`）；对 CUE 分轨可传 `pinCueTracks: true` 固定版本。`position` 省略时追加至末尾。
 - **M3U8 导入导出**：`export-m3u8` 不传 `--output` 时直接返回 `#EXTM3U` 正文；传 `--output` 时仅允许已存在且无重解析点父目录下的 `.m3u8`/`.m3u` 路径，覆盖需显式 `--overwrite`（否则返回 `file_exists`）。`import-m3u8` 文件模式（`--path`）复用增量导入与去重逻辑，文本模式（`--name` + `--input <file|->`）直接创建新歌单并可用 `--base-dir` 解析相对路径。
 - **远程联动与主动操作**：本地新建/重命名/删歌/增删曲目自动维护 `RemoteSync` 记录并通知同步服务。`delete` 仅删除本地歌单并解绑远程；需同步删除远端请调用 `remote-delete`（要求 `remoteGuid`）。远程常见返回码：`remote_auth_required`/`remote_forbidden`（退出码 `3`）、`remote_connection_failed`（`4`）、`remote_account_changed`/`remote_source_unavailable`/`remote_rejected`/`playlist_not_found`/`file_exists`（`5`）、`invalid_m3u8`（`2`）。

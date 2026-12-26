@@ -10,8 +10,8 @@ description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查
 先用 `library_status` 核对 `data.libraryId`、`instanceId` 和当前权限（`data.allowFileWrites` 区分二档与三档）。播放器「设置 → 常规 → 命令行与 MCP 访问」采用持续有效的**三档权限**：
 
 1. **数据库只读**（默认）：可查询、搜索、缺译检测、缺原词检测（不暴露路径）、无 `taskId` 的纯库内补缺预演、`library_compact` 只读检查、在线读取安全程序设置（`settings_list`/`settings_get`）、在线查询歌单与脱敏远程源（`playlists_list`/`playlists_get`/`playlists_remote_list`，隐藏本地 M3U8 路径）、在线读取播放状态与队列（`playback_status`/`playback_queue_list`）以及在线查询听歌统计/历史/未播/音质画像（`stats_*`）；禁止导出原词/音频路径/M3U8、修改设置、修改歌单、控制播放和写入。
-2. **数据库读写操作**：可额外导出原词、导出音频路径（`lyrics_audio_export` 供音频识词模型读取本地音频）、执行所有仅改数据库的补缺/纠正/改组/补读标签/原词/译文/撤销、`library_compact` 清理压缩、在线修改/重置安全程序设置（`settings_set`/`settings_reset`，默认允许且无需单独开关）、在线管理播放列表/M3U8 导入导出（含受限 `.m3u8`/`.m3u` 路径写入）/远程同步歌单操作（`playlists_*`），以及在线控制播放与编辑队列（`playback_control`/`seek`/`volume`/`mode`/`start`/`queue_*`）；拦截标签/歌词的 `writeFile: true`（返回 `file_write_disabled`）。
-3. **允许写入文件**：在二档基础上允许写回本地 FLAC / MP3 音频标签以及同目录 `<stem>.lrc` / `<stem>_Translated.lrc` / `<stem>_Pronunciation.lrc` 歌词文件（覆盖已有文件时始终保留 `.bak` 原件用于恢复）。
+2. **曲库与播放器管理**：可额外导出原词、导出音频路径（`lyrics_audio_export` 供音频识词模型读取本地音频）、执行所有仅改数据库的补缺/纠正/改组/补读标签/原词/译文/撤销、`library_compact` 清理压缩、在线修改/重置安全程序设置（`settings_set`/`settings_reset`，默认允许且无需单独开关）、在线管理播放列表和收藏、导入歌单、导出或覆盖外部 M3U/M3U8 文件、同步或删除远程歌单、清理缓存，以及在线控制播放与编辑队列（`playback_control`/`seek`/`volume`/`mode`/`start`/`queue_*`）；拦截标签/歌词的 `writeFile: true`（返回 `file_write_disabled`）。
+3. **另可写入标签与歌词**：在二档基础上允许写回本地 FLAC / MP3 音频标签以及同目录 `<stem>.lrc` / `<stem>_Translated.lrc` / `<stem>_Pronunciation.lrc` 歌词文件（覆盖已有文件时始终保留 `.bak` 原件用于恢复）。
 
 权限不足时说明需要在常规设置中切换到哪一档。不自行授权，不直接打开数据库，除 `lyrics_audio_export` 明确返回的只读音频路径外不主动枚举磁盘音频，不自动启动播放器。
 
@@ -30,7 +30,7 @@ description: 用 Sincerus 溯音播放器（原音 HQ）的本机曲库接口查
 ## 纠正、分组与文件
 
 - 默认补缺。只在用户明确要求纠正时设 `intent: "correct"` 并提供版次依据。涉及 `title`、`artist`、`album` 时用 `intent: "regroup"`。报告原组、计划目标、成员、歌单项、歌词及收藏影响。多个候选时请用户消歧。不要代选目标或绕过排除规则。
-- 默认仅写曲库。仅在用户明确要求修改音频标签且权限已切至「允许写入文件」时使用 `writeFile: true`。告知将保留同目录 `.bak` 原件及所需空间。遇到 `file_write_disabled` 时提示用户在设置页切换档位，不要重试或绕过。不能承诺覆盖用户后续改过的文件或在备份丢失后恢复。
+- 默认仅写曲库。仅在用户明确要求修改音频标签且权限已切至「另可写入标签与歌词」时使用 `writeFile: true`。告知将保留同目录 `.bak` 原件及所需空间。遇到 `file_write_disabled` 时提示用户在设置页切换档位，不要重试或绕过。不能承诺覆盖用户后续改过的文件或在备份丢失后恢复。
 - 当前三档权限下，所有已授权批次直接执行并保留撤销历史。
 
 ## 预览、提交与接续

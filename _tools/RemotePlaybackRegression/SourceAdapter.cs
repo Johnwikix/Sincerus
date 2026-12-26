@@ -9,6 +9,7 @@ namespace WinUIMusicPlayer.Services
     // loopback, IPC monitoring, recovery and UI dispatch all run production implementations.
     public sealed class MusicDatabaseService
     {
+        public List<PlayListMusicItem> GetMusicByPlayListIdFromMem(int playlistId, int sourceScope) => throw new NotSupportedException();
         public Task<List<WebDavSource>> GetRemoteSourcesAsync() => Task.FromResult<List<WebDavSource>>([new(10)]);
     }
     public sealed partial class WebDavLibraryService(MusicDatabaseService database, WebDavTransport transport,

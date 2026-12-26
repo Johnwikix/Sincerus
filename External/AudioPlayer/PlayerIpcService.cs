@@ -195,6 +195,12 @@ public class PlayerIpcService : IDisposable
                     _engine!.SetAudioInput(new(url), playbackId);
                     break;
                 }
+                case CommandId.SetAudioInputOccurrence:
+                {
+                    var (playbackId, input) = AudioInputProtocol.ReadOccurrence(payload);
+                    _engine!.SetAudioInput(input, playbackId);
+                    break;
+                }
                 case CommandId.SetAudioInput:
                     _engine!.SetAudioInput(AudioInputProtocol.Read(payload));
                     break;

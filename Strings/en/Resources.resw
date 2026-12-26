@@ -3763,10 +3763,10 @@ Server: {1}</value>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Command-line and MCP access</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>Access level</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Read-only by default; Tier 2 reads/writes the DB; Tier 3 writes audio tags and .lrc (.bak backup). Expand to change the access level and get Skill, MCP, and prompts.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Allow file writes</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Read-only by default. Tier 2 allows library management, playback control and settings changes. It also allows actions such as exporting or overwriting external M3U/M3U8 files, deleting remote playlists and clearing caches. Tier 3 adds audio tag and .lrc writes with .bak backups on overwrite. Expand to change access and get Skill, MCP and prompts.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Also write tags and lyrics</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Database read-only</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Manage library and player</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Could not update access. Check the library location and file permissions.</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Grouping {0}, original {1}, destination {2} (0 creates a group). Versions {3}. Playlist entries moved {4}/{5}, separate lyrics {6}, exclude auto-link {7}, combine favorites {8}.</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Title</value></data>

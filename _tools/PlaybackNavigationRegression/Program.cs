@@ -74,7 +74,7 @@ internal static partial class Regression
         vm.ProgressSlider = 1234;
         await test.Coordinator.PrepareRestoredLocalAsync(new Music(86, 1));
         await test.Coordinator.PrepareRestoredLocalAsync(new Music(87) { IsCueTrack = true });
-        Check(test.Ipc.PreparedOccurrences.Count == 0, "remote and CUE startup keep their original input paths");
+        Check(test.Ipc.PreparedOccurrences.Count == 0, "remote and superseded startup selections do not prepare local inputs");
         await test.Coordinator.PrepareRestoredLocalAsync(music);
         long id = playback.LocalPlaybackId;
         Check(id > 0 && test.Ipc.PreparedOccurrences.Single() == (music.Path, id)
@@ -115,6 +115,47 @@ internal static partial class Regression
         await restore;
         Check(test.Coordinator.IsStopped && playback.LocalPlaybackId == test.Ipc.PreparedOccurrences.Last().Id
             && playback.LocalPlaybackId > id && !vm.IsPlaying, "stop while reconnecting retains the paused decoder identity");
+    }
+
+    private static async Task RestoredCueAsync()
+    {
+        using var test = new Scenario();
+        var cue = new Music(87) { IsCueTrack = true, StartSample = 48_000, EndSample = 528_000, SampleRate = 48_000 };
+        var state = test.State;
+        state.CurrentPlayingMusic = cue;
+        state.CurrentPlayingList = [cue];
+        var clock = new PlaybackPresentationClock();
+        long previous = 0;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            await test.Coordinator.PrepareRestoredLocalAsync(cue);
+            long id = state.State.Playback.LocalPlaybackId;
+            Check(id > previous && test.Coordinator.LocalPlaybackOccurrence == id &&
+                test.Ipc.PreparedOccurrences.Last() == (cue.Path, id) && !state.IsPlaying &&
+                test.Ipc.LastPreparedInput.SampleRange == new AudioSampleRange(48_000, 528_000, 48_000),
+                "restored CUE keeps the exact interval and a fresh acknowledged occurrence");
+            if (attempt > 0)
+            {
+                clock.RememberRestoredPosition(id, 1200);
+                Check(clock.GetInterruptedPosition(id) == 1200 && clock.GetInterruptedPosition(previous) == 0,
+                    "a second disconnect before telemetry restores only the new occurrence");
+            }
+            clock.Apply(new(1, 1, 1200, 10_000, 1, false, PlaybackId: id));
+            Check(clock.GetInterruptedPosition(id) == 1200 && clock.GetInterruptedPosition(previous) == 0,
+                "CUE progress after start or reconnection survives interruption");
+            clock.Confirmed.MarkPlaybackEnded(10_000);
+            Check(clock.GetInterruptedPosition(id) == 0, "ended CUE does not restore its last nonzero frame");
+            previous = id;
+            await test.Coordinator.DisconnectPlayerAsync();
+            clock.ResetConnection();
+        }
+        var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        test.Ipc.PrepareOccurrenceReply = () => ack.Task;
+        var pending = test.Coordinator.PrepareRestoredLocalAsync(cue);
+        state.CurrentPlayingMusic = new Music(88);
+        ack.SetResult();
+        await pending;
+        Check(state.State.Playback.LocalPlaybackId == 0, "late CUE preparation cannot adopt another track's identity");
     }
 
     private static async Task MqaCoreFailuresAsync()
@@ -174,6 +215,7 @@ internal static partial class Regression
         await ConfirmedStartsAsync();
         await MqaCoreFailuresAsync();
         await RestoredMqaCoreAsync();
+        await RestoredCueAsync();
         await CueRangesAsync();
         await CheckCueTransitionsAsync();
         await CheckHandoffOrderingAsync();

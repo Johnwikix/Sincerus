@@ -3763,10 +3763,10 @@ SHA-256: {5}
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ через командную строку и MCP</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>Уровень доступа</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию: чтение; уровень 2: БД; уровень 3: теги и .lrc (.bak). Разверните, чтобы изменить уровень доступа и получить Skill, MCP и примеры.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Разрешить запись файлов</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию доступно только чтение. Уровень 2 позволяет управлять медиатекой и воспроизведением, менять настройки, а также экспортировать или перезаписывать внешние файлы M3U/M3U8, удалять плейлисты на сервере, очищать кэш и выполнять другие действия. Уровень 3 также разрешает запись аудиотегов и текстов .lrc с созданием копии .bak при перезаписи. Разверните для настройки доступа и получения Skill, MCP и примеров.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Также теги и тексты песен</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>БД: только чтение</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Медиатека и плеер</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Группировка {0}, из {1} в {2} (0 создаёт группу). Версии {3}. Перемещено записей плейлистов {4}/{5}, отдельный текст {6}, исключить автосвязь {7}, объединить избранное {8}.</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Название</value></data>

@@ -77,6 +77,8 @@ namespace WinUIMusicPlayer.Model
         public int SampleRate { get; set; }
         public bool PlaybackMqa { get; internal set => SetProperty(ref field, value); }
         public bool IsCueTrack { get; set; }
+        public bool IsCueContainer { get; set; }
+        public bool CueMappingActive { get; set; } = true;
         public string CuePath { get; set; } = "";
         public int CueTrackNo { get; set; }
         public long StartSample { get; set; }
@@ -288,16 +290,21 @@ namespace WinUIMusicPlayer.Services
             if (!preserveInterruptedProgress && State is not null) State.ProgressSlider = 0;
         }
         public void PlayNextTrack() { if (Coordinator is { } coordinator) _ = coordinator.PlayNextAsync(); }
-        public Task PlayButton() => Task.CompletedTask;
+        public Func<bool, Task>? OnPlayButton;
+        public Task PlayButton(bool pauseOnly = false) => OnPlayButton?.Invoke(pauseOnly) ?? Task.CompletedTask;
         public void ChangeWaveChannelTime(long ms) { }
     }
     public sealed class IpcService
     {
         public List<(string Path, long Id)> PreparedOccurrences { get; } = [];
         public Func<Task>? PrepareOccurrenceReply { get; set; }
-        public async Task SetAudioOccurrenceAsync(string path, long playbackId)
+        public Func<Task<bool?>>? PauseReply { get; set; }
+        public Task<bool?> PauseAsync() => PauseReply?.Invoke() ?? Task.FromResult<bool?>(false);
+        public BassPlayerIpc.Shared.AudioInput LastPreparedInput { get; private set; }
+        public async Task SetAudioOccurrenceAsync(BassPlayerIpc.Shared.AudioInput input, long playbackId)
         {
-            PreparedOccurrences.Add((path, playbackId));
+            LastPreparedInput = input;
+            PreparedOccurrences.Add((input.Path, playbackId));
             if (PrepareOccurrenceReply != null) await PrepareOccurrenceReply();
             else await Task.Yield();
         }
@@ -397,10 +404,15 @@ namespace WinUIMusicPlayer.Services
         public bool NeedsStart { get; set; } = true;
         internal bool IsResumingConfirmedOccurrence => false;
         public bool WantsPlay { get; private set; }
-        public Task SetIntentAsync(bool? playing)
+        internal async Task<bool> PauseAfterCancellationAsync()
+        {
+            await SetIntentAsync(false);
+            return true;
+        }
+        public Task<bool> SetIntentAsync(bool? playing)
         {
             if (playing.HasValue) WantsPlay = playing.Value;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
         public List<Music> Played { get; } = [];
         public Task StopSourceAsync(int sourceId) => Task.CompletedTask;

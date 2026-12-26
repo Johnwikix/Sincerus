@@ -26,6 +26,7 @@
     <Compile Include="../../Services/PlaybackCoordinator.cs;../../Services/PlaybackCommands.cs;../../Services/ApplicationTasks.cs;../../Services/AppLifecycle.cs;../../Services/ShutdownCoordinator.cs" />
     <Compile Include="../../Services/AutoAdvanceGate.cs" />
     <Compile Include="../../ViewModel/Pages/WebDavSourcesViewModel.cs" />
+    <Compile Include="../../Services/Automation/AutomationAudioCache.Store.cs" />
     <Compile Include="../../Helper/CacheSizeCalculator.cs;../PlaybackNavigationRegression/CacheSizeRegression.cs" />
   </ItemGroup>
 </Project>

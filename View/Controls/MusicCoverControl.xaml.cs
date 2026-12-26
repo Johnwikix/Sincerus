@@ -36,6 +36,7 @@ public sealed partial class MusicCoverControl : UserControl
     private readonly DispatcherQueue _dispatcher;
     private readonly VisibleCoverLoader _coverLoader;
     private CoverRequest? _displayedVersion;
+    private bool _displayedFallback;
     private StoreCarouselImageMotion? _motion;
     private FadingCoverPresenter? _fade;
     private static readonly UISettings MotionSettings = new();
@@ -82,13 +83,16 @@ public sealed partial class MusicCoverControl : UserControl
 
         // 队列发布后不再修改 WriteableBitmap。首帧只借用同一 UI 线程上的位图，不复制像素。
         _displayedVersion = version;
+        _displayedFallback = source._displayedFallback;
         _coverLoader.PreferCurrentSource ??= PreferCurrentSource;
         SetSource(bitmap);
+        UpdateArtworkColor(source.ArtworkColor);
     }
 
-    private bool PreferCurrentSource(int fallbackSize) =>
-        _displayedVersion is { } version && ReferenceEquals(version.Music, Music) && version.IsCurrent() &&
-        CoverImage.Source is WriteableBitmap bitmap && Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) >= fallbackSize;
+    private bool PreferCurrentSource(int pixelSize, bool fallback) =>
+        (fallback || !_displayedFallback) && _displayedVersion is { } version &&
+        ReferenceEquals(version.Music, Music) && version.IsCurrent() &&
+        CoverImage.Source is WriteableBitmap bitmap && Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) >= pixelSize;
 
     private void OnLoaded(object sender, RoutedEventArgs args) => Activate();
     internal void SetRealized(bool realized)
@@ -178,9 +182,15 @@ public sealed partial class MusicCoverControl : UserControl
     private void ShowArtwork(CoverLoadQueue.CoverArtwork artwork)
     {
         _displayedVersion = artwork.Source is null ? null : artwork.Version;
+        _displayedFallback = artwork.IsFallback;
         SetSource(artwork.Source, animate: artwork.Version is not null);
-        if (ArtworkColor == artwork.EdgeColor) return;
-        ArtworkColor = artwork.EdgeColor;
+        UpdateArtworkColor(artwork.EdgeColor);
+    }
+
+    private void UpdateArtworkColor(Windows.UI.Color color)
+    {
+        if (ArtworkColor == color) return;
+        ArtworkColor = color;
         ArtworkColorChanged?.Invoke(ArtworkColor);
     }
     private void SetSource(ImageSource? source, bool animate = false)

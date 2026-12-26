@@ -20,6 +20,7 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
     private bool _toggleInFlight;
     private long _playbackIntent;
     private bool? _pendingPlaying;
+    private long _pendingSelectionVersion;
     private volatile bool _disposed;
     private readonly DispatcherQueueHandler _refreshAvailability;
     private INotifyCollectionChanged? _listChanges;
@@ -58,61 +59,84 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
         ObserveList();
         ObserveCurrentMusic();
     }
+    internal Task<bool> PauseForQueueClearAsync()
+    {
+        // 清队必须取得自己的暂停回执，不能只给在途的本地切换留下一个待执行标记。
+        _playbackIntent++;
+        _pendingPlaying = null;
+        return CanPlay ? _services.GetRequiredService<PlaybackCoordinator>().PauseOutputAsync() : Task.FromResult(true);
+    }
+
     private async Task ToggleAsync(bool? playing)
     {
         if (!CanPlay) return;
         var remote = _services.GetRequiredService<RemotePlaybackService>();
+        var coordinator = _services.GetRequiredService<PlaybackCoordinator>();
         bool pausing = playing == false || (playing is null &&
             (_state.CurrentPlayingMusic?.IsRemote == true ? remote.WantsPlay : _state.IsPlaying));
         long intent = ++_playbackIntent;
         if (pausing)
         {
-            var coordinator = _services.GetRequiredService<PlaybackCoordinator>();
             if (_state.State.Playback.PendingSelection is not null) coordinator.CancelPendingSelection();
-            await coordinator.RunTransitionControlAsync(() => intent == _playbackIntent
-                ? ApplyPlaybackIntentAsync(false, remote) : Task.CompletedTask);
+            long selection = coordinator.SelectionVersion;
+            await coordinator.RunTransitionControlAsync(() => intent == _playbackIntent && selection == coordinator.SelectionVersion
+                ? ApplyPlaybackIntentAsync(false, remote, coordinator) : Task.CompletedTask);
         }
-        else await ApplyPlaybackIntentAsync(playing, remote);
+        else
+        {
+            long selection = coordinator.SelectionVersion;
+            if (!coordinator.OutputPause.IsCompleted) await coordinator.OutputPause;
+            if (intent == _playbackIntent && selection == coordinator.SelectionVersion)
+                await ApplyPlaybackIntentAsync(playing, remote, coordinator);
+        }
     }
 
-    private async Task ApplyPlaybackIntentAsync(bool? playing, RemotePlaybackService remote)
+    private async Task ApplyPlaybackIntentAsync(bool? playing, RemotePlaybackService remote, PlaybackCoordinator coordinator)
     {
         if (!CanPlay) return;
         if (playing != false && !_state.IsPlaying && _state.State.Playback.PendingSelection is null &&
             _state.CurrentPlayingMusic is { IsRemote: false, SongId: > 0 } current && (current.IsMissing || current.IsDetached) &&
             _state.State.Queue.RequestedVersion(_state.State.Queue.CurrentEntryId) == 0)
         {
-            await _services.GetRequiredService<PlaybackCoordinator>().PlayAsync(current, _state.State.Queue.CurrentEntryId);
+            await coordinator.PlayAsync(current, _state.State.Queue.CurrentEntryId);
             return;
         }
         if (_state.CurrentPlayingMusic?.IsRemote == true)
         {
-            if (remote.NeedsStart)
+            if (playing == false) await coordinator.PauseOutputAsync();
+            else if (remote.NeedsStart) await coordinator.ResumeCurrentAsync();
+            else
             {
-                if (playing != false) await _services.GetRequiredService<PlaybackCoordinator>().ResumeCurrentAsync();
-                else await remote.SetIntentAsync(false);
-                return;
+                long stop = coordinator.StopIntentVersion;
+                if (await remote.SetIntentAsync(true) && remote.WantsPlay) coordinator.ResumeAfterStop(stop);
             }
-            await remote.SetIntentAsync(playing ?? !remote.WantsPlay);
             return;
         }
         if (_toggleInFlight)
         {
             // 重复 toggle 合并；显式播放/暂停保存最新意图，在后端确认状态后再判断。
-            if (playing.HasValue) _pendingPlaying = playing;
+            if (playing.HasValue)
+            {
+                _pendingPlaying = playing;
+                _pendingSelectionVersion = coordinator.SelectionVersion;
+            }
             return;
         }
-        if (playing.HasValue && _state.IsPlaying == playing.Value) return;
+        // 本地选曲命令可能已排队，尚未收到 IsPlaying 通知。显式暂停必须按顺序发给播放器。
+        if (playing == true && _state.IsPlaying) return;
         _toggleInFlight = true;
         try
         {
             do
             {
                 _pendingPlaying = null;
-                await Player.PlayButton();
+                await Player.PlayButton(pauseOnly: playing == false);
+                // 等待旧命令回执期间可能已经选了另一首，甚至重新选了同一曲目。
+                if (_pendingPlaying.HasValue && _pendingSelectionVersion != coordinator.SelectionVersion)
+                    return;
                 playing = _pendingPlaying;
             }
-            while (CanPlay && playing.HasValue && _state.IsPlaying != playing.Value);
+            while (CanPlay && playing.HasValue && (!playing.Value || !_state.IsPlaying));
         }
         finally
         {
@@ -125,10 +149,7 @@ public sealed class PlaybackCommands : IDisposable, INotifyPropertyChanged
     {
         if (!CanSwitch) return;
         var coordinator = _services.GetRequiredService<PlaybackCoordinator>();
-        int index = coordinator.GetNavigationIndex();
-        if (index < 0) return;
-        int previous = FindCandidateIndex(_state, index, -1);
-        if (previous >= 0) await coordinator.PlayAtAsync(previous, direction: -1);
+        await coordinator.TrySwitchAsync(-1);
     }
     private bool HasCandidateEntry()
     {

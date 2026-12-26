@@ -89,8 +89,18 @@ namespace WinUIMusicPlayer.Services
 {
     public sealed class PlaybackCoordinator(WinUIMusicPlayer.ViewModel.AppViewModel state, WinUIMusicPlayer.ViewModel.MusicBrowseViewModel browse)
     {
-        public int GetNavigationIndex() => state.GetCurrentIndex();
-        public Task PlayAtAsync(int index, int direction) => browse.PlayMusic(state.CurrentPlayingList[index]);
+        public long SelectionVersion => 0;
+        public long StopIntentVersion => 0;
+        public void ResumeAfterStop(long stop) { }
+        public Task<bool> OutputPause => Task.FromResult(true);
+        public Task<bool> PauseOutputAsync() => Task.FromResult(true);
+        public async Task<bool> TrySwitchAsync(int direction)
+        {
+            int index = PlaybackCommands.FindCandidateIndex(state, state.GetCurrentIndex(), direction);
+            if (index < 0) return false;
+            await browse.PlayMusic(state.CurrentPlayingList[index]);
+            return true;
+        }
         public Task PlayAsync(Music music, long entryId) => browse.PlayMusic(music);
         public Task ResumeCurrentAsync() => state.CurrentPlayingMusic is { } music ? browse.PlayMusic(music) : Task.CompletedTask;
         internal Task RunTransitionControlAsync(Func<Task> control) => control();
@@ -100,7 +110,7 @@ namespace WinUIMusicPlayer.Services
     {
         public bool WantsPlay { get; private set; }
         public bool NeedsStart { get; set; }
-        public Task SetIntentAsync(bool playing) { WantsPlay = playing; return Task.CompletedTask; }
+        public Task<bool> SetIntentAsync(bool playing) { WantsPlay = playing; return Task.FromResult(true); }
     }
     public static class SongVersionPolicy
     {
@@ -113,7 +123,12 @@ namespace WinUIMusicPlayer.Services
         public int Toggles, NextCalls;
         public long Position;
         public TaskCompletionSource? Pending;
-        public async Task PlayButton() { Toggles++; if (Pending is not null) await Pending.Task; state.IsPlaying = !state.IsPlaying; }
+        public async Task PlayButton(bool pauseOnly = false)
+        {
+            if (!pauseOnly || state.IsPlaying) Toggles++;
+            if (Pending is not null) await Pending.Task;
+            state.IsPlaying = !pauseOnly && !state.IsPlaying;
+        }
         public void PlayNextTrack() => NextCalls++;
         public void ChangeWaveChannelTime(long position) => Position = position;
     }

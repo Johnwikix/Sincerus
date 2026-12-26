@@ -412,6 +412,10 @@ public sealed partial class HomePage : Page
         _previewSource = source;
         RetainPreview();
         var bounds = SongPreview.Prepare(viewport, artwork, source);
+        // 复用的 Canvas 坐标可能停在滚动前的屏外位置。首次布局就在视口内测量，
+        // 避免封面加载器判为不可见后，仅移动 Canvas 时收不到新的视口通知。
+        Canvas.SetLeft(SongPreview, bounds.Left);
+        Canvas.SetTop(SongPreview, bounds.Top);
         SongPreview.Visibility = Visibility.Visible;
         SongPreview.UpdateLayout();
         // UpdateLayout 可同步触发视口尺寸变化并收起预览。此时原卡片已经恢复，不能再次隐藏它。
@@ -518,19 +522,29 @@ public sealed partial class HomePage : Page
         SongPreview.DismissMenus();
         SongPreview.Hide();
     }
+    private bool HasPreviewVisual => _previewSource is not null || _collapsingPreview ||
+        SongPreview.Visibility == Visibility.Visible;
+
     private void DismissPreview()
     {
         ViewModel.DismissPreview();
-        ResetPreview();
+        // 通常 PropertyChanged 已同步清理。未打开的悬停计时器和已解绑的离页路径仍需收尾。
+        if (_hoverTarget is not null || HasPreviewVisual) ResetPreview();
+        else _lastPointerHit = null;
     }
     private void Content_ViewChanging(object sender, ScrollViewerViewChangingEventArgs args) => HandleScroll();
     private void Shelf_Paging(object? sender, EventArgs args) => HandleScroll();
     private void HandleScroll()
     {
         if (_previewHandoff) return;
+        if (_hoverTarget is not null) _openPreviewTimer.Stop();
         ClearHoverTarget();
-        _openPreviewTimer.Stop();
-        if (IsLoaded && ViewModel.PreviewSong is not null && SongPreview.Visibility == Visibility.Visible)
+        if (ViewModel.PreviewSong is null)
+        {
+            if (HasPreviewVisual) ResetPreview();
+            return;
+        }
+        if (IsLoaded && SongPreview.Visibility == Visibility.Visible)
         {
             SongPreview.IsHitTestVisible = false;
             BeginPreviewClose();

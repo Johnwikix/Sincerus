@@ -74,6 +74,11 @@ internal static unsafe partial class Program
         Set(ipc, "_engine", engine);
         Set(engine, "_ipc", ipc);
 
+        var recovery = typeof(PlaybackEngine).GetField("_recovery", Private)!;
+        recovery.SetValue(engine, System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(recovery.FieldType));
+        Require(ipc.HandleCommand(CommandId.FadeOut, []).Type == MessageTypeId.Success &&
+            recovery.GetValue(engine) is null && !engine.IsPlaying, "Explicit pause failed to cancel pending device recovery");
+
         byte[] occurrence = AudioInputProtocol.WriteOccurrence(317, firstInput);
         Require(AudioInputProtocol.ReadOccurrence(occurrence) == (317, firstInput), "Playback identity or Unicode path changed in IPC");
         Require(ipc.HandleCommand(CommandId.PlayAudioInput, occurrence[..9]).Type == MessageTypeId.Failed, "Truncated range was accepted");
@@ -154,7 +159,8 @@ internal static unsafe partial class Program
                 "Play requests were rejected");
             Require(GetTestInput(engine) == initial && (int)fadeField.GetValue(engine)! == 1,
                 "In-flight fade overwrote the active decoder input");
-            engine.PlayButton();
+            Require(ipc.HandleCommand(CommandId.FadeOut, []).Type == MessageTypeId.Success &&
+                ipc.HandleCommand(CommandId.FadeOut, []).Type == MessageTypeId.Success, "Explicit pause was rejected during fade");
         }
         Require(SpinWait.SpinUntil(() => (int)fadeField.GetValue(engine)! == 0, 3000), "Fade did not settle");
         var paused = (Session)typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)!;

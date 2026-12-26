@@ -54,6 +54,7 @@ internal static partial class PlaybackCheckpointRegression
             {
                 "normal" => RunInput("normal file", new(first), null, 20_000),
                 "cue" => RunInput("exact CUE range", clip, null, 10_000),
+                "cue-restore" => RunCueRestore(),
                 "settings-normal" => RunInput("normal file after output settings were changed", new(first), null, 20_000, changeSetting: true),
                 "settings-cue" => RunInput("CUE range after output settings were changed", clip, null, 10_000, changeSetting: true),
                 "replace-normal" => RunInput("pending CUE replaced by another normal file", clip, new(second), 24_000),
@@ -63,6 +64,47 @@ internal static partial class PlaybackCheckpointRegression
                 _ => throw new ArgumentException("Unknown native case: " + scenario)
             };
             return result ? 0 : 1;
+
+            bool RunCueRestore()
+            {
+                Send(CommandId.FadeOut, []);
+                Send(CommandId.FadeOut, []);
+                int length = BinarySerializer.WriteIpcSetting(settings, new()
+                {
+                    OutputMode = "WasapiShared", BassOutputDeviceId = -1, Latency = 100, Volume = 0,
+                    IsSettingChanged = true, CacheRoot = trial
+                });
+                Send(CommandId.UpdateDsp, dsp);
+                Span<byte> seek = stackalloc byte[BinarySerializer.ChangePositionRequestSize];
+                foreach (long id in new long[] { 71, 72 })
+                {
+                    var packet = AudioInputProtocol.WriteOccurrence(id, clip);
+                    Send(CommandId.SetAudioInputOccurrence, packet.AsSpan(0, 9), MessageTypeId.Failed);
+                    Send(CommandId.SetAudioInputOccurrence, packet);
+                    Send(CommandId.UpdateSettings, settings.AsSpan(0, length));
+                    Check(SpinWait.SpinUntil(() => state.TryGetProgress(out var p) && !p.Playing && p.PlaybackId == id &&
+                        p.Epoch > 0 && p.TotalMs == 10_000, 5000), $"prepared CUE {id} has an independent paused clip clock");
+                    BinarySerializer.WriteChangePositionRequest(seek, new() { PositionMs = 1200, SeekId = id });
+                    Send(CommandId.ChangePosition, seek);
+                    Send(CommandId.FadeOut, []);
+                    Send(CommandId.FadeOut, []);
+                    Check(SpinWait.SpinUntil(() => state.TryGetProgress(out var p) && !p.Playing && p.PlaybackId == id &&
+                        p.SeekId == id && p.CurrentMs == 1200 && p.TotalMs == 10_000, 5000),
+                        $"restored CUE {id} keeps the relative 1200 ms seek after repeated pauses");
+                }
+                Send(CommandId.PlayButton, [], MessageTypeId.PlayState);
+                Check(SpinWait.SpinUntil(() => state.TryGetProgress(out var p) && p.Playing &&
+                    p.PlaybackId == 72 && p.CurrentMs >= 1200 && p.TotalMs == 10_000, 5000),
+                    "resuming a restored CUE keeps its prepared identity and position");
+
+                // Pause immediately after publishing a selection, before reading its first PlayState.
+                Send(CommandId.PlayAudioInput, AudioInputProtocol.WriteOccurrence(73, replacementClip));
+                Send(CommandId.FadeOut, []);
+                Send(CommandId.FadeOut, []);
+                Check(SpinWait.SpinUntil(() => state.TryGetProgress(out var p) && !p.Playing &&
+                    p.PlaybackId == 73 && p.TotalMs == 11_000, 5000), "pending local selection settles paused");
+                return true;
+            }
 
             void Prepare(AudioInput input)
             {

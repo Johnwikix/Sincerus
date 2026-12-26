@@ -85,6 +85,7 @@ internal static class Program
               sincerus-cli.exe settings reset <key> | --keys <k1,k2,...> | --category <cat> [--dry-run]
               sincerus-cli.exe playlists list [--search <text>] [--offset <n>] [--limit <1-500>]
               sincerus-cli.exe playlists get <playlistId> [--offset <n>] [--limit <1-500>]
+                musicId is the original ID. For exact playback use playback start --music-id <resolvedMusicId> (omitted if unavailable).
               sincerus-cli.exe playlists create --name <name> [--music-ids <id1,id2,...>] [--pin-cue-tracks]
               sincerus-cli.exe playlists rename <playlistId> --name <name>
               sincerus-cli.exe playlists delete <playlistId>
@@ -105,6 +106,7 @@ internal static class Program
               sincerus-cli.exe playback status
               sincerus-cli.exe playback queue-list [--offset <n>] [--limit <1-500>]
               sincerus-cli.exe playback play|pause|toggle|next|previous|queue-clear
+                queue_cleared_pause_unconfirmed (exit 5) means the queue was cleared. Check playback status before retrying pause.
               sincerus-cli.exe playback seek <positionMs>
               sincerus-cli.exe playback volume <0-100>
               sincerus-cli.exe playback mode <single|list|random|repeat-off|no-repeat>

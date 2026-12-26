@@ -3763,10 +3763,10 @@ Server: {1}</value>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>KI-Liedtextübersetzung abgeschlossen: {0} erfolgreich, {1} fehlgeschlagen. Erster Fehler: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Befehlszeilen- und MCP-Zugriff</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>Zugriffsebene</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standard: nur lesen; Stufe 2: DB; Stufe 3: Tags &amp; .lrc (.bak-Sicherung). Erweitern, um die Zugriffsebene zu ändern und Skill, MCP und Beispiele zu erhalten.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dateischreiben erlauben</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Standardmäßig nur Lesezugriff. Stufe 2 erlaubt die Verwaltung der Bibliothek, die Wiedergabesteuerung und Änderungen an Einstellungen. Dazu gehören etwa das Exportieren oder Überschreiben externer M3U/M3U8-Dateien, das Löschen entfernter Wiedergabelisten und das Leeren des Caches. Stufe 3 erlaubt zusätzlich das Schreiben von Audiotags und .lrc-Dateien mit .bak-Sicherung beim Überschreiben. Aufklappen für Zugriffsrechte, Skill, MCP und Beispiele.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Auch Tags und Liedtexte</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Datenbank schreibgeschützt</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Datenbank lesen &amp; schreiben</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Bibliothek und Player</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Zugriff konnte nicht geändert werden. Prüfen Sie Speicherort und Berechtigungen.</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruppierung {0}, von {1} nach {2} (0 erstellt eine Gruppe). Versionen {3}. Verschobene Listeneinträge {4}/{5}, separate Liedtexte {6}, automatische Verknüpfung aus {7}, Favoriten kombinieren {8}.</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Titel</value></data>

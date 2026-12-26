@@ -38,89 +38,9 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
 
     private async Task<Reply> ListAsync(FavoritesCommand command, CancellationToken token)
     {
-        var items = new List<FavoriteItemInfo>();
-        await Db.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            var songs = db.Query<FavoriteSongRow>("""
-                SELECT Id, Title, Artist, Album, FavoriteOrder, PreferredMusicId
-                FROM Song
-                WHERE IsFavorite=1 AND MergedIntoSongId IS NULL
-                ORDER BY FavoriteOrder DESC, Id ASC
-                """);
-            if (songs.Count == 0) return;
-
-            var members = db.Query<FavoriteMemberRow>("""
-                SELECT m.Id, m.SongId, m.Title, m.Author, m.Album, m.Duration,
-                       COALESCE(m.SourceId,0) AS SourceId, COALESCE(m.CueTrackNo,0) AS CueTrackNo,
-                       m.Extension, m.SampleRate, m.BitDepth, m.IsMissing
-                FROM Music m
-                JOIN Song s ON s.Id=m.SongId
-                WHERE s.IsFavorite=1 AND s.MergedIntoSongId IS NULL
-                  AND COALESCE(m.IsDetached,0)=0 AND COALESCE(m.IsCueContainer,0)=0
-                ORDER BY m.IsMissing ASC, m.Id ASC
-                """);
-
-            var bySong = new Dictionary<int, List<FavoriteMemberRow>>();
-            foreach (var m in members)
-            {
-                if (!bySong.TryGetValue(m.SongId, out var list))
-                    bySong[m.SongId] = list = [];
-                list.Add(m);
-            }
-
-            foreach (var song in songs)
-            {
-                token.ThrowIfCancellationRequested();
-                if (!bySong.TryGetValue(song.Id, out var versions) || versions.Count == 0) continue;
-                var candidates = command.IncludeRemote == true
-                    ? versions
-                    : versions.Where(static v => v.SourceId == 0).ToList();
-                if (candidates.Count == 0) continue;
-
-                var rep = song.PreferredMusicId.HasValue
-                    ? candidates.FirstOrDefault(v => v.Id == song.PreferredMusicId.Value) ?? candidates[0]
-                    : candidates[0];
-
-                string title = rep.Title ?? song.Title ?? "";
-                string artist = rep.Author ?? song.Artist ?? "";
-                string album = rep.Album ?? song.Album ?? "";
-                if (command.Search != null &&
-                    !title.Contains(command.Search, StringComparison.OrdinalIgnoreCase) &&
-                    !artist.Contains(command.Search, StringComparison.OrdinalIgnoreCase) &&
-                    !album.Contains(command.Search, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                items.Add(new(
-                    Position: items.Count,
-                    Order: song.FavoriteOrder,
-                    MusicId: rep.Id,
-                    SongId: song.Id,
-                    Title: title,
-                    Artist: artist,
-                    Album: album,
-                    DurationMs: Math.Max(0, rep.Duration / TimeSpan.TicksPerMillisecond),
-                    SourceId: rep.SourceId != 0 ? rep.SourceId : null,
-                    CueTrackNo: rep.CueTrackNo != 0 ? rep.CueTrackNo : null,
-                    Format: string.IsNullOrEmpty(rep.Extension) ? null : rep.Extension.TrimStart('.').ToLowerInvariant(),
-                    SampleRate: rep.SampleRate > 0 ? rep.SampleRate : null,
-                    BitDepth: rep.BitDepth > 0 ? rep.BitDepth : null));
-            }
-        }).ConfigureAwait(false);
-
-        int total = items.Count;
-        int offset = command.Offset ?? 0;
-        int limit = command.Limit ?? 100;
-        var page = offset >= total ? [] : items.Skip(offset).Take(limit).ToList();
-        return new("ok", Favorites: new(
-            "list",
-            Items: page,
-            Total: total,
-            Offset: offset,
-            Limit: limit,
-            HasMore: offset + page.Count < total));
+        FavoritesResult? page = null;
+        await Db.RunInTransactionAsync(db => page = AutomationCollectionReader.ListFavorites(db, command, token)).ConfigureAwait(false);
+        return new("ok", Favorites: page);
     }
 
     private async Task<Reply> AddAsync(FavoritesCommand command, CancellationToken token)
@@ -171,7 +91,7 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
                     continue;
                 }
                 var song = tx.FindWithQuery<FavoriteSongRow>(
-                    "SELECT Id, Title, Artist, Album, FavoriteOrder, PreferredMusicId FROM Song WHERE Id=? AND MergedIntoSongId IS NULL",
+                    "SELECT Id FROM Song WHERE Id=? AND MergedIntoSongId IS NULL",
                     music.SongId);
                 if (song is null)
                 {
@@ -245,15 +165,13 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
         {
             token.ThrowIfCancellationRequested();
             var songs = db.Query<FavoriteSongRow>("""
-                SELECT Id, Title, Artist, Album, FavoriteOrder, PreferredMusicId
+                SELECT Id, FavoriteOrder
                 FROM Song
                 WHERE IsFavorite=1 AND MergedIntoSongId IS NULL
                 ORDER BY FavoriteOrder DESC, Id ASC
                 """);
             var members = db.Query<FavoriteMemberRow>("""
-                SELECT m.Id, m.SongId, m.Title, m.Author, m.Album, m.Duration,
-                       COALESCE(m.SourceId,0) AS SourceId, COALESCE(m.CueTrackNo,0) AS CueTrackNo,
-                       m.Extension, m.SampleRate, m.BitDepth, m.IsMissing
+                SELECT m.Id, m.SongId
                 FROM Music m
                 JOIN Song s ON s.Id=m.SongId
                 WHERE s.IsFavorite=1 AND s.MergedIntoSongId IS NULL
@@ -404,26 +322,12 @@ public sealed class FavoritesAutomationService(MusicDatabaseService database, Ap
     private sealed class FavoriteSongRow
     {
         public int Id { get; set; }
-        public string? Title { get; set; }
-        public string? Artist { get; set; }
-        public string? Album { get; set; }
         public int FavoriteOrder { get; set; }
-        public int? PreferredMusicId { get; set; }
     }
 
     private sealed class FavoriteMemberRow
     {
         public int Id { get; set; }
         public int SongId { get; set; }
-        public string? Title { get; set; }
-        public string? Author { get; set; }
-        public string? Album { get; set; }
-        public long Duration { get; set; }
-        public int SourceId { get; set; }
-        public int CueTrackNo { get; set; }
-        public string? Extension { get; set; }
-        public int SampleRate { get; set; }
-        public int BitDepth { get; set; }
-        public bool IsMissing { get; set; }
     }
 }

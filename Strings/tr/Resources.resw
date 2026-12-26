@@ -3763,10 +3763,10 @@ Sunucu: {1}</value>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Yapay zekâ şarkı sözü çevirisi tamamlandı: {0} başarılı, {1} başarısız. İlk hata: {2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Komut satırı ve MCP erişimi</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>Erişim düzeyi</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan: salt okunur; seviye 2: VT; seviye 3: etiket ve .lrc (.bak). Erişim düzeyini değiştirmek ve Skill, MCP ve örnekleri almak için genişletin.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Dosya yazmaya izin ver</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Varsayılan erişim salt okunurdur. 2. düzeyde arşivi yönetebilir, oynatmayı denetleyebilir ve ayarları değiştirebilirsiniz. Ayrıca harici M3U/M3U8 dosyalarını dışa aktarma veya üzerine yazma, uzak çalma listelerini silme ve önbelleği temizleme gibi işlemlere izin verilir. 3. düzeyde ses etiketleri ve .lrc şarkı sözleri de yazılabilir. Üzerine yazılırken .bak yedeği alınır. Erişimi değiştirmek ve Skill, MCP ile örneklere ulaşmak için genişletin.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Etiket ve söz yazma da dahil</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Veritabanı salt okunur</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Veritabanı okuma ve yazma</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Arşiv ve oynatıcı yönetimi</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Erişim değiştirilemedi. Kitaplık konumunu ve dosya izinlerini kontrol edin.</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Gruplama {0}, kaynak {1}, hedef {2} (0 yeni grup). Sürümler {3}. Taşınan liste öğeleri {4}/{5}, ayrı sözler {6}, otomatik eşleştirme kapalı {7}, favorileri birleştir {8}.</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Başlık</value></data>

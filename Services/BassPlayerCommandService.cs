@@ -52,6 +52,7 @@ namespace WinUIMusicPlayer.Services
                 App.MainWindow.DispatcherQueue.TryEnqueue(() =>
                 {
                     if (!CanReceive || !IpcService.IsConnected || _remote.IsActive) return;
+                    if (state.IsPlaying && App.Services.GetRequiredService<PlaybackCoordinator>().IsStopped) return;
                     AppViewModel.IsPlaying = state.IsPlaying;
                     if (state.IsPlaying)
                         AppViewModel.StartProgressTimer();
@@ -148,12 +149,13 @@ namespace WinUIMusicPlayer.Services
             AppViewModel.StartProgressTimer();
         }
 
-        public async Task PlayButton()
+        public async Task PlayButton(bool pauseOnly = false)
         {
             if (!CanPlay) return;
             if (AppViewModel.CurrentPlayingMusic?.IsRemote == true)
             {
-                if (_remote.NeedsStart) await App.Services.GetRequiredService<PlaybackCoordinator>().ResumeCurrentAsync();
+                if (pauseOnly) await _remote.SetIntentAsync(false);
+                else if (_remote.NeedsStart) await App.Services.GetRequiredService<PlaybackCoordinator>().ResumeCurrentAsync();
                 else await _remote.SetIntentAsync(!_remote.WantsPlay);
                 return;
             }
@@ -161,17 +163,17 @@ namespace WinUIMusicPlayer.Services
             {
                 var coordinator = App.Services.GetRequiredService<PlaybackCoordinator>();
                 long stopIntent = coordinator.StopIntentVersion;
-                if (AppViewModel.IsPlaying) coordinator.CancelManualNext();
+                if (pauseOnly || AppViewModel.IsPlaying) coordinator.CancelManualNext();
                 else if (!await coordinator.PrepareCoreRetryAsync()) return;
                 long playbackId = coordinator.LocalPlaybackOccurrence;
-                bool? state = await IpcService.PlayButton();
+                bool? state = pauseOnly ? await IpcService.PauseAsync() : await IpcService.PlayButton();
                 if (state is bool s)
                 {
                     // 完成任务前发布确认状态，共享命令才能正确处理在途的 Play/Pause 意图。
                     await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
                     {
-                        if (!CanPlay || coordinator.LocalPlaybackOccurrence != playbackId
-                            || (s && coordinator.IsFailedLocalOccurrence(playbackId))) return;
+                        if (!CanPlay || AppViewModel.CurrentPlayingMusic?.IsRemote == true || coordinator.LocalPlaybackOccurrence != playbackId
+                            || (s && (coordinator.StopIntentVersion != stopIntent || coordinator.IsFailedLocalOccurrence(playbackId)))) return;
                         if (s) coordinator.ResumeAfterStop(stopIntent);
                         AppViewModel.IsPlaying = s;
                         if (s) AppViewModel.StartProgressTimer();

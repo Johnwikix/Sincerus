@@ -145,19 +145,13 @@ namespace WinUIMusicPlayer.Services
 
         internal async Task InitializeMusic(Music? music, bool preparePausedSession = false)
         {
-            if (music is { IsRemote: false, IsCueTrack: true })
-            {
-                var input = PlaybackCoordinator.GetAudioInput(music);
-                var result = await SendCommandAsync(CommandId.SetAudioInput, AudioInputProtocol.Write(input));
-                if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认初始音轨。");
-            }
-            else if (music is { IsRemote: false })
+            if (music is { IsRemote: false })
             {
                 await App.MainWindow.DispatcherQueue.EnqueueAsync(async () =>
                     await App.Services.GetRequiredService<PlaybackCoordinator>().PrepareRestoredLocalAsync(music));
             }
             UpdateEq();
-            // 仅 SetAudioInput 不会创建解码会话。先按设置打开暂停会话，再在同一命令队列定位。
+            // 仅预置输入不会创建解码会话。先按设置打开暂停会话，再在同一命令队列定位。
             UpdateSettings(isSettingChanged: preparePausedSession && ReferenceEquals(music, AppViewModel.CurrentPlayingMusic));
             UpdateDsp();
         }
@@ -273,6 +267,13 @@ namespace WinUIMusicPlayer.Services
             int len = BinarySerializer.WritePlayOccurrence(buf, playbackId, input.Path);
             if (_transport?.Publish(CommandId.PlayOccurrence, buf[..len], coalesce: false) != true)
                 throw new InvalidOperationException("播放命令未能进入发送队列");
+        }
+
+        // FadeOut 在播放器内调用 PauseCore，即使 Play 的状态通知还未到达也不会反向起播。
+        internal async Task<bool?> PauseAsync()
+        {
+            var reply = await SendCommandAsync(CommandId.FadeOut, ReadOnlyMemory<byte>.Empty);
+            return reply == MessageTypeId.Success ? false : null;
         }
 
         /// <summary>
@@ -519,12 +520,19 @@ namespace WinUIMusicPlayer.Services
             return BinarySerializer.WriteEqPoints(buffer, AppSettings.IsEffectiveEqualizerEnabled, points[..bands.Length]);
         }
 
-        internal async Task SetAudioOccurrenceAsync(string path, long playbackId)
+        internal async Task SetAudioOccurrenceAsync(AudioInput input, long playbackId)
         {
+            if (input.SampleRange.HasValue)
+            {
+                var reply = await SendCommandAsync(CommandId.SetAudioInputOccurrence, AudioInputProtocol.WriteOccurrence(playbackId, input));
+                if (reply != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认初始音轨。");
+                return;
+            }
+
             var buf = ArrayPool<byte>.Shared.Rent(BinarySerializer.PlayOccurrenceSize);
             try
             {
-                int len = BinarySerializer.WritePlayOccurrence(buf, playbackId, path);
+                int len = BinarySerializer.WritePlayOccurrence(buf, playbackId, input.Path);
                 var result = await SendCommandAsync(CommandId.SetAudioOccurrence, buf.AsMemory(0, len));
                 if (result != MessageTypeId.Success) throw new InvalidOperationException("播放器未确认本地播放编号。");
             }

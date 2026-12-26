@@ -31,6 +31,8 @@ public sealed partial class HomeSongPreview : UserControl
     private Visual? _surfaceVisual;
     private Visual? _contentVisual;
     private Visual? _titleVisual;
+    private Visual? _detailsVisual;
+    private Vector3 _detailsTranslation;
     private CompositionScopedBatch? _closingBatch;
     private Vector3 _originTranslation;
     private float _originScale = 1;
@@ -155,10 +157,13 @@ public sealed partial class HomeSongPreview : UserControl
             var offset = PreviewTitle.TransformToVisual(this).TransformPoint(default);
             float scale = (float)(_sourceTitleSize / PreviewTitle.FontSize) / _originScale;
             _titleScale = new Vector3(scale, scale, 1);
-            _titleTranslation = new Vector3((float)(_sourceTitleOffset.X / _originScale - offset.X),
-                (float)(_sourceTitleOffset.Y / _originScale - offset.Y), 0);
-            // 货架标题在封面下方，起始裁切必须包含整行，否则原标题隐藏后会短暂空白。
+            // 矮视口会压缩封面，把标题的起点推到正文内。让整组详情跟随标题下缘下移，
+            // 再从标题自身的位移中扣除这段距离，保留原运动路径和正文间距。
             double titleBottom = _sourceTitleOffset.Y / _originScale + PreviewTitle.ActualHeight * scale;
+            float shift = (float)Math.Max(0, titleBottom - offset.Y - PreviewTitle.ActualHeight);
+            _detailsTranslation = new Vector3(0, shift, 0);
+            _titleTranslation = new Vector3((float)(_sourceTitleOffset.X / _originScale - offset.X),
+                (float)(_sourceTitleOffset.Y / _originScale - offset.Y) - shift, 0);
             _collapsedInset = Math.Min(_collapsedInset, (float)Math.Max(0, ActualHeight - titleBottom));
         }
         Animate(closing: false, fromSource: true);
@@ -227,6 +232,12 @@ public sealed partial class HomeSongPreview : UserControl
         }
         _titleVisual.StartAnimation("Scale", _scale);
         _titleVisual.StartAnimation("Translation", _translation);
+        if (_detailsTranslation.Y > 0)
+        {
+            if (fromSource) _translation.InsertKeyFrame(0, _detailsTranslation);
+            if (closing) _translation.InsertKeyFrame(1, _detailsTranslation);
+            _detailsVisual!.StartAnimation("Translation", _translation);
+        }
     }
     private void ClosingCompleted(object sender, CompositionBatchCompletedEventArgs args)
     {
@@ -267,12 +278,14 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.Properties.InsertVector3("Translation", Vector3.Zero);
         _visual.Opacity = 1;
         _clip.BottomInset = 0;
-        ResetTitle();
+        ResetDetails();
     }
 
-    private void ResetTitle()
+    private void ResetDetails()
     {
         if (_titleVisual is null) return;
+        _detailsVisual!.StopAnimation("Translation");
+        _detailsVisual.Properties.InsertVector3("Translation", Vector3.Zero);
         _titleVisual.StopAnimation("Scale");
         _titleVisual.StopAnimation("Translation");
         _titleVisual.Scale = Vector3.One;
@@ -291,7 +304,7 @@ public sealed partial class HomeSongPreview : UserControl
         _clip?.StopAnimation("BottomInset");
         _surfaceVisual?.StopAnimation("Scale");
         _visual.Opacity = 0;
-        ResetTitle();
+        ResetDetails();
     }
 
     private void EnsureAnimation()
@@ -301,6 +314,8 @@ public sealed partial class HomeSongPreview : UserControl
         ElementCompositionPreview.SetIsTranslationEnabled(this, true);
         ElementCompositionPreview.SetIsTranslationEnabled(PreviewTitle, true);
         _titleVisual = ElementCompositionPreview.GetElementVisual(PreviewTitle);
+        ElementCompositionPreview.SetIsTranslationEnabled(Details, true);
+        _detailsVisual = ElementCompositionPreview.GetElementVisual(Details);
         var compositor = _visual.Compositor;
         _scale = compositor.CreateVector3KeyFrameAnimation();
         _translation = compositor.CreateVector3KeyFrameAnimation();
@@ -315,8 +330,9 @@ public sealed partial class HomeSongPreview : UserControl
     {
         DismissMenus();
         CancelClosing();
-        ResetTitle();
+        ResetDetails();
         _titleVisual = null;
+        _detailsVisual = null;
         if (_visual is not null)
         {
             _visual.StopAnimation("Scale");

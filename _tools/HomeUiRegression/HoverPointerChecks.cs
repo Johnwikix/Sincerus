@@ -45,12 +45,9 @@ internal sealed partial class RegressionApplication
         var title = (TextBlock)preview.FindName("PreviewTitle");
         var visual = ElementCompositionPreview.GetElementVisual(title);
         bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-        bool TitleAnimating()
-        {
-            using var translation = visual.TryGetAnimationController("Translation");
-            using var scale = visual.TryGetAnimationController("Scale");
-            return translation is not null && scale is not null;
-        }
+        // These controllers belong to the running title animations.
+        bool TitleAnimating() => visual.TryGetAnimationController("Translation") is not null &&
+            visual.TryGetAnimationController("Scale") is not null;
         if (animations) Check(TitleAnimating(), "the title animates from the shelf label during expansion");
         await Task.Delay(300);
         Move(title);

@@ -3763,10 +3763,10 @@ SHA-256: {5}
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインと MCP アクセス</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>アクセスレベル</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定で読取専用。2段階目はDB読み書き、3段階目はタグと .lrc 書込（.bak保持）。展開するとアクセスレベルの変更とSkill・MCP・例の取得ができます。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>ファイル書き込みを許可</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定は読み取り専用です。第2段階ではライブラリの管理、再生操作、設定変更に加え、外部 M3U/M3U8 ファイルの出力や上書き、リモートプレイリストの削除、キャッシュの消去などが可能です。第3段階では音声タグと .lrc 歌詞の書き込みも可能です（上書き時に .bak を保存）。展開すると権限の変更や Skill・MCP・例の取得ができます。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>タグと歌詞の書き込みも許可</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>データベース読み取り専用</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>ライブラリとプレーヤーの管理</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>グループ変更 {0}、元 {1}、移動先 {2}（0 は新規）。バージョン {3}。プレイリストの移動 {4}/{5}、個別歌詞 {6}、自動関連付け除外 {7}、お気に入りの統合 {8}。</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>タイトル</value></data>

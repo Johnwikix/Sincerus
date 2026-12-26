@@ -58,7 +58,7 @@ internal sealed class VisibleCoverLoader
     private int _refreshQueued;
 
     // A preview can already be showing a valid thumbnail while requesting a larger decode.
-    internal Func<int, bool>? PreferCurrentSource { get; set; }
+    internal Func<int, bool, bool>? PreferCurrentSource { get; set; }
 
     internal VisibleCoverLoader(FrameworkElement owner, Action<CoverLoadQueue.CoverArtwork> show, Action clear,
         bool readColor = false, bool usesCoverSize = false)
@@ -668,6 +668,7 @@ internal sealed class VisibleCoverLoader
             scope.DeferDuringFastScroll(viewer, _scheduleRefresh)) return;
         _attempted = version;
         _attemptedSize = size;
+        if (PreferCurrentSource?.Invoke(size, false) == true) return;
         _ = LoadAsync(version, size);
     }
 
@@ -688,9 +689,16 @@ internal sealed class VisibleCoverLoader
                 if (!ReferenceEquals(_load, request) || !_intersects) return;
                 var resultVersion = artwork.Version ?? version;
                 if (!resultVersion.IsCurrent()) return;
-                if ((ownedSource is null || artwork.IsFallback) &&
-                    PreferCurrentSource?.Invoke(Math.Max(artwork.PixelWidth, artwork.PixelHeight)) == true)
+                bool fallback = ownedSource is null || artwork.IsFallback;
+                if (PreferCurrentSource?.Invoke(Math.Max(artwork.PixelWidth, artwork.PixelHeight), fallback) == true)
                 {
+                    // A larger request can still return the original's exact dimensions.
+                    // Keep the current bitmap instead of fading it into an identical copy.
+                    if (!fallback)
+                    {
+                        _attempted = resultVersion;
+                        return;
+                    }
                     // Keep the current image on a miss. One delayed retry shares this view's cancellation.
                     if (attempt == maxAttempts) return;
                     var discarded = ownedSource as IDisposable;

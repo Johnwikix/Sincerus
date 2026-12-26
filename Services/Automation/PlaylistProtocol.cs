@@ -324,7 +324,8 @@ internal sealed record PlaylistTrackItemInfo(
     bool IsUnavailable = false,
     string? RemoteTrackGuid = null,
     int? RemoteSourceId = null,
-    string? M3u8Path = null);
+    string? M3u8Path = null,
+    int? ResolvedMusicId = null);
 
 internal sealed record PlaylistExportInfo(
     int PlaylistId,

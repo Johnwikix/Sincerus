@@ -3762,10 +3762,10 @@ SHA-256：{5}
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
   <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>命令行与 MCP 访问</value></data>
   <data name="LibraryAccessLevel" xml:space="preserve"><value>访问权限</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读；二档读写数据库；三档可写音频标签与 .lrc（保留 .bak）。展开调整权限并获取 Skill、MCP 与示例。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>允许写入文件</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读。二档可管理曲库、控制播放和修改设置，还可导出或覆盖外部 M3U/M3U8 文件、删除远程歌单、清理缓存等。三档另可写入音频标签与 .lrc 歌词，覆盖时保留 .bak 备份。展开可调整权限并获取 Skill、MCP 和示例。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>另可写入标签与歌词</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>数据库只读</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>数据库读写操作</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>曲库与播放器管理</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>无法更新曲库访问权限，请检查曲库位置和文件权限。</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>分组 {0}，原组 {1}，目标组 {2}（0 为新组）。涉及版本 {3}。移动歌单项 {4}/{5}，保留独立歌词 {6}，排除自动合并 {7}，合并收藏 {8}。</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>标题</value></data>

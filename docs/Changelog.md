@@ -1,3 +1,17 @@
+## 2026-12-26 修复首页预览、播放控制和歌单自动化
+
+- `HomeSongPreview.xaml.cs`、`HomePage.xaml.cs` 避免矮窗口展开或收起预览时歌名与正文重叠，滚动时仅清理待开或已显示的预览。
+- `MusicCoverControl.xaml.cs`、`VisibleCoverLoader.cs` 复用同版本且分辨率足够的封面，解码未提升清晰度时保留原图。滚动后再次打开预览时，`HomePage.xaml.cs` 在当前视口内测量，避免遗漏高清封面请求。
+- `PlaybackAutomationService.cs`、`PlaybackCoordinator.cs`、`RemotePlaybackService.cs` 清空队列时同步记录移除数，暂停缓冲或切换中的播放，避免误删随后加入的歌曲或暂停新曲目。远程播放暂停后立即恢复时，界面与实际播放状态保持一致。
+- `PlaybackAutomationService.cs`、CLI/MCP 与 `references/commands.md` 在队列已清但暂停未确认时保留移除数和当前状态，CLI 退出码为 5，MCP 返回 `queue_cleared_pause_unconfirmed`。
+- `PlaybackAutomationService.cs`、`PlaybackCoordinator.cs` 统一手动切歌的结果判定，批量加入 CUE 时一次提交固定版本。
+- `PlaybackEngine.cs`、`BassPlayerCommandService.cs`、`PlaybackCommands.cs` 在本地播放尚未回执或输出设备恢复时仍执行显式暂停。
+- `IpcService.cs`、`PlayerIpcService.cs`、`Enums.cs`、`Player/AudioPlayer.exe` 与 `.hash` 为启动和重连预置的 CUE 音轨保留播放编号和样本区间，避免再次断线后丢失位置。
+- `AutomationCollectionReader.cs`、`PlaylistAutomationService.cs`、`FavoritesAutomationService.cs` 按页查询歌单和收藏，保留 Unicode 搜索。CUE 区间变化时标记不可用，导出时保留导入的 M3U8 条目。
+- `AutomationCollectionReader.cs`、`FavoriteM3u8Transfer.cs` 在同一事务中核对读取数量，避免查询中断后返回残缺分页或用不完整的导出覆盖已有歌单和收藏文件。
+- `PlaylistProtocol.cs`、CLI/MCP 帮助与 `references/commands.md` 为歌单详情补充精确播放所需的 `resolvedMusicId`。
+- `Strings/*/Resources.resw`、`McpTools.cs`、`skills/sincerus-library/SKILL.md` 与 `references/commands.md` 补充二档权限可覆盖外部歌单文件、删除远程歌单和清理缓存等说明，授权策略不变。
+
 ## 2026-12-26 改为无悬停外框的整项放大动效
 
 - `AlbumPage.xaml`、`ArtistPage.xaml`、`PlayListPage.xaml*`、`CoverGridItemHover.*` 移除常规主题的悬停外框和未选项按压底色，保留固定命中区域、键盘焦点、歌单编辑选中态和高对比度主题的系统高亮。

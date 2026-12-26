@@ -223,6 +223,20 @@ internal static class FavoriteM3u8Transfer
         }
     }
 
+    // sqlite-net 的 Query 在 sqlite3_step 失败时也可能返回部分行。导出允许覆盖已有文件，
+    // 在同一事务内逐项核对读出的记录数；计数无需排序或再物化一份完整结果。
+    private static List<T> ReadExportRows<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        SQLiteConnection db, string select, CancellationToken token, string orderBy = "") where T : new()
+    {
+        token.ThrowIfCancellationRequested();
+        var rows = db.Query<T>(select + orderBy);
+        token.ThrowIfCancellationRequested();
+        int count = db.ExecuteScalar<int>($"SELECT COUNT(*) FROM ({select})");
+        token.ThrowIfCancellationRequested();
+        if (rows.Count != count) throw new InvalidDataException("storage_error");
+        return rows;
+    }
+
     internal static async Task<FavoriteM3u8ExportPreview> PreviewExportAsync(SQLiteAsyncConnection db, CancellationToken token)
     {
         List<SongRecord> songs = [];
@@ -231,20 +245,20 @@ internal static class FavoriteM3u8Transfer
         Dictionary<int, RemoteTrack> remotes = [];
         await db.RunInTransactionAsync(tx =>
         {
-            token.ThrowIfCancellationRequested();
-            songs = tx.Query<SongRecord>("SELECT Id,Title,PreferredMusicId,FavoriteOrder FROM Song WHERE IsFavorite=1 AND MergedIntoSongId IS NULL");
+            songs = ReadExportRows<SongRecord>(tx,
+                "SELECT Id,Title,PreferredMusicId,FavoriteOrder FROM Song WHERE IsFavorite=1 AND MergedIntoSongId IS NULL", token);
             if (songs.Count == 0) return;
-            versions = tx.Query<Music>("""
+            versions = ReadExportRows<Music>(tx, """
                 SELECT m.Id,m.SongId,m.SourceId,m.Title,m.Author,m.Duration,m.Path,m.CuePath,m.CueTrackNo,m.SampleRate,
                     m.StartSample,m.EndSample,m.IsMissing,m.IsDetached,m.IsCueContainer,m.CueMappingActive,
                     m.EncodingKind,m.Extension,m.CodecId,m.BitDepth,m.BitRate,m.Channel
-                FROM Music m JOIN Song s ON s.Id=m.SongId WHERE s.IsFavorite=1 AND s.MergedIntoSongId IS NULL ORDER BY m.Id
-                """);
-            remoteScopes = ReadRemoteScopes(tx);
-            remotes = tx.Query<RemoteTrack>("""
+                FROM Music m JOIN Song s ON s.Id=m.SongId WHERE s.IsFavorite=1 AND s.MergedIntoSongId IS NULL
+                """, token, " ORDER BY m.Id");
+            remoteScopes = BuildRemoteScopes(ReadExportRows<RemoteScope>(tx, RemoteScopeSql, token), token);
+            remotes = ReadExportRows<RemoteTrack>(tx, """
                 SELECT r.MusicId,r.SourceId,r.Href,r.SeenRun FROM RemoteTrack r JOIN Music m ON m.Id=r.MusicId
                 JOIN Song s ON s.Id=m.SongId WHERE s.IsFavorite=1 AND s.MergedIntoSongId IS NULL
-                """).ToDictionary(track => track.MusicId);
+                """, token).ToDictionary(track => track.MusicId);
         }).ConfigureAwait(false);
 
         var bySong = versions.ToLookup(music => music.SongId);
@@ -454,17 +468,23 @@ internal static class FavoriteM3u8Transfer
         return path;
     }
 
+    private const string RemoteScopeSql = """
+        SELECT s.Id,s.Kind,s.BaseUri,s.UserName,s.ConfigurationRevision,COALESCE(r.AccountKey,'') AS AccountKey
+        FROM WebDavSource s LEFT JOIN RemoteSyncSource r ON r.SourceId=s.Id
+        """;
+
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(RemoteScope))]
     private static Dictionary<int, SourceIdentity> ReadRemoteScopes(SQLiteConnection db, HashSet<int>? ids = null,
         CancellationToken token = default)
     {
-        const string select = """
-            SELECT s.Id,s.Kind,s.BaseUri,s.UserName,s.ConfigurationRevision,COALESCE(r.AccountKey,'') AS AccountKey
-            FROM WebDavSource s LEFT JOIN RemoteSyncSource r ON r.SourceId=s.Id
-            """;
+        IEnumerable<RemoteScope> rows = ids is null ? db.Query<RemoteScope>(RemoteScopeSql)
+            : QueryBatches<RemoteScope, int>(db, ids, token, RemoteScopeSql + " WHERE s.Id IN ");
+        return BuildRemoteScopes(rows, token);
+    }
+
+    private static Dictionary<int, SourceIdentity> BuildRemoteScopes(IEnumerable<RemoteScope> rows, CancellationToken token)
+    {
         Dictionary<int, SourceIdentity> scopes = [];
-        IEnumerable<RemoteScope> rows = ids is null ? db.Query<RemoteScope>(select)
-            : QueryBatches<RemoteScope, int>(db, ids, token, select + " WHERE s.Id IN ");
         foreach (var source in rows)
         {
             token.ThrowIfCancellationRequested();
