@@ -122,12 +122,23 @@ internal static class ArtistImageChecks
             var refreshed = await source.RefreshAsync("alpha", "", "", stale, default);
             Check(refreshed?.RetryUtc > DateTime.UtcNow.AddDays(29), "stale refresh did not renew TTL");
 
-            File.WriteAllBytes(originalIndex, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                meta with { Hash = ArtistPhoto.QqPlaceholderHash }, ArtistImageJson.Default.ArtistImageMetadata));
-            service.Configure(root.FullName, true, clear: true);
-            Check(await source.LookupAsync("alpha", default) is null, "old QQ placeholder still visible");
-            Check(await source.LookupAsync("alpha", default) is null, "placeholder retained in memory");
+            foreach (var placeholder in new[] { ArtistPhoto.QqPlaceholderHash, ArtistPhoto.NeteasePlaceholderHash })
+            {
+                Check(ArtistPhoto.IsPlaceholder(placeholder) && !ArtistPhoto.IsPlaceholder(fresh.Hash!),
+                    "provider placeholder detection");
+                File.WriteAllBytes(originalIndex, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    meta with { Hash = placeholder }, ArtistImageJson.Default.ArtistImageMetadata));
+                service.Configure(root.FullName, true, clear: true);
+                Check(await source.LookupAsync("alpha", default) is null, "old placeholder still visible");
+                Check(await source.LookupAsync("alpha", default) is null, "placeholder retained in memory");
+            }
+            int notifications = 0;
+            source.Changed += (name, hash) =>
+            {
+                if (name == "alpha" && hash == fresh.Hash) notifications++;
+            };
             var replacement = await source.RefreshAsync("alpha", "", "", null, default);
+            Check(notifications == 1, "completed refresh did not notify the other artist view exactly once");
             Check(replacement?.Hash == fresh.Hash && await source.LookupAsync("alpha", default) == replacement,
                 "placeholder blocked the replacement before its original expiry");
 

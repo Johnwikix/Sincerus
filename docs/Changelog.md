@@ -1,3 +1,10 @@
+## 2026-12-26 艺术家网格换图、默认头像过滤与位图复用
+
+- `ArtistViewModel.cs`、`ArtistCoverCommands.cs` 让艺术家卡片的更多菜单和详情共用本机换图、恢复命令。
+- `MusicGroupDetailControl.xaml` 将编辑按钮移至圆形头像裁剪层外的右下角，复用网格按钮样式与间距。
+- `LrcService.ArtistImages.cs`、`ArtistImageService.cs`、`VisibleCoverLoader.cs` 过滤已确认的网易云默认剪影及旧缓存，头像获取成功后同步仍显示歌曲封面的同名卡片。
+- `LibraryCoverScope.cs`、`CoverLoadQueue.cs` 保留可复用的其他尺寸位图，直接复制到像素缓冲区，缓存上限与加载并发度不变。
+
 ## 2026-12-26 本机自选封面、艺术家图片与缩略图复用
 
 - `MusicDetailControl.xaml`、`MusicGroupDetailControl.xaml` 在详情图片上提供本机选图和恢复入口。歌曲按版本生效，艺术家按名称生效，关闭自动获取后仍可用。

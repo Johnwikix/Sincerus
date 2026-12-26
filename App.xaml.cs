@@ -120,6 +120,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<UsbExportCoordinator>();
                  services.AddSingleton<SettingsCoordinator>();
                  services.AddSingleton<ArtistImageService>();
+                 services.AddSingleton<ArtistCoverCommands>();
                  services.AddSingleton<ApplicationFontService>();
                  services.AddSingleton<HotKeyService>();
                  services.AddSingleton<ShellService>();

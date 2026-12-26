@@ -46,6 +46,7 @@ internal sealed class VisibleCoverLoader
     internal LibraryCoverScope? ArtistGrid => _usesCoverSize && !_prioritize && _artistName is not null &&
         _scrollViewport?.Viewer is not null ? _scope : null;
     private IArtistImageSource? _artistSource;
+    private Action<string?, string?>? _artistChanged;
     private string? _artistName;
     private Music? _music;
     private Music? _observed;
@@ -198,11 +199,23 @@ internal sealed class VisibleCoverLoader
         if (_artistName == name) return;
         _artistName = name;
         UpdateSubscription();
-        OnArtistSettingsChanged();
+        OnArtistSettingsChanged(null, null);
     }
 
-    private void OnArtistSettingsChanged()
+    private void OnArtistSettingsChanged(string? name, string? fetchedHash)
     {
+        if (name is not null && !string.Equals(name, _artistName, StringComparison.OrdinalIgnoreCase)) return;
+        if (fetchedHash is not null)
+        {
+            // Active waiters already share this result. Keep the preview until a
+            // previously completed loader has pixels for the new portrait.
+            if (_load is null && _intersects)
+            {
+                _attempted = null;
+                ScheduleRefresh();
+            }
+            return;
+        }
         ClearDisplayedSource();
         if (_intersects) ScheduleRefresh();
     }
@@ -650,9 +663,9 @@ internal sealed class VisibleCoverLoader
         var source = observed is not null && _artistName is not null ? ArtistImages : null;
         if (!ReferenceEquals(_artistSource, source))
         {
-            if (_artistSource is not null) _artistSource.Changed -= OnArtistSettingsChanged;
+            if (_artistSource is not null) _artistSource.Changed -= _artistChanged;
             _artistSource = source;
-            if (source is not null) source.Changed += OnArtistSettingsChanged;
+            if (source is not null) source.Changed += _artistChanged ??= OnArtistSettingsChanged;
         }
         if (ReferenceEquals(_observed, observed)) return;
         if (_observed is not null) _observed.PropertyChanged -= OnCoverChanged;

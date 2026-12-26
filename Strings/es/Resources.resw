@@ -3933,5 +3933,7 @@ Servidor: {1}</value>
   <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Opciones de imagen del artista</value></data>
   <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Opciones de imagen del artista</value></data>
   <data name="ManualArtistCover.Text" xml:space="preserve"><value>Establecer imagen del artista en este dispositivo</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>Establecer imagen del artista en este dispositivo</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Restaurar imagen automática</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>Restaurar imagen automática</value></data>
 </root>

@@ -28,6 +28,7 @@ public sealed class ArtistImageService : IArtistImageSource
         internal Task<ArtistImage?> Task = null!;
         internal Task? Canceling;
         internal int Readers;
+        internal bool Notified;
 
         // Cancel from the UI without running the provider's HTTP callbacks under _gate.
         internal void Cancel() => Canceling ??= Cancellation.CancelAsync();
@@ -62,7 +63,7 @@ public sealed class ArtistImageService : IArtistImageSource
         _logger = logger;
     }
 
-    public event Action? Changed;
+    public event Action<string?, string?>? Changed;
 
     // Called on the UI thread for preference changes and explicit cache clears.
     internal void Configure(string? root, bool enabled, bool clear = false)
@@ -75,7 +76,7 @@ public sealed class ArtistImageService : IArtistImageSource
             _enabled = enabled;
             Invalidate();
         }
-        Changed?.Invoke();
+        Changed?.Invoke(null, null);
     }
 
     private void Invalidate()
@@ -100,9 +101,12 @@ public sealed class ArtistImageService : IArtistImageSource
         }
     }
 
-    public bool CanLoad(string name) => (CanFetch || !_manualDirectoryMissing) && !_stopped &&
-        !string.IsNullOrWhiteSpace(_root) && name.Length <= 256 && !string.IsNullOrWhiteSpace(name) &&
+    internal static bool CanCustomize(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= 256 &&
         !AppData.UnknownArtists.Contains(name) && !name.Equals("Various Artists", StringComparison.OrdinalIgnoreCase);
+
+    public bool CanLoad(string name) => (CanFetch || !_manualDirectoryMissing) && !_stopped &&
+        !string.IsNullOrWhiteSpace(_root) && CanCustomize(name);
 
     // Called on the owning UI thread. The auto cache remains intact when a manual
     // portrait replaces it, so resetting works offline and never edits a representative song.
@@ -111,8 +115,7 @@ public sealed class ArtistImageService : IArtistImageSource
         string root;
         lock (_gate)
         {
-            if (_stopped || string.IsNullOrWhiteSpace(name) || AppData.UnknownArtists.Contains(name) ||
-                name.Equals("Various Artists", StringComparison.OrdinalIgnoreCase) || name.Length > 256)
+            if (_stopped || !CanCustomize(name))
                 throw new InvalidOperationException("Invalid artist.");
             root = _root;
         }
@@ -123,7 +126,7 @@ public sealed class ArtistImageService : IArtistImageSource
             _manualDirectoryMissing = false;
             Invalidate();
         }
-        Changed?.Invoke();
+        Changed?.Invoke(null, null);
     }
 
     ValueTask<ArtistImage?> IArtistImageSource.LookupAsync(string name, CancellationToken token)
@@ -175,7 +178,7 @@ public sealed class ArtistImageService : IArtistImageSource
             if (meta.Hash is { } hash)
             {
                 // Previously cached placeholders must not suppress the fallback for 30 days.
-                if (hash == ArtistPhoto.QqPlaceholderHash) return Record(NotOnDisk);
+                if (ArtistPhoto.IsPlaceholder(hash)) return Record(NotOnDisk);
                 if (hash.Length != 64 || hash.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0) return null;
                 file = ImagePath(root, hash);
             }
@@ -231,7 +234,23 @@ public sealed class ArtistImageService : IArtistImageSource
             flight.Readers++;
         }
 
-        try { return await flight.Task.WaitAsync(token).ConfigureAwait(false); }
+        // Resume on the requesting UI thread. A grid can still show its song preview
+        // when a separate detail request obtains the first valid portrait.
+        try
+        {
+            var image = await flight.Task.WaitAsync(token);
+            if (image?.Hash is { } hash && hash != previous?.Hash)
+            {
+                lock (_gate)
+                {
+                    if (!_index.TryGetValue(name, out var current) || !ReferenceEquals(current, image)) return null;
+                    if (flight.Notified) return image;
+                    flight.Notified = true;
+                }
+                Changed?.Invoke(name, hash);
+            }
+            return image;
+        }
         finally
         {
             lock (_gate)

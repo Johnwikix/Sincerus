@@ -34,7 +34,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public MusicBrowseViewModel MusicBrowseViewModel { get; }
         private MusicDatabaseService _db;
         private readonly ApplicationTasks _tasks;
-        private readonly ArtistImageService _artistImages;
         private readonly ILogger<MusicGroupDetailViewModel> _logger;
 
         private GroupKind _kind = GroupKind.None;
@@ -56,55 +55,12 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             }
         }
 
-        public Visibility ArtistCoverMenuVisibility => !string.IsNullOrWhiteSpace(CoverArtistName) &&
-            CoverArtistName.Length <= 256 && !AppData.UnknownArtists.Contains(CoverArtistName) &&
-            !CoverArtistName.Equals("Various Artists", StringComparison.OrdinalIgnoreCase)
-                ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility ArtistCoverMenuVisibility => ArtistImageService.CanCustomize(CoverArtistName)
+            ? Visibility.Visible : Visibility.Collapsed;
 
-        private bool _changingArtistCover;
+        public IAsyncRelayCommand<string> ChooseArtistCoverCommand { get; }
+        public IAsyncRelayCommand<string> ResetArtistCoverCommand { get; }
 
-        private bool CanChangeArtistCover() => !_changingArtistCover;
-
-        [RelayCommand(CanExecute = nameof(CanChangeArtistCover))]
-        private Task ChooseArtistCoverAsync() => ChangeArtistCoverAsync(false);
-
-        [RelayCommand(CanExecute = nameof(CanChangeArtistCover))]
-        private Task ResetArtistCoverAsync() => ChangeArtistCoverAsync(true);
-
-        private async Task ChangeArtistCoverAsync(bool reset)
-        {
-            if (!_active || _changingArtistCover || ArtistCoverMenuVisibility != Visibility.Visible ||
-                CoverArtistName is not { } name) return;
-            _changingArtistCover = true;
-            ChooseArtistCoverCommand.NotifyCanExecuteChanged();
-            ResetArtistCoverCommand.NotifyCanExecuteChanged();
-            try
-            {
-                await _tasks.RunAsync(async token =>
-                {
-                    byte[]? bytes = reset ? null : await MusicDetailsEditorFactory.PickCoverAsync(token);
-                    if (!_active || CoverArtistName != name || (!reset && bytes is null)) return;
-                    await _artistImages.SetManualAsync(name, bytes, token);
-                });
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "设置艺术家图片失败");
-                if (_active && AppViewModel.CanPublishState)
-                {
-                    AppViewModel.InfoBarTitle = ToolUtils.GetString("Error");
-                    AppViewModel.InfoBarMessage = ToolUtils.GetString("FailedObtainCover");
-                    AppViewModel.InfoBarIsOpen = true;
-                }
-            }
-            finally
-            {
-                _changingArtistCover = false;
-                ChooseArtistCoverCommand.NotifyCanExecuteChanged();
-                ResetArtistCoverCommand.NotifyCanExecuteChanged();
-            }
-        }
         public string Title { get; set => SetProperty(ref field, value); } = string.Empty;
         public string SecondTitle { get; set => SetProperty(ref field, value); } = string.Empty;
         public string ThirdTitle { get; set => SetProperty(ref field, value); } = string.Empty;
@@ -137,9 +93,10 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             MusicBrowseViewModel musicBrowseViewModel,
             AppViewModel appViewModel,
             MusicDatabaseService db,
-            ILogger<MusicGroupDetailViewModel> logger, ApplicationTasks tasks, ArtistImageService artistImages)
+            ILogger<MusicGroupDetailViewModel> logger, ApplicationTasks tasks, ArtistCoverCommands covers)
         {
-            _artistImages = artistImages;
+            ChooseArtistCoverCommand = covers.Choose;
+            ResetArtistCoverCommand = covers.Reset;
             MusicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
             _db = db;

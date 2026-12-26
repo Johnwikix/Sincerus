@@ -3933,5 +3933,7 @@ SHA-256: {5}
   <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Параметры фото исполнителя</value></data>
   <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Параметры фото исполнителя</value></data>
   <data name="ManualArtistCover.Text" xml:space="preserve"><value>Задать фото исполнителя на этом устройстве</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>Задать фото исполнителя на этом устройстве</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Вернуть автоматический выбор фото</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>Вернуть автоматический выбор фото</value></data>
 </root>

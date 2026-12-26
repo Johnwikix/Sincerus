@@ -18,6 +18,10 @@ internal sealed record ArtistPhoto(string Provider, string Id, byte[] Bytes)
 {
     // QQ's shared 500px microphone avatar. Match content, never size or artist identity.
     internal const string QqPlaceholderHash = "6C7EED40EFF38B308104FCEFB29349C01C1C563D28F1DACDA2CD6A95D9EDF608";
+    // NetEase's 640x420 grayscale singer silhouette, also found in older on-disk entries.
+    internal const string NeteasePlaceholderHash = "D37CCEE78EEBBBE0ADCD031A3A2D7244BC21FCCE86B821A9E4ED994935DA052C";
+
+    internal static bool IsPlaceholder(string hash) => hash is QqPlaceholderHash or NeteasePlaceholderHash;
     internal string Hash { get; } = Convert.ToHexString(SHA256.HashData(Bytes));
 }
 
@@ -73,7 +77,7 @@ public partial class LrcService
                     continue;
                 }
                 var photo = new ArtistPhoto(qq ? "qq" : "netease", match.Id, bytes);
-                if (photo.Hash == ArtistPhoto.QqPlaceholderHash)
+                if (ArtistPhoto.IsPlaceholder(photo.Hash))
                 {
                     status = LyricsSearchStatus.NoResult;
                     continue;

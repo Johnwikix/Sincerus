@@ -300,8 +300,7 @@ internal static class CoverLoadQueue
         if (token.IsCancellationRequested || Volatile.Read(ref _stopped) || !version.IsCurrent()) return default;
         // A returned buffer has no active consumer. Always replace every pixel before assigning it.
         var bitmap = artistGrid?.TakeBitmap(pixels.Width, pixels.Height) ?? new WriteableBitmap(pixels.Width, pixels.Height);
-        using (var stream = bitmap.PixelBuffer.AsStream())
-            stream.Write(pixels.Bytes);
+        pixels.Bytes.CopyTo(0, bitmap.PixelBuffer, 0, pixels.Bytes.Length);
         bitmap.Invalidate();
         return new(bitmap, color, version, isFallback, pixels.Width, pixels.Height);
     }

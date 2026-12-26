@@ -122,7 +122,7 @@ public sealed partial class App
         internal readonly TaskCompletionSource<ArtistImage?> Late = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal CancellationToken Pending;
         internal int Lookups;
-        public event Action? Changed;
+        public event Action<string?, string?>? Changed;
         public bool CanLoad(string name) => true;
         internal bool HasSubscribers => Changed is not null;
         public ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token)
@@ -249,6 +249,11 @@ public sealed partial class App
                 "only detached buffers can be reused and all pixels must be replaced");
             scope.ReturnBitmap(second);
             Check(scope.TakeBitmap(160, 160) is null, "wrong bitmap dimensions");
+            var otherSize = new WriteableBitmap(152, 111);
+            scope.ReturnBitmap(otherSize);
+            Check(ReferenceEquals(scope.TakeBitmap(second.PixelWidth, second.PixelHeight), second) &&
+                ReferenceEquals(scope.TakeBitmap(152, 111), otherSize),
+                "a miss or a differently sized reuse must not discard other detached bitmaps");
             scope.ReturnBitmap(visible);
             LibraryCoverScope.SetActive(page, false);
             LibraryCoverScope.SetActive(page, true);

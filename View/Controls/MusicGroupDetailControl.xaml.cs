@@ -68,7 +68,7 @@ namespace WinUIMusicPlayer.View.Controls
                 App.Services.GetRequiredService<MusicDatabaseService>(),
                 App.Services.GetRequiredService<ILogger<MusicGroupDetailViewModel>>(),
                 App.Services.GetRequiredService<ApplicationTasks>(),
-                App.Services.GetRequiredService<ArtistImageService>());
+                App.Services.GetRequiredService<ArtistCoverCommands>());
             this.InitializeComponent();
             DetailInfoBar.SizeChanged += OnHeaderSizeChanged;
             _centering = new ListViewCentering(MusicListView);

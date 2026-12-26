@@ -20,8 +20,12 @@ namespace WinUIMusicPlayer.ViewModel
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
         private MusicDatabaseService _musicDatabaseService { get; }
 
-        public ArtistViewModel(MusicBrowseViewModel? musicBrowseViewModel, AppViewModel appViewModel, MusicDatabaseService musicDatabaseService)
+        private readonly ArtistCoverCommands _covers;
+
+        public ArtistViewModel(MusicBrowseViewModel? musicBrowseViewModel, AppViewModel appViewModel,
+            MusicDatabaseService musicDatabaseService, ArtistCoverCommands covers)
         {
+            _covers = covers;
             _musicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
             _musicDatabaseService = musicDatabaseService;
@@ -54,11 +58,17 @@ namespace WinUIMusicPlayer.ViewModel
         internal ObservableCollection<MenuModel> CreateMenu(Music group)
         {
             string artist = group.Author;
-            return MusicGroupCommands.BuildMenu(AppViewModel, group,
+            var menu = MusicGroupCommands.BuildMenu(AppViewModel, group,
                 AppViewModel.SongsSource.Where(m => ArtistHelper.IsMusicByArtist(m, artist)),
                 () => AddToFavour(artist),
                 playlistId => AddToPlayList(artist, playlistId),
                 target => TransmitFileToUsb(artist, target));
+            if (ArtistImageService.CanCustomize(artist))
+            {
+                menu.Add(new() { Title = ToolUtils.GetString("GridManualArtistCover"), Tag = artist, Command = _covers.Choose });
+                menu.Add(new() { Title = ToolUtils.GetString("GridRestoreArtistCover"), Tag = artist, Command = _covers.Reset });
+            }
+            return menu;
         }
 
         public void ArtistGridView_ItemClick(object sender, ItemClickEventArgs e)

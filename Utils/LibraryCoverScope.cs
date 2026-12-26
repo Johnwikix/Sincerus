@@ -92,20 +92,32 @@ internal sealed class LibraryCoverScope
 
     // Scratch space for one row of detached artist cards, never an image lookup.
     // Only the owning page's UI thread touches these buffers. Limit idle pixels to 2 MiB.
-    private Stack<WriteableBitmap>? _spares;
+    private readonly record struct Spare(WriteableBitmap Bitmap, int Width, int Height);
+    private List<Spare>? _spares;
 
     internal void ReturnBitmap(WriteableBitmap bitmap)
     {
-        if (!IsActive || bitmap.PixelWidth > 256 || bitmap.PixelHeight > 256 ||
-            _spares is { Count: >= 8 }) return;
-        (_spares ??= new(8)).Push(bitmap);
+        if (!IsActive) return;
+        int width = bitmap.PixelWidth;
+        int height = bitmap.PixelHeight;
+        if (width > 256 || height > 256) return;
+        var spares = _spares ??= new(8);
+        if (spares.Count == 8) spares.RemoveAt(0);
+        spares.Add(new(bitmap, width, height));
     }
 
     internal WriteableBitmap? TakeBitmap(int width, int height)
     {
         if (!IsActive || _spares is null) return null;
-        while (_spares.TryPop(out var bitmap))
-            if (bitmap.PixelWidth == width && bitmap.PixelHeight == height) return bitmap;
+        // Keep nonmatching sizes for the next tile. Compare managed dimensions
+        // instead of calling into WinRT for every candidate.
+        for (int i = _spares.Count - 1; i >= 0; i--)
+        {
+            var spare = _spares[i];
+            if (spare.Width != width || spare.Height != height) continue;
+            _spares.RemoveAt(i);
+            return spare.Bitmap;
+        }
         return null;
     }
 

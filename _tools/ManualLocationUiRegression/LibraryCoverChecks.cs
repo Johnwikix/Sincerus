@@ -641,12 +641,17 @@ internal sealed partial class TestWindow
     private sealed class FixtureArtistImages : IArtistImageSource
     {
         private string? _name;
-        public event Action? Changed;
+        public event Action<string?, string?>? Changed;
         internal bool HasSubscribers => Changed is not null;
         internal void Show(string? name)
         {
             _name = name;
-            Changed?.Invoke();
+            Changed?.Invoke(null, null);
+        }
+        internal void Publish(string name)
+        {
+            _name = name;
+            Changed?.Invoke(name, "portrait-" + name);
         }
         public bool CanLoad(string name) => name == _name;
         public ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token) =>
@@ -781,7 +786,7 @@ internal sealed partial class TestWindow
         if (tag == "artist" && VisibleCoverLoader.ArtistImages is FixtureArtistImages portraits)
         {
             string before = realSong.ImageHash;
-            portraits.Show(representative.Author);
+            portraits.Publish(representative.Author);
             await Wait(() => MatchesPortrait(first.Image));
             Check(realSong.ImageHash == before, "artist tile uses its own name and keeps the representative song hash");
             portraits.Show(null);
@@ -873,6 +878,21 @@ internal sealed partial class TestWindow
             .TransformBounds(new Rect(0, 0, thirdTitle.ActualWidth, thirdTitle.ActualHeight));
         var buttonsRect = actionButtons.TransformToVisual(infoBar)
             .TransformBounds(new Rect(0, 0, actionButtons.ActualWidth, actionButtons.ActualHeight));
+        var edit = (Button)detail.FindName("ArtistCoverButton");
+        if (tag == "artist")
+        {
+            var bounds = edit.TransformToVisual(infoBar).TransformBounds(new Rect(0, 0, edit.ActualWidth, edit.ActualHeight));
+            double right = coverRect.Right - bounds.Right;
+            double bottom = coverRect.Bottom - bounds.Bottom;
+            Check(ReferenceEquals(edit.Style, more.Style) && Math.Abs(right - 4) < 1 && Math.Abs(bottom - 4) < 1 &&
+                edit.ActualWidth == 36 && edit.ActualHeight == 36 && HitsButton(edit) &&
+                ReferenceEquals(VisualTreeHelper.GetParent(edit), VisualTreeHelper.GetParent(detail.DetailCoverBorder)),
+                $"artist edit button outside round clip uses grid style (right={right:F1}, bottom={bottom:F1})");
+            var menu = (MenuFlyout)edit.Flyout;
+            Check(menu.Items.Count == 2 && menu.Items.Cast<MenuFlyoutItem>().All(i => Equals(i.CommandParameter, representative.Author)),
+                "both artist detail commands target the displayed artist");
+        }
+        else Check(edit.Visibility == Visibility.Collapsed, "album has no artist edit button");
         double headerGap = buttonsRect.Top - thirdRect.Bottom;
         Check(ReferenceEquals(VisualTreeHelper.GetParent(actionButtons), textGrid)
             && Math.Abs(infoBar.ActualHeight - 150) < 1.5

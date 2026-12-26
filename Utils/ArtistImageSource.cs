@@ -9,7 +9,8 @@ internal sealed record ArtistImage(string? Path, string? Hash, DateTime RetryUtc
 
 internal interface IArtistImageSource
 {
-    event Action? Changed;
+    // Null name invalidates the whole source. A hash signals a completed automatic fetch.
+    event Action<string?, string?>? Changed;
     bool CanLoad(string name);
     bool AutoEnabled => true;
     ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token);

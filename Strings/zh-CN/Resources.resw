@@ -3932,5 +3932,7 @@ SHA-256：{5}
   <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>艺术家图片选项</value></data>
   <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>艺术家图片选项</value></data>
   <data name="ManualArtistCover.Text" xml:space="preserve"><value>设置艺术家图片（仅本机）</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>设置艺术家图片（仅本机）</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>恢复自动图片</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>恢复自动图片</value></data>
 </root>
