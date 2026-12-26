@@ -3,6 +3,7 @@ using BassPlayerIpc.Shared;
 
 if (args.Any(arg => arg.StartsWith("--mqa-core", StringComparison.OrdinalIgnoreCase))) return MqaCoreProbe.Run(args);
 if (args.Contains("--startup-timing")) return StartupTimingProbe.Run(args);
+if (args is [string executable, "--control"]) return ControlProbe.Run(executable);
 
 // AudioPlayer（BassPlayerSharp 替代）AOT 版冒烟测试：
 // 充当主程序客户端：握手 IPC → SetMusicUrl → Play → 轮询进度 → EQ → 设备枚举 → MusicEnd。

@@ -2,7 +2,7 @@
 
 MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JSON（无参数或 `--help` 输出用法）。下表的参数名用于 MCP，CLI 改为双短横线加连字符形式，例如 `musicId` 对应 `--music-id`。所有调用可用 `mode` 选择 `auto`、`online`、`offline`，默认自动交接。传给 Shell 的数据用独立参数或标准输入。
 
-先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 59 / 63 / 125 个 MCP 工具，其中 87 个完整支持双模，歌单导入和缓存清理部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。自动路由不启动播放器，已发出的请求不会自动重发。
+先运行 `sincerus-cli.exe capabilities --command "playlists get"` 或 `sincerus-cli.exe capabilities --available`。`read/export/write` 分别提供 69 / 76 / 146 个 MCP 工具，其中 102 个完整支持双模，歌单导入、缓存清理、设置读取和更改、设置重置及着色器诊断部分支持离线。`routes` 是支持的执行路径。`availableNow` 表示当前授权和路由是否可用，不保证目标、设备、授权许可或网络可用。未登记时只提供静态范围，`availableNow` 为 null。`library status` 的 `data.effectiveTier` 和 `capabilities.effectiveTier` 按本体授权计算，MCP 会话另有限制。仅显式请求 app start 或 playback play/start 的 --launch 才启动播放器，已发出的请求不会自动重发。
 
 文件与图片查重可在包内 `LibraryAutomation/Checks` 临时目录保存加密的分页进度。每个会话最多 64 MiB，最多 16 个并发会话，6 小时后过期，由后续检查回收。续页请保持参数、库和授权不变。
 
@@ -37,10 +37,10 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | batch_undo_plan | batch undo-plan B | 可选 offset、onlyMusicId、onlyFields、提交设置 |
 | batch_undo | batch undo B | planHash 取预演的 batch.undoHash、相同筛选及提交设置 |
 | request_status | request status R | MCP 传 requestId |
-| settings_list | settings list | 仅在线，一档及以上。可选 category（`general`\|`appearance`\|`lyrics`\|`desktopLyrics`\|`audio`\|`dsp`） |
-| settings_get | settings get | 仅在线，一档及以上。CLI `<key>` 或 `--keys k1,k2`；MCP 传 keys 数组 |
-| settings_set | settings set | 仅在线，二档及以上（默认允许）。CLI `<key> <value>` 或 `--input <file\|->`（JSON 对象），可选 `--dry-run`；MCP 传 values 对象、可选 dryRun |
-| settings_reset | settings reset | 仅在线，二档及以上（默认允许）。CLI `<key>`、`--keys k1,k2` 或 `--category <cat>`（三选一），可选 `--dry-run`；MCP 传 keys 或 category（二选一）、可选 dryRun |
+| settings_list | settings list | 双模，一档。可选 category（general、appearance、lyrics、desktopLyrics、audio、dsp）。返回约束、默认值、offlineRead、offlineWrite、restartRequired 和 licenseStatus |
+| settings_get | settings get | 双模，一档。CLI `<key>` 或 --keys k1,k2，MCP 传 keys，最多 64 键。在线默认 live，离线默认 saved。--view saved 可在两端读取已保存值，缺失或不可用时看 unavailableReason |
+| settings_set | settings set | 部分双模，二档。CLI `<key>` `<value>` 或 --input F（JSON 对象，- 表示 stdin），MCP 传 values，最多 32 键。先用 dryRun 预演，离线仅可写 general.defaultEntry 和 general.defaultPlayList |
+| settings_reset | settings reset | 部分双模，二档。CLI `<key>`、--keys k1,k2、--category C 三选一。MCP 传 keys 或 category。可先用 dryRun。离线使用与 set 相同的白名单，混合请求整批拒绝并返回 blockingKeys |
 | playlists_list | playlists list | 双模，一档及以上（隐藏本地 M3U8 来源路径）。可选 search、offset、limit（1..500） |
 | playlists_get | playlists get \<playlistId\> | 双模，一档及以上（隐藏本地 M3U8 路径）。playlistId，可选 offset、limit（1..500） |
 | playlists_create | playlists create | 双模，二档及以上，无批次撤销。name，可选 musicIds、pinCueTracks |
@@ -61,11 +61,11 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playlists_remote_sync | playlists remote-sync | 仅在线，二档及以上。sourceId（需开启歌单同步），可选 push（会触发该源同步周期，可能一并推进收藏/播放待同步项） |
 | playback_status | playback status | 仅在线，一档及以上。返回播放状态、规格摘要（无路径）、进度、音量、模式与队列概要 |
 | playback_queue_list | playback queue-list | 仅在线，一档及以上。可选 offset、limit（1..500） |
-| playback_control | playback play\|pause\|toggle\|next\|previous | 仅在线，二档及以上。MCP 传 action |
+| playback_control | playback play\|pause\|toggle\|next\|previous | 仅在线，二档及以上。MCP 传 action。仅 play 可显式传 --launch（MCP launch=true）后台启动，与 --mode offline 冲突 |
 | playback_seek | playback seek \<ms\> | 仅在线，二档及以上。positionMs（自动夹紧到时长） |
 | playback_volume | playback volume \<0-100\> | 仅在线，二档及以上。volume |
 | playback_mode | playback mode \<mode\> | 仅在线，二档及以上。playMode（`single`\|`list`\|`random`\|`repeat-off`\|`no-repeat`） |
-| playback_start | playback start | 仅在线，二档及以上。`musicId`、`playlistId`（可选 `startEntryId`）、`album`、`artist` 四选一 |
+| playback_start | playback start | 仅在线，二档及以上。`musicId`、`playlistId`（可选 `startEntryId`）、`album`、`artist` 四选一。可显式传 --launch（MCP launch=true）后台启动，与 --mode offline 冲突 |
 | playback_queue_add | playback queue-add | 仅在线，二档及以上。`musicIds`，可选 `insertMode`（`next`\|`end`）或 0-based `position`（互斥） |
 | playback_queue_remove | playback queue-remove | 仅在线，二档及以上。`queueEntryIds`（唯一正整数数组） |
 | playback_queue_reorder | playback queue-reorder | 仅在线，二档及以上。`queueEntryIds`（置前，其余保持原序） |
@@ -84,9 +84,9 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | versions_list | versions list | 双模，一档及以上。可选 `minVersions`（默认 2）、`search`、`offset`、`limit`（1..200） |
 | versions_get | versions get \<songId\> | 双模，一档及以上。`songId` 或 `musicId` 二选一（隐藏本地路径） |
 | versions_set_preferred | versions set-preferred \<songId\> | 双模，二档及以上。`songId` 或 `musicId` 二选一，`preferredMusicId` 或 `clear: true` 二选一 |
-| shaders_list | shaders list | 仅在线，一档及以上。返回内置与社区着色器摘要（仅暴露插件子目录名 `folderName`；`rootDirectory` 仅二档及以上返回） |
-| shaders_get | shaders get \<shaderId\> | 仅在线，一档及以上。返回着色器详情、当前参数值与可选项 |
-| shaders_diagnostics | shaders diagnostics | 仅在线，一档及以上。返回非 `Ready` 着色器诊断信息与启动崩溃隔离记录 |
+| shaders_list | shaders list | 双模，一档。列出内置与社区着色器，离线显示保存的选择和 runtimeStatus=unknown。在线二档可读取 rootDirectory |
+| shaders_get | shaders get \<shaderId\> | 双模，一档。详情、选项与参数。离线使用保存的参数和声明的默认值 |
+| shaders_diagnostics | shaders diagnostics | 默认实时，一档。--static（MCP static=true）在两端校验清单、资源边界、参数和已记录的隔离状态。静态 ManifestValid 不代表编译或 GPU 可用 |
 | shaders_reload | shaders reload | 仅在线，二档及以上。强制全量重扫与重编译社区着色器插件 |
 | shaders_select | shaders select \<shaderId\> | 仅在线，二档及以上。仅允许切换至 `Ready` 状态着色器（拒绝绕过 TDR 隔离） |
 | shaders_set_params | shaders set-params \<shaderId\> | 仅在线，二档及以上。CLI `--param k=v` 或 `--input <file\|->`；MCP 传 `params` 数字映射 |
@@ -132,6 +132,27 @@ MCP 读取 `structuredContent` 或同内容的 JSON 文本。CLI 输出 UTF-8 JS
 | playlists_rule_set | playlists rule-set | 双模，二档计划。playlistId、input，可选 schedule。仅修改已有动态歌单，保留仍匹配的 entryId。返回增减、保留、移位和版本替换数 |
 | playlists_refresh | playlists refresh | 双模，二档计划。playlistId。按预演时点重算并差量更新，无条目变化时保持歌单修订。自动更新只在播放器运行且写授权有效时执行。手动编辑或远端绑定后暂停 |
 | playlists_rule_detach | playlists rule-detach | 双模，二档计划。playlistId。删除规则，保留歌单、条目、音频和远端内容 |
+| app_status | app status | 一档，仅读取状态、自动化及引擎就绪标记。证据不足时返回 unknown |
+| app_start | app start | 二档，启动同包播放器。background 后台不抢焦点，waitMs 1–60000，默认 15000。已运行时不改变可见性 |
+| app_quit | app quit | 二档，正常关闭并等待资源释放，waitMs 同上。编辑器占用时拒绝，超时核对 app status |
+| output_devices | output devices | 一档实时，可选 backend=wasapi/asio。返回短期 deviceId、代次、名称及默认标志 |
+| output_current | output current | 一档实时，分别返回请求配置、实际设备、传输、流及共享混音格式。未开流时无实际格式 |
+| output_diagnostics | output diagnostics | 一档实时，列出采样率、证据来源和未知项 |
+| output_select | output select | 二档实时，deviceId，可选 outputMode=shared/exclusive-event/exclusive-push/asio、dryRun。可能重开音频流 |
+| dsp_presets | dsp presets | 一档双模，快速预设、场景均衡及适用声道，离线仅反映已保存值 |
+| dsp_preset_apply | dsp preset-apply | 二档实时，id 或唯一 name，可选 dryRun，返回均衡、声场和压限变化 |
+| dsp_correction_list | dsp correction-list | 一档双模，可选 deviceId，列出曲线、IR 可用性及绑定，隐藏文件路径 |
+| dsp_correction_apply | dsp correction-apply | 二档实时，id 或唯一 name，可选 deviceId、dryRun。指定设备时仅更新绑定 |
+| dsp_bypass | dsp bypass | 二档实时，enabled=true 旁路，同时保留模块偏好，可选 dryRun。位流可强制旁路 |
+| lyrics_get | lyrics get | 二档 export，musicId，可选 target、view（original 或默认 composed）。返回有序毫秒时间轴，resolution=partial 表示缺少更高优先级来源 |
+| lyrics_sources | lyrics sources | 一档，musicId。仅列本地可验证的来源、优先级、共享范围及缺失原因 |
+| lyrics_translations | lyrics translations | 一档，musicId。仅列语言、来源、绑定有效性、手动覆盖和抑制状态 |
+| lyrics_validate | lyrics validate | 一档，musicId，可选 target。按行检查时间、字级区间及译文对齐 |
+| lyrics_mismatched | lyrics mismatched | 一档，可选 sourceId、limit（默认 50，最多 200）、cursor，空页有 cursor 时继续 |
+| lyrics_offset | lyrics offset | 二档 write 计划，musicId、ms（有符号整数），可选 scope（默认 all、original、translation、pronunciation）、target、writeFile。越界或破坏对齐只预演 |
+| lyrics_export_lrc | lyrics export-lrc | 二档 export，musicId，可选 target、layout（默认 original、bilingual、separate）。三档 write 可加 output（本地 .lrc）、overwrite、requestId，独立布局按轨输出，外部导出不支持批次撤销 |
+| lyrics_import | lyrics import | 二档 write 计划，musicId、input（本地 LRC、TTML、KRC、QRC，最多 512 KiB）。可选 track（默认 original、translation 需 target、pronunciation）、intent（默认 fill，已有内容须 correct）、writeFile。只提交可无损保存的 LRC |
+| lyrics_romanize | lyrics romanize | 二档 export 预演，musicId，可选 language（mandarin、cantonese、japanese、korean）。遵守发音开关和语言设置，保护已有发音。write 提交。歌词计划提交时重传原参数并加 apply、planHash、planToken、requestId，三档 writeFile 需在预演时指定，提交后按 lyric.batchId 撤销 |
 | maintenance_sources | maintenance sources | 双模，一档。脱敏目录、歌曲数、来源与最后扫描时间。离线 snapshot 为 true，省略活动扫描进度 |
 | maintenance_scan_status | maintenance scan-status | 仅在线，一档及以上。返回本地曲库忙碌状态与远程扫描状态 |
 | maintenance_scan_trigger | maintenance scan-trigger | 仅在线，二档及以上。异步入队立即返回；`scope`（`local`\|`remote`\|`all`）、`folderId`、`sourceId` 至多选一 |
@@ -176,7 +197,9 @@ MCP 的 `items` 是对象数组。CLI 使用 `--input -`，标准输入每行一
 
 撤销筛选中 `onlyFields` 是以逗号分隔的字段名，原词用 `lyrics`，译文用 `translation`。CLI 对应 `--only-music-id` 与 `--only-fields`。含文件或改组的计划每次推进一首，继续执行前重新核对状态。`file_changed`、`backup_changed`、`backup_missing`、`group_changed`、`ownership_changed` 均应保留后续修改并告知用户。
 
-设置命令常见返回码：`online_required`（退出码 `4`，自动路由找不到播放器或传入了 `--mode offline`；显式 `--mode online` 找不到播放器时返回 `not_ready`）、`unknown_setting`（退出码 `2`，键不在白名单中）、`license_required`（退出码 `3`，对应音频或 DSP 项受许可限制）。`settings set`/`reset` 会先全量校验，在 UI 线程依次应用后立即刷盘。设置命令不使用批次回执，写入响应丢失或保存失败时请先用 `settings get` 复核（`general.language` 返回 `restartRequired: true`）。
+设置命令不使用批次回执。在线修改会校验整组，在 UI 线程应用并刷盘。离线写入核对配置身份和内容后原子替换，保留未知字段，返回 revision 和 effectiveAt=next_start。响应丢失时用 settings get --view saved 复核。遇到 online_required 核对阻断键和视图，unknown_setting 表示该键不在白名单中，license_required 表示受限音频或 DSP 项需要许可。损坏的文件不得覆盖。
+
+歌词修改先预演。确认共享范围、原文来源和翻译影响后，以同一参数带回 planHash、planToken、唯一 requestId 和 apply。用 batch undo-plan 检查可撤销项。写回同目录文件需要三档，已被修改的文件和共享音源不能强制覆盖。
 
 ## 播放列表、M3U8 与远程同步歌单
 
@@ -250,7 +273,9 @@ $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $cli library status
 & $cli library compact --dry-run
 & $cli settings list --category dsp
-& $cli settings get appearance.theme
+& $cli settings get appearance.theme --view saved
+& $cli settings set general.defaultEntry Home --mode offline --dry-run
+& $cli shaders diagnostics --static
 & $cli settings set dsp.targetLufs -14 --dry-run
 & $cli settings reset --category dsp --dry-run
 & $cli tracks list --search "专辑或目录关键词" --missing composer,year --limit 20

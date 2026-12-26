@@ -16,7 +16,7 @@ namespace WinUIMusicPlayer.ViewModel;
 
 public sealed partial class LibraryAccessViewModel(MusicDatabaseService database, AppState state, LlmTranslationService llm,
     EditorSessions editors, LyricsLoader loader, SettingsAutomationService settingsAutomation,
-    PlaylistAutomationService playlistAutomation, PlaybackAutomationService playbackAutomation,
+    PlaylistAutomationService playlistAutomation, PlaybackAutomationService playbackAutomation, ControlAutomationService controlAutomation,
     FavoritesAutomationService favoritesAutomation,
     VersionsAutomationService versionsAutomation, ShadersAutomationService shadersAutomation,
     MaintenanceAutomationService maintenanceAutomation, ArtistImageService artistImages, ILogger<LibraryAccessViewModel> logger) : ObservableObject
@@ -79,6 +79,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     private void LyricsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(LyricsPreferencesState.LyricsSourceOrder) or
+            nameof(LyricsPreferencesState.IsAutoLyricsEnabled) or
             nameof(LyricsPreferencesState.LocalLyricsFormatOrder) or
             nameof(LyricsPreferencesState.AutoSeparateLyricTranslation) or
             nameof(LyricsPreferencesState.IsLyricsPronunciationEnabled) or
@@ -106,7 +107,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             PronunciationLanguages: WinUIMusicPlayer.Services.Lyrics.LyricsLanguagePolicy.FormatEnabledLanguages(
                 lyrics.IsMandarinPronunciationEnabled, lyrics.IsCantonesePronunciationEnabled,
                 lyrics.IsJapanesePronunciationEnabled, lyrics.IsKoreanPronunciationEnabled),
-            ArtistSplitSymbols: state.Preferences.ArtistSplitSymbols, AutoArtistImage: state.Preferences.IsAutoArtistImageEnabled);
+            ArtistSplitSymbols: state.Preferences.ArtistSplitSymbols, AutoArtistImage: state.Preferences.IsAutoArtistImageEnabled,
+            AutoLyrics: lyrics.IsAutoLyricsEnabled);
     }
 
     private void TargetChanged(object? sender, EventArgs e)
@@ -141,11 +143,14 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime,
                 (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token),
                 playlistAutomation,
-                (query, _, token) => playbackAutomation.ExecuteAsync(query.Playback!, token),
+                (query, _, token) => query.Playback!.Launch && query.Playback.ExpectedStart != Program.Session?.Start
+                    ? Task.FromResult(new Reply("state_conflict"))
+                    : playbackAutomation.ExecuteAsync(query.Playback, token),
                 favoritesAutomation,
                 versionsAutomation,
                 (query, grant, token) => shadersAutomation.ExecuteAsync(query.Shaders!, grant, token),
-                (query, _, token) => maintenanceAutomation.ExecuteAsync(query.Maintenance!, token), artistImages, maintenanceAutomation);
+                (query, _, token) => maintenanceAutomation.ExecuteAsync(query.Maintenance!, token), artistImages, maintenanceAutomation,
+                runControl: controlAutomation.ExecuteAsync, quitAccepted: controlAutomation.QuitAccepted);
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
             _configuredPolicy = policy;
             _expiration?.Stop();

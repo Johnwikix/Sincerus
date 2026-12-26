@@ -107,6 +107,7 @@ namespace WinUIMusicPlayer
         // 写入前还要通过尺寸合理性校验，防止状态切换瞬间捕获到全屏/最大化尺寸。
         private (int X, int Y, int Width, int Height) _lastRestoredBounds;
         private bool _hasRestoredBounds;
+        internal bool MaximizeOnFirstShow { get; private set; }
         public (int X, int Y, int Width, int Height) TrackedBounds => _lastRestoredBounds;
         public bool HasTrackedBounds => _hasRestoredBounds;
         public bool IsCurrentlyMaximized => WindowSizeHelper.IsAppWindowMaximized(AppWindow);
@@ -138,6 +139,12 @@ namespace WinUIMusicPlayer
         private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
         {
             if (_disposed) return;
+            if (args.DidVisibilityChange && sender.IsVisible && MaximizeOnFirstShow &&
+                sender.Presenter is OverlappedPresenter presenter)
+            {
+                MaximizeOnFirstShow = false;
+                presenter.Maximize();
+            }
             var state = MainWindowPresentation.Update(sender, args, Content, ViewModel.State.DesktopLyrics);
 
             // 仅窗口可见性（收进/弹出托盘）参与桌面歌词的详情页隐藏判断：
@@ -185,7 +192,9 @@ namespace WinUIMusicPlayer
             if (ps != null && ps.IsMaximized
                 && AppWindow.Presenter is OverlappedPresenter overlapped)
             {
-                overlapped.Maximize();
+                // Maximize can make the native window visible before WinUI activation.
+                if (Program.BackgroundStartup) MaximizeOnFirstShow = true;
+                else overlapped.Maximize();
             }
         }
 
@@ -275,6 +284,8 @@ namespace WinUIMusicPlayer
             _notifyIconControl.EnsureCreated();
             _logger.LogInformation("托盘图标已注册");
         }
+
+        internal void InitializeHiddenBindings() => Bindings.Initialize();
 
         public void ShowMainPage()
         {
@@ -406,6 +417,7 @@ namespace WinUIMusicPlayer
             {
                 _disposed = true;
                 this.Activated -= MainWindow_Activated;
+                Bindings.StopTracking();
                 TrackListAdaptiveColumns.OnWindowClosed(Content?.XamlRoot);
                 _playbackState.PropertyChanged -= OnTaskbarPlaybackChanged;
                 _taskbarHelper?.Dispose();

@@ -41,6 +41,8 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
     private bool _eof;
 
     // 输出格式（重采样后）
+    internal int InputSampleRate { get; private set; }
+    internal int DecodeRate => _decodeRate;
     public int SampleRate { get; private set; }
     public int Channels { get; private set; }
     public uint ChannelMask { get; private set; }
@@ -172,6 +174,7 @@ internal sealed unsafe partial class PcmDecoder : IDisposable
                 ffmpeg.av_channel_layout_default(&_dec->ch_layout, channels);
             }
 
+            InputSampleRate = _dsdSource ? 0 : _dec->sample_rate;
             int inRate = _dec->sample_rate != 0 ? _dec->sample_rate : 48000;
             SampleRate = forceRate ?? (_dsdSource && dsdPcmFreq > 0 ? dsdPcmFreq : inRate);
             // 识别到的 5.1 布局使用自动独占输出；其他布局保留常规声道数限制。

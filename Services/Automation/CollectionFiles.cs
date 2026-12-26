@@ -12,10 +12,10 @@ internal static class CollectionFiles
     internal readonly record struct Target(string? Stamp, string? Digest);
     private const int MaximumBytes = 16 * 1024 * 1024;
 
-    internal static Target Inspect(string path, CancellationToken token)
+    internal static Target Inspect(string path, CancellationToken token, Func<string, string>? validate = null)
     {
         token.ThrowIfCancellationRequested();
-        string full = AutomationPlaylistEdits.ValidateM3u8Path(path, mustExist: false, overwrite: true);
+        string full = validate?.Invoke(path) ?? AutomationPlaylistEdits.ValidateM3u8Path(path, mustExist: false, overwrite: true);
         if (!File.Exists(full)) return default;
         using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read);
         var stamp = AutomationIdentity.Stamp(stream, full);
@@ -65,7 +65,8 @@ internal static class CollectionFiles
         return reply with { Favorites = favorites with { Export = favorites.Export! with { Content = null, OutputPath = path, WrittenBytes = bytes.Length } } };
     }
 
-    internal static async Task PublishAsync(string path, byte[] bytes, Target expected, Func<Action, Task> publish, CancellationToken token)
+    internal static async Task PublishAsync(string path, byte[] bytes, Target expected, Func<Action, Task> publish, CancellationToken token,
+        Func<string, string>? validate = null)
     {
         string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".sincerus-{Guid.NewGuid():N}.tmp");
         bool created = false;
@@ -79,12 +80,12 @@ internal static class CollectionFiles
                 await stream.WriteAsync(bytes, token).ConfigureAwait(false);
                 stream.Flush(flushToDisk: true);
             }
-            if (Inspect(path, token) != expected || AutomationIdentity.Key(temporary) != key)
+            if (Inspect(path, token, validate) != expected || AutomationIdentity.Key(temporary) != key)
                 throw new InvalidDataException("file_changed");
             // 仅最终的身份复核和同目录原子改名位于所有权保护内。
             await publish(() =>
             {
-                AutomationPlaylistEdits.ValidateM3u8Path(path, mustExist: false, overwrite: true);
+                _ = validate?.Invoke(path) ?? AutomationPlaylistEdits.ValidateM3u8Path(path, mustExist: false, overwrite: true);
                 if (expected.Stamp != null)
                 {
                     using var current = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);

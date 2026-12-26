@@ -57,7 +57,7 @@ function Stop-McpSession {
 
 function Assert-McpCatalog($catalog, [string]$profile) {
     # The MCP session profile limits the tool surface independently of the player's persistent grant.
-    $expectedCounts = @{read=59; export=63; write=125}
+    $expectedCounts = @{read=69; export=76; write=146}
     Assert-Fixture ($catalog.Count -eq $expectedCounts[$profile] -and
         ($catalog.name | Sort-Object -Unique).Count -eq $catalog.Count) "Unexpected MCP $profile tool count"
     $status = ($catalog | Where-Object name -EQ 'library_status').description
@@ -93,7 +93,7 @@ function Assert-McpCatalog($catalog, [string]$profile) {
     }
 }
 
-if ($EditsOnly -or $SnapshotsOnly -or $CollectionsOnly -or $SmartOnly -or $DiscoveryOnly -or $JobsOnly -or $ArtOnly -or $CatalogOnly) { return }
+if ($EditsOnly -or $SnapshotsOnly -or $CollectionsOnly -or $ControlOnly -or $LyricOnly -or $SavedOnly -or $SmartOnly -or $DiscoveryOnly -or $JobsOnly -or $ArtOnly -or $CatalogOnly) { return }
 
 foreach ($profile in 'read','export') {
     if ($profile -eq 'read') { Set-PlayerState '1' '1' }
@@ -128,7 +128,7 @@ foreach ($profile in 'read','export') {
         Assert-Fixture ($catalog.name -contains 'settings_list' -and $catalog.name -contains 'settings_get' -and
             $catalog.name -notcontains 'settings_set' -and $catalog.name -notcontains 'settings_reset') 'Unexpected settings access'
         $null = Invoke-McpRequest 'tools/call' @{name='settings_reset';arguments=@{category='audio'}} -32602
-        $null = Invoke-McpTool 'settings_list' @{mode='offline'} 'online_required'
+        $null = Invoke-McpTool 'settings_list' @{mode='offline'} 'owner_busy'
         if ($profile -eq 'read') {
             Assert-Fixture ($catalog.name -notcontains 'lyrics_export' -and $catalog.name -notcontains 'lyrics_audio_export') 'Unexpected default tools'
             Assert-Fixture ($catalog.name -contains 'lyrics_original_missing') 'Read session missing lyrics_original_missing'

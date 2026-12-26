@@ -212,9 +212,13 @@ namespace WinUIMusicPlayer.Services
             App.MainWindow.InitializeTray();
             shutdown.RegisterCleanup(App.Services.GetRequiredService<PlaybackCommands>().Dispose);
             shutdown.RegisterCleanup(App.Services.GetRequiredService<OneShotPlaybackService>().Dispose);
-            App.MainWindow.Activate();
+            if (Program.BackgroundStartup)
+                App.MainWindow.InitializeHiddenBindings();
+            else
+                App.MainWindow.Activate();
             shell.CompleteWindowCreation();
-            await WaitForContentLoadedAsync((FrameworkElement)App.MainWindow.Content, cancellationToken);
+            if (!Program.BackgroundStartup || App.MainWindow.Visible)
+                await WaitForContentLoadedAsync((FrameworkElement)App.MainWindow.Content, cancellationToken);
             logger.LogInformation("启动窗口就绪：{ElapsedMs} ms", startup.ElapsedMilliseconds);
             var (acceptance, accepted) = await agreementInitialization;
             var playlists = await startupPlaylists;
@@ -222,6 +226,7 @@ namespace WinUIMusicPlayer.Services
             UserAgreementViewModel? agreement = null;
             if (!accepted)
             {
+                Program.Session?.RequireInteraction();
                 lifecycle.TransitionTo(AppPhase.WaitingForAgreement);
                 agreement = await UserAgreementViewModel.LoadAsync(acceptance);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -237,6 +242,8 @@ namespace WinUIMusicPlayer.Services
             _ = remoteSources.RefreshCacheSizeAsync();
             if (agreement is not null)
             {
+                if (Program.BackgroundStartup && !App.MainWindow.Visible)
+                    await WaitForContentLoadedAsync((FrameworkElement)App.MainWindow.Content, cancellationToken);
                 var result = await new View.SubView.UserAgreementDialog(agreement)
                     .ShowThemedAsync(App.MainWindow.Content.XamlRoot);
                 if (result != ContentDialogResult.Primary)
@@ -393,7 +400,7 @@ namespace WinUIMusicPlayer.Services
             appViewModel.InitHotKeys();
             StartLibraryScan();
             // 更新日志改为后台弹出：不阻塞交互启用，关闭后才记录已读版本。
-            _ = CheckVersionUpdateAsync();
+            if (!Program.BackgroundStartup) _ = CheckVersionUpdateAsync();
             App.GetLogger<StartupCoordinator>().LogInformation("启动完成，主界面与系统交互已启用");
         }
 

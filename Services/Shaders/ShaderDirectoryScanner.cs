@@ -7,11 +7,14 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
 using AnimatedWin2dControls.Background;
 using AnimatedWin2dControls.Background.Hlsl;
+#if !SINCERUS_CLI
+using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+#endif
 
 namespace WinUIMusicPlayer.Services.Shaders;
 
@@ -42,7 +45,7 @@ public sealed class ShaderDirectoryScanner
     public const int MaxDirsPerPlugin = 64;
     public const long MaxTotalBytesPerPlugin = 16L * 1024 * 1024;
     public const int MaxManifestBytes = 256 * 1024;
-    public const int MaxShaderBytes = D2DShaderCompiler.MaxShaderFileBytes;
+    public const int MaxShaderBytes = ShaderBytecodeCache.MaxShaderFileBytes;
     public const int MaxBytecodeBytes = 4 * 1024 * 1024;
     public const int MaxTextureBytes = 4 * 1024 * 1024;
     public const int MaxTextureDimension = 2048;
@@ -51,12 +54,16 @@ public sealed class ShaderDirectoryScanner
     private readonly ShaderBytecodeCache? _bytecodeCache;
     private readonly ShaderQuarantineStore? _quarantineStore;
 
+    private readonly bool _staticOnly;
+
     public ShaderDirectoryScanner(
         Version hostVersion,
         ShaderBytecodeCache? bytecodeCache = null,
-        ShaderQuarantineStore? quarantineStore = null)
+        ShaderQuarantineStore? quarantineStore = null,
+        bool staticOnly = false)
     {
         _hostVersion = hostVersion;
+        _staticOnly = staticOnly;
         _bytecodeCache = bytecodeCache;
         _quarantineStore = quarantineStore;
     }
@@ -64,7 +71,8 @@ public sealed class ShaderDirectoryScanner
     public ShaderDirectoryScanResult Scan(
         string rootDirectory,
         IReadOnlyDictionary<string, ScannedShaderEntry>? previousSnapshot = null,
-        bool bypassCache = false)
+        bool bypassCache = false,
+        CancellationToken token = default)
     {
         var nextSnapshot = new Dictionary<string, ScannedShaderEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
@@ -103,6 +111,7 @@ public sealed class ShaderDirectoryScanner
 
         foreach (string topDir in topDirs)
         {
+            token.ThrowIfCancellationRequested();
             if (scanned >= MaxPluginFolders)
                 break;
 
@@ -477,12 +486,14 @@ public sealed class ShaderDirectoryScanner
 
                 int decodedW = 0, decodedH = 0;
                 byte[]? rgbaPixels = null;
-                if (!TryDecodeTextureRgba8(texBytes, out decodedW, out decodedH, out rgbaPixels, out string? decodeError))
+#if !SINCERUS_CLI
+                if (!_staticOnly && !TryDecodeTextureRgba8(texBytes, out decodedW, out decodedH, out rgbaPixels, out string? decodeError))
                 {
                     return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
                         capabilities, renderConfig, parameters, BackgroundShaderStatus.ManifestInvalid, null, $"Texture '{texRel}': {decodeError}");
                 }
 
+#endif
                 bool linear = !string.Equals(tex.Filter, "nearest", StringComparison.OrdinalIgnoreCase) &&
                               !string.Equals(tex.Filter, "point", StringComparison.OrdinalIgnoreCase);
                 bool wrap = string.Equals(tex.Address, "wrap", StringComparison.OrdinalIgnoreCase) ||
@@ -499,7 +510,7 @@ public sealed class ShaderDirectoryScanner
         byte[] hashEntryBytes = entryIsBytecode ? entryBytes : NormalizeSourceTextBytes(entryBytes);
 
         // Compute sourceCompileHash (excludes manifest.json so precompiledHash can live inside manifest.json without circularity).
-        string compileSig = D2DShaderCompiler.BuildCompileSignature(capabilities, renderConfig, textureBindings, parameters);
+        string compileSig = ShaderBytecodeCache.BuildCompileSignature(capabilities, renderConfig, textureBindings, parameters);
         byte[] extraSourceBytes = ComputeExtraSourceBytes(rootFull, rawTextures, out bool extraIoRetry);
         rawTextures.Clear();
         if (extraIoRetry)
@@ -521,6 +532,13 @@ public sealed class ShaderDirectoryScanner
                 qReason ?? "Shader was quarantined after a previous failure.");
         }
 
+        // Static inspection stops before opening the bytecode cache, compiling or creating a payload.
+#if !SINCERUS_CLI
+        if (_staticOnly)
+#endif
+            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, localizedNames, localizedDescs,
+                capabilities, renderConfig, parameters, BackgroundShaderStatus.Ready, contentHash, null);
+#if !SINCERUS_CLI
         byte[]? bytecode;
         if (entryIsBytecode)
         {
@@ -572,6 +590,7 @@ public sealed class ShaderDirectoryScanner
 
         var payload = new CompiledShaderPluginPayload(bytecode, textureBindings, descriptor);
         return new ScannedShaderEntry(pluginDir, fingerprint, descriptor, payload);
+#endif
     }
 
     private static ScannedShaderEntry BuildEntryWithMeta(
@@ -959,6 +978,7 @@ public sealed class ShaderDirectoryScanner
         return hash.GetHashAndReset();
     }
 
+#if !SINCERUS_CLI
     private static bool TryDecodeTextureRgba8(byte[] imageBytes, out int width, out int height, out byte[]? pixels, out string? error)
     {
         width = 0;
@@ -994,6 +1014,7 @@ public sealed class ShaderDirectoryScanner
         }
     }
 
+#endif
     private static bool TryResolveContainedFile(
         string rootFull,
         string rootPrefix,

@@ -10,7 +10,8 @@ internal sealed record ShadersCommand(
     string Action,
     string? ShaderId = null,
     Dictionary<string, double>? Params = null,
-    string[]? Keys = null)
+    string[]? Keys = null,
+    bool? Static = null)
 {
     internal const int MaxShaderIdLength = 128;
     internal const int MaxParamKeyLength = 64;
@@ -30,6 +31,7 @@ internal sealed record ShadersCommand(
         static InvalidDataException Invalid() => new("invalid_arguments");
         void RequireOnly(bool valid) { if (!valid) throw Invalid(); }
 
+        if (Static != null && Action != "diagnostics") throw Invalid();
         switch (Action)
         {
             case "list":
@@ -157,4 +159,5 @@ internal sealed record ShadersResult(
     ShaderDetailInfo? Shader = null,
     List<ShaderDiagnosticInfo>? Diagnostics = null,
     Dictionary<string, double>? UpdatedParams = null,
-    int? ResetCount = null);
+    int? ResetCount = null,
+    string? RuntimeStatus = null);

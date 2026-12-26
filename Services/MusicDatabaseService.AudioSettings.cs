@@ -12,6 +12,7 @@ public partial class MusicDatabaseService
 {
     private AudioSettingsStore? _audioSettingsStore;
     private bool _audioSettingsMigrated;
+    internal bool CanSaveAudioPreferences => _audioSettingsMigrated;
 
     private async Task<AudioPreferences> LoadAudioPreferencesAsync(SaveSettings settings)
     {

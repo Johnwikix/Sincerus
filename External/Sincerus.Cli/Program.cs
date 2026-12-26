@@ -56,8 +56,8 @@ internal static partial class Program
         const string usage = """
             Sincerus Library CLI (sincerus-cli.exe)
             Query, inspect, and organize your local Sincerus library.
-            Use --mode auto|online|offline. Auto connects to the running player first and never starts it.
-            Dual actions also work after exit. Live actions require a running player.
+            Use --mode auto|online|offline. Auto connects first. Only app start or explicit --launch can start the player.
+            Dual actions also work after exit. Live control requires a running player or explicit launch.
             Local playlist, favorite and preferred-version edits accept --dry-run, --if-revision <hash>
             and --request-id <id>. Read with request status. No batch undo. Use the M3U8 preview
             revision for file operations. Favorites import previews until --apply.
@@ -88,8 +88,11 @@ internal static partial class Program
               sincerus-cli.exe batch undo-plan <batchId> [--offset <n>] [--only-music-id <id>] [--only-fields <fields>] [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts]
               sincerus-cli.exe batch undo <batchId> --plan-hash <undoHash> [--only-music-id <id>] [--only-fields <fields>] [--chunk-size <1-16>] [--commit-mode chunked|atomic] [--on-conflict pause|skip-conflicts] [--request-id <req>]
               sincerus-cli.exe request status <requestId>
+              Offline writes are limited to general.defaultEntry and general.defaultPlayList.
+              Saved settings and static shader checks do not report runtime or GPU state.
+              Offline set/reset accepts only general.defaultEntry and general.defaultPlayList, effective at next start.
               sincerus-cli.exe settings list [--category <general|appearance|lyrics|desktopLyrics|audio|dsp>]
-              sincerus-cli.exe settings get <key> | --keys <k1,k2,...>
+              sincerus-cli.exe settings get <key> | --keys <k1,k2,...> [--view live|saved]
               sincerus-cli.exe settings set <key> <value> | --input <file|-> [--dry-run]
               sincerus-cli.exe settings reset <key> | --keys <k1,k2,...> | --category <cat> [--dry-run]
               sincerus-cli.exe playlists list [--search <text>] [--offset <n>] [--limit <1-500>]
@@ -137,7 +140,8 @@ internal static partial class Program
               sincerus-cli.exe versions list [--min-versions <n>] [--search <text>] [--offset <n>] [--limit <1-200>]
               sincerus-cli.exe versions get (<songId> | --music-id <id>)
               sincerus-cli.exe versions set-preferred (<songId> | --music-id <id>) (--preferred-music-id <id> | --clear)
-              sincerus-cli.exe shaders list|diagnostics
+              sincerus-cli.exe shaders list
+              sincerus-cli.exe shaders diagnostics [--static]
               sincerus-cli.exe shaders reload
               sincerus-cli.exe shaders get (<shaderId> | --shader-id <id>)
               sincerus-cli.exe shaders select (<shaderId> | --shader-id <id>)
@@ -163,7 +167,7 @@ internal static partial class Program
               Sincerus -> Settings -> General -> Command-line and MCP access
             """;
         const string prefix = "  sincerus-cli.exe ";
-        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp, DiscoveryHelp, SmartHelp).Split('\n'))
+        foreach (string line in string.Join('\n', usage, CatalogHelp, ArtHelp, JobsHelp, DiscoveryHelp, SmartHelp, LyricHelp, ControlHelp).Split('\n'))
         {
             string text = line.TrimEnd();
             if (text.StartsWith(prefix, StringComparison.Ordinal))

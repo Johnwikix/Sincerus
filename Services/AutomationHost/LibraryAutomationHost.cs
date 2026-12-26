@@ -20,7 +20,8 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
     VersionsAutomationService? runVersions = null,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runShaders = null,
     Func<Query, Registration, CancellationToken, Task<Reply>>? runMaintenance = null,
-    ArtistImageService? artistImages = null, IMaintenanceRuntime? runtime = null)
+    ArtistImageService? artistImages = null, IMaintenanceRuntime? runtime = null,
+    Func<Query, Registration, CancellationToken, Task<Reply>>? runControl = null, Action? quitAccepted = null)
 {
     private const int MaxPipeInstances = 16;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -188,12 +189,14 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
 
     private async Task<Reply> RunSettingsAsync(Query query, Registration grant, CancellationToken token)
     {
-        if (runSettings == null) throw new InvalidDataException("not_ready");
         if (query.Settings!.Writes) LibraryCompact.RequireWriteGrant(grant);
         await database.RunInTransactionAsync(db =>
             new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        if (query.Settings.View == "saved")
+            return SavedSettings.Execute(query.Settings, location.Local, null, token);
+        if (runSettings == null) throw new InvalidDataException("not_ready");
         return await runSettings(query, grant, token).ConfigureAwait(false);
     }
 
@@ -206,6 +209,17 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
         return await runPlaylists.ExecuteAsync(query.Playlist!, grant, token).ConfigureAwait(false);
+    }
+
+    private async Task<Reply> RunControlAsync(Query query, Registration grant, CancellationToken token)
+    {
+        if (runControl == null) throw new InvalidDataException("not_ready");
+        await database.RunInTransactionAsync(db =>
+            new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
+        if (grant != AutomationIdentity.Load(location.Local) ||
+            grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        AutomationCommands.Authorize(AutomationCommands.Describe(query), grant);
+        return await runControl(query, grant, token).ConfigureAwait(false);
     }
 
     private async Task<Reply> RunPlaybackAsync(Query query, Registration grant, CancellationToken token)
@@ -352,12 +366,13 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
 
     private async Task<Reply> RunShadersAsync(Query query, Registration grant, CancellationToken token)
     {
-        if (runShaders == null) throw new InvalidDataException("not_ready");
         if (query.Shaders!.Writes) LibraryCompact.RequireWriteGrant(grant);
         await database.RunInTransactionAsync(db =>
             new LibraryReader(new Query("status"), grant).CheckAccess(db.Handle)).ConfigureAwait(false);
         if (grant != AutomationIdentity.Load(location.Local) ||
             grant.PhysicalKey != AutomationIdentity.Key(database.DatabasePath)) throw new UnauthorizedAccessException();
+        if (query.Shaders.Static == true) return SavedShaders.Execute(query.Shaders, location.Local, token);
+        if (runShaders == null) throw new InvalidDataException("not_ready");
         return await runShaders(query, grant, token).ConfigureAwait(false);
     }
 
@@ -505,7 +520,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
     private async Task<Reply> RunBatchAsync(Query query, Registration grant, CancellationToken token)
     {
         var engine = new BatchEngine(query, grant, location.Local);
-        bool commit = query.Batch!.Action is "apply" or "resume" or "undo";
+        bool commit = query.Batch?.Action is "apply" or "resume" or "undo" || query.Lyric?.Apply == true;
         Reply result;
         // 编辑会话覆盖发布。数据库和写入门闩在 UI 调度前释放。
         using var reservation = commit ? editors.ReserveBatch() : null;
@@ -537,7 +552,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
             state = "applied";
         }
         catch (Exception) { state = "next_start"; }
-        return result with { Batch = result.Batch! with { Publication = state } };
+        return result with { Batch = result.Batch! with { Publication = state }, Publication = query.Lyric != null ? state : result.Publication };
     }
 
     private static NamedPipeServerStream[] OpenPipes()
@@ -612,9 +627,15 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
                         int tier = AutomationCommands.EffectiveTier(grant);
                         AutomationCommands.Authorize(description, grant);
                         bool mutates = description.Mutates;
-                        settingsMutation = mutates && description.Kind is Execution.Live or Execution.Collection or Execution.Extension;
+                        settingsMutation = mutates && description.Kind is Execution.Live or Execution.Collection or Execution.Extension or Execution.Saved;
                         if (settingsMutation) BeginSettingsMutation();
-                        if (description.Kind == Execution.Extension)
+                        if (query.Control != null)
+                        {
+                            if (mutates) await _writeGate.WaitAsync(token).ConfigureAwait(false);
+                            try { result = await RunControlAsync(query, grant, token).ConfigureAwait(false); }
+                            finally { if (mutates) _writeGate.Release(); }
+                        }
+                        else if (description.Kind == Execution.Extension)
                         {
                             if (mutates && query.Jobs?.Worker != true) await _writeGate.WaitAsync(token).ConfigureAwait(false);
                             try { result = await RunExtensionAsync(query, description, grant, token).ConfigureAwait(false); }
@@ -664,7 +685,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
                         else if (query.Command == "playback") result = await RunPlaybackAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "shaders") result = await RunShadersAsync(query, grant, token).ConfigureAwait(false);
                         else if (query.Command == "maintenance") result = await RunMaintenanceAsync(query, grant, token).ConfigureAwait(false);
-                        else if (query.Batch != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
+                        else if (query.Batch != null || query.Lyric != null) result = await RunBatchAsync(query, grant, token).ConfigureAwait(false);
                         else
                         {
                             var reader = new LibraryReader(query, grant);
@@ -706,6 +727,7 @@ internal sealed partial class LibraryAutomationHost(SQLiteAsyncConnection databa
                     {
                         replyTimeout?.Dispose();
                         if (settingsMutation) EndSettingsMutation();
+                        if (result.App?.Accepted == true) quitAccepted?.Invoke();
                     }
                 }
                 catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException ||

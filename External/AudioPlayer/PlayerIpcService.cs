@@ -20,8 +20,8 @@ public class PlayerIpcService : IDisposable
     private readonly byte[] _responseBuffer = new byte[IpcConstants.MaxResponseSize];
     private MessageTypeId _responseType;
     private int _responseLength;
-    private (int id, string name, string endpoint)[]? _cachedWasapiDevices;
-    private (int id, string name, string endpoint)[]? _cachedAsioDevices;
+    private (int id, string name, string endpoint, bool isDefault)[]? _cachedWasapiDevices;
+    private (int id, string name, string endpoint, bool isDefault)[]? _cachedAsioDevices;
 
     public Task StartAsync()
     {
@@ -290,6 +290,13 @@ public class PlayerIpcService : IDisposable
                     break;
                 case CommandId.GetDspState:
                 {
+                    if (payload is [OutputEvidence.Request])
+                    {
+                        Span<byte> evidence = stackalloc byte[OutputEvidence.Size];
+                        _engine!.GetOutputEvidence().Write(evidence);
+                        SetResponse(MessageTypeId.DspState, evidence);
+                        break;
+                    }
                     Span<byte> state = stackalloc byte[DspProtocol.StateSize];
                     DspProtocol.WriteState(state, _engine!.GetDspState());
                     SetResponse(MessageTypeId.DspState, state);
@@ -318,8 +325,8 @@ public class PlayerIpcService : IDisposable
 
     private void HandleGetDevices(
         MessageTypeId typeId,
-        ref (int id, string name, string endpoint)[]? cache,
-        Func<(int id, string name, string endpoint)[]> enumerate,
+        ref (int id, string name, string endpoint, bool isDefault)[]? cache,
+        Func<(int id, string name, string endpoint, bool isDefault)[]> enumerate,
         ReadOnlySpan<byte> payload)
     {
         var req = BinarySerializer.ReadGetDevicesRequest(payload);
@@ -350,6 +357,8 @@ public class PlayerIpcService : IDisposable
                 offset += BinarySerializer.WriteDeviceEntry(buf[offset..], devices[i].id, devices[i].endpoint);
             }
         }
+        // Clients requesting extended enumeration receive the default flag from this page's snapshot.
+        if (payload is [_, 1] && count == 1) buf[offset++] = devices[start].isDefault ? (byte)1 : (byte)0;
         SetResponse(typeId, buf[..offset]);
     }
 

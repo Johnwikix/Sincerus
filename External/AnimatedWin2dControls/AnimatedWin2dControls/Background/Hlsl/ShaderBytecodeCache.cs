@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -9,6 +10,34 @@ namespace AnimatedWin2dControls.Background.Hlsl;
 /// <summary>按编译签名与源码内容哈希缓存 DXBC .cso 字节码，避免冷启动重复调用 d3dcompiler_47。</summary>
 public sealed class ShaderBytecodeCache(string cacheDirectory)
 {
+    public const string WrapperVersion = "sincerus-hlsl-v1";
+    public const int MaxShaderFileBytes = 256 * 1024;
+
+    public static string BuildCompileSignature(
+        BackgroundShaderCapabilities capabilities,
+        BackgroundShaderRenderConfig render,
+        IReadOnlyList<ShaderTextureBinding> textures,
+        IReadOnlyList<ShaderParameterDefinition> parameters)
+    {
+        var sb = new StringBuilder(256);
+        sb.Append(WrapperVersion)
+          .Append("|art=").Append(capabilities.NeedsArtwork ? '1' : '0')
+          .Append("|aud=").Append(capabilities.NeedsAudio ? '1' : '0')
+          .Append("|hdr=").Append(render.HdrMode == BackgroundShaderHdrMode.Native ? 'n' : 's')
+          .Append("|tex=");
+        for (int i = 0; i < textures.Count; i++)
+        {
+            var tex = textures[i];
+            sb.Append(tex.Slot).Append(':').Append(tex.LinearFilter ? 'L' : 'N').Append(tex.WrapAddress ? 'W' : 'C').Append(',');
+        }
+        sb.Append("|params=");
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            sb.Append(parameters[i].Key).Append(':').Append((int)parameters[i].Type).Append(',');
+        }
+        return sb.ToString();
+    }
+
     public string CacheDirectory { get; } = cacheDirectory;
 
     public static string ComputeHashKey(string compileSignature, ReadOnlySpan<byte> entryBytes, ReadOnlySpan<byte> extraBytes = default)

@@ -86,6 +86,7 @@ public sealed class LyricsRomanizer : IDisposable
     public string RomanizeLine(string line, LyricsLanguage? language = null, CancellationToken token = default)
         => RomanizeLines([line], language, token).Lines[0];
 
+#if !SINCERUS_CLI
     public string? GeneratePronunciationLrc(LyricsDocument document, double durationMs, LyricsParser parser,
         CancellationToken token = default)
     {
@@ -113,6 +114,8 @@ public sealed class LyricsRomanizer : IDisposable
         }
         return builder.Length == 0 ? null : builder.ToString();
     }
+
+#endif
 
     public Task WarmupAsync(LyricsLanguage language, CancellationToken token = default)
         => Task.Run(() =>

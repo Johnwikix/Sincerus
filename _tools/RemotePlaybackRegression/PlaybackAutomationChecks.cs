@@ -115,6 +115,9 @@ internal static class PlaybackAutomationChecks
             await play;
             Check(intents.SequenceEqual([false, true]) && !state.IsPlaying && queue.Playing.Count == 0,
                 "queue-clear keeps the explicit pause while a local Play acknowledgement is in flight");
+            var launch = await host.ExecuteAsync(new("play", Launch: true), default);
+            Check(launch.Code == "queue_empty" && intents.Count == 2,
+                "launch does not replay the retained track after the queue was cleared");
             state.CurrentPlayingList = [local];
             await coordinator.PlayAtAsync(0);
             await ExecuteAsync(new("queue-clear"));

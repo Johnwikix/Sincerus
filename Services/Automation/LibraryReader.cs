@@ -31,6 +31,7 @@ internal sealed record TrackSnapshot(TrackInfo Track, string Path, long Duration
     internal Dictionary<string, FieldOrigin> Origins { get; } = [];
     internal GroupPlan? Group { get; set; }
     internal string? Error { get; set; }
+    internal LyricContext? LyricContext { get; set; }
 
     internal (long Generation, long? CurrentChangeId) StateFor(string resourceKey) =>
         MutationStates != null && MutationStates.TryGetValue(resourceKey, out var state) ? state : (0, null);
@@ -45,6 +46,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
     private readonly List<TrackSnapshot> _tracks = [];
     private string? _next;
     internal IReadOnlyList<TrackSnapshot> Tracks => _tracks;
+    internal string? NextCursor => _next;
 
     internal static Registration RegistrationFrom(sqlite3 db)
     {
@@ -83,7 +85,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
     {
         CheckAccess(db);
         if (query.Command == "status") return;
-        bool lyrics = query.Command is "missing" or "export" or "original_missing" or "audio_export" ||
+        bool lyrics = query.Lyric != null || query.Command is "missing" or "export" or "original_missing" or "audio_export" ||
             query.Items?.Any(p => p.Lines != null || p.IsLyricsProposal) == true;
         int after = 0;
         int upper;
@@ -92,6 +94,11 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         {
             upper = int.MaxValue;
             filter = "m.Id IN (" + string.Join(",", query.Items.Select(p => p.MusicId.ToString(CultureInfo.InvariantCulture))) + ")";
+        }
+        else if (query.Lyric is { Scan: false } lyric)
+        {
+            upper = after = lyric.MusicId!.Value;
+            filter = "m.Id=?";
         }
         else if (query.Command is "export" or "audio_export")
         {
@@ -131,7 +138,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
             LEFT JOIN VersionLyricsOverride v ON v.MusicId=m.Id
             LEFT JOIN SongLyrics l ON l.SongId=m.SongId
             """ : "";
-        string shared = query.Items is null ? "0" :
+        string shared = query.Items is null && query.Lyric is not { Edit: true } ? "0" :
             "EXISTS(SELECT 1 FROM Music x WHERE x.Path=m.Path COLLATE NOCASE AND x.Id<>m.Id AND COALESCE(x.SourceId,0)=0)";
         static string LikePattern(string value) =>
             "%" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
@@ -141,11 +148,20 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         string searchClause = searchPattern != null
             ? " AND (m.Title LIKE ? ESCAPE '\\' OR m.Author LIKE ? ESCAPE '\\' OR m.Album LIKE ? ESCAPE '\\' OR m.Path LIKE ? ESCAPE '\\')"
             : "";
-        int limit = query.Items?.Length ?? (lyrics ? Math.Min(32, query.Limit) : query.Limit);
-        bool includeRemote = query.Command == "tracks" && (query.IncludeRemote == true || query.SourceId is > 0);
+        int limit = query.Items?.Length ?? query.Lyric?.Limit ?? (query.Lyric != null ? 50 : lyrics ? Math.Min(32, query.Limit) : query.Limit);
+        bool includeRemote = query.Lyric != null && query.Items == null || query.Command == "tracks" && (query.IncludeRemote == true || query.SourceId is > 0);
         string sourceFilter = includeRemote ? "" : " AND COALESCE(m.SourceId,0)=0 AND COALESCE(m.CueTrackNo,0)=0";
         var extraWhere = new StringBuilder();
         var extraBinds = new List<object>();
+        if (query.Lyric != null)
+        {
+            extraWhere.Append(" AND (COALESCE(m.CueTrackNo,0)=0 OR (m.CueMappingActive=1 AND m.StartSample>=0 AND m.EndSample>m.StartSample AND m.SampleRate>0))");
+            if (query.Lyric.SourceId is int selected)
+            {
+                extraWhere.Append(" AND COALESCE(m.SourceId,0)=?");
+                extraBinds.Add(selected);
+            }
+        }
         if (query.Command == "tracks")
         {
             if (query.SourceId is int sid)
@@ -214,7 +230,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         {
             raw.sqlite3_bind_int(row, 1, after);
             int bind = 2;
-            if (query.Command is not ("export" or "audio_export")) raw.sqlite3_bind_int(row, bind++, upper);
+            if (query.Lyric is not { Scan: false } && query.Command is not ("export" or "audio_export")) raw.sqlite3_bind_int(row, bind++, upper);
             if (searchPattern != null)
             {
                 for (int k = 0; k < 4; k++)
@@ -293,6 +309,7 @@ internal sealed class LibraryReader(Query query, Registration grant, string? pen
         {
             string idList = string.Join(",", _tracks.Select(t => t.Track.MusicId.ToString(CultureInfo.InvariantCulture)));
             var byId = _tracks.ToDictionary(t => t.Track.MusicId);
+            if (query.Lyric != null) LyricContext.Capture(db, idList, byId, ref size);
             if (query.Command != "original_missing")
             {
                 using var tRow = new BatchSql(db, $"""

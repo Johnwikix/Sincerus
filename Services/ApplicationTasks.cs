@@ -65,6 +65,11 @@ public sealed class ApplicationTasks(AppLifecycle lifecycle)
         }
     }
 
+    internal bool HasPendingCommit
+    {
+        get { lock (_gate) return _committed.Count != 0; }
+    }
+
     public Task DrainCommittedAsync()
     {
         Task[] pending;

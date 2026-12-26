@@ -5,6 +5,27 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $hash = 'A' * 64
 $examples = @(
+    'app status'
+    'app start --background --wait-ms 60000'
+    'app quit --wait-ms 15000'
+    'output devices --backend asio'
+    'output current'
+    'output diagnostics'
+    'output select --device-id K --output-mode exclusive-event --dry-run'
+    'dsp presets'
+    'dsp correction-list --device-id K'
+    'dsp preset-apply --id wide --dry-run'
+    'dsp correction-apply --name Custom --device-id K --dry-run'
+    'dsp bypass --enabled false --dry-run'
+    'lyrics get --music-id 1 --target zh-CN --view composed'
+    'lyrics sources --music-id 1'
+    'lyrics translations --music-id 1'
+    'lyrics validate --music-id 1 --target zh-CN'
+    'lyrics mismatched --source-id 0 --limit 200'
+    'lyrics offset --music-id 1 --ms -50 --scope all'
+    'lyrics export-lrc --music-id 1 --target zh-CN --layout bilingual'
+    'lyrics import --music-id 1 --input C:\Music\track.lrc --intent correct'
+    'lyrics romanize --music-id 1 --language mandarin'
     'analysis get --music-id 1'
     'analysis missing --source-id 0 --state stale --limit 200'
     'analysis retry --request-id retry.1'
@@ -110,6 +131,10 @@ foreach ($arguments in @(
 }
 foreach ($arguments in @(
     ,@('analysis','get','--music-id','0')
+    ,@('settings','get','general.defaultEntry','--view','current')
+    ,@('settings','list','--view','saved')
+    ,@('shaders','get','A','--static')
+    ,@('app','start','--wait-ms','60001')
     ,@('analysis','missing','--limit','201')
     ,@('analysis','retry')
     ,@('recommend','personal','--limit','101')
@@ -141,7 +166,7 @@ $reference = Get-Content (Join-Path $PSScriptRoot '../../skills/sincerus-library
 foreach ($name in $commands.Keys) {
     if (-not $reference.Contains("| $name |")) { throw "Missing command reference $name" }
 }
-if ($commands.Count -ne 125 -or $examples.Count -ne 129) { throw 'Update the command examples' }
+if ($commands.Count -ne 146 -or $examples.Count -ne 150) { throw 'Update the command examples' }
 $help = @{}
 foreach ($line in (& $Cli --help)) {
     if ($line -match '^  sincerus-cli\.exe ([a-z]+) ([a-z0-9|-]+)') {
@@ -176,5 +201,5 @@ foreach ($tool in $catalog) {
         throw "Missing argument validation for $command"
     }
 }
-if (($catalog | Where-Object description -Match '\[dual').Count -ne 89) { throw 'Unexpected number of dual-mode tools' }
+if (($catalog | Where-Object description -Match '\[dual').Count -ne 108) { throw 'Unexpected number of dual-mode tools' }
 Write-Host "PASS $($examples.Count) CLI actions map to $($commands.Count) tools, validate unknown arguments, reject unpackaged access"

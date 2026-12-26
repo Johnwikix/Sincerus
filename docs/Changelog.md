@@ -1,3 +1,10 @@
+## 2026-12-26 播放器启停、歌词工具、离线设置与音频输出
+
+- `External/Sincerus.Cli` 和 `Services/Automation` 增加 21 个 MCP 工具，read / export / write 共 69 / 76 / 146 个。108 个可用两种路由，其中 6 个受参数或目标限制。
+- `ControlAutomationService*.cs` 和 `AppControl.cs` 支持显式启动、退出、唤醒播放、选择输出和预演 DSP 设置。更新音频引擎与 IPC，按设备身份复核选择，修复 WASAPI 默认设备标记。
+- `Lyric*.cs` 和 `BatchEngine.Lyrics.cs` 增加来源、译文、错配、校验、内容与 LRC 导出，导入、偏移和音译复用计划与批次撤销。
+- `SettingsSchema.cs` 和 `SavedSettings.cs` 共用设置描述，离线仅可改启动页与默认列表。静态着色器检查复用清单、资源边界、隔离与保存参数，不触发编译或 GPU。
+
 ## 2026-12-26 音频分析查询、本地推荐与智能歌单
 
 - `External/Sincerus.Cli` 和 `Services/Automation` 新增 12 个 MCP 工具，read / export / write 共 59 / 63 / 125 个。87 个完整双模，另 2 个部分双模。

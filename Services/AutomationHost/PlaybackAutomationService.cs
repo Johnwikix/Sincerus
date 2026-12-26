@@ -32,7 +32,13 @@ public sealed class PlaybackAutomationService(
             if (!lifecycle.IsReady || !appViewModel.IsInitialized)
                 throw new InvalidDataException("not_ready");
 
-            return command.Action switch
+            if (command.Launch && command.Action == "play")
+            {
+                if (appViewModel.CurrentPlayingList.Count == 0) return new Reply("queue_empty", Playback: new("play", Status: BuildStatus()));
+                if (appViewModel.CurrentPlayingMusic == null) return new Reply("no_playable_items", Playback: new("play", Status: BuildStatus()));
+                if (!appViewModel.IsPlaybackEngineReady) return new Reply("device_failed", Playback: new("play", Status: BuildStatus()));
+            }
+            Reply result = command.Action switch
             {
                 "status" => new Reply("ok", Playback: new("status", Status: BuildStatus())),
                 "queue-list" => BuildQueueList(command),
@@ -54,6 +60,30 @@ public sealed class PlaybackAutomationService(
                 "queue-clear" => await ExecuteQueueClearAsync().ConfigureAwait(true),
                 _ => throw new InvalidDataException("invalid_arguments")
             };
+            if (!command.Launch || result.Code != "ok") return result;
+
+            // The shared play command can finish before the audio process publishes its first acknowledgement.
+            // Only observe this occurrence. Never replay a request, or accept a subsequent selection as its result.
+            var current = appViewModel.CurrentPlayingMusic;
+            if (current == null || command.MusicId is int requested && current.Id != requested)
+                return new Reply("no_playable_items", Playback: result.Playback);
+            long occurrence = coordinator.LocalPlaybackOccurrence;
+            if (!current.IsRemote)
+            {
+                for (int i = 0; i < 20 && !appViewModel.IsPlaying; i++)
+                {
+                    if (!lifecycle.IsReady || !appViewModel.IsPlaybackEngineReady ||
+                        coordinator.IsFailedLocalOccurrence(occurrence) || occurrence != coordinator.LocalPlaybackOccurrence) break;
+                    await Task.Delay(40, token);
+                }
+                if (occurrence != coordinator.LocalPlaybackOccurrence || current != appViewModel.CurrentPlayingMusic)
+                    return new Reply("state_conflict", Playback: new(command.Action, Status: BuildStatus()));
+                if (!appViewModel.IsPlaybackEngineReady || coordinator.IsFailedLocalOccurrence(occurrence))
+                    return new Reply("device_failed", Playback: new(command.Action, Status: BuildStatus()));
+                if (!appViewModel.IsPlaying)
+                    return new Reply("not_ready", Playback: new(command.Action, Status: BuildStatus()));
+            }
+            return new Reply("ok", Playback: new(command.Action, Status: BuildStatus()));
         }).ConfigureAwait(false);
     }
 
@@ -156,7 +186,8 @@ public sealed class PlaybackAutomationService(
             {
                 target = items.FirstOrDefault(i => !i.IsUnavailable);
             }
-            if (target is null) throw new InvalidDataException("not_found");
+            if (target is null) throw new InvalidDataException(command.Launch && !command.StartEntryId.HasValue
+                ? "no_playable_items" : "not_found");
             await MusicCommands.PlayPlaylistEntryAsync(target, playlistItems: items, sourceScope: -1).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));
         }
@@ -169,7 +200,7 @@ public sealed class PlaybackAutomationService(
                 .ThenBy(m => m.TrackNumber)
                 .ThenBy(m => m.Id)
                 .ToList();
-            if (tracks.Count == 0) throw new InvalidDataException("not_found");
+            if (tracks.Count == 0) throw new InvalidDataException(command.Launch ? "no_playable_items" : "not_found");
             appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks), sourceScope: -1);
             await coordinator.PlayAtAsync(0).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));
@@ -184,7 +215,7 @@ public sealed class PlaybackAutomationService(
                 .ThenBy(m => m.TrackNumber)
                 .ThenBy(m => m.Id)
                 .ToList();
-            if (tracks.Count == 0) throw new InvalidDataException("not_found");
+            if (tracks.Count == 0) throw new InvalidDataException(command.Launch ? "no_playable_items" : "not_found");
             appViewModel.SetBrowseQueue(new BulkObservableCollection<Music>(tracks), sourceScope: -1);
             await coordinator.PlayAtAsync(0).ConfigureAwait(true);
             return new Reply("ok", Playback: new("start", Status: BuildStatus()));

@@ -137,6 +137,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.SettingsAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.PlaylistAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.PlaybackAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.ControlAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.FavoritesAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.VersionsAutomationService>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.ShadersAutomationService>();
@@ -348,12 +349,16 @@ namespace WinUIMusicPlayer
             try
             {
                 var shutdown = Services.GetRequiredService<ShutdownCoordinator>();
-                shutdown.RegisterStop(_activation.StopAsync);
+                shutdown.RegisterStop(() =>
+                {
+                    Program.Session?.Stopping();
+                    return _activation.StopAsync();
+                });
                 shutdown.RegisterStop(Services.GetRequiredService<MqaBadgeService>().StopAsync);
                 shutdown.RegisterCleanup(Services.GetRequiredService<AudioProcessService>().StopAsync);
                 var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
                 Services.GetRequiredService<NotificationService>().Initialize(() => dispatcher.TryEnqueue(() => HandleActivation(null)));
-                string? activatedFilePath = ActivationFileResolver.CapturePath();
+                string? activatedFilePath = Program.BackgroundStartup ? null : ActivationFileResolver.CapturePath();
                 if (activatedFilePath is not null)
                 {
                     Services.GetRequiredService<OneShotPlaybackService>().Begin(activatedFilePath);
@@ -364,6 +369,7 @@ namespace WinUIMusicPlayer
                 if (Services.GetRequiredService<AppLifecycle>().Phase == AppPhase.Stopping) return;
                 Services.GetRequiredService<ShutdownCoordinator>().HostStarted(() => host.StopAsync());
                 Services.GetRequiredService<StartupCoordinator>().EnableInteraction();
+                Program.Session?.Ready();
 
             }
             catch (OperationCanceledException) when (Services.GetRequiredService<AppLifecycle>().Phase == AppPhase.Stopping) { }
@@ -371,7 +377,8 @@ namespace WinUIMusicPlayer
             {
                 Services.GetRequiredService<AppLifecycle>().TransitionTo(AppPhase.Failed);
                 _logger?.LogCritical(ex, "应用程序启动失败: {Message}", ex.Message);
-                ShowStartupErrorBox(ex);
+                Program.Session?.RequireInteraction();
+                if (!Program.BackgroundStartup) ShowStartupErrorBox(ex);
                 ExitDuringStartup(1);
             }
         }

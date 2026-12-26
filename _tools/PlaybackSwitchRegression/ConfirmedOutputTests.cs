@@ -24,6 +24,16 @@ internal static unsafe partial class Program
         Require(DspProtocol.ReadState(bytes) == state && bytes.Length <= IpcConstants.MaxResponseSize,
             "output details do not survive as part of the response");
 
+        var evidence = new OutputEvidence(state with { OutputGeneration = 73 }, 1254, 96000, 48000, 48000);
+        byte[] extended = new byte[OutputEvidence.Size];
+        evidence.Write(extended);
+        Require(extended.Length <= IpcConstants.MaxResponseSize && OutputEvidence.Read(extended) == evidence,
+            "extended state lost its playback occurrence, generation, or rates");
+        bool rejected = false;
+        try { OutputEvidence.Read(bytes); }
+        catch (InvalidDataException) { rejected = true; }
+        Require(rejected, "plain DSP response was accepted as correlated evidence");
+
         bytes[3] = 9;
         var legacy = DspProtocol.ReadState(bytes.AsSpan(0, 320));
         Require(legacy.ActualOutput == ActualOutputMode.Shared && legacy.OutputDeviceId == "actual-endpoint"
@@ -42,6 +52,8 @@ internal static unsafe partial class Program
             Require(received.DeviceName is { Length: > 0 } && detail.DeviceName!.StartsWith(received.DeviceName, StringComparison.Ordinal),
                 "bounded device name was not preserved as valid UTF-8");
             Require(received == (detail with { DeviceName = received.DeviceName }), "bitstream fields changed in transit");
+            (evidence with { State = state with { ConfirmedOutput = detail } }).Write(extended);
+            Require(OutputEvidence.Read(extended).State.ConfirmedOutput == received, "bitstream evidence changed in transit");
         }
         DspProtocol.WriteState(bytes, state with { ConfirmedOutput = null, ActualOutput = ActualOutputMode.None });
         Require(DspProtocol.ReadState(bytes).ConfirmedOutput == null, "old output details survived in the reused payload");

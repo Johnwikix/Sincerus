@@ -15,26 +15,32 @@ internal sealed record CommandCapability(string Command, string[] Routes, int Mi
     string? Reason, bool NeedsNetwork, bool NeedsEngine, bool Mutates, bool SupportsPreview,
     string? ReceiptKind, int Timeout, int? WriteTier = null, string? WriteMcpAccess = null, string[]? OnlineRequiredFor = null);
 
-internal enum Execution { Library, Snapshot, Collection, Extension, Live }
+internal enum Execution { Library, Snapshot, Collection, Extension, Saved, Live }
 
 internal sealed record CommandDescription(string Command, Execution Kind, int Access = 1, bool Mutates = false,
     bool Idempotent = true, bool OpenWorld = false, int Timeout = 30, bool NeedsNetwork = false, int? RequiredTier = null)
 {
     internal int MinTier => RequiredTier ?? (Access == 1 ? 1 : 2);
     internal bool OnlineOnly => Kind == Execution.Live || Command == "analysis retry";
-    internal bool OptionalWrite => Command is "playlists generate" or "library doctor" or "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
-    internal bool NeedsEngine => Command.StartsWith("playback ", StringComparison.Ordinal);
+    internal bool OptionalWrite => Command is "lyrics export-lrc" or "lyrics romanize" or "playlists generate" or "library doctor" or "library compact" or "playlists export-m3u8" or "favorites export-m3u8";
+    internal int WriteTier => Command == "lyrics export-lrc" ? 3 : 2;
+    internal bool NeedsEngine => Command.StartsWith("playback ", StringComparison.Ordinal) ||
+        Command.StartsWith("output ", StringComparison.Ordinal) || Command is "dsp preset-apply" or "dsp correction-apply" or "dsp bypass";
     internal bool SupportsPreview => Kind == Execution.Collection ||
-        Command is "playlists generate" or "playlists rule-set" or "playlists refresh" or "playlists rule-detach" or
+        Command is "lyrics import" or "lyrics offset" or "lyrics romanize" or "output select" or
+        "dsp preset-apply" or "dsp correction-apply" or "dsp bypass" or "playlists generate" or "playlists rule-set" or "playlists refresh" or "playlists rule-detach" or
         "covers set" or "covers reset" or "artists image-set" or "artists image-reset" or "maintenance cache-trim" || Command is "library compact" or "batch preview" or "batch undo-plan" or
         "settings set" or "settings reset" or "favorites import-m3u8";
-    internal string? ReceiptKind => Command == "analysis retry" ? "analysis" :
+    internal string? ReceiptKind => Command is "lyrics import" or "lyrics offset" or "lyrics romanize" ? "batch" :
+        Command == "analysis retry" ? "analysis" :
         Kind == Execution.Extension && (Mutates || OptionalWrite) && Command != "maintenance cache-trim" ? (SupportsPreview ? "plan" : "job") :
         Kind == Execution.Collection ? "collection" : Mutates && Command.StartsWith("batch ", StringComparison.Ordinal) ? "batch" : null;
-    internal string[]? OnlineRequiredFor => Command == "maintenance cache-trim" ? ["audio", "all"] : Command == "playlists import-m3u8"
+    internal string[]? OnlineRequiredFor => Command is "settings set" or "settings reset" ? ["outside_startup_preferences"] :
+        Command == "shaders diagnostics" ? ["runtime_status"] : Command == "settings get" ? ["live"] :
+        Command == "maintenance cache-trim" ? ["audio", "all"] : Command == "playlists import-m3u8"
         ? ["unindexed_media_scan", "cue_sheet_scan", "remote_cache_check"] : null;
     internal string Help => $"[{(OnlineOnly ? "live" : Kind == Execution.Snapshot ? "dual snapshot" : "dual")}, tier {MinTier}+, " +
-        (OptionalWrite ? "optional write at tier 2+" : Mutates ? "changes state" : "read") + "]";
+        (OptionalWrite ? $"optional write at tier {WriteTier}+" : Mutates ? "changes state" : "read") + "]";
 }
 
 internal static class AutomationCommands
@@ -46,6 +52,8 @@ internal static class AutomationCommands
         .. ArtActions.Descriptions,
         .. DiscoveryActions.Descriptions,
         .. SmartActions.Descriptions,
+        .. LyricActions.Descriptions,
+        .. ControlActions.Descriptions,
         .. JobActions.Descriptions,
         new("capabilities", Execution.Snapshot),
         new("library status", Execution.Library),
@@ -68,10 +76,10 @@ internal static class AutomationCommands
         new("batch undo-plan", Execution.Library, Access: 3),
         new("batch undo", Execution.Library, Access: 3, Mutates: true, Idempotent: false),
         new("request status", Execution.Library, Access: 3),
-        new("settings list", Execution.Live),
-        new("settings get", Execution.Live),
-        new("settings set", Execution.Live, Access: 3, Mutates: true),
-        new("settings reset", Execution.Live, Access: 3, Mutates: true),
+        new("settings list", Execution.Saved),
+        new("settings get", Execution.Saved),
+        new("settings set", Execution.Saved, Access: 3, Mutates: true),
+        new("settings reset", Execution.Saved, Access: 3, Mutates: true),
         new("playlists list", Execution.Snapshot),
         new("playlists get", Execution.Snapshot),
         new("playlists create", Execution.Collection, Access: 3, Mutates: true, Idempotent: false),
@@ -119,9 +127,9 @@ internal static class AutomationCommands
         new("versions list", Execution.Snapshot),
         new("versions get", Execution.Snapshot),
         new("versions set-preferred", Execution.Collection, Access: 3, Mutates: true),
-        new("shaders list", Execution.Live),
-        new("shaders get", Execution.Live),
-        new("shaders diagnostics", Execution.Live),
+        new("shaders list", Execution.Saved),
+        new("shaders get", Execution.Saved),
+        new("shaders diagnostics", Execution.Saved),
         new("shaders reload", Execution.Live, Access: 3, Mutates: true, Timeout: 65),
         new("shaders select", Execution.Live, Access: 3, Mutates: true),
         new("shaders set-params", Execution.Live, Access: 3, Mutates: true),
@@ -157,6 +165,8 @@ internal static class AutomationCommands
             "catalog" => query.Catalog!.Command,
             "art" => query.Art!.Command,
             "smart" => query.Smart!.Command,
+            "lyric" => query.Lyric!.Command,
+            "control" => query.Control!.Command,
             "discovery" => query.Discovery!.Command,
             "jobs" => query.Jobs!.Command,
             "capabilities" => "capabilities",
@@ -175,12 +185,16 @@ internal static class AutomationCommands
             return CatalogActions.Describe(query, description);
         if (query.Art != null && ArtActions.Descriptions.Contains(description))
             return ArtActions.Describe(query, description);
+        if (query.Lyric != null && LyricActions.Descriptions.Contains(description))
+            return LyricActions.Describe(query, description);
+        if (query.Control != null && ControlActions.Descriptions.Contains(description))
+            return ControlActions.Describe(query, description);
         if (query.Smart != null && SmartActions.Descriptions.Contains(description))
             return SmartActions.Describe(query, description);
         if (query.Discovery != null && DiscoveryActions.Descriptions.Contains(description))
             return DiscoveryActions.Describe(query, description);
         if (query.Jobs != null && JobActions.Descriptions.Contains(description)) return description;
-        if (query.Command is "catalog" or "art" or "jobs" or "discovery" or "smart") throw new InvalidDataException("invalid_arguments");
+        if (query.Command is "catalog" or "art" or "jobs" or "discovery" or "smart" or "lyric" or "control") throw new InvalidDataException("invalid_arguments");
         if (query.RequestId != null || query.IfRevision != null || query.DryRun)
         {
             if (description.Kind != Execution.Collection ||
@@ -199,6 +213,8 @@ internal static class AutomationCommands
         if (description.OptionalWrite && (query.Compact?.Mutates == true || query.Playlist?.OutputPath != null ||
             query.Favorites?.OutputPath != null))
             return description with { Access = 3, Mutates = true };
+        if (query.Shaders is { Action: "diagnostics", Static: not true } || query.Settings?.View == "live")
+            return description with { Kind = Execution.Live };
         if (query.Settings?.DryRun == true || query.Favorites is { Action: "import-m3u8", Apply: not true })
             return description with { Mutates = false };
         if (query.Command == "preview" && query.Items!.Any(item => item.Advanced))
@@ -241,12 +257,12 @@ internal static class AutomationCommands
                 continue;
             bool? available = tier == null ? null : online || !action.OnlineOnly;
             if (options.Available && available != true) continue;
-            bool canWrite = action.OptionalWrite && options.Access >= 3 && tier is null or >= 2;
+            bool canWrite = action.OptionalWrite && options.Access >= 3 && (tier == null || tier >= action.WriteTier);
             commands.Add(new(action.Command, action.OnlineOnly ? ["online"] : ["online", "offline"], action.MinTier,
                 action.Access switch { 1 => "read", 2 => "export", _ => "write" },
                 available, available == false ? "online_required" : null, action.NeedsNetwork, action.NeedsEngine,
                 action.Mutates, action.SupportsPreview, action.ReceiptKind, action.Timeout,
-                canWrite ? 2 : null, canWrite ? "write" : null, action.OnlineRequiredFor));
+                canWrite ? action.WriteTier : null, canWrite ? "write" : null, action.OnlineRequiredFor));
         }
         return new("ok", Capabilities: new(tier, commands));
     }

@@ -20,7 +20,14 @@ namespace WinUIMusicPlayer.Services
             public long CompletedAtMs { get; set; }
         }
 
-        internal Task<IReadOnlyList<(int id, string name, string endpoint)>> GetOutputDeviceOptionsAsync(bool asio)
+        internal sealed class DeviceOptions : List<(int id, string name, string endpoint)>
+        {
+            public string? DefaultEndpoint { get; internal set; }
+            public long Generation { get; internal set; }
+        }
+
+        private long _deviceGeneration;
+        internal Task<IReadOnlyList<(int id, string name, string endpoint)>> GetOutputDeviceOptionsAsync(bool asio, bool refresh = false)
         {
             lock (_deviceEnumerationGate)
             {
@@ -30,7 +37,7 @@ namespace WinUIMusicPlayer.Services
 
                 var enumeration = asio ? _asioEnumeration : _wasapiEnumeration;
                 if (enumeration.Request is { } request &&
-                    (!request.IsCompleted || Environment.TickCount64 - enumeration.CompletedAtMs < DeviceRefreshIntervalMs))
+                    (!request.IsCompleted || !refresh && Environment.TickCount64 - enumeration.CompletedAtMs < DeviceRefreshIntervalMs))
                     return request;
 
                 return enumeration.Request = EnumerateDevicesAsync(enumeration, asio, token);
@@ -63,12 +70,13 @@ namespace WinUIMusicPlayer.Services
         {
             var command = asio ? CommandId.GetAsioDevices : CommandId.GetWasapiDevices;
             var response = asio ? MessageTypeId.AsioDevices : MessageTypeId.WasapiDevices;
-            var result = new List<(int id, string name, string endpoint)>();
+            var result = new DeviceOptions();
             byte totalPages = 0;
             var responseBuffer = ArrayPool<byte>.Shared.Rent(IpcConstants.MaxDeviceResponseSize);
             try
             {
-                byte[] request = new byte[BinarySerializer.GetDevicesRequestSize];
+                byte[] request = new byte[BinarySerializer.GetDevicesRequestSize + 1];
+                request[^1] = 1;
                 for (byte page = 0; ; page++)
                 {
                     BinarySerializer.WriteGetDevicesRequest(request, new GetDevicesRequest { Page = page });
@@ -95,7 +103,13 @@ namespace WinUIMusicPlayer.Services
                         result.Add((id, name, endpoint));
                         offset += identityBytes;
                     }
-                    if (page + 1 == totalPages) return result.AsReadOnly();
+                    if (count == 1 && payload.Length == offset + 1 && payload[offset] == 1)
+                        result.DefaultEndpoint = result[^1].endpoint;
+                    if (page + 1 == totalPages)
+                    {
+                        result.Generation = Interlocked.Increment(ref _deviceGeneration);
+                        return result;
+                    }
                 }
             }
             finally

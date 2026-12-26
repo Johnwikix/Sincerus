@@ -81,6 +81,7 @@ internal readonly record struct DspQuickPreset(
             && settings.CompressorRatio == CompressorRatio && settings.CompressorMakeupDb == CompressorMakeupDb));
 }
 
+#if !SINCERUS_CLI
 internal static class SceneEqualizerCurves
 {
     // Cut competing frequencies to shape the sound without boosting peaks before other DSP.
@@ -106,3 +107,4 @@ internal static class SceneEqualizerCurves
         _ => null
     };
 }
+#endif

@@ -68,6 +68,30 @@ internal static partial class LibraryMsixHost
             var editors = new EditorSessions();
             IDisposable? editor = null;
             int exitAfterCommit = 0;
+            int quit = 0;
+            Task<Reply> RunControl(Query query, Registration grant, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                var option = query.Control!;
+                var result = option.Command switch
+                {
+                    "app status" => new Reply("ok", App: new("ready", true, true)),
+                    "app quit" when editors.IsEditing => new Reply("editor_busy"),
+                    "app quit" when option.ExpectedStart == Program.Session?.Start =>
+                        new Reply("ok", App: new("stopping", Accepted: true)),
+                    "dsp presets" or "dsp correction-list" => ControlActions.Snapshot(option, local),
+                    _ => new Reply("not_ready")
+                };
+                return Task.FromResult(result);
+            }
+
+            Task<Reply> RunPlayback(Query query, Registration grant, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                if (query.Playback?.Launch != true) return Task.FromResult(new Reply("not_ready"));
+                File.AppendAllText(Path.Combine(local, "launch-count.txt"), "play\r\n");
+                return Task.FromResult(new Reply("queue_empty"));
+            }
             var cacheRuntime = new FixtureCache(local);
             var host = new LibraryAutomationHost(db, location, service, editors, async engine =>
             {
@@ -76,7 +100,8 @@ internal static partial class LibraryMsixHost
                 await CheckPublicationAsync(db, engine);
             }, runPlaylists: new PlaylistAutomationService(service, null!),
                 runFavorites: new FavoritesAutomationService(service, lastFm),
-                runVersions: new VersionsAutomationService(service), runtime: cacheRuntime);
+                runVersions: new VersionsAutomationService(service), runtime: cacheRuntime,
+                runControl: RunControl, runPlayback: RunPlayback, quitAccepted: () => Interlocked.Exchange(ref quit, 1));
             try
             {
                 await lastFm.StartAsync();
@@ -85,12 +110,14 @@ internal static partial class LibraryMsixHost
                 await LibraryChanges.ReadSnapshotAsync(db, includePlaylists: true);
                 var policy = new ReadPolicy("file,database,online,feiniu", "krc,qrc,lrc,ttml", true, "zh", "简体中文");
                 int access = await host.ConfigureAsync(null, policy);
+                Program.Session?.Ready();
                 string command = Path.Combine(local, "request.txt");
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
                 while (true)
                 {
                     await File.WriteAllTextAsync(marker, access.ToString());
-                    while (!File.Exists(command)) await Task.Delay(50, timeout.Token);
+                    while (!File.Exists(command) && Volatile.Read(ref quit) == 0) await Task.Delay(50, timeout.Token);
+                    if (Volatile.Read(ref quit) != 0) break;
                     string request = await File.ReadAllTextAsync(command);
                     File.Delete(command);
                     if (request == "stop") break;
@@ -145,6 +172,23 @@ internal static partial class LibraryMsixHost
                                 File.ReadAllBytes(Path.Combine(local, "rescan.png"))));
                             await db.ExecuteAsync("UPDATE Music SET ImageHash=? WHERE Id=1", hash);
                             continue;
+                        case "seed-settings":
+                        case "check-settings":
+                        {
+                            string settingsPath = Path.Combine(SavedSettings.DirectoryFor(local), "Settings.json");
+                            var format = WinUIMusicPlayer.Helper.SettingsJsonContext.Default.SaveSettings;
+                            if (request == "seed-settings")
+                            {
+                                Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+                                File.WriteAllBytes(settingsPath, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                                    SaveSettings.CreateForNewUser(), format));
+                                continue;
+                            }
+                            var saved = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllBytes(settingsPath), format);
+                            if (saved?.DefaultEntry != "Stats" || saved.DefaultPlayList != "album")
+                                throw new InvalidDataException("Startup settings mismatch");
+                            continue;
+                        }
                         case "seed-snapshots":
                             await db.RunInTransactionAsync(c =>
                             {
@@ -173,6 +217,16 @@ internal static partial class LibraryMsixHost
                             continue;
                         case "job-expire":
                             await db.ExecuteAsync("UPDATE AutomationJob SET LeaseUntil=0 WHERE State IN ('canceling','running')");
+                            continue;
+                        case "lyric-language":
+                            policy = policy with { PronunciationEnabled = true, PronunciationLanguages = "mandarin,cantonese,japanese,korean" };
+                            access = await host.ConfigureAsync(null, policy);
+                            continue;
+                        case "lyric-manual":
+                            await db.ExecuteAsync("UPDATE VersionLyricsOverride SET Lyrics='[00:01]Manual',SourceKind='User',Revision=Revision+1 WHERE MusicId=5");
+                            continue;
+                        case "lyric-instrumental":
+                            await db.ExecuteAsync("UPDATE SongLyrics SET Lyrics='',SourceKind='Instrumental',Revision=Revision+1 WHERE SongId=106");
                             continue;
                         case "seed-discovery": await SeedDiscoveryAsync(db, local); continue;
                         case "seed-catalog": await SeedCatalogAsync(db, local); continue;
@@ -260,6 +314,7 @@ internal static partial class LibraryMsixHost
             }
             finally
             {
+                Program.Session?.Stopping();
                 ReleaseGate();
                 await host.StopAsync();
                 if (cacheRuntime.Lease != null) await cacheRuntime.Lease.DisposeAsync();

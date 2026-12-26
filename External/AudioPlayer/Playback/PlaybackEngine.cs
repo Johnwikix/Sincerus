@@ -325,7 +325,10 @@ public sealed partial class PlaybackEngine : IDisposable
         if (OutputMode == "ASIO" && _output is AsioOutput asio && !asio.IsFailed)
         {
             if (asio.SourceKind != RenderKind.Pcm) return false;
-            if (asio.SourceChannels != next.Channels || asio.DeviceIndex != BassASIODeviceId) return false;
+            if (asio.SourceChannels != next.Channels) return false;
+            if (WasapiEndpointId?.StartsWith("asio:", StringComparison.OrdinalIgnoreCase) == true
+                ? !string.Equals(asio.DeviceId, WasapiEndpointId, StringComparison.OrdinalIgnoreCase)
+                : asio.DeviceIndex != BassASIODeviceId) return false;
             next.ConfigureDsp(ResolveDsp(asio.DeviceId));
             var source = new GaplessSource(next);
             if (!asio.AttachSource(source)) return false;
@@ -651,7 +654,7 @@ public sealed partial class PlaybackEngine : IDisposable
             case "ASIO":
             {
                 var output = new AsioOutput();
-                if (output.Start(BassASIODeviceId, OutputSource(session), id => PrepareOutputDsp(session, id))) return output;
+                if (output.Start(BassASIODeviceId, OutputSource(session), id => PrepareOutputDsp(session, id), WasapiEndpointId)) return output;
                 output.Dispose();
                 return null;
             }
@@ -1316,14 +1319,26 @@ public sealed partial class PlaybackEngine : IDisposable
 
     // ─────────────── 设备枚举（IPC 面） ───────────────
 
-    public (int id, string name, string endpoint)[] GetWasapiDevices()
+    // Capture all fields while the same playback occurrence and output are still active.
+    internal OutputEvidence GetOutputEvidence()
     {
-        var list = WasapiDeviceList.Enumerate();
-        return list.Devices.Select(d => (d.Index, d.FriendlyName, d.Id)).ToArray();
+        lock (_streamLock)
+        {
+            var state = GetDspState();
+            var current = state.ConfirmedOutput is null ? null : _session;
+            return new(state, current != null && _currentStream == Guid.Empty ? _activePlaybackId : 0,
+                current?.DecoderInputRate ?? 0, current?.DecoderOutputRate ?? 0, current?.SampleRate ?? 0);
+        }
     }
 
-    public (int id, string name, string endpoint)[] GetAsioDevices()
-        => Win32.EnumerateAsioDrivers().Select((d, i) => (i, d.Name, "asio:" + d.Clsid.ToString("D"))).ToArray();
+    public (int id, string name, string endpoint, bool isDefault)[] GetWasapiDevices()
+    {
+        var list = WasapiDeviceList.Enumerate();
+        return list.Devices.Select(d => (d.Index, d.FriendlyName, d.Id, d.IsDefault)).ToArray();
+    }
+
+    public (int id, string name, string endpoint, bool isDefault)[] GetAsioDevices()
+        => Win32.EnumerateAsioDrivers().Select((d, i) => (i, d.Name, "asio:" + d.Clsid.ToString("D"), false)).ToArray();
 
     // ─────────────── 结束看门狗 ───────────────
 

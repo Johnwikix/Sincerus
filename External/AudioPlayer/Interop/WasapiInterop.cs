@@ -95,17 +95,17 @@ internal struct WAVEFORMATEXTENSIBLE_IEC61937
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
 internal unsafe partial interface IMMDeviceEnumerator
 {
-    int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection ppDevices);
-    int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr ppEndpoint);
-    int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IntPtr ppDevice);
+    [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection ppDevices);
+    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr ppEndpoint);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IntPtr ppDevice);
 }
 
 [GeneratedComInterface]
 [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
 internal unsafe partial interface IMMDeviceCollection
 {
-    int GetCount(out uint pcDevices);
-    int Item(uint nDevice, out IMMDevice ppDevice);
+    [PreserveSig] int GetCount(out uint pcDevices);
+    [PreserveSig] int Item(uint nDevice, out IMMDevice ppDevice);
 }
 
 [GeneratedComInterface]
@@ -114,18 +114,18 @@ internal unsafe partial interface IMMDevice
 {
     // 虚表槽位占位：Activate 实际经裸虚表调用（ResolveDevicePtr/ActivateAudioClient），
     // 但声明必须保留以维持 OpenPropertyStore/GetId 的槽位正确。
-    int Activate(IntPtr iid, int dwClsCtx, IntPtr pActivationParams, out IntPtr ppInterface);
-    int OpenPropertyStore(int stgmAccess, out IPropertyStore ppProperties);
-    int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
+    [PreserveSig] int Activate(IntPtr iid, int dwClsCtx, IntPtr pActivationParams, out IntPtr ppInterface);
+    [PreserveSig] int OpenPropertyStore(int stgmAccess, out IPropertyStore ppProperties);
+    [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
 }
 
 [GeneratedComInterface]
 [Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99")]
 internal unsafe partial interface IPropertyStore
 {
-    int GetCount(out uint cProps);
-    int GetAt(uint iProp, out PropertyKey pkey);
-    int GetValue(ref PropertyKey key, out PropVariant value);
+    [PreserveSig] int GetCount(out uint cProps);
+    [PreserveSig] int GetAt(uint iProp, out PropertyKey pkey);
+    [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
 }
 
 internal struct PropertyKey
@@ -340,23 +340,25 @@ internal sealed class WasapiDeviceList
         try
         {
             var enumerator = WrapAlive<IMMDeviceEnumerator>(enumPtr);
-            enumerator.EnumAudioEndpoints(WasapiTypes.ERender, WasapiTypes.DeviceStateActive, out var collection);
+            if (enumerator.EnumAudioEndpoints(WasapiTypes.ERender, WasapiTypes.DeviceStateActive, out var collection) != 0) return list;
             string? defaultId = null;
             if (enumerator.GetDefaultAudioEndpoint(WasapiTypes.ERender, WasapiTypes.EConsole, out IntPtr defaultPtr) == 0
                 && defaultPtr != IntPtr.Zero)
             {
-                var defaultDevice = Wrap<IMMDevice>(defaultPtr);
-                if (defaultDevice != null) { try { defaultDevice.GetId(out defaultId); } catch { } }
-                Marshal.Release(defaultPtr);
+                try
+                {
+                    if (Wrap<IMMDevice>(defaultPtr) is { } device && device.GetId(out var id) == 0) defaultId = id;
+                }
+                finally { Marshal.Release(defaultPtr); }
             }
 
-            collection.GetCount(out uint count);
+            if (collection.GetCount(out uint count) != 0) return list;
             for (uint i = 0; i < count; i++)
             {
                 if (collection.Item(i, out var device) != 0) continue;
                 try
                 {
-                    device.GetId(out string id);
+                    if (device.GetId(out string id) != 0 || string.IsNullOrEmpty(id)) continue;
                     string name = GetFriendlyName(device) ?? $"WASAPI Device {i}";
                     bool isDefault = defaultId != null && string.Equals(defaultId, id, StringComparison.OrdinalIgnoreCase);
                     list.Devices.Add(new DeviceInfo((int)i, id, name, isDefault));
@@ -382,8 +384,7 @@ internal sealed class WasapiDeviceList
             PropVariant value = default;
             try
             {
-                store.GetValue(ref key, out value);
-                return value.AsString();
+                return store.GetValue(ref key, out value) == 0 ? value.AsString() : null;
             }
             finally
             {

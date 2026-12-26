@@ -107,6 +107,7 @@ public sealed class PlaybackStatePersistence(MusicDatabaseService db, AppViewMod
         {
             if (overlapped.State == OverlappedPresenterState.Restored)
             {
+                snapshot.IsMaximized = window.MaximizeOnFirstShow;
                 var position = appWindow!.Position;
                 var size = appWindow.Size;
                 SetBounds(position.X, position.Y, size.Width, size.Height);

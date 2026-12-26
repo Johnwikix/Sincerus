@@ -1,4 +1,5 @@
 using System;
+using static WinUIMusicPlayer.Services.Automation.SettingsSchema;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -210,12 +211,6 @@ public sealed class SettingsAutomationService
     private SettingSpec[] Specs => field ??= BuildRegistry();
     private Dictionary<string, SettingSpec> ByKey => field ??= Specs.ToDictionary(spec => spec.Key, StringComparer.Ordinal);
 
-    private static readonly string[] DefaultEntries = ["Home", "AddFolder", "MusicBrowse", "Folders", "PlayLists", "Stats"];
-    private static readonly string[] DefaultPlayLists = ["song", "album", "artist", "favourite"];
-    private static readonly string[] Languages = ["system", "zh-CN", "en", "de", "es", "ja", "ru", "tr"];
-    private static readonly string[] Themes = ["Default", "Dark", "Light"];
-    private static readonly string[] Backdrops = ["TransparentTint", "Mica", "Acrylic", "TransparentAcrylic", "CustomAcrylicStyle"];
-    private static readonly string[] BackgroundShaders = ["FluidBackground", "PS3XMB", "RotatingMesh", "LiquidFlow", "WavyBackground"];
     private static readonly BackgroundShaderMode[] BackgroundShaderModes =
     [
         BackgroundShaderMode.FluidBackground,
@@ -224,32 +219,6 @@ public sealed class SettingsAutomationService
         BackgroundShaderMode.LiquidFlow,
         BackgroundShaderMode.WavyBackground
     ];
-    private static readonly string[] PaletteAlgorithms = ["KMeansPP", "OctTree"];
-    private static readonly string[] Alignments = ["Left", "Center", "Right"];
-    private static readonly string[] TextEffects =
-    [
-        "TextDefaultEffect", "TextFadeEffect", "TextWipeEffect", "TextBlurEffect",
-        "TextElasticEffect", "TextMotionBlurEffect", "TextPivotEffect", "TextZoomEffect"
-    ];
-    private static readonly string[] SpectrumPlacements = ["Top", "Bottom", "AroundArtwork"];
-    private static readonly string[] SpectrumStyles = ["Curve", "Bars"];
-    private static readonly string[] SpectrumColorModes = ["AdaptiveColor", "AdaptiveGray", "Custom"];
-    private static readonly string[] WordByWordModes = ["Auto", "Never", "Always"];
-    private static readonly string[] EasingTypes =
-    [
-        "Linear", "SmoothStep", "Sine", "Quad", "Cubic", "Quart", "Quint",
-        "Expo", "Circle", "Back", "Elastic", "Bounce", "FlowWave"
-    ];
-    private static readonly string[] EaseModes = ["In", "Out", "InOut", "Continuous", "FlowWave"];
-    private static readonly string[] DesktopModes = ["Floating", "Taskbar"];
-    private static readonly string[] SpectralModes = ["Off", "LossyOnly", "LossyAndLowRateLossless"];
-    private static readonly string[] TransitionStyles = ["Gapless", "Crossfade", "Smart"];
-    private static readonly string[] ResampleModes = ["Source", "Fixed", "IntegerMultiple", "DownsampleAboveLimit"];
-    private static readonly string[] SceneEqualizers = ["Personal", "ConcertHall", "ClearVocals", "WarmBass", "Radio", "Club", "Bright"];
-    private static readonly int[] FontWeights = [400, 500, 600, 700];
-    private static readonly int[] DsdPcmRates = [44100, 88200, 176400, 352800];
-    private static readonly int[] ResampleTargetRates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000];
-    private static readonly double[] FrameRateOptions = [60, 72, 80, 90, 120, 144, 160, 165, 180, 240, 280, 320, 360, 480];
 
     [Flags]
     private enum ApplyFlags
@@ -272,20 +241,15 @@ public sealed class SettingsAutomationService
 
     private sealed class SettingSpec
     {
-        internal required string Key { get; init; }
-        internal required string Category { get; init; }
-        internal required string Type { get; init; }
+        internal required SettingDefinition Schema { get; init; }
+        internal string Key => Schema.Key;
+        internal string Category => Schema.Category;
+        internal JsonElement DefaultValue => Schema.DefaultValue;
+        internal bool RestartRequired => Schema.RestartRequired;
         internal required Func<JsonElement> Read { get; init; }
-        internal required JsonElement DefaultValue { get; init; }
         internal required Func<JsonElement, object> Parse { get; init; }
         internal required Func<object, JsonElement> Format { get; init; }
         internal required Action<ApplyBatch, object> Apply { get; init; }
-        internal double? Min { get; init; }
-        internal double? Max { get; init; }
-        internal string[]? AllowedValues { get; init; }
-        internal int[]? AllowedInts { get; init; }
-        internal double[]? AllowedNumbers { get; init; }
-        internal bool RestartRequired { get; init; }
         internal LicenseFeature License { get; init; }
         internal bool SkipFlush { get; init; }
         internal bool IsHdrWhite { get; init; }
@@ -324,9 +288,9 @@ public sealed class SettingsAutomationService
             {
                 token.ThrowIfCancellationRequested();
                 EnsureReady();
-                return ListItems(command.Category);
+                return ListItems(command.Category, command.Details == true);
             }).ConfigureAwait(false);
-            return new("ok", Settings: new("list", Items: items));
+            return new("ok", Settings: new("list", Items: items, View: command.Details == true ? "live" : null));
         }
 
         if (command.Action == "get")
@@ -340,11 +304,11 @@ public sealed class SettingsAutomationService
                 {
                     if (!ByKey.TryGetValue(key, out var spec))
                         throw new InvalidDataException("unknown_setting");
-                    list.Add(CreateItem(spec));
+                    list.Add(CreateItem(spec, command.Details == true));
                 }
                 return list;
             }).ConfigureAwait(false);
-            return new("ok", Settings: new("get", Items: items));
+            return new("ok", Settings: new("get", Items: items, View: command.Details == true ? "live" : null));
         }
 
         bool dryRun = command.DryRun == true;
@@ -372,34 +336,22 @@ public sealed class SettingsAutomationService
             throw new InvalidDataException("not_ready");
     }
 
-    private List<SettingItem> ListItems(string? category)
+    private List<SettingItem> ListItems(string? category, bool details)
     {
         var items = new List<SettingItem>();
         foreach (var spec in Specs)
         {
             if (category != null && !string.Equals(spec.Category, category, StringComparison.Ordinal))
                 continue;
-            items.Add(CreateItem(spec));
+            items.Add(CreateItem(spec, details));
         }
         return items;
     }
 
-    private SettingItem CreateItem(SettingSpec spec)
+    private SettingItem CreateItem(SettingSpec spec, bool details)
     {
         bool restricted = spec.License != LicenseFeature.None && _license.IsFeatureRestricted(spec.License);
-        return new(
-            spec.Key,
-            spec.Category,
-            spec.Type,
-            spec.Read(),
-            spec.DefaultValue,
-            spec.Min,
-            spec.Max,
-            spec.AllowedValues,
-            spec.AllowedInts,
-            spec.AllowedNumbers,
-            spec.RestartRequired ? true : null,
-            restricted ? true : null);
+        return spec.Schema.Describe(spec.Read(), restricted, details);
     }
 
     private (List<SettingChange> Changes, bool NeedsFlush, bool LanguageChanged) ApplyMutations(SettingsCommand command, bool dryRun)
@@ -564,13 +516,10 @@ public sealed class SettingsAutomationService
         throw Invalid();
     }
 
-    private static SettingSpec Bool(string key, string category, bool defaultValue,
+    private static SettingSpec Bool(SettingDefinition spec,
         Func<bool> read, Action<ApplyBatch, bool> apply, LicenseFeature license = LicenseFeature.None) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "bool",
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
         Parse = raw => SettingsValueCodec.TryReadBool(raw, out bool value) ? value : throw Invalid(),
         Format = obj => SettingsJson.ToElement((bool)obj),
@@ -578,38 +527,24 @@ public sealed class SettingsAutomationService
         License = license
     };
 
-    private static SettingSpec Int(string key, string category, int defaultValue,
-        double? min, double? max, int[]? allowed,
+    private static SettingSpec Int(SettingDefinition spec,
         Func<int> read, Action<ApplyBatch, int> apply, LicenseFeature license = LicenseFeature.None) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "int",
-        Min = min,
-        Max = max,
-        AllowedInts = allowed,
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
-        Parse = raw => SettingsValueCodec.TryReadInt(raw, min, max, allowed, out int value) ? value : throw Invalid(),
+        Parse = raw => SettingsValueCodec.TryReadInt(raw, spec.Min, spec.Max, spec.AllowedInts, out int value) ? value : throw Invalid(),
         Format = obj => SettingsJson.ToElement((int)obj),
         Apply = (batch, obj) => apply(batch, (int)obj),
         License = license
     };
 
-    private static SettingSpec Number(string key, string category, double defaultValue,
-        double? min, double? max, double[]? allowed,
+    private static SettingSpec Number(SettingDefinition spec,
         Func<double> read, Action<ApplyBatch, double> apply,
         LicenseFeature license = LicenseFeature.None, bool isHdrWhite = false, bool isHdrPeak = false) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "number",
-        Min = min,
-        Max = max,
-        AllowedNumbers = allowed,
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
-        Parse = raw => SettingsValueCodec.TryReadNumber(raw, min, max, allowed, out double value) ? value : throw Invalid(),
+        Parse = raw => SettingsValueCodec.TryReadNumber(raw, spec.Min, spec.Max, spec.AllowedNumbers, out double value) ? value : throw Invalid(),
         Format = obj => SettingsJson.ToElement((double)obj),
         Apply = (batch, obj) => apply(batch, (double)obj),
         License = license,
@@ -617,17 +552,13 @@ public sealed class SettingsAutomationService
         IsHdrPeak = isHdrPeak
     };
 
-    private static SettingSpec EnumSpec(string key, string category, string[] allowed, string defaultValue,
+    private static SettingSpec EnumSpec(SettingDefinition spec,
         Func<string> read, Action<ApplyBatch, int, string> apply,
-        bool restartRequired = false, bool skipFlush = false, LicenseFeature license = LicenseFeature.None) => new()
+        bool skipFlush = false, LicenseFeature license = LicenseFeature.None) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "enum",
-        AllowedValues = allowed,
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
-        Parse = raw => SettingsValueCodec.TryReadEnum(raw, allowed, out int index, out string canonical)
+        Parse = raw => SettingsValueCodec.TryReadEnum(raw, spec.AllowedValues!, out int index, out string canonical)
             ? (index, canonical)
             : throw Invalid(),
         Format = obj => SettingsJson.ToElement(((ValueTuple<int, string>)obj).Item2),
@@ -636,18 +567,14 @@ public sealed class SettingsAutomationService
             var (index, canonical) = (ValueTuple<int, string>)obj;
             apply(batch, index, canonical);
         },
-        RestartRequired = restartRequired,
         SkipFlush = skipFlush,
         License = license
     };
 
-    private static SettingSpec ArgbColor(string key, string category, string defaultValue,
+    private static SettingSpec ArgbColor(SettingDefinition spec,
         Func<string> read, Action<ApplyBatch, Color> apply) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "color",
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
         Parse = raw => SettingsValueCodec.TryReadString(raw, 16, out string s) && SettingsValueCodec.TryParseArgbHex(s, out Color c)
             ? c
@@ -656,13 +583,10 @@ public sealed class SettingsAutomationService
         Apply = (batch, obj) => apply(batch, (Color)obj)
     };
 
-    private static SettingSpec RgbColor(string key, string category, string defaultValue,
+    private static SettingSpec RgbColor(SettingDefinition spec,
         Func<string> read, Action<ApplyBatch, Color> apply) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "color",
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
         Parse = raw => SettingsValueCodec.TryReadString(raw, 16, out string s) && SettingsValueCodec.TryParseRgbHex(s, out Color c)
             ? c
@@ -671,25 +595,20 @@ public sealed class SettingsAutomationService
         Apply = (batch, obj) => apply(batch, (Color)obj)
     };
 
-    private static SettingSpec StringSpec(string key, string category, string defaultValue, int maxLength,
+    private static SettingSpec StringSpec(SettingDefinition spec, int maxLength,
         Func<string> read, Func<string, string> normalize, Action<ApplyBatch, string> apply) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "string",
-        DefaultValue = SettingsJson.ToElement(defaultValue),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()),
         Parse = raw => SettingsValueCodec.TryReadString(raw, maxLength, out string s) ? normalize(s) : throw Invalid(),
         Format = obj => SettingsJson.ToElement((string)obj),
         Apply = (batch, obj) => apply(batch, (string)obj)
     };
 
-    private SettingSpec FontSpec(string key, string category, Func<FontInfo> read, Action<ApplyBatch, FontInfo> apply) => new()
+    private SettingSpec FontSpec(SettingDefinition spec,
+        Func<FontInfo> read, Action<ApplyBatch, FontInfo> apply) => new()
     {
-        Key = key,
-        Category = category,
-        Type = "font",
-        DefaultValue = SettingsJson.ToElement("Segoe UI"),
+        Schema = spec,
         Read = () => SettingsJson.ToElement(read()?.Name ?? "Segoe UI"),
         Parse = raw => SettingsValueCodec.TryReadString(raw, 128, out string s) && !string.IsNullOrWhiteSpace(s)
             ? ResolveFontOrThrow(s.Trim())
@@ -698,10 +617,10 @@ public sealed class SettingsAutomationService
         Apply = (batch, obj) => apply(batch, (FontInfo)obj)
     };
 
-    private static SettingSpec DspBool(string key, string category, bool defaultValue,
+    private static SettingSpec DspBool(SettingDefinition spec,
         Func<DspSettings, bool> read, Func<DspSettings, bool, DspSettings> update,
         LicenseFeature license = LicenseFeature.None) =>
-        Bool(key, category, defaultValue,
+        Bool(spec,
             () => read(AppSettings.Dsp),
             (batch, v) =>
             {
@@ -710,11 +629,10 @@ public sealed class SettingsAutomationService
             },
             license);
 
-    private static SettingSpec DspInt(string key, string category, int defaultValue,
-        double? min, double? max, int[]? allowed,
+    private static SettingSpec DspInt(SettingDefinition spec,
         Func<DspSettings, int> read, Func<DspSettings, int, DspSettings> update,
         LicenseFeature license = LicenseFeature.None) =>
-        Int(key, category, defaultValue, min, max, allowed,
+        Int(spec,
             () => read(AppSettings.Dsp),
             (batch, v) =>
             {
@@ -723,11 +641,10 @@ public sealed class SettingsAutomationService
             },
             license);
 
-    private static SettingSpec DspNumber(string key, string category, double defaultValue,
-        double? min, double? max,
+    private static SettingSpec DspNumber(SettingDefinition spec,
         Func<DspSettings, double> read, Func<DspSettings, double, DspSettings> update,
         LicenseFeature license = LicenseFeature.None) =>
-        Number(key, category, defaultValue, min, max, null,
+        Number(spec,
             () => read(AppSettings.Dsp),
             (batch, v) =>
             {
@@ -744,48 +661,43 @@ public sealed class SettingsAutomationService
         return
         [
             // general (8)
-            EnumSpec("general.defaultEntry", "general", DefaultEntries, "Home",
+            EnumSpec(Lookup("general.defaultEntry"),
                 () => DefaultEntries.Contains(prefs.DefaultEntryComboBoxTag) ? prefs.DefaultEntryComboBoxTag : "Home",
                 (_, _, v) => prefs.DefaultEntryComboBoxTag = v),
-            EnumSpec("general.defaultPlayList", "general", DefaultPlayLists, "song",
+            EnumSpec(Lookup("general.defaultPlayList"),
                 () => DefaultPlayLists.Contains(prefs.DefaultPlayListComboBoxTag) ? prefs.DefaultPlayListComboBoxTag : "song",
                 (_, _, v) => prefs.DefaultPlayListComboBoxTag = v),
-            Bool("general.isFolderWatchEnabled", "general", true,
+            Bool(Lookup("general.isFolderWatchEnabled"),
                 () => prefs.IsFolderWatchEnabled,
                 (_, v) => prefs.IsFolderWatchEnabled = v),
-            StringSpec("general.artistSplitSymbols", "general", ", ; / 、 & feat. :", 128,
+            StringSpec(Lookup("general.artistSplitSymbols"), 128,
                 () => prefs.ArtistSplitSymbols ?? "",
                 s => s,
                 (_, v) => prefs.ArtistSplitSymbols = v),
-            Bool("general.isAutoCoverEnabled", "general", true,
+            Bool(Lookup("general.isAutoCoverEnabled"),
                 () => prefs.IsAutoCoverEnabled,
                 (_, v) => prefs.IsAutoCoverEnabled = v),
-            Bool("general.isAutoArtistImageEnabled", "general", true,
+            Bool(Lookup("general.isAutoArtistImageEnabled"),
                 () => prefs.IsAutoArtistImageEnabled,
                 (_, v) => prefs.IsAutoArtistImageEnabled = v),
-            Bool("general.isRunningBackend", "general", true,
+            Bool(Lookup("general.isRunningBackend"),
                 () => prefs.IsRunningBackend,
                 (_, v) => prefs.IsRunningBackend = v),
-            Bool("general.enableGlobalHotKey", "general", false,
+            Bool(Lookup("general.enableGlobalHotKey"),
                 () => prefs.EnableGlobalHotKey,
                 (_, v) => prefs.EnableGlobalHotKey = v),
-            EnumSpec("general.language", "general", Languages, "system",
+            EnumSpec(Lookup("general.language"),
                 () => Languages[Math.Clamp(_settingsViewModel.ApplicationLanguageIndex, 0, Languages.Length - 1)],
                 (_, idx, _) => _settingsViewModel.ApplicationLanguageIndex = idx,
-                restartRequired: true,
                 skipFlush: true),
 
             // appearance (26)
-            EnumSpec("appearance.theme", "appearance", Themes, "Default",
+            EnumSpec(Lookup("appearance.theme"),
                 () => Themes.Contains(prefs.ThemeType) ? prefs.ThemeType : "Default",
                 (_, _, v) => prefs.ThemeType = v),
             new SettingSpec
             {
-                Key = "appearance.backdrop",
-                Category = "appearance",
-                Type = "enum",
-                AllowedValues = Backdrops,
-                DefaultValue = SettingsJson.ToElement("TransparentAcrylic"),
+                Schema = Lookup("appearance.backdrop"),
                 Read = () => SettingsJson.ToElement(Backdrops.Contains(prefs.BackdropType) ? prefs.BackdropType : "TransparentAcrylic"),
                 Parse = raw =>
                 {
@@ -798,435 +710,434 @@ public sealed class SettingsAutomationService
                 Format = obj => SettingsJson.ToElement((string)obj),
                 Apply = (_, obj) => _settingsActions.BackdropTypeChangedCommand.Execute((string)obj)
             },
-            Bool("appearance.isUpdateBackdrop", "appearance", false,
+            Bool(Lookup("appearance.isUpdateBackdrop"),
                 () => prefs.IsUpdateBackDrop,
                 (_, v) => prefs.IsUpdateBackDrop = v),
-            Number("appearance.customOpacity", "appearance", 50, 0, 100, null,
+            Number(Lookup("appearance.customOpacity"),
                 () => prefs.CustomOpacity,
                 (_, v) => prefs.CustomOpacity = (float)v),
-            ArgbColor("appearance.customColor", "appearance", "#FF808080",
+            ArgbColor(Lookup("appearance.customColor"),
                 () => SettingsValueCodec.FormatArgb(prefs.CustomColor),
                 (_, c) => prefs.CustomColor = c),
-            Number("appearance.windowBackgroundBlur", "appearance", 20, 0, 100, null,
+            Number(Lookup("appearance.windowBackgroundBlur"),
                 () => prefs.WindowBackgroundBlurAmount,
                 (_, v) => prefs.WindowBackgroundBlurAmount = v),
-            FontSpec("appearance.applicationFont", "appearance",
+            FontSpec(Lookup("appearance.applicationFont"),
                 () => prefs.ApplicationFontFamily,
                 (_, f) => prefs.ApplicationFontFamily = f),
-            Bool("appearance.useImageDominantTheme", "appearance", false,
+            Bool(Lookup("appearance.useImageDominantTheme"),
                 () => prefs.UseImageDominantTheme,
                 (_, v) => prefs.UseImageDominantTheme = v),
-            Bool("appearance.isFluidBackgroundEnabled", "appearance", true,
+            Bool(Lookup("appearance.isFluidBackgroundEnabled"),
                 () => prefs.IsFluidBackgroundEnabled,
                 (_, v) => prefs.IsFluidBackgroundEnabled = v),
-            EnumSpec("appearance.backgroundShader", "appearance", BackgroundShaders, "FluidBackground",
+            EnumSpec(Lookup("appearance.backgroundShader"),
                 () => Enum.IsDefined(prefs.BackgroundShader) ? prefs.BackgroundShader.ToString() : "FluidBackground",
                 (_, idx, _) => prefs.BackgroundShader = (uint)idx < (uint)BackgroundShaderModes.Length ? BackgroundShaderModes[idx] : BackgroundShaderMode.FluidBackground),
-            EnumSpec("appearance.paletteAlgorithm", "appearance", PaletteAlgorithms, "KMeansPP",
+            EnumSpec(Lookup("appearance.paletteAlgorithm"),
                 () => Enum.IsDefined(prefs.PaletteAlgorithm) ? prefs.PaletteAlgorithm.ToString() : "KMeansPP",
                 (_, idx, _) => prefs.PaletteAlgorithm = (PaletteAlgorithm)idx),
-            Bool("appearance.enableLightWave", "appearance", true,
+            Bool(Lookup("appearance.enableLightWave"),
                 () => prefs.EnableLightWave,
                 (_, v) => prefs.EnableLightWave = v),
-            Bool("appearance.isFogEffectEnabled", "appearance", false,
+            Bool(Lookup("appearance.isFogEffectEnabled"),
                 () => prefs.IsFogEffectEnabled,
                 (_, v) => prefs.IsFogEffectEnabled = v),
-            Bool("appearance.isSnowEffectEnabled", "appearance", false,
+            Bool(Lookup("appearance.isSnowEffectEnabled"),
                 () => prefs.IsSnowEffectEnabled,
                 (_, v) => prefs.IsSnowEffectEnabled = v),
-            Bool("appearance.isRaindropEffectEnabled", "appearance", false,
+            Bool(Lookup("appearance.isRaindropEffectEnabled"),
                 () => prefs.IsRaindropEffectEnabled,
                 (_, v) => prefs.IsRaindropEffectEnabled = v),
-            Bool("appearance.playbackHdrEnabled", "appearance", false,
+            Bool(Lookup("appearance.playbackHdrEnabled"),
                 () => prefs.PlaybackHdrEnabled,
                 (_, v) => prefs.PlaybackHdrEnabled = v),
-            Number("appearance.playbackHdrReferenceWhiteNits", "appearance", 300, 80, 1000, null,
+            Number(Lookup("appearance.playbackHdrReferenceWhiteNits"),
                 () => prefs.PlaybackHdrReferenceWhiteNits,
                 (_, v) => prefs.PlaybackHdrReferenceWhiteNits = v,
                 isHdrWhite: true),
-            Number("appearance.playbackHdrPeakNits", "appearance", 600, 80, 4000, null,
+            Number(Lookup("appearance.playbackHdrPeakNits"),
                 () => prefs.PlaybackHdrPeakNits,
                 (_, v) => prefs.PlaybackHdrPeakNits = v,
                 isHdrPeak: true),
-            Int("appearance.coverSize", "appearance", 150, 0, 2048, null,
+            Int(Lookup("appearance.coverSize"),
                 () => prefs.CoverSize,
                 (_, v) => prefs.CoverSize = v),
-            Bool("appearance.isMusicInfoVisible", "appearance", true,
+            Bool(Lookup("appearance.isMusicInfoVisible"),
                 () => prefs.IsMusicInfoVisible,
                 (_, v) => prefs.IsMusicInfoVisible = v),
-            EnumSpec("appearance.playingDetailAlignment", "appearance", Alignments, "Left",
+            EnumSpec(Lookup("appearance.playingDetailAlignment"),
                 () => prefs.PlayingDetailAlignment.ToString(),
                 (_, idx, _) => prefs.PlayingDetailAlignment = (TextAlignment)idx),
-            Bool("appearance.usePlayingDetailAlignmentInPortrait", "appearance", false,
+            Bool(Lookup("appearance.usePlayingDetailAlignmentInPortrait"),
                 () => prefs.UsePlayingDetailAlignmentInPortrait,
                 (_, v) => prefs.UsePlayingDetailAlignmentInPortrait = v),
-            EnumSpec("appearance.textEffect", "appearance", TextEffects, "TextDefaultEffect",
+            EnumSpec(Lookup("appearance.textEffect"),
                 () => prefs.Win2dTextEffectType?.Value.ToString() ?? "TextDefaultEffect",
                 (_, _, canonical) =>
                 {
                     if (Enum.TryParse(canonical, out AnimatedTextEffect effect))
                         prefs.Win2dTextEffectType = ResolveTextEffectOrThrow(effect);
                 }),
-            Bool("appearance.isCustomAppSize", "appearance", false,
+            Bool(Lookup("appearance.isCustomAppSize"),
                 () => prefs.IsCustomAppSize,
                 (_, v) => prefs.IsCustomAppSize = v),
-            Int("appearance.appWidth", "appearance", 1280, 640, 7680, null,
+            Int(Lookup("appearance.appWidth"),
                 () => prefs.AppWidth,
                 (_, v) => prefs.AppWidth = v),
-            Int("appearance.appHeight", "appearance", 810, 480, 4320, null,
+            Int(Lookup("appearance.appHeight"),
                 () => prefs.AppHeight,
                 (_, v) => prefs.AppHeight = v),
 
             // appearance.spectrum (12)
-            Bool("appearance.spectrum.enabled", "appearance", false,
+            Bool(Lookup("appearance.spectrum.enabled"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Enabled,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { Enabled = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            EnumSpec("appearance.spectrum.placement", "appearance", SpectrumPlacements, "Bottom",
+            EnumSpec(Lookup("appearance.spectrum.placement"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Placement.ToString(),
                 (batch, idx, _) => { batch.Spectrum = batch.Spectrum with { Placement = (SpectrumPlacement)idx }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            EnumSpec("appearance.spectrum.style", "appearance", SpectrumStyles, "Curve",
+            EnumSpec(Lookup("appearance.spectrum.style"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Style.ToString(),
                 (batch, idx, _) => { batch.Spectrum = batch.Spectrum with { Style = (SpectrumStyle)idx }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            EnumSpec("appearance.spectrum.colorMode", "appearance", SpectrumColorModes, "AdaptiveGray",
+            EnumSpec(Lookup("appearance.spectrum.colorMode"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.ColorMode.ToString(),
                 (batch, idx, _) => { batch.Spectrum = batch.Spectrum with { ColorMode = (SpectrumColorMode)idx }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            ArgbColor("appearance.spectrum.customColor", "appearance", "#FFFFFFFF",
+            ArgbColor(Lookup("appearance.spectrum.customColor"),
                 () => SettingsValueCodec.FormatArgb(prefs.Appearance.PlaybackSpectrum.Options.CustomArgb),
                 (batch, c) => { batch.Spectrum = batch.Spectrum with { CustomArgb = SettingsValueCodec.ToArgb(c) }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Int("appearance.spectrum.opacity", "appearance", 50, 0, 100, null,
+            Int(Lookup("appearance.spectrum.opacity"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Opacity,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { Opacity = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Int("appearance.spectrum.count", "appearance", 32, 1, PlaybackSpectrumOptions.MaximumCount, null,
+            Int(Lookup("appearance.spectrum.count"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Count,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { Count = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Int("appearance.spectrum.sensitivity", "appearance", 100, 50, 500, null,
+            Int(Lookup("appearance.spectrum.sensitivity"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Sensitivity,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { Sensitivity = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Int("appearance.spectrum.delayMs", "appearance", 0, 0, PlaybackSpectrumOptions.MaximumDelayMs, null,
+            Int(Lookup("appearance.spectrum.delayMs"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.DelayMs,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { DelayMs = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Bool("appearance.spectrum.breathing", "appearance", false,
+            Bool(Lookup("appearance.spectrum.breathing"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Breathing,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { Breathing = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Int("appearance.spectrum.breathingIntensity", "appearance", 80, 0, 200, null,
+            Int(Lookup("appearance.spectrum.breathingIntensity"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.BreathingIntensity,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { BreathingIntensity = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
-            Bool("appearance.spectrum.glow", "appearance", true,
+            Bool(Lookup("appearance.spectrum.glow"),
                 () => prefs.Appearance.PlaybackSpectrum.Options.Glow,
                 (batch, v) => { batch.Spectrum = batch.Spectrum with { Glow = v }; batch.Flags |= ApplyFlags.SpectrumChanged; }),
 
             // lyrics (40)
-            Bool("lyrics.isAutoEnabled", "lyrics", true,
+            Bool(Lookup("lyrics.isAutoEnabled"),
                 () => prefs.IsAutoLyricsEnabled,
                 (_, v) => prefs.IsAutoLyricsEnabled = v),
-            Bool("lyrics.autoSeparateTranslation", "lyrics", true,
+            Bool(Lookup("lyrics.autoSeparateTranslation"),
                 () => prefs.AutoSeparateLyricTranslation,
                 (_, v) => prefs.AutoSeparateLyricTranslation = v),
-            Bool("lyrics.showTranslation", "lyrics", true,
+            Bool(Lookup("lyrics.showTranslation"),
                 () => prefs.IsLyricsTranslationEnabled,
                 (_, v) => prefs.IsLyricsTranslationEnabled = v),
-            Bool("lyrics.showPronunciation", "lyrics", true,
+            Bool(Lookup("lyrics.showPronunciation"),
                 () => prefs.IsLyricsPronunciationEnabled,
                 (_, v) => prefs.IsLyricsPronunciationEnabled = v),
-            Bool("lyrics.pronunciationMandarin", "lyrics", true,
+            Bool(Lookup("lyrics.pronunciationMandarin"),
                 () => prefs.IsMandarinPronunciationEnabled,
                 (_, v) => prefs.IsMandarinPronunciationEnabled = v),
-            Bool("lyrics.pronunciationCantonese", "lyrics", true,
+            Bool(Lookup("lyrics.pronunciationCantonese"),
                 () => prefs.IsCantonesePronunciationEnabled,
                 (_, v) => prefs.IsCantonesePronunciationEnabled = v),
-            Bool("lyrics.pronunciationJapanese", "lyrics", true,
+            Bool(Lookup("lyrics.pronunciationJapanese"),
                 () => prefs.IsJapanesePronunciationEnabled,
                 (_, v) => prefs.IsJapanesePronunciationEnabled = v),
-            Bool("lyrics.pronunciationKorean", "lyrics", true,
+            Bool(Lookup("lyrics.pronunciationKorean"),
                 () => prefs.IsKoreanPronunciationEnabled,
                 (_, v) => prefs.IsKoreanPronunciationEnabled = v),
-            StringSpec("lyrics.localFormatOrder", "lyrics", "krc,qrc,lrc,ttml", 64,
+            StringSpec(Lookup("lyrics.localFormatOrder"), 64,
                 () => prefs.LocalLyricsFormatOrder,
                 s => SettingsValueCodec.TryNormalizeLocalLyricsFormatOrder(s, out string normalized) ? normalized : throw Invalid(),
                 (_, v) => prefs.LocalLyricsFormatOrder = v),
-            StringSpec("lyrics.sourceOrder", "lyrics", "file,database,online,feiniu", 64,
+            StringSpec(Lookup("lyrics.sourceOrder"), 64,
                 () => prefs.LyricsSourceOrder,
                 s => SettingsValueCodec.TryNormalizeLyricsSourceOrder(s, out string normalized) ? normalized : throw Invalid(),
                 (_, v) => prefs.LyricsSourceOrder = v),
-            Bool("lyrics.useIndependentFont", "lyrics", false,
+            Bool(Lookup("lyrics.useIndependentFont"),
                 () => prefs.UseIndependentLyricsFont,
                 (_, v) => prefs.UseIndependentLyricsFont = v),
-            FontSpec("lyrics.fontFamily", "lyrics",
+            FontSpec(Lookup("lyrics.fontFamily"),
                 () => prefs.FontFamily,
                 (_, f) => prefs.FontFamily = f),
-            Bool("lyrics.isGlobalFontSizeEnabled", "lyrics", false,
+            Bool(Lookup("lyrics.isGlobalFontSizeEnabled"),
                 () => prefs.IsGlobalFontSizeEnabled,
                 (_, v) => prefs.IsGlobalFontSizeEnabled = v),
-            Number("lyrics.globalFontSize", "lyrics", 32, 8, 200, null,
+            Number(Lookup("lyrics.globalFontSize"),
                 () => prefs.GlobalFontSize,
                 (_, v) => prefs.GlobalFontSize = v),
-            Int("lyrics.fontWeight", "lyrics", 700, null, null, FontWeights,
+            Int(Lookup("lyrics.fontWeight"),
                 () => prefs.LyricsFontWeight,
                 (_, v) => prefs.LyricsFontWeight = v),
-            EnumSpec("lyrics.alignment", "lyrics", Alignments, "Left",
+            EnumSpec(Lookup("lyrics.alignment"),
                 () => prefs.LyricsAlignment.ToString(),
                 (_, idx, _) => prefs.LyricsAlignment = (CanvasHorizontalAlignment)idx),
-            Int("lyrics.margin", "lyrics", 20, 0, 400, null,
+            Int(Lookup("lyrics.margin"),
                 () => (int)prefs.LyricsMargin.Left,
                 (_, v) => prefs.LyricsMargin = new Thickness(v, 0, v, 0)),
-            Bool("lyrics.isCustomColorEnabled", "lyrics", false,
+            Bool(Lookup("lyrics.isCustomColorEnabled"),
                 () => prefs.IsCustomLyricsColorEnabled,
                 (_, v) => prefs.IsCustomLyricsColorEnabled = v),
-            RgbColor("lyrics.customColor", "lyrics", "#FFFFFF",
+            RgbColor(Lookup("lyrics.customColor"),
                 () => SettingsValueCodec.FormatRgb(prefs.LyricsCustomColor),
                 (_, c) => prefs.LyricsCustomColor = c),
-            EnumSpec("lyrics.wordByWordEffectMode", "lyrics", WordByWordModes, "Auto",
+            EnumSpec(Lookup("lyrics.wordByWordEffectMode"),
                 () => prefs.WordByWordEffectMode.ToString(),
                 (_, idx, _) => prefs.WordByWordEffectMode = (WordByWordEffectMode)idx),
-            Bool("lyrics.edgeFeatheringEnabled", "lyrics", true,
+            Bool(Lookup("lyrics.edgeFeatheringEnabled"),
                 () => prefs.IsLyricsEdgeFeatheringEffectEnabled,
                 (_, v) => prefs.IsLyricsEdgeFeatheringEffectEnabled = v),
-            Bool("lyrics.fanEnabled", "lyrics", false,
+            Bool(Lookup("lyrics.fanEnabled"),
                 () => prefs.IsFanLyricsEnabled,
                 (_, v) => prefs.IsFanLyricsEnabled = v),
-            Int("lyrics.fanAngle", "lyrics", 30, -90, 90, null,
+            Int(Lookup("lyrics.fanAngle"),
                 () => prefs.FanLyricsAngle,
                 (_, v) => prefs.FanLyricsAngle = v),
-            Bool("lyrics.is3dEnabled", "lyrics", false,
+            Bool(Lookup("lyrics.is3dEnabled"),
                 () => prefs.Is3DLyricsEnabled,
                 (_, v) => prefs.Is3DLyricsEnabled = v),
-            Bool("lyrics.isAuto3dEnabled", "lyrics", false,
+            Bool(Lookup("lyrics.isAuto3dEnabled"),
                 () => prefs.IsAuto3DLyricsEnabled,
                 (_, v) => prefs.IsAuto3DLyricsEnabled = v),
-            Int("lyrics.angle3dX", "lyrics", 0, -90, 90, null,
+            Int(Lookup("lyrics.angle3dX"),
                 () => prefs.Lyrics3DXAngle,
                 (_, v) => prefs.Lyrics3DXAngle = v),
-            Int("lyrics.angle3dY", "lyrics", 0, -90, 90, null,
+            Int(Lookup("lyrics.angle3dY"),
                 () => prefs.Lyrics3DYAngle,
                 (_, v) => prefs.Lyrics3DYAngle = v),
-            Int("lyrics.angle3dZ", "lyrics", 0, -90, 90, null,
+            Int(Lookup("lyrics.angle3dZ"),
                 () => prefs.Lyrics3DZAngle,
                 (_, v) => prefs.Lyrics3DZAngle = v),
-            Int("lyrics.depth3d", "lyrics", 800, 100, 1000, null,
+            Int(Lookup("lyrics.depth3d"),
                 () => prefs.Lyrics3DDepth,
                 (_, v) => prefs.Lyrics3DDepth = v),
-            Number("lyrics.blurAmount", "lyrics", 5, 0, 10, null,
+            Number(Lookup("lyrics.blurAmount"),
                 () => prefs.LyricsBlurAmount,
                 (_, v) => prefs.LyricsBlurAmount = (float)v),
-            Number("lyrics.charFloatAmount", "lyrics", 5, 0, 10, null,
+            Number(Lookup("lyrics.charFloatAmount"),
                 () => prefs.CharFloatAmount,
                 (_, v) => prefs.CharFloatAmount = v),
-            Number("lyrics.charScaleAmount", "lyrics", 110, 50, 150, null,
+            Number(Lookup("lyrics.charScaleAmount"),
                 () => prefs.CharScaleAmount,
                 (_, v) => prefs.CharScaleAmount = v),
-            Number("lyrics.glowAmount", "lyrics", 5, 0, 10, null,
+            Number(Lookup("lyrics.glowAmount"),
                 () => prefs.GlowAmount,
                 (_, v) => prefs.GlowAmount = v),
-            Number("lyrics.longSyllableThreshold", "lyrics", 700, 400, 1000, null,
+            Number(Lookup("lyrics.longSyllableThreshold"),
                 () => prefs.LongSyllableThreshold,
                 (_, v) => prefs.LongSyllableThreshold = v),
-            Number("lyrics.playingLineTopOffsetPercent", "lyrics", 40, 30, 70, null,
+            Number(Lookup("lyrics.playingLineTopOffsetPercent"),
                 () => prefs.PlayingLineTopOffsetPercent,
                 (_, v) => prefs.PlayingLineTopOffsetPercent = v),
-            Number("lyrics.translatedOpacityPercent", "lyrics", 60, 0, 100, null,
+            Number(Lookup("lyrics.translatedOpacityPercent"),
                 () => prefs.TranslatedOpacityPercent,
                 (_, v) => prefs.TranslatedOpacityPercent = v),
-            Number("lyrics.unplayedOpacityPercent", "lyrics", 50, 0, 100, null,
+            Number(Lookup("lyrics.unplayedOpacityPercent"),
                 () => prefs.UnplayedOpacityPercent,
                 (_, v) => prefs.UnplayedOpacityPercent = v),
-            Number("lyrics.targetFrameRate", "lyrics", 120, null, null, FrameRateOptions,
+            Number(Lookup("lyrics.targetFrameRate"),
                 () => prefs.TargetFrameRate,
                 (_, v) => prefs.TargetFrameRate = v),
-            EnumSpec("lyrics.scrollEasingType", "lyrics", EasingTypes, "FlowWave",
+            EnumSpec(Lookup("lyrics.scrollEasingType"),
                 () => prefs.ScrollEasingType.ToString(),
                 (_, idx, _) => prefs.ScrollEasingType = (EasingType)idx),
-            EnumSpec("lyrics.scrollEasingMode", "lyrics", EaseModes, "FlowWave",
+            EnumSpec(Lookup("lyrics.scrollEasingMode"),
                 () => prefs.ScrollEasingMode.ToString(),
                 (_, idx, _) => prefs.ScrollEasingMode = (EaseMode)idx),
 
             // desktopLyrics (23)
-            Bool("desktopLyrics.enabled", "desktopLyrics", false,
+            Bool(Lookup("desktopLyrics.enabled"),
                 () => desktop.IsEnabled,
                 (_, v) => desktop.IsEnabled = v),
-            Bool("desktopLyrics.locked", "desktopLyrics", false,
+            Bool(Lookup("desktopLyrics.locked"),
                 () => desktop.IsLocked,
                 (_, v) => desktop.IsLocked = v),
-            Bool("desktopLyrics.karaokeEnabled", "desktopLyrics", true,
+            Bool(Lookup("desktopLyrics.karaokeEnabled"),
                 () => desktop.IsKaraokeEnabled,
                 (_, v) => desktop.IsKaraokeEnabled = v),
-            EnumSpec("desktopLyrics.mode", "desktopLyrics", DesktopModes, "Floating",
+            EnumSpec(Lookup("desktopLyrics.mode"),
                 () => desktop.Mode == DesktopLyricsMode.Taskbar ? "Taskbar" : "Floating",
                 (_, _, canonical) => desktop.Mode = canonical == "Taskbar" ? DesktopLyricsMode.Taskbar : DesktopLyricsMode.Floating),
-            Bool("desktopLyrics.autoHideFloatingOnPlayingDetail", "desktopLyrics", false,
+            Bool(Lookup("desktopLyrics.autoHideFloatingOnPlayingDetail"),
                 () => desktop.AutoHideFloatingOnPlayingDetail,
                 (_, v) => desktop.AutoHideFloatingOnPlayingDetail = v),
-            Bool("desktopLyrics.autoHideTaskbarOnPlayingDetail", "desktopLyrics", false,
+            Bool(Lookup("desktopLyrics.autoHideTaskbarOnPlayingDetail"),
                 () => desktop.AutoHideTaskbarOnPlayingDetail,
                 (_, v) => desktop.AutoHideTaskbarOnPlayingDetail = v),
-            Number("desktopLyrics.fontSize", "desktopLyrics", 36, 10, 200, null,
+            Number(Lookup("desktopLyrics.fontSize"),
                 () => prefs.DesktopLyricsFontSize,
                 (batch, v) => { prefs.DesktopLyricsFontSize = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Int("desktopLyrics.taskbarWidth", "desktopLyrics", 640, 240, 2400, null,
+            Int(Lookup("desktopLyrics.taskbarWidth"),
                 () => prefs.DesktopLyricsTaskbarLyricsWidth,
                 (_, v) => prefs.DesktopLyricsTaskbarLyricsWidth = v),
-            Bool("desktopLyrics.useIndependentFont", "desktopLyrics", false,
+            Bool(Lookup("desktopLyrics.useIndependentFont"),
                 () => prefs.UseIndependentDesktopLyricsFont,
                 (batch, v) => { prefs.UseIndependentDesktopLyricsFont = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            FontSpec("desktopLyrics.fontFamily", "desktopLyrics",
+            FontSpec(Lookup("desktopLyrics.fontFamily"),
                 () => prefs.DesktopLyricsFontFamily,
                 (batch, f) => { prefs.DesktopLyricsFontFamily = f; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Int("desktopLyrics.fontWeight", "desktopLyrics", 400, null, null, FontWeights,
+            Int(Lookup("desktopLyrics.fontWeight"),
                 () => prefs.DesktopLyricsFontWeight,
                 (batch, v) => { prefs.DesktopLyricsFontWeight = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Bool("desktopLyrics.isCustomColorEnabled", "desktopLyrics", false,
+            Bool(Lookup("desktopLyrics.isCustomColorEnabled"),
                 () => prefs.IsDesktopLyricsCustomColorEnabled,
                 (batch, v) => { prefs.IsDesktopLyricsCustomColorEnabled = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            RgbColor("desktopLyrics.color", "desktopLyrics", "#FFFFFF",
+            RgbColor(Lookup("desktopLyrics.color"),
                 () => SettingsValueCodec.FormatRgb(prefs.DesktopLyricsColor),
                 (batch, c) => { prefs.DesktopLyricsColor = c; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Bool("desktopLyrics.showTranslation", "desktopLyrics", true,
+            Bool(Lookup("desktopLyrics.showTranslation"),
                 () => prefs.IsDesktopLyricsTranslationEnabled,
                 (batch, v) => { prefs.IsDesktopLyricsTranslationEnabled = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Bool("desktopLyrics.showPronunciation", "desktopLyrics", true,
+            Bool(Lookup("desktopLyrics.showPronunciation"),
                 () => prefs.IsDesktopLyricsPronunciationEnabled,
                 (batch, v) => { prefs.IsDesktopLyricsPronunciationEnabled = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Bool("desktopLyrics.glowEnabled", "desktopLyrics", true,
+            Bool(Lookup("desktopLyrics.glowEnabled"),
                 () => prefs.IsDesktopLyricsGlowEnabled,
                 (batch, v) => { prefs.IsDesktopLyricsGlowEnabled = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Bool("desktopLyrics.charFloatEnabled", "desktopLyrics", true,
+            Bool(Lookup("desktopLyrics.charFloatEnabled"),
                 () => prefs.IsDesktopLyricsCharFloatEnabled,
                 (batch, v) => { prefs.IsDesktopLyricsCharFloatEnabled = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Bool("desktopLyrics.charScaleEnabled", "desktopLyrics", true,
+            Bool(Lookup("desktopLyrics.charScaleEnabled"),
                 () => prefs.IsDesktopLyricsCharScaleEnabled,
                 (batch, v) => { prefs.IsDesktopLyricsCharScaleEnabled = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Number("desktopLyrics.longSyllableThreshold", "desktopLyrics", 700, 400, 1000, null,
+            Number(Lookup("desktopLyrics.longSyllableThreshold"),
                 () => prefs.DesktopLyricsLongSyllableThreshold,
                 (batch, v) => { prefs.DesktopLyricsLongSyllableThreshold = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Number("desktopLyrics.glowAmount", "desktopLyrics", 5, 0, 10, null,
+            Number(Lookup("desktopLyrics.glowAmount"),
                 () => prefs.DesktopLyricsGlowAmount,
                 (batch, v) => { prefs.DesktopLyricsGlowAmount = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Number("desktopLyrics.charFloatAmount", "desktopLyrics", 5, 0, 10, null,
+            Number(Lookup("desktopLyrics.charFloatAmount"),
                 () => prefs.DesktopLyricsCharFloatAmount,
                 (batch, v) => { prefs.DesktopLyricsCharFloatAmount = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Number("desktopLyrics.charScaleAmount", "desktopLyrics", 110, 50, 150, null,
+            Number(Lookup("desktopLyrics.charScaleAmount"),
                 () => prefs.DesktopLyricsCharScaleAmount,
                 (batch, v) => { prefs.DesktopLyricsCharScaleAmount = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
-            Number("desktopLyrics.shadowAmount", "desktopLyrics", 50, 0, 100, null,
+            Number(Lookup("desktopLyrics.shadowAmount"),
                 () => prefs.DesktopLyricsShadowAmount,
                 (batch, v) => { prefs.DesktopLyricsShadowAmount = v; batch.Flags |= ApplyFlags.DesktopLyricsStyleChanged; }),
 
             // audio (9)
-            Int("audio.latency", "audio", 300, 100, 900, null,
+            Int(Lookup("audio.latency"),
                 () => prefs.Latency,
                 (batch, v) => { prefs.Latency = v; batch.Flags |= ApplyFlags.OutputSettingsChanged; }),
-            Bool("audio.isFadeEnabled", "audio", false,
+            Bool(Lookup("audio.isFadeEnabled"),
                 () => prefs.IsFadeEnabled,
                 (_, v) => prefs.IsFadeEnabled = v),
-            EnumSpec("audio.spectralEnhancement", "audio", SpectralModes, "Off",
+            EnumSpec(Lookup("audio.spectralEnhancement"),
                 () => SpectralModes[Math.Clamp(audio.SpectralEnhancement, 0, SpectralModes.Length - 1)],
                 (_, idx, _) => audio.SpectralEnhancement = idx),
-            Bool("audio.mqaCoreEnabled", "audio", false,
+            Bool(Lookup("audio.mqaCoreEnabled"),
                 () => audio.MqaCoreEnabled,
                 (_, v) => audio.MqaCoreEnabled = v,
                 LicenseFeature.MqaCore),
-            Int("audio.dsdGain", "audio", 6, 0, 24, null,
+            Int(Lookup("audio.dsdGain"),
                 () => prefs.DsdGain,
                 (_, v) => prefs.DsdGain = v),
-            Int("audio.dsdPcmFreq", "audio", 88200, null, null, DsdPcmRates,
+            Int(Lookup("audio.dsdPcmFreq"),
                 () => prefs.DsdPcmFreq,
                 (_, v) => prefs.DsdPcmFreq = v),
-            DspBool("audio.transitionEnabled", "audio", true,
+            DspBool(Lookup("audio.transitionEnabled"),
                 d => d.GaplessPlayback,
                 (d, v) => d with { GaplessPlayback = v }),
-            EnumSpec("audio.transitionStyle", "audio", TransitionStyles, "Gapless",
+            EnumSpec(Lookup("audio.transitionStyle"),
                 () => Enum.IsDefined(AppSettings.Dsp.TransitionStyle) ? AppSettings.Dsp.TransitionStyle.ToString() : "Gapless",
                 (batch, idx, _) =>
                 {
                     batch.Dsp = batch.Dsp with { TransitionStyle = (TrackTransitionStyle)idx };
                     batch.Flags |= ApplyFlags.DspSettingsChanged;
                 }),
-            DspInt("audio.crossfadeMs", "audio", DspSettings.DefaultCrossfadeMilliseconds,
-                DspSettings.MinCrossfadeMilliseconds, DspSettings.MaxCrossfadeMilliseconds, null,
+            DspInt(Lookup("audio.crossfadeMs"),
                 d => d.CrossfadeMilliseconds,
                 (d, v) => d with { CrossfadeMilliseconds = v }),
 
             // dsp (23)
-            DspBool("dsp.enabled", "dsp", true,
+            DspBool(Lookup("dsp.enabled"),
                 d => d.IsEnabled,
                 (d, v) => d with { IsEnabled = v }),
-            EnumSpec("dsp.resampleMode", "dsp", ResampleModes, "Source",
+            EnumSpec(Lookup("dsp.resampleMode"),
                 () => Enum.IsDefined(AppSettings.Dsp.ResampleMode) ? AppSettings.Dsp.ResampleMode.ToString() : "Source",
                 (batch, idx, _) =>
                 {
                     batch.Dsp = batch.Dsp with { ResampleMode = (PcmResampleMode)idx };
                     batch.Flags |= ApplyFlags.DspSettingsChanged;
                 }),
-            DspInt("dsp.resampleTargetRate", "dsp", 192000, null, null, ResampleTargetRates,
+            DspInt(Lookup("dsp.resampleTargetRate"),
                 d => d.ResampleTargetRate,
                 (d, v) => d with { ResampleTargetRate = v }),
-            DspBool("dsp.truePeakLimiterEnabled", "dsp", false,
+            DspBool(Lookup("dsp.truePeakLimiterEnabled"),
                 d => d.TruePeakLimiterEnabled,
                 (d, v) => d with { TruePeakLimiterEnabled = v }),
-            DspNumber("dsp.truePeakCeilingDb", "dsp", -1, -12, 0,
+            DspNumber(Lookup("dsp.truePeakCeilingDb"),
                 d => d.TruePeakCeilingDb,
                 (d, v) => d with { TruePeakCeilingDb = v }),
-            DspBool("dsp.ditherEnabled", "dsp", false,
+            DspBool(Lookup("dsp.ditherEnabled"),
                 d => d.DitherEnabled,
                 (d, v) => d with { DitherEnabled = v }),
-            DspNumber("dsp.playbackRate", "dsp", 1, 0.25, 5,
+            DspNumber(Lookup("dsp.playbackRate"),
                 d => d.PlaybackRate,
                 (d, v) => d with { PlaybackRate = v }),
-            DspBool("dsp.compressorEnabled", "dsp", false,
+            DspBool(Lookup("dsp.compressorEnabled"),
                 d => d.CompressorEnabled,
                 (d, v) => d with { CompressorEnabled = v }),
-            DspNumber("dsp.compressorThresholdDb", "dsp", -18, -40, -3,
+            DspNumber(Lookup("dsp.compressorThresholdDb"),
                 d => d.CompressorThresholdDb,
                 (d, v) => d with { CompressorThresholdDb = v }),
-            DspNumber("dsp.compressorRatio", "dsp", 4, 1, 20,
+            DspNumber(Lookup("dsp.compressorRatio"),
                 d => d.CompressorRatio,
                 (d, v) => d with { CompressorRatio = v }),
-            DspNumber("dsp.compressorMakeupDb", "dsp", 6, 0, 18,
+            DspNumber(Lookup("dsp.compressorMakeupDb"),
                 d => d.CompressorMakeupDb,
                 (d, v) => d with { CompressorMakeupDb = v }),
-            DspBool("dsp.normalizeLoudness", "dsp", false,
+            DspBool(Lookup("dsp.normalizeLoudness"),
                 d => d.NormalizeLoudness,
                 (d, v) => d with { NormalizeLoudness = v },
                 LicenseFeature.LoudnessNormalization),
-            DspNumber("dsp.targetLufs", "dsp", -12, -24, -8,
+            DspNumber(Lookup("dsp.targetLufs"),
                 d => d.TargetLufs,
                 (d, v) => d with { TargetLufs = v },
                 LicenseFeature.LoudnessNormalization),
-            DspBool("dsp.autoPreamp", "dsp", false,
+            DspBool(Lookup("dsp.autoPreamp"),
                 d => d.ToUnifiedGain().AutoPreamp == true,
                 (d, v) => d.ToUnifiedGain() with { AutoPreamp = v, ConvolutionTrimDb = 0, AutoConvolutionHeadroom = false },
                 LicenseFeature.Preamp),
-            DspNumber("dsp.headroomDb", "dsp", 0, -48, 24,
+            DspNumber(Lookup("dsp.headroomDb"),
                 d => d.ToUnifiedGain().HeadroomDb,
                 (d, v) => d.ToUnifiedGain() with { HeadroomDb = v, ConvolutionTrimDb = 0, AutoConvolutionHeadroom = false },
                 LicenseFeature.Preamp),
-            DspNumber("dsp.balance", "dsp", 0, -1, 1,
+            DspNumber(Lookup("dsp.balance"),
                 d => d.Balance,
                 (d, v) => d with { Balance = v },
                 LicenseFeature.Balance),
-            DspBool("dsp.swapChannels", "dsp", false,
+            DspBool(Lookup("dsp.swapChannels"),
                 d => d.SwapChannels,
                 (d, v) => d with { SwapChannels = v },
                 LicenseFeature.ChannelSwap),
-            DspBool("dsp.mono", "dsp", false,
+            DspBool(Lookup("dsp.mono"),
                 d => d.Mono,
                 (d, v) => d with { Mono = v },
                 LicenseFeature.Mono),
-            DspNumber("dsp.crossfeed", "dsp", 0, 0, 0.5,
+            DspNumber(Lookup("dsp.crossfeed"),
                 d => d.Crossfeed,
                 (d, v) => d with { Crossfeed = v },
                 LicenseFeature.Crossfeed),
-            DspNumber("dsp.crossfeedCutoffHz", "dsp", 700, 200, 2000,
+            DspNumber(Lookup("dsp.crossfeedCutoffHz"),
                 d => d.CrossfeedCutoffHz,
                 (d, v) => d with { CrossfeedCutoffHz = v },
                 LicenseFeature.Crossfeed),
-            DspNumber("dsp.stereoWidth", "dsp", 1, 0, 1.5,
+            DspNumber(Lookup("dsp.stereoWidth"),
                 d => d.StereoWidth,
                 (d, v) => d with { StereoWidth = v },
                 LicenseFeature.StereoWidth),
-            DspBool("dsp.concertHallEnabled", "dsp", false,
+            DspBool(Lookup("dsp.concertHallEnabled"),
                 d => d.ConcertHallEnabled,
                 (d, v) => d with { ConcertHallEnabled = v }),
-            EnumSpec("dsp.sceneEqualizer", "dsp", SceneEqualizers, "Personal",
+            EnumSpec(Lookup("dsp.sceneEqualizer"),
                 () => Enum.IsDefined(AppSettings.SceneEqualizer) ? AppSettings.SceneEqualizer.ToString() : "Personal",
                 (batch, idx, _) =>
                 {

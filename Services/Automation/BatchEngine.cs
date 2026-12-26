@@ -14,8 +14,10 @@ namespace WinUIMusicPlayer.Services.Automation;
 // 两种宿主只提供短事务。命令在第一次读取和最终提交之间不持有数据库锁。
 internal sealed partial class BatchEngine(Query query, Registration grant, string local)
 {
-    private readonly BatchCommand _command = query.Batch!;
-    private readonly string _digest = Wire.Digest(JsonSerializer.Serialize(query, AutomationJson.Default.Query));
+    private readonly BatchCommand _command = query.Batch ?? new("apply",
+        "lyric." + Wire.Digest(grant.InstanceId + "|" + query.RequestId), query.Lyric?.PlanHash, query.RequestId, Mode: "atomic");
+    private readonly string _digest = Wire.Digest(JsonSerializer.Serialize(
+        query.Lyric == null ? query : query with { Lyric = query.Lyric.Normalize() }, AutomationJson.Default.Query));
     private readonly List<Work> _work = [];
     private readonly List<FileStream> _sources = [];
     private readonly HashSet<string> _absent = new(StringComparer.OrdinalIgnoreCase);
@@ -111,7 +113,11 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         bool needsRecovery = false;
         try
         {
-            await transaction(false, db =>
+            if (query.Lyric != null)
+            {
+                if (await BeginLyricAsync(transaction, token).ConfigureAwait(false) is { } completed) return completed;
+            }
+            else await transaction(false, db =>
             {
                 Verify(db);
                 result = Receipt(db);
@@ -136,7 +142,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                     await PrepareAsync(item, token).ConfigureAwait(false);
                 }
                 // SQLite 无法锁住未创建的文件。最后一次复核紧邻提交，已读取的来源句柄保留至事务结束。
-                if (_absent.Any(LibraryLocation.Exists)) throw new InvalidDataException("source_changed");
+                if (_absent.Any(LibraryLocation.Exists)) throw new InvalidDataException(query.Lyric == null ? "source_changed" : "plan_changed");
                 var pending = _work.SingleOrDefault(w => w.Files != null);
                 if (pending?.Files is { } operation)
                 {
@@ -162,7 +168,17 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                     if (_previous != Load(db, _command.Id)) throw new InvalidDataException("state_conflict");
                     if (_header.Expires <= Now && _command.Action != "cancel")
                         throw new InvalidDataException("plan_expired");
+                    if (query.Lyric != null)
+                    {
+                        if (_absent.Any(LibraryLocation.Exists)) throw new InvalidDataException("plan_changed");
+                        _ = AutomationPlan.ReferenceTime(grant, query.Lyric.PlanHash!, query.Lyric.PlanToken!);
+                        Stage(db);
+                        _header = _header with { PlanHash = _command.PlanHash!, State = "sealed" };
+                        CheckAtomicLimit();
+                    }
                     result = Commit(db, token);
+                    if (query.Lyric != null && result.Batch?.State != "completed")
+                        throw new InvalidDataException("plan_changed");
                     if (!_command.Writes) return;
                     var json = JsonSerializer.Serialize(result, AutomationJson.Default.BatchResult);
                     if (Encoding.UTF8.GetByteCount(json) > Wire.MaxBytes / 2) throw new InvalidDataException("too_large");
@@ -206,6 +222,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                 mediaGate?.Dispose();
             }
         }
+        if (query.Lyric != null) return LyricCommitted(result!, needsRecovery);
         return new("ok", Batch: needsRecovery ? result! with { Recovery = "recovery_required" } : result);
     }
 
@@ -363,7 +380,8 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
 
     private Dictionary<int, TrackSnapshot> Capture(sqlite3 db)
     {
-        var reader = new LibraryReader(query with { Target = _header.Target, Items = _work.Select(w => w.Proposal).ToArray() },
+        var reader = new LibraryReader(query with { Target = _header.Target, Items = _work.Select(w => w.Proposal).ToArray(),
+            Lyric = query.Lyric ?? (_work.Any(w => w.Plan?.LyricEdit != null) ? new("lyrics get") : null) },
             grant, _pendingTicket);
         reader.Capture(db, _header.Parent == null);
         return reader.Tracks.ToDictionary(s => s.Track.MusicId);
@@ -428,7 +446,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         {
             try
             {
-                if (!reverse)
+                if (!reverse && item.Plan?.LyricEdit == null)
                 {
                     LyricsPlan? built = null;
                     var resolver = new LyricTasks(local, grant, _header.Target, sources: _sources, absent: _absent,
@@ -457,7 +475,7 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
                         contents[i] = baselines[i].Kind switch
                         {
                             "lrc" => item.Plan.Lyrics.NormalizedLyrics!,
-                            "translated_lrc" => item.Plan.Lyrics.NormalizedTranslation!,
+                            "translated_lrc" => item.Plan.Lyrics.NormalizedTranslation ?? item.Plan.LyricEdit!.NativeTranslation!,
                             "pronunciation_lrc" => item.Plan.Lyrics.NormalizedPronunciation!,
                             _ => throw new InvalidDataException("invalid_proposal")
                         };
@@ -475,28 +493,44 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         {
             try
             {
-                TranslationSource? source = null;
-                TranslationPlan? tPlan = null;
-                var resolver = new LyricTasks(local, grant, _header.Target, (basis, text) =>
+                if (item.Plan?.LyricEdit is { } edit)
                 {
-                    source = basis;
-                    item.Translation = text;
-                }, reverse, _sources, _absent, captureTranslationPlan: p => tPlan = p);
-                var preview = await resolver.ResolveAsync(snapshot, false, reverse ? null : proposal, token).ConfigureAwait(false);
-                if (source == null) { item.Conflict = preview.State; return; }
-                if (item.Plan != null)
-                {
-                    var expectedSource = item.Plan.Source!;
-                    bool matches = reverse
-                        ? source.Language == expectedSource.Language && source.Source == expectedSource.Source &&
-                          source.OwnerKind == expectedSource.OwnerKind && source.OwnerId == expectedSource.OwnerId &&
-                          expectedSource.MatchesRevision(source.Revision) && source.OriginalHash == expectedSource.OriginalHash &&
-                          source.SourceHash == expectedSource.SourceHash && source.SourceOrder == expectedSource.SourceOrder &&
-                          source.LocatorHash == expectedSource.LocatorHash
-                        : source == expectedSource;
-                    if (!matches) { item.Conflict = "source_changed"; return; }
+                    if (reverse)
+                    {
+                        var resolved = await ResolveUndoSourceAsync(snapshot, token).ConfigureAwait(false);
+                        if (resolved.Binding != item.Plan.Translation!.OriginalBindingKey)
+                        {
+                            item.Conflict = "source_changed";
+                            return;
+                        }
+                    }
+                    item.Translation = edit.RawTranslation;
                 }
-                item.Plan ??= new(proposal, track.SongId, key, source, null, Translation: tPlan);
+                else
+                {
+                    TranslationSource? source = null;
+                    TranslationPlan? tPlan = null;
+                    var resolver = new LyricTasks(local, grant, _header.Target, (basis, text) =>
+                    {
+                        source = basis;
+                        item.Translation = text;
+                    }, reverse, _sources, _absent, captureTranslationPlan: p => tPlan = p);
+                    var preview = await resolver.ResolveAsync(snapshot, false, reverse ? null : proposal, token).ConfigureAwait(false);
+                    if (source == null) { item.Conflict = preview.State; return; }
+                    if (item.Plan != null)
+                    {
+                        var expectedSource = item.Plan.Source!;
+                        bool matches = reverse
+                            ? source.Language == expectedSource.Language && source.Source == expectedSource.Source &&
+                              source.OwnerKind == expectedSource.OwnerKind && source.OwnerId == expectedSource.OwnerId &&
+                              expectedSource.MatchesRevision(source.Revision) && source.OriginalHash == expectedSource.OriginalHash &&
+                              source.SourceHash == expectedSource.SourceHash && source.SourceOrder == expectedSource.SourceOrder &&
+                              source.LocatorHash == expectedSource.LocatorHash
+                            : source == expectedSource;
+                        if (!matches) { item.Conflict = "source_changed"; return; }
+                    }
+                    item.Plan ??= new(proposal, track.SongId, key, source, null, Translation: tPlan);
+                }
                 if (item.Plan.Translation?.File is { } tFile && _command.Action != "stage")
                 {
                     item.Files = AutomationFiles.PrepareLyrics(snapshot.Path, [tFile],
@@ -697,7 +731,14 @@ internal sealed partial class BatchEngine(Query query, Registration grant, strin
         if (current.SharedSource) return "shared_source";
         if (_header.Parent == null && item.Proposal.Fields != null)
             return MetadataEdits.Conflict(item.Plan!, current);
-        if (item.Proposal.IsLyricsProposal && Selected(item, "lyrics") && current.HasDependentTranslation)
+        if (item.Plan?.LyricEdit != null)
+        {
+            if (previous.Duration != current.Duration || previous.LyricContext != current.LyricContext ||
+                !previous.TranslationRows!.SequenceEqual(current.TranslationRows!)) return "source_changed";
+            if (_header.Parent != null && item.Plan.LyricEdit.Binding is { } binding &&
+                !CheckRebound(current, binding, item.Plan.LyricEdit.Rebound)) return "translation_dependency";
+        }
+        if (item.Plan?.LyricEdit == null && item.Proposal.IsLyricsProposal && Selected(item, "lyrics") && current.HasDependentTranslation)
             return "translation_dependency";
         if (item.Proposal.Lines != null && (previous.Document != current.Document || previous.Kind != current.Kind ||
             previous.SourceKey != current.SourceKey || previous.Revision != current.Revision || previous.Version != current.Version ||

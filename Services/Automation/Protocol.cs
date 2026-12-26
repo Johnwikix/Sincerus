@@ -12,7 +12,7 @@ namespace WinUIMusicPlayer.Services.Automation;
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
     string Location = "", long WriteUntil = 0, bool? RequireFileApproval = null, bool AllowFileWrites = false,
     string CacheRoot = "", bool PronunciationEnabled = false, string PronunciationLanguages = "",
-    string ArtistSplitSymbols = ", ; / 、 & feat. :", bool AutoArtistImage = true);
+    string ArtistSplitSymbols = ", ; / 、 & feat. :", bool AutoArtistImage = true, bool? AutoLyrics = null);
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);
@@ -38,7 +38,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollectionMetadata = false, string? PlaylistInputStamp = null,
     CatalogCommand? Catalog = null, ArtCommand? Art = null, JobCommand? Jobs = null,
-    DiscoveryCommand? Discovery = null, SmartCommand? Smart = null)
+    DiscoveryCommand? Discovery = null, SmartCommand? Smart = null, LyricCommand? Lyric = null, ControlCommand? Control = null)
 {
     internal void Validate()
     {
@@ -51,14 +51,17 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             throw new InvalidDataException("invalid_arguments");
         if ((Command == "catalog") != (Catalog != null) || (Command == "art") != (Art != null) ||
             (Command == "jobs") != (Jobs != null) || (Command == "discovery") != (Discovery != null) ||
-            (Command == "smart") != (Smart != null) ||
-            Command is "catalog" or "art" or "jobs" or "discovery" or "smart" && (Limit != 20 || Target != "zh-CN" || CollectionMetadata || DryRun || IfRevision != null))
+            (Command == "smart") != (Smart != null) || (Command == "lyric") != (Lyric != null) ||
+            (Command == "control") != (Control != null) ||
+            Command is "catalog" or "art" or "jobs" or "discovery" or "smart" or "lyric" or "control" && (Limit != 20 || Target != "zh-CN" || CollectionMetadata || DryRun || IfRevision != null))
             throw new InvalidDataException("invalid_arguments");
         Catalog?.Validate();
         Art?.Validate();
         Jobs?.Validate(RequestId);
         Discovery?.Validate(RequestId);
         Smart?.Validate();
+        Lyric?.Validate(RequestId);
+        Control?.Validate(RequestId);
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
         if (Command == "playlists" && Playlist != null) Playlist.Validate();
@@ -79,7 +82,7 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
             (Command == "versions") != (Versions != null) ||
             (Command == "shaders") != (Shaders != null) ||
             (Command == "maintenance") != (Maintenance != null) ||
-            Command is not ("catalog" or "art" or "jobs" or "discovery" or "smart" or "capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
+            Command is not ("catalog" or "art" or "jobs" or "discovery" or "smart" or "lyric" or "control" or "capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
@@ -180,7 +183,8 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
     CapabilityResult? Capabilities = null, string? Revision = null, string? Publication = null,
     string? RequestId = null, bool? DryRun = null, string? ReceiptState = null, long? ExpiresAt = null,
     CatalogResult? Catalog = null, ArtResult? Art = null, JobResult? Jobs = null,
-    DiscoveryResult? Discovery = null, SmartResult? Smart = null);
+    DiscoveryResult? Discovery = null, SmartResult? Smart = null, LyricResult? Lyric = null,
+    AppControlResult? App = null, OutputControlResult? Output = null, DspControlResult? Dsp = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]

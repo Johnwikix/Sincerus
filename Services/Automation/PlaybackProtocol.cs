@@ -21,7 +21,9 @@ internal sealed record PlaybackCommand(
     int[]? MusicIds = null,
     long[]? QueueEntryIds = null,
     string? InsertMode = null,
-    int? Position = null)
+    int? Position = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Launch = false,
+    long? ExpectedStart = null)
 {
     internal const int MaxIds = 500;
     internal const int MaxPageLimit = 500;
@@ -38,6 +40,7 @@ internal sealed record PlaybackCommand(
         static InvalidDataException Invalid() => new("invalid_arguments");
         void RequireOnly(bool valid) { if (!valid) throw Invalid(); }
 
+        if (Launch && Action is not ("play" or "start") || ExpectedStart != null && (!Launch || ExpectedStart <= 0)) throw Invalid();
         switch (Action)
         {
             case "status":

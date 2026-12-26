@@ -11,6 +11,9 @@ param(
     [switch]$DiscoveryScale,
     [switch]$CatalogOnly,
     [switch]$ArtOnly,
+    [switch]$ControlOnly,
+    [switch]$LyricOnly,
+    [switch]$SavedOnly,
     [switch]$SmartOnly,
     [switch]$DiscoveryOnly,
     [switch]$JobsOnly,
@@ -205,6 +208,21 @@ try {
     if ($CatalogOnly) {
         . "$PSScriptRoot\Mcp.ps1"
         . "$PSScriptRoot\Catalog.ps1"
+        return
+    }
+    if ($ControlOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Control.ps1"
+        return
+    }
+    if ($LyricOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Lyric.ps1"
+        return
+    }
+    if ($SavedOnly) {
+        . "$PSScriptRoot\Mcp.ps1"
+        . "$PSScriptRoot\Saved.ps1"
         return
     }
     if ($SmartOnly) {

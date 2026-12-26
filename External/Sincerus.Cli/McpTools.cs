@@ -24,6 +24,8 @@ internal sealed partial class McpTools(int access)
         .. JobsTools,
         .. DiscoveryTools,
         .. SmartTools,
+        .. LyricTools,
+        .. ControlTools,
         new("capabilities", "Discover commands, execution routes and current grant. Filter by CLI command or request only currently available actions.", Optional: "command available"),
         new("library_status", "Check library, instance and current player grant. Tier 1 is read-only (access=1). Tier 2, Manage library and player (access=3, allowFileWrites=false), can also change settings, export or overwrite external M3U/M3U8 files, delete remote playlists and clear caches. Tier 3, Also write tags and lyrics (access=3, allowFileWrites=true), adds local FLAC/MP3 tag and .lrc writes."),
         new("library_compact", "Inspect reclaimable space, expired CLI batches, and strictly safe orphan rows. Mutating flags (archiveExpired, pruneOrphans, vacuum) require mcp --access write and DB write permission. Never combine dryRun with mutating flags.", Optional: "dryRun archiveExpired pruneOrphans vacuum"),
@@ -45,10 +47,10 @@ internal sealed partial class McpTools(int access)
         new("batch_undo_plan", "Review a reverse block for a stopped forward batch. Offset counts proposals, not fields. Returns batch.undoHash.", "batchId", "offset " + UndoOptions),
         new("batch_undo", "Start compensation with undoHash as planHash and the same settings. Resume the returned child id. Later edits are protected. Undoing file writes requires Tier 3.", "batchId requestId planHash", UndoOptions),
         new("request_status", "Recover the original receipt after a lost response. Use the mutation requestId, not the JSON-RPC id.", "requestId"),
-        new("settings_list", "List safe live application settings (general, appearance, lyrics, desktopLyrics, audio, dsp) with current values, defaults, constraints and license status. Online-only (requires running Sincerus).", Optional: "category"),
-        new("settings_get", "Read one or more safe live application settings by exact key. Online-only (requires running Sincerus).", "keys"),
-        new("settings_set", "Update one or more safe live application settings after validating the entire request and persist immediately. Requires Tier 2+ (Manage library and player or higher) and running Sincerus. Use dryRun=true to preview before/after changes.", "values", "dryRun"),
-        new("settings_reset", "Reset specified setting keys or an entire category to defaults and persist immediately. Pass either keys or category (not both). Requires Tier 2+ and running Sincerus.", Optional: "keys category dryRun"),
+        new("settings_list", "List safe application settings with values, defaults, constraints, offline support and license status. Offline returns saved data only.", Optional: "category"),
+        new("settings_get", "Read up to 64 safe keys. Defaults to live online and saved offline. Request view=saved to compare both.", "keys", "view"),
+        new("settings_set", "Update at most 32 validated settings as one group. Offline accepts only general.defaultEntry and general.defaultPlayList for next start. Preview with dryRun.", "values", "dryRun"),
+        new("settings_reset", "Reset keys or a category to defaults. Offline only general.defaultEntry and general.defaultPlayList are writable. A mixed request is rejected as a whole.", Optional: "keys category dryRun"),
         new("playlists_list", "List playlists in user display order (ascending sortOrder) with song counts and remote sync binding status. Tier 1 hides local M3U8 source paths.", Optional: "search offset limit"),
         new("playlists_get", "Get one playlist summary and paged tracks in display order (0-based position). musicId is the original ID. For exact playback pass resolvedMusicId to playback_start as musicId. Unavailable entries omit resolvedMusicId. Tier 1 hides local M3U8 track paths.", "playlistId", "offset limit"),
         new("playlists_create", "Create a playlist and optionally add tracks by musicId. Tier 2+, no batch undo. Keeps remote sync create intent up to date.", "name", "musicIds pinCueTracks"),
@@ -69,11 +71,11 @@ internal sealed partial class McpTools(int access)
         new("playlists_remote_sync", "Trigger immediate remote sync (or push=true) for a playlist-sync-enabled sourceId (may also drain pending favorites/playback sync on that source). Online-only, tier 2+.", "sourceId", "push"),
         new("playback_status", "Read current playback state, track brief (format/sampleRate/bitDepth/bitRate/channels, no file paths), position, volume, play mode and queue summary. Online-only.", Optional: ""),
         new("playback_queue_list", "Page the current playback queue in playback order (0-based position) with queueEntryId and isCurrent. Online-only.", Optional: "offset limit"),
-        new("playback_control", "Send playback transport control (play, pause, toggle, next, previous). Online-only, tier 2+.", "action"),
+        new("playback_control", "Send playback transport control (play, pause, toggle, next, previous). launch=true can start the player in background for play only. Tier 2+.", "action", "launch"),
         new("playback_seek", "Seek the current track to positionMs (clamped to track duration). Online-only, tier 2+.", "positionMs"),
         new("playback_volume", "Set playback volume (0 to 100). Online-only, tier 2+.", "volume"),
         new("playback_mode", "Set playback mode (single, list, random, repeat-off, no-repeat). Online-only, tier 2+.", "playMode"),
-        new("playback_start", "Start playing a track (musicId), playlist (playlistId, optional startEntryId), album or artist (exactly one target). Online-only, tier 2+.", Optional: "musicId playlistId startEntryId album artist"),
+        new("playback_start", "Start playing a track (musicId), playlist (playlistId, optional startEntryId), album or artist (exactly one target). launch=true can start the player in background. Tier 2+.", Optional: "musicId playlistId startEntryId album artist launch"),
         new("playback_queue_add", "Append or insert tracks by musicIds into the playback queue (insertMode next|end or explicit 0-based position, mutually exclusive). Online-only, tier 2+.", "musicIds", "insertMode position"),
         new("playback_queue_remove", "Remove queue entries by queueEntryIds. Online-only, tier 2+.", "queueEntryIds"),
         new("playback_queue_reorder", "Reorder the playback queue by placing queueEntryIds first in playback order. Online-only, tier 2+.", "queueEntryIds"),
@@ -92,9 +94,9 @@ internal sealed partial class McpTools(int access)
         new("versions_list", "Page song version groups (default minVersions=2). No file paths.", Optional: "minVersions search offset limit"),
         new("versions_get", "Read one song version group and its member versions (pass songId or musicId, not both). No file paths.", Optional: "songId musicId"),
         new("versions_set_preferred", "Set or clear the preferred playback version for a song group (pass songId or musicId, and preferredMusicId or clear=true). Tier 2+.", Optional: "songId musicId preferredMusicId clear"),
-        new("shaders_list", "List built-in and community HLSL background shaders with status, capabilities, parameter count, active state and plugin folder name. Online-only.", Optional: ""),
-        new("shaders_get", "Read full metadata, current parameter values and choices for one background shader by shaderId. Online-only.", "shaderId"),
-        new("shaders_diagnostics", "List non-Ready background shader diagnostics (manifest/compile/duplicate/quarantined) and startup crash quarantine info. Online-only.", Optional: ""),
+        new("shaders_list", "List built-in and community HLSL background shaders. Offline shows saved selection and static metadata. Runtime status is unknown.", Optional: ""),
+        new("shaders_get", "Read metadata, values and choices for one background shader by shaderId. Offline shows saved parameters only.", "shaderId"),
+        new("shaders_diagnostics", "Inspect live shader diagnostics, or set static=true to validate manifests and resources without running plugins.", Optional: "static"),
         new("shaders_reload", "Force a full rescan and recompile of community background shader plugins. Online-only, tier 2+."),
         new("shaders_select", "Switch the active background shader to a Ready shaderId (never bypasses TDR quarantine). Online-only, tier 2+.", "shaderId"),
         new("shaders_set_params", "Validate and persist one or more shader parameter values (Slider/Toggle 0|1/Choice index) for shaderId. Online-only, tier 2+.", "shaderId params"),
@@ -246,6 +248,7 @@ internal sealed partial class McpTools(int access)
         "minSampleRate" or "minBitDepth" => Integer(1, int.MaxValue),
         "format" => new() { ["type"] = "string", ["pattern"] = "^[A-Za-z0-9]{1,16}$" },
         "position" => Integer(0, int.MaxValue),
+        "launch" => new() { ["type"] = "boolean" },
         "positionMs" => Integer(0, long.MaxValue),
         "volume" => new() { ["type"] = "number", ["minimum"] = 0, ["maximum"] = 100 },
         "action" => new() { ["type"] = "string", ["enum"] = Strings("play", "pause", "toggle", "next", "previous") },
@@ -280,6 +283,8 @@ internal sealed partial class McpTools(int access)
         "search" => new() { ["type"] = "string", ["description"] = "Non-blank substring match (ASCII case-insensitive) against title, artist, album or file path.", ["minLength"] = 1, ["maxLength"] = 128 },
         "cursor" => Text(256),
         "dryRun" or "archiveExpired" or "pruneOrphans" or "vacuum" or "includeRemote" or "pinCueTracks" or "overwrite" or "push" or "favorite" or "apply" or "clear" => new() { ["type"] = "boolean" },
+        "view" => new() { ["type"] = "string", ["enum"] = Strings("saved", "live") },
+        "static" => new() { ["type"] = "boolean" },
         "category" => new() { ["type"] = "string", ["enum"] = Strings(SettingsCategories.All) },
         "keys" => new()
         {
@@ -310,12 +315,17 @@ internal sealed partial class McpTools(int access)
         _ => throw new InvalidOperationException()
     };
 
-    private bool Restricted(Tool tool, string key) => tool.Definition.Kind == Execution.Extension &&
+    private bool Restricted(Tool tool, string key) =>
+        access < 3 && tool.Name == "lyrics_export_lrc" && key is "output" or "overwrite" or "requestId" ||
+        access < 3 && tool.Name == "lyrics_romanize" && key is "apply" or "planHash" or "planToken" or "requestId" or "writeFile" ||
+        tool.Definition.Kind == Execution.Extension &&
         (access < 2 && key is "includePath" or "export" || access < 3 && key is "asJob" or "requestId" ||
          access < 3 && tool.Name == "playlists_generate" && key is "apply" or "planHash" or "planToken");
 
     private JsonObject FieldSchema(Tool tool, string key)
     {
+        if (key != "mode" && LyricActions.Descriptions.Contains(tool.Definition)) return LyricSchema(key, tool.Name);
+        if (key != "mode" && ControlActions.Descriptions.Contains(tool.Definition)) return ControlSchema(key, tool.Name);
         if (key == "mode" || tool.Definition.Kind != Execution.Extension || tool.Name.StartsWith("maintenance_", StringComparison.Ordinal))
             return Schema(key, tool.Name == "batch_preview", tool.Name);
         if (CatalogActions.Descriptions.Contains(tool.Definition)) return CatalogSchema(key, tool.Name);
@@ -342,7 +352,7 @@ internal sealed partial class McpTools(int access)
                     continue;
                 if (!Restricted(tool, key)) properties[key] = FieldSchema(tool, key);
             }
-            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || (tool.Name is "library_doctor" or "playlists_generate" && access >= 3);
+            bool writes = tool.Definition.Mutates || compactWritable || exportWritable || (tool.Name is "library_doctor" or "playlists_generate" or "lyrics_export_lrc" or "lyrics_romanize" && access >= 3);
             list.Add((JsonNode)new JsonObject
             {
                 ["name"] = tool.Name, ["description"] = tool.Description + " " + tool.Definition.Help +
@@ -387,9 +397,12 @@ internal sealed partial class McpTools(int access)
         foreach (string key in tool.RequiredKeys)
             if (!Get(key, out _)) throw Invalid();
 
-        if (tool.Definition.Kind == Execution.Extension && !name.StartsWith("maintenance_", StringComparison.Ordinal))
+        if (tool.Definition.Kind == Execution.Extension && !name.StartsWith("maintenance_", StringComparison.Ordinal) ||
+            LyricActions.Descriptions.Contains(tool.Definition) || ControlActions.Descriptions.Contains(tool.Definition))
         {
-            var extension = CatalogActions.Descriptions.Contains(tool.Definition) ? BindCatalog(name, args) :
+            var extension = LyricActions.Descriptions.Contains(tool.Definition) ? BindLyric(name, args) :
+                ControlActions.Descriptions.Contains(tool.Definition) ? BindControl(name, args) :
+                CatalogActions.Descriptions.Contains(tool.Definition) ? BindCatalog(name, args) :
                 ArtActions.Descriptions.Contains(tool.Definition) ? BindArt(name, args) :
                 DiscoveryActions.Descriptions.Contains(tool.Definition) ? BindDiscovery(name, args) :
                 SmartActions.Descriptions.Contains(tool.Definition) ? BindSmart(name, args) : BindJobs(name, args);
@@ -535,7 +548,7 @@ internal sealed partial class McpTools(int access)
             bool? dryRun = Get("dryRun", out var dryRunNode)
                 ? dryRunNode.ValueKind is JsonValueKind.True or JsonValueKind.False ? dryRunNode.GetBoolean() : throw Invalid()
                 : null;
-            settings = new SettingsCommand(action, category, keys, values, dryRun);
+            settings = new SettingsCommand(action, category, keys, values, dryRun, Str("view"), Details: true);
         }
         PlaylistCommand? playlist = null;
         if (command == "playlists")
@@ -593,7 +606,8 @@ internal sealed partial class McpTools(int access)
                 MusicIds: IntArray("musicIds"),
                 QueueEntryIds: LongArray("queueEntryIds"),
                 InsertMode: Str("insertMode"),
-                Position: OptNum("position"));
+                Position: OptNum("position"), Launch: Flag("launch"));
+            if (playback.Launch && Str("mode") == "offline") throw Invalid();
         }
         StatsCommand? stats = null;
         if (command == "stats")
@@ -671,7 +685,7 @@ internal sealed partial class McpTools(int access)
                 action,
                 ShaderId: Str("shaderId"),
                 Params: paramMap,
-                Keys: StrArray("keys"));
+                Keys: StrArray("keys"), Static: OptFlag("static"));
         }
         MaintenanceCommand? maintenance = null;
         if (command == "maintenance")

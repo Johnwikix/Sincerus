@@ -21,9 +21,9 @@ public sealed record ShaderCompileResult(
 /// </summary>
 public static unsafe partial class D2DShaderCompiler
 {
-    public const string WrapperVersion = "sincerus-hlsl-v1";
+    public const string WrapperVersion = ShaderBytecodeCache.WrapperVersion;
     public const int MaxIncludeDepth = 4;
-    public const int MaxShaderFileBytes = 256 * 1024;
+    public const int MaxShaderFileBytes = ShaderBytecodeCache.MaxShaderFileBytes;
     public const int MaxParameters = 16;
     public const int MaxStaticTextures = 4;
 
@@ -218,25 +218,7 @@ public static unsafe partial class D2DShaderCompiler
         BackgroundShaderRenderConfig render,
         IReadOnlyList<ShaderTextureBinding> textures,
         IReadOnlyList<ShaderParameterDefinition> parameters)
-    {
-        var sb = new StringBuilder(256);
-        sb.Append(WrapperVersion)
-          .Append("|art=").Append(capabilities.NeedsArtwork ? '1' : '0')
-          .Append("|aud=").Append(capabilities.NeedsAudio ? '1' : '0')
-          .Append("|hdr=").Append(render.HdrMode == BackgroundShaderHdrMode.Native ? 'n' : 's')
-          .Append("|tex=");
-        for (int i = 0; i < textures.Count; i++)
-        {
-            var tex = textures[i];
-            sb.Append(tex.Slot).Append(':').Append(tex.LinearFilter ? 'L' : 'N').Append(tex.WrapAddress ? 'W' : 'C').Append(',');
-        }
-        sb.Append("|params=");
-        for (int i = 0; i < parameters.Count; i++)
-        {
-            sb.Append(parameters[i].Key).Append(':').Append((int)parameters[i].Type).Append(',');
-        }
-        return sb.ToString();
-    }
+        => ShaderBytecodeCache.BuildCompileSignature(capabilities, render, textures, parameters);
 
     public static string BuildWrappedSource(
         string userSource,

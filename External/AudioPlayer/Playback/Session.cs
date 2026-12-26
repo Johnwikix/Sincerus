@@ -130,6 +130,8 @@ internal sealed class Session : IRenderSource, IDisposable
         if (HasStandbyBuffer) _pcmRing!.EnableStandbyRefill();
     }
 
+    internal int DecoderInputRate => _pcm?.InputSampleRate ?? 0;
+    internal int DecoderOutputRate => _pcm?.DecodeRate ?? 0;
     public RenderKind Kind { get; }
     public int Channels { get; }
     public bool DitherEnabled => Kind == RenderKind.Pcm && Volatile.Read(ref _dspEnabled) && Effects?.DitherEnabled == true;

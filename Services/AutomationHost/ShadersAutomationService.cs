@@ -1,4 +1,5 @@
 using System;
+using static WinUIMusicPlayer.Services.Automation.SavedShaders;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -57,57 +58,7 @@ public sealed class ShadersAutomationService(
         var (activeId, paramSnapshot) = await RunOnUiAsync(() =>
             (appState.Preferences.BackgroundShaderId, appState.Preferences.Appearance.GetShaderParamsSnapshot(desc.Id)),
             token).ConfigureAwait(false);
-        string culture = CultureInfo.CurrentUICulture.Name;
-
-        var parameters = new List<ShaderParameterInfo>(desc.Parameters.Count);
-        foreach (var p in desc.Parameters)
-        {
-            List<ShaderParameterOptionInfo>? choices = null;
-            if (p.Type == ShaderParameterType.Choice && p.Choices is { Count: > 0 })
-            {
-                choices = new List<ShaderParameterOptionInfo>(p.Choices.Count);
-                for (int i = 0; i < p.Choices.Count; i++)
-                    choices.Add(new(i, p.ResolveChoiceLabel(i, culture)));
-            }
-            double current = paramSnapshot != null && paramSnapshot.TryGetValue(p.Key, out double val) && double.IsFinite(val)
-                ? val
-                : p.DefaultValue;
-            parameters.Add(new(
-                Key: p.Key,
-                Type: p.Type.ToString().ToLowerInvariant(),
-                Label: p.ResolveLabel(culture),
-                DefaultValue: p.DefaultValue,
-                CurrentValue: current,
-                Min: p.Min,
-                Max: p.Max,
-                Step: p.Step,
-                Choices: choices));
-        }
-
-        var detail = new ShaderDetailInfo(
-            Id: desc.Id,
-            Name: desc.ResolveLocalizedName(culture),
-            Description: desc.ResolveLocalizedDescription(culture),
-            IsBuiltIn: desc.IsBuiltIn,
-            Status: desc.Status.ToString(),
-            Version: desc.Version,
-            Author: desc.Author,
-            NeedsArtwork: desc.Capabilities.NeedsArtwork,
-            NeedsAudio: desc.Capabilities.NeedsAudio,
-            HdrMode: desc.Render.HdrMode.ToString(),
-            RenderScale: desc.Render.RenderScale,
-            PostBlurRatio: desc.Render.PostBlurRatio,
-            PreviewTime: desc.Render.PreviewTime,
-            IsActive: string.Equals(desc.Id, activeId, StringComparison.OrdinalIgnoreCase),
-            Parameters: parameters,
-            FolderName: ExtractFolderName(desc.PluginDirectory),
-            ContentHash: desc.ContentHash,
-            ErrorMessage: desc.ErrorMessage);
-
-        return new("ok", Shaders: new(
-            "get",
-            ActiveShaderId: activeId,
-            Shader: detail));
+        return ToDetail(desc, activeId, paramSnapshot);
     }
 
     private async Task<Reply> DiagnosticsAsync(bool canExposePaths, CancellationToken token)
@@ -266,28 +217,6 @@ public sealed class ShadersAutomationService(
             }
         }
         return list;
-    }
-
-    private static ShaderSummaryInfo ToSummary(BackgroundShaderDescriptor d, string activeId, string culture) => new(
-        Id: d.Id,
-        Name: d.ResolveLocalizedName(culture),
-        IsBuiltIn: d.IsBuiltIn,
-        Status: d.Status.ToString(),
-        Version: d.Version,
-        Author: d.Author,
-        NeedsArtwork: d.Capabilities.NeedsArtwork,
-        NeedsAudio: d.Capabilities.NeedsAudio,
-        ParameterCount: d.Parameters.Count,
-        IsActive: string.Equals(d.Id, activeId, StringComparison.OrdinalIgnoreCase),
-        FolderName: ExtractFolderName(d.PluginDirectory),
-        ErrorMessage: d.Status == BackgroundShaderStatus.Ready ? null : d.ErrorMessage);
-
-    private static string? ExtractFolderName(string? directory)
-    {
-        if (string.IsNullOrWhiteSpace(directory)) return null;
-        string trimmed = Path.TrimEndingDirectorySeparator(directory);
-        string name = Path.GetFileName(trimmed);
-        return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 
     private static async Task RunOnUiAsync(Action action, CancellationToken token)

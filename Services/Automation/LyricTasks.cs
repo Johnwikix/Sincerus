@@ -13,7 +13,7 @@ using WinUIMusicPlayer.Services.Lyrics;
 
 namespace WinUIMusicPlayer.Services.Automation;
 
-internal sealed class LyricTasks(string local, Registration grant, string target,
+internal sealed partial class LyricTasks(string local, Registration grant, string target,
     Action<TranslationSource, string>? capture = null, bool undo = false,
     List<FileStream>? sources = null, HashSet<string>? absent = null,
     Action<LyricsPlan>? captureLyrics = null, Action<TranslationPlan>? captureTranslationPlan = null)
@@ -730,7 +730,11 @@ internal sealed class LyricTasks(string local, Registration grant, string target
     internal static string Canonical(string name) => LyricsDocumentPolicy.CanonicalLanguage(name);
 
     // 不调用播放器带清理副作用的 TryGet。只验证请求语言及既有同义键。
-    private async Task<bool> HasCacheAsync(string hash, string language, CancellationToken token)
+    private async Task<bool> HasCacheAsync(string hash, string language, CancellationToken token) =>
+        await CachedTranslationAsync(hash, language, null, token).ConfigureAwait(false) != null;
+
+    private async Task<(string Text, bool Manual)?> CachedTranslationAsync(string hash, string language,
+        string? native, CancellationToken token)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { language };
         if (language == "简体中文") names.Add("zh-CN");
@@ -756,9 +760,10 @@ internal sealed class LyricTasks(string local, Registration grant, string target
             if (root.TryGetProperty("OverrideSourceHash", out var basis) &&
                 basis.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)) throw new InvalidDataException();
             if (LyricsTranslationPipeline.MatchesSource(manual.ValueKind == JsonValueKind.True,
-                basis.ValueKind == JsonValueKind.String ? basis.GetString() : null, null)) return true;
+                basis.ValueKind == JsonValueKind.String ? basis.GetString() : null, native))
+                return (translation.GetString()!, manual.ValueKind == JsonValueKind.True);
         }
-        return false;
+        return null;
     }
 
     private bool LocalFile(string path)
@@ -775,6 +780,7 @@ internal sealed class LyricTasks(string local, Registration grant, string target
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
         sources?.Add(stream);
         await using var transient = sources == null ? stream : null;
+        _ = AutomationIdentity.Key(stream.SafeFileHandle, path);
         if (stream.Length > max) throw new InvalidDataException();
         var bytes = new byte[stream.Length];
         await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);

@@ -53,7 +53,7 @@ internal static partial class Commands
             "owner_busy" or "not_ready" or "timeout" or "online_required" or "remote_connection_failed" => 4,
             "outcome_unknown" => 7,
             "storage_error" or "too_large" or "storage_full" or "remote_invalid_response" => 8,
-            "queue_cleared_pause_unconfirmed" or "state_conflict" or "context_changed" or "analysis_missing" or "request_reused" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
+            "queue_cleared_pause_unconfirmed" or "state_conflict" or "queue_empty" or "no_playable_items" or "device_failed" or "context_changed" or "analysis_missing" or "request_reused" or "plan_expired" or "plan_changed" or "already_undone" or "editor_busy" or "playlist_not_found" or "not_found" or "file_exists" or "file_changed" or "remote_account_changed" or "remote_source_unavailable" or "remote_rejected" => 5,
             _ => 6
         };
     }
@@ -81,6 +81,8 @@ internal static partial class Commands
                 query = query with { CollectionMetadata = true };
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(query, AutomationJson.Default.Query);
             if (payload.Length > Wire.MaxBytes) throw new InvalidDataException("too_large");
+            if (query.Control?.Command.StartsWith("app ", StringComparison.Ordinal) == true || query.Playback?.Launch == true)
+                return await ExecuteAppAsync(query, mode, timeout.Token);
             var reply = mode == "offline" ? null : await RequestAsync(description.Mutates, payload, timeout.Token);
             if (reply == null && mode == "online") return new("not_ready");
             if (reply == null && description.OnlineOnly) return new("online_required");
@@ -184,10 +186,31 @@ internal static partial class Commands
             }, write, grant);
         }
 
+        if (query.Control != null || description.Kind == Execution.Saved)
+        {
+            using var owner = LibraryOwnership.TryAcquireOffline(location, Validate) ?? throw new InvalidDataException("owner_busy");
+            void Verify()
+            {
+                token.ThrowIfCancellationRequested();
+                Validate(owner.ActivePath);
+                if (grant != AutomationIdentity.Load(location.Local)) throw new UnauthorizedAccessException();
+                AutomationCommands.Authorize(description, grant);
+                LibraryProbe.WithDatabase(owner.ActivePath, (db, _) =>
+                {
+                    new LibraryReader(new Query("status"), grant).CheckAccess(db);
+                    return true;
+                }, false, grant);
+            }
+            Verify();
+            if (query.Control != null) return ControlActions.Snapshot(query.Control, location.Local);
+            if (query.Settings != null) return SavedSettings.Execute(query.Settings, location.Local, Verify, token);
+            return SavedShaders.Execute(query.Shaders!, location.Local, token);
+        }
+
         if (query.Command == "compact")
             return await Task.Run(() => CompactOffline(location, grant, Validate, query.Compact ?? new CompactOptions(), token), token);
 
-        if (query.Batch != null)
+        if (query.Batch != null || query.Lyric != null)
         {
             var engine = new BatchEngine(query, grant, location.Local);
             return await engine.ExecuteAsync((write, action) =>
@@ -367,6 +390,8 @@ internal static partial class Commands
         if (args.Length >= 2)
         {
             string action = args[0] + " " + args[1];
+            if (ControlActions.Descriptions.Any(d => d.Command == action)) return ParseControl(args);
+            if (LyricActions.Descriptions.Any(d => d.Command == action)) return ParseLyric(args);
             if (DiscoveryActions.Descriptions.Any(d => d.Command == action)) return ParseDiscovery(args);
             if (SmartActions.Descriptions.Any(d => d.Command == action)) return ParseSmart(args);
             if (CatalogActions.Descriptions.Any(d => d.Command == action)) return ParseCatalog(args);
@@ -545,6 +570,7 @@ internal static partial class Commands
         string action = args[1];
         int start = 2;
         string? category = null;
+        string? view = null;
         string[]? keys = null;
         Dictionary<string, JsonElement>? values = null;
         string? input = null;
@@ -585,6 +611,7 @@ internal static partial class Commands
                 case "--mode" when value is "offline" or "online" or "auto":
                     mode = value;
                     break;
+                case "--view" when action == "get": view = value; break;
                 case "--category" when action is "list" or "reset":
                     if (keys != null) throw Invalid();
                     category = value;
@@ -625,7 +652,8 @@ internal static partial class Commands
             Category: category,
             Keys: keys,
             Values: values,
-            DryRun: dryRun ? true : null);
+            DryRun: dryRun ? true : null,
+            View: view, Details: true);
         var query = new Query("settings", Settings: settings);
         query.Validate();
         return (query, mode);
@@ -837,6 +865,7 @@ internal static partial class Commands
         int[]? musicIds = null;
         long[]? queueEntryIds = null;
         string? insertMode = null;
+        bool launch = false;
         int? position = null;
         string mode = "auto";
 
@@ -857,6 +886,7 @@ internal static partial class Commands
             string option = args[i];
             if (!seen.Add(option)) throw Invalid();
             if (option == "--json") continue;
+            if (option == "--launch") { launch = true; continue; }
             if (++i >= args.Length) throw Invalid();
             string value = args[i];
             switch (option)
@@ -899,7 +929,8 @@ internal static partial class Commands
             MusicIds: musicIds,
             QueueEntryIds: queueEntryIds,
             InsertMode: insertMode,
-            Position: position);
+            Position: position, Launch: launch);
+        if (launch && mode == "offline") throw Invalid();
         var query = new Query("playback", Playback: playback);
         query.Validate();
         return (query, mode);
@@ -1096,6 +1127,7 @@ internal static partial class Commands
         string action = args[1];
         int start = 2;
         string? shaderId = null;
+        bool staticCheck = false;
         Dictionary<string, double>? paramMap = null;
         string? input = null;
         string[]? keys = null;
@@ -1112,6 +1144,7 @@ internal static partial class Commands
         {
             string option = args[i];
             if (option != "--param" && !seen.Add(option)) throw Invalid();
+            if (option == "--static" && action == "diagnostics") { staticCheck = true; continue; }
             if (option == "--json") continue;
             if (++i >= args.Length) throw Invalid();
             string value = args[i];
@@ -1171,7 +1204,7 @@ internal static partial class Commands
             }
         }
 
-        var shaders = new ShadersCommand(action, shaderId, paramMap, keys);
+        var shaders = new ShadersCommand(action, shaderId, paramMap, keys, Static: staticCheck ? true : null);
         var query = new Query("shaders", Shaders: shaders);
         query.Validate();
         return (query, mode);

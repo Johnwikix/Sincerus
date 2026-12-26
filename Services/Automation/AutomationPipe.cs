@@ -29,7 +29,13 @@ internal static class AutomationPipe
     {
         bool ok = server ? GetNamedPipeClientProcessId(pipe.SafePipeHandle, out int pid) :
             GetNamedPipeServerProcessId(pipe.SafePipeHandle, out pid);
-        if (!ok || !ProcessIdToSessionId(pid, out int session) || session != Session)
+        if (!ok) throw new UnauthorizedAccessException();
+        VerifyProcess(pid);
+    }
+
+    internal static void VerifyProcess(int pid)
+    {
+        if (!ProcessIdToSessionId(pid, out int session) || session != Session)
             throw new UnauthorizedAccessException();
         using var handle = OpenProcess(0x1000, false, pid);
         uint length = 128;

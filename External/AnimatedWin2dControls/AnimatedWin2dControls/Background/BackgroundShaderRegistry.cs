@@ -26,42 +26,11 @@ public sealed class BackgroundShaderRegistry
 
     public BackgroundShaderRegistry()
     {
-        _builtInDescriptors = (BackgroundShaderDescriptor[])
-        [
-            CreateBuiltIn(BackgroundShaderId.Fluid, "Fluid", "流体", BackgroundShaderCapabilities.None),
-            CreateBuiltIn(BackgroundShaderId.PS3XMB, "PS3 XMB", "PS3 XMB", BackgroundShaderCapabilities.None),
-            CreateBuiltIn(BackgroundShaderId.RotatingMesh, "Rotating Mesh", "旋转网格", new BackgroundShaderCapabilities(NeedsArtwork: true, NeedsAudio: false)),
-            CreateBuiltIn(BackgroundShaderId.LiquidFlow, "Liquid Flow", "液体流动", BackgroundShaderCapabilities.None),
-            CreateBuiltIn(BackgroundShaderId.WavyBackground, "Wavy Background", "波浪背景", BackgroundShaderCapabilities.None),
-        ];
+        _builtInDescriptors = BackgroundShaderCatalog.BuiltIns();
 
         _builtInMap = _builtInDescriptors.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
         _allDescriptors = _builtInDescriptors;
         _descriptorMap = new Dictionary<string, BackgroundShaderDescriptor>(_builtInMap, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static BackgroundShaderDescriptor CreateBuiltIn(
-        string id,
-        string defaultName,
-        string zhName,
-        BackgroundShaderCapabilities capabilities)
-    {
-        return new BackgroundShaderDescriptor(
-            Id: id,
-            IsBuiltIn: true,
-            Status: BackgroundShaderStatus.Ready,
-            Version: "1.0.0",
-            Author: "Sincerus",
-            LocalizedNames: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["default"] = defaultName,
-                ["en"] = defaultName,
-                ["zh-CN"] = zhName,
-            },
-            LocalizedDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            Capabilities: capabilities,
-            Render: BackgroundShaderRenderConfig.Default,
-            Parameters: []);
     }
 
     public IReadOnlyList<BackgroundShaderDescriptor> GetDescriptors()

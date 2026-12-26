@@ -27,11 +27,21 @@
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
     <Compile Include="../../Services/Automation/*.cs" />
+    <Compile Include="../../Services/Shaders/ShaderPluginManifest.cs;../../Services/Shaders/ShaderDirectoryScanner.cs;../../Services/Shaders/ShaderQuarantineStore.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Background/Hlsl/ShaderBytecodeCache.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/PlaybackSpectrumOptions.cs" />
+    <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Background/BackgroundShaderId.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Background/BackgroundShaderModels.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Enums/BackgroundShaderMode.cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
+    <Compile Include="../../Model/DspQuickPreset.cs;../../Model/CurvePreset.cs" />
     <Compile Include="../../Model/Recommendations/*.cs" />
     <Compile Include="../../Services/Recommendations/*.cs" Exclude="../../Services/Recommendations/CommunitySeedQuery.cs;../../Services/Recommendations/HomeListeningQuery.cs;../../Services/Recommendations/RecommendationStateRepository.cs" />
     <Compile Include="../../Services/AudioAnalysis/AudioPreferenceScorer.cs;../../Services/AudioAnalysis/AudioNeighborProfile.cs;../../Services/AudioAnalysis/AnalysisSourceSql.cs;../../Services/AudioAnalysis/Core/FeatureMath.cs" />
     <Compile Include="../../Services/ListeningSql.cs;../../Services/ListeningSummaryQuery.cs;../../Services/ListeningReportQuery.cs;../../Model/Stats/ListeningReport.cs" />
     <Compile Include="../../Utils/SourceAudioFormat.Quality.cs;../../Utils/WaveSourceFormat.cs;../../Utils/MusicPlaylistEntry.cs;../../Services/LastFm/LastFmTrackIdentity.cs;../../Services/FavoriteM3u8Catalog.cs;../../Utils/MusicPlaylistFile.Shared.cs" />
+    <PackageReference Include="LibNMeCab" Version="0.10.2" />
+    <PackageReference Include="csharp-kana" Version="1.0.2" />
+    <PackageReference Include="csharp-pinyin" Version="1.0.1" />
+    <Compile Include="../../Services/Lyrics/LyricsRomanizer.cs;../../Services/Lyrics/KoreanRomanizer.cs" />
     <Compile Include="../../Model/LyricsDocument.cs;../../Model/LyricsSourcePriority.cs" />
     <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsFilePolicy.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs" />
     <Compile Include="../../Services/Llm/LyricsTranslationPipeline.Preparation.cs;../../Services/Llm/LlmTranslationException.cs" />

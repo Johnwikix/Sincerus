@@ -20,6 +20,8 @@ internal sealed partial class BatchEngine
         if (_header.OnlyMusicId is { } id && id != item.Proposal.MusicId) return false;
         if (_header.OnlyFields == null) return true;
         string[] keys = _header.OnlyFields.Split(',');
+        if (item.Plan?.LyricEdit?.Track == "pronunciation" && Array.IndexOf(keys, "pronunciation") >= 0)
+            return field is null or "lyrics";
         if (field != null) return Array.IndexOf(keys, field) >= 0;
         if (item.Proposal.Fields != null) return item.Proposal.Fields.Keys.Any(k => Array.IndexOf(keys, k) >= 0);
         if (item.Proposal.IsLyricsProposal)
@@ -196,7 +198,7 @@ internal sealed partial class BatchEngine
         {
             bool hasFiles = lp.Files is { Length: > 0 };
             long? backup = hasFiles ? lp.Files!.Sum(f => f.BackupBytes) : null;
-            return new(lp.Source.Storage, hasFiles ? LyricTasks.SidecarLrcPath(item.Snapshot?.Path ?? "") : null,
+            return new(lp.Source.Storage, hasFiles && item.Plan.LyricEdit?.Track != "pronunciation" ? LyricTasks.SidecarLrcPath(item.Snapshot?.Path ?? "") : null,
                 lp.Source.Override && (lp.Source.ExistingSource != "none" || hasFiles && lp.Files!.Any(f => f.Existed)),
                 backup, lp.NormalizedTranslation != null,
                 hasFiles && lp.NormalizedTranslation != null ? LyricTasks.SidecarTranslatedLrcPath(item.Snapshot?.Path ?? "") : null,
@@ -299,7 +301,8 @@ internal sealed partial class BatchEngine
                 return null;
             }
             if (originalLyric && item.Plan?.Lyrics is { } undoLp && undoLp.Source.Storage != "file" && !undoLp.Source.Instrumental &&
-                track?.VersionOverrideRow?.PronunciationLyrics != undoLp.NormalizedPronunciation)
+                (track.VersionOverrideRow?.PronunciationLyrics != undoLp.NormalizedPronunciation ||
+                    item.Plan.LyricEdit is { } direct && track.VersionOverrideRow?.TranslatedLyrics != direct.NativeTranslation))
             {
                 state = "ownership_changed";
                 return null;
@@ -308,7 +311,7 @@ internal sealed partial class BatchEngine
             {
                 var lpFile = item.Plan.Lyrics;
                 string bindingKey = lpFile.OriginalBindingKey ?? "";
-                var row = track?.TranslationRows?.FirstOrDefault(r =>
+                var row = track.TranslationRows?.FirstOrDefault(r =>
                     r.LanguageKey == _header.Target && r.OriginalBindingKey == bindingKey);
                 if (row is not { StorageKind: "file", Provenance: "Automation", Suppressed: 0 } ||
                     (lpFile.TranslationFileHashAfter != null && !string.Equals(row.TranslationFileHash, lpFile.TranslationFileHashAfter, StringComparison.Ordinal)))
@@ -321,7 +324,7 @@ internal sealed partial class BatchEngine
             {
                 var tpFile = item.Plan.Translation;
                 string bindingKey = tpFile?.OriginalBindingKey ?? "";
-                var row = track?.TranslationRows?.FirstOrDefault(r =>
+                var row = track.TranslationRows?.FirstOrDefault(r =>
                     r.LanguageKey == _header.Target && r.OriginalBindingKey == bindingKey);
                 if (row is not { StorageKind: "file", Provenance: "Automation", Suppressed: 0 } ||
                     (tpFile?.TranslationFileHashAfter != null && !string.Equals(row.TranslationFileHash, tpFile.TranslationFileHashAfter, StringComparison.Ordinal)))
@@ -580,12 +583,23 @@ internal sealed partial class BatchEngine
                 int format = (int)new Lyrics.LyricsParser().Detect(text);
                 Execute(db, """
                     INSERT INTO VersionLyricsOverride(MusicId,Lyrics,LyricsFormat,TranslatedLyrics,PronunciationLyrics,Revision,SourceKind,SourceKey,Diagnostic)
-                    VALUES(?,?,?,NULL,?,1,'Automation','','')
+                    VALUES(?,?,?,?,?,1,'Automation','','')
                     ON CONFLICT(MusicId) DO UPDATE SET
                         Lyrics=excluded.Lyrics,LyricsFormat=excluded.LyricsFormat,
-                        TranslatedLyrics=NULL,PronunciationLyrics=excluded.PronunciationLyrics,
+                        TranslatedLyrics=excluded.TranslatedLyrics,PronunciationLyrics=excluded.PronunciationLyrics,
                         Revision=VersionLyricsOverride.Revision+1,SourceKind='Automation',SourceKey='',Diagnostic=''
-                    """, musicId, text, format, lp.NormalizedPronunciation);
+                    """, musicId, text, format, change.Item.Plan.LyricEdit?.NativeTranslation, lp.NormalizedPronunciation);
+            }
+        }
+
+        if (change.Item.Plan.LyricEdit?.Rebound is { } rebound)
+        {
+            foreach (var row in rebound)
+            {
+                if (reverse)
+                    RequireOne(db, "DELETE FROM LyricsTranslation WHERE MusicId=? AND LanguageKey=? AND OriginalBindingKey=?",
+                        row.MusicId, row.LanguageKey, row.OriginalBindingKey);
+                else UpsertTranslationRow(db, row with { Revision = 0 });
             }
         }
 
