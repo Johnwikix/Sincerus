@@ -87,6 +87,7 @@
             </Grid>
         </Grid>
         <TextBlock
+            x:Name="TitleText"
             Grid.Row="1"
             Width="158"
             Margin="0,4,0,2"
@@ -100,11 +101,13 @@
             ColumnSpacing="6"
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(IsArtist), Mode=OneWay}">
             <TextBlock
+                x:Name="ArtistText"
                 FontSize="12"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind Music.Author, Mode=OneWay}"
                 TextTrimming="CharacterEllipsis" />
             <TextBlock
+                x:Name="SongCountText"
                 Grid.Column="1"
                 FontSize="12"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

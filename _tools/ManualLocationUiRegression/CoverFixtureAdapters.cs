@@ -16,6 +16,7 @@ namespace WinUIMusicPlayer.View.Controls
     public sealed class EmptyLibraryControl : ContentControl { }
     public sealed class TrackBadges : ContentControl
     {
+        internal void ReleaseTextLayout() { }
         public static readonly DependencyProperty MusicProperty = DependencyProperty.Register(nameof(Music), typeof(Music), typeof(TrackBadges), new PropertyMetadata(null));
         public Music Music { get => (Music)GetValue(MusicProperty); set => SetValue(MusicProperty, value); }
         public Thickness BadgePadding { get; set; }

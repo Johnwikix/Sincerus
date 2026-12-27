@@ -80,7 +80,7 @@ namespace WinUIMusicPlayer.Model
         private int _id;
         internal static long IdentityReads;
         public int Id { get { Interlocked.Increment(ref IdentityReads); return _id; } set => _id = value; }
-        public string Title { get; set; } = "";
+        public string Title { get; set => SetProperty(ref field, value); } = "";
         public string Album { get; set; } = "Album";
         public string Author { get; set; } = "Artist";
         public string Path { get; set; } = "";
@@ -146,6 +146,13 @@ namespace WinUIMusicPlayer.Services
         public Music? LastMusic;
         public long LastEntryId;
         public bool LastExactVersion;
+        internal async Task<bool> TryPlayAsync(Music music, long entryId, bool exactVersion, CancellationToken request)
+        {
+            request.ThrowIfCancellationRequested();
+            await PlayAsync(music, entryId, exactVersion);
+            return true;
+        }
+
         public Task PlayAsync(Music music, long entryId = 0, bool exactVersion = false)
         {
             LastMusic = music;

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using WinRT;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Utils;
+using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.View
@@ -26,6 +27,7 @@ namespace WinUIMusicPlayer.View
         void ILibraryTab.Release()
         {
             Bindings.StopTracking();
+            ListTextLayout.Release(ArtistsGridView);
             ArtistsGridView.ItemsSource = null;
             DetailView?.ReleaseView();
             ZoomedOutGridView.ItemsSource = null;

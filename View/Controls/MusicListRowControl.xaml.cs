@@ -12,7 +12,7 @@ using WinUIMusicPlayer.Services;
 namespace WinUIMusicPlayer.View.Controls;
 
 /// <summary>歌曲列表行的视觉内容；容器选择、菜单和导航由宿主页负责。</summary>
-public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
+public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow, IListTextLayoutOwner
 {
     [ThreadStatic]
     private static (FontFamily Font, double FontSize, bool ScaleEnabled, double Scale, double MinWidth)? _durationMinWidth;
@@ -226,6 +226,17 @@ public sealed partial class MusicListRowControl : UserControl, IAdaptiveTrackRow
         CoverThumbnail.Command = null;
         CoverThumbnail.CommandParameter = parameter;
         CoverThumbnail.Command = command;
+    }
+
+    void IListTextLayoutOwner.ReleaseTextLayout()
+    {
+        ListTextLayout.Clear(MusicTitleText);
+        ListTextLayout.Clear(NarrowAuthorText);
+        ListTextLayout.Clear(AuthorScroll?.Child as TextBlock);
+        ListTextLayout.Clear(AlbumScroll?.Child as TextBlock);
+        ListTextLayout.Clear(TrackNumberText);
+        ListTextLayout.Clear(DurationText);
+        RowTrackBadges?.ReleaseTextLayout();
     }
 
     public void StopAutoScroll()

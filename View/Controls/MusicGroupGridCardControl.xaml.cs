@@ -11,7 +11,7 @@ using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.View.Controls;
 
-public sealed partial class MusicGroupGridCardControl : UserControl
+public sealed partial class MusicGroupGridCardControl : UserControl, IListTextLayoutOwner
 {
     public static readonly DependencyProperty MusicProperty = DependencyProperty.Register(
         nameof(Music), typeof(Music), typeof(MusicGroupGridCardControl),
@@ -67,6 +67,13 @@ public sealed partial class MusicGroupGridCardControl : UserControl
         if (IsLoaded) return;
         Bindings.StopTracking();
         ResetActions();
+    }
+
+    void IListTextLayoutOwner.ReleaseTextLayout()
+    {
+        ListTextLayout.Clear(TitleText);
+        ListTextLayout.Clear(ArtistText);
+        ListTextLayout.Clear(SongCountText);
     }
 
     private CornerRadius GetCoverCornerRadius(bool isArtist) => new(isArtist ? 79 : 10);

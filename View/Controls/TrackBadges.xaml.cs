@@ -36,6 +36,8 @@ public sealed partial class TrackBadges : UserControl
         Unloaded += OnUnloaded;
     }
 
+    internal void ReleaseTextLayout() => ListTextLayout.Clear(QualityText);
+
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
         // 快速重挂时旧 Unloaded 可能在新 Loading 初始化绑定之后才到达。
