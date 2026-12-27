@@ -49,7 +49,24 @@ public sealed partial class MusicGroupGridCardControl : UserControl
     public MusicGroupGridCardControl()
     {
         InitializeComponent();
-        Unloaded += (_, _) => { if (!IsLoaded) ResetActions(); };
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    // 旧 Unloaded 可能晚于重挂时的 Loading，Loaded 再确认一次绑定已启动。
+    private void OnLoaded(object sender, RoutedEventArgs args) => Bindings.Initialize();
+
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (IsLoaded) DispatcherQueue.TryEnqueue(DetachIfUnloaded);
+        else DetachIfUnloaded();
+    }
+
+    private void DetachIfUnloaded()
+    {
+        if (IsLoaded) return;
+        Bindings.StopTracking();
+        ResetActions();
     }
 
     private CornerRadius GetCoverCornerRadius(bool isArtist) => new(isArtist ? 79 : 10);

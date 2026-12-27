@@ -5,6 +5,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using System.ComponentModel;
 using Windows.UI.ViewManagement;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -113,10 +114,43 @@ internal sealed partial class RegressionApplication
         void IBrowsePage.Release() { }
     }
 
+    // Forward the actual Music notifications while observing x:Bind interface subscriptions.
+    private sealed partial class ObservedMusic : Music, INotifyPropertyChanged
+    {
+        internal int Listeners { get; private set; }
+
+        event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
+        {
+            add
+            {
+                PropertyChanged += value;
+                Listeners++;
+            }
+            remove
+            {
+                PropertyChanged -= value;
+                Listeners--;
+            }
+        }
+    }
+
     private async Task CheckHomeReentryAsync(Grid root, HomeViewModel home, Dictionary<string, WeakReference> weak)
     {
-        var music = new Music { Id = 7722 };
+        var music = new ObservedMusic { Id = 7722 };
         var song = new HomeSong(music, "", new[] { music }, home.PlaySongCommand);
+        var reusable = new HomeCarouselTile { Song = song };
+        root.Children.Add(reusable);
+        await Wait(() => reusable.IsLoaded);
+        for (int i = 0; i < 2; i++)
+        {
+            await ReattachAsync(root, reusable, i);
+            music.Title = $"Reattached {i}";
+            Check(((TextBlock)reusable.FindName("TitleText")).Text == music.Title,
+                $"thumbnail still follows title changes after reattachment {i}");
+        }
+        root.Children.Remove(reusable);
+        await Wait(() => !reusable.IsLoaded && music.Listeners == 0);
+
         var host = new BrowseHost
         {
             CreatePage = static type => type == typeof(HomePage) ? new HomePage()
@@ -132,6 +166,23 @@ internal sealed partial class RegressionApplication
         Check(ReferenceEquals(first, host.Content) && home.PlaySongCommand.CanExecute(song),
             "a failed destination restores the previous Home visit");
 
+        var page = (HomePage)first;
+        ((ScrollViewer)page.FindName("ContentScroll")).Visibility = Visibility.Visible;
+        var shelf = (RecommendationShelf)page.FindName("SongsShelf");
+        shelf.Visibility = Visibility.Visible;
+        shelf.ItemsSource = [song];
+        var featured = (FeaturedCarousel)page.FindName("Featured");
+        featured.Visibility = Visibility.Visible;
+        featured.ThumbnailItemsSource = new[] { song, song, song };
+        await Wait(() => Descendants<HomeCarouselTile>(featured).Count(t => t.IsLoaded) == 3
+            && Descendants<HomeSongItem>(shelf).Any(t => t.IsLoaded));
+        var tile = Descendants<HomeCarouselTile>(featured).First();
+        var shelfItem = Descendants<HomeSongItem>(shelf).First();
+        music.Title = "Changed after navigation rollback";
+        Check(music.Listeners > 0 && ((TextBlock)tile.FindName("TitleText")).Text == music.Title
+            && ((TextBlock)shelfItem.FindName("ShelfTitle")).Text == music.Title,
+            "both thumbnail and shelf follow a live song after rollback");
+
         int inactive = 0;
         for (int i = 0; i < 10; i++)
         {
@@ -141,6 +192,8 @@ internal sealed partial class RegressionApplication
             if (i % 2 == 0) root.UpdateLayout();
             await Wait(() => ((HomePage)host.Content).IsLoaded);
             await Task.Delay(40);
+            if (i == 0)
+                Check(music.Listeners == 0, $"retired Home templates and tiles released song listeners, remaining {music.Listeners}");
             if (!home.PlaySongCommand.CanExecute(song)) inactive++;
         }
         host.Shutdown();

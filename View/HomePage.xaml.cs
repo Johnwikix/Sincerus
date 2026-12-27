@@ -94,7 +94,16 @@ public sealed partial class HomePage : Page, IBrowsePage
         _isCurrent = false;
         DeactivateView();
     }
-    void IBrowsePage.Release() => Bindings.StopTracking();
+    void IBrowsePage.Release()
+    {
+        Bindings.StopTracking();
+        Featured.ReleaseSongTemplates();
+        SongsShelf.ReleaseSongTemplates();
+        FamiliarShelf.ReleaseSongTemplates();
+        DiscoveryShelf.ReleaseSongTemplates();
+        SoundalikesShelf.ReleaseSongTemplates();
+        RediscoverShelf.ReleaseSongTemplates();
+    }
 
     private void Page_Loaded(object sender, RoutedEventArgs args) => ActivateView();
 

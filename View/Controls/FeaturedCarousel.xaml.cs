@@ -179,6 +179,12 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
         _lighting.Detach();
         foreach (var shadow in _thumbnailShadows) shadow.Dispose();
     }
+    internal void ReleaseSongTemplates()
+    {
+        HomeSongItem.RecycleTemplates(PrimaryThumbnail);
+        HomeSongItem.RecycleTemplates(SecondaryThumbnail);
+        HomeSongItem.RecycleTemplates(TertiaryThumbnail);
+    }
     private void UnobserveCollections()
     {
         if (_observed is not null) _observed.CollectionChanged -= CollectionChanged;
