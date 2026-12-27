@@ -11,6 +11,8 @@
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../../ViewModel/ConvolutionCurveViewModel*.cs" />
     <Compile Include="../../Model/HeadphoneCatalog.cs" />
+    <Compile Include="../../Model/CurvePreset.cs" />
+    <Compile Include="../../Services/CurvePresetFile.cs" />
     <EmbeddedResource Include="../../Libraries/AutoEq/Headphones.tsv" LogicalName="AutoEq.Headphones.tsv" />
     <Compile Include="../../Services/LicensePolicy.cs" />
     <Compile Include="../../Services/IpcService.CorrectionState.cs" />

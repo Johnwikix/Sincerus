@@ -38,7 +38,6 @@ namespace Microsoft.UI.Dispatching
 }
 namespace WinUIMusicPlayer.Model
 {
-    public sealed record CurvePreset(string Name, string Points, bool AutoHeadroom = true, double TrimDb = 0);
     public static partial class AppSettings
     {
         public static bool IsEqualizerEnabled { get; set; }
@@ -89,12 +88,22 @@ namespace WinUIMusicPlayer.Services
     // Only persistence and IPC are substituted; tests call the production VM and generated commands.
     public class CurvePresetService
     {
+        public string? FilePath { get; set; }
+        public TaskCompletionSource<string?>? PickerGate { get; set; }
+        public Task<string?> PickImportAsync(CancellationToken token) =>
+            PickerGate?.Task.WaitAsync(token) ?? Task.FromResult(FilePath);
+        public Task<string?> PickExportAsync(string name, CancellationToken token) => PickImportAsync(token);
         public List<CurvePreset> Saved { get; private set; } = [];
         public bool FailSave { get; set; }
         public TaskCompletionSource? SaveGate { get; set; }
-        public Task<List<CurvePreset>> LoadAsync() => Task.FromResult(Saved.ToList());
+        public TaskCompletionSource? SaveStarted { get; set; }
+        public bool FailLoad { get; set; }
+        public Task<List<CurvePreset>> LoadAsync() => FailLoad
+            ? Task.FromException<List<CurvePreset>>(new IOException("Simulated load failure"))
+            : Task.FromResult(Saved.ToList());
         public async Task SaveAsync(List<CurvePreset> presets)
         {
+            SaveStarted?.TrySetResult();
             if (SaveGate != null) await SaveGate.Task;
             if (FailSave) throw new IOException("Simulated storage failure");
             Saved = presets.ToList();

@@ -5,8 +5,11 @@ using Microsoft.UI.Dispatching;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -29,6 +32,7 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     private long _editorOutputGeneration;
     private bool _deviceMode;
     private bool _offlineEditing;
+    private bool _presetsLoaded;
     private bool _dirty, _writingSettings;
     private Task _commitTask = Task.CompletedTask;
     private string _preferredPresetName = "";
@@ -65,10 +69,11 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
     public bool CanRemove => _open && CanEdit && _points.Count > 2;
     public bool PreampEditable => CanEdit && !_license.IsFeatureRestricted(LicenseFeature.Preamp);
     public bool ManualGainEnabled => PreampEditable && !AutoPreamp;
-    public bool CanSavePreset => CanEdit && !IsPresetBusy;
-    public bool CanDeletePreset => !_license.IsFeatureRestricted(LicenseFeature.Convolution) && !IsPresetBusy && SelectedPreset != null;
+    public bool CanSavePreset => _open && _presetsLoaded && CanEdit && !IsPresetBusy;
+    public bool CanExportPreset => CanSavePreset && SelectedPreset != null;
+    public bool CanDeletePreset => CanSavePreset && SelectedPreset != null;
     public bool CanUpdatePreset => CanDeletePreset && SelectedPreset!.Points != CorrectionCurve.Encode(_points);
-    public bool CanApplyPreset => CanEdit && CanDeletePreset && (CanUpdatePreset || AppSettings.IsCustomCorrectionDraft);
+    public bool CanApplyPreset => CanDeletePreset && (CanUpdatePreset || AppSettings.IsCustomCorrectionDraft);
     public bool IsPresetBusy
     {
         get => field;
@@ -135,13 +140,16 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _license.StateChanged += LicenseChanged;
         AppSettings.AudioResponseChanged += SettingsChanged;
         ApplyPlaybackState(force: true);
+        _presetsLoaded = false;
         IsPresetBusy = true;
         try
         {
             var presets = await _store.LoadAsync();
             if (!_open) return;
             Presets.Clear(); foreach (var preset in presets) Presets.Add(preset);
-            MatchPreset(); OnPropertyChanged(nameof(PresetPlaceholder));
+            MatchPreset();
+            _presetsLoaded = true;
+            OnPropertyChanged(nameof(PresetPlaceholder));
         }
         catch { if (_open) ErrorMessage = ToolUtils.GetString("CurvePresetError"); }
         finally { IsPresetBusy = false; }
@@ -165,6 +173,19 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         else NotifyPresetActions();
     }
 
+    private Task FinishEditorWorkAsync()
+    {
+        ImportPresetCommand.Cancel();
+        ExportPresetCommand.Cancel();
+        return Task.WhenAll(_openTask, _catalogTask,
+            ImportPresetCommand.ExecutionTask ?? Task.CompletedTask,
+            ExportPresetCommand.ExecutionTask ?? Task.CompletedTask,
+            SavePresetCommand.ExecutionTask ?? Task.CompletedTask,
+            UpdatePresetCommand.ExecutionTask ?? Task.CompletedTask,
+            DeletePresetCommand.ExecutionTask ?? Task.CompletedTask,
+            ApplyPresetCommand.ExecutionTask ?? Task.CompletedTask);
+    }
+
     public async Task StopAsync()
     {
         _stopped = true;
@@ -173,23 +194,15 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _ipc.DspStateChanged -= PlaybackChanged;
         _license.StateChanged -= LicenseChanged;
         AppSettings.AudioResponseChanged -= SettingsChanged;
-        await Task.WhenAll(_openTask, _catalogTask,
-            SavePresetCommand.ExecutionTask ?? Task.CompletedTask,
-            UpdatePresetCommand.ExecutionTask ?? Task.CompletedTask,
-            DeletePresetCommand.ExecutionTask ?? Task.CompletedTask,
-            ApplyPresetCommand.ExecutionTask ?? Task.CompletedTask);
+        await FinishEditorWorkAsync();
         await FlushAsync();
-        if (_dirty) throw new System.IO.IOException("Curve editor final commit failed.");
+        if (_dirty) throw new IOException("Curve editor final commit failed.");
     }
 
     public async Task<bool> CloseAsync()
     {
         _timer.Stop();
-        await Task.WhenAll(_openTask, _catalogTask,
-            SavePresetCommand.ExecutionTask ?? Task.CompletedTask,
-            UpdatePresetCommand.ExecutionTask ?? Task.CompletedTask,
-            DeletePresetCommand.ExecutionTask ?? Task.CompletedTask,
-            ApplyPresetCommand.ExecutionTask ?? Task.CompletedTask);
+        await FinishEditorWorkAsync();
         await FlushAsync();
         if (_dirty) return false;
         _open = false;
@@ -403,6 +416,8 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         OnPropertyChanged(nameof(CanUpdatePreset));
         OnPropertyChanged(nameof(CanApplyPreset));
         OnPropertyChanged(nameof(CanDeletePreset));
+        ImportPresetCommand.NotifyCanExecuteChanged();
+        ExportPresetCommand.NotifyCanExecuteChanged();
         SavePresetCommand.NotifyCanExecuteChanged();
         UpdatePresetCommand.NotifyCanExecuteChanged();
         ApplyPresetCommand.NotifyCanExecuteChanged();
@@ -466,6 +481,80 @@ public sealed partial class ConvolutionCurveViewModel : ObservableObject
         _points.AddRange(CorrectionCurve.Parse(CorrectionCurve.Flat));
         SyncNodes();
         Changed();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSavePreset))]
+    private async Task ImportPresetAsync(CancellationToken token)
+    {
+        if (!CanSavePreset) return;
+        if (Presets.Count >= 100)
+        {
+            ErrorMessage = ToolUtils.GetString("CurvePresetNameError");
+            return;
+        }
+
+        string? outputId = _editorOutputId;
+        long generation = _editorOutputGeneration;
+        bool deviceMode = _deviceMode;
+        bool enabled = CurveEnabled;
+        var draft = Draft;
+        IsPresetBusy = true;
+        try
+        {
+            var path = await _store.PickImportAsync(token);
+            if (path is null || token.IsCancellationRequested || !CanEdit) return;
+            var preset = await CurvePresetFile.ReadAsync(path);
+            if (token.IsCancellationRequested || !CanEdit) return;
+
+            preset = preset with { Name = AvailablePresetName(preset.Name) };
+            await _store.SaveAsync([.. Presets, preset]);
+            Presets.Add(preset);
+            OnPropertyChanged(nameof(PresetPlaceholder));
+            ErrorMessage = "";
+            // Keep the new preset, but never apply it over edits or to a different output.
+            if (token.IsCancellationRequested || !CanEdit || !IsEditingTarget(outputId, deviceMode)) return;
+            // IPC can already have switched devices before the UI processes its notification.
+            if (deviceMode && generation != (_ipc.CurrentDspState?.State.OutputGeneration ?? 0)) return;
+            if (CurveEnabled == enabled && Draft == draft) SelectedPreset = preset;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException)
+        {
+            ErrorMessage = ToolUtils.GetString("CurveImportFailed");
+        }
+        catch { ErrorMessage = ToolUtils.GetString("CurvePresetError"); }
+        finally { IsPresetBusy = false; }
+    }
+
+    private string AvailablePresetName(string name)
+    {
+        string candidate = name;
+        for (int i = 2; Presets.Any(p => string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)); i++)
+        {
+            string suffix = $" ({i})";
+            int length = Math.Min(name.Length, 80 - suffix.Length);
+            if (char.IsHighSurrogate(name[length - 1])) length--;
+            candidate = name[..length] + suffix;
+        }
+        return candidate;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExportPreset))]
+    private async Task ExportPresetAsync(CancellationToken token)
+    {
+        if (!CanExportPreset) return;
+        var preset = SelectedPreset!;
+        IsPresetBusy = true;
+        try
+        {
+            var path = await _store.PickExportAsync(preset.Name, token);
+            if (path is null || token.IsCancellationRequested || !CanEdit) return;
+            await CurvePresetFile.WriteAsync(path, preset);
+            ErrorMessage = "";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch { ErrorMessage = ToolUtils.GetString("EqExportFailed"); }
+        finally { IsPresetBusy = false; }
     }
 
     [RelayCommand(CanExecute = nameof(CanSavePreset))]

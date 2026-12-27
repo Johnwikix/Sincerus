@@ -1918,6 +1918,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>Save new preset</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>Импорт из JSON</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>Экспорт в JSON</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>Экспорт выбранного пресета в JSON</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>Не удалось импортировать пресет коррекции наушников. Проверьте файл JSON, название и контрольные точки.</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>Could not read or save curve presets. Check the file and write access.</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>Use a nonempty, unique name. Up to 100 presets can be saved.</value></data>
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>

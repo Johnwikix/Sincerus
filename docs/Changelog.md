@@ -1,3 +1,8 @@
+## 2026-12-27 耳机校正预设支持 JSON 导入导出
+
+- `CurveEditor.xaml`、`CurveEditor.xaml.cs` 将统一前级增益输入框左对齐，预设操作在窄窗口下自动换行。
+- `ConvolutionCurveViewModel.cs`、`CurvePresetFile.cs`、`CurvePresetService.cs` 支持导入和导出单个曲线预设，同名导入自动加编号，保留本机前级增益和设备绑定。
+
 ## 2026-12-27 减少反复进出歌单详情时的原生合成资源占用
 
 - `Style/BtnStyle.xaml`、`View/Controls/MusicListRowControl.xaml` 将歌曲行六个操作按钮的圆角背景与内容分层，减少重复创建的圆角裁剪，保留主题配色、焦点和按压动效。

@@ -1920,6 +1920,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>保存预设…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>预设名称</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>保存新预设</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>导入 JSON</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>导出 JSON</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>导出所选预设为 JSON</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>无法导入耳机校正预设，请检查 JSON 文件、预设名称和控制点。</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>无法读取或保存曲线预设，请检查文件与写入权限。</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>请使用非空且不重复的名称，最多保存 100 个预设。</value></data>
   <data name="CurveSource" xml:space="preserve"><value>校正来源</value></data>

@@ -1921,6 +1921,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Hazır ayarı kaydet…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Hazır ayar adı</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>Yeni hazır ayarı kaydet</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>JSON içe aktar</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>JSON dışa aktar</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>Seçili hazır ayarı JSON olarak dışa aktar</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>Kulaklık düzeltme hazır ayarı içe aktarılamadı. JSON dosyasını, adı ve kontrol noktalarını denetleyin.</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>Eğri hazır ayarları okunamadı veya kaydedilemedi. Dosyayı ve yazma erişimini denetleyin.</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>Boş olmayan, benzersiz bir ad kullanın. En fazla 100 hazır ayar kaydedilebilir.</value></data>
   <data name="CurveSource" xml:space="preserve"><value>Düzeltme kaynağı</value></data>
