@@ -128,9 +128,9 @@ public class AlbumCoverBehavior : Behavior<Image>, IBehavior
         {
             image.Source = artwork.Source;
             ReleasePrevious(previous);
-            if (_loader?.ArtistGrid is { } grid && artwork.Source is WriteableBitmap bitmap)
+            if (_loader?.BitmapPool is { } pool && artwork.Source is WriteableBitmap bitmap)
             {
-                _bitmapOwner = grid;
+                _bitmapOwner = pool;
                 _ownedBitmap = bitmap;
             }
         }

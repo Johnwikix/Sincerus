@@ -234,7 +234,7 @@ internal static class CoverLoadQueue
 
     internal static async Task<CoverArtwork> EnqueueVisibleAsync(CoverRequest version, DispatcherQueue dispatcher,
         CancellationToken token, int pixelSize, bool prioritize, bool readColor, bool foreground = false,
-        bool thumbnailOnly = false, LibraryCoverScope? artistGrid = null)
+        bool thumbnailOnly = false, LibraryCoverScope? bitmapPool = null)
     {
         var priority = prioritize ? WorkPriority.Priority : foreground ? WorkPriority.Foreground : WorkPriority.Ordinary;
         int size = NormalizeSize(pixelSize);
@@ -279,13 +279,13 @@ internal static class CoverLoadQueue
             if (result.Pixels is not { } pixels) return new(null, default, result.Version);
 
             var color = readColor ? ReadEdgeColor(pixels) : default;
-            if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid);
+            if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token, bitmapPool);
             // WaitAsync can finish while the dispatcher is copying. Exactly one side owns
             // the reservation, even when cancellation races the callback or dispatch fails.
             return await dispatcher.EnqueueAsync(() =>
             {
                 using var copy = Interlocked.Exchange(ref reservation, null);
-                return copy is null ? default : CreateArtwork(result.Version, pixels, color, isFallback, token, artistGrid);
+                return copy is null ? default : CreateArtwork(result.Version, pixels, color, isFallback, token, bitmapPool);
             }, prioritize ? DispatcherQueuePriority.High : DispatcherQueuePriority.Normal)
                 .WaitAsync(token).ConfigureAwait(false);
         }
@@ -295,11 +295,11 @@ internal static class CoverLoadQueue
     // A bitmap belongs to the dispatcher and consumer that requested it. Its native backing
     // storage is independent of all other consumers and of the queue's managed pixel cache.
     private static CoverArtwork CreateArtwork(CoverRequest version, CoverThumbnail.Pixels pixels, Color color, bool isFallback,
-        CancellationToken token, LibraryCoverScope? artistGrid)
+        CancellationToken token, LibraryCoverScope? bitmapPool)
     {
         if (token.IsCancellationRequested || Volatile.Read(ref _stopped) || !version.IsCurrent()) return default;
         // A returned buffer has no active consumer. Always replace every pixel before assigning it.
-        var bitmap = artistGrid?.TakeBitmap(pixels.Width, pixels.Height) ?? new WriteableBitmap(pixels.Width, pixels.Height);
+        var bitmap = bitmapPool?.TakeBitmap(pixels.Width, pixels.Height) ?? new WriteableBitmap(pixels.Width, pixels.Height);
         pixels.Bytes.CopyTo(0, bitmap.PixelBuffer, 0, pixels.Bytes.Length);
         bitmap.Invalidate();
         return new(bitmap, color, version, isFallback, pixels.Width, pixels.Height);

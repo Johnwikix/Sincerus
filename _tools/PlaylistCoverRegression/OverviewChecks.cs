@@ -43,15 +43,15 @@ public sealed partial class App
         var retired = CoverImage(grid, b)!;
         var retiredTitle = (TextBlock)Template(grid, b)!.FindName("TitleText");
         selector.SelectedItem = selector.Items[1];
-        await Until(() => vm.IsListView && HasCover(CoverImage(list, b), 2) && !retired.IsLoaded,
-            "switch to list unloads the grid cover");
+        await Until(() => vm.IsListView && HasCover(CoverImage(list, b), 2) && retired.Source is null,
+            "switch to list releases the grid cover");
         var row = Template(list, b)!;
         var title = (TextBlock)row.FindName("TitleText");
         var count = (TextBlock)row.FindName("SongCountText");
         var play = (Button)row.FindName("PlayBtn");
         var more = (Button)row.FindName("MoreBtn");
         var cover = (Border)row.FindName("CoverBorder");
-        Check(grid.ItemsSource is null && row.ActualHeight >= 56 && cover is { ActualWidth: 40, ActualHeight: 40 }
+        Check(grid.Visibility == Visibility.Collapsed && row.ActualHeight >= 56 && cover is { ActualWidth: 40, ActualHeight: 40 }
             && play is { ActualWidth: 36, ActualHeight: 36 } && more is { ActualWidth: 36, ActualHeight: 36 }
             && Template(list, a)!.FindName("PlayBtn") is Button { IsEnabled: false },
             "compact rows show a cover, two buttons and disabled playback for empty playlists");
@@ -64,6 +64,11 @@ public sealed partial class App
             "hidden grid template must stop tracking the playlist");
         b.Name = "B";
         await CheckHeaderAsync(page, title, count);
+        await CheckHeaderStylesAsync(page, play, more);
+        await Until(() => Template(list, b) is { IsLoaded: true }, "current row restored after header checks");
+        row = Template(list, b)!;
+        play = (Button)row.FindName("PlayBtn");
+        more = (Button)row.FindName("MoreBtn");
         Check(database.TrackReads == 0, "layout/sort/realization must not query playlist tracks");
 
         var available = new PlayListMusicItem { Music = second };
@@ -99,15 +104,17 @@ public sealed partial class App
         await Until(() => menu.IsOpen && menu.Items.Count == 3, "row opens the shared playlist menu");
         Check(!vm.IsInDetailMode, "more actions do not enter detail");
         selector.SelectedItem = selector.Items[0];
-        await Until(() => !menu.IsOpen && !vm.IsListView && list.ItemsSource is null, "switch closes the old menu");
+        await Until(() => !menu.IsOpen && !vm.IsListView && list.Visibility == Visibility.Collapsed, "switch closes the old menu");
 
+        await CheckCoverReuseAsync(page, c, b);
         bool Order(params int[] ids) => vm.DisplayedPlayLists!.Select(p => p.Id).SequenceEqual(ids);
         sort.SelectedIndex = 1;
         await Until(() => Order(3, 1, 2), "ascending names A,B,C");
         sort.SelectedIndex = 0;
         await Until(() => Order(1, 2, 3), "addition order B,C,A");
         sort.SelectedIndex = 3;
-        await Until(() => Order(2, 1, 3) && ReferenceEquals(grid.ItemsSource, shared), "manual order C,B,A");
+        await Until(() => Order(2, 1, 3) && ReferenceEquals(grid.ItemsSource, vm.DisplayedPlayLists) &&
+            vm.DisplayedPlayLists!.SequenceEqual(shared), "manual order C,B,A");
         sort.SelectedIndex = 1;
         var same = new PlayList { Id = 4, Name = "b", SortOrder = 4 };
         var kana = new PlayList { Id = 5, Name = "あ", SortOrder = 5 };
@@ -123,12 +130,13 @@ public sealed partial class App
         await Until(() => Order(2, 1, 3), "reset and queued rename coalesce");
         Check(shared.SequenceEqual(new[] { c, b, a }) && shared.Select(p => p.SortOrder).SequenceEqual(new[] { 1, 2, 3 })
             && database.Writes == writes && database.TrackReads == 2, "sorting leaves manual order and tracks untouched");
-        File.AppendAllText(_resultPath, "PASS: live selectors, detached grid, row playback/filter, menu, CJK ties, rename and reset.\n");
+        File.AppendAllText(_resultPath, "PASS: live selectors, inactive grid, row playback/filter, menu, CJK ties, rename and reset.\n");
         selector.SelectedItem = selector.Items[1];
         await Until(() => list.Items.Count == 3 && Template(list, b) is { IsLoaded: true }, "list reattached");
         await CheckEditingAsync(page, database, c, b, a);
         await CheckProjectionLifetimeAsync();
         await CheckNavigationAsync(host, page, database);
+        CheckCoverPoolLimits();
     }
 
     private async Task CheckHeaderAsync(PlayListPage page, TextBlock title, TextBlock count)
@@ -319,6 +327,81 @@ public sealed partial class App
         File.AppendAllText(_resultPath, "PASS: 5000 playlists, object replacement, coalesced rename and inactive projection.\n");
     }
 
+    private async Task CheckDeepNavigationAsync(PlayListPage page)
+    {
+        var vm = page.ViewModel;
+        var shared = vm.AppViewModel.AllPlayList;
+        const int index = 150;
+        var target = shared[index];
+        static (int First, int Last) Visible(ListViewBase view) => view.ItemsPanelRoot switch
+        {
+            ItemsStackPanel list => (list.FirstVisibleIndex, list.LastVisibleIndex),
+            ItemsWrapGrid grid => (grid.FirstVisibleIndex, grid.LastVisibleIndex),
+            _ => (-1, -1)
+        };
+
+        static async Task SettleAsync()
+        {
+            await PlaylistOrderChecks.FrameAsync();
+            await Task.Delay(250);
+            await PlaylistOrderChecks.FrameAsync();
+        }
+
+        bool preserved = true;
+        foreach (bool useList in new[] { false, true })
+        {
+            ListViewBase view = useList ? page.TestList : page.TestGrid;
+            ListViewBase other = useList ? page.TestGrid : page.TestList;
+            bool ShowsTarget() => Visible(view) is { First: >= 0 and <= index, Last: >= index } &&
+                Template(view, target) is { IsLoaded: true };
+
+            async Task ScrollToTargetAsync()
+            {
+                view.ScrollIntoView(target, ScrollIntoViewAlignment.Leading);
+                await Until(ShowsTarget, "deep item realized before changing layout or edit mode");
+                await SettleAsync();
+                Check(ShowsTarget(), "the anchor was visible and stable before changing layout or edit mode");
+            }
+
+            // Both layouts have a live panel. The hidden one starts at the top, away from the anchor.
+            vm.SetListView(!useList);
+            vm.SetPlaylistSortIndex(1);
+            vm.SetPlaylistSortIndex(3);
+            await Until(() => Visible(other).First == 0 && !ReferenceEquals(other.ItemsSource, shared),
+                "custom browsing still uses the sorted projection");
+            vm.SetListView(useList);
+            await Until(() => Visible(view).First == 0 && ReferenceEquals(view.ItemsSource, vm.DisplayedPlayLists),
+                "active layout displays the custom projection");
+            await ScrollToTargetAsync();
+            vm.SetListView(!useList);
+            vm.SetListView(useList);
+            await SettleAsync();
+            var afterSwitch = Visible(view);
+            preserved &= ShowsTarget();
+
+            await ScrollToTargetAsync();
+            vm.SetPlaylistSortIndex(0);
+            vm.SetListView(!useList);
+            await SettleAsync();
+            var afterSort = Visible(other);
+            preserved &= afterSort.First == 0 && Template(other, shared[0]) is { IsLoaded: true };
+            vm.SetListView(useList);
+            vm.SetPlaylistSortIndex(3);
+            await Until(() => Visible(view).First == 0, "custom order starts at the top before editing");
+
+            await ScrollToTargetAsync();
+            vm.SetEditMode(true);
+            await Until(() => ReferenceEquals(view.ItemsSource, shared), "manual editing uses the shared collection");
+            await SettleAsync();
+            preserved &= ShowsTarget();
+            File.AppendAllText(_resultPath, $"{view.Name} index {index}: same-frame switch {afterSwitch}, sort then switch {afterSort}, edit {Visible(view)}.\n");
+            vm.SetEditMode(false);
+            view.ScrollIntoView(shared[0], ScrollIntoViewAlignment.Leading);
+            await Until(() => Visible(view).First == 0, "restore top of the playlist fixture");
+        }
+        Check(preserved, "keep the anchor on immediate return and edit, reset on explicit sorting");
+    }
+
     private async Task CheckNavigationAsync(Grid host, PlayListPage page, MusicDatabaseService database)
     {
         var vm = page.ViewModel;
@@ -358,14 +441,18 @@ public sealed partial class App
             await Until(() => gridPanel.FirstVisibleIndex == 0 && Template(page.TestGrid, shared[0]) is { IsLoaded: true }, "sorting resets scroll");
             vm.SetListView(true);
             await Until(() => Template(list, shared[0]) is { IsLoaded: true }, "list restores grid scroll anchor");
+            var pool = LibraryCoverScope.Find(page)!;
+            pool.ReturnBitmap(new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(13, 17));
             Check(navigation.Navigate(typeof(Page)), "leave overview");
+            Check(pool.TakeBitmap(13, 17) is null, "inactive overview cannot rent a cover");
             await Until(() => !page.IsLoaded && vm.DisplayedPlayLists is null && list.ItemsSource is null &&
                 page.TestGrid.ItemsSource is null, "leave detaches both controls and VM projection");
             Check(navigation.Navigate(typeof(PlayListPage)), "reenter the cached overview");
+            Check(LibraryCoverScope.Find(page)!.TakeBitmap(13, 17) is null, "reentry starts with no retired buffers");
             await Until(() => Template(list, shared[0])?.FindName("TitleText") is TextBlock { IsLoaded: true } text &&
                 text.Text == shared[0].Name, "reuse restores the list and title");
         }
-        vm.SetPlaylistSortIndex(3);
+        await CheckDeepNavigationAsync(page);
         vm.SetEditMode(true);
         list.SelectedItems.Add(shared[0]);
         var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

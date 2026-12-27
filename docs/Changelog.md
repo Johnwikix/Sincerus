@@ -1,3 +1,10 @@
+## 2026-12-27 稳定播放列表页头并减少切换时的模板与封面分配
+
+- `PlayListPage`、`PlaylistOverviewItem` 恢复页头控件默认高度，排序框按最长译文预留宽度。列表播放和更多按钮沿用轻量背景，补齐悬停、按压和回弹动画。
+- `PlayListViewModel`、`PlaylistOverviewProjection` 和 `PlayListPage` 在浏览时复用排序投影和虚拟化容器，隐藏时暂停绑定并释放封面，手排编辑时切回共享集合。快速切换布局和进入手排编辑时保留当前浏览位置。
+- `LibraryCoverScope`、`VisibleCoverLoader`、`CoverLoadQueue` 和 `AlbumCoverBehavior` 在页面内限量复用已脱离图片控件的位图，完整重写像素后显示，离页清空。
+- [播放列表回归](../_tools/PlaylistCoverRegression/README.md) 覆盖页头尺寸、动画、模板与位图复用。隔离主工程预热后连续 10 轮混合切换未新建总览模板，仍有封面像素复制。
+
 ## 2026-12-27 播放列表总览支持列表视图和独立排序（#38）
 
 - `PlayListPage`、`PlaylistOverviewItem` 和七种语言资源增加紧凑列表、布局切换、排序及编辑时的上移和下移，仅当前布局加载歌单和封面。

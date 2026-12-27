@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.Xaml.Interactivity;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -35,6 +36,8 @@ namespace WinUIMusicPlayer.View
         private bool _isCurrent;
         private bool _restoringSelection;
         private bool _waitingForDetailHeader;
+        private int? _pendingAnchorId;
+        private bool _sortResetPending;
         private long _dragToken;
         private int _visit;
 
@@ -52,6 +55,7 @@ namespace WinUIMusicPlayer.View
 
         void IBrowsePage.Enter(BrowseHost host, bool returning)
         {
+            LibraryCoverScope.SetPlaylistActive(this, true);
             _isCurrent = true;
             ViewModel.ReceiveNavigation();
             ViewModel.SetEditMode(false);
@@ -61,6 +65,7 @@ namespace WinUIMusicPlayer.View
 
         void IBrowsePage.Leave()
         {
+            LibraryCoverScope.SetPlaylistActive(this, false);
             _isCurrent = false;
             _visit++;
             DetachViewHandlers();
@@ -70,6 +75,7 @@ namespace WinUIMusicPlayer.View
 
         void IBrowsePage.Release()
         {
+            CancelAnchorRestore();
             Loaded -= OnLoaded;
             Unloaded -= OnUnloaded;
             Bindings.StopTracking();
@@ -90,6 +96,7 @@ namespace WinUIMusicPlayer.View
             PlaylistViewSelector.SelectionChanged += OnViewSelectionChanged;
             PlaylistSortBox.SelectionChanged += OnSortSelectionChanged;
             AttachActiveView();
+            if (_activeView is { } view) ListViewCentering.ResetScrollPosition(view);
             DetailView.ResetScrollPosition();
         }
 
@@ -108,19 +115,21 @@ namespace WinUIMusicPlayer.View
 
         private void DetachViewHandlers()
         {
+            CancelAnchorRestore();
             if (_activeView is null) return;
             ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             PlaylistViewSelector.SelectionChanged -= OnViewSelectionChanged;
             PlaylistSortBox.SelectionChanged -= OnSortSelectionChanged;
             PlaylistSortBox.IsDropDownOpen = false;
-            DetachActiveView(retireTemplates: !_isCurrent);
+            DetachActiveView();
+            ClearView(PlayListGridView, retireTemplates: !_isCurrent);
+            ClearView(PlayListListView, retireTemplates: !_isCurrent);
         }
 
         private void AttachActiveView()
         {
             ListViewBase view = ViewModel.IsListView ? PlayListListView : PlayListGridView;
             _activeView = view;
-            view.Visibility = Visibility.Visible;
             UpdateViewInteraction(view);
             view.ItemClick += OnItemClick;
             view.RightTapped += OnRightTapped;
@@ -135,14 +144,17 @@ namespace WinUIMusicPlayer.View
                 _hover.CardRecycled += ResetPlaylistCardActions;
                 CoverGridItemHover.SetIsEnabled(PlayListGridView, true);
             }
-            view.ItemsSource = ViewModel.DisplayedPlayLists;
+            if (ReferenceEquals(view.ItemsSource, ViewModel.DisplayedPlayLists))
+                ResumeTemplates(view);
+            else
+                view.ItemsSource = ViewModel.DisplayedPlayLists;
+            view.Visibility = Visibility.Visible;
             ApplyEditMode();
             RestoreSelection();
             view.SelectionChanged += OnSelectionChanged;
-            ListViewCentering.ResetScrollPosition(view);
         }
 
-        private void DetachActiveView(bool retireTemplates)
+        private void DetachActiveView()
         {
             if (_activeView is not { } view) return;
             _activeView = null;
@@ -174,7 +186,39 @@ namespace WinUIMusicPlayer.View
             SetReorderEnabled(view, false);
             ClearSelection(view);
             view.SelectionMode = ListViewSelectionMode.None;
-            // 清空源时宿主可能已经离树。显式回收当前模板，避免旧对象继续通知缓存的页面。
+            view.Visibility = Visibility.Collapsed;
+        }
+
+        // 仅在页内切换时复用原生虚拟化面板。暂停已实现模板，避免隐藏项监听改名或继续持有封面。
+        private static void PauseTemplates(ListViewBase view)
+        {
+            if (view.ItemsPanelRoot is not { } panel) return;
+            foreach (var child in panel.Children)
+            {
+                if (child is not SelectorItem { ContentTemplateRoot: PlaylistOverviewItem root }) continue;
+                XamlBindingHelper.GetDataTemplateComponent(root)?.Recycle();
+                if (root.FindName("PlaylistCover") is Image image &&
+                    image.GetValue(Interaction.BehaviorsProperty) is BehaviorCollection { Count: > 0 } behaviors &&
+                    behaviors[0] is AlbumCoverBehavior cover)
+                    cover.Music = null;
+            }
+        }
+
+        private static void ResumeTemplates(ListViewBase view)
+        {
+            if (view.ItemsPanelRoot is not { } panel) return;
+            foreach (var child in panel.Children)
+            {
+                if (child is not SelectorItem { ContentTemplateRoot: PlaylistOverviewItem root, Content: PlayList item } container) continue;
+                int index = view.IndexFromContainer(container);
+                if (index < 0 || index >= view.Items.Count || !ReferenceEquals(view.Items[index], item)) continue;
+                XamlBindingHelper.GetDataTemplateComponent(root)?.ProcessBindings(item, index, 0, out _);
+            }
+        }
+
+        private static void ClearView(ListViewBase view, bool retireTemplates)
+        {
+            if (view.ItemsSource is null) return;
             if (view.ItemsPanelRoot is { } panel)
             {
                 foreach (var child in panel.Children)
@@ -185,7 +229,6 @@ namespace WinUIMusicPlayer.View
                 }
             }
             view.ItemsSource = null;
-            view.Visibility = Visibility.Collapsed;
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -194,17 +237,27 @@ namespace WinUIMusicPlayer.View
             switch (e.PropertyName)
             {
                 case nameof(PlayListViewModel.IsListView):
-                    int? first = FirstVisibleId(view);
-                    DetachActiveView(retireTemplates: true);
+                    int? first = _pendingAnchorId ?? FirstVisibleId(view);
+                    _sortResetPending = false;
+                    DetachActiveView();
+                    PauseTemplates(view);
                     AttachActiveView();
                     SyncModeControls();
-                    if (FindPlaylist(first) is { } anchor)
-                        _activeView?.ScrollIntoView(anchor, ScrollIntoViewAlignment.Leading);
+                    RequestAnchorRestore(first);
                     break;
                 case nameof(PlayListViewModel.DisplayedPlayLists):
                     CloseMenu();
+                    // 手排编辑切回共享源后，旧投影不再接收删除与重载，隐藏面板不能继续保留它。
+                    ListViewBase inactive = view == PlayListListView ? PlayListGridView : PlayListListView;
+                    if (inactive.ItemsSource is { } previous &&
+                        !ReferenceEquals(previous, ViewModel.DisplayedPlayLists) &&
+                        !ReferenceEquals(previous, ViewModel.AppViewModel.AllPlayList))
+                        ClearView(inactive, retireTemplates: true);
                     if (!ReferenceEquals(view.ItemsSource, ViewModel.DisplayedPlayLists))
                     {
+                        // 进入手排编辑只替换数据源，保持正在浏览的歌单。主动改排序会另行回到首项。
+                        if (ViewModel.IsEditMode && ViewModel.IsCustomSort)
+                            RequestAnchorRestore(FirstVisibleId(view));
                         _restoringSelection = true;
                         try { view.ItemsSource = ViewModel.DisplayedPlayLists; }
                         finally { _restoringSelection = false; }
@@ -212,9 +265,16 @@ namespace WinUIMusicPlayer.View
                     }
                     break;
                 case nameof(PlayListViewModel.PlaylistSortIndex):
+                    CancelAnchorRestore();
                     SyncModeControls();
-                    ListViewCentering.ResetScrollPosition(view);
-                    if (view.Items.Count > 0) view.ScrollIntoView(view.Items[0], ScrollIntoViewAlignment.Leading);
+                    // ChangeView 后可见范围要到下一帧才更新，此时切布局也应以新顺序首项为准。
+                    if (view.Items.Count > 0 && view.Items[0] is PlayList top)
+                    {
+                        RequestAnchorRestore(top.Id);
+                        _sortResetPending = _pendingAnchorId.HasValue;
+                        ListViewCentering.ResetScrollPosition(view);
+                        view.ScrollIntoView(top, ScrollIntoViewAlignment.Leading);
+                    }
                     break;
                 case nameof(PlayListViewModel.IsEditMode):
                 case nameof(PlayListViewModel.IsCustomSort):
@@ -231,12 +291,40 @@ namespace WinUIMusicPlayer.View
                     RestoreSelection();
                     break;
                 case nameof(PlayListViewModel.IsInDetailMode):
+                    CancelAnchorRestore();
                     UpdateViewInteraction(view);
                     CloseMenu();
                     if (!ViewModel.IsInDetailMode) CancelDetailHeaderWait();
                     UpdateActivePlaylistCardActions();
                     break;
             }
+        }
+
+        // 同帧连续切换时，中间面板还停在上次滚动位置。只记住首次离开的 ID，等最终布局就绪再定位。
+        private void RequestAnchorRestore(int? id)
+        {
+            if (_pendingAnchorId is not null || id is null || _activeView is not { } view || view.Items.Count == 0) return;
+            if (view.Items[0] is PlayList first && first.Id == id && FirstVisibleId(view) == id) return;
+            _pendingAnchorId = id;
+            CompositionTarget.Rendering += OnAnchorRendering;
+        }
+
+        private void OnAnchorRendering(object? sender, object args)
+        {
+            // 排序已同步请求回顶，同帧没有再换布局时，不覆盖后续显式的滚动请求。
+            int? id = _sortResetPending ? null : _pendingAnchorId;
+            CancelAnchorRestore();
+            if (_isCurrent && IsLoaded && !ViewModel.IsInDetailMode && _activeView is { } view &&
+                FindPlaylist(id) is { } anchor)
+                view.ScrollIntoView(anchor, ScrollIntoViewAlignment.Leading);
+        }
+
+        private void CancelAnchorRestore()
+        {
+            if (_pendingAnchorId is null) return;
+            CompositionTarget.Rendering -= OnAnchorRendering;
+            _pendingAnchorId = null;
+            _sortResetPending = false;
         }
 
         private static int? FirstVisibleId(ListViewBase view)
@@ -253,7 +341,7 @@ namespace WinUIMusicPlayer.View
         private PlayList? FindPlaylist(int? id)
         {
             if (id is null || ViewModel.DisplayedPlayLists is not { } items) return null;
-            foreach (var playlist in items)
+            foreach (var playlist in items.AsSpan())
                 if (playlist.Id == id) return playlist;
             return null;
         }

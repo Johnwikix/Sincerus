@@ -237,7 +237,7 @@ public sealed partial class App
                 await PlaybackCoverCache.StoreAsync(path, bytes, default);
                 var version = CoverRequest.Capture(QueuedCover(2054)).ForArtist(path, hash);
                 var result = await CoverLoadQueue.EnqueueVisibleAsync(version, MainWindow.DispatcherQueue, default,
-                    150, false, false, foreground: true, artistGrid: scope);
+                    150, false, false, foreground: true, bitmapPool: scope);
                 return (WriteableBitmap)result.Source!;
             }
 

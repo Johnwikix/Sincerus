@@ -65,6 +65,11 @@ namespace WinUIMusicPlayer.ViewModel
             {
                 if (!SetProperty(ref field, value)) return;
                 if (!value) ClearSelectedPlayLists();
+                else if (IsCustomSort && _overview is not null && !ReferenceEquals(_overview.Items, AppViewModel.AllPlayList))
+                {
+                    _overview.SetSort(State.Preferences.PlaylistSortMode, editing: true);
+                    OnPropertyChanged(nameof(DisplayedPlayLists));
+                }
                 OnPropertyChanged(nameof(EditModeText));
                 NotifyActions();
             }
@@ -175,7 +180,7 @@ namespace WinUIMusicPlayer.ViewModel
                 OnPropertyChanged(nameof(IsListView));
             else if (e.PropertyName == nameof(State.Preferences.PlaylistSortMode) && _overview is not null)
             {
-                _overview.SetSort(State.Preferences.PlaylistSortMode);
+                _overview.SetSort(State.Preferences.PlaylistSortMode, IsEditMode);
                 ReconcileSelection();
                 OnPropertyChanged(nameof(DisplayedPlayLists));
                 OnPropertyChanged(nameof(PlaylistSortIndex));

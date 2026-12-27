@@ -16,13 +16,20 @@ internal sealed class LibraryCoverScope
 
     internal static LibraryCoverScope? Find(Page page) => Scopes.TryGetValue(page, out var scope) ? scope : null;
 
-    internal static void SetActive(Page page, bool active)
+    internal static void SetActive(Page page, bool active) =>
+        Scopes.GetValue(page, static _ => new LibraryCoverScope()).SetActive(active);
+
+    internal static void SetPlaylistActive(Page page, bool active) =>
+        Scopes.GetValue(page, static _ => new LibraryCoverScope { IsPlaylist = true }).SetActive(active);
+
+    internal bool IsPlaylist { get; private init; }
+
+    private void SetActive(bool active)
     {
-        var scope = Scopes.GetValue(page, static _ => new LibraryCoverScope());
-        if (scope.IsActive == active) return;
-        scope.IsActive = active;
-        if (!active) scope.StopDeferring();
-        scope.Changed?.Invoke();
+        if (IsActive == active) return;
+        IsActive = active;
+        if (!active) StopDeferring();
+        Changed?.Invoke();
     }
 
     // A single jump or normal wheel scrolling should show covers immediately. While
@@ -90,20 +97,35 @@ internal sealed class LibraryCoverScope
         _deferred.Clear();
     }
 
-    // Scratch space for one row of detached artist cards, never an image lookup.
-    // Only the owning page's UI thread touches these buffers. Limit idle pixels to 2 MiB.
-    private readonly record struct Spare(WriteableBitmap Bitmap, int Width, int Height);
+    // Only the page's UI thread rents detached, exclusively owned bitmaps. No content
+    // is cached here. The queue validates the source and rewrites every pixel on reuse.
+    private readonly record struct Spare(WriteableBitmap Bitmap, int Width, int Height)
+    {
+        internal int Bytes => Width * Height * 4;
+    }
+
     private List<Spare>? _spares;
+    private int _spareBytes;
 
     internal void ReturnBitmap(WriteableBitmap bitmap)
     {
         if (!IsActive) return;
         int width = bitmap.PixelWidth;
         int height = bitmap.PixelHeight;
-        if (width > 256 || height > 256) return;
-        var spares = _spares ??= new(8);
-        if (spares.Count == 8) spares.RemoveAt(0);
-        spares.Add(new(bitmap, width, height));
+        // One row of artist cards, or a playlist viewport across grid/list sizes.
+        int maxDimension = IsPlaylist ? 512 : 256;
+        if (width > maxDimension || height > maxDimension) return;
+        int maxCount = IsPlaylist ? 48 : 8;
+        int maxBytes = (IsPlaylist ? 8 : 2) * 1024 * 1024;
+        var spare = new Spare(bitmap, width, height);
+        var spares = _spares ??= new(maxCount);
+        while (spares.Count >= maxCount || _spareBytes + spare.Bytes > maxBytes)
+        {
+            _spareBytes -= spares[0].Bytes;
+            spares.RemoveAt(0);
+        }
+        spares.Add(spare);
+        _spareBytes += spare.Bytes;
     }
 
     internal WriteableBitmap? TakeBitmap(int width, int height)
@@ -116,6 +138,7 @@ internal sealed class LibraryCoverScope
             var spare = _spares[i];
             if (spare.Width != width || spare.Height != height) continue;
             _spares.RemoveAt(i);
+            _spareBytes -= spare.Bytes;
             return spare.Bitmap;
         }
         return null;
@@ -124,6 +147,7 @@ internal sealed class LibraryCoverScope
     private void StopDeferring()
     {
         _spares?.Clear();
+        _spareBytes = 0;
         _viewer = null;
         _deferred.Clear();
         if (_resume is null) return;

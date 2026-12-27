@@ -43,8 +43,10 @@ internal sealed class VisibleCoverLoader
     private UIElement? _fixedAncestorRoot;
     private LibraryCoverScope? _scope;
     internal static IArtistImageSource? ArtistImages { get; set; }
-    internal LibraryCoverScope? ArtistGrid => _usesCoverSize && !_prioritize && _artistName is not null &&
-        _scrollViewport?.Viewer is not null ? _scope : null;
+    // AlbumCoverBehavior is the sole owner of its image. MusicCoverControl can
+    // lend its source to a transition or preview and must never recycle that bitmap.
+    internal LibraryCoverScope? BitmapPool => _usesCoverSize && (_scope is { IsPlaylist: true } ||
+        (!_prioritize && _artistName is not null && _scrollViewport?.Viewer is not null)) ? _scope : null;
     private IArtistImageSource? _artistSource;
     private Action<string?, string?>? _artistChanged;
     private string? _artistName;
@@ -712,7 +714,7 @@ internal sealed class VisibleCoverLoader
                 })) return;
         }
         Cancel();
-        if (_usesCoverSize && !_prioritize && _scope is { } scope && _scrollViewport?.Viewer is { } viewer &&
+        if (_usesCoverSize && !_prioritize && _scope is { IsPlaylist: false } scope && _scrollViewport?.Viewer is { } viewer &&
             scope.DeferDuringFastScroll(viewer, _scheduleRefresh)) return;
         _attempted = version;
         _attemptedSize = size;
@@ -737,7 +739,7 @@ internal sealed class VisibleCoverLoader
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size, _prioritize, _readColor,
-                    foreground: _scope is not null, artistGrid: ArtistGrid);
+                    foreground: _scope is { IsPlaylist: false }, bitmapPool: BitmapPool);
                 ownedSource = artwork.Source;
                 if (!ReferenceEquals(_load, request) || !_intersects) return;
                 var resultVersion = artwork.Version ?? version;
@@ -838,7 +840,7 @@ internal sealed class VisibleCoverLoader
         async Task<bool> ShowAsync(CoverRequest version, bool thumbnailOnly)
         {
             var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size,
-                _prioritize, readColor: false, foreground: _scope is not null, thumbnailOnly: thumbnailOnly, artistGrid: ArtistGrid);
+                _prioritize, readColor: false, foreground: _scope is { IsPlaylist: false }, thumbnailOnly: thumbnailOnly, bitmapPool: BitmapPool);
             if (artwork.Source is null) return false;
             if (token.IsCancellationRequested || !_intersects || !song.IsCurrent())
             {

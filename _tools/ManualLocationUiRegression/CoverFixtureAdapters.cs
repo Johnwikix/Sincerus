@@ -80,7 +80,7 @@ namespace WinUIMusicPlayer.Utils
 
         internal static async Task<CoverArtwork> EnqueueVisibleAsync(CoverRequest version, DispatcherQueue queue,
             CancellationToken token, int size, bool prioritize, bool readColor, bool foreground = false, bool thumbnailOnly = false,
-            LibraryCoverScope? artistGrid = null)
+            LibraryCoverScope? bitmapPool = null)
         {
             Events.Add(new(Stopwatch.GetTimestamp(), version.Id, size, "request", version.ImageHash));
             if (Hold)

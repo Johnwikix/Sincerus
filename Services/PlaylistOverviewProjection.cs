@@ -7,7 +7,7 @@ using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Services;
 
-/// <summary>仅在歌单总览活动时跟踪共享集合。手排直接使用源，其他排序共用一份引用投影。</summary>
+/// <summary>仅在歌单总览活动时跟踪共享集合。浏览时复用同一份引用投影，手排编辑直接使用源。</summary>
 internal sealed class PlaylistOverviewProjection : IDisposable
 {
     private readonly BulkObservableCollection<PlayList> _source;
@@ -35,7 +35,7 @@ internal sealed class PlaylistOverviewProjection : IDisposable
     internal BulkObservableCollection<PlayList> Items => _sorted ?? _source;
     internal bool IsUpdating => _updating || _sourceReset;
 
-    internal void SetSort(string mode)
+    internal void SetSort(string mode, bool editing = false)
     {
         _pending = false;
         _sourceReset = false;
@@ -50,7 +50,7 @@ internal sealed class PlaylistOverviewProjection : IDisposable
             "NameDesc" => static (x, y) => CompareName(x, y, descending: true),
             _ => null
         };
-        if (_comparison is null)
+        if (_comparison is null && (editing || _sorted is null))
         {
             _sorted = null;
             return;
@@ -69,8 +69,8 @@ internal sealed class PlaylistOverviewProjection : IDisposable
 
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
-        if (args.Action == NotifyCollectionChangedAction.Move && _sorted is not null) return;
-        // 自定义排序直接绑定源。WinUI 在 Reset 时清空选择，需等到下一轮按 ID 恢复。
+        if (args.Action == NotifyCollectionChangedAction.Move && _comparison is not null) return;
+        // 手排编辑直接绑定源。WinUI 在 Reset 时清空选择，需等到下一轮按 ID 恢复。
         if (_sorted is null && args.Action == NotifyCollectionChangedAction.Reset) _sourceReset = true;
         // 在替换投影前解除旧实例的监听。合并期间的改名会由最终快照统一读取。
         StopTrackingNames();
@@ -112,8 +112,14 @@ internal sealed class PlaylistOverviewProjection : IDisposable
 
     private bool Rebuild()
     {
-        var sorted = _source.AsSpan().ToArray();
-        Array.Sort(sorted, _comparison!);
+        // 切回手排浏览时沿用之前的投影，避免 WinUI 两侧全部换源；原生拖放前始终切回共享源。
+        ReadOnlySpan<PlayList> sorted = _source.AsSpan();
+        if (_comparison is not null)
+        {
+            var copy = sorted.ToArray();
+            Array.Sort(copy, _comparison);
+            sorted = copy;
+        }
         if (_sorted!.AsSpan().SequenceEqual(sorted)) return false;
         _updating = true;
         try { _sorted.FillFrom(sorted); }

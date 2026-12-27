@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -46,9 +47,9 @@ internal static class PlaylistOrderChecks
                 await FrameAsync();
                 var active = list ? (Microsoft.UI.Xaml.Controls.ListViewBase)page.TestList : page.TestGrid;
                 var hidden = list ? (Microsoft.UI.Xaml.Controls.ListViewBase)page.TestGrid : page.TestList;
-                if (hidden.ItemsSource is not null || hidden.Items.Count != 0 ||
+                if (hidden.Visibility != Visibility.Collapsed || active.Visibility != Visibility.Visible ||
                     !ReferenceEquals(active.ItemsSource, vm.DisplayedPlayLists) || active.Items.Count != playlists.Count)
-                    throw new InvalidOperationException("Both views are attached or the visible source is stale.");
+                    throw new InvalidOperationException("View visibility is incorrect or the visible source is stale.");
             }
         }
         if (app.SummaryRequests != summaries || app.MenuRefreshes != menus ||
@@ -138,7 +139,7 @@ internal static class PlaylistOrderChecks
         }
     }
 
-    private static async Task FrameAsync()
+    internal static async Task FrameAsync()
     {
         var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Render(object? sender, object args) => source.TrySetResult();

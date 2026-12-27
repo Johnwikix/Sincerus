@@ -97,3 +97,35 @@ public sealed partial class PlaylistCaptionPanel : Panel
         return finalSize;
     }
 }
+
+// 展开时 WinUI 会把所选内容移入弹层。只为内容区预留最宽的译文，箭头和内边距仍由系统模板测量。
+public sealed partial class PlaylistSortComboBox : ComboBox
+{
+    private readonly TextBlock _labels = new();
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (GetTemplateChild("ContentPresenter") is ContentPresenter presenter)
+        {
+            // 四个选项为一次性本地化绑定。用一个不换行的多行文本块测量，字体和系统缩放随控件更新。
+            if (_labels.Text.Length == 0 && Items.Count > 0)
+            {
+                var labels = new string[Items.Count];
+                for (int i = 0; i < labels.Length; i++)
+                    labels[i] = (string)((ComboBoxItem)Items[i]).Content;
+                _labels.Text = string.Join('\n', labels);
+            }
+            _labels.FontFamily = FontFamily;
+            _labels.FontSize = FontSize;
+            _labels.FontStyle = FontStyle;
+            _labels.FontWeight = FontWeight;
+            _labels.FontStretch = FontStretch;
+            _labels.CharacterSpacing = CharacterSpacing;
+            _labels.IsTextScaleFactorEnabled = IsTextScaleFactorEnabled;
+            _labels.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double width = _labels.DesiredSize.Width;
+            if (presenter.MinWidth != width) presenter.MinWidth = width;
+        }
+        return base.MeasureOverride(availableSize);
+    }
+}
