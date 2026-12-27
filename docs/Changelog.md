@@ -1,3 +1,12 @@
+## 2026-12-27 减少反复进出歌单详情时的原生合成资源占用
+
+- `Style/BtnStyle.xaml`、`View/Controls/MusicListRowControl.xaml` 将歌曲行六个操作按钮的圆角背景与内容分层，减少重复创建的圆角裁剪，保留主题配色、焦点和按压动效。
+- `_tools/HomeUiRegression/PlaylistRowChecks.cs` 补充歌曲行按钮的键盘焦点、悬停、按压与回收后命令检查。[播放列表回归](../_tools/PlaylistCoverRegression/README.md) 记录逐项对照与混合切换结果。
+
+## 2026-12-27 修正艺术家和专辑详情页头计数
+
+- `MusicGroupDetailViewModel.cs` 按详情列表统计歌曲、专辑和艺术家，排除已隐藏的缺失文件和重复版本，并随来源和搜索结果更新。
+
 ## 2026-12-27 稳定播放列表页头并减少切换时的模板与封面分配
 
 - `PlayListPage`、`PlaylistOverviewItem` 恢复页头控件默认高度，排序框按最长译文预留宽度。列表播放和更多按钮沿用轻量背景，补齐悬停、按压和回弹动画。

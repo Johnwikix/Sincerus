@@ -6,6 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Hosting;
@@ -94,11 +96,31 @@ internal sealed partial class TestWindow
         Check(ReferenceEquals(favoritesPage, await SelectCoverTab<FavouritePlayListPage>("favourite")),
             "returning after scrolling reuses favorites");
         await VerifyCoverRows(list, distant, "cached favorites at saved offset");
+        VerifyFavoriteButtons(300);
         Check(Math.Abs(scroll.VerticalOffset - 18000) < 1, "cached covers load at the saved nonzero offset");
 
         Check(scroll.ChangeView(null, 0, null, true), "favorites can scroll to the top");
         await Wait(() => scroll.VerticalOffset == 0);
         await VerifyFirstCoverRows(list, "favorites after scrolling back");
+        VerifyFavoriteButtons(0);
+
+        void VerifyFavoriteButtons(int index)
+        {
+            var row = Find<MusicListRowControl>((ListViewItem)list.ContainerFromIndex(index)!);
+            var expected = _all[index];
+            var title = (Button)row.FindName("MusicTitleButton");
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(title);
+            Check(title.ActualWidth > 0 && title.IsHitTestVisible && title.IsEnabled &&
+                peer.GetName() == expected.Title && peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+                $"favorite row {index} exposes the current title and invoke action after scrolling");
+            foreach (string name in new[] { "isFavouriteIconButton", "AddToQueueButton", "OpenSourceButton" })
+            {
+                var button = (Button)row.FindName(name);
+                Check(button.ActualWidth > 0 && button.IsHitTestVisible &&
+                    ReferenceEquals(button.CommandParameter, expected),
+                    $"favorite row {index} keeps {name} bound to the current song after scrolling");
+            }
+        }
 
         CoverLoadQueue.Hold = true;
         int holdEvent = CoverLoadQueue.Events.Count;
