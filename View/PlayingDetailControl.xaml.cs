@@ -368,6 +368,8 @@ namespace WinUIMusicPlayer.View
             Cleanup(DetachPresentationEvents);
             Cleanup(DisposeSceneCover);
             Cleanup(Bindings.StopTracking);
+            // The nested x:Bind tracker caches the DSP view model while subscribed to AppViewModel.
+            Cleanup(DetailPlaybackMoreButton.StopTrackingBindings);
             if (LyricsView is { } lyrics)
             {
                 lyrics.LyricLineClicked -= LyricsView_LyricInteracted;

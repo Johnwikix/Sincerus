@@ -43,6 +43,8 @@ public sealed partial class PlaybackMoreButton : UserControl
         AssignRadioGroup(PlaybackRateOptions);
     }
 
+    internal void StopTrackingBindings() => Bindings.StopTracking();
+
     private static void AssignRadioGroup(MenuFlyoutSubItem submenu)
     {
         string group = Guid.NewGuid().ToString("N");

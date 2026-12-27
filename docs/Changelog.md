@@ -1,3 +1,7 @@
+## 2026-12-27 释放播放页更多菜单的音效绑定
+
+- `PlayingDetailControl.xaml.cs`、`PlaybackMoreButton.xaml.cs` 在播放页销毁时停止更多菜单的独立绑定，释放被全局事件订阅保留的 DSP 视图模型，快速返回时仍可复用菜单。
+
 ## 2026-12-27 修复播放页重建时的资源累积和智能过渡封面回跳
 
 - `MainPage.xaml`、`PlaybackOverlay`、`PlayingDetailControl.xaml`、`NowPlayingCanvas.cs` 让播放页复用窗口内的 SDR 画布和共享图形设备，退出时暂停并按原期限释放页面，透明歌词只创建图像表面。
