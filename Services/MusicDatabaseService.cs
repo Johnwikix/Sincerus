@@ -607,28 +607,6 @@ namespace WinUIMusicPlayer.Services
             return playList.Id;
         }
 
-        public async Task UpdatePlayListOrderBatch(IEnumerable<PlayList> playlists)
-        {
-            var snapshot = playlists
-                .Where(item => item is not null && item.Id > 0)
-                .Select(item => (item.Id, item.SortOrder))
-                .ToArray();
-            if (snapshot.Length == 0) return;
-
-            await _dbConnection.RunInTransactionAsync(connection =>
-            {
-                for (int i = 0; i < snapshot.Length; i++)
-                {
-                    var item = snapshot[i];
-                    connection.Execute(
-                        "UPDATE PlayList SET [SortOrder]=? WHERE Id=? AND [SortOrder] IS NOT ?",
-                        item.SortOrder,
-                        item.Id,
-                        item.SortOrder);
-                }
-            });
-        }
-
         public async Task UpdatePlayList(PlayList playList)
         {
             string name = playList.Name;
@@ -961,8 +939,8 @@ namespace WinUIMusicPlayer.Services
         {
             try
             {
-                return await _dbConnection.Table<PlayList>().OrderBy(item => item.SortOrder)
-                    .ToListAsync().ConfigureAwait(false);
+                return await _dbConnection.QueryAsync<PlayList>("SELECT * FROM PlayList ORDER BY SortOrder,Id")
+                    .ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -1187,6 +1165,8 @@ namespace WinUIMusicPlayer.Services
                 AppSettings.BassOutputDeviceId = audio.BassOutputDeviceId;
                 AppSettings.WasapiEndpointId = audio.WasapiEndpointId;
                 AppSettings.BassASIODeviceId = audio.BassASIODeviceId;
+                AppViewModel.State.Preferences.PlaylistViewMode = settings.PlaylistViewMode;
+                AppViewModel.State.Preferences.PlaylistSortMode = settings.PlaylistSortMode;
                 AppViewModel.DefaultEntryComboBoxTag = settings.DefaultEntry;
                 AppViewModel.DefaultPlayListComboBoxTag = settings.DefaultPlayList == "folder" ? "song" : settings.DefaultPlayList;
                 if (settings.DefaultEntry == "MusicBrowse" && settings.DefaultPlayList == "folder")

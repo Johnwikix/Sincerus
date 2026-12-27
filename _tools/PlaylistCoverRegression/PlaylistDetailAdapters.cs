@@ -14,6 +14,8 @@ namespace WinUIMusicPlayer.ViewModel.Controls
     // The fixture supplies the rendered detail with the same observable cover contract.
     public sealed class PlaylistDetailViewModel : ObservableObject
     {
+        public bool IsClosingForTransition { get; set; }
+        public void RefreshFromAppState() { }
         public Music? CoverSource { get; set => SetProperty(ref field, value); }
         public PlayList? DisplayedPlayList { get; set => SetProperty(ref field, value); }
         public AppViewModel AppViewModel { get; } = new();
@@ -37,6 +39,13 @@ namespace WinUIMusicPlayer.View.Controls
         public PlaylistDetailViewModel ViewModel { get; } = new();
         public string? PlaySourceTag { get; set; }
         public PlaylistDetailControl() => InitializeComponent();
+        public void ResetScrollPosition() { }
+        public void ReleaseView()
+        {
+            Bindings.StopTracking();
+            MusicListView.ItemsSource = null;
+            Content = null;
+        }
         private void AutoScrollHover_PointerCanceled(object sender, PointerRoutedEventArgs args) { }
         private void AutoScrollHover_PointerEntered(object sender, PointerRoutedEventArgs args) { }
         private void AutoScrollHover_PointerExited(object sender, PointerRoutedEventArgs args) { }
@@ -50,7 +59,7 @@ namespace WinUIMusicPlayer.View.Controls
         private void LocateCurrentTrackButton_Click(object sender, RoutedEventArgs args) { }
     }
 
-    public sealed class MusicListRowControl : UserControl
+    public sealed partial class MusicListRowControl : UserControl
     {
         public Music? Music { get; set; }
         public ICommand? RowPlayCommand { get; set; }
@@ -63,7 +72,7 @@ namespace WinUIMusicPlayer.View.Controls
 
 namespace WinUIMusicPlayer.Controls
 {
-    public sealed class AutoScrollView : ContentControl
+    public sealed partial class AutoScrollView : ContentControl
     {
         public bool IsPlaying { get; set; }
     }

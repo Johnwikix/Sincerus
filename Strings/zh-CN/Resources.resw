@@ -2469,6 +2469,21 @@ SHA-256：{5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>第 2 优先级</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>第 3 优先级</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>第 4 优先级</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>播放列表视图</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>网格</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>列表</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>播放列表排序</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>默认（添加顺序）</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>名称升序</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>名称降序</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>自定义排序</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>切换到自定义排序</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>上移</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>下移</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>拖动以调整播放列表顺序</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>当前筛选范围内没有可播放的歌曲。</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>播放列表已更改，已刷新，请重试。</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>保存播放列表排序失败，请重试。</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>编辑</value>
   </data>

@@ -1,3 +1,9 @@
+## 2026-12-27 播放列表总览支持列表视图和独立排序（#38）
+
+- `PlayListPage`、`PlaylistOverviewItem` 和七种语言资源增加紧凑列表、布局切换、排序及编辑时的上移和下移，仅当前布局加载歌单和封面。
+- `PlayListViewModel`、`PlaylistOverviewProjection` 和 `MusicDatabaseService` 分离总览排序与共享手排，按名称或添加顺序浏览不改写手排，移动时校验并保存顺序。
+- `SaveSettings`、偏好状态和 `SettingsSnapshotFactory` 记住布局与排序。新用户默认网格和添加顺序，旧配置保留网格和原手排。
+
 ## 2026-12-27 曲库与详情列表退役时释放文本排版
 
 - `ListTextLayout.cs`、曲库四个页签和分组、歌单详情在最终释放列表前清理已实现曲目行和卡片的 DirectWrite 文本布局，快速返回和正常滚动继续复用。

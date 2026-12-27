@@ -21,6 +21,7 @@ using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.View;
+using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.View.Controls;
 
 namespace WinUIMusicPlayer;
@@ -41,9 +42,14 @@ internal static class Program
 
 public sealed partial class App : Application
 {
-    public static IServiceProvider Services { get; } = new ServiceCollection().BuildServiceProvider();
+    public static IServiceProvider Services { get; } = new ServiceCollection()
+        .AddSingleton<AppViewModel>()
+        .AddSingleton<MusicDatabaseService>()
+        .AddSingleton(provider => new ApplicationTasks(provider.GetRequiredService<AppViewModel>().State.Lifecycle))
+        .AddSingleton<ILogger<PlayListViewModel>>(NullLogger<PlayListViewModel>.Instance)
+        .AddSingleton<PlayListViewModel>()
+        .BuildServiceProvider();
     public static ILogger<T> GetLogger<T>() => NullLogger<T>.Instance;
-    internal static Func<int, Music?>? LegacyCoverLookup;
     public static Window MainWindow { get; private set; } = null!;
     private readonly string _resultPath = Path.Combine(AppContext.BaseDirectory, "result.txt");
 
@@ -75,7 +81,7 @@ public sealed partial class App : Application
             playlists.Add(playlist);
             playlists.Add(empty);
             playlists.Add(imported);
-            LegacyCoverLookup = id => playlists.FirstOrDefault(p => p.Id == id)?.CoverMusic;
+            ((IBrowsePage)page).Enter(new BrowseHost(), returning: false);
             var host = new Grid();
             host.Children.Add(page);
             MainWindow = new Window { Content = host, Title = "Playlist cover regression" };
@@ -142,7 +148,7 @@ public sealed partial class App : Application
             bool PlayEnabled() => ImportedCard()?.FindName("PlayBtn") is Button { IsEnabled: true };
             await Until(() => ImportedCard()?.FindName("PlayBtn") is Button { IsEnabled: false } &&
                 imported.SongCount == 1 && imported.CoverMusic is null, "offline-only imported playlist keeps its count and disables the card's play button");
-            Check(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(ImportedCard()!).Contains("Imported from an M3U8 file"),
+            Check(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(ImportedCard()!).Contains(ToolUtils.GetString("PlaylistOriginM3u8")),
                 "M3U8 source is visible to assistive technology");
 
             offline.RequestedMusicId = second.Id;
@@ -151,12 +157,11 @@ public sealed partial class App : Application
             await Until(() => PlayEnabled() && imported.SongCount == 1,
                 "recovered media re-enables the card's play button without changing occurrence count");
 
-            page.ViewModel.PlaylistNoticeTitle = "M3U8 import results";
-            page.ViewModel.PlaylistNoticeMessage = "2 imported";
-            page.ViewModel.IsPlaylistNoticeOpen = true;
+            await page.ViewModel.ImportM3u8Async((_, _) => Task.FromResult(true));
+            string expectedMessage = string.Format(ToolUtils.GetString("M3u8ImportResultCounts"), 1, 0, 0, 0, 0, 0);
             var pageGrid = (Grid)page.Content;
             var notice = pageGrid.Children.OfType<InfoBar>().Single();
-            await Until(() => notice.IsOpen && notice.Message == "2 imported", "import results reach the actual page InfoBar");
+            await Until(() => notice.IsOpen && notice.Message == expectedMessage, "import results reach the actual page InfoBar");
             notice.IsOpen = false;
             await Until(() => !page.ViewModel.IsPlaylistNoticeOpen, "closing results resets the ViewModel notification state");
             File.AppendAllText(_resultPath, "PASS: M3U8 card plays only after recovery, source accessibility and the import results InfoBar.\n");
@@ -168,7 +173,10 @@ public sealed partial class App : Application
             var table = new SQLite.TableMapping(typeof(PlayList));
             Check(table.Columns.All(c => c.Name != nameof(PlayList.CoverMusic)), "cover projection is not a database column");
             await CheckHoverLifecycleAsync(host, page, playlist);
+            PlaylistStoreChecks.Run();
+            File.AppendAllText(_resultPath, "PASS: SQLite order guard, changed rows only, transaction rollback and retry.\n");
             await PlaylistOrderChecks.RunAsync(page, _resultPath);
+            await CheckOverviewAsync(host, page, first, second);
             File.AppendAllText(_resultPath, "PASS: real card XAML, image behavior, late data, reorder, library removal, new/empty playlists, notifications and SQLite Ignore.\n");
             File.AppendAllText(_resultPath, "PASS: card motion, rapid reentry, actual unload and container recycling.\n");
         }
@@ -236,7 +244,7 @@ public sealed partial class App : Application
             card.Children.OfType<Grid>().Any(row => Grid.GetRow(row) == 1 && row.Children.OfType<TextBlock>().Any()),
             "one frameless surface contains both artwork and caption");
         bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-        // This host substitutes playlist navigation. Drive the production helper on the actual template.
+        // Drive the production helper on the actual template before dispatching native hover events.
         tracker.Motion.SetActions(card, overlay, null, true);
         Check((contentVisual.TryGetAnimationController("Scale") is not null) == animations &&
             ElementCompositionPreview.GetElementVisual(cover.Child).TryGetAnimationController("Scale") is null,
@@ -362,7 +370,7 @@ public sealed partial class App : Application
         image is { ActualWidth: > 0, ActualHeight: > 0, Source: WriteableBitmap bitmap } &&
         bitmap.PixelWidth == size && bitmap.PixelHeight == size;
 
-    private static Image? CoverImage(GridView grid, PlayList playlist)
+    private static Image? CoverImage(ListViewBase grid, PlayList playlist)
         => grid.ContainerFromItem(playlist) is DependencyObject container ? FindImage(container) : null;
 
     private static Image? FindImage(DependencyObject node)

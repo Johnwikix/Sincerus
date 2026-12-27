@@ -461,6 +461,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         internal void BeginPlayListReorder() => _playlistCollectionChanges.BeginReorder();
         internal void EndPlayListReorder() => _playlistCollectionChanges.EndReorder();
+        internal void RestorePlayListOrder() => _playlistCollectionChanges.RestoreOrder(AllPlayList);
 
         internal void RefreshPlayListSummaries()
             => PlaylistSummaryProjection.Refresh(AllPlayList, AppData.AllPlayListMusics, _libraryQueries);

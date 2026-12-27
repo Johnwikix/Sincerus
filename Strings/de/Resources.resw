@@ -2470,6 +2470,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>2. Priorität</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>3. Priorität</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>4. Priorität</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>Wiedergabelistenansicht</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>Raster</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>Liste</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>Wiedergabelisten sortieren</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>Standard (hinzugefügt)</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>Name (A bis Z)</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>Name (Z bis A)</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>Eigene Reihenfolge</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>Zur eigenen Reihenfolge wechseln</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>Nach oben</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>Nach unten</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>Zum Anordnen der Wiedergabelisten ziehen</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>Zu den aktuellen Filtern wurden keine abspielbaren Titel gefunden.</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>Die Wiedergabelisten wurden geändert. Die Ansicht wurde aktualisiert. Bitte erneut versuchen.</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>Die Reihenfolge der Wiedergabelisten konnte nicht gespeichert werden. Bitte erneut versuchen.</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>Bearbeiten</value>
   </data>

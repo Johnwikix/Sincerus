@@ -2470,6 +2470,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>優先順位 2</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>優先順位 3</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>優先順位 4</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>プレイリストの表示形式</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>グリッド</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>リスト</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>プレイリストの並べ替え</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>既定（追加順）</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>名前の昇順</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>名前の降順</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>カスタム順</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>カスタム順に切り替え</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>上へ</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>下へ</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>ドラッグしてプレイリストを並べ替え</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>現在の絞り込み条件に一致する再生可能な曲はありません。</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>プレイリストに変更があったため、表示を更新しました。もう一度お試しください。</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>プレイリストの順序を保存できませんでした。もう一度お試しください。</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>編集</value>
   </data>

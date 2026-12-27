@@ -47,6 +47,8 @@ public sealed class PreferencesState : ObservableObject
     public bool EnableLightWave { get => Appearance.EnableLightWave; set => Appearance.EnableLightWave = value; }
     public int Latency { get => Audio.Latency; set => Audio.Latency = value; }
     public string DefaultPlayListComboBoxTag { get => General.DefaultPlayListComboBoxTag; set => General.DefaultPlayListComboBoxTag = value; }
+    public string PlaylistViewMode { get => General.PlaylistViewMode; set => General.PlaylistViewMode = value; }
+    public string PlaylistSortMode { get => General.PlaylistSortMode; set => General.PlaylistSortMode = value; }
     public EffectComboBoxItem Win2dTextEffectType { get => Appearance.Win2dTextEffectType; set => Appearance.Win2dTextEffectType = value; }
     public bool IsFolderWatchEnabled { get => General.IsFolderWatchEnabled; set => General.IsFolderWatchEnabled = value; }
     public bool IsMusicInfoVisible { get => Appearance.IsMusicInfoVisible; set => Appearance.IsMusicInfoVisible = value; }

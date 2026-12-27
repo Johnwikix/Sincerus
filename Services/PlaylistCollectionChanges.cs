@@ -10,22 +10,48 @@ namespace WinUIMusicPlayer.Services;
 internal sealed class PlaylistCollectionChanges(Action refreshSummaries, Action refreshMenus)
 {
     private Dictionary<PlayList, int>? _membershipChanges;
-    private bool _reordering, _changed, _reset;
+    private bool _reordering, _changed, _reset, _restoringOrder;
+
+    private static readonly IComparer<PlayList> CommittedOrder = Comparer<PlayList>.Create(static (x, y) =>
+    {
+        int order = x.SortOrder.CompareTo(y.SortOrder);
+        return order != 0 ? order : x.Id.CompareTo(y.Id);
+    });
+
+    internal void RestoreOrder(BulkObservableCollection<PlayList> items)
+    {
+        // 提交前不改 SortOrder，直接排列当前对象，保留同步期间增删、替换的歌单。
+        for (int i = 1; i < items.Count; i++)
+        {
+            if (CommittedOrder.Compare(items[i - 1], items[i]) <= 0) continue;
+            // SortInPlace 不改变成员且禁止重入。仅将它同步发出的 Reset 视作纯移动。
+            _restoringOrder = true;
+            try { items.SortInPlace(CommittedOrder); }
+            finally { _restoringOrder = false; }
+            return;
+        }
+    }
 
     internal void BeginReorder() => _reordering = true;
 
     internal void Changed(NotifyCollectionChangedEventArgs args)
     {
+        bool move = args.Action == NotifyCollectionChangedAction.Move ||
+            (_restoringOrder && args.Action == NotifyCollectionChangedAction.Reset);
         if (!_reordering)
         {
-            if (args.Action != NotifyCollectionChangedAction.Move) refreshSummaries();
+            if (!move) refreshSummaries();
             refreshMenus();
             return;
         }
 
         _changed = true;
-        if (args.Action == NotifyCollectionChangedAction.Reset) _reset = true;
-        if (_reset || args.Action == NotifyCollectionChangedAction.Move) return;
+        if (_reset || move) return;
+        if (args.Action == NotifyCollectionChangedAction.Reset)
+        {
+            _reset = true;
+            return;
+        }
         TrackMembership(args.OldItems, -1);
         TrackMembership(args.NewItems, 1);
     }

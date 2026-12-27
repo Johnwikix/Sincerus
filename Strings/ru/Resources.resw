@@ -2470,6 +2470,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>Приоритет 2</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>Приоритет 3</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>Приоритет 4</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>Вид плейлистов</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>Сетка</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>Список</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>Сортировка плейлистов</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>По умолчанию (по добавлению)</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>Название (А–Я)</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>Название (Я–А)</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>Свой порядок</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>Перейти к своему порядку</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>Вверх</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>Вниз</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>Перетащите, чтобы изменить порядок плейлистов</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>С текущими фильтрами нет доступных для воспроизведения треков.</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>Плейлисты изменились. Список обновлён. Повторите попытку.</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>Не удалось сохранить порядок плейлистов. Повторите попытку.</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>Изменить</value>
   </data>

@@ -58,6 +58,31 @@ try
     var oldStartup = await AtomicSettingsFile.LoadAsync(oldStartupPath, SettingsJsonContext.Default.SaveSettings,
         SaveSettings.CreateForNewUser, SaveSettings.CreateForNewUser);
     Check(oldStartup.DefaultEntry == "AddFolder", "Existing files retain their old default even when the missing-file factory selects Home.");
+    Check(firstStartup is { PlaylistViewMode: "Grid", PlaylistSortMode: "Added" },
+        "A brand-new profile starts in grid view and local insertion order.");
+    Check(oldStartup is { PlaylistViewMode: "Grid", PlaylistSortMode: "Custom" },
+        "Existing profiles keep their manual playlist order.");
+    var unknown = JsonSerializer.Deserialize(
+        """{"PlaylistViewMode":"Future","PlaylistSortMode":"Future","DefualtPlayList":"album"}""",
+        SettingsJsonContext.Default.SaveSettings)!;
+    Check(unknown is { PlaylistViewMode: "Grid", PlaylistSortMode: "Custom", DefaultPlayList: "album" },
+        "Unknown playlist fields fall back independently of the startup tab.");
+    var partial = JsonSerializer.Deserialize("""{"PlaylistViewMode":"List","PlaylistSortMode":null}""",
+        SettingsJsonContext.Default.SaveSettings)!;
+    Check(partial is { PlaylistViewMode: "List", PlaylistSortMode: "Custom" },
+        "An invalid sort must not discard a valid layout.");
+    foreach (string layout in new[] { "Grid", "List" })
+    foreach (string order in new[] { "Added", "NameAsc", "NameDesc", "Custom" })
+    {
+        unknown.PlaylistViewMode = layout;
+        unknown.PlaylistSortMode = order;
+        await AtomicSettingsFile.WriteAsync(oldStartupPath, JsonSerializer.SerializeToUtf8Bytes(unknown, SettingsJsonContext.Default.SaveSettings));
+        var restored = await AtomicSettingsFile.LoadAsync(oldStartupPath, SettingsJsonContext.Default.SaveSettings,
+            SaveSettings.CreateForNewUser, SaveSettings.CreateForNewUser);
+        Check(restored.PlaylistViewMode == layout && restored.PlaylistSortMode == order && restored.DefaultPlayList == "album",
+            $"Playlist layout {layout} and order {order} survive restart independently of the startup tab.");
+    }
+    Console.WriteLine("PASS: playlist upgrade defaults, unknown fields and eight layout/order combinations.");
     Check(SaveSettings.CreateForNewUser().DefaultEntry == "Home", "First startup must use Home.");
     Check(defaults.DefaultEntry == "AddFolder", "Existing settings without the old entry key retain their previous default.");
     foreach (string entry in new[] { "AddFolder", "MusicBrowse", "PlayLists", "Stats", "Home" })

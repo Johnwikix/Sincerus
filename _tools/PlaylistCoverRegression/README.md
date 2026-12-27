@@ -1,4 +1,4 @@
-# 播放列表卡片封面回归
+# 播放列表总览与封面回归
 
 Windows x64 的独立 WinUI 测试程序，不读取或修改用户音乐库、设置及封面缓存。测试窗口放在屏幕外，结果写到可执行文件同目录的 `result.txt`，失败时退出码为 1。
 
@@ -6,40 +6,28 @@ Windows x64 的独立 WinUI 测试程序，不读取或修改用户音乐库、�
 
 1.2.5.0 的卡片通过 `PlayListCoverMusicConverter(Id)` 读取歌曲映射，绑定只监听不变的 ID。`47bc32a6` 为提前显示主界面而调整了启动顺序，卡片可能在映射加载前完成首次绑定，后续数据到达没有对应属性通知。
 
-测试链接生产 `PlayListPage.xaml`、`PlayList`、`PlaylistSummaryProjection`、`LibraryQueries`、`LibraryState` 和 `AlbumCoverBehavior`，使用真实 WinUI 绑定、Dispatcher、可视树、可见性调度和 WIC 解码。测试图片来自隔离目录中的 PNG 文件，适配器替代实际音频文件的封面提取、应用服务和导航。详情使用生产 XAML，在独立宿主中发布封面来源。
+测试直接编译生产 `PlayListPage.xaml` 及页面事件、`BrowseHost`、`PlayListViewModel`、排序与摘要投影、重排事务、资源和封面行为。使用真实 WinUI 控件、Dispatcher、WIC 和内存 SQLite。应用服务、筛选后的播放候选、文件选择、确认结果和播放器由适配器提供，详情使用生产 XAML 和夹具 ViewModel。宿主通过自动化对等方调用行及按钮，并在实际控件上重放拖放造成的集合修改。物理鼠标拖放、键盘导航、音频输出和完整应用集成仍需单独验证。
 
-覆盖：
-
-- 卡片先显示，歌曲库与映射异步到达；ID 和已有歌曲数量不变时也刷新图片。
-- 空索引失效、失效歌曲映射、空歌单、新歌单。
-- 歌单详情固定页头在首屏显示封面，跟踪封面来源的更换与清空。
-- 歌曲数量不变的排序、音乐库删除、移除全部成员。
-- UI 线程属性通知；SQLite 映射忽略 `CoverMusic`，无需数据库迁移。
+- 卡片和列表先显示，歌曲库与映射异步到达。验证封面更新、失效映射、缺失的 M3U8 曲目、详情页头、通知栏和悬停动画。
+- 检查两种布局和四种排序、CJK 名称、同名与改名、筛选播放、菜单、全选、切换手排、确认删除、失败回滚、重试、外部更新与关闭时等待提交。
+- 用 48 个歌单、16 万条关系检查切换不重扫摘要和手排的菜单刷新次数。另用 5000 个歌单检查合并改名、同 ID 替换和停止订阅。
+- 通过 500 个歌单的真实滚动、布局切换、详情返回及导航缓存复用和过期，检查隐藏视图解绑、标题复用和退役清理。宽窄页面分别核对页头行距与数量布局。
 
 ## 构建与运行
 
-在仓库根目录使用 PowerShell：
+在仓库根目录使用 PowerShell 7 和 .NET 11。将输出放在新的独立临时目录。
 
 ```powershell
-dotnet build _tools/PlaylistCoverRegression/PlaylistCoverRegression.csproj -c Release
-$coverTestExe = Join-Path $PWD '_tools/PlaylistCoverRegression/bin/Release/net11.0-windows10.0.26100.0/win-x64/PlaylistCoverRegression.exe'
-$coverTest = Start-Process -FilePath $coverTestExe -WindowStyle Hidden -PassThru
-if (-not $coverTest.WaitForExit(20000)) { $coverTest.Kill(); throw 'Test timed out' }
-Get-Content (Join-Path (Split-Path $coverTestExe) 'result.txt')
-if ($coverTest.ExitCode -ne 0) { throw "Test failed: $($coverTest.ExitCode)" }
+$work = Join-Path $PWD ("artifacts/playlist-" + [Guid]::NewGuid().ToString("N"))
+$out = Join-Path $work 'app'
+$build = Join-Path $work 'build'
+dotnet publish _tools/PlaylistCoverRegression/PlaylistCoverRegression.csproj -c Release -r win-x64 -p:Platform=x64 -p:PublishTrimmed=true -p:PublishReadyToRun=true --self-contained --artifacts-path $build -o $out
+if ($LASTEXITCODE) { throw 'Publish failed' }
+$exe = Join-Path $out 'PlaylistCoverRegression.exe'
+$run = Start-Process -FilePath $exe -WorkingDirectory $out -WindowStyle Hidden -PassThru
+if (-not $run.WaitForExit(60000)) { $run.Kill(); throw 'Test timed out' }
+Get-Content (Join-Path $out 'result.txt')
+if ($run.ExitCode -ne 0) { throw "Test failed with exit code $($run.ExitCode)" }
 ```
 
-## 旧页面对照
-
-仅提取 1.2.5.0 的原始 XAML 到已排除的诊断目录，不回退工作区：
-
-```powershell
-New-Item -ItemType Directory -Force artifacts/playlist-cover-before | Out-Null
-git show 1b0c40a0:View/PlayListPage.xaml | Set-Content -Encoding utf8 artifacts/playlist-cover-before/PlayListPage.xaml
-$legacyPage = Join-Path $PWD 'artifacts/playlist-cover-before/PlayListPage.xaml'
-dotnet build _tools/PlaylistCoverRegression/PlaylistCoverRegression.csproj -c Release --no-restore "-p:PlaylistPageXaml=$legacyPage" -p:IntermediateOutputPath=obj/Legacy/ -p:OutputPath=bin/Legacy/
-```
-
-用上面的运行步骤启动 `_tools/PlaylistCoverRegression/bin/Legacy/PlaylistCoverRegression.exe`。预期在 `late mapping updates existing card without changing Id or persisted SongCount` 断言失败、退出码为 1；默认生产页面通过。这项对照隔离的是绑定刷新缺陷，不等同于运行完整的旧版应用。
-
-2026-09-23：旧页面对照按预期失败，修复后的全部场景通过。主程序默认输出路径及独立输出路径的 x64 Release 构建均为 0 错误；验证命令关闭了包签名与符号包，未修改发布默认值。
+记录结果后，确认本次创建的 `$work` 不再使用并清理。若要复现 1.2.5.0 的历史封面问题，使用引入生产页面后置之前的宿主和对应 XAML 进行对照。当前页面和后置必须配套编译。

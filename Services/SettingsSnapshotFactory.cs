@@ -17,6 +17,8 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         if (correctionsMigrated) newSettings.DeviceCorrections = null;
         newSettings.DefaultEntry = state.Preferences.DefaultEntryComboBoxTag;
         newSettings.DefaultPlayList = state.Preferences.DefaultPlayListComboBoxTag;
+        newSettings.PlaylistViewMode = state.Preferences.PlaylistViewMode;
+        newSettings.PlaylistSortMode = state.Preferences.PlaylistSortMode;
         newSettings.AppStyle = state.Preferences.BackdropType;
         newSettings.WindowBackgroundImagePath = state.Preferences.WindowBackgroundImagePath;
         newSettings.WindowBackgroundBlurAmount = state.Preferences.WindowBackgroundBlurAmount;

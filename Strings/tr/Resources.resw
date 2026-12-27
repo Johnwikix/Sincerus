@@ -2470,6 +2470,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>2. öncelik</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>3. öncelik</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>4. öncelik</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>Çalma listesi görünümü</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>Izgara</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>Liste</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>Çalma listelerini sırala</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>Varsayılan (eklenme sırası)</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>Ad (A’dan Z’ye)</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>Ad (Z’den A’ya)</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>Özel sıralama</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>Özel sıralamaya geç</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>Yukarı taşı</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>Aşağı taşı</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>Çalma listelerini yeniden sıralamak için sürükleyin</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>Geçerli filtrelerle eşleşen çalınabilir şarkı yok.</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>Çalma listeleri değişti ve görünüm yenilendi. Lütfen yeniden deneyin.</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>Çalma listelerinin sırası kaydedilemedi. Lütfen yeniden deneyin.</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>Düzenle</value>
   </data>

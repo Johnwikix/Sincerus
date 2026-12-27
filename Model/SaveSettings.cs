@@ -35,9 +35,17 @@ namespace WinUIMusicPlayer.Model
         // 保留旧 JSON 缺少字段时的历史默认；只有真正的新配置使用 CreateForNewUser。
         public string DefaultEntry { get; set; } = "AddFolder";
         /// <summary>创建首次启动或重置配置，既有配置的反序列化默认保持兼容。</summary>
-        public static SaveSettings CreateForNewUser() => new() { DefaultEntry = "Home" };
+        public static SaveSettings CreateForNewUser() => new() { DefaultEntry = "Home", PlaylistSortMode = "Added" };
         [JsonPropertyName("DefualtPlayList")]
         public string DefaultPlayList { get; set; } = "song";
+
+        // 缺字段的旧配置沿用手动顺序。保留稳定标识，避免依赖本地化文案或控件索引。
+        public string PlaylistViewMode { get; set => field = value == "List" ? "List" : "Grid"; } = "Grid";
+        public string PlaylistSortMode
+        {
+            get;
+            set => field = value is "Added" or "NameAsc" or "NameDesc" ? value : "Custom";
+        } = "Custom";
         public string AppStyle { get; set; } = "TransparentAcrylic";
         public string WindowBackgroundImagePath { get; set; } = string.Empty;
         public double WindowBackgroundBlurAmount { get; set; } = 20;

@@ -14,6 +14,8 @@ public sealed class GeneralPreferencesState : ObservableObject
 {
     public string DefaultEntryComboBoxTag { get; set => SetProperty(ref field, value); } = "Home";
     public string DefaultPlayListComboBoxTag { get; set => SetProperty(ref field, value); } = "song";
+    public string PlaylistViewMode { get; set => SetProperty(ref field, value); } = "Grid";
+    public string PlaylistSortMode { get; set => SetProperty(ref field, value); } = "Custom";
     public bool IsFolderWatchEnabled { get; set => SetProperty(ref field, value); } = true;
     public string ArtistSplitSymbols { get; set => SetProperty(ref field, value); } = AppSettings.ArtistSplitSymbols;
     public bool IsAutoCoverEnabled { get; set => SetProperty(ref field, value); } = true;
