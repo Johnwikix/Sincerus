@@ -43,7 +43,7 @@ public partial class DspSettingsViewModel
             AppSettings.SceneEqualizer = DspQuickPreset.GetEqualizer(value);
             LoadValues();
             _dirty = true;
-            _commitTimer.Stop();
+            _commitTimer?.Stop();
             _ = CommitAsync();
         }
     }

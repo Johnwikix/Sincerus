@@ -24,6 +24,7 @@
     <Grid Background="Transparent">
         <awc:NowPlayingCanvas
             x:Name="NowPlaying"
+            SharedCanvasHost="{x:Bind CanvasHost}"
             x:Load="{x:Bind ViewModel.IsBackgroundCreated, Mode=OneWay}"
             Loaded="NowPlaying_Loaded"
             SpectrumOptions="{x:Bind ViewModel.AppViewModel.PlaybackSpectrum.Options, Mode=OneWay}"
@@ -63,7 +64,13 @@
                 IsActive="{x:Bind ViewModel.IsLyricsActive, Mode=OneWay}"
                 RenderError="LyricsView_ExceptionInteracted"
                 LyricLineClicked="LyricsView_LyricInteracted"
-                UseTransparentPresentation="True" />
+                UseTransparentPresentation="True">
+                <lyrics:AdvanceLyricsCanvasControl.Template>
+                    <ControlTemplate TargetType="lyrics:AdvanceLyricsCanvasControl">
+                        <Image x:Name="PART_TransparentCanvas" Stretch="Fill" />
+                    </ControlTemplate>
+                </lyrics:AdvanceLyricsCanvasControl.Template>
+            </lyrics:AdvanceLyricsCanvasControl>
             <Grid
                 x:Name="LeftControlPanel"
                 Grid.Column="0"

@@ -8,7 +8,15 @@ internal static unsafe partial class Program
         public string DeviceId => id;
         public bool IsFailed => false;
         public int LatencyMs => 10;
-        public long PendingAudioMs => pendingAudioMs;
+        public Action? OnPendingQuery { get; set; }
+        public long PendingAudioMs
+        {
+            get
+            {
+                OnPendingQuery?.Invoke();
+                return pendingAudioMs;
+            }
+        }
         public void Pause() { }
         public void Resume() { }
         public void Dispose() { }

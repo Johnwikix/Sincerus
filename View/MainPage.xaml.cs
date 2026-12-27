@@ -67,9 +67,9 @@ namespace WinUIMusicPlayer.View
             DataContext = this;
             var input = new PlaybackBarInput(viewModel);
             input.Attach(ProgressSlider, VolumeButton, VolumeSlider);
-            _playingNavigation = new PlaybackOverlay(PlaybackHost,
-                () => new PlayingDetailControl(App.Services.GetRequiredService<PlayingDetailViewModel>(), input, OpenQueue),
-                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid, GetCurrentThumbnail);
+            _playingNavigation = new PlaybackOverlay(PlaybackContent,
+                () => new PlayingDetailControl(App.Services.GetRequiredService<PlayingDetailViewModel>(), input, OpenQueue, PlaybackCanvasHost),
+                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid, GetCurrentThumbnail, PlaybackHost);
             MainFrame.CreatePage = CreateBrowsePage;
             MainFrame.ReportError = static error => App.GetLogger<BrowseHost>().LogWarning(error, "浏览导航动画或清理失败");
             _detailsPresenter = new MusicDetailsPresenter(MainFrame);
@@ -77,7 +77,18 @@ namespace WinUIMusicPlayer.View
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
             shutdown.RegisterCleanup(MainFrame.Shutdown);
             shutdown.RegisterCleanup(_detailsPresenter.Dispose);
-            shutdown.RegisterCleanup(_playingNavigation.Dispose);
+            shutdown.RegisterCleanup(() =>
+            {
+                try { _playingNavigation.Dispose(); }
+                finally
+                {
+                    if (PlaybackCanvasHost.Child is Microsoft.Graphics.Canvas.UI.Xaml.CanvasAnimatedControl canvas)
+                    {
+                        PlaybackCanvasHost.Child = null;
+                        canvas.RemoveFromVisualTree();
+                    }
+                }
+            });
             _queueCentering = new ListViewCentering(CurrentPlayListView);
             _playbackSelection = new PlaybackSelectionTracker(CurrentPlayListView, ViewModel.AppViewModel, queue: true);
             Loaded += MainPage_Loaded;

@@ -132,8 +132,11 @@ namespace WinUIMusicPlayer.View
         private readonly PointerEventHandler _parallaxPointerExited;
         private static bool IsCoverMotionEnabled => true;
 
-        internal PlayingDetailControl(AppViewModel appViewModel)
+        internal Border? CanvasHost { get; }
+
+        internal PlayingDetailControl(AppViewModel appViewModel, Border? canvasHost = null)
         {
+            CanvasHost = canvasHost;
             ViewModel = new PlayingDetailViewModel(appViewModel);
             _parallaxPointerMoved = PlaybackParallaxPointerMoved;
             _parallaxPointerExited = PlaybackParallaxPointerExited;

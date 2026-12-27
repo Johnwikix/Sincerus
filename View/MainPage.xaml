@@ -523,8 +523,11 @@
                 </localControls:PlaybackBarPanel>
             </Grid>
         </Grid>
-        <ContentControl x:Name="PlaybackHost" Visibility="Collapsed"
-            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <Grid x:Name="PlaybackHost" Visibility="Collapsed">
+            <Border x:Name="PlaybackCanvasHost" IsHitTestVisible="False" />
+            <ContentControl x:Name="PlaybackContent"
+                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Grid>
         <TeachingTip
             x:Name="CurrentPlayListTeachingTip"
             Closed="CurrentPlayListTeachingTip_Closed"

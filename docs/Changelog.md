@@ -1,3 +1,9 @@
+## 2026-12-27 修复播放页重建时的资源累积和智能过渡封面回跳
+
+- `MainPage.xaml`、`PlaybackOverlay`、`PlayingDetailControl.xaml`、`NowPlayingCanvas.cs` 让播放页复用窗口内的 SDR 画布和共享图形设备，退出时暂停并按原期限释放页面，透明歌词只创建图像表面。
+- `DspSettingsViewModel.cs` 在编辑音效时按需创建提交计时器，离开编辑会话时停止计时并解绑事件。
+- `GaplessSource.cs`、`PlaybackEngine.cs` 跳过跨越歌曲交接的进度采样，避免智能过渡期间封面和背景短暂回到上一首，同步更新 `AudioPlayer.exe` 和哈希。
+
 ## 2026-12-27 耳机校正预设支持 JSON 导入导出
 
 - `CurveEditor.xaml`、`CurveEditor.xaml.cs` 将统一前级增益输入框左对齐，预设操作在窄窗口下自动换行。

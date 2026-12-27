@@ -20,7 +20,7 @@ public partial class DspSettingsViewModel : ObservableObject
     private readonly MusicDatabaseService _database;
     private readonly LicenseService _license;
     private readonly DispatcherQueue _queue;
-    private readonly DispatcherQueueTimer _commitTimer;
+    private DispatcherQueueTimer? _commitTimer;
     private bool _syncing = true, _loaded, _available, _dirty;
     private bool _trackCorrectionDevices;
     private DspState? _lastState;
@@ -41,10 +41,36 @@ public partial class DspSettingsViewModel : ObservableObject
         _license = license;
         PurchaseCommand = appViewModel.PurchaseLicenseCommand;
         _queue = DispatcherQueue.GetForCurrentThread();
-        _commitTimer = _queue.CreateTimer();
-        _commitTimer.Interval = TimeSpan.FromMilliseconds(250);
-        _commitTimer.IsRepeating = false;
-        _commitTimer.Tick += async (_, _) => await CommitAsync();
+    }
+
+    private void ScheduleCommit()
+    {
+        _dirty = true;
+        if (_commitTimer is null)
+        {
+            _commitTimer = _queue.CreateTimer();
+            _commitTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _commitTimer.IsRepeating = false;
+            _commitTimer.Tick += OnCommitTimerTick;
+        }
+        else
+        {
+            _commitTimer.Stop();
+        }
+        _commitTimer.Start();
+    }
+
+    private void OnCommitTimerTick(DispatcherQueueTimer sender, object args)
+    {
+        if (ReferenceEquals(sender, _commitTimer)) _ = CommitAsync();
+    }
+
+    private void ReleaseCommitTimer()
+    {
+        if (_commitTimer is not { } timer) return;
+        _commitTimer = null;
+        timer.Stop();
+        timer.Tick -= OnCommitTimerTick;
     }
 
     /// <summary>DSP 总开关：写入本地偏好并立即提交，子开关随之按存储值重新呈现。</summary>
@@ -59,7 +85,7 @@ public partial class DspSettingsViewModel : ObservableObject
             LoadValues();
             ApplyState(_lastState);
             _dirty = true;
-            _commitTimer.Stop();
+            _commitTimer?.Stop();
             _ = CommitAsync();
         }
     }
@@ -142,7 +168,7 @@ public partial class DspSettingsViewModel : ObservableObject
             if (_syncing || !_loaded) return;
             if (ConvolutionRestricted) { LoadValues(); return; }
             AppSettings.Dsp = AppSettings.Dsp with { ConvolutionSource = value == 0 ? ConvolutionSource.Curve : ConvolutionSource.Wave };
-            _dirty = true; _commitTimer.Stop(); _commitTimer.Start();
+            ScheduleCommit();
         }
     }
     public void RefreshValues() => LoadValues();
@@ -366,7 +392,7 @@ public partial class DspSettingsViewModel : ObservableObject
         _ipc.DspStateChanged -= OnDspStateChanged;
         _ipc.CorrectionSyncChanged -= OnCorrectionSyncChanged;
         _license.StateChanged -= OnLicenseStateChanged;
-        _commitTimer.Stop();
+        ReleaseCommitTimer();
         try
         {
         await Task.WhenAll(_importTask, _loadTask,
@@ -550,9 +576,7 @@ public partial class DspSettingsViewModel : ObservableObject
         AppSettings.Dsp = LicensePolicy.PreserveRestrictedPreferences(candidate, saved, _license.RestrictedFeatures);
         if (DspQuickPreset.GetIndex(saved, AppSettings.SceneEqualizer) != QuickPresetIndex)
             OnPropertyChanged(nameof(QuickPresetIndex));
-        _dirty = true;
-        _commitTimer.Stop();
-        _commitTimer.Start();
+        ScheduleCommit();
     }
 
     private Task _commitTask = Task.CompletedTask;

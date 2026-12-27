@@ -1060,6 +1060,13 @@ public sealed partial class PlaybackEngine : IDisposable
                     TransitionPlaybackRate = incoming.PlaybackRate,
                 };
             }
+            // Rendering can promote the incoming session while we sample device latency.
+            // Skip this tick instead of publishing an outgoing position with no preview.
+            if (_gaplessSource is { } source && source.Current != session)
+            {
+                snapshot = default;
+                return false;
+            }
             return true;
         }
         finally { Monitor.Exit(_streamLock); }

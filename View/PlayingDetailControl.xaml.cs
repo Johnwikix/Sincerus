@@ -27,6 +27,7 @@ namespace WinUIMusicPlayer.View
     public sealed partial class PlayingDetailControl : UserControl, IDisposable
     {
         public PlayingDetailViewModel ViewModel { get; }
+        internal Border CanvasHost { get; }
         private readonly Action<Button> _openQueue;
         private readonly Windows.UI.ViewManagement.UISettings _motionSettings = new();
         private readonly PointerEventHandler _parallaxPointerMoved;
@@ -34,8 +35,9 @@ namespace WinUIMusicPlayer.View
         private AnimatedTextEffect? _appliedTextEffect;
         private bool IsCoverMotionEnabled => _motionSettings.AnimationsEnabled;
         private readonly ILogger<PlayingDetailControl> _logger;
-        internal PlayingDetailControl(PlayingDetailViewModel viewModel, PlaybackBarInput input, Action<Button> openQueue)
+        internal PlayingDetailControl(PlayingDetailViewModel viewModel, PlaybackBarInput input, Action<Button> openQueue, Border canvasHost)
         {
+            CanvasHost = canvasHost;
             ViewModel = viewModel;
             _openQueue = openQueue;
             _parallaxPointerMoved = PlaybackParallaxPointerMoved;
