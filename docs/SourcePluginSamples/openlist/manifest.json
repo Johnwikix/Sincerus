@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "id": "openlist",
+  "version": "1.0.0",
+  "minHostVersion": "1.0.0",
+  "name": {
+    "default": "OpenList",
+    "zh-CN": "OpenList 网盘"
+  },
+  "description": {
+    "default": "Connect to an OpenList / AList-compatible server, browse mounted folders, probe audio tags on demand, and stream or cache tracks.",
+    "zh-CN": "连接 OpenList（兼容 AList v3 接口）服务器，自由勾选挂载目录、按需解析音频标签与侧车歌词并流式播放。"
+  },
+  "author": "Sincerus",
+  "license": "AGPL-3.0",
+  "iconGlyph": "E753",
+  "entry": "source.js",
+  "catalogMode": "tree",
+  "permissions": {
+    "usesUserBaseUri": true,
+    "allowPrivateNetwork": true,
+    "hosts": [],
+    "allowCrossOriginMediaRedirects": true,
+    "allowedMediaHeaders": [
+      "Referer",
+      "User-Agent",
+      "Origin"
+    ]
+  },
+  "capabilities": {
+    "certificatePinning": true,
+    "covers": true,
+    "sidecarLyrics": true,
+    "rangeMetadataProbe": true
+  },
+  "configFields": [
+    {
+      "key": "baseUri",
+      "type": "url",
+      "label": {
+        "default": "Server address",
+        "zh-CN": "服务器地址"
+      },
+      "required": true,
+      "placeholder": "http://127.0.0.1:5244"
+    },
+    {
+      "key": "authMode",
+      "type": "choice",
+      "label": {
+        "default": "Authentication mode",
+        "zh-CN": "认证方式"
+      },
+      "required": true,
+      "default": "password",
+      "options": [
+        {
+          "value": "password",
+          "label": {
+            "default": "Username & password",
+            "zh-CN": "账号密码"
+          }
+        },
+        {
+          "value": "guest",
+          "label": {
+            "default": "Guest (anonymous)",
+            "zh-CN": "访客（免登录）"
+          }
+        },
+        {
+          "value": "token",
+          "label": {
+            "default": "Static API token",
+            "zh-CN": "静态令牌 (Token)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "username",
+      "type": "text",
+      "label": {
+        "default": "Username",
+        "zh-CN": "用户名"
+      },
+      "required": true,
+      "visibleWhen": {
+        "field": "authMode",
+        "equals": "password"
+      }
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "default": "Password",
+        "zh-CN": "密码"
+      },
+      "required": true,
+      "visibleWhen": {
+        "field": "authMode",
+        "equals": "password"
+      }
+    },
+    {
+      "key": "token",
+      "type": "secret",
+      "label": {
+        "default": "API token",
+        "zh-CN": "API 令牌"
+      },
+      "required": true,
+      "visibleWhen": {
+        "field": "authMode",
+        "equals": "token"
+      }
+    },
+    {
+      "key": "folderPassword",
+      "type": "secret",
+      "label": {
+        "default": "Directory password (optional)",
+        "zh-CN": "目录访问密码（可选）"
+      },
+      "required": false
+    },
+    {
+      "key": "forceRefresh",
+      "type": "toggle",
+      "label": {
+        "default": "Force refresh directory cache on scan",
+        "zh-CN": "扫描时强制刷新服务端目录缓存"
+      },
+      "default": "false"
+    }
+  ]
+}

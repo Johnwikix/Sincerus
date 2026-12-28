@@ -41,6 +41,8 @@ public partial class MusicDatabaseService
         {
             await _dbConnection.RunInTransactionAsync(db =>
             {
+                if (string.IsNullOrWhiteSpace(source.ProviderId))
+                    source.ProviderId = source.EffectiveProviderId;
                 inserting = source.Id == 0;
                 if (inserting)
                 {
@@ -49,6 +51,8 @@ public partial class MusicDatabaseService
                 }
                 else if (db.Update(source) != 1) throw new WebDavException("SourceUnavailable");
                 if (source.Kind == RemoteSourceKind.WebDav) ApplyWebDavScope(db, source);
+                else if (source.Kind == RemoteSourceKind.Plugin && !string.IsNullOrWhiteSpace(source.Roots))
+                    ApplyPluginTreeScope(db, source);
             }).ConfigureAwait(false);
         }
         catch
@@ -85,6 +89,41 @@ public partial class MusicDatabaseService
         var args = parameters.ToArray();
         db.Execute("UPDATE RemoteTrack SET Missing=1 WHERE Missing=0 AND " + sql, args);
         db.Execute("UPDATE Music SET IsDetached=1,IsMissing=1 WHERE IsDetached=0 AND Id IN (SELECT MusicId FROM RemoteTrack WHERE " + sql + ")", args);
+    }
+
+    private static void ApplyPluginTreeScope(SQLite.SQLiteConnection db, WebDavSource source)
+    {
+        var roots = source.Roots.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (roots.Length == 0) return;
+        var normalized = new List<string>(roots.Length);
+        foreach (string raw in roots)
+        {
+            string root = NormalizePluginTreeRoot(raw);
+            if (root == "/") return;
+            normalized.Add(root);
+        }
+        var sql = new StringBuilder("SourceId = ? AND NOT (");
+        var parameters = new List<object>(1 + normalized.Count * 2) { source.Id };
+        for (int i = 0; i < normalized.Count; i++)
+        {
+            string root = normalized[i];
+            if (i != 0) sql.Append(" OR ");
+            sql.Append("substr(Href, 1, ?) = ? COLLATE BINARY");
+            parameters.Add(root.Length);
+            parameters.Add(root);
+        }
+        sql.Append(')');
+        var args = parameters.ToArray();
+        db.Execute("UPDATE RemoteTrack SET Missing=1 WHERE Missing=0 AND " + sql, args);
+        db.Execute("UPDATE Music SET IsDetached=1,IsMissing=1 WHERE IsDetached=0 AND Id IN (SELECT MusicId FROM RemoteTrack WHERE " + sql + ")", args);
+    }
+
+    internal static string NormalizePluginTreeRoot(string raw)
+    {
+        string trimmed = raw.Trim().Replace('\\', '/');
+        if (trimmed.Length == 0 || trimmed == "/") return "/";
+        if (!trimmed.StartsWith('/')) trimmed = "/" + trimmed;
+        return trimmed.TrimEnd('/') + "/";
     }
     /// <summary>保留缺失版本的资料和歌曲共享状态，显式解绑的墓碑不进入曲库。</summary>
     public Task<List<Music>> GetVisibleMusicAsync() => _dbConnection.QueryAsync<Music>(
@@ -158,16 +197,24 @@ public partial class MusicDatabaseService
                 bool inserted = music is null;
                 if (music is null)
                 {
+                    bool plugin = source.Kind == RemoteSourceKind.Plugin;
+                    string scheme = plugin ? "remote" : "webdav";
+                    string displayParent = plugin ? parent : Uri.UnescapeDataString(parent);
+                    string resourcePath = $"{scheme}://{source.Id}{entry.Href}";
                     music = new Music
                     {
-                        SourceId = source.Id, Path = $"webdav://{source.Id}{entry.Href}",
+                        SourceId = source.Id, Path = resourcePath,
                         TitleFromFileName = true, Title = Path.GetFileNameWithoutExtension(entry.Name), Extension = Path.GetExtension(entry.Name).TrimStart('.').ToLowerInvariant(),
-                        FolderPath = $"webdav://{source.Id}{parent}", LastLevelFolderPath = source.Name + " / " + Uri.UnescapeDataString(parent),
+                        FolderPath = $"{scheme}://{source.Id}{parent}", LastLevelFolderPath = source.Name + " / " + displayParent,
                         CreateTime = DateTime.Now, UpdateTime = DateTime.Now
                     };
                     db.Insert(music);
                     MusicMetadataStorage.AttachSong(db, music);
-                    remote = new RemoteTrack { MusicId = music.Id, SourceId = source.Id, Href = entry.Href, ParentHref = parent };
+                    remote = new RemoteTrack
+                    {
+                        MusicId = music.Id, SourceId = source.Id, Href = entry.Href, ParentHref = parent,
+                        ResourcePath = plugin ? resourcePath : "", Extension = music.Extension
+                    };
                 }
                 string modified = entry.Modified?.ToString("O") ?? "";
                 bool versionChanged = remote!.Length != entry.Length || remote.ETag != entry.ETag || remote.Modified != modified;
@@ -235,7 +282,10 @@ public partial class MusicDatabaseService
     {
         var current = db.Find<WebDavSource>(source.Id);
         if (current is null || !current.Enabled || current.Kind != source.Kind || current.ConfigurationRevision != source.ConfigurationRevision ||
-            (source.Kind == RemoteSourceKind.WebDav && (current.BaseUri != source.BaseUri || current.Roots != source.Roots)))
+            !string.Equals(current.EffectiveProviderId, source.EffectiveProviderId, StringComparison.OrdinalIgnoreCase) ||
+            (source.Kind == RemoteSourceKind.WebDav && (current.BaseUri != source.BaseUri || current.Roots != source.Roots)) ||
+            (source.Kind == RemoteSourceKind.Plugin && (current.BaseUri != source.BaseUri || current.Roots != source.Roots ||
+                current.ProviderConfigJson != source.ProviderConfigJson || current.ApprovedPermissionsHash != source.ApprovedPermissionsHash)))
             throw new WebDavException("SourceUnavailable");
     }
 

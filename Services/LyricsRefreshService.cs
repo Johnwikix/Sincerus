@@ -154,10 +154,11 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
                     }
                     break;
                 case LyricsSource.File:
-                    if ((await GetRemoteSourceAsync().ConfigureAwait(false)) is not { Kind: RemoteSourceKind.WebDav } davSource) break;
+                    if ((await GetRemoteSourceAsync().ConfigureAwait(false)) is not { } davSource ||
+                        (davSource.Kind != RemoteSourceKind.WebDav && !webDav.HasPluginSidecarLyrics(davSource))) break;
                     if (davSource.Enabled && publishCached is not null && GetDatabaseDocument() is { } databaseDocument)
                         publishCached(Project(PrepareForDisplay(databaseDocument, LyricsSource.Database, token), music.Duration.TotalMilliseconds, token));
-                    var sidecar = await webDav.ReadLyricsDocumentAsync(music, RemoteSourceKind.WebDav, formatOrder, token).ConfigureAwait(false);
+                    var sidecar = await webDav.ReadLyricsDocumentAsync(music, davSource.Kind, formatOrder, preferSidecar: true, token).ConfigureAwait(false);
                     if (!sidecar.SourceAvailable) break;
                     document = sidecar.Document;
                     saveRemoteSidecar = document is not null && stored is not null &&
@@ -165,8 +166,9 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
                         (!HasStoredLyrics() || storedKind == RemoteSidecar && stored.SourceKey == music.Path);
                     break;
                 case LyricsSource.FeiNiu when music.IsRemote:
-                    if ((await GetRemoteSourceAsync().ConfigureAwait(false)) is { Kind: RemoteSourceKind.FeiNiu })
-                        document = await ResolveFeiNiuAsync().ConfigureAwait(false);
+                    if ((await GetRemoteSourceAsync().ConfigureAwait(false)) is { } serverLyricsSource &&
+                        (serverLyricsSource.Kind == RemoteSourceKind.FeiNiu || webDav.HasPluginServerLyrics(serverLyricsSource)))
+                        document = await ResolveFeiNiuAsync(serverLyricsSource.Kind).ConfigureAwait(false);
                     break;
                 case LyricsSource.Database:
                     document = GetDatabaseDocument();
@@ -239,10 +241,10 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
             return match;
         }
 
-        async Task<LyricsDocument?> ResolveFeiNiuAsync()
+        async Task<LyricsDocument?> ResolveFeiNiuAsync(RemoteSourceKind lyricsSourceKind)
         {
             var previous = await database.Lyrics.GetAutomaticAsync(music.Id, FeiNiu).ConfigureAwait(false);
-            var result = await webDav.ReadLyricsDocumentAsync(music, RemoteSourceKind.FeiNiu, formatOrder, token).ConfigureAwait(false);
+            var result = await webDav.ReadLyricsDocumentAsync(music, lyricsSourceKind, formatOrder, preferSidecar: false, token).ConfigureAwait(false);
             if (!result.SourceAvailable) return null;
 
             bool matches = previous?.TrackPath == music.Path && previous.SourceRevision == result.SourceRevision;

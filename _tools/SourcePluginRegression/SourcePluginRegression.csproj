@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jint" Version="4.19.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../../Model/WebDavSource.cs" />
+    <Compile Include="../../Services/WebDav/WebDavTransport.cs;../../Services/WebDav/WebDavCertificates.cs;../../Services/WebDav/HttpRangeReadStream.cs;../../Services/WebDav/RemoteAudioCache.cs;../../Services/WebDav/RemoteReadSession.cs;../../Services/WebDav/RemoteResourceVersion.cs;../../Services/WebDav/RemoteTrackResource.cs;../../Services/WebDav/WebDavCachePaths.cs;../../Services/WebDav/WebDavReadFailure.cs" />
+    <Compile Include="../../Services/RemoteSources/MusicSourceModels.cs;../../Services/RemoteSources/IMusicSourceProvider.cs;../../Services/RemoteSources/ExpiringStreamOpener.cs;../../Services/RemoteSources/MusicSourceProviderRegistry.cs;../../Services/RemoteSources/RemoteMediaProvider.cs;../../Services/RemoteSources/IRemoteSyncProvider.cs" />
+    <Compile Include="../../Services/SourcePlugins/*.cs" />
+  </ItemGroup>
+</Project>

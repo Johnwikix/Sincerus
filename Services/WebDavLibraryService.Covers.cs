@@ -27,6 +27,8 @@ public sealed partial class WebDavLibraryService
         if (string.IsNullOrEmpty(track.CoverId) || File.Exists(missing))
             return await ReadJellyfinMatchedCoverAsync(root, key, source.Id, track.Missing, token).ConfigureAwait(false);
         if (track.Missing || IsSourceOffline(source.Id)) return ([], false);
+        if (source.Kind == RemoteSourceKind.Plugin && GetSourceHealth(source) != SourcePluginHealthState.Ready)
+            return ([], false);
 
         var (bytes, notFound) = await ReadCatalogCoverAsync(source, track, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
@@ -68,7 +70,9 @@ public sealed partial class WebDavLibraryService
         {
             if (!request.IsCurrent() || request.CoverOverridePath.Length > 0) return false;
             var (source, track) = await ResolveCoverAsync(request).ConfigureAwait(false);
-            if (source is not { Kind: RemoteSourceKind.Jellyfin } || track is null || track.Missing || IsSourceOffline(source.Id)) return false;
+            bool supportsOnlineFallback = source is { Kind: RemoteSourceKind.Jellyfin } ||
+                (source is { Kind: RemoteSourceKind.Plugin } && GetProviderDescriptor(source)?.Capabilities.CoverFallbackToOnlineMatch == true);
+            if (!supportsOnlineFallback || track is null || track.Missing || IsSourceOffline(source!.Id)) return false;
             string root = AppSettings.MusicCoverCache;
             string key = JellyfinCoverKey(request, track);
             string rawPath = WebDavCachePaths.Cover(root, key);

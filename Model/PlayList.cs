@@ -7,13 +7,14 @@ using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.Model
 {
-    public enum PlaylistCreationOrigin { Local = 0, FeiNiu = 1, Jellyfin = 2, Navidrome = 3, M3u8 = 4 }
+    public enum PlaylistCreationOrigin { Local = 0, FeiNiu = 1, Jellyfin = 2, Navidrome = 3, M3u8 = 4, RemotePlugin = 5 }
 
     public partial class PlayList : ObservableObject
     {
         [PrimaryKey, AutoIncrement]
         public int Id { get; set; }
         public PlaylistCreationOrigin CreationOrigin { get; set => SetProperty(ref field, value); }
+        public string OriginProviderId { get; set => SetProperty(ref field, value ?? ""); } = "";
         public string Name
         {
             get;

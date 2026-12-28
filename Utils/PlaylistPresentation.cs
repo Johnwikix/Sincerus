@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.RemoteSources;
 
 namespace WinUIMusicPlayer.Utils;
 
@@ -17,15 +19,28 @@ public static class PlaylistPresentation
         origin == PlaylistCreationOrigin.M3u8 ? "M3U8" :
         ToolUtils.GetString(origin == PlaylistCreationOrigin.Local ? "PlaylistOriginLabelLocal" : "PlaylistOriginLabelRemote");
 
-    public static string OriginText(PlaylistCreationOrigin origin) => ToolUtils.GetString(
-        origin switch
+    public static string OriginText(PlaylistCreationOrigin origin) => OriginText(origin, null);
+
+    public static string OriginText(PlaylistCreationOrigin origin, string? providerId)
+    {
+        if (origin == PlaylistCreationOrigin.RemotePlugin)
         {
-            PlaylistCreationOrigin.FeiNiu => "PlaylistOriginFeiNiu",
-            PlaylistCreationOrigin.Jellyfin => "PlaylistOriginJellyfin",
-            PlaylistCreationOrigin.Navidrome => "PlaylistOriginNavidrome",
-            PlaylistCreationOrigin.M3u8 => "PlaylistOriginM3u8",
-            _ => "PlaylistOriginLocal"
-        });
+            if (MusicSourceProviderRegistry.Default.TryGetDescriptor(providerId) is { } descriptor)
+                return descriptor.ResolveLocalizedName(AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name);
+            return string.IsNullOrWhiteSpace(providerId)
+                ? ToolUtils.GetString("PlaylistOriginLabelRemote")
+                : providerId;
+        }
+        return ToolUtils.GetString(
+            origin switch
+            {
+                PlaylistCreationOrigin.FeiNiu => "PlaylistOriginFeiNiu",
+                PlaylistCreationOrigin.Jellyfin => "PlaylistOriginJellyfin",
+                PlaylistCreationOrigin.Navidrome => "PlaylistOriginNavidrome",
+                PlaylistCreationOrigin.M3u8 => "PlaylistOriginM3u8",
+                _ => "PlaylistOriginLocal"
+            });
+    }
 
     public static bool HasPlayableTrack(Music? coverMusic) => coverMusic is not null;
 

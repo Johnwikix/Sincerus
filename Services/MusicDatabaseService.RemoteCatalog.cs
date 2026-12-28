@@ -48,8 +48,9 @@ public partial class MusicDatabaseService
     }
 
     internal async Task<List<Music>> CommitCatalogTracksAsync(WebDavSource source, string run, IReadOnlyList<CatalogTrack> tracks,
-        CancellationToken token, Action? onCommitted = null)
+        CancellationToken token, Action? onCommitted = null, bool usePerTrackCoverKey = false)
     {
+        bool perTrackCover = usePerTrackCoverKey || source.Kind == RemoteSourceKind.Jellyfin;
         var changed = new List<Music>(tracks.Count);
         await _dbConnection.RunInTransactionAsync(db =>
         {
@@ -68,7 +69,7 @@ public partial class MusicDatabaseService
                 if (music is null)
                 {
                     music = new Music { SourceId = source.Id, Path = path, CreateTime = DateTime.Now };
-                    ApplyCatalogTrack(music, track, folder, folderName, CoverHash(source, track));
+                    ApplyCatalogTrack(music, track, folder, folderName, CoverHash(source, track, perTrackCover));
                     db.Insert(music);
                     MusicMetadataStorage.AttachSong(db, music);
                     remote = new RemoteTrack { MusicId = music.Id, SourceId = source.Id, Href = track.Id, ResourcePath = path };
@@ -77,10 +78,10 @@ public partial class MusicDatabaseService
                 else
                 {
                     // A display-only .manual image must not freeze the underlying server revision.
-                    string coverHash = source.Kind == RemoteSourceKind.Jellyfin && !string.IsNullOrEmpty(music.CoverOverridePath) &&
+                    string coverHash = perTrackCover && !string.IsNullOrEmpty(music.CoverOverridePath) &&
                         WebDavCachePaths.IsVersionCoverKey(music.ImageHash ?? "")
                         ? music.ImageHash!
-                        : CoverHash(source, track);
+                        : CoverHash(source, track, perTrackCover);
                     if (CatalogMusicChanged(music, track, folder, folderName, coverHash))
                     {
                         ApplyCatalogTrack(music, track, folder, folderName, coverHash);
@@ -97,6 +98,8 @@ public partial class MusicDatabaseService
                 remote.ParentHref = track.AlbumId;
                 remote.Extension = track.Extension;
                 remote.CoverId = track.CoverId;
+                remote.ETag = track.ETag;
+                remote.Modified = track.ModifiedUtc;
                 remote.MetadataState = "Complete";
                 remote.SeenRun = run;
                 remote.Missing = false;
@@ -150,11 +153,11 @@ public partial class MusicDatabaseService
         music.UpdateTime = DateTime.Now;
     }
 
-    private static string CoverHash(WebDavSource source, CatalogTrack track)
+    private static string CoverHash(WebDavSource source, CatalogTrack track, bool perTrackCover)
     {
         string serverKey = track.CoverId.Length == 0 ? "" :
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{source.Id}\n{track.CoverId}\n{track.CoverVersion}")));
-        return source.Kind == RemoteSourceKind.Jellyfin
+        return perTrackCover
             ? WebDavCachePaths.GetJellyfinImageHash(source.Id, track.Id, serverKey, track.Title, track.Artist, track.Album)
             : serverKey;
     }

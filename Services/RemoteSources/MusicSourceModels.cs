@@ -1,0 +1,302 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using WinUIMusicPlayer.Model;
+
+namespace WinUIMusicPlayer.Services.RemoteSources;
+
+public enum SourceCatalogMode
+{
+    Catalog = 0,
+    Tree = 1,
+    OnDemand = 2
+}
+
+public enum MusicSourceProviderStatus
+{
+    Ready = 0,
+    ManifestInvalid = 1,
+    UnsupportedHostVersion = 2,
+    DuplicateId = 3,
+    Quarantined = 4,
+    DeferredFeature = 5
+}
+
+public enum SourceConfigFieldType
+{
+    Url = 0,
+    Text = 1,
+    Secret = 2,
+    Toggle = 3,
+    Choice = 4,
+    Number = 5
+}
+
+public enum SourcePluginHealthState
+{
+    Ready = 0,
+    PluginMissing = 1,
+    PluginInvalid = 2,
+    PluginQuarantined = 3,
+    PendingPermissionReview = 4,
+    DeferredFeature = 5
+}
+
+public sealed record SourceConfigVisibilityRule(
+    string Field,
+    string? EqualsValue = null,
+    IReadOnlyList<string>? InValues = null)
+{
+    public bool IsSatisfied(IReadOnlyDictionary<string, string> values)
+    {
+        string current = values.TryGetValue(Field, out var value) ? value ?? "" : "";
+        if (EqualsValue is not null)
+            return string.Equals(current, EqualsValue, StringComparison.OrdinalIgnoreCase);
+        if (InValues is { Count: > 0 })
+        {
+            for (int i = 0; i < InValues.Count; i++)
+                if (string.Equals(current, InValues[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+        return true;
+    }
+}
+
+public sealed record SourceConfigChoiceOption(
+    string Value,
+    IReadOnlyDictionary<string, string> LocalizedLabels)
+{
+    public string ResolveLabel(string? culture) => MusicSourceLocalization.Resolve(LocalizedLabels, culture, Value);
+}
+
+public sealed record SourceConfigFieldDefinition(
+    string Key,
+    SourceConfigFieldType Type,
+    IReadOnlyDictionary<string, string> LocalizedLabels,
+    bool Required = false,
+    bool ImmutableAfterCreate = false,
+    string? Placeholder = null,
+    string? DefaultValue = null,
+    double? Min = null,
+    double? Max = null,
+    double? Step = null,
+    IReadOnlyList<SourceConfigChoiceOption>? Options = null,
+    SourceConfigVisibilityRule? VisibleWhen = null)
+{
+    public string ResolveLabel(string? culture) => MusicSourceLocalization.Resolve(LocalizedLabels, culture, Key);
+}
+
+public sealed record MusicSourcePermissions(
+    bool UsesUserBaseUri,
+    bool AllowPrivateNetwork,
+    IReadOnlyList<string> Hosts,
+    bool AllowCrossOriginMediaRedirects,
+    IReadOnlyList<string> AllowedMediaHeaders)
+{
+    public static MusicSourcePermissions UserServerDefault { get; } = new(
+        UsesUserBaseUri: true,
+        AllowPrivateNetwork: true,
+        Hosts: [],
+        AllowCrossOriginMediaRedirects: false,
+        AllowedMediaHeaders: []);
+
+    internal string ComputePermissionsHash(RemoteSyncCapabilities? sync)
+    {
+        var sb = new StringBuilder(256);
+        sb.Append("v1|baseUri=").Append(UsesUserBaseUri ? '1' : '0')
+          .Append("|private=").Append(AllowPrivateNetwork ? '1' : '0')
+          .Append("|xredir=").Append(AllowCrossOriginMediaRedirects ? '1' : '0')
+          .Append("|hosts=");
+        foreach (string host in Hosts.Select(static h => h.Trim().ToLowerInvariant()).Where(static h => h.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(static h => h, StringComparer.Ordinal))
+            sb.Append(host).Append(',');
+        sb.Append("|hdrs=");
+        foreach (string header in AllowedMediaHeaders.Select(static h => h.Trim().ToLowerInvariant()).Where(static h => h.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(static h => h, StringComparer.Ordinal))
+            sb.Append(header).Append(',');
+        sb.Append("|sync=").Append(sync is not null ? '1' : '0');
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+}
+
+public sealed record OnDemandCapabilities(
+    bool SearchTracks = false,
+    bool SearchAlbums = false,
+    bool SearchArtists = false,
+    bool SearchPlaylists = false,
+    bool Browse = false,
+    bool LiveStreams = false)
+{
+    public static OnDemandCapabilities None { get; } = new();
+    public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams;
+}
+
+public sealed record MusicSourceProviderCapabilities(
+    bool CertificatePinning = false,
+    bool Covers = false,
+    bool CoverFallbackToOnlineMatch = false,
+    bool PerTrackCoverKey = false,
+    bool Lyrics = false,
+    bool SidecarLyrics = false,
+    bool RangeMetadataProbe = false,
+    bool DeltaScan = false,
+    OnDemandCapabilities? OnDemand = null,
+    bool SupportsSyncFavorites = false,
+    bool SupportsSyncPlaylists = false,
+    bool SupportsSyncPlayback = false,
+    bool SupportsSyncPlayHistory = false)
+{
+    public OnDemandCapabilities EffectiveOnDemand => OnDemand ?? OnDemandCapabilities.None;
+    public bool HasAnySync => SupportsSyncFavorites || SupportsSyncPlaylists || SupportsSyncPlayback;
+    internal RemoteSyncCapabilities? SyncDescriptor { get; init; }
+}
+
+public sealed record MusicSourceProviderDescriptor(
+    string Id,
+    bool IsBuiltIn,
+    MusicSourceProviderStatus Status,
+    string Version,
+    string Author,
+    string IconGlyph,
+    SourceCatalogMode CatalogMode,
+    IReadOnlyDictionary<string, string> LocalizedNames,
+    IReadOnlyDictionary<string, string> LocalizedDescriptions,
+    MusicSourcePermissions Permissions,
+    MusicSourceProviderCapabilities Capabilities,
+    IReadOnlyList<SourceConfigFieldDefinition> ConfigFields,
+    string? PluginDirectory = null,
+    string? ContentHash = null,
+    string? ErrorMessage = null)
+{
+    public string PermissionsHash => Permissions.ComputePermissionsHash(Capabilities.SyncDescriptor);
+    public string ResolveLocalizedName(string? culture) => MusicSourceLocalization.Resolve(LocalizedNames, culture, Id);
+    public string ResolveLocalizedDescription(string? culture) => MusicSourceLocalization.Resolve(LocalizedDescriptions, culture, "");
+}
+
+public sealed record RemoteTreeEntry(
+    string Id,
+    string Path,
+    string Name,
+    bool IsDirectory,
+    long Length,
+    string ETag,
+    DateTimeOffset? Modified,
+    string CoverHint = "");
+
+public sealed record ResolvedMediaStream(
+    Uri Url,
+    string Method,
+    IReadOnlyDictionary<string, string> Headers,
+    bool CanSeek,
+    long Length,
+    string ETag,
+    DateTimeOffset? Modified,
+    string Extension,
+    DateTimeOffset? ExpiresAtUtc,
+    bool FollowRedirects,
+    bool IsLiveStream = false);
+
+/// <summary>统一播放解析目标；已入库曲目与二期 ondemand 临时/电台流共用此结构。</summary>
+public sealed record RemotePlaybackTarget(
+    int SourceId,
+    string ProviderId,
+    string TrackHref,
+    string ResourceIdentity,
+    string Extension,
+    long Length,
+    string ETag,
+    DateTimeOffset? Modified,
+    bool IsEphemeral = false,
+    bool IsLiveStream = false);
+
+/// <summary>二期 ondemand 在线搜索/电台条目预留模型。</summary>
+public sealed record OnDemandItem(
+    string Id,
+    string Kind,
+    string Title,
+    string Subtitle,
+    string CoverId,
+    bool IsPlayable,
+    bool IsLiveStream = false);
+
+public sealed record OnDemandPage(
+    IReadOnlyList<OnDemandItem> Items,
+    string? NextCursor = null,
+    string? Title = null);
+
+public sealed record SourceConnectionContext(
+    WebDavSource Source,
+    IReadOnlyDictionary<string, string> Config,
+    IReadOnlyDictionary<string, string> Secrets,
+    string DeviceId,
+    string Locale);
+
+public static class MusicSourceLocalization
+{
+    public static string Resolve(IReadOnlyDictionary<string, string>? map, string? culture, string fallback)
+    {
+        if (map is null || map.Count == 0) return fallback;
+        if (!string.IsNullOrWhiteSpace(culture))
+        {
+            string normalized = culture.Trim();
+            if (map.TryGetValue(normalized, out var exact) && !string.IsNullOrWhiteSpace(exact))
+                return exact;
+            int dash = normalized.IndexOf('-');
+            if (dash > 0 && map.TryGetValue(normalized[..dash], out var lang) && !string.IsNullOrWhiteSpace(lang))
+                return lang;
+        }
+        if (map.TryGetValue("default", out var def) && !string.IsNullOrWhiteSpace(def))
+            return def;
+        if (map.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en))
+            return en;
+        foreach (var value in map.Values)
+            if (!string.IsNullOrWhiteSpace(value)) return value;
+        return fallback;
+    }
+}
+
+public static class SourceConfigJson
+{
+    public const int MaxConfigJsonBytes = 64 * 1024;
+
+    public static Dictionary<string, string> ParseStringMap(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            var raw = JsonSerializer.Deserialize(json, SourceConfigJsonContext.Default.DictionaryStringString);
+            return raw is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(raw, StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    public static string SerializeStringMap(IReadOnlyDictionary<string, string>? values)
+    {
+        if (values is null || values.Count == 0) return "{}";
+        var copy = new Dictionary<string, string>(values.Count, StringComparer.Ordinal);
+        foreach (var pair in values)
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Key))
+                copy[pair.Key] = pair.Value ?? "";
+        }
+        string json = JsonSerializer.Serialize(copy, SourceConfigJsonContext.Default.DictionaryStringString);
+        if (Encoding.UTF8.GetByteCount(json) > MaxConfigJsonBytes)
+            throw new InvalidOperationException("Provider configuration exceeds size limit.");
+        return json;
+    }
+}
+
+[JsonSourceGenerationOptions(WriteIndented = false, PropertyNameCaseInsensitive = false)]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+internal partial class SourceConfigJsonContext : JsonSerializerContext;

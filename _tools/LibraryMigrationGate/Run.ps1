@@ -105,6 +105,11 @@ function Run-PublishedMigration {
             (Get-FileHash -LiteralPath (Join-Path $publish $relative)).Hash) { throw "Missing or stale shell icon $icon" }
     }
     Write-Host 'PASS packaged tray and taskbar icons'
+    if ((Get-FileHash -LiteralPath (Join-Path $repo 'Libraries/Jint/LICENSE.txt')).Hash -ne
+        (Get-FileHash -LiteralPath (Join-Path $publish 'Licenses/Jint.txt')).Hash) {
+        throw 'Missing or stale Licenses/Jint.txt in published output.'
+    }
+    Write-Host 'PASS packaged Jint license'
     $outside = & $packagedCli library status --mode offline --json
     if ($LASTEXITCODE -ne 3 -or ($outside | ConvertFrom-Json).code -ne 'package_required') {
         throw 'The normal CLI must reject an unpackaged process before opening a library.'
@@ -170,6 +175,13 @@ function Run-PublishedMigration {
                 RemoteAutomation = @('ExecuteAsync','PlaylistsAsync','StepAsync')
                 ShadersAutomationService = @('ExecuteAsync')
                 MaintenanceAutomationService = @('ExecuteAsync')
+                MusicSourcePluginService = @('StartAsync','RefreshAsync','OpenPluginsFolderAsync','ShutdownAsync','WaitForInitialScanAsync')
+                SourceConfigFieldTemplateSelector = @('SelectTemplateCore')
+                SourceConfigFieldItemViewModel = @('get_TextValue','set_TextValue','get_BoolValue','set_BoolValue','get_NumberValue','set_NumberValue','get_SelectedChoice','set_SelectedChoice','get_IsVisible')
+                JintPluginRuntimePool = @('InvokeRawJsonAsync','InvalidatePlugin','Dispose')
+                HostHttpProxy = @('SendPluginApiRequestAsync','OpenMediaAsync')
+                WebDavConnectionViewModel = @('get_PluginFields','get_IsPlugin','get_HasPluginPermissions','TryPreparePluginSave')
+                WebDavSourcesViewModel = @('get_PluginDiagnosticMessage','TryQueuePluginSourceSave')
             }
             foreach ($handle in $reader.TypeDefinitions) {
                 $type = $reader.GetTypeDefinition($handle)

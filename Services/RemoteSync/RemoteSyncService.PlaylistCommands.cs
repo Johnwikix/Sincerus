@@ -351,6 +351,7 @@ public sealed partial class RemoteSyncService
         RemoteSourceKind.FeiNiu => PlaylistCreationOrigin.FeiNiu,
         RemoteSourceKind.Jellyfin => PlaylistCreationOrigin.Jellyfin,
         RemoteSourceKind.Navidrome => PlaylistCreationOrigin.Navidrome,
+        RemoteSourceKind.Plugin => PlaylistCreationOrigin.RemotePlugin,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
@@ -379,6 +380,7 @@ public sealed partial class RemoteSyncService
             {
                 Name = snapshot.Playlist.Name,
                 CreationOrigin = bind ? CreationOrigin(run.Source.Kind) : PlaylistCreationOrigin.Local,
+                OriginProviderId = bind ? run.Source.EffectiveProviderId : "",
                 SortOrder = db.ExecuteScalar<int>("SELECT COALESCE(MAX(SortOrder),0)+1 FROM PlayList")
             };
             db.Insert(playlist);

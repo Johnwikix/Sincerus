@@ -92,6 +92,11 @@ public sealed partial class WebDavLibraryService
         {
             if (!await IsCurrentSourceAsync(source).ConfigureAwait(false)) return;
             token.ThrowIfCancellationRequested();
+            if (source.Kind == RemoteSourceKind.Plugin && GetSourceHealth(source) != RemoteSources.SourcePluginHealthState.Ready)
+            {
+                if (_availability.CompleteProbe(source.Id, version, true)) PublishAvailability(source.Id);
+                return;
+            }
             if (source.Kind == RemoteSourceKind.WebDav)
                 await transport.ProbeAsync(Connect(source), token).ConfigureAwait(false);
             else await ProbeCatalogAsync(source, token).ConfigureAwait(false);

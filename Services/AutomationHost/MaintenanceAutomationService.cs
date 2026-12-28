@@ -310,12 +310,12 @@ public sealed class MaintenanceAutomationService(
         {
             var source = await database.GetRemoteSourceAsync(id).ConfigureAwait(false)
                 ?? throw new InvalidDataException("not_found");
-            if (source.Kind == RemoteSourceKind.WebDav)
+            if (webDavLibrary.GetSyncCapabilities(source) is null)
                 throw new InvalidDataException("remote_source_unavailable");
             return [source];
         }
         return (await database.GetRemoteSourcesAsync().ConfigureAwait(false))
-            .Where(static s => s.Kind != RemoteSourceKind.WebDav)
+            .Where(s => webDavLibrary.GetSyncCapabilities(s) is not null)
             .ToList();
     }
 

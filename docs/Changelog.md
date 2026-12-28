@@ -1,3 +1,11 @@
+## 2026-12-28 网络音乐来源插件化（进程内 Jint 4 沙箱与 OpenList 示例）
+
+- `Model/WebDavSource.cs`、`Model/PlayList.cs`、`Services/LibraryDatabaseMigration*.cs` 将曲库结构升级至 v33，新增插件来源标识、配置 JSON、权限哈希与歌单来源提供者字段，并为存量内置源自动回填 `builtin:*`。
+- `Services/RemoteSources/*`、`Services/WebDavLibraryService*.cs`、`Services/RemotePlaybackService.Gapless.cs`、`Services/LyricsRefreshService.cs` 抽象统一来源注册表与 `catalog`/`tree`（及二期预留 `ondemand`）提供者接口，支持插件曲库扫描、Range 元数据探测、直链过期自动续签、封面与侧车/服务端歌词，并在插件移除后保留已缓存曲目的离线播放。
+- `Services/SourcePlugins/*` 基于进程内 Jint 4（禁用 CLR / `eval` / 文件系统，自定义内存 ES Module 加载器与语句/CPU/取消/内存分配约束）实现「文件夹即插件」扫描、300ms 防抖热重载、崩溃/异常自动隔离与统一 `HostHttpProxy`（域名白名单、私网/云元数据 SSRF 阻断、跨源重定向凭据剥离、`{{secret*}}` 占位符受控展开与 TLS 证书固定）。
+- `View/AddFolderPage.xaml`、`View/SubView/WebDavSourcesControl.xaml`、`View/SubView/WebDavConnectionDialog.xaml`、`ViewModel/Pages/WebDavConnectionViewModel.cs`、`ViewModel/Pages/WebDavSourcesViewModel.cs` 和七种语言资源新增动态插件入口、权限说明与变更复审、全 `x:Bind` 动态表单渲染及插件异常诊断提示。
+- `docs/SourcePluginSamples/openlist/`、`docs/MusicSourcePluginGuide.md`、`_tools/SourcePluginRegression/` 新增官方 OpenList（AList v3）示例插件、开发文档与自动化沙箱/安全/真机端到端回归；兼容性：存量 4 个内置网络源保留原生实现并无感迁移至 v33。
+
 ## 2026-12-27 释放播放页更多菜单的音效绑定
 
 - `PlayingDetailControl.xaml.cs`、`PlaybackMoreButton.xaml.cs` 在播放页销毁时停止更多菜单的独立绑定，释放被全局事件订阅保留的 DSP 视图模型，快速返回时仍可复用菜单。

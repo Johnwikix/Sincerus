@@ -85,6 +85,9 @@ namespace WinUIMusicPlayer.Services
                 });
             };
             _ = shaderPlugins.StartAsync();
+            var sourcePlugins = App.Services.GetRequiredService<SourcePlugins.MusicSourcePluginService>();
+            shutdown.RegisterStop(sourcePlugins.ShutdownAsync);
+            _ = sourcePlugins.StartAsync();
             var lyricsPresentation = App.Services.GetRequiredService<LyricsPresentationService>();
             lyricsPresentation.Start();
             shutdown.RegisterStop(() => { lyricsPresentation.Dispose(); return Task.CompletedTask; });
@@ -314,6 +317,7 @@ namespace WinUIMusicPlayer.Services
             enrichment.Start();
             remoteSyncPlayback.Start(App.MainWindow.DispatcherQueue);
             await remoteSync.StartAsync();
+            await sourcePlugins.WaitForInitialScanAsync(cancellationToken);
             await remoteLibrary.StartConfiguredScansAsync();
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogInformation("协议确认后核心启动完成：{ElapsedMs} ms", startup.ElapsedMilliseconds);

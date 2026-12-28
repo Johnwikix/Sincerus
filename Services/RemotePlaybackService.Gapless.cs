@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 
@@ -33,7 +34,35 @@ public sealed partial class RemotePlaybackService
         }
     }
 
+    internal static RemotePlaybackTarget ToPlaybackTarget(WebDavSource source, RemoteTrack track) => new(
+        SourceId: source.Id,
+        ProviderId: source.EffectiveProviderId,
+        TrackHref: track.Href,
+        ResourceIdentity: WebDavLibraryService.GetResourceIdentity(track),
+        Extension: track.Extension.Length == 0 ? System.IO.Path.GetExtension(track.Href) : "." + track.Extension,
+        Length: track.Length,
+        ETag: track.ETag,
+        Modified: DateTimeOffset.TryParse(track.Modified, out var dt) ? dt : null,
+        IsEphemeral: false,
+        IsLiveStream: false);
+
     private async Task<StreamSession> OpenSessionAsync(Music music, bool speculative, CancellationToken token)
+    {
+        var (source, track) = await library.ResolveAsync(music).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var target = ToPlaybackTarget(source, track);
+        return await OpenTargetSessionAsync(source, target, WebDavLibraryService.ToEntry(track),
+            library.CreateAudioOpener(source, track), track.Missing, speculative, token).ConfigureAwait(false);
+    }
+
+    internal async Task<StreamSession> OpenTargetSessionAsync(
+        WebDavSource source,
+        RemotePlaybackTarget target,
+        WebDavEntry entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> opener,
+        bool trackMissing,
+        bool speculative,
+        CancellationToken token)
     {
         bool leased = false, handedOff = false;
         WebDavPlaybackBridge? bridge = null;
@@ -41,12 +70,11 @@ public sealed partial class RemotePlaybackService
         {
             await _sessionSlots.WaitAsync(token).ConfigureAwait(false);
             leased = true;
-            var (source, track) = await library.ResolveAsync(music).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            string resource = WebDavLibraryService.GetResourceIdentity(track);
-            var session = await RemoteReadSession.CreateAsync(library.CreateAudioOpener(source, track),
-                WebDavLibraryService.ToEntry(track), cache, resource, source.Kind != RemoteSourceKind.WebDav, token,
-                speculative, cacheOnly: track.Missing || (speculative && library.IsSourceOffline(source.Id))).ConfigureAwait(false);
+            bool probeRange = !target.IsLiveStream && source.Kind != RemoteSourceKind.WebDav;
+            bool cacheOnly = !target.IsEphemeral && (trackMissing || (speculative && library.IsSourceOffline(source.Id)));
+            var session = await RemoteReadSession.CreateAsync(opener, entry, cache, target.ResourceIdentity, probeRange, token,
+                speculative, cacheOnly: cacheOnly).ConfigureAwait(false);
             bridge = new WebDavPlaybackBridge(session, speculative);
             if (!speculative && !session.HasCompleteCache && library.IsSourceOffline(source.Id) &&
                 !await library.EnsureAvailableAsync(source, token).ConfigureAwait(false))
@@ -56,12 +84,12 @@ public sealed partial class RemotePlaybackService
             var transport = new StreamSession(bridge, new PlaybackSource
             {
                 Kind = PlaybackSourceKind.Http,
-                ResourceId = resource,
+                ResourceId = target.ResourceIdentity,
                 Location = bridge.Location,
-                FileExtension = track.Extension.Length == 0 ? System.IO.Path.GetExtension(track.Href) : "." + track.Extension,
-                ContentLength = session.Entry.Length,
-                ETag = session.Entry.ETag,
-                CanSeek = session.CanSeek
+                FileExtension = target.Extension,
+                ContentLength = target.IsLiveStream ? -1 : session.Entry.Length,
+                ETag = target.IsEphemeral ? "" : session.Entry.ETag,
+                CanSeek = !target.IsLiveStream && session.CanSeek
             }, speculative);
             handedOff = true;
             return transport;

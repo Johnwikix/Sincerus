@@ -378,7 +378,7 @@ internal static partial class LibraryMsixHost
             !ushort.TryParse(portText, out var port) || port is > 0 and < 1024)
             throw new InvalidOperationException("Invalid test endpoint");
         var vault = new Windows.Security.Credentials.PasswordVault();
-        foreach (var kind in Enum.GetValues<RemoteSourceKind>())
+        foreach (var kind in new[] { RemoteSourceKind.WebDav, RemoteSourceKind.Jellyfin, RemoteSourceKind.Navidrome, RemoteSourceKind.FeiNiu })
         {
             bool dav = kind == RemoteSourceKind.WebDav;
             string resource = dav ? "OriginalSoundPlayer.WebDav" : "OriginalSoundPlayer.MediaCatalog";

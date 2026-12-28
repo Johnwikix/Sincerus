@@ -55,6 +55,8 @@ internal static class RemoteAutomation
                 var source = await database.GetRemoteSourceAsync(selected).ConfigureAwait(false);
                 if (source is not { Enabled: true } || source.Kind == RemoteSourceKind.WebDav)
                     throw new InvalidDataException("remote_source_unavailable");
+                if (source.Kind == RemoteSourceKind.Plugin)
+                    throw new InvalidDataException("online_required");
                 var settings = sync.GetSettings(selected);
                 if (!settings.PlaylistsEnabled) throw new InvalidDataException("remote_forbidden");
                 if (settings.AccountKey.Length == 0) throw new InvalidDataException("remote_auth_required");
@@ -79,7 +81,8 @@ internal static class RemoteAutomation
             var cmd = context.Query.Maintenance!;
             var token = context.Token;
             var sources = (await database.GetRemoteSourcesAsync().ConfigureAwait(false))
-                .Where(s => s.Kind != RemoteSourceKind.WebDav && (cmd.SourceId == null || cmd.SourceId == s.Id))
+                .Where(s => s.Kind is RemoteSourceKind.Jellyfin or RemoteSourceKind.Navidrome or RemoteSourceKind.FeiNiu &&
+                    (cmd.SourceId == null || cmd.SourceId == s.Id))
                 .OrderBy(s => s.Id).ToList();
             if (cmd.SourceId != null && sources.Count == 0) throw new InvalidDataException("remote_source_unavailable");
             if (cmd.Action == "sync-status")

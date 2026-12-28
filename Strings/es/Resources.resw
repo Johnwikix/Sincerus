@@ -3955,4 +3955,30 @@ Servidor: {1}</value>
   <data name="GridManualArtistCover" xml:space="preserve"><value>Establecer imagen del artista en este dispositivo</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Restaurar imagen automática</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>Restaurar imagen automática</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Complemento de origen</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Abrir carpeta de complementos de origen</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Actualizar complementos de origen</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Permisos del complemento</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Se conecta a la dirección de servidor que configures</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>Hosts externos permitidos: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Puede acceder a direcciones de red local o privada</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Permite redirecciones de flujo multimedia entre orígenes</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Los permisos del complemento cambiaron</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>Este complemento actualizó sus permisos de red declarados. Revisa los permisos abajo, prueba la conexión y guarda para volver a habilitarlo.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Guardado (déjalo vacío para mantenerlo)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Configura los datos de conexión necesarios para este complemento de origen, prueba la conexión y guarda.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Complemento no instalado (las pistas en caché siguen reproduciéndose sin conexión)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Complemento no válido</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Complemento en cuarentena tras errores repetidos</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>Requiere revisión de permisos (edita el origen para aprobar)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>Este tipo de complemento aún no está habilitado</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} complemento(s) de origen tienen problemas: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>El complemento de origen correspondiente no está instalado.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>El manifiesto o script del complemento de origen no es válido.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>El complemento de origen se puso en cuarentena tras fallos repetidos.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Los permisos del complemento cambiaron. Edita el origen para revisarlos y aprobarlos.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>Los complementos de búsqueda en línea y radio aún no son compatibles en esta versión.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Se agotó el tiempo de ejecución del complemento de origen.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>El complemento de origen superó su límite de memoria.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Se bloqueó una solicitud a un host no autorizado o a una dirección de red restringida.</value></data>
 </root>

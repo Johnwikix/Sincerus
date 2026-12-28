@@ -3955,4 +3955,30 @@ SHA-256: {5}
   <data name="GridManualArtistCover" xml:space="preserve"><value>このデバイスでのみアーティスト画像を設定</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>画像の自動選択に戻す</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>画像の自動選択に戻す</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>ソースプラグイン</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>ソースプラグインフォルダーを開く</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>ソースプラグインを更新</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>プラグインの権限</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>設定したサーバーアドレスに接続します</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>許可された外部ホスト: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>ローカルまたはプライベートネットワークアドレスへのアクセスを許可</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>クロスオリジンのメディアストリームリダイレクトを許可</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>プラグインの権限が変更されました</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>このプラグインの宣言されたネットワーク権限が更新されました。下の権限を確認し、接続テスト後に保存して再度有効にしてください。</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>保存済み（空欄のまま維持）</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>このソースプラグインに必要な接続情報を入力し、接続をテストしてから保存してください。</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>プラグイン未インストール（キャッシュ済みの曲はオフライン再生可能）</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>プラグインが無効です</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>エラーが続いたためプラグインを隔離しました</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>権限の再確認が必要です（ソースを編集して承認してください）</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>このプラグイン形式はまだ有効になっていません</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} 件のソースプラグインに問題があります: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>対応するソースプラグインがインストールされていません。</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>ソースプラグインのマニフェストまたはスクリプトが無効です。</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>エラーが繰り返されたため、ソースプラグインは自動的に隔離されました。</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>プラグインの権限が変更されました。ソースを編集して確認・承認してください。</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>オンライン検索・ラジオ型プラグインはこのバージョンではまだサポートされていません。</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>ソースプラグインの実行がタイムアウトしました。</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>ソースプラグインがメモリ上限を超えました。</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>未許可のホストまたは制限されたネットワークアドレスへのリクエストをブロックしました。</value></data>
 </root>

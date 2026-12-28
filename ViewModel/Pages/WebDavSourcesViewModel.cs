@@ -9,6 +9,7 @@ using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.Automation;
+using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 
@@ -36,6 +37,7 @@ public partial class WebDavSourcesViewModel : ObservableObject
     public string Status { get; private set => SetProperty(ref field, value); } = "";
     public bool IsSavingSource => _sourceSaves.Count != 0;
     public string SourceSaveError { get; private set => SetProperty(ref field, value); } = "";
+    public string PluginDiagnosticMessage { get; private set => SetProperty(ref field, value); } = "";
     public bool CacheEnabled { get; set { if (SetProperty(ref field, value) && !_loading) SaveCache(); } }
     public bool DiskLimitEnabled { get; set { if (SetProperty(ref field, value) && !_loading) SaveCache(); } }
     public double CacheLimitGiB
@@ -71,6 +73,35 @@ public partial class WebDavSourcesViewModel : ObservableObject
         library.StatusChanged += OnStatus;
         library.SourceAvailabilityChanged += OnSourceAvailabilityChanged;
         library.SourcesChanged += OnSourcesChanged;
+        MusicSourceProviderRegistry.Default.CatalogChanged += OnPluginCatalogChanged;
+        RefreshPluginDiagnostics();
+    }
+
+    internal SourcePluginHealthState GetSourceHealth(WebDavSource source) => _library.GetSourceHealth(source);
+
+    private void OnPluginCatalogChanged()
+    {
+        App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_stopped) return;
+            RefreshPluginDiagnostics();
+            _ = LoadAsync(refreshCacheSize: false);
+        });
+    }
+
+    private void RefreshPluginDiagnostics()
+    {
+        var plugins = MusicSourceProviderRegistry.Default.GetPluginDescriptors();
+        var broken = new List<string>();
+        string culture = AppData.SystemLanguage ?? System.Globalization.CultureInfo.CurrentUICulture.Name;
+        foreach (var plugin in plugins)
+        {
+            if (plugin.Status != MusicSourceProviderStatus.Ready)
+                broken.Add(plugin.ResolveLocalizedName(culture));
+        }
+        PluginDiagnosticMessage = broken.Count == 0
+            ? ""
+            : string.Format(ToolUtils.GetString("SourcePluginDiagnosticsSummary"), broken.Count, string.Join(", ", broken));
     }
     public async Task LoadAsync(bool refreshCacheSize = true)
     {
@@ -113,6 +144,7 @@ public partial class WebDavSourcesViewModel : ObservableObject
                 _loaded = true;
                 _app.State.Preferences.PropertyChanged += OnPreferencesChanged;
             }
+            RefreshPluginDiagnostics();
             if (refreshCacheSize) await RefreshCacheSizeAsync();
         }
         catch { Status = ToolUtils.GetString("WebDavErrorConnectionFailed"); }
@@ -189,18 +221,35 @@ public partial class WebDavSourcesViewModel : ObservableObject
     {
         if (_stopped || _library.StoppingToken.IsCancellationRequested) return false;
         SourceSaveError = "";
-        var work = CommitSourceAsync(source, password);
+        var work = CommitSourceAsync(source, password, pluginSecrets: null);
         _sourceSaves.Add(work);
         OnPropertyChanged(nameof(IsSavingSource));
         _ = ObserveSourceSaveAsync(work);
         return true;
     }
 
-    private async Task CommitSourceAsync(WebDavSource source, string? password)
+    internal bool TryQueuePluginSourceSave(WebDavSource source, IReadOnlyDictionary<string, string>? secrets)
+    {
+        if (_stopped || _library.StoppingToken.IsCancellationRequested) return false;
+        SourceSaveError = "";
+        var work = CommitSourceAsync(source, password: null, pluginSecrets: secrets);
+        _sourceSaves.Add(work);
+        OnPropertyChanged(nameof(IsSavingSource));
+        _ = ObserveSourceSaveAsync(work);
+        return true;
+    }
+
+    private async Task CommitSourceAsync(WebDavSource source, string? password, IReadOnlyDictionary<string, string>? pluginSecrets)
     {
         // 登记后交还 WinUI 点击线程，让原生对话框关闭，再由应用级服务提交并安排扫描。
         await Task.Yield();
-        try { await _library.SaveAndScanSourceAsync(source, password); }
+        try
+        {
+            if (source.Kind == RemoteSourceKind.Plugin)
+                await _library.SaveAndScanSourceAsync(source, pluginSecrets);
+            else
+                await _library.SaveAndScanSourceAsync(source, password);
+        }
         catch (OperationCanceledException) when (_stopped || _library.StoppingToken.IsCancellationRequested) { return; }
         catch (Exception ex)
         {
@@ -280,6 +329,7 @@ public partial class WebDavSourcesViewModel : ObservableObject
         _library.StatusChanged -= OnStatus;
         _library.SourceAvailabilityChanged -= OnSourceAvailabilityChanged;
         _library.SourcesChanged -= OnSourcesChanged;
+        MusicSourceProviderRegistry.Default.CatalogChanged -= OnPluginCatalogChanged;
         _app.State.Preferences.PropertyChanged -= OnPreferencesChanged;
         await Task.WhenAll(_sourceSaves);
         await _save;
@@ -294,6 +344,8 @@ public partial class WebDavSourceItem : ObservableObject
     public WebDavSource Source { get; }
     public string Name => Source.Name;
     public string Address { get; }
+    public string IconGlyph { get; }
+    public SourcePluginHealthState Health { get; }
     public string Status { get; private set => SetProperty(ref field, value); } = "";
     public bool IsOffline { get; private set => SetProperty(ref field, value); }
     public int SongCount { get; internal set => SetProperty(ref field, value); }
@@ -305,8 +357,11 @@ public partial class WebDavSourceItem : ObservableObject
     public WebDavSourceItem(WebDavSource source, WebDavSourcesViewModel owner)
     {
         Source = source;
-        Address = $"{WebDavText.SourceName(source.Kind)} · {source.BaseUri}";
-        ScanCommand = new AsyncRelayCommand(() => owner.ScanAsync(source), () => !_busy && source.Enabled);
+        Health = owner.GetSourceHealth(source);
+        IconGlyph = MusicSourceProviderRegistry.Default.TryGetDescriptor(source.EffectiveProviderId)?.IconGlyph ?? "\uE753";
+        string providerName = WebDavText.SourceName(source);
+        Address = string.IsNullOrWhiteSpace(source.BaseUri) ? providerName : $"{providerName} · {source.BaseUri}";
+        ScanCommand = new AsyncRelayCommand(() => owner.ScanAsync(source), () => !_busy && source.Enabled && Health == SourcePluginHealthState.Ready);
         PauseCommand = new AsyncRelayCommand(() => owner.PauseAsync(source), () => _busy);
         RemoveCommand = new AsyncRelayCommand(() => owner.RemoveAsync(source));
     }
@@ -327,6 +382,18 @@ public partial class WebDavSourceItem : ObservableObject
 
     private void RefreshStatus()
     {
+        if (Health != SourcePluginHealthState.Ready)
+        {
+            Status = ToolUtils.GetString(Health switch
+            {
+                SourcePluginHealthState.PluginMissing => "SourcePluginStatusMissing",
+                SourcePluginHealthState.PluginQuarantined => "SourcePluginStatusQuarantined",
+                SourcePluginHealthState.PendingPermissionReview => "SourcePluginStatusPermissionReview",
+                SourcePluginHealthState.DeferredFeature => "SourcePluginStatusDeferred",
+                _ => "SourcePluginStatusInvalid"
+            });
+            return;
+        }
         if (IsOffline)
         {
             Status = ToolUtils.GetString("WebDavFailed");

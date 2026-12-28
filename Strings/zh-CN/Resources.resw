@@ -3954,4 +3954,30 @@ SHA-256：{5}
   <data name="GridManualArtistCover" xml:space="preserve"><value>设置艺术家图片（仅本机）</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>恢复自动图片</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>恢复自动图片</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>来源插件</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>打开来源插件目录</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>刷新来源插件</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>插件权限说明</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>连接您填写的服务器地址</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>允许访问的外部域名：{0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>允许访问局域网或本地网络地址</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>允许跨源媒体流重定向</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>插件权限已变更</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>此插件更新了声明的网络权限。请核对下方权限说明，重新测试连接并保存以恢复启用。</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>已保存（留空保持不变）</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>填写此来源插件所需的连接参数，测试连接通过后即可保存。</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>插件未安装（已缓存曲目仍可离线播放）</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>插件配置无效</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>插件因多次异常已被隔离</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>需重新确认插件权限（请编辑来源确认）</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>该插件类型暂未启用</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>有 {0} 个音乐来源插件异常：{1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>未找到对应的来源插件。</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>来源插件清单或脚本无效。</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>来源插件因多次异常已被自动隔离。</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>插件权限已变更，请编辑该来源重新确认。</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>当前版本暂不支持在线搜索或电台类插件。</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>来源插件执行超时。</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>来源插件超出内存限额。</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>已拦截插件访问未授权域名或受限网络地址。</value></data>
 </root>

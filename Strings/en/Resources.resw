@@ -3955,4 +3955,30 @@ Server: {1}</value>
   <data name="GridManualArtistCover" xml:space="preserve"><value>Set artist image on this device</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Restore automatic image</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>Restore automatic image</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Source Plugin</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Open source plugins folder</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Refresh source plugins</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Plugin permissions</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Connects to the server address you configure</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>Allowed external hosts: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Can access local or private network addresses</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Allows cross-origin media stream redirects</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Plugin permissions changed</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>This plugin updated its declared network permissions. Review the permissions below, test the connection, and save to re-enable it.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Saved (leave blank to keep current)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Configure the connection details required by this source plugin, test the connection, and save.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Plugin not installed (cached tracks remain playable offline)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Plugin invalid</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Plugin quarantined after repeated errors</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>Permission review required (edit source to approve)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>This plugin type is not enabled yet</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} source plugin(s) have issues: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>The corresponding source plugin is not installed.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>The source plugin manifest or script is invalid.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>The source plugin was quarantined after repeated failures.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Plugin permissions changed. Edit the source to review and approve.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>On-demand search and radio plugins are not supported in this version yet.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>The source plugin timed out.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>The source plugin exceeded its memory limit.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Blocked a request to an unauthorized host or restricted network address.</value></data>
 </root>

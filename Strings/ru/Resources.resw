@@ -3955,4 +3955,30 @@ SHA-256: {5}
   <data name="GridManualArtistCover" xml:space="preserve"><value>Задать фото исполнителя на этом устройстве</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Вернуть автоматический выбор фото</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>Вернуть автоматический выбор фото</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Плагин источника</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Открыть папку плагинов источников</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Обновить плагины источников</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Разрешения плагина</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Подключается к указанному вами адресу сервера</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>Разрешённые внешние домены: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Может обращаться к локальным и частным сетевым адресам</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Разрешает перенаправления медиапотоков на другие домены</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Разрешения плагина изменились</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>Этот плагин обновил заявленные сетевые разрешения. Проверьте разрешения ниже, выполните проверку подключения и сохраните для повторного включения.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Сохранено (оставьте пустым, чтобы не менять)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Укажите параметры подключения для этого плагина источника, проверьте подключение и сохраните.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Плагин не установлен (кэшированные треки доступны офлайн)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Некорректный плагин</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Плагин изолирован после повторяющихся ошибок</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>Требуется проверка разрешений (отредактируйте источник для подтверждения)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>Этот тип плагина пока не поддерживается</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>Проблемы у плагинов источников ({0}): {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>Соответствующий плагин источника не установлен.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>Манифест или скрипт плагина источника некорректен.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>Плагин источника был автоматически изолирован после повторных сбоев.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Разрешения плагина изменились. Отредактируйте источник для проверки и подтверждения.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>Плагины онлайн-поиска и радио пока не поддерживаются в этой версии.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Превышено время выполнения плагина источника.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Плагин источника превысил лимит памяти.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Запрос к неразрешённому домену или ограниченному сетевому адресу заблокирован.</value></data>
 </root>

@@ -3955,4 +3955,30 @@ Sunucu: {1}</value>
   <data name="GridManualArtistCover" xml:space="preserve"><value>Bu cihazda sanatçı resmi ayarla</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Otomatik resmi geri yükle</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>Otomatik resmi geri yükle</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Kaynak Eklentisi</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Kaynak eklentileri klasörünü aç</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Kaynak eklentilerini yenile</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Eklenti izinleri</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Yapılandırdığınız sunucu adresine bağlanır</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>İzin verilen harici alan adları: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Yerel veya özel ağ adreslerine erişebilir</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Farklı kaynaklı medya akışı yönlendirmelerine izin verir</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Eklenti izinleri değişti</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>Bu eklenti bildirdiği ağ izinlerini güncelledi. Aşağıdaki izinleri inceleyin, bağlantıyı test edin ve yeniden etkinleştirmek için kaydedin.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Kaydedildi (korumak için boş bırakın)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Bu kaynak eklentisi için gereken bağlantı bilgilerini yapılandırın, bağlantıyı test edin ve kaydedin.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Eklenti yüklü değil (önbelleğe alınmış parçalar çevrimdışı çalınabilir)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Eklenti geçersiz</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Tekrarlanan hatalar nedeniyle eklenti karantinaya alındı</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>İzin onayı gerekiyor (onaylamak için kaynağı düzenleyin)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>Bu eklenti türü henüz etkin değil</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} kaynak eklentisinde sorun var: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>İlgili kaynak eklentisi yüklü değil.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>Kaynak eklentisi bildirimi veya betiği geçersiz.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>Tekrarlanan hatalar nedeniyle kaynak eklentisi otomatik olarak karantinaya alındı.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Eklenti izinleri değişti. İnceleyip onaylamak için kaynağı düzenleyin.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>Çevrimiçi arama ve radyo eklentileri bu sürümde henüz desteklenmiyor.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Kaynak eklentisi zaman aşımına uğradı.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Kaynak eklentisi bellek sınırını aştı.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Yetkisiz bir alan adına veya kısıtlı ağ adresine yapılan istek engellendi.</value></data>
 </root>

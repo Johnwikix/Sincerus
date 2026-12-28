@@ -38,6 +38,15 @@
             IsOpen="{x:Bind tools:BindUtils.IsNotEmptyString(ViewModel.SourceSaveError), Mode=OneWay}"
             Message="{x:Bind ViewModel.SourceSaveError, Mode=OneWay}"
             Severity="Error" />
+        <InfoBar
+            IsClosable="False"
+            IsOpen="{x:Bind tools:BindUtils.IsNotEmptyString(ViewModel.PluginDiagnosticMessage), Mode=OneWay}"
+            Message="{x:Bind ViewModel.PluginDiagnosticMessage, Mode=OneWay}"
+            Severity="Warning">
+            <InfoBar.ActionButton>
+                <Button Click="OpenSourcePluginsFolder_Click" Content="{x:Bind tools:ToolUtils.GetString('SourcePluginOpenFolder')}" />
+            </InfoBar.ActionButton>
+        </InfoBar>
         <Border
             Padding="16"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -88,7 +97,7 @@
                                     AutomationProperties.AccessibilityView="Raw"
                                     FontSize="18"
                                     Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Glyph="&#xE753;" />
+                                    Glyph="{x:Bind IconGlyph, Mode=OneWay}" />
                             </Border>
                             <StackPanel
                                 Grid.Column="1"

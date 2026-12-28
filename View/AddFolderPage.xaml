@@ -36,7 +36,7 @@
                             <TextBlock Text="{x:Bind tools:ToolUtils.GetString('MusicSourcesAdd')}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <DropDownButton.Flyout>
-                            <MenuFlyout>
+                            <MenuFlyout x:Name="AddSourceFlyout" Opening="AddSourceFlyout_Opening">
                                 <MenuFlyoutItem Command="{x:Bind ViewModel.AddFolderCommand}" Text="{x:Bind tools:ToolUtils.GetString('MusicSourcesLocal')}">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8B7;" />

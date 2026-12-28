@@ -3955,4 +3955,30 @@ Server: {1}</value>
   <data name="GridManualArtistCover" xml:space="preserve"><value>Künstlerbild auf diesem Gerät festlegen</value></data>
   <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Automatisches Bild wiederherstellen</value></data>
   <data name="GridRestoreArtistCover" xml:space="preserve"><value>Automatisches Bild wiederherstellen</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Quellen-Plugin</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Ordner für Quellen-Plugins öffnen</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Quellen-Plugins aktualisieren</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Plugin-Berechtigungen</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Verbindet sich mit der von Ihnen konfigurierten Serveradresse</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>Zulässige externe Hosts: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Darf auf lokale oder private Netzwerkadressen zugreifen</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Erlaubt ursprungsübergreifende Medienstream-Weiterleitungen</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Plugin-Berechtigungen geändert</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>Dieses Plugin hat seine deklarierten Netzwerkberechtigungen aktualisiert. Prüfen Sie die Berechtigungen unten, testen Sie die Verbindung und speichern Sie zum erneuten Aktivieren.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Gespeichert (leer lassen zum Beibehalten)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Geben Sie die Verbindungsdaten für dieses Quellen-Plugin ein, testen Sie die Verbindung und speichern Sie.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Plugin nicht installiert (zwischengespeicherte Titel bleiben offline abspielbar)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Plugin ungültig</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Plugin nach wiederholten Fehlern isoliert</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>Berechtigungsprüfung erforderlich (Quelle zum Bestätigen bearbeiten)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>Dieser Plugin-Typ ist noch nicht aktiviert</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} Quellen-Plugin(s) haben Probleme: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>Das zugehörige Quellen-Plugin ist nicht installiert.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>Das Manifest oder Skript des Quellen-Plugins ist ungültig.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>Das Quellen-Plugin wurde nach wiederholten Fehlern automatisch isoliert.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Plugin-Berechtigungen wurden geändert. Bearbeiten Sie die Quelle zum Prüfen und Bestätigen.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>On-Demand-Such- und Radio-Plugins werden in dieser Version noch nicht unterstützt.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Zeitüberschreitung bei der Ausführung des Quellen-Plugins.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Das Quellen-Plugin hat sein Speicherlimit überschritten.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Anfrage an einen nicht autorisierten Host oder eine eingeschränkte Netzwerkadresse wurde blockiert.</value></data>
 </root>

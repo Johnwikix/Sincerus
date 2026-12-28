@@ -195,6 +195,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<StatsViewModel>();
                  services.AddSingleton(AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default);
                  services.AddSingleton<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>();
+                 services.AddSingleton(WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default);
+                 services.AddSingleton<WinUIMusicPlayer.Services.SourcePlugins.MusicSourcePluginService>();
                  services.AddSingleton<ListeningReportQuery>();
                  services.AddSingleton(sp =>
                  {

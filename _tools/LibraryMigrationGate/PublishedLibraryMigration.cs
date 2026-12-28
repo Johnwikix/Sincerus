@@ -387,6 +387,152 @@ Console.WriteLine("PASS v28 receipt, DDL rollback, independent backup restore, r
 VerifySchemaUpgrade(29, "AutomationJob", "IX_AutomationJob_Created", RemoveJobSchema);
 VerifySchemaUpgrade(31, "AutomationResource", "IX_AutomationResource_Target", RemoveWorkSchema);
 VerifySchemaUpgrade(30, "SmartPlaylistRule", "IX_SmartPlaylistRule_Due", RemoveSmartSchema);
+VerifyV32SourcePluginUpgrade();
+VerifyPublishedJintSandbox();
+
+void VerifyPublishedJintSandbox()
+{
+    // Verify Jint 4 ES Modules + async Promise + JSON source-gen boundary + GC allocation limit under trimmed Release/x64 + Satori GC.
+    string pluginRoot = Directory.CreateDirectory(Path.Combine(root, "published-jint-plugins")).FullName;
+    string okDir = Directory.CreateDirectory(Path.Combine(pluginRoot, "trimmed.ok")).FullName;
+    File.WriteAllText(Path.Combine(okDir, "manifest.json"), """
+    {
+      "schemaVersion": 1,
+      "id": "trimmed.ok",
+      "version": "1.0.0",
+      "name": { "default": "Trimmed Probe" },
+      "entry": "source.js",
+      "catalogMode": "catalog",
+      "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true }
+    }
+    """);
+    File.WriteAllText(Path.Combine(okDir, "helper.js"), "export const magic = 777;");
+    File.WriteAllText(Path.Combine(okDir, "source.js"), """
+        import { magic } from './helper.js';
+        export async function probe(ctx) {
+          return { ok: true, magic, sha: ctx.crypto.sha256('satori') };
+        }
+        export async function memBomb() {
+          const arr = [];
+          for (let i = 0; i < 40000; i++) arr.push('a'.repeat(2048) + i);
+          return { n: arr.length };
+        }
+    """);
+
+    Type scannerType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.SourcePluginScanner", throwOnError: true)!;
+    Type proxyType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.HostHttpProxy", throwOnError: true)!;
+    Type poolType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.JintPluginRuntimePool", throwOnError: true)!;
+    Type envType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.PluginInvocationEnvelope", throwOnError: true)!;
+    Type ctxType = app.GetType("WinUIMusicPlayer.Services.RemoteSources.SourceConnectionContext", throwOnError: true)!;
+    Type srcType = app.GetType("WinUIMusicPlayer.Model.WebDavSource", throwOnError: true)!;
+    Assembly logAsm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(directory, "Microsoft.Extensions.Logging.Abstractions.dll"));
+    object nullLogger = logAsm.GetType("Microsoft.Extensions.Logging.Abstractions.NullLogger", throwOnError: true)!
+        .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    object scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
+        new object?[] { new Version(2, 0, 0, 0), null }, null)!;
+    object scanResult = scannerType.GetMethod("Scan")!.Invoke(scanner, new object?[] { pluginRoot, null, false, System.Threading.CancellationToken.None })!;
+    object payloads = scanResult.GetType().GetProperty("Payloads")!.GetValue(scanResult)!;
+    object payload = payloads.GetType().GetProperty("Item")!.GetValue(payloads, new object[] { "trimmed.ok" })!;
+
+    using var proxy = (IDisposable)Activator.CreateInstance(proxyType, nonPublic: true)!;
+    using var pool = (IDisposable)Activator.CreateInstance(poolType, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
+        new object?[] { proxy, nullLogger, null, null, null }, null)!;
+
+    object src = Activator.CreateInstance(srcType)!;
+    srcType.GetProperty("BaseUri")!.SetValue(src, "http://127.0.0.1:9999/");
+    object connCtx = Activator.CreateInstance(ctxType, new object[]
+    {
+        src,
+        new System.Collections.Generic.Dictionary<string, string>(),
+        new System.Collections.Generic.Dictionary<string, string>(),
+        "dev",
+        "en"
+    })!;
+
+    MethodInfo invokeRaw = poolType.GetMethod("InvokeRawJsonAsync")!;
+    var okTask = (Task<string?>)invokeRaw.Invoke(pool, new object?[]
+    {
+        payload, "probe", Activator.CreateInstance(envType, nonPublic: true)!, connCtx,
+        System.Threading.CancellationToken.None, 500_000, null, 32L * 1024 * 1024
+    })!;
+    string? okJson = okTask.GetAwaiter().GetResult();
+    Check(okJson != null && okJson.Contains("\"magic\":777", StringComparison.Ordinal),
+        "Trimmed Release/x64 Jint 4 ES module + async Promise execution succeeded: " + okJson);
+
+    // Also prove GC.GetAllocatedBytesForCurrentThread() works under Satori GC to stop memory bombs!
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    bool caughtMemLimit = false;
+    try
+    {
+        var bombTask = (Task<string?>)invokeRaw.Invoke(pool, new object?[]
+        {
+            payload, "memBomb", Activator.CreateInstance(envType, nonPublic: true)!, connCtx,
+            System.Threading.CancellationToken.None, 500_000, null, 4L * 1024 * 1024
+        })!;
+        bombTask.GetAwaiter().GetResult();
+    }
+    catch (Exception ex) when (ex.GetType().Name == "WebDavException" && ex.Message == "PluginMemoryLimit")
+    {
+        caughtMemLimit = true;
+    }
+    long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+    Check(afterAlloc > beforeAlloc && caughtMemLimit,
+        $"Trimmed Release/x64 Satori GC allocation constraint enforced (delta={afterAlloc - beforeAlloc}, caught={caughtMemLimit})");
+    Console.WriteLine($"PASS trimmed Release/x64 + Satori GC Jint 4 sandbox (ES module, async Promise, allocation limit delta={afterAlloc - beforeAlloc} bytes)");
+}
+
+void VerifyV32SourcePluginUpgrade()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "v32-SourcePlugins")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        seed.Execute("DROP INDEX IF EXISTS IX_WebDavSource_ProviderId");
+        seed.Execute("INSERT INTO WebDavSource(Id,Kind,Name,Enabled,ProviderId) VALUES(10,1,'Legacy Jellyfin',1,'')");
+        seed.Execute("INSERT INTO PlayList(Id,Name,SortOrder,CreationOrigin,OriginProviderId) VALUES(10,'Legacy JF',1,2,'')");
+        seed.Execute("PRAGMA main.user_version=32");
+        seed.Execute("CREATE TABLE IX_WebDavSource_ProviderId (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException("v33 interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains("IX_WebDavSource_ProviderId", StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, 32);
+        Check(failed.ExecuteScalar<string>("SELECT ProviderId FROM WebDavSource WHERE Id=10") == "" &&
+              failed.ExecuteScalar<string>("SELECT OriginProviderId FROM PlayList WHERE Id=10") == "",
+              "failed v33 backfill rolled back");
+        failed.Execute("DROP TABLE IX_WebDavSource_ProviderId");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, "v32 backup reused");
+        Check(db.ExecuteScalar<string>("SELECT ProviderId FROM WebDavSource WHERE Id=10") == "builtin:jellyfin" &&
+              db.ExecuteScalar<string>("SELECT OriginProviderId FROM PlayList WHERE Id=10") == "builtin:jellyfin" &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_WebDavSource_ProviderId'") == 1,
+              "v33 source plugin columns, backfill and index");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, "v32-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, 32);
+        Check(restored.ExecuteScalar<string>("SELECT ProviderId FROM WebDavSource WHERE Id=10") == "", "v32 restored backup");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v33 backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v32 source plugin schema, backfill rollback, independent backup restore, reuse, v{currentVersion} reopen");
+}
 
 void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<SQLiteConnection> remove)
 {
