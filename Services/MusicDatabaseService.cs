@@ -360,11 +360,73 @@ namespace WinUIMusicPlayer.Services
             var musicList = new List<Music>(musicIds.Count);
             var byId = new Dictionary<int, Music>();
             foreach (var music in library) byId.TryAdd(music.Id, music);
+
+            Dictionary<long, SavedOnlineQueueItem>? onlineByEntry = null;
+            HashSet<int>? enabledOnlineSources = null;
+            bool hasEnabledPluginSource = false;
+            if (state.QueueOnlineItems is { Length: > 0 } savedOnline &&
+                state.QueueEntryIds is { Length: > 0 } entryIds && entryIds.Length == musicIds.Count)
+            {
+                var remoteSources = await GetRemoteSourcesAsync().ConfigureAwait(false);
+                enabledOnlineSources = new HashSet<int>();
+                foreach (var src in remoteSources)
+                {
+                    if (!src.Enabled) continue;
+                    enabledOnlineSources.Add(src.Id);
+                    if (src.IsPlugin) hasEnabledPluginSource = true;
+                }
+                onlineByEntry = new Dictionary<long, SavedOnlineQueueItem>(savedOnline.Length);
+                foreach (var item in savedOnline)
+                    if (item.EntryId > 0 && ((item.RequiresMetadataResolution && hasEnabledPluginSource) || enabledOnlineSources.Contains(item.SourceId)))
+                        onlineByEntry[item.EntryId] = item;
+            }
+
+            var retainedOnlineEntries = new HashSet<long>();
             for (int i = 0; i < musicIds.Count; i++)
-                if (byId.TryGetValue(musicIds[i], out var music)) musicList.Add(music);
+            {
+                if (byId.TryGetValue(musicIds[i], out var music))
+                {
+                    musicList.Add(music);
+                }
+                else if (musicIds[i] == 0 && onlineByEntry is not null && state.QueueEntryIds is { } ids &&
+                    onlineByEntry.TryGetValue(ids[i], out var onlineItem))
+                {
+                    var payload = new OnlineTrackPayload(
+                        SourceId: onlineItem.SourceId,
+                        ProviderId: onlineItem.ProviderId,
+                        ExternalId: onlineItem.ExternalId,
+                        CoverId: onlineItem.CoverId,
+                        IsLiveStream: false,
+                        ExtraMetaJson: onlineItem.ExtraMetaJson,
+                        RequiresMetadataResolution: onlineItem.RequiresMetadataResolution);
+                    string restoredPath = onlineItem.RequiresMetadataResolution
+                        ? $"online://discovery/{Uri.EscapeDataString(string.IsNullOrEmpty(onlineItem.ExternalId) ? onlineItem.EntryId.ToString() : onlineItem.ExternalId)}"
+                        : string.IsNullOrEmpty(onlineItem.ExternalId)
+                            ? $"online://{onlineItem.SourceId}/{onlineItem.ProviderId}/meta/{onlineItem.EntryId}"
+                            : $"online://{onlineItem.SourceId}/{onlineItem.ProviderId}/{onlineItem.ExternalId}";
+                    musicList.Add(new Music
+                    {
+                        Id = 0,
+                        SongId = 0,
+                        SourceId = onlineItem.SourceId,
+                        OnlineTrack = payload,
+                        Path = restoredPath,
+                        Title = onlineItem.Title,
+                        Author = onlineItem.Author,
+                        Album = onlineItem.Album,
+                        Duration = onlineItem.DurationMs > 0 ? TimeSpan.FromMilliseconds(onlineItem.DurationMs) : TimeSpan.Zero,
+                        Extension = onlineItem.Extension,
+                        BitRate = onlineItem.BitRate,
+                        ImageHash = string.IsNullOrEmpty(onlineItem.ImageHash)
+                            ? ComputeOnlineCoverHash(onlineItem.ProviderId, onlineItem.CoverId)
+                            : onlineItem.ImageHash
+                    });
+                    retainedOnlineEntries.Add(onlineItem.EntryId);
+                }
+            }
 
             if (state.QueueMusicIds is not null && musicList.Count != musicIds.Count)
-                PlaybackCheckpointStore.PruneMissingEntries(state, byId.ContainsKey);
+                PlaybackCheckpointStore.PruneMissingEntries(state, (id, entryId) => byId.ContainsKey(id) || (id == 0 && retainedOnlineEntries.Contains(entryId)));
             return musicList;
         }
 
@@ -1070,7 +1132,7 @@ namespace WinUIMusicPlayer.Services
 
         private void RestoreStartupPlayState(SavePlayState playState)
         {
-            if (playState.LastPlayedMusicId is null && AppViewModel.SongsSource.Count > 0)
+            if (playState.LastPlayedMusicId is null && playState.CurrentQueueEntryId <= 0 && AppViewModel.SongsSource.Count > 0)
             {
                 playState.LastPlayedMusicId = AppViewModel.SongsSource[0].Id;
             }

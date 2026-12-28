@@ -164,7 +164,16 @@
                 </StackPanel>
                 <CheckBox x:Uid="WebDavReadMetadata" IsChecked="{x:Bind ViewModel.ReadMetadata, Mode=TwoWay}"
                           Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.ShowReadMetadata)}" />
-                <CheckBox Content="{x:Bind ViewModel.ScanOnStartupLabel}" IsChecked="{x:Bind ViewModel.ScanOnStartup, Mode=TwoWay}" />
+                <CheckBox Content="{x:Bind ViewModel.ScanOnStartupLabel}" IsChecked="{x:Bind ViewModel.ScanOnStartup, Mode=TwoWay}"
+                          Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.ShowScanOnStartup)}" />
+                <CheckBox Content="{x:Bind utils:ToolUtils.GetString('OnlineSourceShowInHome')}" IsChecked="{x:Bind ViewModel.ShowInHome, Mode=TwoWay}"
+                          Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.IsOnDemand)}" />
+                <CheckBox Content="{x:Bind utils:ToolUtils.GetString('OnlineSourceIncludeInSearch')}" IsChecked="{x:Bind ViewModel.IncludeInGlobalSearch, Mode=TwoWay}"
+                          Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.IsOnDemand)}" />
+                <NumberBox Header="{x:Bind utils:ToolUtils.GetString('OnlineSourceResolverPriority')}"
+                           Minimum="0" Maximum="999" SmallChange="1" SpinButtonPlacementMode="Inline"
+                           Value="{x:Bind ViewModel.ResolverPriority, Mode=TwoWay}"
+                           Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.IsStreamResolver)}" />
                 <CheckBox x:Uid="WebDavSourceEnabled" IsChecked="{x:Bind ViewModel.Enabled, Mode=TwoWay}" />
             </StackPanel>
         </ScrollViewer>

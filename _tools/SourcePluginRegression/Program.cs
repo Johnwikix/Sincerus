@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.RemoteSources;
@@ -42,6 +43,8 @@ internal static class Program
             await TestExpiringStreamOpenerAsync();
             await TestQuarantineAndPermissionDriftAsync(tempRoot);
             await TestMockCatalogPluginEndToEndAsync(tempRoot);
+            await TestMockOnDemandAndResolverEndToEndAsync(tempRoot, repoRoot ?? FindRepoRoot());
+            await TestReviewHardeningAsync(tempRoot);
 
             if (!string.IsNullOrWhiteSpace(openListUrl))
             {
@@ -100,22 +103,52 @@ internal static class Program
         File.WriteAllText(Path.Combine(nestedDir, "helper.js"), "export const answer = 42;");
         File.WriteAllText(Path.Combine(nestedDir, "source.js"), "import { answer } from './helper.js'; export async function probe() { return { ok: answer === 42 }; }");
 
-        // 2. Phase 2 ondemand plugin -> DeferredFeature
+        // 2. Phase 2 ondemand & resolver plugins -> Ready (v2 schema); empty-capability ondemand -> ManifestInvalid
         string onDemandDir = Path.Combine(scanRoot, "radio-demo");
         Directory.CreateDirectory(onDemandDir);
         File.WriteAllText(Path.Combine(onDemandDir, "manifest.json"), """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 2,
           "id": "radio.demo",
           "version": "1.0.0",
           "name": { "default": "Radio Demo" },
           "entry": "source.js",
           "catalogMode": "ondemand",
           "permissions": { "usesUserBaseUri": false, "hosts": ["api.radio.example.com"] },
-          "capabilities": { "onDemand": { "searchTracks": true, "liveStreams": true } }
+          "capabilities": { "onDemand": { "searchTracks": true, "liveStreams": true, "qualities": ["128k", "320k", "flac"] } }
         }
         """);
         File.WriteAllText(Path.Combine(onDemandDir, "source.js"), "export async function probe() { return { ok: true }; }");
+
+        string resolverDir = Path.Combine(scanRoot, "resolver-demo");
+        Directory.CreateDirectory(resolverDir);
+        File.WriteAllText(Path.Combine(resolverDir, "manifest.json"), """
+        {
+          "schemaVersion": 2,
+          "id": "resolver.demo",
+          "version": "1.0.0",
+          "name": { "default": "Resolver Demo" },
+          "entry": "source.js",
+          "catalogMode": "resolver",
+          "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true }
+        }
+        """);
+        File.WriteAllText(Path.Combine(resolverDir, "source.js"), "export async function probe() { return { ok: true }; }");
+
+        string badOnDemandDir = Path.Combine(scanRoot, "bad-ondemand");
+        Directory.CreateDirectory(badOnDemandDir);
+        File.WriteAllText(Path.Combine(badOnDemandDir, "manifest.json"), """
+        {
+          "schemaVersion": 2,
+          "id": "bad.ondemand",
+          "version": "1.0.0",
+          "name": { "default": "Bad OnDemand" },
+          "entry": "source.js",
+          "catalogMode": "ondemand",
+          "permissions": { "usesUserBaseUri": true }
+        }
+        """);
+        File.WriteAllText(Path.Combine(badOnDemandDir, "source.js"), "export async function probe() { return { ok: true }; }");
 
         // 3. Invalid host wildcard (*.com) -> ManifestInvalid
         string badHostDir = Path.Combine(scanRoot, "bad-host");
@@ -170,11 +203,13 @@ internal static class Program
         Assert(result.Payloads.ContainsKey("sample.tree"), "Expected sample.tree payload.");
         Assert(result.Payloads["sample.tree"].Descriptor.Version == "2.0.0", "Exact folder name match should win duplicate ID arbitration.");
         Assert(result.Descriptors.Any(d => d.Id == "sample.tree" && d.Status == MusicSourceProviderStatus.DuplicateId), "Loser duplicate should be marked DuplicateId.");
-        Assert(result.Descriptors.Any(d => d.Id == "radio.demo" && d.Status == MusicSourceProviderStatus.DeferredFeature), "OnDemand plugin should be marked DeferredFeature.");
+        Assert(result.Descriptors.Any(d => d.Id == "radio.demo" && d.Status == MusicSourceProviderStatus.Ready && d.CatalogMode == SourceCatalogMode.OnDemand && d.Capabilities.EffectiveOnDemand.EffectiveQualities.Count == 3), "OnDemand v2 plugin should validate as Ready with qualities.");
+        Assert(result.Descriptors.Any(d => d.Id == "resolver.demo" && d.Status == MusicSourceProviderStatus.Ready && d.CatalogMode == SourceCatalogMode.Resolver && d.Capabilities.EffectiveOnDemand.UrlResolver), "Resolver v2 plugin should validate as Ready with UrlResolver=true.");
+        Assert(result.Descriptors.Any(d => d.Id == "bad.ondemand" && d.Status == MusicSourceProviderStatus.ManifestInvalid), "OnDemand plugin without capabilities should fail validation.");
         Assert(result.Descriptors.Any(d => d.Id == "bad.host" && d.Status == MusicSourceProviderStatus.ManifestInvalid), "Wildcard *.com should fail validation.");
         Assert(result.Descriptors.Any(d => d.Id == "bad.path" && d.Status == MusicSourceProviderStatus.ManifestInvalid), "Path traversal entry should fail validation.");
 
-        Console.WriteLine("PASS Manifest validation, 1-level nesting, OnDemand deferral, and duplicate ID arbitration");
+        Console.WriteLine("PASS Manifest validation, 1-level nesting, OnDemand/Resolver v2 schema, and duplicate ID arbitration");
     }
 
     private static async Task TestJintSandboxAndLimitsAsync(string tempRoot)
@@ -743,6 +778,424 @@ internal static class Program
         }
 
         Console.WriteLine($"PASS Live OpenList E2E ({openListUrl}): auth, negative auth, probe, recursive tree walk ({discoveredFiles.Count} files incl. CJK/JP), 206 Range seek, FLAC magic check, sidecar LRC");
+    }
+
+    private static async Task TestMockOnDemandAndResolverEndToEndAsync(string tempRoot, string repoRoot)
+    {
+        // 1. Validate official Phase 2 sample plugins scan cleanly.
+        string samplesRoot = Path.Combine(repoRoot, "docs", "SourcePluginSamples");
+        var sampleScanner = new SourcePluginScanner(new Version(2, 0, 0, 0));
+        var sampleScan = sampleScanner.Scan(samplesRoot);
+        Assert(sampleScan.Payloads.ContainsKey("official.radiobrowser"), "Official Radio Browser sample plugin should scan as Ready.");
+        Assert(sampleScan.Payloads.ContainsKey("official.jamendo"), "Official Jamendo sample plugin should scan as Ready.");
+        Assert(sampleScan.Payloads.ContainsKey("sample.stream-resolver"), "Official Resolver template plugin should scan as Ready.");
+        Assert(sampleScan.Payloads["official.radiobrowser"].Descriptor.Capabilities.EffectiveOnDemand.LiveStreams, "Radio Browser should declare liveStreams=true.");
+        Assert(sampleScan.Payloads["official.jamendo"].Descriptor.Capabilities.EffectiveOnDemand.SearchTracks, "Jamendo should declare searchTracks=true.");
+        Assert(sampleScan.Payloads["sample.stream-resolver"].Descriptor.CatalogMode == SourceCatalogMode.Resolver, "Resolver template should have CatalogMode=Resolver.");
+
+        // 2. Spin up local mock HTTP server exercising browse, search, collection, track, quality stream, live radio, cover, lyrics, and metadata resolver.
+        byte[] flacAudio = new byte[4096];
+        Encoding.ASCII.GetBytes("fLaC").CopyTo(flacAudio, 0);
+        for (int i = 4; i < flacAudio.Length; i++) flacAudio[i] = (byte)(i % 251);
+        byte[] liveChunk = Encoding.ASCII.GetBytes("ID3-LIVE-RADIO-STREAM-PAYLOAD-0123456789");
+        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        var app = builder.Build();
+
+        app.MapGet("/health", () => Results.Content("""{"ok":true}""", "application/json"));
+        app.MapGet("/api/health", () => Results.Content("""{"ok":true}""", "application/json"));
+        app.MapGet("/api/browse", (string? nodeId, string? cursor) =>
+        {
+            if (string.IsNullOrEmpty(nodeId))
+            {
+                return Results.Content("""
+                {
+                  "title": "Mock Discover",
+                  "sections": [
+                    {
+                      "id": "charts",
+                      "title": "Top Charts",
+                      "style": "shelf",
+                      "moreNodeId": "charts_all",
+                      "items": [
+                        { "id": "trk-1", "kind": "track", "title": "Starlight", "artist": "Luna", "album": "Orbit", "durationMs": 215000, "coverId": "/api/cover/c1", "isPlayable": true, "qualities": ["128k", "flac"], "badges": ["FLAC"] },
+                        { "id": "alb-1", "kind": "album", "title": "Orbit", "artist": "Luna", "coverId": "/api/cover/c1", "isPlayable": false }
+                      ]
+                    },
+                    {
+                      "id": "radio",
+                      "title": "Live Radio",
+                      "style": "shelf",
+                      "items": [
+                        { "id": "rad-1", "kind": "radio", "title": "Synthwave FM", "subtitle": "US · MP3 · 128k", "isPlayable": true, "isLiveStream": true, "bitRate": 128, "codec": "mp3", "badges": ["LIVE"] }
+                      ]
+                    }
+                  ]
+                }
+                """, "application/json");
+            }
+            return Results.Content(cursor == "p2"
+                ? """{"title":"All Charts","items":[{"id":"trk-2","kind":"track","title":"Nebula","artist":"Luna","isPlayable":true}],"nextCursor":null}"""
+                : """{"title":"All Charts","items":[{"id":"trk-1","kind":"track","title":"Starlight","artist":"Luna","isPlayable":true}],"nextCursor":"p2"}""",
+                "application/json");
+        });
+
+        app.MapGet("/api/search", (string? q, string? kind, string? cursor) =>
+        {
+            if (kind == "radio")
+            {
+                return Results.Content("""{"items":[{"id":"rad-1","kind":"radio","title":"Synthwave FM","isPlayable":true,"isLiveStream":true}],"nextCursor":null}""", "application/json");
+            }
+            string safeQ = (q ?? "").Replace("\"", "");
+            return Results.Content(cursor == "2"
+                ? $$"""{"items":[{"id":"trk-2","kind":"track","title":"{{safeQ}} Part 2","artist":"Luna","album":"Orbit","durationMs":180000,"isPlayable":true}],"nextCursor":null,"totalHint":2}"""
+                : $$"""{"items":[{"id":"trk-1","kind":"track","title":"{{safeQ}} Part 1","artist":"Luna","album":"Orbit","durationMs":180000,"isPlayable":true}],"nextCursor":"2","totalHint":2}""",
+                "application/json");
+        });
+
+        app.MapGet("/api/collection", (string? id) => Results.Content($$"""
+        {
+          "meta": { "id": "{{(id ?? "alb-1").Replace("\"", "")}}", "kind": "album", "title": "Orbit", "subtitle": "Luna", "coverId": "/api/cover/c1", "isPlayable": false },
+          "tracks": [
+            { "id": "trk-1", "kind": "track", "title": "Starlight", "artist": "Luna", "album": "Orbit", "durationMs": 215000, "isPlayable": true },
+            { "id": "trk-2", "kind": "track", "title": "Nebula", "artist": "Luna", "album": "Orbit", "durationMs": 198000, "isPlayable": true }
+          ],
+          "nextCursor": null
+        }
+        """, "application/json"));
+
+        app.MapGet("/api/track/{id}", (string id) => Results.Content($$"""{"id":"{{id.Replace("\"", "")}}","kind":"track","title":"Starlight","artist":"Luna","album":"Orbit","durationMs":215000,"isPlayable":true}""", "application/json"));
+        app.MapGet("/api/lyrics/{id}", (string id) => Results.Content($$"""{"candidates":["[00:00.00]Lyrics for {{id.Replace("\"", "")}}"]}""", "application/json"));
+        app.MapGet("/api/cover/{id}", () => Results.Bytes(pngBytes, "image/png"));
+        app.MapGet("/api/stream/{id}", (HttpContext ctx, string id, string? quality) =>
+        {
+            if (id == "rad-1")
+            {
+                ctx.Response.StatusCode = 200;
+                ctx.Response.ContentType = "audio/mpeg";
+                return ctx.Response.Body.WriteAsync(liveChunk).AsTask();
+            }
+            ctx.Response.Headers["X-Served-Quality"] = quality ?? "auto";
+            ctx.Response.Headers.AcceptRanges = "bytes";
+            string range = ctx.Request.Headers.Range.ToString();
+            if (range.StartsWith("bytes=", StringComparison.Ordinal))
+            {
+                string[] parts = range[6..].Split('-');
+                int start = int.Parse(parts[0]);
+                int end = parts.Length > 1 && parts[1].Length > 0 ? Math.Min(int.Parse(parts[1]), flacAudio.Length - 1) : flacAudio.Length - 1;
+                ctx.Response.StatusCode = 206;
+                ctx.Response.Headers.ContentRange = $"bytes {start}-{end}/{flacAudio.Length}";
+                return Results.Bytes(flacAudio[start..(end + 1)], "audio/flac").ExecuteAsync(ctx);
+            }
+            return Results.Bytes(flacAudio, "audio/flac").ExecuteAsync(ctx);
+        });
+        app.MapPost("/api/resolve", async (HttpContext ctx) =>
+        {
+            using var doc = await JsonDocument.ParseAsync(ctx.Request.Body);
+            string title = doc.RootElement.GetProperty("title").GetString() ?? "";
+            string quality = doc.RootElement.TryGetProperty("quality", out var qEl) ? qEl.GetString() ?? "320k" : "320k";
+            if (!title.Contains("Starlight", StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound();
+            string baseUri = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+            return Results.Content($$"""{"url":"{{baseUri}}/api/stream/trk-1?quality={{quality}}","extension":"flac","quality":"{{quality}}","canSeek":true,"length":{{flacAudio.Length}},"expiresInSeconds":300}""", "application/json");
+        });
+
+        await app.StartAsync();
+        try
+        {
+            string baseUrl = app.Urls.First();
+            string pluginRoot = Path.Combine(tempRoot, "ondemand_e2e");
+            string odDir = Path.Combine(pluginRoot, "mock.ondemand");
+            Directory.CreateDirectory(odDir);
+            File.WriteAllText(Path.Combine(odDir, "manifest.json"), """
+            {
+              "schemaVersion": 2,
+              "id": "mock.ondemand",
+              "version": "1.0.0",
+              "name": { "default": "Mock OnDemand" },
+              "entry": "source.js",
+              "catalogMode": "ondemand",
+              "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true },
+              "capabilities": {
+                "covers": true,
+                "lyrics": true,
+                "onDemand": { "searchTracks": true, "searchAlbums": true, "browse": true, "liveStreams": true, "qualities": ["128k", "flac"] }
+              }
+            }
+            """);
+            File.WriteAllText(Path.Combine(odDir, "source.js"), """
+            const base = i => (i.baseUri || '').replace(/\/+$/, '');
+            async function getJson(ctx, url) {
+              const r = await ctx.http.request({ method: 'GET', url });
+              if (!r.ok) ctx.fail('RequestFailed');
+              return JSON.parse(r.text);
+            }
+            export async function probe(ctx, input) { return await getJson(ctx, base(input) + '/api/health'); }
+            export async function browse(ctx, input) {
+              const parts = [];
+              if (input.nodeId) parts.push('nodeId=' + encodeURIComponent(input.nodeId));
+              if (input.cursor) parts.push('cursor=' + encodeURIComponent(input.cursor));
+              const qs = parts.length > 0 ? '?' + parts.join('&') : '';
+              return await getJson(ctx, base(input) + '/api/browse' + qs);
+            }
+            export async function search(ctx, input) {
+              const q = `q=${encodeURIComponent(input.query || '')}&kind=${encodeURIComponent(input.kind || 'track')}&cursor=${encodeURIComponent(input.cursor || '')}`;
+              return await getJson(ctx, base(input) + '/api/search?' + q);
+            }
+            export async function getCollection(ctx, input) {
+              return await getJson(ctx, base(input) + '/api/collection?id=' + encodeURIComponent(input.collectionId));
+            }
+            export async function getTrack(ctx, input) {
+              return await getJson(ctx, base(input) + '/api/track/' + encodeURIComponent(input.trackId));
+            }
+            export async function resolveStream(ctx, input) {
+              const isLive = input.trackId === 'rad-1';
+              const quality = input.preferredQuality || '320k';
+              return {
+                url: `${base(input)}/api/stream/${encodeURIComponent(input.trackId)}?quality=${encodeURIComponent(quality)}`,
+                canSeek: !isLive,
+                isLiveStream: isLive,
+                extension: isLive ? 'mp3' : 'flac',
+                quality
+              };
+            }
+            export async function resolveCover(ctx, input) {
+              return { url: `${base(input)}${input.coverId}` };
+            }
+            export async function readLyrics(ctx, input) {
+              return await getJson(ctx, base(input) + '/api/lyrics/' + encodeURIComponent(input.trackId));
+            }
+            """);
+
+            // Copy official resolver template into temp plugin root to test it end-to-end!
+            string resDir = Path.Combine(pluginRoot, "sample.stream-resolver");
+            Directory.CreateDirectory(resDir);
+            File.Copy(Path.Combine(samplesRoot, "resolver-template", "manifest.json"), Path.Combine(resDir, "manifest.json"));
+            File.Copy(Path.Combine(samplesRoot, "resolver-template", "source.js"), Path.Combine(resDir, "source.js"));
+
+            var scan = new SourcePluginScanner(new Version(2, 0, 0, 0)).Scan(pluginRoot);
+            using var proxy = new HostHttpProxy();
+            using var pool = new JintPluginRuntimePool(proxy, NullLogger.Instance);
+
+            var odProvider = new JintMusicSourceProvider(scan.Payloads["mock.ondemand"], pool, proxy);
+            var odSource = new WebDavSource { Id = 88, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.ondemand", BaseUri = baseUrl, Enabled = true };
+            var odCtx = new SourceConnectionContext(odSource, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
+
+            // Authenticate (optional export omitted!) + Probe
+            var odSession = await odProvider.AuthenticateAsync(odCtx, CancellationToken.None);
+            await odProvider.ProbeAsync(odSession, CancellationToken.None);
+
+            // Browse root sections + node pagination
+            var rootBrowse = await odProvider.BrowseAsync(odSession, null, null, 20, CancellationToken.None);
+            Assert(rootBrowse.Sections is { Count: 2 } && rootBrowse.Sections[0].Items.Count == 2 && rootBrowse.Sections[1].Items[0].IsLiveStream,
+                "Root browse sections should include charts and live radio.");
+            var nodePage1 = await odProvider.BrowseAsync(odSession, "charts_all", null, 20, CancellationToken.None);
+            Assert(nodePage1.NextCursor == "p2", "Expected browse node cursor p2.");
+            var nodePage2 = await odProvider.BrowseAsync(odSession, "charts_all", nodePage1.NextCursor, 20, CancellationToken.None);
+            Assert(nodePage2.Items[0].Id == "trk-2" && nodePage2.NextCursor is null, "Expected second browse page.");
+
+            // Search tracks (paginated) + search radio
+            var search1 = await odProvider.SearchAsync(odSession, "Star", "track", null, 20, CancellationToken.None);
+            Assert(search1.Items.Count == 1 && search1.NextCursor == "2" && search1.TotalHint == 2, "Expected search page 1.");
+            var search2 = await odProvider.SearchAsync(odSession, "Star", "track", search1.NextCursor, 20, CancellationToken.None);
+            Assert(search2.Items[0].Id == "trk-2" && search2.NextCursor is null, "Expected search page 2.");
+            var radioSearch = await odProvider.SearchAsync(odSession, "Synth", "radio", null, 10, CancellationToken.None);
+            Assert(radioSearch.Items.Count == 1 && radioSearch.Items[0].IsLiveStream, "Expected live radio search hit.");
+
+            // GetCollection + GetTrack
+            var col = await odProvider.GetCollectionAsync(odSession, "album", "alb-1", null, 50, CancellationToken.None);
+            Assert(col.Meta.Title == "Orbit" && col.Tracks.Count == 2, "Expected album collection with 2 tracks.");
+            var track = await odProvider.GetTrackAsync(odSession, "trk-1", CancellationToken.None);
+            Assert(track is { Title: "Starlight", DurationMs: 215000 }, "Expected GetTrack metadata.");
+
+            // ResolveStream (FLAC quality + HTTP Range read) & LiveStream (CanSeek=false, Length=-1)
+            var flacStream = await odProvider.ResolveStreamAsync(odSession, "trk-1", "flac", null, "play", CancellationToken.None);
+            Assert(flacStream.Quality == "flac" && flacStream.CanSeek && !flacStream.IsLiveStream, "Expected seekable FLAC stream.");
+            await using (var resp = await odProvider.OpenResolvedMediaAsync(odSession, flacStream, 0, 3, true, CancellationToken.None))
+            {
+                Assert(resp.Message.StatusCode == HttpStatusCode.PartialContent, "Expected 206 Partial Content for FLAC stream.");
+                byte[] magic = new byte[4];
+                await resp.Stream.ReadExactlyAsync(magic);
+                Assert(Encoding.ASCII.GetString(magic) == "fLaC", "Expected fLaC magic bytes.");
+            }
+
+            var liveStream = await odProvider.ResolveStreamAsync(odSession, "rad-1", null, null, "play", CancellationToken.None);
+            Assert(liveStream.IsLiveStream && !liveStream.CanSeek && liveStream.Length == -1, "Expected non-seekable live stream metadata.");
+            await using (var liveResp = await odProvider.OpenResolvedMediaAsync(odSession, liveStream, null, null, true, CancellationToken.None))
+            {
+                using var ms = new MemoryStream();
+                await liveResp.Stream.CopyToAsync(ms);
+                Assert(ms.ToArray().SequenceEqual(liveChunk), "Live radio stream payload mismatch.");
+            }
+
+            // Cover & Lyrics through HostHttpProxy
+            await using (var coverResp = await odProvider.OpenCoverAsync(odSession, "/api/cover/c1", "trk-1", CancellationToken.None))
+            {
+                using var ms = new MemoryStream();
+                await coverResp.Stream.CopyToAsync(ms);
+                Assert(ms.ToArray().SequenceEqual(pngBytes), "Online cover bytes mismatch.");
+            }
+            var lyrics = await odProvider.ReadLyricsAsync(odSession, "trk-1", CancellationToken.None);
+            Assert(lyrics.Count == 1 && lyrics[0].Contains("trk-1"), "Online lyrics mismatch.");
+
+            // Official Resolver Template E2E (matched + unmatched)
+            var resProvider = new JintMusicSourceProvider(scan.Payloads["sample.stream-resolver"], pool, proxy);
+            var resSource = new WebDavSource { Id = 89, Kind = RemoteSourceKind.Plugin, ProviderId = "sample.stream-resolver", BaseUri = baseUrl, Enabled = true };
+            var resCtx = new SourceConnectionContext(resSource, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
+            var resSession = await resProvider.AuthenticateAsync(resCtx, CancellationToken.None);
+            await resProvider.ProbeAsync(resSession, CancellationToken.None);
+
+            var resolvedHit = await resProvider.ResolveByMetadataAsync(resSession, new OnlineStreamMetadataQuery("Starlight", "Luna", "Orbit", 215000, "flac"), CancellationToken.None);
+            Assert(resolvedHit is { Quality: "flac", CanSeek: true } && resolvedHit.Length == flacAudio.Length, "Resolver template should match Starlight.");
+            var resolvedMiss = await resProvider.ResolveByMetadataAsync(resSession, new OnlineStreamMetadataQuery("Unknown Song", "Nobody"), CancellationToken.None);
+            Assert(resolvedMiss is null, "Resolver template should return null on 404 miss.");
+
+            Console.WriteLine("PASS Mock OnDemand + Live Radio + Official Samples + Stream Resolver E2E");
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    private static async Task TestReviewHardeningAsync(string tempRoot)
+    {
+        string root = Path.Combine(tempRoot, "review_hardening");
+
+        // 1. AST-based HasExport: comments must NOT cause false positives, and `export * from` MUST resolve!
+        string commentDir = Path.Combine(root, "comment.only");
+        Directory.CreateDirectory(commentDir);
+        File.WriteAllText(Path.Combine(commentDir, "manifest.json"), """
+        {
+          "schemaVersion": 2,
+          "id": "comment.only",
+          "version": "1.0.0",
+          "name": { "default": "Comment Only" },
+          "entry": "source.js",
+          "catalogMode": "ondemand",
+          "permissions": { "usesUserBaseUri": false, "allowPrivateNetwork": false, "hosts": ["example.test"] },
+          "capabilities": { "onDemand": { "browse": true } }
+        }
+        """);
+        File.WriteAllText(Path.Combine(commentDir, "source.js"), """
+        // authenticate is intentionally omitted; resolveCover is not implemented here.
+        export async function probe() { return { ok: true }; }
+        export async function browse() {
+          const items = [];
+          for (let i = 0; i < 250; i++) {
+            items.push({ id: 'id-' + i, kind: 'track', title: 'T'.repeat(700), isPlayable: true, homepageUrl: 'javascript:alert(1)' });
+          }
+          return { items };
+        }
+        export async function spin() {
+          let sum = 0;
+          for (let i = 0; i < 1000; i++) sum += i;
+          return { sum };
+        }
+        """);
+
+        string reexportDir = Path.Combine(root, "reexport.star");
+        Directory.CreateDirectory(reexportDir);
+        File.WriteAllText(Path.Combine(reexportDir, "manifest.json"), """
+        {
+          "schemaVersion": 2,
+          "id": "reexport.star",
+          "version": "1.0.0",
+          "name": { "default": "Reexport Star" },
+          "entry": "index.js",
+          "catalogMode": "ondemand",
+          "permissions": { "usesUserBaseUri": false, "allowPrivateNetwork": false, "hosts": ["example.test"] },
+          "capabilities": { "covers": true, "onDemand": { "browse": true } }
+        }
+        """);
+        File.WriteAllText(Path.Combine(reexportDir, "impl.js"), """
+        export async function probe() { return { ok: true }; }
+        export async function resolveCover() { return null; }
+        """);
+        File.WriteAllText(Path.Combine(reexportDir, "index.js"), """
+        export * from './impl.js';
+        """);
+
+        var scan = new SourcePluginScanner(new Version(2, 0, 0, 0)).Scan(root);
+        using var proxy = new HostHttpProxy();
+        using var pool = new JintPluginRuntimePool(proxy, NullLogger.Instance);
+
+        var commentPayload = scan.Payloads["comment.only"];
+        Assert(!pool.HasExport(commentPayload, "authenticate"), "Comments mentioning 'authenticate' must not trigger HasExport false positive.");
+        Assert(!pool.HasExport(commentPayload, "resolveCover"), "Comments mentioning 'resolveCover' must not trigger HasExport false positive.");
+        Assert(pool.HasExport(commentPayload, "probe"), "Declared export 'probe' must be detected.");
+
+        var reexportPayload = scan.Payloads["reexport.star"];
+        Assert(pool.HasExport(reexportPayload, "probe"), "Re-exported 'probe' via `export *` must be detected.");
+        Assert(pool.HasExport(reexportPayload, "resolveCover"), "Re-exported 'resolveCover' via `export *` must be detected.");
+        Assert(!pool.HasExport(reexportPayload, "authenticate"), "Absent export must remain false across `export *`.");
+
+        // 2. Pooled slot budget reconfiguration: warm slot with large budget, then tighten on same slot!
+        var src = new WebDavSource { Id = 91, Kind = RemoteSourceKind.Plugin, ProviderId = "comment.only", Enabled = true };
+        var ctx = new SourceConnectionContext(src, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
+        var provider = new JintMusicSourceProvider(commentPayload, pool, proxy);
+        var session = await provider.AuthenticateAsync(ctx, CancellationToken.None);
+        await provider.ProbeAsync(session, CancellationToken.None); // warms Interactive lane with default 500k budget
+
+        // Clamping & HomepageUrl scheme sanitization check
+        var page = await provider.BrowseAsync(session, null, null, 100, CancellationToken.None);
+        Assert(page.Items.Count == 200, $"Expected 250 items clamped to 200, got {page.Items.Count}.");
+        Assert(page.Items[0].Title.Length == 512, $"Expected 700-char title clamped to 512, got {page.Items[0].Title.Length}.");
+        Assert(page.Items[0].HomepageUrl == string.Empty, "Non-http(s) HomepageUrl must be stripped.");
+
+        // Same Interactive pooled slot now invokes spin() with tight statement budget (100) -> MUST throw PluginTimeout!
+        await AssertThrowsCodeAsync(
+            () => pool.InvokeRawJsonAsync(commentPayload, "spin", new PluginInvocationEnvelope(), ctx, CancellationToken.None,
+                maxStatements: 100, lane: PluginExecutionLane.Interactive),
+            "PluginTimeout",
+            "Reused pooled Jint slot must enforce tightened per-invocation statement budget");
+
+        // 3. ExpiringStreamOpener: initialStream skips redundant first resolveStream, and AuthenticationFailed in resolveStream invalidates & retries!
+        var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
+        var initialMedia = new ResolvedMediaStream(
+            Url: new Uri("https://example.test/a.flac"),
+            Method: "GET",
+            Headers: new Dictionary<string, string>(),
+            CanSeek: true,
+            Length: 100,
+            ETag: "",
+            Modified: null,
+            Extension: "flac",
+            ExpiresAtUtc: clock.GetUtcNow().AddMinutes(10),
+            FollowRedirects: true);
+        int resolveCount = 0;
+        int authInvalidations = 0;
+        var seededOpener = new ExpiringStreamOpener(
+            resolveStream: (_, _) =>
+            {
+                resolveCount++;
+                return Task.FromResult(initialMedia);
+            },
+            openResolved: (_, _, _, _, _) => Task.FromResult(new WebDavResponse(new HttpResponseMessage(HttpStatusCode.OK), new MemoryStream([1, 2, 3]), new SemaphoreSlim(0, 1), null)),
+            onAuthenticationFailed: () => authInvalidations++,
+            clock: clock,
+            initialStream: initialMedia);
+        await using (await seededOpener.OpenAsync(null, null, true, CancellationToken.None)) { }
+        Assert(resolveCount == 0, $"Seeded ExpiringStreamOpener must not re-resolve on first OpenAsync (got {resolveCount}).");
+
+        int authResolveAttempts = 0;
+        var authRetryOpener = new ExpiringStreamOpener(
+            resolveStream: (_, _) =>
+            {
+                if (++authResolveAttempts == 1) throw new WebDavException("AuthenticationFailed");
+                return Task.FromResult(initialMedia);
+            },
+            openResolved: (_, _, _, _, _) => Task.FromResult(new WebDavResponse(new HttpResponseMessage(HttpStatusCode.OK), new MemoryStream([1, 2, 3]), new SemaphoreSlim(0, 1), null)),
+            onAuthenticationFailed: () => authInvalidations++,
+            clock: clock);
+        await using (await authRetryOpener.OpenAsync(null, null, true, CancellationToken.None)) { }
+        Assert(authResolveAttempts == 2 && authInvalidations == 1,
+            $"AuthenticationFailed inside resolveStream must invalidate session once and retry (attempts={authResolveAttempts}, invalidations={authInvalidations}).");
+
+        Console.WriteLine("PASS Review Hardening (AST HasExport, Pooled Budget Reconfig, Clamping, Seeded/AuthRetry ExpiringStreamOpener)");
     }
 
     private static async Task AssertThrowsCodeAsync(Func<Task> action, string expectedCode, string scenario)

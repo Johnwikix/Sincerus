@@ -30,12 +30,22 @@
             <TextBlock x:Uid="HomeTitle" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" x:Name="RefreshButton" x:Uid="HomeRefresh" Command="{x:Bind ViewModel.RefreshCommand}"
                 VerticalAlignment="Center" Style="{StaticResource MenuButtonStyle}"
-                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasContent), Mode=OneWay}" />
+                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasAnyHomeContent), Mode=OneWay}" />
         </Grid>
         <ScrollViewer Grid.Row="1" x:Name="ContentScroll" ViewChanging="Content_ViewChanging" SizeChanged="PreviewBounds_SizeChanged"
-            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasContent), Mode=OneWay}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasAnyHomeContent), Mode=OneWay}" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <Grid>
                 <StackPanel Margin="0,12,0,24" Padding="24,0,24,0" Spacing="24">
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="{x:Bind ViewModel.ShowLocalLibraryHint, Mode=OneWay}"
+                        Message="{x:Bind tools:ToolUtils.GetString('HomeOnlineOnlyLibraryHint')}"
+                        Severity="Informational"
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowLocalLibraryHint), Mode=OneWay}">
+                        <InfoBar.ActionButton>
+                            <Button Command="{x:Bind ViewModel.AddFolderCommand}" Content="{x:Bind tools:ToolUtils.GetString('HomeOnlineAddLocalFolder')}" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                     <controls:FeaturedCarousel x:Name="Featured" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasFeatured), Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Themes, Mode=OneWay}"
                         ThumbnailItemsSource="{x:Bind ViewModel.CardSongs, Mode=OneWay}">
                         <controls:FeaturedCarousel.MainContent>
@@ -82,6 +92,18 @@
                     <controls:RecommendationShelf x:Name="RediscoverShelf" ItemsSource="{x:Bind ViewModel.Rediscover, Mode=OneWay}"
                         ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.Rediscover.Count), Mode=OneWay}">
                         <controls:RecommendationShelf.Header><TextBlock x:Uid="HomeRediscoverTitle" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
+                    </controls:RecommendationShelf>
+                    <controls:RecommendationShelf x:Name="OnlineRadioShelf" ItemsSource="{x:Bind ViewModel.OnlineRadioSongs, Mode=OneWay}"
+                        ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.OnlineRadioSongs.Count), Mode=OneWay}">
+                        <controls:RecommendationShelf.Header><TextBlock Text="{x:Bind tools:ToolUtils.GetString('HomeOnlineRadioTitle')}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
+                    </controls:RecommendationShelf>
+                    <controls:RecommendationShelf x:Name="OnlineDiscoveryShelf" ItemsSource="{x:Bind ViewModel.OnlineDiscoverySongs, Mode=OneWay}"
+                        ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.OnlineDiscoverySongs.Count), Mode=OneWay}">
+                        <controls:RecommendationShelf.Header><TextBlock Text="{x:Bind tools:ToolUtils.GetString('HomeOnlineDiscoveryTitle')}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
+                    </controls:RecommendationShelf>
+                    <controls:RecommendationShelf x:Name="OnlineFeaturedShelf" ItemsSource="{x:Bind ViewModel.OnlineFeaturedSongs, Mode=OneWay}"
+                        ItemTemplate="{StaticResource SongTemplate}" Paging="Shelf_Paging" Visibility="{x:Bind ShowCount(ViewModel.OnlineFeaturedSongs.Count), Mode=OneWay}">
+                        <controls:RecommendationShelf.Header><TextBlock Text="{x:Bind tools:ToolUtils.GetString('HomeOnlineFeaturedTitle')}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /></controls:RecommendationShelf.Header>
                     </controls:RecommendationShelf>
                 </StackPanel>
                 <Canvas x:Name="PreviewLayer" SizeChanged="PreviewBounds_SizeChanged">

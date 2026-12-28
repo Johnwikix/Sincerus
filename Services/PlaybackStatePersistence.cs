@@ -8,13 +8,13 @@ using WinUIMusicPlayer.ViewModel;
 namespace WinUIMusicPlayer.Services;
 
 /// <summary>Captures the UI-owned playback state and sends immutable snapshots to the background writer.</summary>
-public sealed class PlaybackStatePersistence(MusicDatabaseService db, AppViewModel appvm, ILogger<PlaybackStatePersistence> logger)
+public sealed partial class PlaybackStatePersistence(MusicDatabaseService db, AppViewModel appvm, ILogger<PlaybackStatePersistence> logger)
 {
     private readonly PlaybackCheckpointWriter _writer = new(
         snapshot => db.PlaybackCheckpoints.Write(snapshot),
         error => logger.LogError(error, "保存播放状态失败"));
     private SavePlayState? _lastCaptured;
-    private (int MusicId, long EntryId)? _confirmedSelection;
+    private (int? MusicId, long EntryId)? _confirmedSelection;
     private long _queueVersion;
     private long _lastRawQueueEntryId;
     private bool _finishing;
@@ -22,14 +22,33 @@ public sealed class PlaybackStatePersistence(MusicDatabaseService db, AppViewMod
     internal void InitializeSelection()
     {
         if (appvm.CurrentPlayingMusic is { Id: > 0 } music)
+        {
             _confirmedSelection = (music.Id, appvm.State.Queue.CurrentEntryId);
+            return;
+        }
+        if (appvm.CurrentPlayingMusic is { } ephemeral && appvm.State.Queue.CurrentEntryId > 0)
+        {
+            bool persistable = false;
+            IsPersistableEphemeralSelection(ephemeral, ref persistable);
+            if (persistable) _confirmedSelection = (null, appvm.State.Queue.CurrentEntryId);
+        }
     }
 
     internal void ConfirmSelection(MainWindow window, Music music)
     {
-        if (music.Id <= 0) return;
-        _confirmedSelection = (music.Id, appvm.State.Queue.CurrentEntryId);
-        RequestCheckpoint(window);
+        if (music.Id > 0)
+        {
+            _confirmedSelection = (music.Id, appvm.State.Queue.CurrentEntryId);
+            RequestCheckpoint(window);
+            return;
+        }
+        bool persistable = false;
+        IsPersistableEphemeralSelection(music, ref persistable);
+        if (persistable && appvm.State.Queue.CurrentEntryId > 0)
+        {
+            _confirmedSelection = (null, appvm.State.Queue.CurrentEntryId);
+            RequestCheckpoint(window);
+        }
     }
 
     /// <summary>Request a save on the UI thread after a confirmed selection or state change.</summary>
@@ -57,7 +76,7 @@ public sealed class PlaybackStatePersistence(MusicDatabaseService db, AppViewMod
             SchemaVersion = PlaybackCheckpointStore.SchemaVersion,
             PlayMode = appvm.CurrentPlayMode,
             // Queue and preference edits may occur while a track is still opening.
-            LastPlayedMusicId = _confirmedSelection?.MusicId ?? last?.LastPlayedMusicId,
+            LastPlayedMusicId = _confirmedSelection.HasValue ? _confirmedSelection.Value.MusicId : last?.LastPlayedMusicId,
             Volume = appvm.Volume,
             SortOrder = appvm.SelectedSortOption?.Tag?.ToString() ?? "DefaultOrder"
         };
@@ -79,6 +98,9 @@ public sealed class PlaybackStatePersistence(MusicDatabaseService db, AppViewMod
             snapshot.QueueEntryIds = queue.CaptureEntryIds();
             snapshot.QueueOrderIds = queue.CaptureOrderIds();
             snapshot.QueueMusicIds = queue.CaptureMusicIds();
+            SavedOnlineQueueItem[]? onlineItems = null;
+            CaptureOnlineQueueItems(queue, snapshot.QueueEntryIds, ref onlineItems);
+            snapshot.QueueOnlineItems = onlineItems;
         }
         if (entryId > 0)
         {
@@ -94,6 +116,9 @@ public sealed class PlaybackStatePersistence(MusicDatabaseService db, AppViewMod
         _lastCaptured = snapshot;
         return snapshot;
     }
+
+    partial void CaptureOnlineQueueItems(State.PlaybackQueueState queue, long[] entryIds, ref SavedOnlineQueueItem[]? items);
+    partial void IsPersistableEphemeralSelection(Music music, ref bool persistable);
 
     private static void CaptureWindow(MainWindow window, SavePlayState? last, SavePlayState snapshot)
     {

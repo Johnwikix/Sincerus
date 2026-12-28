@@ -567,6 +567,8 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             }
             return music.SongId <= 0 || await Task.Run(() => File.Exists(music.Path), token);
         }
+        if (music.IsEphemeralOnline)
+            return !music.IsDetached && !music.IsMissing;
         try
         {
             return await library.CanPlayAsync(music, retryImmediately, token);

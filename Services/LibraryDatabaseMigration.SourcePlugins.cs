@@ -50,4 +50,44 @@ internal static partial class LibraryDatabaseMigration
                 """);
         }
     }
+
+    // 新库及 v33 或更早的库。为非全量入库在线源新增独立收藏电台表与来源路由偏好列，幂等保留存量数据。
+    private static void UpgradeOnDemandSourcesSchemaV34(SQLiteConnection db)
+    {
+        if (HasTable(db, "WebDavSource"))
+        {
+            var sourceColumns = db.GetTableInfo("WebDavSource");
+            if (!sourceColumns.Any(static c => c.Name == "ShowInHome"))
+                db.Execute("ALTER TABLE WebDavSource ADD COLUMN ShowInHome INTEGER NOT NULL DEFAULT 1");
+            if (!sourceColumns.Any(static c => c.Name == "IncludeInGlobalSearch"))
+                db.Execute("ALTER TABLE WebDavSource ADD COLUMN IncludeInGlobalSearch INTEGER NOT NULL DEFAULT 1");
+            if (!sourceColumns.Any(static c => c.Name == "ResolverPriority"))
+                db.Execute("ALTER TABLE WebDavSource ADD COLUMN ResolverPriority INTEGER NOT NULL DEFAULT 0");
+
+            // sqlite-net CreateTableAsync<WebDavSource>() 在前置建表时新增列不带 SQL DEFAULT，需在原子迁移内为存量 NULL 行回填默认值。
+            db.Execute("UPDATE WebDavSource SET ShowInHome = 1 WHERE ShowInHome IS NULL");
+            db.Execute("UPDATE WebDavSource SET IncludeInGlobalSearch = 1 WHERE IncludeInGlobalSearch IS NULL");
+            db.Execute("UPDATE WebDavSource SET ResolverPriority = 0 WHERE ResolverPriority IS NULL");
+        }
+
+        db.Execute("""
+            CREATE TABLE IF NOT EXISTS PinnedRadioStation (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                SourceId INTEGER NOT NULL DEFAULT 0,
+                ProviderId TEXT NOT NULL DEFAULT '',
+                StationId TEXT NOT NULL DEFAULT '',
+                Name TEXT NOT NULL DEFAULT '',
+                Subtitle TEXT NOT NULL DEFAULT '',
+                Tags TEXT NOT NULL DEFAULT '',
+                CoverId TEXT NOT NULL DEFAULT '',
+                Codec TEXT NOT NULL DEFAULT '',
+                BitRate INTEGER NOT NULL DEFAULT 0,
+                HomepageUrl TEXT NOT NULL DEFAULT '',
+                ExtraMetaJson TEXT NOT NULL DEFAULT '',
+                SortOrder INTEGER NOT NULL DEFAULT 0,
+                PinnedAtUtcTicks INTEGER NOT NULL DEFAULT 0
+            )
+            """);
+        db.Execute("CREATE UNIQUE INDEX IF NOT EXISTS UX_PinnedRadioStation_SourceStation ON PinnedRadioStation(SourceId, StationId COLLATE BINARY)");
+    }
 }

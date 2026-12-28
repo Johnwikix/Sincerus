@@ -3981,4 +3981,106 @@ Server: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>The source plugin timed out.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>The source plugin exceeded its memory limit.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Blocked a request to an unauthorized host or restricted network address.</value></data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>All online sources</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>Install and enable an online search or radio plugin in Music Sources.</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>No online discovery sources enabled</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>Favorite / Pin station</value>
+  </data>
+  <data name="DiscoverLoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>Discover</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>Pinned Radio Stations</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>Play next</value>
+  </data>
+  <data name="DiscoverPlayOrOpen" xml:space="preserve">
+    <value>Play or open</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Auto quality</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>Albums</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>Artists</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>Playlists</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>Radio</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>Tracks</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>Search online tracks, albums, artists, playlists, or radio...</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>View more</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>Add local folder</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>Beyond your library via Last.fm (resolves on play)</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>Beyond Your Library</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>From Online Sources</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>No local folders added yet. You can add your local library anytime alongside online sources.</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>Pinned radio station</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>Live streams and unresolved recommendations cannot be added to playlists</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>Online Radio</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>LIVE</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>Include in federated online search</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>Online discovery source (on-demand)</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>Stream resolver (on-demand)</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>Stream resolver priority (lower runs first)</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>Show featured items and radio on Home</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>Search online sources for &quot;{0}&quot;</value>
+  </data>
 </root>

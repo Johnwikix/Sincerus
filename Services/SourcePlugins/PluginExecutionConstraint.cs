@@ -18,9 +18,13 @@ internal sealed class PluginExecutionConstraint(
     TimeSpan? maxCpuTime = null,
     long maxAllocatedBytes = 32L * 1024 * 1024) : Constraint
 {
-    private readonly int _maxStatements = maxStatements;
-    private readonly long _maxCpuTicks = (long)((maxCpuTime ?? TimeSpan.FromSeconds(5)).TotalSeconds * Stopwatch.Frequency);
-    private readonly long _maxAllocatedBytes = maxAllocatedBytes;
+    private readonly int _defaultMaxStatements = maxStatements;
+    private readonly long _defaultMaxCpuTicks = ToTicks(maxCpuTime ?? TimeSpan.FromSeconds(5));
+    private readonly long _defaultMaxAllocatedBytes = maxAllocatedBytes;
+
+    private int _maxStatements = maxStatements;
+    private long _maxCpuTicks = ToTicks(maxCpuTime ?? TimeSpan.FromSeconds(5));
+    private long _maxAllocatedBytes = maxAllocatedBytes;
 
     private CancellationToken _cancellationToken;
     private int _statements;
@@ -31,8 +35,21 @@ internal sealed class PluginExecutionConstraint(
     private bool _inSlice;
     private bool _active;
 
-    public void BeginInvocation(CancellationToken cancellationToken)
+    private static long ToTicks(TimeSpan duration) =>
+        (long)(Math.Max(0.05, duration.TotalSeconds) * Stopwatch.Frequency);
+
+    public void BeginInvocation(CancellationToken cancellationToken) =>
+        BeginInvocation(cancellationToken, _defaultMaxStatements, null, _defaultMaxAllocatedBytes);
+
+    public void BeginInvocation(
+        CancellationToken cancellationToken,
+        int maxStatements,
+        TimeSpan? maxCpuTime,
+        long maxAllocatedBytes)
     {
+        _maxStatements = maxStatements > 0 ? maxStatements : _defaultMaxStatements;
+        _maxCpuTicks = maxCpuTime.HasValue ? ToTicks(maxCpuTime.Value) : _defaultMaxCpuTicks;
+        _maxAllocatedBytes = maxAllocatedBytes > 0 ? maxAllocatedBytes : _defaultMaxAllocatedBytes;
         _cancellationToken = cancellationToken;
         _statements = 0;
         _accumulatedCpuTicks = 0;

@@ -57,6 +57,7 @@ internal static class CatalogAudioEncoding
 
 internal record CatalogSession(Uri Root, string UserName, string Secret, string AccountId = "", string Authorization = "")
 {
+    public virtual DateTimeOffset? ExpiresAtUtc => null;
     public override string ToString() => "Music catalog connection";
 }
 

@@ -204,6 +204,9 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         ScanOnStartup = original?.ScanOnStartup ?? false;
         ReadMetadata = original?.ReadMetadata ?? true;
         Enabled = original?.Enabled ?? true;
+        ShowInHome = original?.ShowInHome ?? true;
+        IncludeInGlobalSearch = original?.IncludeInGlobalSearch ?? true;
+        ResolverPriority = original?.ResolverPriority ?? 0;
 
         if (IsPlugin) InitializePluginFields();
     }
@@ -213,6 +216,10 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     public bool IsWebDav => Kind == RemoteSourceKind.WebDav;
     public bool IsPlugin => Kind == RemoteSourceKind.Plugin;
     public bool IsBuiltIn => !IsPlugin;
+    public bool IsOnDemand => IsPlugin && _pluginDescriptor?.CatalogMode == SourceCatalogMode.OnDemand;
+    public bool IsStreamResolver => IsPlugin && (_pluginDescriptor?.CatalogMode == SourceCatalogMode.Resolver || _pluginDescriptor?.Capabilities.EffectiveOnDemand.UrlResolver == true);
+    public bool IsOnDemandOrResolver => IsPlugin && _pluginDescriptor?.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver;
+    public bool ShowScanOnStartup => !IsOnDemandOrResolver;
     public bool SupportsFolderTree => IsWebDav || (IsPlugin && _pluginDescriptor?.CatalogMode == SourceCatalogMode.Tree);
     public bool ShowReadMetadata => IsWebDav || (IsPlugin && _pluginDescriptor?.CatalogMode == SourceCatalogMode.Tree && _pluginDescriptor.Capabilities.RangeMetadataProbe);
     public bool IsIdentityReadOnly => !IsWebDav && original is not null;
@@ -259,6 +266,18 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     public bool ScanOnStartup { get; set => SetProperty(ref field, value); }
     public bool ReadMetadata { get; set => SetProperty(ref field, value); }
     public bool Enabled { get; set => SetProperty(ref field, value); }
+    public bool ShowInHome { get; set => SetProperty(ref field, value); } = true;
+    public bool IncludeInGlobalSearch { get; set => SetProperty(ref field, value); } = true;
+    public double ResolverPriority
+    {
+        get;
+        set
+        {
+            double normalized = double.IsFinite(value) ? Math.Clamp(Math.Truncate(value), 0, 999) : field;
+            if (!SetProperty(ref field, normalized) && normalized != value)
+                OnPropertyChanged();
+        }
+    }
     public string Status { get; private set => SetProperty(ref field, value); } = "";
     public bool HasCertificate => _certificate is not null;
     public bool HasTrustedCertificate => _trust is not null;
@@ -457,8 +476,11 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             UserName = "",
             CredentialKey = original?.CredentialKey ?? Guid.NewGuid().ToString("N"),
             Enabled = Enabled,
-            ScanOnStartup = ScanOnStartup,
+            ScanOnStartup = !IsOnDemandOrResolver && ScanOnStartup,
             ReadMetadata = ReadMetadata,
+            ShowInHome = ShowInHome,
+            IncludeInGlobalSearch = IncludeInGlobalSearch,
+            ResolverPriority = (int)ResolverPriority,
             TrustedCertificateOrigin = _trust?.Origin ?? "",
             TrustedCertificateSha256 = _trust?.Sha256 ?? "",
             ProviderConfigJson = SourceConfigJson.SerializeStringMap(config),

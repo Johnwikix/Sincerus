@@ -59,6 +59,12 @@ public sealed class WebDavSource
     public string ProviderId { get; set; } = "";
     public string ProviderConfigJson { get; set; } = "";
     public string ApprovedPermissionsHash { get; set; } = "";
+    /// <summary>在线发现源是否在首页展示精选/电台货架。</summary>
+    public bool ShowInHome { get; set; } = true;
+    /// <summary>在线发现源是否参与全局联邦搜索。</summary>
+    public bool IncludeInGlobalSearch { get; set; } = true;
+    /// <summary>直链解析器回退优先级（数值越小越优先）。</summary>
+    public int ResolverPriority { get; set; }
 
     [Ignore, System.Text.Json.Serialization.JsonIgnore]
     public string EffectiveProviderId => string.IsNullOrWhiteSpace(ProviderId)

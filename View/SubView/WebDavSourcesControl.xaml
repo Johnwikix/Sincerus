@@ -128,7 +128,8 @@
                                     Margin="0,0,8,0"
                                     VerticalAlignment="Center"
                                     Opacity="0.7"
-                                    Orientation="Horizontal">
+                                    Orientation="Horizontal"
+                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowSongCount), Mode=OneWay}">
                                     <TextBlock
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -152,7 +153,8 @@
                                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('WebDavScanAction')}"
                                     Command="{x:Bind ScanCommand}"
                                     Style="{StaticResource SubtleButtonStyle}"
-                                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('WebDavScanAction')}">
+                                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('WebDavScanAction')}"
+                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanScan)}">
                                     <FontIcon FontSize="16" Glyph="&#xE72C;" />
                                 </Button>
                                 <Button

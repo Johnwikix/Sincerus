@@ -3980,4 +3980,106 @@ SHA-256：{5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>来源插件执行超时。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>来源插件超出内存限额。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>已拦截插件访问未授权域名或受限网络地址。</value></data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>全部在线源</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>请在「音乐来源」页安装并启用在线搜索或电台来源插件。</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>暂无已启用的在线发现源</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>收藏 / 固定电台</value>
+  </data>
+  <data name="DiscoverLoadMore" xml:space="preserve">
+    <value>加载更多</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>发现</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>我收藏的电台</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>全部播放</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>下一首播放</value>
+  </data>
+  <data name="DiscoverPlayOrOpen" xml:space="preserve">
+    <value>播放或打开</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>自动音质</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>歌单</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>电台</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>单曲</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>搜索在线单曲、专辑、艺术家、歌单或电台...</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>查看更多</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>添加本地文件夹</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>来自 Last.fm 库外延伸发现（点击播放时即时解析）</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>曲库外新发现</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>在线来源精选</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>当前尚未添加本地音乐文件夹；你也可以随时添加本地曲库，与在线源一起使用。</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>收藏的在线电台</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>直播电台或待解析推荐不支持直接加入歌单</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>在线电台</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>直播</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>参与全局聚合搜索</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>在线发现源（不强制入库）</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>音频直链解析器（按需解析）</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>音频直链解析优先级（数值越小越优先）</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>在首页展示精选与电台</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>在在线来源中搜索 &quot;{0}&quot;</value>
+  </data>
 </root>

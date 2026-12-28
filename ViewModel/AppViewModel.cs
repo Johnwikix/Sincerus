@@ -79,6 +79,7 @@ namespace WinUIMusicPlayer.ViewModel
         public long SelectedPlaybackEntryId => State.Playback.PendingSelection?.EntryId
             ?? State.Playback.TransitionPresentation?.EntryId ?? State.Queue.CurrentEntryId;
         public bool CanSeekDisplayedPlayback => State.Playback.TransitionPresentation is null &&
+            DisplayedPlaybackMusic?.IsLiveStream != true &&
             (CurrentPlayingMusic?.IsRemote != true || State.Playback.CanSeekRemote);
         private Music? _displayedTransitionLyrics;
         private Music? _lastSelectedMusic;

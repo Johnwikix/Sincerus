@@ -20,34 +20,56 @@ internal sealed record PluginCatalogSession(
     DateTimeOffset? ExpiresAtUtc)
     : CatalogSession(Root, UserName, Secret, SessionData.AccountId ?? string.Empty, SessionData.Token ?? string.Empty)
 {
+    public override DateTimeOffset? ExpiresAtUtc { get; } = ExpiresAtUtc;
     public override string ToString() => "Plugin music source connection";
 }
 
 /// <summary>
 /// 将 Jint JS 音乐来源插件适配为统一宿主能力接口：
-/// ICatalogSourceProvider / ITreeSourceProvider / IRemoteCoverProvider / IRemoteLyricsProvider / IOnDemandSourceProvider（二期预留）。
+/// ICatalogSourceProvider / ITreeSourceProvider / IOnDemandSourceProvider / IStreamResolverProvider / IRemoteCoverProvider / IRemoteLyricsProvider。
 /// </summary>
 internal sealed class JintMusicSourceProvider(
     CompiledSourcePluginPayload payload,
     JintPluginRuntimePool runtimePool,
     HostHttpProxy httpProxy)
-    : ICatalogSourceProvider, ITreeSourceProvider, IOnDemandSourceProvider, IRemoteCoverProvider, IRemoteLyricsProvider
+    : ICatalogSourceProvider, ITreeSourceProvider, IOnDemandSourceProvider, IStreamResolverProvider, IRemoteCoverProvider, IRemoteLyricsProvider
 {
     private const int MaxPagesPerEnumeration = 10_000;
+    private const int MaxExtraMetaChars = 4096;
+    private const int MaxSectionsPerPage = 24;
+    private const int MaxItemsPerCollection = 200;
+    private const int MaxFieldChars = 512;
+    private const int MaxUrlChars = 2048;
+    private const int InteractiveMaxStatements = 250_000;
+    private const long InteractiveMaxAllocatedBytes = 24L * 1024 * 1024;
+    private static readonly TimeSpan InteractiveCpuTimeout = TimeSpan.FromSeconds(8);
     private static readonly Uri PlaceholderRoot = new("https://plugin.local/");
 
     public MusicSourceProviderDescriptor Descriptor => payload.Descriptor;
 
     public async Task<CatalogSession> AuthenticateAsync(SourceConnectionContext context, CancellationToken token)
     {
-        var envelope = CreateBaseEnvelope(context, session: null);
-        var dto = await runtimePool.InvokeAsync(
-            payload,
-            "authenticate",
-            envelope,
-            context,
-            SourcePluginJsonContext.Default.PluginSessionDto,
-            token).ConfigureAwait(false) ?? new PluginSessionDto();
+        PluginSessionDto dto;
+        if (!runtimePool.HasExport(payload, "authenticate") &&
+            Descriptor.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver)
+        {
+            dto = new PluginSessionDto();
+        }
+        else
+        {
+            var envelope = CreateBaseEnvelope(context, session: null);
+            var lane = Descriptor.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver
+                ? PluginExecutionLane.Interactive
+                : PluginExecutionLane.Background;
+            dto = await runtimePool.InvokeAsync(
+                payload,
+                "authenticate",
+                envelope,
+                context,
+                SourcePluginJsonContext.Default.PluginSessionDto,
+                token,
+                lane: lane).ConfigureAwait(false) ?? new PluginSessionDto();
+        }
 
         DateTimeOffset? expiresAt = TryParseTimestamp(dto.ExpiresAt);
         Uri root = TryParseRoot(context.Source.BaseUri);
@@ -58,7 +80,10 @@ internal sealed class JintMusicSourceProvider(
     {
         var pluginSession = RequirePluginSession(session);
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
-        await runtimePool.InvokeRawJsonAsync(payload, "probe", envelope, pluginSession.ConnectionContext, token).ConfigureAwait(false);
+        var lane = Descriptor.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver
+            ? PluginExecutionLane.Interactive
+            : PluginExecutionLane.Background;
+        await runtimePool.InvokeRawJsonAsync(payload, "probe", envelope, pluginSession.ConnectionContext, token, lane: lane).ConfigureAwait(false);
     }
 
     public Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> CreateAudioOpener(
@@ -71,12 +96,12 @@ internal sealed class JintMusicSourceProvider(
             resolveStream: async (reason, token) =>
             {
                 var session = RequirePluginSession(await getSession(token).ConfigureAwait(false));
-                latestSession = session;
+                Volatile.Write(ref latestSession, session);
                 return await ResolveStreamInternalAsync(session, trackId, reason, token).ConfigureAwait(false);
             },
             openResolved: (media, start, end, foreground, token) =>
             {
-                var session = latestSession ?? throw new WebDavException("SourceUnavailable");
+                var session = Volatile.Read(ref latestSession) ?? throw new WebDavException("SourceUnavailable");
                 return httpProxy.OpenMediaAsync(
                     media,
                     Descriptor.Permissions,
@@ -236,22 +261,51 @@ internal sealed class JintMusicSourceProvider(
     public async Task<WebDavResponse> OpenCoverAsync(CatalogSession session, string coverId, string? trackId, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
-        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
-        envelope.CoverId = coverId;
-        envelope.TrackId = trackId;
+        ResolvedMediaStream media;
+        if (runtimePool.HasExport(payload, "resolveCover"))
+        {
+            var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+            envelope.CoverId = coverId;
+            envelope.TrackId = trackId;
 
-        var dto = await runtimePool.InvokeAsync(
-            payload,
-            "resolveCover",
-            envelope,
-            pluginSession.ConnectionContext,
-            SourcePluginJsonContext.Default.PluginMediaStreamDto,
-            token).ConfigureAwait(false);
+            var dto = await runtimePool.InvokeAsync(
+                payload,
+                "resolveCover",
+                envelope,
+                pluginSession.ConnectionContext,
+                SourcePluginJsonContext.Default.PluginMediaStreamDto,
+                token,
+                maxStatements: InteractiveMaxStatements,
+                maxCpuTime: InteractiveCpuTimeout,
+                maxAllocatedBytes: InteractiveMaxAllocatedBytes,
+                lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
 
-        if (dto is null || string.IsNullOrWhiteSpace(dto.Url))
+            if (dto is null || string.IsNullOrWhiteSpace(dto.Url))
+                throw new WebDavException("ResourceMissing");
+
+            media = MapMediaStream(dto, pluginSession.ConnectionContext.Source.BaseUri);
+        }
+        else if (!string.IsNullOrWhiteSpace(coverId) &&
+            Uri.TryCreate(coverId.Trim(), UriKind.Absolute, out var directCoverUri) &&
+            directCoverUri.Scheme is ("http" or "https"))
+        {
+            media = new ResolvedMediaStream(
+                Url: directCoverUri,
+                Method: "GET",
+                Headers: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                CanSeek: false,
+                Length: -1,
+                ETag: string.Empty,
+                Modified: null,
+                Extension: string.Empty,
+                ExpiresAtUtc: null,
+                FollowRedirects: true);
+        }
+        else
+        {
             throw new WebDavException("ResourceMissing");
+        }
 
-        var media = MapMediaStream(dto, pluginSession.ConnectionContext.Source.BaseUri);
         return await httpProxy.OpenMediaAsync(
             media,
             Descriptor.Permissions,
@@ -286,18 +340,20 @@ internal sealed class JintMusicSourceProvider(
         return result;
     }
 
-    // --- Phase 2 reserved OnDemand interface hooks ---
+    // --- Phase 2 OnDemand & Stream Resolver implementations (Interactive Lane) ---
 
     public async Task<OnDemandPage> SearchAsync(CatalogSession session, string query, string kind, string? cursor, int pageSize, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
         envelope.Query = query;
-        envelope.Kind = kind;
+        envelope.Kind = string.IsNullOrWhiteSpace(kind) ? "track" : kind.Trim().ToLowerInvariant();
         envelope.Cursor = cursor;
-        envelope.PageSize = pageSize;
+        envelope.PageSize = Math.Clamp(pageSize, 1, 100);
         var dto = await runtimePool.InvokeAsync(payload, "search", envelope, pluginSession.ConnectionContext,
-            SourcePluginJsonContext.Default.PluginOnDemandPageDto, token).ConfigureAwait(false);
+            SourcePluginJsonContext.Default.PluginOnDemandPageDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
         return MapOnDemandPage(dto);
     }
 
@@ -307,25 +363,126 @@ internal sealed class JintMusicSourceProvider(
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
         envelope.NodeId = nodeId;
         envelope.Cursor = cursor;
-        envelope.PageSize = pageSize;
+        envelope.PageSize = Math.Clamp(pageSize, 1, 100);
         var dto = await runtimePool.InvokeAsync(payload, "browse", envelope, pluginSession.ConnectionContext,
-            SourcePluginJsonContext.Default.PluginOnDemandPageDto, token).ConfigureAwait(false);
+            SourcePluginJsonContext.Default.PluginOnDemandPageDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
         return MapOnDemandPage(dto);
     }
 
-    public Task<(OnDemandItem Meta, IReadOnlyList<CatalogTrack> Tracks, string? NextCursor)> GetCollectionAsync(
-        CatalogSession session, string kind, string collectionId, string? cursor, int pageSize, CancellationToken token) =>
-        throw new WebDavException("PluginFeatureDeferred");
+    public async Task<OnDemandCollectionResult> GetCollectionAsync(
+        CatalogSession session, string kind, string collectionId, string? cursor, int pageSize, CancellationToken token)
+    {
+        var pluginSession = RequirePluginSession(session);
+        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+        envelope.Kind = string.IsNullOrWhiteSpace(kind) ? "playlist" : kind.Trim().ToLowerInvariant();
+        envelope.CollectionId = collectionId;
+        envelope.Cursor = cursor;
+        envelope.PageSize = Math.Clamp(pageSize, 1, 200);
+        var dto = await runtimePool.InvokeAsync(payload, "getCollection", envelope, pluginSession.ConnectionContext,
+            SourcePluginJsonContext.Default.PluginOnDemandCollectionDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
 
-    public Task<CatalogTrack?> GetTrackAsync(CatalogSession session, string trackId, CancellationToken token) =>
-        throw new WebDavException("PluginFeatureDeferred");
+        var meta = dto?.Meta is { } m
+            ? MapOnDemandItem(m, fallbackKind: envelope.Kind, fallbackId: collectionId)
+            : new OnDemandItem(collectionId, envelope.Kind, collectionId, "", "", IsPlayable: false);
+        var tracks = MapOnDemandItems(dto?.Tracks, fallbackKind: "track");
+        return new OnDemandCollectionResult(meta, tracks, dto?.NextCursor);
+    }
 
-    private async Task<ResolvedMediaStream> ResolveStreamInternalAsync(PluginCatalogSession session, string trackId, string reason, CancellationToken token)
+    public async Task<OnDemandItem?> GetTrackAsync(CatalogSession session, string trackId, CancellationToken token)
+    {
+        var pluginSession = RequirePluginSession(session);
+        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+        envelope.TrackId = trackId;
+        var dto = await runtimePool.InvokeAsync(payload, "getTrack", envelope, pluginSession.ConnectionContext,
+            SourcePluginJsonContext.Default.PluginOnDemandItemDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
+        return dto is null || string.IsNullOrWhiteSpace(dto.Id) ? null : MapOnDemandItem(dto, fallbackKind: "track", fallbackId: trackId);
+    }
+
+    public Task<ResolvedMediaStream> ResolveStreamAsync(
+        CatalogSession session,
+        string trackId,
+        string? preferredQuality,
+        string? extraMetaJson,
+        string reason,
+        CancellationToken token)
+    {
+        var pluginSession = RequirePluginSession(session);
+        return ResolveStreamInternalAsync(pluginSession, trackId, reason, token, preferredQuality, extraMetaJson, PluginExecutionLane.Interactive);
+    }
+
+    public async Task<ResolvedMediaStream?> ResolveByMetadataAsync(
+        CatalogSession session,
+        OnlineStreamMetadataQuery query,
+        CancellationToken token)
+    {
+        var pluginSession = RequirePluginSession(session);
+        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+        envelope.PreferredQuality = query.PreferredQuality;
+        envelope.ResolverQuery = new PluginResolverQueryDto
+        {
+            Title = query.Title,
+            Artist = query.Artist,
+            Album = string.IsNullOrWhiteSpace(query.Album) ? null : query.Album,
+            DurationMs = query.DurationMs,
+            PreferredQuality = string.IsNullOrWhiteSpace(query.PreferredQuality) ? null : query.PreferredQuality,
+            PlatformHint = string.IsNullOrWhiteSpace(query.PlatformHint) ? null : query.PlatformHint,
+            ExternalIdHint = string.IsNullOrWhiteSpace(query.ExternalIdHint) ? null : query.ExternalIdHint,
+            IsrcHint = string.IsNullOrWhiteSpace(query.IsrcHint) ? null : query.IsrcHint
+        };
+
+        var dto = await runtimePool.InvokeAsync(payload, "resolveByMetadata", envelope, pluginSession.ConnectionContext,
+            SourcePluginJsonContext.Default.PluginMediaStreamDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: TimeSpan.FromSeconds(10),
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
+
+        if (dto is null || string.IsNullOrWhiteSpace(dto.Url))
+            return null;
+
+        return MapMediaStream(dto, pluginSession.ConnectionContext.Source.BaseUri);
+    }
+
+    public Task<WebDavResponse> OpenResolvedMediaAsync(
+        CatalogSession session,
+        ResolvedMediaStream media,
+        long? start,
+        long? end,
+        bool foreground,
+        CancellationToken token)
+    {
+        var pluginSession = RequirePluginSession(session);
+        return httpProxy.OpenMediaAsync(
+            media,
+            Descriptor.Permissions,
+            pluginSession.ConnectionContext,
+            Descriptor.Capabilities.CertificatePinning,
+            start,
+            end,
+            foreground,
+            token);
+    }
+
+    private async Task<ResolvedMediaStream> ResolveStreamInternalAsync(
+        PluginCatalogSession session,
+        string trackId,
+        string reason,
+        CancellationToken token,
+        string? preferredQuality = null,
+        string? extraMetaJson = null,
+        PluginExecutionLane lane = PluginExecutionLane.Background)
     {
         var envelope = CreateBaseEnvelope(session.ConnectionContext, session.SessionData);
         envelope.TrackId = trackId;
         envelope.Path = trackId;
         envelope.Reason = reason;
+        if (!string.IsNullOrWhiteSpace(preferredQuality)) envelope.PreferredQuality = preferredQuality.Trim();
+        if (!string.IsNullOrWhiteSpace(extraMetaJson))
+            envelope.ExtraMeta = extraMetaJson.Length <= MaxExtraMetaChars ? extraMetaJson : extraMetaJson[..MaxExtraMetaChars];
 
         var dto = await runtimePool.InvokeAsync(
             payload,
@@ -333,7 +490,11 @@ internal sealed class JintMusicSourceProvider(
             envelope,
             session.ConnectionContext,
             SourcePluginJsonContext.Default.PluginMediaStreamDto,
-            token).ConfigureAwait(false) ?? throw new WebDavException("ResourceMissing");
+            token,
+            maxStatements: lane == PluginExecutionLane.Interactive ? InteractiveMaxStatements : 500_000,
+            maxCpuTime: lane == PluginExecutionLane.Interactive ? TimeSpan.FromSeconds(10) : null,
+            maxAllocatedBytes: lane == PluginExecutionLane.Interactive ? InteractiveMaxAllocatedBytes : 32L * 1024 * 1024,
+            lane: lane).ConfigureAwait(false) ?? throw new WebDavException("ResourceMissing");
 
         return MapMediaStream(dto, session.ConnectionContext.Source.BaseUri);
     }
@@ -393,14 +554,16 @@ internal sealed class JintMusicSourceProvider(
             Url: resolvedUri,
             Method: string.IsNullOrWhiteSpace(dto.Method) ? "GET" : dto.Method.Trim().ToUpperInvariant(),
             Headers: headers,
-            CanSeek: dto.CanSeek ?? true,
-            Length: dto.Length ?? -1,
-            ETag: dto.ETag ?? string.Empty,
-            Modified: TryParseTimestamp(dto.Modified),
+            CanSeek: !dto.IsLiveStream && (dto.CanSeek ?? true),
+            Length: dto.IsLiveStream ? -1 : (dto.Length ?? -1),
+            ETag: dto.IsLiveStream ? string.Empty : (dto.ETag ?? string.Empty),
+            Modified: dto.IsLiveStream ? null : TryParseTimestamp(dto.Modified),
             Extension: CatalogJson.Extension(dto.Extension ?? Path.GetExtension(resolvedUri.AbsolutePath)),
             ExpiresAtUtc: expiresAt,
             FollowRedirects: dto.FollowRedirects ?? true,
-            IsLiveStream: dto.IsLiveStream);
+            IsLiveStream: dto.IsLiveStream,
+            Quality: (dto.Quality ?? string.Empty).Trim(),
+            IsHls: dto.IsHls);
     }
 
     private static CatalogTrack MapCatalogTrack(PluginCatalogTrackDto dto) => new(
@@ -429,22 +592,117 @@ internal sealed class JintMusicSourceProvider(
 
     private static OnDemandPage MapOnDemandPage(PluginOnDemandPageDto? dto)
     {
-        if (dto?.Items is not { Count: > 0 })
-            return new OnDemandPage([], dto?.NextCursor, dto?.Title);
-        var items = new List<OnDemandItem>(dto.Items.Count);
-        foreach (var item in dto.Items)
+        if (dto is null)
+            return new OnDemandPage([]);
+        var items = MapOnDemandItems(dto.Items);
+        List<OnDemandBrowseSection>? sections = null;
+        if (dto.Sections is { Count: > 0 })
         {
-            if (string.IsNullOrWhiteSpace(item.Id)) continue;
-            items.Add(new OnDemandItem(
-                item.Id.Trim(),
-                item.Kind ?? "track",
-                item.Title ?? string.Empty,
-                item.Subtitle ?? string.Empty,
-                item.CoverId ?? string.Empty,
-                item.IsPlayable,
-                item.IsLiveStream));
+            int cap = Math.Min(dto.Sections.Count, MaxSectionsPerPage);
+            sections = new List<OnDemandBrowseSection>(cap);
+            int idx = 0;
+            foreach (var section in dto.Sections)
+            {
+                if (sections.Count >= MaxSectionsPerPage) break;
+                if (section is null) continue;
+                var secItems = MapOnDemandItems(section.Items);
+                if (secItems.Count == 0) continue;
+                sections.Add(new OnDemandBrowseSection(
+                    Id: string.IsNullOrWhiteSpace(section.Id) ? $"section-{idx}" : ClampText(section.Id, MaxFieldChars),
+                    Title: ClampText(section.Title, MaxFieldChars),
+                    Style: string.IsNullOrWhiteSpace(section.Style) ? "shelf" : ClampText(section.Style, 32).ToLowerInvariant(),
+                    Items: secItems,
+                    MoreNodeId: string.IsNullOrWhiteSpace(section.MoreNodeId) ? null : ClampText(section.MoreNodeId, MaxFieldChars)));
+                idx++;
+            }
         }
-        return new OnDemandPage(items, dto.NextCursor, dto.Title);
+        return new OnDemandPage(items, dto.NextCursor, ClampText(dto.Title, MaxFieldChars), sections, dto.TotalHint);
+    }
+
+    private static List<OnDemandItem> MapOnDemandItems(List<PluginOnDemandItemDto>? raw, string fallbackKind = "track")
+    {
+        if (raw is not { Count: > 0 }) return [];
+        int cap = Math.Min(raw.Count, MaxItemsPerCollection);
+        var items = new List<OnDemandItem>(cap);
+        foreach (var item in raw)
+        {
+            if (items.Count >= MaxItemsPerCollection) break;
+            if (item is null || string.IsNullOrWhiteSpace(item.Id)) continue;
+            items.Add(MapOnDemandItem(item, fallbackKind));
+        }
+        return items;
+    }
+
+    private static OnDemandItem MapOnDemandItem(PluginOnDemandItemDto item, string fallbackKind = "track", string? fallbackId = null)
+    {
+        string id = ClampText(string.IsNullOrWhiteSpace(item.Id) ? fallbackId : item.Id, MaxFieldChars);
+        string kind = string.IsNullOrWhiteSpace(item.Kind) ? fallbackKind : ClampText(item.Kind, 32).ToLowerInvariant();
+        string artist = ClampText(item.Artist, MaxFieldChars);
+        if (artist.Length == 0 && item.Artists is { Count: > 0 })
+            artist = ClampText(string.Join(" / ", item.Artists.FindAll(static a => !string.IsNullOrWhiteSpace(a))), MaxFieldChars);
+        string subtitle = ClampText(item.Subtitle, MaxFieldChars);
+        if (subtitle.Length == 0)
+            subtitle = artist.Length > 0 ? artist : ClampText(item.Album, MaxFieldChars);
+        string coverId = ClampText(!string.IsNullOrWhiteSpace(item.CoverId) ? item.CoverId : item.CoverUrl, MaxUrlChars);
+        string extraMeta = (item.ExtraMeta ?? string.Empty).Trim();
+        if (extraMeta.Length > MaxExtraMetaChars) extraMeta = extraMeta[..MaxExtraMetaChars];
+        string homepageUrl = SanitizeHttpUrl(item.HomepageUrl);
+
+        bool isLive = item.IsLiveStream || kind == "radio";
+        bool playable = item.IsPlayable || kind is "track" or "radio";
+
+        return new OnDemandItem(
+            Id: id,
+            Kind: kind,
+            Title: ClampText(item.Title, MaxFieldChars),
+            Subtitle: subtitle,
+            CoverId: coverId,
+            IsPlayable: playable,
+            IsLiveStream: isLive,
+            Artist: artist,
+            Album: ClampText(item.Album, MaxFieldChars),
+            AlbumId: ClampText(item.AlbumId, MaxFieldChars),
+            DurationMs: item.DurationMs > 0 && double.IsFinite(item.DurationMs) ? item.DurationMs : 0,
+            Qualities: CleanStringList(item.Qualities, 16, 24),
+            Badges: CleanStringList(item.Badges, 8, 24),
+            Tags: CleanStringList(item.Tags, 12, 48),
+            BitRate: Math.Max(0, item.BitRate),
+            Codec: ClampText(item.Codec, 32),
+            HomepageUrl: homepageUrl,
+            ExtraMetaJson: extraMeta,
+            TrackCount: Math.Max(0, item.TrackCount));
+    }
+
+    private static string ClampText(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        string trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
+    }
+
+    private static string SanitizeHttpUrl(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        string trimmed = raw.Trim();
+        if (trimmed.Length > MaxUrlChars) return string.Empty;
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && uri.Scheme is ("http" or "https")
+            ? uri.AbsoluteUri
+            : string.Empty;
+    }
+
+    private static IReadOnlyList<string>? CleanStringList(List<string>? values, int maxCount, int maxLength)
+    {
+        if (values is not { Count: > 0 }) return null;
+        var list = new List<string>(Math.Min(values.Count, maxCount));
+        foreach (string? v in values)
+        {
+            if (string.IsNullOrWhiteSpace(v)) continue;
+            string s = v.Trim();
+            if (s.Length > maxLength) s = s[..maxLength];
+            list.Add(s);
+            if (list.Count >= maxCount) break;
+        }
+        return list.Count == 0 ? null : list;
     }
 
     private static DateTimeOffset? TryParseTimestamp(string? text)

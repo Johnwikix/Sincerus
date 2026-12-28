@@ -105,6 +105,8 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
         CancellationToken token,
         Action<List<LyricLine>>? publishCached = null)
     {
+        if (music.IsLiveStream)
+            return new(null, LyricsSource.Database, null, null, null, 0, 0, null);
         string formatOrder = AppSettings.LocalLyricsFormatOrder;
         string sourceOrder = AppSettings.LyricsSourceOrder;
         LyricsSnapshot? stored = music.Id > 0 ? await database.Lyrics.GetAsync(music.Id, token).ConfigureAwait(false) : null;
@@ -126,7 +128,7 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
         {
             token.ThrowIfCancellationRequested();
             selectedSource = LyricsSourcePriority.GetSource(sourceOrder, priority);
-            if (music.Id <= 0 && !readOneShotCache && selectedSource is LyricsSource.Database or LyricsSource.Online)
+            if (music.Id <= 0 && !readOneShotCache && selectedSource is LyricsSource.FeiNiu or LyricsSource.Database or LyricsSource.Online)
             {
                 cached = OneShotLyricsCache.Load(music.LocalTrackKey);
                 readOneShotCache = true;
@@ -243,6 +245,14 @@ public sealed partial class LyricsRefreshService(MusicDatabaseService database, 
 
         async Task<LyricsDocument?> ResolveFeiNiuAsync(RemoteSourceKind lyricsSourceKind)
         {
+            if (music.Id <= 0)
+            {
+                if (storedKind == FeiNiu && HasStoredLyrics()) return storedDocument;
+                var ephemeralResult = await webDav.ReadLyricsDocumentAsync(music, lyricsSourceKind, formatOrder, preferSidecar: false, token).ConfigureAwait(false);
+                if (!ephemeralResult.SourceAvailable || ephemeralResult.Document is null) return null;
+                OneShotLyricsCache.TrySave(music.LocalTrackKey, ephemeralResult.Document, cached?.Revision ?? 0, FeiNiu);
+                return ephemeralResult.Document;
+            }
             var previous = await database.Lyrics.GetAutomaticAsync(music.Id, FeiNiu).ConfigureAwait(false);
             var result = await webDav.ReadLyricsDocumentAsync(music, lyricsSourceKind, formatOrder, preferSidecar: false, token).ConfigureAwait(false);
             if (!result.SourceAvailable) return null;

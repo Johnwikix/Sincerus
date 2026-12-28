@@ -3981,4 +3981,106 @@ SHA-256: {5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>ソースプラグインの実行がタイムアウトしました。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>ソースプラグインがメモリ上限を超えました。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>未許可のホストまたは制限されたネットワークアドレスへのリクエストをブロックしました。</value></data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>すべてのオンラインソース</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>「音楽ソース」でオンライン検索またはラジオプラグインを追加して有効にしてください。</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>有効なオンライン発見ソースがありません</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>お気に入り / ラジオを固定</value>
+  </data>
+  <data name="DiscoverLoadMore" xml:space="preserve">
+    <value>さらに読み込む</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>発見</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>お気に入りラジオ局</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>すべて再生</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>次に再生</value>
+  </data>
+  <data name="DiscoverPlayOrOpen" xml:space="preserve">
+    <value>再生または開く</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>自動音質</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>アルバム</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>アーティスト</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>プレイリスト</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>ラジオ</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>トラック</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>オンラインの曲、アルバム、アーティスト、ラジオを検索...</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>もっと見る</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>ローカルフォルダーを追加</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>Last.fm のライブラリ外おすすめ（再生時に解決）</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>ライブラリ外の新発見</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>オンラインソースのおすすめ</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>ローカルフォルダーがまだありません。オンラインソースと併用していつでも追加できます。</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>お気に入りラジオ局</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>ライブ配信や未解決のおすすめはプレイリストに追加できません</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>オンラインラジオ</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>ライブ</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>横断オンライン検索に含める</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>オンライン発見ソース（ライブラリ非登録）</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>ストリーム解決ソース（オンデマンド）</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>ストリーム解決の優先順位（小さいほど優先）</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>ホームにおすすめとラジオを表示</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>オンラインソースで「{0}」を検索</value>
+  </data>
 </root>

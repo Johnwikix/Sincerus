@@ -261,16 +261,29 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        public void UpdateTimelineProperties(TimeSpan currentPosition, TimeSpan totalDuration)
+        public void UpdateTimelineProperties(TimeSpan currentPosition, TimeSpan totalDuration, bool isLiveStream = false)
         {
             try
             {
                 if (SystemMediaControls is null || _timelineProperties is null) return;
                 _timelineProperties.StartTime = TimeSpan.Zero;
-                _timelineProperties.EndTime = totalDuration;
-                _timelineProperties.Position = currentPosition;
-                _timelineProperties.MinSeekTime = TimeSpan.Zero;
-                _timelineProperties.MaxSeekTime = totalDuration;
+                if (isLiveStream)
+                {
+                    var pos = currentPosition < TimeSpan.Zero ? TimeSpan.Zero : currentPosition;
+                    _timelineProperties.EndTime = pos;
+                    _timelineProperties.Position = pos;
+                    _timelineProperties.MinSeekTime = TimeSpan.Zero;
+                    _timelineProperties.MaxSeekTime = TimeSpan.Zero;
+                }
+                else
+                {
+                    var end = totalDuration < TimeSpan.Zero ? TimeSpan.Zero : totalDuration;
+                    var pos = currentPosition < TimeSpan.Zero ? TimeSpan.Zero : (currentPosition > end && end > TimeSpan.Zero ? end : currentPosition);
+                    _timelineProperties.EndTime = end;
+                    _timelineProperties.Position = pos;
+                    _timelineProperties.MinSeekTime = TimeSpan.Zero;
+                    _timelineProperties.MaxSeekTime = end;
+                }
                 SystemMediaControls.UpdateTimelineProperties(_timelineProperties);
             }
             catch (Exception ex)

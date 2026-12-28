@@ -97,6 +97,12 @@ namespace WinUIMusicPlayer.Utils
         public static string FavouriteStatusToTextConverter(bool isFavourite)
             => isFavourite ? GetString("CancelFavorite") : GetString("FlyoutFavorite");
 
+        /// <summary>隐藏无法直接物化或收藏的延迟解析在线发现卡片的收藏按钮。</summary>
+        public static Visibility CanFavoriteMusicVisibility(Music? music)
+            => music is null || (music.IsEphemeralOnline && music.OnlineTrack?.RequiresMetadataResolution == true)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+
         public static string VolumeToGlyphConverter(double volume)
             => volume > 75 ? "\ue995"
              : volume > 50 ? "\ue994"

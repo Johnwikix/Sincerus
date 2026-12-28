@@ -1,3 +1,12 @@
+## 2026-12-28 非全量入库在线搜索、电台与直链解析源架构改造（二期）
+
+- `Services/RemoteSources/*`、`Services/SourcePlugins/*` 将插件清单扩展至 Schema v2，正式启用 `catalogMode: "ondemand"` 与独立直链解析器 `"resolver"`（`search`、`browse`、`getCollection`、`getTrack`、`resolveStream`、`resolveByMetadata`、音质声明），并在 `JintPluginRuntimePool` 隔离交互车道与后台扫描车道。
+- `Model/PinnedRadioStation.cs`、`Model/WebDavSource.cs`、`Model/Music.cs`、`Services/LibraryDatabaseMigration*.cs`、`Services/MusicDatabaseService.OnDemand.cs` 升级曲库至 v34，新增独立收藏电台表 `PinnedRadioStation`、来源路由偏好列（首页展示/参与搜索/解析优先级）以及试听临时不入库、收藏/加歌单按需单曲物化机制。
+- `Services/Online/*`、`Services/RemotePlaybackService*.cs`、`Services/PlaybackCoordinator*.cs`、`Services/PlaybackProgressService.cs`、`Services/LyricsRefreshService.cs`、`Services/PlaybackStatePersistence.cs`、`Services/LastFm/LastFmPlaybackBridge.cs` 支持临时在线点播、直播电台无时长 `LIVE` 态（禁用 Seek/Gapless/Scrobble）、多解析器优先级回退、经 `HostHttpProxy` 代理的在线封面缓存与混合队列跨重启恢复。
+- `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverViewModel.cs`、`View/MainPage.xaml*`、`View/HomePage.xaml*`、`ViewModel/Pages/HomeViewModel.cs` 新增条件可见的独立「发现」页（未启用在线源时完全隐藏）、全局搜索在线显式触发入口，以及首页异步在线电台、Last.fm 库外延伸发现（点击延迟解析）与在线精选货架，并解除 0 本地文件用户的空库全屏拦截。
+- `Strings/*/Resources.resw`、`docs/SourcePluginSamples/{radiobrowser,jamendo,resolver-template}/`、`docs/MusicSourcePluginGuide.md` 补齐 7 语言资源、官方 Radio Browser / Jamendo / Resolver 模板示例与开发文档。
+- 独立代码审查与加固：修复无缝候播失败时 `_candidateSlot` 租约泄漏与退出死锁、物化曲目收藏未同步 `Song` 表及取消收藏失效、跨线程更新绑定属性、首次播放重复 `resolveStream`、退出阶段先释放插件运行时池、`PluginExecutionConstraint` 复用槽位限额未重置、`HasExport` 字符串误判、直播流 SMTC 时间轴越界与 EOF 紧循环重试、临时在线播放态跨重启恢复以及 `DiscoverViewModel` / `HomeViewModel` 取消与空态并发问题。
+
 ## 2026-12-28 网络音乐来源插件化（进程内 Jint 4 沙箱与 OpenList 示例）
 
 - `Model/WebDavSource.cs`、`Model/PlayList.cs`、`Services/LibraryDatabaseMigration*.cs` 将曲库结构升级至 v33，新增插件来源标识、配置 JSON、权限哈希与歌单来源提供者字段，并为存量内置源自动回填 `builtin:*`。

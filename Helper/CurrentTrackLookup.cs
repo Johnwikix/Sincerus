@@ -32,7 +32,13 @@ public static class CurrentTrackLookup
     }
 
     public static bool Matches(Music candidate, Music current)
-        => current.Id != 0 ? candidate.Id == current.Id
-            : candidate.Id == 0 && !string.IsNullOrEmpty(current.Path)
-                && string.Equals(candidate.LocalTrackKey, current.LocalTrackKey, StringComparison.OrdinalIgnoreCase);
+    {
+        if (current.Id != 0) return candidate.Id == current.Id;
+        if (candidate.Id != 0) return false;
+        if (current.IsEphemeralOnline || candidate.IsEphemeralOnline)
+            return current.IsEphemeralOnline && candidate.IsEphemeralOnline &&
+                string.Equals(candidate.OnlineTrack!.IdentityKey, current.OnlineTrack!.IdentityKey, StringComparison.Ordinal);
+        return !string.IsNullOrEmpty(current.Path) &&
+            string.Equals(candidate.LocalTrackKey, current.LocalTrackKey, StringComparison.OrdinalIgnoreCase);
+    }
 }

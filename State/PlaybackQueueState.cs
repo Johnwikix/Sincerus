@@ -457,7 +457,7 @@ public sealed class PlaybackQueueState : ObservableObject
         PublishOrder(persisted);
     }
 
-    /// <summary>优先对象身份；库外 Id=0 必须比较路径，不能把任意外部文件视为同一曲。</summary>
+    /// <summary>优先对象身份；库外 Id=0 必须比较唯一路径键（含 online:// 与本地一次性文件），不能把任意外部/在线曲目视为同一曲。</summary>
     public int IndexOf(Music? current)
     {
         if (current is null) return -1;
@@ -467,14 +467,27 @@ public sealed class PlaybackQueueState : ObservableObject
             if (ReferenceEquals(Playing[i], current)) return i;
         for (int i = 0; i < Playing.Count; i++)
             if (current.Id != 0 ? Playing[i].Id == current.Id
-                : Playing[i].Id == 0 && string.Equals(Playing[i].LocalTrackKey, current.LocalTrackKey, StringComparison.OrdinalIgnoreCase)) return i;
+                : Playing[i].Id == 0 && SameEphemeralKey(Playing[i].LocalTrackKey, current.LocalTrackKey)) return i;
         if (current.SongId > 0)
             for (int i = 0; i < Playing.Count; i++) if (Playing[i].SongId == current.SongId) return i;
         return -1;
     }
 
-    private static bool SameSong(Music left, Music right) => ReferenceEquals(left, right) || left.Id > 0 && left.Id == right.Id ||
-        left.SongId > 0 && left.SongId == right.SongId;
+    private static bool SameSong(Music left, Music right) =>
+        ReferenceEquals(left, right) ||
+        (left.Id > 0 && left.Id == right.Id) ||
+        (left.SongId > 0 && left.SongId == right.SongId) ||
+        (left.Id == 0 && right.Id == 0 && SameEphemeralKey(left.LocalTrackKey, right.LocalTrackKey));
+
+    private static bool SameEphemeralKey(string? left, string? right)
+    {
+        if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right)) return false;
+        bool caseSensitive = left.StartsWith("online:", StringComparison.Ordinal) ||
+            left.StartsWith("meta:", StringComparison.Ordinal) ||
+            right.StartsWith("online:", StringComparison.Ordinal) ||
+            right.StartsWith("meta:", StringComparison.Ordinal);
+        return string.Equals(left, right, caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
 
     public void InsertNext(Music? current, IEnumerable<Music> songs, int sourceScope = -1, bool exactFiles = false,
         int[]? playlistEntries = null, int[]? requestedVersions = null)

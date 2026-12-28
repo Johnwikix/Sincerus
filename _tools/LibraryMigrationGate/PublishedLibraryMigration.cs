@@ -388,6 +388,7 @@ VerifySchemaUpgrade(29, "AutomationJob", "IX_AutomationJob_Created", RemoveJobSc
 VerifySchemaUpgrade(31, "AutomationResource", "IX_AutomationResource_Target", RemoveWorkSchema);
 VerifySchemaUpgrade(30, "SmartPlaylistRule", "IX_SmartPlaylistRule_Due", RemoveSmartSchema);
 VerifyV32SourcePluginUpgrade();
+VerifyV33OnDemandUpgrade();
 VerifyPublishedJintSandbox();
 
 void VerifyPublishedJintSandbox()
@@ -450,11 +451,15 @@ void VerifyPublishedJintSandbox()
         "en"
     })!;
 
+    Type laneType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.PluginExecutionLane", throwOnError: true)!;
+    object bgLane = Enum.ToObject(laneType, 0);
+    object fgLane = Enum.ToObject(laneType, 1);
+
     MethodInfo invokeRaw = poolType.GetMethod("InvokeRawJsonAsync")!;
     var okTask = (Task<string?>)invokeRaw.Invoke(pool, new object?[]
     {
         payload, "probe", Activator.CreateInstance(envType, nonPublic: true)!, connCtx,
-        System.Threading.CancellationToken.None, 500_000, null, 32L * 1024 * 1024
+        System.Threading.CancellationToken.None, 500_000, null, 32L * 1024 * 1024, fgLane
     })!;
     string? okJson = okTask.GetAwaiter().GetResult();
     Check(okJson != null && okJson.Contains("\"magic\":777", StringComparison.Ordinal),
@@ -468,7 +473,7 @@ void VerifyPublishedJintSandbox()
         var bombTask = (Task<string?>)invokeRaw.Invoke(pool, new object?[]
         {
             payload, "memBomb", Activator.CreateInstance(envType, nonPublic: true)!, connCtx,
-            System.Threading.CancellationToken.None, 500_000, null, 4L * 1024 * 1024
+            System.Threading.CancellationToken.None, 500_000, null, 4L * 1024 * 1024, bgLane
         })!;
         bombTask.GetAwaiter().GetResult();
     }
@@ -479,7 +484,33 @@ void VerifyPublishedJintSandbox()
     long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
     Check(afterAlloc > beforeAlloc && caughtMemLimit,
         $"Trimmed Release/x64 Satori GC allocation constraint enforced (delta={afterAlloc - beforeAlloc}, caught={caughtMemLimit})");
-    Console.WriteLine($"PASS trimmed Release/x64 + Satori GC Jint 4 sandbox (ES module, async Promise, allocation limit delta={afterAlloc - beforeAlloc} bytes)");
+
+    // Verify Phase 2 trimmed types & x:Bind ViewModel/Model retention in Release/x64 product.
+    foreach (string typeName in new[]
+    {
+        "WinUIMusicPlayer.Model.PinnedRadioStation",
+        "WinUIMusicPlayer.Model.OnlineTrackPayload",
+        "WinUIMusicPlayer.Model.SavedOnlineQueueItem",
+        "WinUIMusicPlayer.Services.Online.OnlineDiscoveryService",
+        "WinUIMusicPlayer.Services.Online.OnlinePlaybackResolver",
+        "WinUIMusicPlayer.Services.Online.OnlineTrackProjection",
+        "WinUIMusicPlayer.ViewModel.Pages.DiscoverViewModel",
+        "WinUIMusicPlayer.ViewModel.Pages.DiscoverItemViewModel",
+        "WinUIMusicPlayer.View.DiscoverPage"
+    })
+    {
+        var retainedType = app.GetType(typeName, throwOnError: false);
+        Check(retainedType is not null, $"Trimmed Release/x64 retained {typeName}");
+        if (typeName == "WinUIMusicPlayer.Model.PinnedRadioStation")
+        {
+            var props = retainedType!.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            Check(props.Length >= 14 && Array.Exists(props, static p => p.Name == "StationId") &&
+                Array.Exists(props, static p => p.Name == "ExtraMetaJson"),
+                $"Trimmed Release/x64 retained PinnedRadioStation SQLite properties (count={props.Length})");
+        }
+    }
+
+    Console.WriteLine($"PASS trimmed Release/x64 + Satori GC Jint 4 sandbox & Phase 2 types retained (allocation limit delta={afterAlloc - beforeAlloc} bytes)");
 }
 
 void VerifyV32SourcePluginUpgrade()
@@ -532,6 +563,65 @@ void VerifyV32SourcePluginUpgrade()
     }
     OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v33 backup")).CloseAsync().GetAwaiter().GetResult();
     Console.WriteLine($"PASS v32 source plugin schema, backfill rollback, independent backup restore, reuse, v{currentVersion} reopen");
+}
+
+void VerifyV33OnDemandUpgrade()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "v33-OnDemandSources")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        seed.Execute("DROP INDEX IF EXISTS UX_PinnedRadioStation_SourceStation");
+        seed.Execute("DROP TABLE IF EXISTS PinnedRadioStation");
+        seed.Execute("ALTER TABLE WebDavSource DROP COLUMN ShowInHome");
+        seed.Execute("ALTER TABLE WebDavSource DROP COLUMN IncludeInGlobalSearch");
+        seed.Execute("ALTER TABLE WebDavSource DROP COLUMN ResolverPriority");
+        seed.Execute("INSERT INTO WebDavSource(Id,Kind,Name,Enabled,ProviderId) VALUES(11,100,'Online Radio',1,'community.radio')");
+        seed.Execute("PRAGMA main.user_version=33");
+        seed.Execute("CREATE TABLE UX_PinnedRadioStation_SourceStation (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException("v34 interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains("UX_PinnedRadioStation_SourceStation", StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, 33);
+        Check(failed.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='PinnedRadioStation'") == 0,
+            "failed v34 PinnedRadioStation DDL rolled back");
+        Check(failed.ExecuteScalar<int>("SELECT COUNT(*) FROM WebDavSource WHERE Id=11 AND ShowInHome IS NULL AND IncludeInGlobalSearch IS NULL AND ResolverPriority IS NULL") == 1,
+            "failed v34 WebDavSource default backfill rolled back");
+        failed.Execute("DROP TABLE UX_PinnedRadioStation_SourceStation");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, "v33 backup reused");
+        Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='PinnedRadioStation'") == 1 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='UX_PinnedRadioStation_SourceStation'") == 1 &&
+              db.ExecuteScalar<int>("SELECT ShowInHome FROM WebDavSource WHERE Id=11") == 1 &&
+              db.ExecuteScalar<int>("SELECT IncludeInGlobalSearch FROM WebDavSource WHERE Id=11") == 1 &&
+              db.ExecuteScalar<int>("SELECT ResolverPriority FROM WebDavSource WHERE Id=11") == 0,
+              "v34 PinnedRadioStation table, index, and WebDavSource routing columns");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, "v33-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, 33);
+        Check(restored.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='PinnedRadioStation'") == 0,
+            "v33 restored backup predates PinnedRadioStation");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v34 backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v33 on-demand schema, DDL rollback, independent backup restore, reuse, v{currentVersion} reopen");
 }
 
 void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<SQLiteConnection> remove)

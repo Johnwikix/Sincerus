@@ -3981,4 +3981,106 @@ Servidor: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Se agotó el tiempo de ejecución del complemento de origen.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>El complemento de origen superó su límite de memoria.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Se bloqueó una solicitud a un host no autorizado o a una dirección de red restringida.</value></data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>Todas las fuentes en línea</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>Instala y activa un complemento de búsqueda en línea o radio en Fuentes de música.</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>No hay fuentes en línea activas</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>Favorito / Fijar emisora</value>
+  </data>
+  <data name="DiscoverLoadMore" xml:space="preserve">
+    <value>Cargar más</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>Descubrir</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>Emisoras de radio fijadas</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>Reproducir todo</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>Reproducir a continuación</value>
+  </data>
+  <data name="DiscoverPlayOrOpen" xml:space="preserve">
+    <value>Reproducir o abrir</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Calidad automática</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>Álbumes</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>Artistas</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>Listas</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>Radio</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>Canciones</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>Buscar canciones, álbumes, artistas, listas o radio en línea...</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>Ver más</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>Añadir carpeta local</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>Descubrimiento fuera de tu biblioteca vía Last.fm</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>Más allá de tu biblioteca</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>De fuentes en línea</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>Aún no hay carpetas locales. Puedes añadir tu biblioteca local en cualquier momento.</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>Emisora de radio fijada</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>Las emisiones en vivo y las recomendaciones sin resolver no se pueden añadir a listas</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>Radio en línea</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>EN VIVO</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>Incluir en la búsqueda en línea combinada</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>Fuente en línea (bajo demanda)</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>Resolvedor de audio (bajo demanda)</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>Prioridad del resolvedor de audio (menor primero)</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>Mostrar destacados y radio en Inicio</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>Buscar &quot;{0}&quot; en fuentes en línea</value>
+  </data>
 </root>

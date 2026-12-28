@@ -30,6 +30,7 @@ public sealed partial class WebDavLibraryService
     private readonly ILogger<WebDavLibraryService> logger;
     private readonly MusicSourceProviderRegistry _registry;
     private long _pluginReloadVersion;
+    internal Func<string?>? GetPreferredOnlineQuality { get; set; }
 
     public WebDavLibraryService(MusicDatabaseService database, WebDavTransport transport,
         RemoteAudioCache cache, ILogger<WebDavLibraryService> logger)
@@ -414,6 +415,30 @@ public sealed partial class WebDavLibraryService
         try
         {
             if (!request.IsCurrent()) return ([], false);
+            if (request.Id <= 0 && request.Music.OnlineTrack is { } onlineTrack)
+            {
+                if (string.IsNullOrWhiteSpace(onlineTrack.CoverId) || string.IsNullOrWhiteSpace(request.ImageHash))
+                    return ([], false);
+                string onlineCacheRoot = AppSettings.MusicCoverCache;
+                string onlineFile = WebDavCachePaths.Cover(onlineCacheRoot, request.ImageHash);
+                if (onlineFile.Length > 0 &&
+                    await CoverEncodedData.ReadFileAsync(onlineFile, linked.Token).ConfigureAwait(false) is { Length: > 0 and <= CatalogCoverLimit } cachedOnline)
+                    return (cachedOnline, false);
+                var onlineSource = onlineTrack.SourceId > 0
+                    ? await database.GetRemoteSourceAsync(onlineTrack.SourceId).ConfigureAwait(false)
+                    : null;
+                if (onlineSource is not { Enabled: true } || IsSourceOffline(onlineSource.Id))
+                    return ([], false);
+                byte[] onlineBytes = await ReadOnDemandCoverBytesAsync(onlineSource, onlineTrack.CoverId, onlineTrack.ExternalId, linked.Token).ConfigureAwait(false);
+                if (!request.IsCurrent()) return ([], false);
+                if (onlineBytes.Length > 0 && onlineFile.Length > 0)
+                {
+                    try { await PlaybackCoverCache.StoreAsync(onlineFile, onlineBytes, linked.Token, generation).ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    { logger.LogWarning(ex, "写入在线封面缓存失败"); }
+                }
+                return (onlineBytes, false);
+            }
             var (source, track) = await ResolveCoverAsync(request).ConfigureAwait(false);
             if (source is null || track is null) return ([], false);
             var pluginDescriptor = source.Kind == RemoteSourceKind.Plugin ? GetProviderDescriptor(source) : null;
@@ -510,6 +535,20 @@ public sealed partial class WebDavLibraryService
         WebDavSource? activeSource = null;
         try
         {
+            if (music.Id <= 0 && music.OnlineTrack is { } onlineTrack)
+            {
+                if (onlineTrack.IsLiveStream || onlineTrack.SourceId <= 0 || string.IsNullOrWhiteSpace(onlineTrack.ExternalId))
+                    return default;
+                var onlineSource = await database.GetRemoteSourceAsync(onlineTrack.SourceId).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+                if (onlineSource is not { Enabled: true, Kind: RemoteSourceKind.Plugin } || expectedKind != RemoteSourceKind.Plugin ||
+                    preferSidecar || !HasPluginServerLyrics(onlineSource))
+                    return default;
+                activeSource = onlineSource;
+                linked.CancelAfter(TimeSpan.FromSeconds(15));
+                var doc = await ReadPluginProviderLyricsAsync(onlineSource, onlineTrack.ExternalId, order, linked.Token).ConfigureAwait(false);
+                return (doc, true, false, onlineSource.ConfigurationRevision);
+            }
             // 槽位排队期间音源可能已停用或保存了新凭据。先验证最新配置，再复用缓存或发出请求。
             var (source, track) = await ResolveAsync(music).ConfigureAwait(false);
             linked.Token.ThrowIfCancellationRequested();

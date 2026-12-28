@@ -38,14 +38,31 @@ public sealed partial class MainPage
         PrepareForBrowseNavigation();
         WinUIMusicPlayer.Services.UiLayoutDiagnostics.SetContext(pageType.FullName ?? pageType.Name);
         if (!MainFrame.Navigate(pageType)) return false;
+        ViewModel.AppViewModel.IsBackBtnEnable = false;
         if (pageType == typeof(HomePage))
-        {
             AppData.CurrentPage = typeof(HomePage);
-            ViewModel.AppViewModel.IsBackBtnEnable = false;
-        }
+        else if (pageType == typeof(DiscoverPage))
+            AppData.CurrentPage = typeof(DiscoverPage);
         if (MainFrame.Content is PlayListPage playlist)
             ViewModel.AppViewModel.IsBackBtnEnable = playlist.ViewModel.IsInDetailMode;
+        if (MainFrame.Content is DiscoverPage discover)
+            ViewModel.AppViewModel.IsBackBtnEnable = discover.ViewModel.IsInDetailMode;
         return true;
+    }
+
+    public void NavigateToDiscoverPage(string? searchQuery = null)
+    {
+        PrepareForBrowseNavigation();
+        foreach (var item in NavigationViewControl.MenuItems)
+            if (item is NavigationViewItem navigationItem && navigationItem.Tag?.ToString() == "Discover")
+            {
+                NavigationViewControl.SelectedItem = navigationItem;
+                break;
+            }
+        if (MainFrame.Content is not DiscoverPage)
+            NavigateTo(typeof(DiscoverPage));
+        if (!string.IsNullOrWhiteSpace(searchQuery) && MainFrame.Content is DiscoverPage discover)
+            discover.ViewModel.SubmitExternalSearch(searchQuery);
     }
 
     public void NavigateToFoldersPage()

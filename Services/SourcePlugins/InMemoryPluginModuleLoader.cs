@@ -18,41 +18,56 @@ internal sealed class InMemoryPluginModuleLoader(
 
     public ResolvedSpecifier Resolve(string? referencingModuleLocation, ModuleRequest moduleRequest)
     {
-        string specifier = (moduleRequest.Specifier ?? string.Empty).Trim();
+        if (TryResolveModuleKey(_modules, referencingModuleLocation, moduleRequest.Specifier, out string resolvedKey))
+            return new ResolvedSpecifier(moduleRequest, resolvedKey, null, SpecifierType.RelativeOrAbsolute);
+
+        throw new WebDavException("PluginInvalid");
+    }
+
+    internal static bool TryResolveModuleKey(
+        IReadOnlyDictionary<string, Prepared<Acornima.Ast.Module>> modules,
+        string? referencingModuleLocation,
+        string? rawSpecifier,
+        out string resolvedKey)
+    {
+        resolvedKey = string.Empty;
+        string specifier = (rawSpecifier ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(specifier) ||
             specifier.Contains("://", StringComparison.Ordinal) ||
             specifier.Contains('\\') ||
             specifier.Contains(':'))
         {
-            throw new WebDavException("PluginInvalid");
+            return false;
         }
 
         string candidate;
-        if (string.IsNullOrEmpty(referencingModuleLocation))
+        try
         {
-            // Root entry import from host.
-            candidate = NormalizeVirtualPath("/", specifier);
-        }
-        else
-        {
-            if (!specifier.StartsWith("./", StringComparison.Ordinal) &&
-                !specifier.StartsWith("../", StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(referencingModuleLocation))
             {
-                throw new WebDavException("PluginInvalid");
+                candidate = NormalizeVirtualPath("/", specifier);
             }
-            int slash = referencingModuleLocation.LastIndexOf('/');
-            string baseDir = slash >= 0 ? referencingModuleLocation[..(slash + 1)] : "/";
-            candidate = NormalizeVirtualPath(baseDir, specifier);
+            else
+            {
+                if (!specifier.StartsWith("./", StringComparison.Ordinal) &&
+                    !specifier.StartsWith("../", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+                int slash = referencingModuleLocation.LastIndexOf('/');
+                string baseDir = slash >= 0 ? referencingModuleLocation[..(slash + 1)] : "/";
+                candidate = NormalizeVirtualPath(baseDir, specifier);
+            }
+        }
+        catch (WebDavException)
+        {
+            return false;
         }
 
-        if (_modules.ContainsKey(candidate))
-            return new ResolvedSpecifier(moduleRequest, candidate, null, SpecifierType.RelativeOrAbsolute);
-        if (_modules.ContainsKey(candidate + ".js"))
-            return new ResolvedSpecifier(moduleRequest, candidate + ".js", null, SpecifierType.RelativeOrAbsolute);
-        if (_modules.ContainsKey(candidate + ".mjs"))
-            return new ResolvedSpecifier(moduleRequest, candidate + ".mjs", null, SpecifierType.RelativeOrAbsolute);
-
-        throw new WebDavException("PluginInvalid");
+        if (modules.ContainsKey(candidate)) { resolvedKey = candidate; return true; }
+        if (modules.ContainsKey(candidate + ".js")) { resolvedKey = candidate + ".js"; return true; }
+        if (modules.ContainsKey(candidate + ".mjs")) { resolvedKey = candidate + ".mjs"; return true; }
+        return false;
     }
 
     public Jint.Runtime.Modules.Module LoadModule(Engine engine, ResolvedSpecifier resolved)

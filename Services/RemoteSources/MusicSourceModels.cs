@@ -15,7 +15,8 @@ public enum SourceCatalogMode
 {
     Catalog = 0,
     Tree = 1,
-    OnDemand = 2
+    OnDemand = 2,
+    Resolver = 3
 }
 
 public enum MusicSourceProviderStatus
@@ -130,10 +131,14 @@ public sealed record OnDemandCapabilities(
     bool SearchArtists = false,
     bool SearchPlaylists = false,
     bool Browse = false,
-    bool LiveStreams = false)
+    bool LiveStreams = false,
+    bool UrlResolver = false,
+    IReadOnlyList<string>? Qualities = null)
 {
     public static OnDemandCapabilities None { get; } = new();
-    public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams;
+    public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams || UrlResolver;
+    public bool HasSearch => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists;
+    public IReadOnlyList<string> EffectiveQualities => Qualities ?? [];
 }
 
 public sealed record MusicSourceProviderCapabilities(
@@ -199,7 +204,9 @@ public sealed record ResolvedMediaStream(
     string Extension,
     DateTimeOffset? ExpiresAtUtc,
     bool FollowRedirects,
-    bool IsLiveStream = false);
+    bool IsLiveStream = false,
+    string Quality = "",
+    bool IsHls = false);
 
 /// <summary>统一播放解析目标；已入库曲目与二期 ondemand 临时/电台流共用此结构。</summary>
 public sealed record RemotePlaybackTarget(
@@ -212,9 +219,16 @@ public sealed record RemotePlaybackTarget(
     string ETag,
     DateTimeOffset? Modified,
     bool IsEphemeral = false,
-    bool IsLiveStream = false);
+    bool IsLiveStream = false,
+    string PreferredQuality = "",
+    string ExtraMetaJson = "",
+    string Title = "",
+    string Artist = "",
+    string Album = "",
+    double DurationMs = 0,
+    bool CanSeek = true);
 
-/// <summary>二期 ondemand 在线搜索/电台条目预留模型。</summary>
+/// <summary>二期 ondemand 在线搜索/电台/浏览统一条目模型。</summary>
 public sealed record OnDemandItem(
     string Id,
     string Kind,
@@ -222,12 +236,50 @@ public sealed record OnDemandItem(
     string Subtitle,
     string CoverId,
     bool IsPlayable,
-    bool IsLiveStream = false);
+    bool IsLiveStream = false,
+    string Artist = "",
+    string Album = "",
+    string AlbumId = "",
+    double DurationMs = 0,
+    IReadOnlyList<string>? Qualities = null,
+    IReadOnlyList<string>? Badges = null,
+    IReadOnlyList<string>? Tags = null,
+    int BitRate = 0,
+    string Codec = "",
+    string HomepageUrl = "",
+    string ExtraMetaJson = "",
+    int TrackCount = 0);
+
+/// <summary>发现页与首页浏览货架分区。</summary>
+public sealed record OnDemandBrowseSection(
+    string Id,
+    string Title,
+    string Style,
+    IReadOnlyList<OnDemandItem> Items,
+    string? MoreNodeId = null);
 
 public sealed record OnDemandPage(
     IReadOnlyList<OnDemandItem> Items,
     string? NextCursor = null,
-    string? Title = null);
+    string? Title = null,
+    IReadOnlyList<OnDemandBrowseSection>? Sections = null,
+    int? TotalHint = null);
+
+public sealed record OnDemandCollectionResult(
+    OnDemandItem Meta,
+    IReadOnlyList<OnDemandItem> Tracks,
+    string? NextCursor = null);
+
+/// <summary>按元数据解析音频直链的查询参数（供独立 resolver 插件与库外延伸发现共用）。</summary>
+public sealed record OnlineStreamMetadataQuery(
+    string Title,
+    string Artist,
+    string Album = "",
+    double DurationMs = 0,
+    string? PreferredQuality = null,
+    string? PlatformHint = null,
+    string? ExternalIdHint = null,
+    string? IsrcHint = null);
 
 public sealed record SourceConnectionContext(
     WebDavSource Source,

@@ -17,7 +17,14 @@ internal sealed record CompiledSourcePluginPayload(
     MusicSourceProviderDescriptor Descriptor,
     string EntryModuleKey,
     IReadOnlyDictionary<string, string> ModuleSources,
-    IReadOnlyDictionary<string, Prepared<Module>> PreparedModules);
+    IReadOnlyDictionary<string, Prepared<Module>> PreparedModules,
+    IReadOnlySet<string>? ExportedNames = null)
+{
+    private IReadOnlySet<string>? _cachedExportedNames;
+
+    public IReadOnlySet<string> EffectiveExportedNames =>
+        ExportedNames ?? (_cachedExportedNames ??= SourcePluginScanner.CollectModuleExports(EntryModuleKey, PreparedModules));
+}
 
 internal sealed record ScannedSourcePluginEntry(
     string FolderPath,
@@ -518,8 +525,99 @@ internal sealed class SourcePluginScanner(
             ContentHash: contentHash,
             ErrorMessage: null);
 
-        var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources, preparedModules);
+        var exportedNames = CollectModuleExports(entryKey, preparedModules);
+        var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources, preparedModules, exportedNames);
         return new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload);
+    }
+
+    internal static HashSet<string> CollectModuleExports(
+        string entryKey,
+        IReadOnlyDictionary<string, Prepared<Module>> preparedModules)
+    {
+        var exports = new HashSet<string>(StringComparer.Ordinal);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        CollectRecursive(entryKey, includeDefault: true);
+        return exports;
+
+        void CollectRecursive(string moduleKey, bool includeDefault)
+        {
+            if (!visited.Add(moduleKey)) return;
+            if (!preparedModules.TryGetValue(moduleKey, out var prepared) || prepared.Program is not { } module)
+                return;
+
+            foreach (var stmt in module.Body)
+            {
+                switch (stmt)
+                {
+                    case ExportDefaultDeclaration when includeDefault:
+                        exports.Add("default");
+                        break;
+                    case ExportNamedDeclaration named:
+                        if (named.Declaration is FunctionDeclaration { Id.Name: { Length: > 0 } fnName })
+                            exports.Add(fnName);
+                        else if (named.Declaration is ClassDeclaration { Id.Name: { Length: > 0 } clsName })
+                            exports.Add(clsName);
+                        else if (named.Declaration is VariableDeclaration varDecl)
+                        {
+                            foreach (var decl in varDecl.Declarations)
+                                CollectBindingIdentifiers(decl.Id, exports);
+                        }
+                        foreach (var spec in named.Specifiers)
+                        {
+                            string? exportedName = TryReadExportName(spec.Exported);
+                            if (!string.IsNullOrEmpty(exportedName) && (includeDefault || exportedName != "default"))
+                                exports.Add(exportedName);
+                        }
+                        break;
+                    case ExportAllDeclaration star:
+                        string? nsName = TryReadExportName(star.Exported);
+                        if (!string.IsNullOrEmpty(nsName))
+                        {
+                            if (includeDefault || nsName != "default") exports.Add(nsName);
+                        }
+                        else if (star.Source is { Value: { Length: > 0 } targetSpec } &&
+                            InMemoryPluginModuleLoader.TryResolveModuleKey(preparedModules, moduleKey, targetSpec, out string targetKey))
+                        {
+                            CollectRecursive(targetKey, includeDefault: false);
+                        }
+                        break;
+                }
+            }
+        }
+
+        static string? TryReadExportName(Expression? expr) => expr switch
+        {
+            Identifier id => id.Name,
+            StringLiteral str => str.Value,
+            _ => null
+        };
+
+        static void CollectBindingIdentifiers(Node? pattern, HashSet<string> target)
+        {
+            switch (pattern)
+            {
+                case Identifier id when !string.IsNullOrEmpty(id.Name):
+                    target.Add(id.Name);
+                    break;
+                case AssignmentPattern assign:
+                    CollectBindingIdentifiers(assign.Left, target);
+                    break;
+                case RestElement rest:
+                    CollectBindingIdentifiers(rest.Argument, target);
+                    break;
+                case ArrayPattern arr:
+                    foreach (var el in arr.Elements)
+                        CollectBindingIdentifiers(el, target);
+                    break;
+                case ObjectPattern obj:
+                    foreach (var prop in obj.Properties)
+                    {
+                        if (prop is Property p) CollectBindingIdentifiers(p.Value, target);
+                        else if (prop is RestElement r) CollectBindingIdentifiers(r.Argument, target);
+                    }
+                    break;
+            }
+        }
     }
 
     private static ScannedSourcePluginEntry BuildEntryWithMeta(

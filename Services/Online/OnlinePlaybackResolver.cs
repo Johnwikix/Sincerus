@@ -1,0 +1,407 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.RemoteSources;
+using WinUIMusicPlayer.Services.WebDav;
+
+namespace WinUIMusicPlayer.Services.Online;
+
+/// <summary>
+/// 统一解析临时在线点播曲目、直播电台流与延迟元数据发现曲目：
+/// 负责直链续签、首选音质透传，以及主源失败或延迟发现时的多 IStreamResolverProvider 优先级回退。
+/// </summary>
+public sealed class OnlinePlaybackResolver
+{
+    public static readonly IReadOnlyList<string> QualityOptions = ["auto", "128k", "320k", "flac", "flac24bit"];
+
+    private readonly MusicDatabaseService _database;
+    private readonly WebDavLibraryService _library;
+    private readonly ILogger<OnlinePlaybackResolver> _logger;
+    private string _preferredQuality = "auto";
+
+    public string PreferredQuality
+    {
+        get => Volatile.Read(ref _preferredQuality);
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "auto" : value.Trim().ToLowerInvariant();
+            Volatile.Write(ref _preferredQuality, normalized);
+        }
+    }
+
+    public OnlinePlaybackResolver(
+        MusicDatabaseService database,
+        WebDavLibraryService library,
+        RemotePlaybackService remotePlayback,
+        ILogger<OnlinePlaybackResolver> logger)
+    {
+        _database = database;
+        _library = library;
+        _logger = logger;
+        remotePlayback.OpenEphemeralTargetAsync = OpenEphemeralAsync;
+        library.GetPreferredOnlineQuality = () => PreferredQuality;
+    }
+
+    internal async Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener)> OpenEphemeralAsync(
+        Music music,
+        bool speculative,
+        CancellationToken token)
+    {
+        var online = music.OnlineTrack ?? throw new WebDavException("SourceUnavailable");
+        string? quality = ResolveRequestedQuality(online.PreferredQuality);
+
+        if (online.RequiresMetadataResolution)
+        {
+            return await ResolveByMetadataChainAsync(music, quality, token).ConfigureAwait(false);
+        }
+
+        var source = await _database.GetRemoteSourceAsync(online.SourceId).ConfigureAwait(false)
+            ?? throw new WebDavException("SourceUnavailable");
+        if (!source.Enabled)
+            throw new WebDavException("SourceUnavailable");
+
+        var provider = _library.TryGetOnDemandProvider(source)
+            ?? throw new WebDavException("SourceUnavailable");
+
+        try
+        {
+            return await OpenFromOnDemandProviderAsync(source, provider, music, online.ExternalId, online.ExtraMetaJson,
+                online.IsLiveStream, quality, token).ConfigureAwait(false);
+        }
+        catch (WebDavException ex) when (!online.IsLiveStream && !speculative &&
+            ex.Code is "ResourceMissing" or "RequestFailed" or "ConnectionFailed" or "SourceUnavailable")
+        {
+            _logger.LogInformation("主在线源 {SourceId} 解析失败（{Code}），尝试已启用的解析器回退。", source.Id, ex.Code);
+            return await ResolveByMetadataChainAsync(music, quality, token, excludeSourceId: source.Id).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener)> OpenFromOnDemandProviderAsync(
+        WebDavSource source,
+        IOnDemandSourceProvider provider,
+        Music music,
+        string externalId,
+        string extraMetaJson,
+        bool isLiveHint,
+        string? quality,
+        CancellationToken token)
+    {
+        var initialSession = await _library.ConnectPluginSessionAsync(source, provider, token).ConfigureAwait(false);
+        ResolvedMediaStream initialMedia;
+        try
+        {
+            initialMedia = await provider.ResolveStreamAsync(initialSession, externalId, quality, extraMetaJson, "play", token).ConfigureAwait(false);
+        }
+        catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
+        {
+            _library.ForgetPluginSession(source);
+            initialSession = await _library.ConnectPluginSessionAsync(source, provider, token).ConfigureAwait(false);
+            initialMedia = await provider.ResolveStreamAsync(initialSession, externalId, quality, extraMetaJson, "play", token).ConfigureAwait(false);
+        }
+
+        RejectUnsupportedHls(initialMedia);
+        bool isLive = isLiveHint || initialMedia.IsLiveStream;
+        string extension = ResolveExtension(initialMedia.Extension, music.Extension);
+        CatalogSession? latestSession = initialSession;
+
+        var expiring = new ExpiringStreamOpener(
+            resolveStream: async (reason, ct) =>
+            {
+                var session = await _library.ConnectPluginSessionAsync(source, provider, ct).ConfigureAwait(false);
+                Volatile.Write(ref latestSession, session);
+                var resolved = await provider.ResolveStreamAsync(session, externalId, quality, extraMetaJson, reason, ct).ConfigureAwait(false);
+                RejectUnsupportedHls(resolved);
+                return resolved;
+            },
+            openResolved: (media, start, end, foreground, ct) =>
+            {
+                var session = Volatile.Read(ref latestSession) ?? throw new WebDavException("SourceUnavailable");
+                return provider.OpenResolvedMediaAsync(session, media, start, end, foreground, ct);
+            },
+            onAuthenticationFailed: () => _library.ForgetPluginSession(source),
+            initialStream: initialMedia);
+
+        string qualityKey = string.IsNullOrWhiteSpace(quality) ? "auto" : quality;
+        string resourceId = $"online:{source.Id}:{source.EffectiveProviderId}:{externalId}:{qualityKey}";
+        var target = new RemotePlaybackTarget(
+            SourceId: source.Id,
+            ProviderId: source.EffectiveProviderId,
+            TrackHref: externalId,
+            ResourceIdentity: resourceId,
+            Extension: extension,
+            Length: isLive ? -1 : initialMedia.Length,
+            ETag: "",
+            Modified: isLive ? null : initialMedia.Modified,
+            IsEphemeral: true,
+            IsLiveStream: isLive,
+            PreferredQuality: quality ?? "",
+            ExtraMetaJson: extraMetaJson,
+            Title: music.Title,
+            Artist: music.Author,
+            Album: music.Album,
+            DurationMs: music.Duration.TotalMilliseconds,
+            CanSeek: !isLive && initialMedia.CanSeek);
+
+        var entry = new WebDavEntry(
+            Href: externalId,
+            Name: music.Title,
+            IsDirectory: false,
+            Length: isLive ? -1 : initialMedia.Length,
+            ETag: "",
+            Modified: isLive ? null : initialMedia.Modified);
+
+        return (source, target, entry, expiring.OpenAsync);
+    }
+
+    private async Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener)> ResolveByMetadataChainAsync(
+        Music music,
+        string? quality,
+        CancellationToken token,
+        int excludeSourceId = 0)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(20));
+
+        var query = new OnlineStreamMetadataQuery(
+            Title: music.Title,
+            Artist: music.Author,
+            Album: music.Album,
+            DurationMs: music.Duration.TotalMilliseconds,
+            PreferredQuality: quality);
+
+        // 1. 优先遍历所有已启用的 IStreamResolverProvider（按 ResolverPriority 升序）。
+        var resolverSources = await _library.GetEnabledSourcesByModeAsync(SourceCatalogMode.Resolver, budget.Token).ConfigureAwait(false);
+        resolverSources.Sort(static (a, b) =>
+        {
+            int cmp = a.ResolverPriority.CompareTo(b.ResolverPriority);
+            return cmp != 0 ? cmp : a.Id.CompareTo(b.Id);
+        });
+
+        foreach (var source in resolverSources)
+        {
+            budget.Token.ThrowIfCancellationRequested();
+            if (source.Id == excludeSourceId) continue;
+            var resolver = _library.TryGetStreamResolverProvider(source);
+            if (resolver is null) continue;
+
+            try
+            {
+                using var perSource = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+                perSource.CancelAfter(TimeSpan.FromSeconds(8));
+                var session = await _library.ConnectPluginSessionAsync(source, resolver, perSource.Token).ConfigureAwait(false);
+                ResolvedMediaStream? resolved;
+                try
+                {
+                    resolved = await resolver.ResolveByMetadataAsync(session, query, perSource.Token).ConfigureAwait(false);
+                }
+                catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
+                {
+                    _library.ForgetPluginSession(source);
+                    session = await _library.ConnectPluginSessionAsync(source, resolver, perSource.Token).ConfigureAwait(false);
+                    resolved = await resolver.ResolveByMetadataAsync(session, query, perSource.Token).ConfigureAwait(false);
+                }
+                if (resolved is null || IsUnsupportedHls(resolved)) continue;
+
+                return BuildResolverPlaybackSession(source, resolver, session, resolved, music, query);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("解析器来源 {SourceId} 未匹配曲目: {Type}", source.Id, ex.GetType().Name);
+            }
+        }
+
+        // 2. 若无解析器命中，回退到支持搜歌的 IOnDemandSourceProvider 做精确元数据匹配并试听。
+        var onDemandSources = await _library.GetEnabledSourcesByModeAsync(SourceCatalogMode.OnDemand, budget.Token).ConfigureAwait(false);
+        string searchText = string.IsNullOrWhiteSpace(music.Author)
+            ? music.Title
+            : $"{music.Author} {music.Title}".Trim();
+
+        foreach (var source in onDemandSources)
+        {
+            budget.Token.ThrowIfCancellationRequested();
+            if (source.Id == excludeSourceId || !source.IncludeInGlobalSearch) continue;
+            var descriptor = _library.GetProviderDescriptor(source);
+            if (descriptor?.Capabilities.EffectiveOnDemand.SearchTracks != true) continue;
+            var provider = _library.TryGetOnDemandProvider(source);
+            if (provider is null) continue;
+
+            try
+            {
+                using var perSource = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+                perSource.CancelAfter(TimeSpan.FromSeconds(8));
+                var session = await _library.ConnectPluginSessionAsync(source, provider, perSource.Token).ConfigureAwait(false);
+                OnDemandPage page;
+                try
+                {
+                    page = await provider.SearchAsync(session, searchText, "track", cursor: null, pageSize: 8, perSource.Token).ConfigureAwait(false);
+                }
+                catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
+                {
+                    _library.ForgetPluginSession(source);
+                    session = await _library.ConnectPluginSessionAsync(source, provider, perSource.Token).ConfigureAwait(false);
+                    page = await provider.SearchAsync(session, searchText, "track", cursor: null, pageSize: 8, perSource.Token).ConfigureAwait(false);
+                }
+                var best = SelectBestMetadataMatch(page.Items, music.Title, music.Author);
+                if (best is null) continue;
+
+                return await OpenFromOnDemandProviderAsync(source, provider, music, best.Id, best.ExtraMetaJson,
+                    best.IsLiveStream, quality, budget.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("在线源 {SourceId} 搜索匹配失败: {Type}", source.Id, ex.GetType().Name);
+            }
+        }
+
+        throw new WebDavException("ResourceMissing");
+    }
+
+    private (WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener) BuildResolverPlaybackSession(
+        WebDavSource source,
+        IStreamResolverProvider resolver,
+        CatalogSession initialSession,
+        ResolvedMediaStream initialMedia,
+        Music music,
+        OnlineStreamMetadataQuery query)
+    {
+        RejectUnsupportedHls(initialMedia);
+        bool isLive = initialMedia.IsLiveStream;
+        string extension = ResolveExtension(initialMedia.Extension, music.Extension);
+        CatalogSession? latestSession = initialSession;
+
+        var expiring = new ExpiringStreamOpener(
+            resolveStream: async (reason, ct) =>
+            {
+                var session = await _library.ConnectPluginSessionAsync(source, resolver, ct).ConfigureAwait(false);
+                Volatile.Write(ref latestSession, session);
+                var resolved = await resolver.ResolveByMetadataAsync(session, query, ct).ConfigureAwait(false)
+                    ?? throw new WebDavException("ResourceMissing");
+                RejectUnsupportedHls(resolved);
+                return resolved;
+            },
+            openResolved: (media, start, end, foreground, ct) =>
+            {
+                var session = Volatile.Read(ref latestSession) ?? throw new WebDavException("SourceUnavailable");
+                return resolver.OpenResolvedMediaAsync(session, media, start, end, foreground, ct);
+            },
+            onAuthenticationFailed: () => _library.ForgetPluginSession(source),
+            initialStream: initialMedia);
+
+        string qualityKey = string.IsNullOrWhiteSpace(query.PreferredQuality) ? "auto" : query.PreferredQuality;
+        string resourceId = $"resolver:{source.Id}:{source.EffectiveProviderId}:{music.Author}:{music.Title}:{qualityKey}";
+        var target = new RemotePlaybackTarget(
+            SourceId: source.Id,
+            ProviderId: source.EffectiveProviderId,
+            TrackHref: resourceId,
+            ResourceIdentity: resourceId,
+            Extension: extension,
+            Length: isLive ? -1 : initialMedia.Length,
+            ETag: "",
+            Modified: isLive ? null : initialMedia.Modified,
+            IsEphemeral: true,
+            IsLiveStream: isLive,
+            PreferredQuality: query.PreferredQuality ?? "",
+            Title: music.Title,
+            Artist: music.Author,
+            Album: music.Album,
+            DurationMs: music.Duration.TotalMilliseconds,
+            CanSeek: !isLive && initialMedia.CanSeek);
+
+        var entry = new WebDavEntry(
+            Href: resourceId,
+            Name: music.Title,
+            IsDirectory: false,
+            Length: isLive ? -1 : initialMedia.Length,
+            ETag: "",
+            Modified: isLive ? null : initialMedia.Modified);
+
+        return (source, target, entry, expiring.OpenAsync);
+    }
+
+    internal static OnDemandItem? SelectBestMetadataMatch(IReadOnlyList<OnDemandItem> candidates, string title, string artist)
+    {
+        if (candidates.Count == 0) return null;
+        string targetTitle = NormalizeMatchText(title);
+        string targetArtist = NormalizeMatchText(artist);
+        if (targetTitle.Length == 0) return null;
+
+        OnDemandItem? best = null;
+        int bestScore = 0;
+
+        foreach (var item in candidates)
+        {
+            if (!item.IsPlayable || item.IsLiveStream) continue;
+            string itemTitle = NormalizeMatchText(item.Title);
+            string itemArtist = NormalizeMatchText(string.IsNullOrEmpty(item.Artist) ? item.Subtitle : item.Artist);
+            if (itemTitle.Length == 0) continue;
+
+            int score = 0;
+            if (itemTitle == targetTitle) score += 60;
+            else if (itemTitle.Contains(targetTitle, StringComparison.Ordinal) || targetTitle.Contains(itemTitle, StringComparison.Ordinal)) score += 35;
+            else continue;
+
+            if (targetArtist.Length > 0 && itemArtist.Length > 0)
+            {
+                if (itemArtist == targetArtist) score += 40;
+                else if (itemArtist.Contains(targetArtist, StringComparison.Ordinal) || targetArtist.Contains(itemArtist, StringComparison.Ordinal)) score += 25;
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = item;
+            }
+        }
+
+        return bestScore >= 60 ? best : null;
+    }
+
+    private static string NormalizeMatchText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        Span<char> buffer = stackalloc char[Math.Min(value.Length, 160)];
+        int written = 0;
+        foreach (char c in value)
+        {
+            if (written >= buffer.Length) break;
+            if (char.IsLetterOrDigit(c))
+                buffer[written++] = char.ToLowerInvariant(c);
+        }
+        return new string(buffer[..written]);
+    }
+
+    private string? ResolveRequestedQuality(string? itemOverride)
+    {
+        string chosen = !string.IsNullOrWhiteSpace(itemOverride) ? itemOverride.Trim().ToLowerInvariant() : PreferredQuality;
+        return chosen is "" or "auto" ? null : chosen;
+    }
+
+    private static bool IsUnsupportedHls(ResolvedMediaStream media) =>
+        media.IsHls ||
+        string.Equals(media.Extension, "m3u8", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(media.Extension, ".m3u8", StringComparison.OrdinalIgnoreCase);
+
+    private static void RejectUnsupportedHls(ResolvedMediaStream media)
+    {
+        if (IsUnsupportedHls(media))
+            throw new WebDavException("PluginFeatureDeferred");
+    }
+
+    private static string ResolveExtension(string? streamExt, string? trackExt)
+    {
+        string ext = !string.IsNullOrWhiteSpace(streamExt) ? streamExt.Trim() : (trackExt ?? string.Empty).Trim();
+        if (ext.Length == 0) return ".mp3";
+        return ext.StartsWith('.') ? ext : "." + ext;
+    }
+}

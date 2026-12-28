@@ -24,6 +24,8 @@ public sealed class PlaybackProgressService(AppState state, SystemMediaControlsS
     private int _lastDisplayedSecond = -1;
     private int _lastDisplayedTotalSecond = -1;
     private long _lastSmtcUpdateTick;
+    private string? _cachedLiveBadgeLanguage;
+    private string _cachedLiveBadge = "";
     private TimeSpan CurrentTime;
     private TimeSpan TotalTime;
     public event Action<long>? CurrentPlayingTimeChanged;
@@ -178,6 +180,7 @@ public sealed class PlaybackProgressService(AppState state, SystemMediaControlsS
         if (_isDisposed || state.Playback.IsUserDraggingProgressSlider) return;
         try
         {
+            bool isLive = state.Playback.IsDisplayedPlaybackLiveStream;
             if (updateConfirmed)
             {
                 var (confirmedMs, confirmedTotalMs) = _clock.Confirmed.Load();
@@ -185,7 +188,10 @@ public sealed class PlaybackProgressService(AppState state, SystemMediaControlsS
                 if (Environment.TickCount64 - _lastSmtcUpdateTick >= 1000)
                 {
                     _lastSmtcUpdateTick = Environment.TickCount64;
-                    media.UpdateTimelineProperties(TimeSpan.FromMilliseconds(confirmedMs), TimeSpan.FromMilliseconds(confirmedTotalMs));
+                    media.UpdateTimelineProperties(
+                        TimeSpan.FromMilliseconds(confirmedMs),
+                        TimeSpan.FromMilliseconds(confirmedTotalMs),
+                        isLiveStream: isLive);
                 }
             }
             var (curMs, totalMs) = GetDisplayedTimeProgressCache();
@@ -196,34 +202,63 @@ public sealed class PlaybackProgressService(AppState state, SystemMediaControlsS
 
             if (state.Playback.IsManualSelect) return;
 
-            state.Playback.ProgressSlider = curMs / 1000.0;
-            state.Playback.ProgressSliderMax = totalMs / 1000.0;
+            if (isLive)
+            {
+                state.Playback.ProgressSlider = 0;
+                state.Playback.ProgressSliderMax = 1;
+            }
+            else
+            {
+                state.Playback.ProgressSlider = curMs / 1000.0;
+                state.Playback.ProgressSliderMax = totalMs / 1000.0;
+            }
 
             int currentSecond = (int)CurrentTime.TotalSeconds;
-            int totalSecond = (int)TotalTime.TotalSeconds;
+            int totalSecond = isLive ? -2 : (int)TotalTime.TotalSeconds;
             if (currentSecond == _lastDisplayedSecond && totalSecond == _lastDisplayedTotalSecond) return;
             _lastDisplayedSecond = currentSecond;
             _lastDisplayedTotalSecond = totalSecond;
 
-            state.Playback.PlayTimeText = CurrentTime.Hours >= 1
-                ? string.Create(17, (curMs, totalMs), WriteTimeWithHours)
-                : string.Create(11, (curMs, totalMs), WriteTimeNoHours);
             state.Playback.ElapsedTimeText = CurrentTime.TotalHours >= 1
-                ? CurrentTime.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+                ? $"{(int)CurrentTime.TotalHours:D2}:{CurrentTime.Minutes:D2}:{CurrentTime.Seconds:D2}"
                 : CurrentTime.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
-            // 滑块右侧显示剩余时间（总时长 − 当前进度）；curMs 可能瞬时越过 totalMs，钳到 0 避免负值。
-            long remainingMs = totalMs - curMs;
-            if (remainingMs < 0) remainingMs = 0;
-            var remaining = TimeSpan.FromMilliseconds(remainingMs);
-            state.Playback.RemainingTimeText = remaining.TotalHours >= 1
-                ? remaining.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
-                : remaining.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+
+            if (isLive)
+            {
+                string liveBadge = GetLiveStreamBadge();
+                state.Playback.RemainingTimeText = liveBadge;
+                state.Playback.PlayTimeText = $"{state.Playback.ElapsedTimeText} · {liveBadge}";
+            }
+            else
+            {
+                state.Playback.PlayTimeText = CurrentTime.Hours >= 1
+                    ? string.Create(17, (curMs, totalMs), WriteTimeWithHours)
+                    : string.Create(11, (curMs, totalMs), WriteTimeNoHours);
+                // 滑块右侧显示剩余时间（总时长 − 当前进度）；curMs 可能瞬时越过 totalMs，钳到 0 避免负值。
+                long remainingMs = totalMs - curMs;
+                if (remainingMs < 0) remainingMs = 0;
+                var remaining = TimeSpan.FromMilliseconds(remainingMs);
+                state.Playback.RemainingTimeText = remaining.TotalHours >= 1
+                    ? remaining.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+                    : remaining.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+            }
 
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "UpdateProgressTimerUI 更新进度条UI失败");
         }
+    }
+
+    private string GetLiveStreamBadge()
+    {
+        string lang = Model.AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name;
+        if (!string.Equals(_cachedLiveBadgeLanguage, lang, StringComparison.Ordinal) || _cachedLiveBadge.Length == 0)
+        {
+            _cachedLiveBadgeLanguage = lang;
+            _cachedLiveBadge = WinUIMusicPlayer.Utils.ToolUtils.GetString("LiveStreamBadge");
+        }
+        return _cachedLiveBadge;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

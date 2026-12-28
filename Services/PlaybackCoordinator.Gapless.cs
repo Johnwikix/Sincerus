@@ -667,7 +667,9 @@ public sealed partial class PlaybackCoordinator
     }
 
     private static bool CanPrepareTransition(Music music)
-        => !music.IsDetached && (music.IsRemote || music.IsPlayable && !string.IsNullOrEmpty(music.Path));
+        => !music.IsDetached && !music.IsLiveStream &&
+            music.OnlineTrack?.RequiresMetadataResolution != true &&
+            (music.IsRemote || music.IsPlayable && !string.IsNullOrEmpty(music.Path));
 
     private async Task SendGaplessPlanAsync(NextPlan plan)
     {

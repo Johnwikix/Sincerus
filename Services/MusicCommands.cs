@@ -150,6 +150,11 @@ namespace WinUIMusicPlayer.Services
         private static void UpdateFavourite(Music? music)
         {
             if (music is null || (music.IsMissing && music.Id <= 0)) return;
+            if (music.IsEphemeralOnline)
+            {
+                EnqueueEphemeralFavorite(music, addOnly: false);
+                return;
+            }
             music.IsFavorite = !music.IsFavorite;
             var app = App.Services.GetRequiredService<AppViewModel>();
             if (music.IsFavorite)
@@ -164,9 +169,84 @@ namespace WinUIMusicPlayer.Services
             PersistFavorite(music);
         }
 
+        private static void EnqueueEphemeralFavorite(Music music, bool addOnly)
+        {
+            _ = App.Services.GetRequiredService<ApplicationTasks>().RunCommittedAsync(
+                () => ToggleEphemeralFavoriteAsync(music, addOnly));
+        }
+
+        private static async Task ToggleEphemeralFavoriteAsync(Music music, bool addOnly)
+        {
+            var online = music.OnlineTrack;
+            if (online is null || online.RequiresMetadataResolution) return;
+            var database = App.Services.GetRequiredService<MusicDatabaseService>();
+            var discovery = App.Services.GetRequiredService<Online.OnlineDiscoveryService>();
+            var dispatcher = App.MainWindow?.DispatcherQueue;
+            try
+            {
+                if (online.IsLiveStream)
+                {
+                    if (online.SourceId <= 0 || string.IsNullOrWhiteSpace(online.ExternalId)) return;
+                    bool pinned = await database.IsRadioStationPinnedAsync(online.SourceId, online.ExternalId).ConfigureAwait(false);
+                    bool nextPinned;
+                    if (pinned && !addOnly)
+                    {
+                        await database.UnpinRadioStationAsync(online.SourceId, online.ExternalId).ConfigureAwait(false);
+                        nextPinned = false;
+                    }
+                    else if (!pinned)
+                    {
+                        await database.PinRadioStationAsync(new PinnedRadioStation
+                        {
+                            SourceId = online.SourceId,
+                            ProviderId = online.ProviderId,
+                            StationId = online.ExternalId,
+                            Name = music.Title,
+                            Subtitle = music.Author,
+                            Tags = music.Album ?? "",
+                            CoverId = online.CoverId,
+                            Codec = online.Codec,
+                            BitRate = music.BitRate,
+                            HomepageUrl = online.HomepageUrl,
+                            ExtraMetaJson = online.ExtraMetaJson
+                        }).ConfigureAwait(false);
+                        nextPinned = true;
+                    }
+                    else
+                    {
+                        nextPinned = true;
+                    }
+
+                    if (dispatcher is not null) dispatcher.TryEnqueue(() => music.IsFavorite = nextPinned);
+                    return;
+                }
+
+                if (online.SourceId <= 0 || string.IsNullOrWhiteSpace(online.ExternalId)) return;
+                var source = await database.GetRemoteSourceAsync(online.SourceId).ConfigureAwait(false);
+                if (source is null) return;
+                bool nextFav = await discovery.ToggleTrackFavoriteAsync(source, music, addOnly).ConfigureAwait(false);
+                if (dispatcher is not null)
+                {
+                    dispatcher.TryEnqueue(() =>
+                    {
+                        music.IsFavorite = nextFav;
+                    });
+                }
+            }
+            catch
+            {
+                if (dispatcher is not null) dispatcher.TryEnqueue(() => ShowShellError("Error"));
+            }
+        }
+
         private static void AddToFavourite(Music? music)
         {
             if (music is null || (music.IsMissing && music.Id <= 0) || music.IsFavorite) return;
+            if (music.IsEphemeralOnline)
+            {
+                EnqueueEphemeralFavorite(music, addOnly: true);
+                return;
+            }
             music.IsFavorite = true;
             var app = App.Services.GetRequiredService<AppViewModel>();
             music.Order = ComputeNextFavoriteOrder(app);

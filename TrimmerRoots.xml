@@ -20,6 +20,7 @@
 		</type>
 		<type fullname="WinUIMusicPlayer.Model.WebDavSource" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.RemoteTrack" preserve="all"/>
+		<type fullname="WinUIMusicPlayer.Model.PinnedRadioStation" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.WebDavCacheSettings" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.PendingMetadataWrite" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.Folder" preserve="all"/>

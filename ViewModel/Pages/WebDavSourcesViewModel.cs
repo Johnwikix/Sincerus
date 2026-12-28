@@ -346,9 +346,19 @@ public partial class WebDavSourceItem : ObservableObject
     public string Address { get; }
     public string IconGlyph { get; }
     public SourcePluginHealthState Health { get; }
+    public SourceCatalogMode CatalogMode { get; }
+    public bool CanScan => CatalogMode is not (SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver);
+    public bool ShowSongCount => CanScan || SongCount > 0;
     public string Status { get; private set => SetProperty(ref field, value); } = "";
     public bool IsOffline { get; private set => SetProperty(ref field, value); }
-    public int SongCount { get; internal set => SetProperty(ref field, value); }
+    public int SongCount
+    {
+        get;
+        internal set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(ShowSongCount));
+        }
+    }
     public IAsyncRelayCommand ScanCommand { get; }
     public IAsyncRelayCommand PauseCommand { get; }
     public IAsyncRelayCommand RemoveCommand { get; }
@@ -358,11 +368,13 @@ public partial class WebDavSourceItem : ObservableObject
     {
         Source = source;
         Health = owner.GetSourceHealth(source);
-        IconGlyph = MusicSourceProviderRegistry.Default.TryGetDescriptor(source.EffectiveProviderId)?.IconGlyph ?? "\uE753";
+        var descriptor = MusicSourceProviderRegistry.Default.TryGetDescriptor(source.EffectiveProviderId);
+        IconGlyph = descriptor?.IconGlyph ?? "\uE753";
+        CatalogMode = descriptor?.CatalogMode ?? SourceCatalogMode.Catalog;
         string providerName = WebDavText.SourceName(source);
         Address = string.IsNullOrWhiteSpace(source.BaseUri) ? providerName : $"{providerName} · {source.BaseUri}";
-        ScanCommand = new AsyncRelayCommand(() => owner.ScanAsync(source), () => !_busy && source.Enabled && Health == SourcePluginHealthState.Ready);
-        PauseCommand = new AsyncRelayCommand(() => owner.PauseAsync(source), () => _busy);
+        ScanCommand = new AsyncRelayCommand(() => owner.ScanAsync(source), () => CanScan && !_busy && source.Enabled && Health == SourcePluginHealthState.Ready);
+        PauseCommand = new AsyncRelayCommand(() => owner.PauseAsync(source), () => CanScan && _busy);
         RemoveCommand = new AsyncRelayCommand(() => owner.RemoveAsync(source));
     }
     public void Update(WebDavScanStatus? status)
@@ -401,6 +413,13 @@ public partial class WebDavSourceItem : ObservableObject
         }
 
         var status = _scanStatus;
+        if (!CanScan)
+        {
+            Status = ToolUtils.GetString(CatalogMode == SourceCatalogMode.Resolver
+                ? "OnlineSourceModeResolver"
+                : "OnlineSourceModeOnDemand");
+            return;
+        }
         if (status is null)
             Status = ToolUtils.GetString("WebDavReady");
         else

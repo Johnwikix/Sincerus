@@ -3981,4 +3981,106 @@ Sunucu: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Kaynak eklentisi zaman aşımına uğradı.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Kaynak eklentisi bellek sınırını aştı.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Yetkisiz bir alan adına veya kısıtlı ağ adresine yapılan istek engellendi.</value></data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>Tüm çevrimiçi kaynaklar</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>Müzik Kaynakları bölümünden bir çevrimiçi arama veya radyo eklentisi etkinleştirin.</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>Etkin çevrimiçi keşif kaynağı yok</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>Favorilere ekle / Sabitle</value>
+  </data>
+  <data name="DiscoverLoadMore" xml:space="preserve">
+    <value>Daha fazla yükle</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>Keşfet</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>Sabitlenen Radyo İstasyonları</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>Tümünü çal</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>Sıradaki olarak çal</value>
+  </data>
+  <data name="DiscoverPlayOrOpen" xml:space="preserve">
+    <value>Çal veya aç</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Otomatik kalite</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>Yenile</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>Albümler</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>Sanatçılar</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>Çalma listeleri</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>Radyo</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>Parçalar</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>Çevrimiçi parça, albüm, sanatçı, liste veya radyo ara...</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>Daha fazla</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>Yerel klasör ekle</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>Last.fm ile kitaplık dışı keşif (çalarken çözümlenir)</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>Kitaplığının Ötesinde</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>Çevrimiçi Kaynaklardan</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>Henüz yerel klasör eklenmedi. İstediğiniz zaman yerel kitaplığınızı ekleyebilirsiniz.</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>Sabitlenen radyo istasyonu</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>Canlı yayınlar ve çözümlenmemiş öneriler çalma listelerine eklenemez</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>Çevrimiçi Radyo</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>CANLI</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>Birleşik çevrimiçi aramaya dahil et</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>Çevrimiçi keşif kaynağı (isteğe bağlı)</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>Akış çözümleyici (isteğe bağlı)</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>Akış çözümleyici önceliği (küçük olan önce)</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>Ana Sayfa&apos;da öne çıkanları ve radyoyu göster</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>Çevrimiçi kaynaklarda &quot;{0}&quot; ara</value>
+  </data>
 </root>

@@ -197,6 +197,9 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>();
                  services.AddSingleton(WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default);
                  services.AddSingleton<WinUIMusicPlayer.Services.SourcePlugins.MusicSourcePluginService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Online.OnlinePlaybackResolver>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Online.OnlineDiscoveryService>();
+                 services.AddSingleton<DiscoverViewModel>();
                  services.AddSingleton<ListeningReportQuery>();
                  services.AddSingleton(sp =>
                  {

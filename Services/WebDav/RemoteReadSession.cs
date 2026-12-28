@@ -49,12 +49,13 @@ public sealed class RemoteReadSession : IAsyncDisposable
     }
 
     internal static async Task<RemoteReadSession> CreateAsync(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
-        WebDavEntry entry, RemoteAudioCache cache, string resource, bool probeRange, CancellationToken token, bool speculative = false, bool cacheOnly = false)
+        WebDavEntry entry, RemoteAudioCache cache, string resource, bool probeRange, CancellationToken token,
+        bool speculative = false, bool cacheOnly = false, bool allowCache = true)
     {
-        if ((speculative || probeRange || cacheOnly) && cache.AcquireCompleteRead(resource, entry) is { } complete)
-            return new(open, entry, cache, resource, true, complete, speculative);
+        if (allowCache && (speculative || probeRange || cacheOnly) && cache.AcquireCompleteRead(resource, entry) is { } complete)
+            return new(open, entry, cache, resource, true, complete, speculative, allowCache);
         if (cacheOnly) throw new WebDavException("SourceUnavailable");
-        if (!probeRange) return new(open, entry, cache, resource, entry.Length > 0, speculative: speculative);
+        if (!probeRange) return new(open, entry, cache, resource, entry.Length > 0, speculative: speculative, allowCache: allowCache);
 
         WebDavResponse probe;
         try { probe = await open(0, 0, !speculative, token).ConfigureAwait(false); }
@@ -72,7 +73,7 @@ public sealed class RemoteReadSession : IAsyncDisposable
             {
                 canSeek = true;
                 // 只按扫描时已知且经读取验证的版本持久化，保证重启后能用同一身份找到缓存。
-                entry = entry with { Length = length, ETag = entry.Length == length ? entry.ETag : "" };
+                entry = entry with { Length = length, ETag = allowCache && entry.Length == length ? entry.ETag : "" };
             }
             else
             {
@@ -81,11 +82,12 @@ public sealed class RemoteReadSession : IAsyncDisposable
                 entry = entry with { Length = sequentialLength, ETag = "" };
             }
         }
-        return new(open, entry, cache, resource, canSeek, speculative: speculative);
+        return new(open, entry, cache, resource, canSeek, speculative: speculative, allowCache: allowCache);
     }
 
     private RemoteReadSession(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
-        WebDavEntry entry, RemoteAudioCache cache, string resource, bool canSeek, RemoteAudioCache.CacheFile? complete = null, bool speculative = false)
+        WebDavEntry entry, RemoteAudioCache cache, string resource, bool canSeek,
+        RemoteAudioCache.CacheFile? complete = null, bool speculative = false, bool allowCache = true)
     {
         _open = open;
         Entry = entry;
@@ -95,8 +97,8 @@ public sealed class RemoteReadSession : IAsyncDisposable
         _rangeSupported = canSeek;
         _speculative = speculative;
         _windowSize = speculative ? CandidateWindowSize : PlaybackWindowSize;
-        _file = complete ?? (canSeek && !speculative ? cache.Acquire(resource, entry) : null);
-        _cacheAllowed = canSeek && entry.ETag.Length != 0 && !entry.ETag.StartsWith("W/", StringComparison.Ordinal);
+        _file = complete ?? (allowCache && canSeek && !speculative ? cache.Acquire(resource, entry) : null);
+        _cacheAllowed = allowCache && canSeek && entry.ETag.Length != 0 && !entry.ETag.StartsWith("W/", StringComparison.Ordinal);
         if (!speculative) StartCacheFill();
     }
 

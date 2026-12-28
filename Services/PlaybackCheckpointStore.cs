@@ -48,7 +48,10 @@ internal sealed class PlaybackCheckpointStore(string path)
         WriteFile(_statePath, snapshot.WithoutQueue());
     }
 
-    internal static void PruneMissingEntries(SavePlayState state, Func<int, bool> isInLibrary)
+    internal static void PruneMissingEntries(SavePlayState state, Func<int, bool> isInLibrary) =>
+        PruneMissingEntries(state, (musicId, _) => isInLibrary(musicId));
+
+    internal static void PruneMissingEntries(SavePlayState state, Func<int, long, bool> isEntryRetained)
     {
         if (state.QueueMusicIds is not { } musicIds || state.QueueEntryIds is not { } entryIds ||
             entryIds.Length != musicIds.Length) return;
@@ -57,7 +60,7 @@ internal sealed class PlaybackCheckpointStore(string path)
         var retainedEntryIds = new HashSet<long>();
         for (int i = 0; i < musicIds.Length; i++)
         {
-            if (!isInLibrary(musicIds[i])) continue;
+            if (!isEntryRetained(musicIds[i], entryIds[i])) continue;
             retained.Add(i);
             retainedEntryIds.Add(entryIds[i]);
         }
@@ -69,6 +72,11 @@ internal sealed class PlaybackCheckpointStore(string path)
         state.QueueSourceScopes = Retain(state.QueueSourceScopes);
         state.QueuePlaylistEntryIds = Retain(state.QueuePlaylistEntryIds);
         state.QueueOrderIds = state.QueueOrderIds?.Where(retainedEntryIds.Contains).ToArray();
+        if (state.QueueOnlineItems is { Length: > 0 } onlineItems)
+        {
+            var keptOnline = onlineItems.Where(item => retainedEntryIds.Contains(item.EntryId)).ToArray();
+            state.QueueOnlineItems = keptOnline.Length > 0 ? keptOnline : null;
+        }
         if (state.CurrentQueueEntryId != 0 && !retainedEntryIds.Contains(state.CurrentQueueEntryId))
             state.CurrentQueueEntryId = 0;
 

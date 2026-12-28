@@ -103,6 +103,9 @@ public sealed partial class HomePage : Page, IBrowsePage
         DiscoveryShelf.ReleaseSongTemplates();
         SoundalikesShelf.ReleaseSongTemplates();
         RediscoverShelf.ReleaseSongTemplates();
+        OnlineRadioShelf.ReleaseSongTemplates();
+        OnlineDiscoveryShelf.ReleaseSongTemplates();
+        OnlineFeaturedShelf.ReleaseSongTemplates();
     }
 
     private void Page_Loaded(object sender, RoutedEventArgs args) => ActivateView();
@@ -166,7 +169,13 @@ public sealed partial class HomePage : Page, IBrowsePage
     }
     private void Song_Invoked(object? sender, EventArgs args)
     {
-        if (sender is FrameworkElement { Tag: HomeSong song } source) OpenSongDetails(source, song, FindArtwork(source), source is Control { FocusState: FocusState.Keyboard });
+        if (sender is not FrameworkElement { Tag: HomeSong song } source) return;
+        if (song.Music.IsEphemeralOnline)
+        {
+            if (song.PlayCommand.CanExecute(song)) _ = song.PlayCommand.ExecuteAsync(song);
+            return;
+        }
+        OpenSongDetails(source, song, FindArtwork(source), source is Control { FocusState: FocusState.Keyboard });
     }
     private void Preview_Tapped(object sender, TappedRoutedEventArgs args)
     {
@@ -177,7 +186,13 @@ public sealed partial class HomePage : Page, IBrowsePage
     }
     private void Preview_Invoked(object? sender, EventArgs args)
     {
-        if (_previewSource is { } source && SongPreview.Song is { } song)
+        if (SongPreview.Song is not { } song) return;
+        if (song.Music.IsEphemeralOnline)
+        {
+            if (song.PlayCommand.CanExecute(song)) _ = song.PlayCommand.ExecuteAsync(song);
+            return;
+        }
+        if (_previewSource is { } source)
             OpenSongDetails(source, song, FindArtwork(SongPreview), false);
     }
     private void OpenSongDetails(FrameworkElement source, HomeSong song, FrameworkElement? artwork, bool keyboard)

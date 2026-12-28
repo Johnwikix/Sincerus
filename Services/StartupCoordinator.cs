@@ -86,7 +86,6 @@ namespace WinUIMusicPlayer.Services
             };
             _ = shaderPlugins.StartAsync();
             var sourcePlugins = App.Services.GetRequiredService<SourcePlugins.MusicSourcePluginService>();
-            shutdown.RegisterStop(sourcePlugins.ShutdownAsync);
             _ = sourcePlugins.StartAsync();
             var lyricsPresentation = App.Services.GetRequiredService<LyricsPresentationService>();
             lyricsPresentation.Start();
@@ -144,6 +143,16 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterCleanup(appViewModel.StopAsync);
             var remoteLibrary = App.Services.GetRequiredService<WebDavLibraryService>();
             var remotePlayback = App.Services.GetRequiredService<RemotePlaybackService>();
+            _ = App.Services.GetRequiredService<Online.OnlinePlaybackResolver>();
+            var onlineDiscovery = App.Services.GetRequiredService<Online.OnlineDiscoveryService>();
+            var discoverVm = App.Services.GetRequiredService<ViewModel.Pages.DiscoverViewModel>();
+            var mainVm = App.Services.GetRequiredService<ViewModel.Pages.MainViewModel>();
+            Action onSourcePluginsInitialScanFinished = () => _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
+            sourcePlugins.InitialScanFinished += onSourcePluginsInitialScanFinished;
+            // 先停止 DiscoverViewModel、HomeViewModel、RemotePlayback 和 RemoteLibrary 等所有上层消费者，
+            // 最后再释放 onlineDiscovery 与 sourcePlugins（JintPluginRuntimePool / HostHttpProxy）。
+            shutdown.RegisterStop(() => { discoverVm.Stop(); mainVm.Dispose(); return Task.CompletedTask; });
+            _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
             ipcService.AttachRemoteProgress(remotePlayback.GetProgress);
             var lastFm = App.Services.GetRequiredService<LastFm.LastFmService>();
             var lastFmPlayback = App.Services.GetRequiredService<LastFm.LastFmPlaybackBridge>();
@@ -212,6 +221,12 @@ namespace WinUIMusicPlayer.Services
             var home = App.Services.GetRequiredService<HomeViewModel>();
             home.Start(App.MainWindow.DispatcherQueue);
             shutdown.RegisterStop(home.StopAsync);
+            shutdown.RegisterStop(async () =>
+            {
+                sourcePlugins.InitialScanFinished -= onSourcePluginsInitialScanFinished;
+                onlineDiscovery.Dispose();
+                await sourcePlugins.ShutdownAsync();
+            });
             App.MainWindow.InitializeTray();
             shutdown.RegisterCleanup(App.Services.GetRequiredService<PlaybackCommands>().Dispose);
             shutdown.RegisterCleanup(App.Services.GetRequiredService<OneShotPlaybackService>().Dispose);

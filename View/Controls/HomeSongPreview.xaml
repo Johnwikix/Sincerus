@@ -40,7 +40,8 @@
                         <FontIcon Glyph="&#xE768;" FontSize="16" />
                     </Button>
                     <Button x:Name="FavoriteButton" x:Uid="HomeFavorite" Style="{StaticResource HomeSongActionButtonStyle}"
-                        Command="{x:Bind Song.Music.UpdateFavouriteCommand, Mode=OneWay}" CommandParameter="{x:Bind Song.Music, Mode=OneWay}">
+                        Command="{x:Bind Song.Music.UpdateFavouriteCommand, Mode=OneWay}" CommandParameter="{x:Bind Song.Music, Mode=OneWay}"
+                        Visibility="{x:Bind tools:BindUtils.CanFavoriteMusicVisibility(Song.Music), Mode=OneWay}">
                         <FontIcon Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(Song.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
                     </Button>
                     <Button x:Name="QueueButton" x:Uid="HomeAddToQueue" Style="{StaticResource HomeSongActionButtonStyle}"

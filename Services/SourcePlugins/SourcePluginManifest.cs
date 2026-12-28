@@ -129,6 +129,12 @@ public sealed class SourcePluginOnDemandManifest
 
     [JsonPropertyName("liveStreams")]
     public bool LiveStreams { get; set; }
+
+    [JsonPropertyName("urlResolver")]
+    public bool UrlResolver { get; set; }
+
+    [JsonPropertyName("qualities")]
+    public List<string>? Qualities { get; set; }
 }
 
 public sealed class SourcePluginSyncManifest
@@ -290,6 +296,42 @@ internal sealed class PluginInvocationEnvelope
 
     [JsonPropertyName("collectionId")]
     public string? CollectionId { get; set; }
+
+    [JsonPropertyName("preferredQuality")]
+    public string? PreferredQuality { get; set; }
+
+    [JsonPropertyName("extraMeta")]
+    public string? ExtraMeta { get; set; }
+
+    [JsonPropertyName("resolverQuery")]
+    public PluginResolverQueryDto? ResolverQuery { get; set; }
+}
+
+internal sealed class PluginResolverQueryDto
+{
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("artist")]
+    public string Artist { get; set; } = string.Empty;
+
+    [JsonPropertyName("album")]
+    public string? Album { get; set; }
+
+    [JsonPropertyName("durationMs")]
+    public double DurationMs { get; set; }
+
+    [JsonPropertyName("preferredQuality")]
+    public string? PreferredQuality { get; set; }
+
+    [JsonPropertyName("platformHint")]
+    public string? PlatformHint { get; set; }
+
+    [JsonPropertyName("externalIdHint")]
+    public string? ExternalIdHint { get; set; }
+
+    [JsonPropertyName("isrcHint")]
+    public string? IsrcHint { get; set; }
 }
 
 internal sealed class PluginSessionDto
@@ -500,6 +542,12 @@ internal sealed class PluginMediaStreamDto
 
     [JsonPropertyName("isLiveStream")]
     public bool IsLiveStream { get; set; }
+
+    [JsonPropertyName("quality")]
+    public string? Quality { get; set; }
+
+    [JsonPropertyName("isHls")]
+    public bool IsHls { get; set; }
 }
 
 internal sealed class PluginLyricsResultDto
@@ -522,14 +570,74 @@ internal sealed class PluginOnDemandItemDto
     [JsonPropertyName("subtitle")]
     public string? Subtitle { get; set; }
 
+    [JsonPropertyName("artist")]
+    public string? Artist { get; set; }
+
+    [JsonPropertyName("artists")]
+    public List<string>? Artists { get; set; }
+
+    [JsonPropertyName("album")]
+    public string? Album { get; set; }
+
+    [JsonPropertyName("albumId")]
+    public string? AlbumId { get; set; }
+
+    [JsonPropertyName("durationMs")]
+    public double DurationMs { get; set; }
+
     [JsonPropertyName("coverId")]
     public string? CoverId { get; set; }
+
+    [JsonPropertyName("coverUrl")]
+    public string? CoverUrl { get; set; }
 
     [JsonPropertyName("isPlayable")]
     public bool IsPlayable { get; set; }
 
     [JsonPropertyName("isLiveStream")]
     public bool IsLiveStream { get; set; }
+
+    [JsonPropertyName("qualities")]
+    public List<string>? Qualities { get; set; }
+
+    [JsonPropertyName("badges")]
+    public List<string>? Badges { get; set; }
+
+    [JsonPropertyName("tags")]
+    public List<string>? Tags { get; set; }
+
+    [JsonPropertyName("bitRate")]
+    public int BitRate { get; set; }
+
+    [JsonPropertyName("codec")]
+    public string? Codec { get; set; }
+
+    [JsonPropertyName("homepageUrl")]
+    public string? HomepageUrl { get; set; }
+
+    [JsonPropertyName("extraMeta")]
+    public string? ExtraMeta { get; set; }
+
+    [JsonPropertyName("trackCount")]
+    public int TrackCount { get; set; }
+}
+
+internal sealed class PluginOnDemandSectionDto
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("style")]
+    public string? Style { get; set; }
+
+    [JsonPropertyName("items")]
+    public List<PluginOnDemandItemDto>? Items { get; set; }
+
+    [JsonPropertyName("moreNodeId")]
+    public string? MoreNodeId { get; set; }
 }
 
 internal sealed class PluginOnDemandPageDto
@@ -537,11 +645,29 @@ internal sealed class PluginOnDemandPageDto
     [JsonPropertyName("items")]
     public List<PluginOnDemandItemDto>? Items { get; set; }
 
+    [JsonPropertyName("sections")]
+    public List<PluginOnDemandSectionDto>? Sections { get; set; }
+
     [JsonPropertyName("nextCursor")]
     public string? NextCursor { get; set; }
 
     [JsonPropertyName("title")]
     public string? Title { get; set; }
+
+    [JsonPropertyName("totalHint")]
+    public int? TotalHint { get; set; }
+}
+
+internal sealed class PluginOnDemandCollectionDto
+{
+    [JsonPropertyName("meta")]
+    public PluginOnDemandItemDto? Meta { get; set; }
+
+    [JsonPropertyName("tracks")]
+    public List<PluginOnDemandItemDto>? Tracks { get; set; }
+
+    [JsonPropertyName("nextCursor")]
+    public string? NextCursor { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = false, PropertyNameCaseInsensitive = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -549,6 +675,7 @@ internal sealed class PluginOnDemandPageDto
 [JsonSerializable(typeof(SourcePluginActiveProbeRecord))]
 [JsonSerializable(typeof(SourcePluginQuarantineState))]
 [JsonSerializable(typeof(PluginInvocationEnvelope))]
+[JsonSerializable(typeof(PluginResolverQueryDto))]
 [JsonSerializable(typeof(PluginSessionDto))]
 [JsonSerializable(typeof(PluginHttpRequestDto))]
 [JsonSerializable(typeof(PluginHttpResponseDto))]
@@ -556,16 +683,22 @@ internal sealed class PluginOnDemandPageDto
 [JsonSerializable(typeof(PluginCatalogPageDto))]
 [JsonSerializable(typeof(PluginMediaStreamDto))]
 [JsonSerializable(typeof(PluginLyricsResultDto))]
+[JsonSerializable(typeof(PluginOnDemandItemDto))]
+[JsonSerializable(typeof(PluginOnDemandSectionDto))]
 [JsonSerializable(typeof(PluginOnDemandPageDto))]
+[JsonSerializable(typeof(PluginOnDemandCollectionDto))]
 [JsonSerializable(typeof(List<string>))]
 internal partial class SourcePluginJsonContext : JsonSerializerContext;
 
 public static partial class SourcePluginManifestValidator
 {
-    public const int SupportedSchemaVersion = 1;
+    public const int MinSupportedSchemaVersion = 1;
+    public const int MaxSupportedSchemaVersion = 2;
+    public const int SupportedSchemaVersion = MaxSupportedSchemaVersion;
     public const int MaxConfigFields = 16;
     public const int MaxAllowedHosts = 32;
     public const int MaxAllowedMediaHeaders = 16;
+    public const int MaxQualities = 16;
     public const string DefaultIconGlyph = "\uE753";
 
     private static readonly HashSet<string> ReservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
@@ -607,10 +740,10 @@ public static partial class SourcePluginManifestValidator
         capabilities = new MusicSourceProviderCapabilities();
         configFields = [];
 
-        if (manifest.SchemaVersion != SupportedSchemaVersion)
+        if (manifest.SchemaVersion < MinSupportedSchemaVersion || manifest.SchemaVersion > MaxSupportedSchemaVersion)
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = $"Unsupported schemaVersion '{manifest.SchemaVersion}'. Expected {SupportedSchemaVersion}.";
+            errorMessage = $"Unsupported schemaVersion '{manifest.SchemaVersion}'. Expected {MinSupportedSchemaVersion}..{MaxSupportedSchemaVersion}.";
             return false;
         }
 
@@ -673,9 +806,12 @@ public static partial class SourcePluginManifestValidator
             case "ondemand":
                 catalogMode = SourceCatalogMode.OnDemand;
                 break;
+            case "resolver":
+                catalogMode = SourceCatalogMode.Resolver;
+                break;
             default:
                 failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-                errorMessage = $"Unsupported catalogMode '{manifest.CatalogMode}'. Expected 'catalog', 'tree', or 'ondemand'.";
+                errorMessage = $"Unsupported catalogMode '{manifest.CatalogMode}'. Expected 'catalog', 'tree', 'ondemand', or 'resolver'.";
                 return false;
         }
 
@@ -693,9 +829,35 @@ public static partial class SourcePluginManifestValidator
         }
 
         var capManifest = manifest.Capabilities;
+        List<string>? qualities = null;
+        if (capManifest?.OnDemand?.Qualities is { Count: > 0 } rawQualities)
+        {
+            if (rawQualities.Count > MaxQualities)
+            {
+                failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+                errorMessage = $"capabilities.onDemand.qualities exceeds maximum count ({MaxQualities}).";
+                return false;
+            }
+            qualities = new List<string>(rawQualities.Count);
+            var seenQualities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string? q in rawQualities)
+            {
+                string trimmed = (q ?? string.Empty).Trim();
+                if (trimmed.Length is 0 or > 24)
+                {
+                    failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+                    errorMessage = $"Invalid quality label '{q}' in capabilities.onDemand.qualities.";
+                    return false;
+                }
+                if (seenQualities.Add(trimmed)) qualities.Add(trimmed);
+            }
+        }
+        bool effectiveUrlResolver = (capManifest?.OnDemand?.UrlResolver ?? false) || catalogMode == SourceCatalogMode.Resolver;
         var onDemand = capManifest?.OnDemand is { } od
-            ? new OnDemandCapabilities(od.SearchTracks, od.SearchAlbums, od.SearchArtists, od.SearchPlaylists, od.Browse, od.LiveStreams)
-            : OnDemandCapabilities.None;
+            ? new OnDemandCapabilities(od.SearchTracks, od.SearchAlbums, od.SearchArtists, od.SearchPlaylists, od.Browse, od.LiveStreams, effectiveUrlResolver, qualities)
+            : catalogMode == SourceCatalogMode.Resolver
+                ? new OnDemandCapabilities(UrlResolver: true, Qualities: qualities)
+                : OnDemandCapabilities.None;
         capabilities = new MusicSourceProviderCapabilities(
             CertificatePinning: capManifest?.CertificatePinning ?? false,
             Covers: capManifest?.Covers ?? false,
@@ -717,10 +879,10 @@ public static partial class SourcePluginManifestValidator
             return false;
         }
 
-        if (catalogMode == SourceCatalogMode.OnDemand)
+        if (catalogMode == SourceCatalogMode.OnDemand && !onDemand.HasAny)
         {
-            failureStatus = MusicSourceProviderStatus.DeferredFeature;
-            errorMessage = "On-demand search/radio plugins are planned for a future update.";
+            failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            errorMessage = "An ondemand plugin must declare at least one capability in capabilities.onDemand.";
             return false;
         }
 

@@ -114,6 +114,7 @@ public sealed class LastFmPlaybackBridge(AppState state, PlaybackCoordinator coo
     private void CreateSession(Music music, ProgressSnapshot progress)
     {
         ResetSession();
+        if (music.IsLiveStream) return;
         var status = service.Status;
         if (!status.IsReady || !status.Enabled || !status.IsAuthenticated) return;
         string title = music.Title.Trim();

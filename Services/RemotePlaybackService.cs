@@ -35,6 +35,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
     private bool _canResumeOccurrence, _resumedOccurrence;
     private ProgressSnapshot? _snapshot;
     private Music? _music;
+    private int _activeSourceId;
     public event Action? Ended;
     internal event Action<ProgressSnapshot>? PlaybackCompleted;
     internal event Action<long, long, long>? TransitionCommitted;
@@ -79,12 +80,16 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
     {
         lock (_gate)
         {
-            _resumedOccurrence = resumeInterrupted && _needsRestart && _canResumeOccurrence &&
-                (ReferenceEquals(_music, music) || (music.Id > 0 && _music?.Id == music.Id));
+            bool sameTrack = ReferenceEquals(_music, music) ||
+                (music.Id > 0 && _music?.Id == music.Id) ||
+                (music.IsEphemeralOnline && _music?.IsEphemeralOnline == true &&
+                    string.Equals(music.OnlineTrack!.IdentityKey, _music.OnlineTrack!.IdentityKey, StringComparison.Ordinal));
+            _resumedOccurrence = resumeInterrupted && _needsRestart && _canResumeOccurrence && sameTrack && !music.IsLiveStream;
             _engineEpoch = 0;
             _startPositionMs = _resumedOccurrence ? _failedPositionMs : 0;
             long totalMs = _snapshot?.TotalMs ?? (long)music.Duration.TotalMilliseconds;
             _music = music;
+            _activeSourceId = music.SourceId > 0 ? music.SourceId : 0;
             _failedPositionMs = 0;
             _active = true;
             _needsRestart = false;
@@ -129,6 +134,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                 positionMs = _startPositionMs;
                 opened.Generation = generation;
                 session = _session = opened;
+                _activeSourceId = opened.EffectiveSourceId;
                 opened = null;
             }
 
@@ -149,10 +155,12 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         }
         catch (Exception ex)
         {
+            int effectiveSourceId;
+            lock (_gate) effectiveSourceId = _session?.EffectiveSourceId ?? (_activeSourceId > 0 ? _activeSourceId : music.SourceId);
             var failure = _session?.Bridge.SourceFailure ?? (sessionToken.CanBeCanceled
                 ? new WebDavReadFailure("PlaybackFailed", false) : WebDavReadFailure.From(ex));
             await StopSessionCoreAsync().ConfigureAwait(false);
-            ReportFailure(failure.Code, generation, music, failure.SourceUnavailable);
+            ReportFailure(failure.Code, generation, music, failure.SourceUnavailable, effectiveSourceId);
         }
         finally
         {
@@ -222,7 +230,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         catch (OperationCanceledException) { return !IsCurrent(generation); }
         catch (Exception)
         {
-            if (music is not null) ReportFailure("PlaybackFailed", generation, music);
+            if (music is not null) ReportFailure("PlaybackFailed", generation, music, effectiveSourceId: session.EffectiveSourceId);
             return false;
         }
         finally { _control.Release(); }
@@ -277,7 +285,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                 }
                 if (session.Bridge.SourceFailure is { } readFailure)
                 {
-                    ReportFailure(readFailure.Code, generation, music, readFailure.SourceUnavailable);
+                    ReportFailure(readFailure.Code, generation, music, readFailure.SourceUnavailable, session.EffectiveSourceId);
                     return;
                 }
                 if (!reply.Accepted || reply.SessionId != session.Id) throw new WebDavException("PlaybackFailed");
@@ -311,6 +319,12 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                     PublishTimelineChange(generation, seekChanged ? canSeek : null, reply.DurationMs, token);
                 previousDuration = reply.DurationMs;
                 session.Bridge.SetPlaying(reply.Phase == StreamPhase.Playing);
+                // 直播电台不存在自然曲终：上游正常关闭 HTTP 响应属于断流，避免单曲电台队列在 ListLoop 下 0ms 紧循环重连。
+                if (reply.Phase == StreamPhase.Ended && music.IsLiveStream)
+                {
+                    ReportFailure("ConnectionFailed", generation, music, sourceUnavailable: false, effectiveSourceId: session.EffectiveSourceId);
+                    return;
+                }
                 // 暂停和恢复可能都落在两次轮询之间，下一次 Playing 仍须同步已暂停的 UI。
                 if (reply.Phase != previous || (reply.Phase == StreamPhase.Playing && intent != previousIntent))
                 {
@@ -324,14 +338,14 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                 }
                 if (reply.Phase is StreamPhase.Failed)
                 {
-                    ReportFailure(session.Bridge.Error ?? "PlaybackFailed", generation, music);
+                    ReportFailure(session.Bridge.Error ?? "PlaybackFailed", generation, music, effectiveSourceId: session.EffectiveSourceId);
                     return;
                 }
                 if (reply.Phase is StreamPhase.Ended or StreamPhase.Stopped) return;
             } while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { ReportFailure("PlaybackFailed", generation, music); }
+        catch (Exception) { ReportFailure("PlaybackFailed", generation, music, effectiveSourceId: session.EffectiveSourceId); }
     }
     private void PublishRetiredTransition(long generation, long token, long epoch, long positionMs)
     {
@@ -398,7 +412,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         return confirmedStart;
     }
 
-    private void ReportFailure(string code, long generation, Music music, bool sourceUnavailable = false)
+    private void ReportFailure(string code, long generation, Music music, bool sourceUnavailable = false, int? effectiveSourceId = null)
     {
         bool advance;
         long intentVersion;
@@ -408,6 +422,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             advance = _intent;
             intentVersion = _intentVersion;
         }
+        int reportSourceId = effectiveSourceId ?? music.SourceId;
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
             if (!IsCurrent(generation) || !state.CanPublishState || ReconcileTransition?.Invoke() == true) return;
@@ -421,7 +436,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                 _intent = false;
                 _needsRestart = true;
             }
-            if (sourceUnavailable) library.ReportSourceFailure(music.SourceId);
+            if (sourceUnavailable && reportSourceId > 0) library.ReportSourceFailure(reportSourceId);
             logger.LogWarning("Remote playback failed: {Code}", code);
             state.IsPlaying = false;
             state.State.Playback.CanSeekRemote = false;
@@ -452,7 +467,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         long generation;
         lock (_gate)
         {
-            if (sourceId is int disabled && (!_active || _music?.SourceId != disabled)) return Task.CompletedTask;
+            if (sourceId is int disabled && (!_active || (_music?.SourceId != disabled && _activeSourceId != disabled))) return Task.CompletedTask;
             if (preserveFailedProgress && _music is not null && _canResumeOccurrence)
             {
                 _failedPositionMs = Math.Max(_failedPositionMs, _snapshot?.CurrentMs ?? 0);
@@ -465,6 +480,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             {
                 // 正常结束和显式停止立刻撤销旧播放身份，后台收尾期间的断线不能使它重新可恢复。
                 _music = null;
+                _activeSourceId = 0;
                 _failedPositionMs = 0;
                 _needsRestart = false;
                 _holdFailedProgress = false;

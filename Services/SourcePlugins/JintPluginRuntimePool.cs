@@ -19,8 +19,14 @@ using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Services.SourcePlugins;
 
+internal enum PluginExecutionLane
+{
+    Background = 0,
+    Interactive = 1
+}
+
 /// <summary>
-/// 进程内 Jint 4 沙箱池：按 (pluginId, contentHash) 最多复用 2 个短生命周期 Engine，
+/// 进程内 Jint 4 沙箱池：按 (pluginId, lane) 隔离并发，避免后台曲库扫描饿死前台在线搜索/直链解析；
 /// 禁用 AllowClr / eval / 文件系统，通过 JSON 字符串边界零反射交互，
 /// 并使用 RegisterPromise + ProcessTasks 泵实现无阻塞异步 HTTP I/O。
 /// </summary>
@@ -65,10 +71,11 @@ internal sealed class JintPluginRuntimePool : IDisposable
         CancellationToken token,
         int maxStatements = 500_000,
         TimeSpan? maxCpuTime = null,
-        long maxAllocatedBytes = 32L * 1024 * 1024)
+        long maxAllocatedBytes = 32L * 1024 * 1024,
+        PluginExecutionLane lane = PluginExecutionLane.Background)
     {
         string? json = await InvokeRawJsonAsync(payload, exportName, envelope, connectionContext, token,
-            maxStatements, maxCpuTime, maxAllocatedBytes).ConfigureAwait(false);
+            maxStatements, maxCpuTime, maxAllocatedBytes, lane).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(json) || json == "null")
             return default;
         try
@@ -89,23 +96,27 @@ internal sealed class JintPluginRuntimePool : IDisposable
         CancellationToken token,
         int maxStatements = 500_000,
         TimeSpan? maxCpuTime = null,
-        long maxAllocatedBytes = 32L * 1024 * 1024)
+        long maxAllocatedBytes = 32L * 1024 * 1024,
+        PluginExecutionLane lane = PluginExecutionLane.Background)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string pluginId = payload.Descriptor.Id;
         string contentHash = payload.Descriptor.ContentHash ?? string.Empty;
         string probeKey = $"{pluginId}|{contentHash}";
+        string bucketKey = lane == PluginExecutionLane.Interactive ? pluginId + "#interactive" : pluginId + "#background";
 
         bool startedProbe = _probedKeys.TryAdd(probeKey, 0);
         if (startedProbe) _beginProbe?.Invoke(pluginId, contentHash);
 
-        var bucket = _buckets.GetOrAdd(pluginId, static _ => new PluginPoolBucket());
+        var bucket = _buckets.GetOrAdd(bucketKey, static _ => new PluginPoolBucket());
         var slot = await bucket.AcquireAsync(payload, maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
         bool discardSlot = false;
 
         try
         {
-            string? result = await ExecuteOnSlotAsync(slot, payload, exportName, envelope, connectionContext, token).ConfigureAwait(false);
+            string? result = await ExecuteOnSlotAsync(
+                slot, payload, exportName, envelope, connectionContext,
+                maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
             _consecutiveFatals.TryRemove(probeKey, out _);
             if (startedProbe) _markProbeHealthy?.Invoke(pluginId, contentHash);
             return result;
@@ -160,10 +171,8 @@ internal sealed class JintPluginRuntimePool : IDisposable
 
     public bool HasExport(CompiledSourcePluginPayload payload, string exportName)
     {
-        if (_disposed) return false;
-        // Quick static check from module source isn't authoritative; use pooled slot if already warm or test lazily.
-        return payload.ModuleSources.TryGetValue(payload.EntryModuleKey, out var src) &&
-               src.Contains(exportName, StringComparison.Ordinal);
+        if (_disposed || string.IsNullOrWhiteSpace(exportName)) return false;
+        return payload.EffectiveExportedNames.Contains(exportName);
     }
 
     private async Task<string?> ExecuteOnSlotAsync(
@@ -172,14 +181,18 @@ internal sealed class JintPluginRuntimePool : IDisposable
         string exportName,
         PluginInvocationEnvelope envelope,
         SourceConnectionContext connectionContext,
+        int maxStatements,
+        TimeSpan? maxCpuTime,
+        long maxAllocatedBytes,
         CancellationToken token)
     {
         var engine = slot.Engine;
         var constraint = slot.Constraint;
         var pendingOps = new List<PendingHostOp>(4);
         int subRequestCount = 0;
+        using var invocationCts = CancellationTokenSource.CreateLinkedTokenSource(token);
 
-        constraint.BeginInvocation(token);
+        constraint.BeginInvocation(token, maxStatements, maxCpuTime, maxAllocatedBytes);
         try
         {
             constraint.BeginJsSlice();
@@ -189,7 +202,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 if (!slot.Exports.TryGetValue(exportName, out var exportValue) || exportValue.IsUndefined() || exportValue.IsNull())
                     throw new WebDavException("SourceUnavailable");
 
-                var ctxObj = BuildContextObject(engine, payload, connectionContext, pendingOps, () => Interlocked.Increment(ref subRequestCount), token);
+                var ctxObj = BuildContextObject(engine, payload, connectionContext, pendingOps, () => Interlocked.Increment(ref subRequestCount), invocationCts.Token);
                 string inputJson = System.Text.Json.JsonSerializer.Serialize(envelope, SourcePluginJsonContext.Default.PluginInvocationEnvelope);
                 JsValue inputJs = new JsonParser(engine).Parse(inputJson);
 
@@ -307,6 +320,24 @@ internal sealed class JintPluginRuntimePool : IDisposable
         finally
         {
             constraint.EndInvocation();
+            try { invocationCts.Cancel(); } catch { }
+            for (int i = 0; i < pendingOps.Count; i++)
+            {
+                var task = pendingOps[i].Task;
+                if (task.IsFaulted)
+                {
+                    _ = task.Exception;
+                }
+                else if (!task.IsCompleted)
+                {
+                    _ = task.ContinueWith(
+                        static t => _ = t.Exception,
+                        CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
+            }
+            pendingOps.Clear();
         }
     }
 
@@ -524,8 +555,10 @@ internal sealed class JintPluginRuntimePool : IDisposable
 
     public void InvalidatePlugin(string pluginId)
     {
-        if (_buckets.TryRemove(pluginId, out var bucket))
-            bucket.Dispose();
+        if (_buckets.TryRemove(pluginId + "#background", out var bg))
+            bg.Dispose();
+        if (_buckets.TryRemove(pluginId + "#interactive", out var fg))
+            fg.Dispose();
     }
 
     private void SweepIdleEngines(object? state)
@@ -685,7 +718,8 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 _idle.Clear();
             }
             foreach (var slot in toDispose) slot.Dispose();
-            _concurrency.Dispose();
+            // Do NOT dispose _concurrency while in-flight borrowers may still exit through Release();
+            // SemaphoreSlim never touches AvailableWaitHandle here, so it owns no unmanaged kernel handle.
         }
     }
 }

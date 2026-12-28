@@ -56,14 +56,44 @@ internal interface ITreeSourceProvider : IMusicSourceProvider
     string NormalizeRootPath(string path);
 }
 
-/// <summary>二期预留：非全量入库型在线搜索/电台提供者接口。</summary>
+/// <summary>二期非全量入库型在线搜索/浏览/电台提供者接口。</summary>
 internal interface IOnDemandSourceProvider : IMusicSourceProvider
 {
     Task<OnDemandPage> SearchAsync(CatalogSession session, string query, string kind, string? cursor, int pageSize, CancellationToken token);
     Task<OnDemandPage> BrowseAsync(CatalogSession session, string? nodeId, string? cursor, int pageSize, CancellationToken token);
-    Task<(OnDemandItem Meta, IReadOnlyList<CatalogTrack> Tracks, string? NextCursor)> GetCollectionAsync(
+    Task<OnDemandCollectionResult> GetCollectionAsync(
         CatalogSession session, string kind, string collectionId, string? cursor, int pageSize, CancellationToken token);
-    Task<CatalogTrack?> GetTrackAsync(CatalogSession session, string trackId, CancellationToken token);
+    Task<OnDemandItem?> GetTrackAsync(CatalogSession session, string trackId, CancellationToken token);
+    Task<ResolvedMediaStream> ResolveStreamAsync(
+        CatalogSession session,
+        string trackId,
+        string? preferredQuality,
+        string? extraMetaJson,
+        string reason,
+        CancellationToken token);
+    Task<WebDavResponse> OpenResolvedMediaAsync(
+        CatalogSession session,
+        ResolvedMediaStream media,
+        long? start,
+        long? end,
+        bool foreground,
+        CancellationToken token);
+}
+
+/// <summary>二期独立直链解析器接口：接收曲目元数据返回可播音频流，可与搜索源或库外推荐组合。</summary>
+internal interface IStreamResolverProvider : IMusicSourceProvider
+{
+    Task<ResolvedMediaStream?> ResolveByMetadataAsync(
+        CatalogSession session,
+        OnlineStreamMetadataQuery query,
+        CancellationToken token);
+    Task<WebDavResponse> OpenResolvedMediaAsync(
+        CatalogSession session,
+        ResolvedMediaStream media,
+        long? start,
+        long? end,
+        bool foreground,
+        CancellationToken token);
 }
 
 /// <summary>可选封面读取能力。</summary>

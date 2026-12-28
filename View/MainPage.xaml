@@ -11,6 +11,7 @@
     xmlns:local="using:WinUIMusicPlayer.View"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
+    xmlns:pageVm="using:WinUIMusicPlayer.ViewModel.Pages"
     xmlns:tools="using:WinUIMusicPlayer.Utils"
     mc:Ignorable="d">
 
@@ -30,13 +31,35 @@
                         <AutoSuggestBox
                             x:Name="SearchAutoSuggestBox"
                             x:Uid="SearchMusic"
+                            ItemsSource="{x:Bind ViewModel.GlobalSearchSuggestions}"
                             QueryIcon="Find"
                             QuerySubmitted="Search_QuerySubmitted"
-                            Text="{x:Bind ViewModel.AppViewModel.SearchText, Mode=TwoWay}" />
+                            SuggestionChosen="Search_SuggestionChosen"
+                            Text="{x:Bind ViewModel.AppViewModel.SearchText, Mode=TwoWay}"
+                            TextChanged="Search_TextChanged">
+                            <AutoSuggestBox.ItemTemplate>
+                                <DataTemplate x:DataType="pageVm:GlobalSearchSuggestionItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontSize="14" Glyph="{x:Bind Glyph}" />
+                                        <TextBlock Text="{x:Bind DisplayText}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </AutoSuggestBox.ItemTemplate>
+                        </AutoSuggestBox>
                     </NavigationView.AutoSuggestBox>
                     <NavigationView.MenuItems>
                         <NavigationViewItem Icon="Home" Tag="Home">
                             <NavigationViewItem.Content><TextBlock x:Uid="HomeNav" /></NavigationViewItem.Content>
+                        </NavigationViewItem>
+                        <NavigationViewItem
+                            Tag="Discover"
+                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasEnabledOnDemandSources), Mode=OneWay}">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xE774;" />
+                            </NavigationViewItem.Icon>
+                            <NavigationViewItem.Content>
+                                <TextBlock Text="{x:Bind tools:ToolUtils.GetString('DiscoverNav')}" />
+                            </NavigationViewItem.Content>
                         </NavigationViewItem>
                         <NavigationViewItem Icon="NewFolder" Tag="AddFolder">
                             <NavigationViewItem.Content>

@@ -3981,4 +3981,106 @@ SHA-256: {5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Превышено время выполнения плагина источника.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Плагин источника превысил лимит памяти.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Запрос к неразрешённому домену или ограниченному сетевому адресу заблокирован.</value></data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>Все онлайн-источники</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>Установите и включите плагин онлайн-поиска или радио в разделе «Источники музыки».</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>Нет активных онлайн-источников</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>В избранное / Закрепить</value>
+  </data>
+  <data name="DiscoverLoadMore" xml:space="preserve">
+    <value>Загрузить ещё</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>Обзор</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>Закреплённые радиостанции</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>Воспроизвести всё</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>Воспроизвести следующим</value>
+  </data>
+  <data name="DiscoverPlayOrOpen" xml:space="preserve">
+    <value>Воспроизвести или открыть</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Автокачество</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>Альбомы</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>Исполнители</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>Плейлисты</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>Радио</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>Треки</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>Поиск треков, альбомов, исполнителей, плейлистов и радио...</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>Показать ещё</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>Добавить папку</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>За пределами медиатеки по рекомендациям Last.fm</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>За пределами медиатеки</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>Из онлайн-источников</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>Локальные папки ещё не добавлены. Вы можете подключить их в любое время.</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>Закреплённая радиостанция</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>Прямые эфиры и нераспознанные рекомендации нельзя добавлять в плейлисты</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>Онлайн-радио</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>ЭФИР</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>Включать в общий онлайн-поиск</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>Онлайн-источник (без импорта в библиотеку)</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>Резолвер потоков (по запросу)</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>Приоритет резолвера потоков (меньше — выше)</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>Показывать подборки и радио на Главной</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>Искать «{0}» в онлайн-источниках</value>
+  </data>
 </root>

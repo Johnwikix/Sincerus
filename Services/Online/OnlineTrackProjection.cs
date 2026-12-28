@@ -1,0 +1,132 @@
+#nullable enable
+using System;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.RemoteSources;
+
+namespace WinUIMusicPlayer.Services.Online;
+
+/// <summary>将在线浏览条目、收藏电台与库外发现候选项投影为队列可消费的临时 Music（Id = 0，不写库）。</summary>
+public static class OnlineTrackProjection
+{
+    public const int LazyMetadataSourceSentinel = -1;
+
+    public static Music ToEphemeralMusic(WebDavSource source, OnDemandItem item, string? preferredQuality = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(item);
+
+        string providerId = source.EffectiveProviderId;
+        string artist = !string.IsNullOrWhiteSpace(item.Artist) ? item.Artist : item.Subtitle;
+        string imageHash = MusicDatabaseService.ComputeOnlineCoverHash(providerId, item.CoverId);
+        var payload = new OnlineTrackPayload(
+            SourceId: source.Id,
+            ProviderId: providerId,
+            ExternalId: item.Id,
+            CoverId: item.CoverId,
+            IsLiveStream: item.IsLiveStream || string.Equals(item.Kind, "radio", StringComparison.OrdinalIgnoreCase),
+            PreferredQuality: preferredQuality ?? string.Empty,
+            ExtraMetaJson: item.ExtraMetaJson,
+            Codec: item.Codec,
+            HomepageUrl: item.HomepageUrl,
+            RequiresMetadataResolution: false);
+
+        return new Music
+        {
+            Id = 0,
+            SongId = 0,
+            SourceId = source.Id,
+            OnlineTrack = payload,
+            Path = $"online://{source.Id}/{providerId}/{item.Id}",
+            Title = string.IsNullOrWhiteSpace(item.Title) ? item.Id : item.Title,
+            Author = artist,
+            Album = item.Album,
+            Duration = payload.IsLiveStream || item.DurationMs <= 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(item.DurationMs),
+            Extension = NormalizeExtension(item.Codec),
+            BitRate = item.BitRate,
+            CodecId = item.Codec,
+            FolderPath = $"online://{source.Id}",
+            LastLevelFolderPath = source.Name,
+            ImageHash = imageHash
+        };
+    }
+
+    public static Music ToEphemeralMusic(PinnedRadioStation station)
+    {
+        ArgumentNullException.ThrowIfNull(station);
+
+        string providerId = station.ProviderId;
+        string imageHash = MusicDatabaseService.ComputeOnlineCoverHash(providerId, station.CoverId);
+        var payload = new OnlineTrackPayload(
+            SourceId: station.SourceId,
+            ProviderId: providerId,
+            ExternalId: station.StationId,
+            CoverId: station.CoverId,
+            IsLiveStream: true,
+            PreferredQuality: string.Empty,
+            ExtraMetaJson: station.ExtraMetaJson,
+            Codec: station.Codec,
+            HomepageUrl: station.HomepageUrl,
+            RequiresMetadataResolution: false);
+
+        return new Music
+        {
+            Id = 0,
+            SongId = 0,
+            SourceId = station.SourceId,
+            OnlineTrack = payload,
+            Path = $"online://{station.SourceId}/{providerId}/{station.StationId}",
+            Title = string.IsNullOrWhiteSpace(station.Name) ? station.StationId : station.Name,
+            Author = station.Subtitle,
+            Album = station.Tags,
+            Duration = TimeSpan.Zero,
+            Extension = NormalizeExtension(station.Codec),
+            BitRate = station.BitRate,
+            CodecId = station.Codec,
+            IsFavorite = true,
+            FolderPath = $"online://{station.SourceId}",
+            LastLevelFolderPath = station.Subtitle,
+            ImageHash = imageHash
+        };
+    }
+
+    /// <summary>创建延迟解析的库外发现卡片曲目：展示时不触发插件网络请求，仅点击播放时实时解析直链。</summary>
+    public static Music ToLazyDiscoveryMusic(string title, string artist, string album = "")
+    {
+        string safeTitle = (title ?? string.Empty).Trim();
+        string safeArtist = (artist ?? string.Empty).Trim();
+        string externalKey = string.Concat(safeArtist.ToLowerInvariant(), "|", safeTitle.ToLowerInvariant());
+        var payload = new OnlineTrackPayload(
+            SourceId: LazyMetadataSourceSentinel,
+            ProviderId: "discovery:lazy",
+            ExternalId: externalKey,
+            CoverId: string.Empty,
+            IsLiveStream: false,
+            RequiresMetadataResolution: true);
+
+        return new Music
+        {
+            Id = 0,
+            SongId = 0,
+            SourceId = LazyMetadataSourceSentinel,
+            OnlineTrack = payload,
+            Path = $"online://discovery/{Uri.EscapeDataString(externalKey)}",
+            Title = safeTitle,
+            Author = safeArtist,
+            Album = (album ?? string.Empty).Trim(),
+            Duration = TimeSpan.Zero
+        };
+    }
+
+    private static string NormalizeExtension(string? codecOrExt)
+    {
+        if (string.IsNullOrWhiteSpace(codecOrExt)) return string.Empty;
+        string lower = codecOrExt.Trim().TrimStart('.').ToLowerInvariant();
+        if (lower.Contains("flac", StringComparison.Ordinal)) return "flac";
+        if (lower.Contains("aac", StringComparison.Ordinal) || lower.Contains("mp4", StringComparison.Ordinal)) return "m4a";
+        if (lower.Contains("opus", StringComparison.Ordinal)) return "opus";
+        if (lower.Contains("ogg", StringComparison.Ordinal) || lower.Contains("vorbis", StringComparison.Ordinal)) return "ogg";
+        if (lower.Contains("mp3", StringComparison.Ordinal) || lower.Contains("mpeg", StringComparison.Ordinal)) return "mp3";
+        if (lower.Contains("wav", StringComparison.Ordinal)) return "wav";
+        return lower.Length <= 8 ? lower : string.Empty;
+    }
+}

@@ -8,6 +8,25 @@ using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer.Model
 {
+    /// <summary>二期非全量入库在线曲目或直播电台的运行时载荷；仅随临时 Music 对象在内存流转，不写入 SQLite。</summary>
+    public sealed record OnlineTrackPayload(
+        int SourceId,
+        string ProviderId,
+        string ExternalId,
+        string CoverId = "",
+        bool IsLiveStream = false,
+        string PreferredQuality = "",
+        string ExtraMetaJson = "",
+        string Codec = "",
+        string HomepageUrl = "",
+        bool RequiresMetadataResolution = false)
+    {
+        public string IdentityKey =>
+            RequiresMetadataResolution && string.IsNullOrEmpty(ExternalId)
+                ? $"meta:{ProviderId}:{SourceId}"
+                : $"online:{SourceId}:{ProviderId}:{ExternalId}";
+    }
+
     public partial class Music : ObservableObject
     {
         [PrimaryKey, AutoIncrement]
@@ -76,6 +95,13 @@ namespace WinUIMusicPlayer.Model
         [Ignore] public bool HasVersionLyrics { get; set; }
         public int SourceId { get; set; }
         [Ignore] public bool IsRemote => SourceId != 0;
+        /// <summary>临时在线点播曲目或直播电台的运行时载荷；仅用于 Id=0 的未入库在线条目。</summary>
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public OnlineTrackPayload? OnlineTrack { get; init; }
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public bool IsEphemeralOnline => Id <= 0 && OnlineTrack is not null;
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public bool IsLiveStream => OnlineTrack?.IsLiveStream == true;
         /// <summary>当前版本的完整网络音频已提交到缓存目录；不持久化此文件系统状态。</summary>
         [Ignore] public bool IsRemoteCached
         {
@@ -187,7 +213,9 @@ namespace WinUIMusicPlayer.Model
         public Music? ArtistTileSource { get; set => SetProperty(ref field, value); }
         public long CoverAudioWriteTicks { get; set => SetProperty(ref field, value); }
         public string CoverSourceStamp { get; set => SetProperty(ref field, value); } = "";
-        [Ignore] public string LocalTrackKey => IsCueTrack ? CuePath + "|" + CueTrackNo.ToString(System.Globalization.CultureInfo.InvariantCulture) : Path;
+        [Ignore] public string LocalTrackKey => IsEphemeralOnline
+            ? OnlineTrack!.IdentityKey
+            : IsCueTrack ? CuePath + "|" + CueTrackNo.ToString(System.Globalization.CultureInfo.InvariantCulture) : Path;
         [Ignore] public bool IsLocal => !IsRemote;
         public string ImageHash { get; set => SetProperty(ref field, value); } = string.Empty;
         /// <summary>获取或设置本版本的数据库封面原件，不随可重建缓存清理。</summary>

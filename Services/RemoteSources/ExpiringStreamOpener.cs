@@ -15,12 +15,13 @@ internal sealed class ExpiringStreamOpener(
     Func<string, CancellationToken, Task<ResolvedMediaStream>> resolveStream,
     Func<ResolvedMediaStream, long?, long?, bool, CancellationToken, Task<WebDavResponse>> openResolved,
     Action? onAuthenticationFailed = null,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null,
+    ResolvedMediaStream? initialStream = null)
 {
     private static readonly TimeSpan RefreshLeadTime = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private volatile ResolvedMediaStream? _current;
+    private volatile ResolvedMediaStream? _current = initialStream;
 
     public async Task<WebDavResponse> OpenAsync(long? start, long? end, bool foreground, CancellationToken token)
     {
@@ -62,7 +63,16 @@ internal sealed class ExpiringStreamOpener(
             if (previous is not null && existing is not null && !ReferenceEquals(existing, previous) && !IsNearExpiry(existing))
                 return existing;
 
-            var next = await resolveStream(reason, token).ConfigureAwait(false);
+            ResolvedMediaStream next;
+            try
+            {
+                next = await resolveStream(reason, token).ConfigureAwait(false);
+            }
+            catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
+            {
+                onAuthenticationFailed?.Invoke();
+                next = await resolveStream(reason, token).ConfigureAwait(false);
+            }
             _current = next;
             return next;
         }

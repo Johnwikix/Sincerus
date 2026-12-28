@@ -31,6 +31,78 @@ public sealed partial class WebDavLibraryService
     public MusicSourceProviderDescriptor? GetProviderDescriptor(string? providerId) =>
         _registry.TryGetDescriptor(providerId);
 
+    internal async Task<List<WebDavSource>> GetEnabledSourcesByModeAsync(SourceCatalogMode mode, CancellationToken token = default)
+    {
+        var all = await database.GetRemoteSourcesAsync().ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var matched = new List<WebDavSource>();
+        foreach (var source in all)
+        {
+            if (!source.Enabled || source.Kind != RemoteSourceKind.Plugin) continue;
+            if (GetSourceHealth(source) != SourcePluginHealthState.Ready) continue;
+            var descriptor = GetProviderDescriptor(source);
+            if (descriptor is null) continue;
+            if (descriptor.CatalogMode == mode ||
+                (mode == SourceCatalogMode.Resolver && descriptor.CatalogMode == SourceCatalogMode.OnDemand && descriptor.Capabilities.EffectiveOnDemand.UrlResolver))
+                matched.Add(source);
+        }
+        return matched;
+    }
+
+    internal IOnDemandSourceProvider? TryGetOnDemandProvider(WebDavSource source)
+    {
+        if (source.Kind != RemoteSourceKind.Plugin || !source.Enabled) return null;
+        if (GetSourceHealth(source) != SourcePluginHealthState.Ready) return null;
+        return _registry.TryGetPluginProvider(source.EffectiveProviderId) as IOnDemandSourceProvider;
+    }
+
+    internal IStreamResolverProvider? TryGetStreamResolverProvider(WebDavSource source)
+    {
+        if (source.Kind != RemoteSourceKind.Plugin || !source.Enabled) return null;
+        if (GetSourceHealth(source) != SourcePluginHealthState.Ready) return null;
+        var descriptor = GetProviderDescriptor(source);
+        if (descriptor is null) return null;
+        if (descriptor.CatalogMode != SourceCatalogMode.Resolver && !descriptor.Capabilities.EffectiveOnDemand.UrlResolver)
+            return null;
+        return _registry.TryGetPluginProvider(source.EffectiveProviderId) as IStreamResolverProvider;
+    }
+
+    internal Task<CatalogSession> ConnectPluginSessionAsync(WebDavSource source, IMusicSourceProvider provider, CancellationToken token) =>
+        ConnectPluginAsync(source, provider, token);
+
+    internal void ForgetPluginSession(WebDavSource source) => _catalog.Forget(source);
+
+    internal async Task<byte[]> ReadOnDemandCoverBytesAsync(WebDavSource source, string coverId, string? trackId, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(coverId) || !source.Enabled) return [];
+        if (source.Kind != RemoteSourceKind.Plugin || GetSourceHealth(source) != SourcePluginHealthState.Ready) return [];
+        var provider = ResolvePluginProvider(source);
+        if (provider is not IRemoteCoverProvider coverProvider || !provider.Descriptor.Capabilities.Covers)
+            return [];
+        var session = await ConnectPluginAsync(source, provider, token).ConfigureAwait(false);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(15));
+            await using var response = await coverProvider.OpenCoverAsync(session, coverId.Trim(), trackId, deadline.Token).ConfigureAwait(false);
+            const int OnlineCoverLimit = 5 * 1024 * 1024;
+            byte[] bytes = await CoverEncodedData.ReadStreamAsync(response.Stream, response.Message.Content.Headers.ContentLength,
+                OnlineCoverLimit, deadline.Token).ConfigureAwait(false);
+            if (bytes.Length == 0 || !await CoverEncodedData.IsDecodableAsync(bytes, deadline.Token).ConfigureAwait(false))
+                return [];
+            return bytes;
+        }
+        catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
+        {
+            _catalog.Forget(source);
+            return [];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+        {
+            return [];
+        }
+    }
+
     internal bool HasPluginSidecarLyrics(WebDavSource source) =>
         source.Kind == RemoteSourceKind.Plugin &&
         GetSourceHealth(source) == SourcePluginHealthState.Ready &&
@@ -104,10 +176,37 @@ public sealed partial class WebDavLibraryService
                     if (cachedOpener is null || !ReferenceEquals(cachedProvider, provider))
                     {
                         cachedProvider = provider;
-                        cachedOpener = provider.CreateAudioOpener(
-                            ct => ConnectPluginAsync(source, provider, ct),
-                            () => _catalog.Forget(source),
-                            track.Href);
+                        if (provider is IOnDemandSourceProvider onDemand && provider.Descriptor.CatalogMode == SourceCatalogMode.OnDemand)
+                        {
+                            string extraMeta = string.Equals(track.SeenRun, "ondemand", StringComparison.Ordinal)
+                                ? (track.ParentHref ?? string.Empty)
+                                : string.Empty;
+                            if (extraMeta.Length == 0 && !string.IsNullOrEmpty(track.ResourcePath) && track.ResourcePath.StartsWith('{'))
+                                extraMeta = track.ResourcePath;
+                            CatalogSession? latestSession = null;
+                            var expiring = new ExpiringStreamOpener(
+                                resolveStream: async (reason, ct) =>
+                                {
+                                    var session = await ConnectPluginAsync(source, provider, ct).ConfigureAwait(false);
+                                    Volatile.Write(ref latestSession, session);
+                                    string? preferredQuality = GetPreferredOnlineQuality?.Invoke();
+                                    return await onDemand.ResolveStreamAsync(session, track.Href, preferredQuality, extraMeta, reason, ct).ConfigureAwait(false);
+                                },
+                                openResolved: (media, s, e, fg, ct) =>
+                                {
+                                    var session = Volatile.Read(ref latestSession) ?? throw new WebDavException("SourceUnavailable");
+                                    return onDemand.OpenResolvedMediaAsync(session, media, s, e, fg, ct);
+                                },
+                                onAuthenticationFailed: () => _catalog.Forget(source));
+                            cachedOpener = expiring.OpenAsync;
+                        }
+                        else
+                        {
+                            cachedOpener = provider.CreateAudioOpener(
+                                ct => ConnectPluginAsync(source, provider, ct),
+                                () => _catalog.Forget(source),
+                                track.Href);
+                        }
                     }
                     opener = cachedOpener;
                 }
@@ -487,8 +586,8 @@ public sealed partial class WebDavLibraryService
             var descriptor = GetProviderDescriptor(source);
             if (descriptor?.CatalogMode == SourceCatalogMode.Tree)
                 return await ScanTreePluginAsync(source, token).ConfigureAwait(false);
-            if (descriptor?.CatalogMode == SourceCatalogMode.OnDemand)
-                return new(new(source.Id, "Failed", 0, 0, "PluginFeatureDeferred"), false);
+            if (descriptor?.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver)
+                return new(new(source.Id, "Completed", 0, 0), false);
             if (descriptor is null)
                 return new(new(source.Id, "Failed", 0, 0, "PluginMissing"), false);
         }
@@ -679,7 +778,9 @@ public sealed partial class WebDavLibraryService
             if (await CoverEncodedData.IsDecodableAsync(embedded, deadline.Token).ConfigureAwait(false))
                 return embedded;
         }
-        if (provider is ITreeSourceProvider treeProvider && !string.IsNullOrEmpty(track.ParentHref))
+        if (provider is ITreeSourceProvider treeProvider &&
+            provider.Descriptor.CatalogMode == SourceCatalogMode.Tree &&
+            !string.IsNullOrEmpty(track.ParentHref))
         {
             var session = await ConnectPluginAsync(source, treeProvider, deadline.Token).ConfigureAwait(false);
             await foreach (var entry in treeProvider.ListDirectoryAsync(session, track.ParentHref, deadline.Token).ConfigureAwait(false))
@@ -825,16 +926,22 @@ public sealed partial class WebDavLibraryService
                 finally { _gate.Release(); }
             }
 
+            private static readonly TimeSpan SessionRefreshMargin = TimeSpan.FromSeconds(30);
+
+            private static bool IsReusable(CatalogSession? session) =>
+                session is not null &&
+                (session.ExpiresAtUtc is not { } exp || exp > DateTimeOffset.UtcNow + SessionRefreshMargin);
+
             public async Task<CatalogSession> ConnectPluginAsync(IMusicSourceProvider provider,
                 Func<SourceConnectionContext> contextFactory, CancellationToken token)
             {
                 var session = Volatile.Read(ref _session);
-                if (session is not null) return session;
+                if (IsReusable(session)) return session!;
                 await _gate.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
                     session = _session;
-                    if (session is not null) return session;
+                    if (IsReusable(session)) return session!;
                     token.ThrowIfCancellationRequested();
                     session = await provider.AuthenticateAsync(contextFactory(), token).ConfigureAwait(false);
                     Volatile.Write(ref _session, session);

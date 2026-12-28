@@ -64,6 +64,8 @@ namespace WinUIMusicPlayer.View
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.TrackShell(NavigationViewControl);
             ViewModel = viewModel;
+            ViewModel.AttachDispatcher(DispatcherQueue);
+            ViewModel.OnlineSourcesVisibilityChanged += OnOnlineSourcesVisibilityChanged;
             DataContext = this;
             var input = new PlaybackBarInput(viewModel);
             input.Attach(ProgressSlider, VolumeButton, VolumeSlider);
@@ -75,6 +77,7 @@ namespace WinUIMusicPlayer.View
             _detailsPresenter = new MusicDetailsPresenter(MainFrame);
             MainFrame.Navigating += _detailsPresenter.Dismiss;
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
+            shutdown.RegisterCleanup(() => ViewModel.OnlineSourcesVisibilityChanged -= OnOnlineSourcesVisibilityChanged);
             shutdown.RegisterCleanup(MainFrame.Shutdown);
             shutdown.RegisterCleanup(_detailsPresenter.Dispose);
             shutdown.RegisterCleanup(() =>
@@ -172,6 +175,7 @@ namespace WinUIMusicPlayer.View
         private static Page CreateBrowsePage(Type type)
         {
             if (type == typeof(HomePage)) return new HomePage();
+            if (type == typeof(DiscoverPage)) return new DiscoverPage();
             if (type == typeof(AddFolderPage)) return new AddFolderPage();
             if (type == typeof(MusicBrowsePage)) return new MusicBrowsePage();
             if (type == typeof(FolderBrowsePage)) return new FolderBrowsePage();
@@ -180,6 +184,20 @@ namespace WinUIMusicPlayer.View
             if (type == typeof(ListeningReportPage)) return new ListeningReportPage();
             if (type == typeof(SettingsPage)) return new SettingsPage();
             throw new ArgumentOutOfRangeException(nameof(type));
+        }
+
+        private void OnOnlineSourcesVisibilityChanged(bool hasOnlineSources)
+        {
+            if (hasOnlineSources || MainFrame.Content is not DiscoverPage) return;
+            foreach (var item in NavigationViewControl.MenuItems)
+            {
+                if (item is NavigationViewItem navigationViewItem && navigationViewItem.Tag?.ToString() == "Home")
+                {
+                    NavigationViewControl.SelectedItem = navigationViewItem;
+                    break;
+                }
+            }
+            NavigateTo(typeof(HomePage));
         }
 
         private void NavigateToStartupEntry(string entry)
@@ -194,6 +212,7 @@ namespace WinUIMusicPlayer.View
             }
             var pageType = entry switch
             {
+                "Discover" => typeof(DiscoverPage),
                 "AddFolder" => typeof(AddFolderPage),
                 "MusicBrowse" => typeof(MusicBrowsePage),
                 "Folders" => typeof(FolderBrowsePage),
@@ -228,6 +247,7 @@ namespace WinUIMusicPlayer.View
                 targetType = args.InvokedItemContainer.Tag.ToString() switch
                 {
                     "Home" => typeof(HomePage),
+                    "Discover" => typeof(DiscoverPage),
                     "AddFolder" => typeof(AddFolderPage),
                     "MusicBrowse" => typeof(MusicBrowsePage),
                     "Folders" => typeof(FolderBrowsePage),
@@ -250,11 +270,37 @@ namespace WinUIMusicPlayer.View
             }
         }
 
+        private void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+        {
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+                ViewModel.UpdateGlobalSearchSuggestions(sender.Text);
+        }
+
+        private void Search_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+        {
+            if (args.SelectedItem is GlobalSearchSuggestionItem suggestion)
+                sender.Text = suggestion.QueryText;
+        }
+
         private void Search_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         {
-            if (MainFrame.Content is not HomePage || string.IsNullOrWhiteSpace(args.QueryText)) return;
+            string query = (args.ChosenSuggestion is GlobalSearchSuggestionItem chosen ? chosen.QueryText : args.QueryText)?.Trim() ?? string.Empty;
+            if (query.Length == 0) return;
+
+            bool explicitOnline = args.ChosenSuggestion is GlobalSearchSuggestionItem { IsOnlineAction: true };
+            if (explicitOnline || MainFrame.Content is DiscoverPage ||
+                (MainFrame.Content is HomePage && ViewModel.AppViewModel.SongsSource.Count == 0 && ViewModel.HasEnabledOnDemandSources))
+            {
+                if (ViewModel.HasEnabledOnDemandSources)
+                {
+                    NavigateToDiscoverPage(query);
+                    return;
+                }
+            }
+
+            if (MainFrame.Content is not HomePage) return;
             ViewModel.AppViewModel.State.Browse.SourceFilterId = -1;
-            ViewModel.AppViewModel.SearchText = args.QueryText;
+            ViewModel.AppViewModel.SearchText = query;
             NavigateToMusicBrowsePage();
             if (MainFrame.Content is MusicBrowsePage browse) browse.SelectBarItem("song");
         }
@@ -358,6 +404,11 @@ namespace WinUIMusicPlayer.View
             if (MainFrame.Content is ListeningReportPage reportPage)
             {
                 if (reportPage.CanNavigateBack) reportPage.NavigateBack();
+                return;
+            }
+            if (MainFrame.Content is DiscoverPage discoverPage && discoverPage.ViewModel.IsInDetailMode)
+            {
+                discoverPage.ViewModel.CloseDetail();
                 return;
             }
             if (MainFrame.Content is HomePage homePage && homePage.ViewModel.IsInDetailMode)
