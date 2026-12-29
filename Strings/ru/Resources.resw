@@ -4032,6 +4032,12 @@ SHA-256: {5}
   <data name="DiscoverScopeTracks" xml:space="preserve">
     <value>Треки</value>
   </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>Для общего поиска нет доступных источников. Выберите источник выше для поиска в нём.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>Совпадений не найдено.</value>
+  </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
     <value>Поиск треков, альбомов, исполнителей, плейлистов и радио...</value>
   </data>

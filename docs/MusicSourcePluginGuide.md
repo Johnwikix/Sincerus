@@ -9,6 +9,8 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
 3. 官方参考示例见：
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
    - 全球直播电台（`ondemand` + `liveStreams`）：[`docs/SourcePluginSamples/radiobrowser/`](./SourcePluginSamples/radiobrowser/)
+   - 酷我在线搜索与 LX 解析（单曲、歌手、专辑及输入联想）：[lx-online](./SourcePluginSamples/lx-online/)。这是独立的点播插件。直接导入其他 LX 脚本不会自动获得搜索能力。
+   - 互联网档案馆公有领域录音（创作者、归档条目、录音及输入联想）：[archive-audio](./SourcePluginSamples/archive-audio/)
    - CC 在线点播曲库（`ondemand` + 搜索/专辑/歌单）：[`docs/SourcePluginSamples/jamendo/`](./SourcePluginSamples/jamendo/)
    - 独立元数据直链解析器（`resolver`）：[`docs/SourcePluginSamples/resolver-template/`](./SourcePluginSamples/resolver-template/)
 
@@ -41,7 +43,7 @@ SourcePlugins/
   - `hosts`：固定允许访问的域名白名单（支持精确域名与单级通配符 `*.example.com`）。
   - `allowCrossOriginMediaRedirects`：是否允许媒体流 302 跳转至其他域名（跨源重定向自动剥离 `Authorization` 与 `Cookie`）。
   - `allowedMediaHeaders`：允许附带到音频/封面直链请求的非认证请求头白名单（如 `Referer`、`User-Agent`）。
-- `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`onDemand`（`searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
+- `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`onDemand`（`suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
 - `configFields`：最多 16 项，支持 `url`、`text`、`secret`、`toggle`、`choice`、`number`，支持 `required`、`immutableAfterCreate` 与 `visibleWhen` 条件显隐。
 
 ## 4. 脚本沙箱与宿主 API（Jint 4）
@@ -51,7 +53,7 @@ SourcePlugins/
 - 禁用 CLR 互操作、`eval`、`new Function` 与文件系统访问。
 - 沙箱调用分双执行通道隔离（后台扫描通道 `Background` 与前台交互通道 `Interactive`，互不阻塞）：
   - 后台通道限额：最多 500,000 条语句、累计纯 JS CPU 时间 5 秒（不含 HTTP 网络等待）、单次托管分配 32 MiB。
-  - 前台交互通道限额（`search` / `browse` / `getCollection` / `getTrack` / `resolveCover` / `resolveStream` / `resolveByMetadata`）：最多 250,000 条语句、累计纯 JS CPU 时间 8 秒（直链解析为 10 秒）、单次托管分配 24 MiB。
+  - 前台交互通道限额（`suggest` / `search` / `browse` / `getCollection` / `getTrack` / `resolveCover` / `resolveStream` / `resolveByMetadata`）：最多 250,000 条语句、累计纯 JS CPU 时间 8 秒（直链解析为 10 秒）、单次托管分配 24 MiB。
   - 公共约束：递归深度 64、正则超时 250ms、最多 10 次 HTTP 子请求；单页响应最多保留 24 个货架分区、200 条条目。
 - 连续 3 次超时/超内存或进程级崩溃探针触发时，自动写入 `.state/quarantine.json` 隔离；修改插件文件导致内容哈希变化后自动解除隔离。
 
@@ -63,6 +65,7 @@ export async function probe(ctx, input)               // 轻量探活，失败�
 export async function listDirectory(ctx, input)       // tree 模式：{ entries: [...], nextCursor }
 export async function enumerateCatalog(ctx, input)    // catalog 模式：{ tracks: [...], nextCursor }
 export async function browse(ctx, input)              // ondemand 模式：{ title?, sections?: [...], items?: [...], nextCursor? }（仅返回平铺 items + nextCursor 时，点击“查看更多”会传入 nodeId: "root"）
+export async function suggest(ctx, input)             // 可选：input.query、input.kind、input.limit → { items: ["候选词", ...] }
 export async function search(ctx, input)              // ondemand 模式：{ items: [...], nextCursor?, totalHint? }
 export async function getCollection(ctx, input)       // ondemand 模式：{ meta, tracks: [...], nextCursor? }
 export async function getTrack(ctx, input)            // ondemand 模式：单个 OnDemandItem 或 null
@@ -71,6 +74,13 @@ export async function resolveByMetadata(ctx, input)   // resolver 模式：按 i
 export async function resolveCover(ctx, input)        // 可选：返回 { url, headers?, followRedirects? } 或 null（ondemand 也可直接把封面 URL 放在 coverId，仍经由 HostHttpProxy 白名单代理）
 export async function readLyrics(ctx, input)          // 可选：返回 { candidates: ["[00:00.00]..."] }
 ```
+
+### 在线联想、搜索与详情
+
+- `catalogMode: "ondemand"` 的插件可在 `capabilities.onDemand` 中设置 `suggest: true`，同时声明至少一种搜索能力并导出 `suggest`。旧插件默认关闭，不会用常规搜索模拟输入联想。
+- 在「发现」页的搜索框或此页的主导航搜索框输入，停顿 250 毫秒后向选定且启用的来源请求联想。选择「全部来源」时，只向允许参与全局搜索且支持当前类别与联想的来源发送关键词。其他页面的主导航框保留手动在线搜索入口，输入时不发送联想请求。
+- `query` 去掉首尾空格后须为 1 至 256 个 UTF-16 代码单元。`kind` 是当前搜索类别，如 `track`、`artist` 或 `album`。按 `limit` 返回字符串数组，宿主会去重并过滤空词、控制字符、过长候选和输入原词，最多展示 8 个候选。单源联想超时为 4 秒，失败不影响手动搜索。
+- 用上下键选词后按 Enter，或单击候选词，按当前类别调用 `search`。歌手、专辑结果使用对应的 `kind`、来源内稳定的 `id` 和 `isPlayable: false`。点击右侧箭头时，宿主将 `kind` 和 `collectionId` 传给 `getCollection`。搜索和详情均通过 `cursor`、`pageSize` 和结果里的 `nextCursor` 翻页。点击单曲时，`resolveStream` 收到的 `trackId` 来自该单曲的 `id`。
 
 ### 凭据占位符安全机制
 

@@ -39,6 +39,7 @@ namespace WinUIMusicPlayer.View
         public AddPlayListDialog AddPlayListDialog { get => field ??= new AddPlayListDialog(); set; }
         private readonly PlaybackOverlay _playingNavigation;
         private bool _isPageTransitioning;
+        private readonly SearchTextComposition _searchComposition = new();
 
         private readonly ListViewCentering _queueCentering;
         private readonly PlaybackSelectionTracker _playbackSelection;
@@ -270,10 +271,28 @@ namespace WinUIMusicPlayer.View
             }
         }
 
+        private void Search_GotFocus(object sender, RoutedEventArgs args) =>
+            _searchComposition.Attach((AutoSuggestBox)sender, OnSearchInput);
+
         private void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
-            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-                ViewModel.UpdateGlobalSearchSuggestions(sender.Text);
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && !_searchComposition.IsComposing && args.CheckCurrent())
+                OnSearchInput(sender.Text);
+        }
+
+        private void OnSearchInput(string text)
+        {
+            if (MainFrame.Content is DiscoverPage discover)
+                discover.ViewModel.UpdateSearchSuggestions(text, ViewModel.GlobalSearchSuggestions);
+            else
+                ViewModel.UpdateGlobalSearchSuggestions(text);
+        }
+
+        private void Search_LostFocus(object sender, RoutedEventArgs args)
+        {
+            _searchComposition.Detach();
+            if (MainFrame.Content is DiscoverPage discover)
+                discover.ViewModel.CancelPendingSuggestions(ViewModel.GlobalSearchSuggestions);
         }
 
         private void Search_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
@@ -284,6 +303,7 @@ namespace WinUIMusicPlayer.View
 
         private void Search_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         {
+            if (_searchComposition.IsComposing) return;
             string query = (args.ChosenSuggestion is GlobalSearchSuggestionItem chosen ? chosen.QueryText : args.QueryText)?.Trim() ?? string.Empty;
             if (query.Length == 0) return;
 

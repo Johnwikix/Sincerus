@@ -45,6 +45,7 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public bool IsPlayable => Item.IsPlayable || Item.Kind is "track" or "radio";
     public bool IsLiveStream => Item.IsLiveStream || string.Equals(Item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
     public bool IsCollection => !IsPlayable || Item.Kind is "album" or "playlist" or "artist" or "category" or "node" or "chart";
+    public string PrimaryActionGlyph => IsPlayable ? "\uE768" : "\uE76C";
     public bool CanFavoriteOrPin => IsPlayable;
     public string FavoriteGlyph => IsFavoriteOrPinned ? "\uEB52" : "\uEB51";
     public bool IsFavoriteOrPinned
@@ -118,6 +119,7 @@ public sealed class DiscoverSearchGroupViewModel(
     public string ErrorMessage { get; } = errorMessage ?? "";
     public bool HasError => ErrorMessage.Length > 0;
     public bool HasItems => Items.Count > 0;
+    public bool IsEmpty => !HasItems && !HasError;
     public bool ShowViewAllButton { get; } = showViewAllButton;
     public IAsyncRelayCommand<DiscoverSearchGroupViewModel> ViewAllFromSourceCommand { get; } = viewAllFromSourceCommand;
 }
@@ -153,6 +155,8 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private bool _sourcesDirty = true;
     private long _pinsReloadSeq;
     private bool _suppressSelectionReload;
+    // 正在编辑的联想词不应替换已提交的分页查询，也不应在切换页面时自动发出搜索。
+    private string _submittedQuery = "";
     private string? _singleSourceNextCursor;
     private string? _detailNextCursor;
     private WebDavSource? _detailSource;
@@ -164,6 +168,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public ObservableCollection<DiscoverSourceOption> SourceOptions { get; } = [];
     public ObservableCollection<DiscoverQualityOption> QualityOptions { get; } = [];
     public ObservableCollection<DiscoverScopeOption> ScopeOptions { get; } = [];
+    public bool NeedsSearchSource => SelectedSource is { Source: null } && ScopeOptions.Count == 0;
     public ObservableCollection<DiscoverPinnedRadioViewModel> PinnedStations { get; } = [];
     public ObservableCollection<DiscoverSectionViewModel> BrowseSections { get; } = [];
     public ObservableCollection<DiscoverSearchGroupViewModel> SearchGroups { get; } = [];
@@ -174,7 +179,9 @@ public sealed partial class DiscoverViewModel : ObservableObject
         get;
         set
         {
-            if (!SetProperty(ref field, value) || _suppressSelectionReload || value is null) return;
+            if (!SetProperty(ref field, value) || _suppressSelectionReload) return;
+            ClearSuggestions();
+            if (value is null) return;
             _suppressSelectionReload = true;
             try { RebuildScopeOptions(); }
             finally { _suppressSelectionReload = false; }
@@ -198,7 +205,9 @@ public sealed partial class DiscoverViewModel : ObservableObject
         get;
         set
         {
-            if (!SetProperty(ref field, value) || _suppressSelectionReload || value is null) return;
+            if (!SetProperty(ref field, value) || _suppressSelectionReload) return;
+            ClearSuggestions();
+            if (value is null) return;
             if (IsInSearchMode) _ = ExecuteSearchAsync();
         }
     }
@@ -209,7 +218,9 @@ public sealed partial class DiscoverViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref field, value ?? "")) return;
-            if (string.IsNullOrWhiteSpace(field) && IsInSearchMode)
+            if (!string.IsNullOrWhiteSpace(field)) return;
+            _submittedQuery = "";
+            if (IsInSearchMode)
             {
                 CancelPendingOperation();
                 IsInSearchMode = false;
@@ -313,7 +324,11 @@ public sealed partial class DiscoverViewModel : ObservableObject
         InitQualityOptions();
 
         RefreshCommand = new AsyncRelayCommand(() => RefreshActiveViewAsync(bypassCache: true));
-        SearchCommand = new AsyncRelayCommand(ExecuteSearchAsync);
+        SearchCommand = new AsyncRelayCommand(() =>
+        {
+            _submittedQuery = SearchQuery.Trim();
+            return ExecuteSearchAsync();
+        }, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         LoadMoreSearchCommand = new AsyncRelayCommand(LoadMoreSearchAsync, () => HasMoreSearchResults && !IsLoadingMore);
         LoadMoreDetailCommand = new AsyncRelayCommand(LoadMoreDetailAsync, () => HasMoreDetailTracks && !IsLoadingMore);
         PlayAllDetailCommand = new AsyncRelayCommand(PlayAllDetailAsync, () => DetailTracks.Any(static t => t.IsPlayable) && _app.CanStartPlayback);
@@ -359,6 +374,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public void Deactivate()
     {
         _active = false;
+        ClearSuggestions();
         _app.IsBackBtnEnable = false;
         CancelPendingOperation();
     }
@@ -389,13 +405,14 @@ public sealed partial class DiscoverViewModel : ObservableObject
         else NotifyDetailCommands();
     }
 
-    /// <summary>从全局搜索或外部页面跳转到发现页并立即执行联邦在线搜索。</summary>
+    /// <summary>全局搜索跳转后沿用发现页选择的来源和类别。</summary>
     public void SubmitExternalSearch(string query)
     {
         string trimmed = (query ?? string.Empty).Trim();
         if (trimmed.Length == 0) return;
         CloseDetail();
         SearchQuery = trimmed;
+        _submittedQuery = trimmed;
         if (_active) _ = ExecuteSearchAsync();
     }
 
@@ -418,7 +435,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         bool sourcesWereDirty = _sourcesDirty || !_sourcesLoaded;
         await ReloadSourcesAndPinsAsync();
         if (!_active || _stopped) return;
-        if (!string.IsNullOrWhiteSpace(SearchQuery))
+        if (_submittedQuery.Length != 0)
             await ExecuteSearchAsync();
         else if (!IsInDetailMode && (sourcesWereDirty || BrowseSections.Count == 0) && HasSources)
             await LoadBrowseAsync(bypassCache: sourcesWereDirty);
@@ -517,31 +534,39 @@ public sealed partial class DiscoverViewModel : ObservableObject
         if (caps.SearchArtists) ScopeOptions.Add(new("artist", ToolUtils.GetString("DiscoverScopeArtists")));
         if (caps.SearchPlaylists) ScopeOptions.Add(new("playlist", ToolUtils.GetString("DiscoverScopePlaylists")));
         if (caps.LiveStreams) ScopeOptions.Add(new("radio", ToolUtils.GetString("DiscoverScopeRadio")));
-        if (ScopeOptions.Count == 0) ScopeOptions.Add(new("track", ToolUtils.GetString("DiscoverScopeTracks")));
-        SelectedScope = ScopeOptions.FirstOrDefault(s => s.Kind == prev) ?? ScopeOptions[0];
+        // 保留旧版单源的默认单曲入口，不为没有参与者的全局搜索虚构分类。
+        if (ScopeOptions.Count == 0 && SelectedSource?.Source is not null)
+            ScopeOptions.Add(new("track", ToolUtils.GetString("DiscoverScopeTracks")));
+        SelectedScope = ScopeOptions.FirstOrDefault(s => s.Kind == prev) ?? ScopeOptions.FirstOrDefault();
+        OnPropertyChanged(nameof(NeedsSearchSource));
     }
 
     private static OnDemandCapabilities CombineCapabilities(List<OnlineSourceEntry> entries)
     {
         bool tracks = false, albums = false, artists = false, playlists = false, browse = false, live = false, resolver = false;
+        bool suggest = false;
         foreach (var e in entries)
         {
             var c = e.Descriptor.Capabilities.EffectiveOnDemand;
+            browse |= c.Browse;
+            resolver |= c.UrlResolver;
+            // 是否参与全局搜索不影响首页浏览，也不移除可单独选择的来源。
+            if (!e.Source.IncludeInGlobalSearch) continue;
             tracks |= c.SearchTracks;
             albums |= c.SearchAlbums;
             artists |= c.SearchArtists;
             playlists |= c.SearchPlaylists;
-            browse |= c.Browse;
             live |= c.LiveStreams;
-            resolver |= c.UrlResolver;
+            suggest |= c.Suggest;
         }
-        return new OnDemandCapabilities(tracks, albums, artists, playlists, browse, live, resolver);
+        return new OnDemandCapabilities(tracks, albums, artists, playlists, browse, live, resolver, Suggest: suggest);
     }
 
     private async Task RefreshActiveViewAsync(bool bypassCache)
     {
+        ClearSuggestions();
         await ReloadSourcesAndPinsAsync();
-        if (!HasSources) return;
+        if (!_active || _stopped || !HasSources) return;
         if (IsInDetailMode && _detailSource is not null)
         {
             if (_detailIsBrowseNode) await OpenBrowseNodeCoreAsync(_detailSource, _detailId, DetailTitle, bypassCache);
@@ -631,8 +656,9 @@ public sealed partial class DiscoverViewModel : ObservableObject
 
     private async Task ExecuteSearchAsync()
     {
-        string query = SearchQuery.Trim();
-        if (query.Length == 0 || !HasSources || SelectedSource is null)
+        ClearSuggestions();
+        string query = _submittedQuery;
+        if (!_active || _stopped || query.Length == 0 || !HasSources || SelectedSource is null || SelectedScope is null)
         {
             CancelPendingOperation();
             IsInSearchMode = false;
@@ -693,7 +719,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private async Task LoadMoreSearchAsync()
     {
         if (IsLoadingMore || !IsInSearchMode || SelectedSource?.Source is not { } single || string.IsNullOrWhiteSpace(_singleSourceNextCursor)) return;
-        string query = SearchQuery.Trim();
+        string query = _submittedQuery;
         string kind = SelectedScope?.Kind ?? "track";
         string cursor = _singleSourceNextCursor;
         int sourceId = single.Id;
@@ -707,7 +733,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             var page = await _discovery.SearchSingleSourceAsync(sourceId, query, kind, cursor, 30, token);
             if (token.IsCancellationRequested || _stopped) return;
             if (!IsInSearchMode || SelectedSource?.Source?.Id != sourceId ||
-                !string.Equals(SearchQuery.Trim(), query, StringComparison.Ordinal) ||
+                !string.Equals(_submittedQuery, query, StringComparison.Ordinal) ||
                 !string.Equals(SelectedScope?.Kind ?? "track", kind, StringComparison.Ordinal))
                 return;
 
@@ -745,6 +771,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private async Task HandlePrimaryItemActionAsync(DiscoverItemViewModel? item)
     {
         if (item is null) return;
+        ClearSuggestions();
         if (item.IsPlayable)
         {
             if (!_app.CanStartPlayback) return;

@@ -38,6 +38,7 @@ public sealed class OnlineDiscoveryService : IDisposable
 {
     private static readonly TimeSpan BrowseCacheTtl = TimeSpan.FromMinutes(15);
     private const int MaxBrowseCacheEntries = 64;
+    private const int SuggestionLimit = 8;
 
     private readonly MusicDatabaseService _database;
     private readonly WebDavLibraryService _library;
@@ -156,6 +157,64 @@ public sealed class OnlineDiscoveryService : IDisposable
         if (_browseCache.Count >= MaxBrowseCacheEntries) _browseCache.Clear();
         _browseCache[cacheKey] = (DateTimeOffset.UtcNow + BrowseCacheTtl, page);
         return page;
+    }
+
+    // 单源遵循用户的明确选择；“全部来源”只向允许全局搜索且支持当前类别的插件发送输入。
+    public async Task<IReadOnlyList<string>> SuggestAsync(
+        int? sourceId, string query, string kind, CancellationToken token)
+    {
+        query = query.Trim();
+        if (_disposed || query.Length is 0 or > 256) return [];
+
+        var sources = await GetEnabledOnDemandSourcesAsync(token).ConfigureAwait(false);
+        var requests = new List<Task<IReadOnlyList<string>>>();
+        foreach (var entry in sources)
+        {
+            var caps = entry.Descriptor.Capabilities.EffectiveOnDemand;
+            if (!caps.Suggest || !SupportsSearchKind(caps, kind)) continue;
+            if (sourceId.HasValue ? entry.Source.Id != sourceId.Value : !entry.Source.IncludeInGlobalSearch) continue;
+
+            requests.Add(SuggestOneAsync(entry.Source, query, kind, token));
+        }
+        if (requests.Count == 0) return [];
+
+        var groups = await Task.WhenAll(requests).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var result = new List<string>(SuggestionLimit);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { query };
+        // 按各源返回的排名轮流取词，避免一个来源占满整个列表。
+        for (int rank = 0; rank < SuggestionLimit; rank++)
+        {
+            foreach (var group in groups)
+            {
+                if (rank >= group.Count || !seen.Add(group[rank])) continue;
+                result.Add(group[rank]);
+                if (result.Count == SuggestionLimit) return result;
+            }
+        }
+        return result;
+    }
+
+    private async Task<IReadOnlyList<string>> SuggestOneAsync(
+        WebDavSource source, string query, string kind, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        try
+        {
+            var provider = _library.TryGetOnDemandProvider(source);
+            if (provider is null || !provider.Descriptor.Capabilities.EffectiveOnDemand.Suggest) return [];
+            var session = await _library.ConnectPluginSessionAsync(source, provider, timeout.Token).ConfigureAwait(false);
+            return await provider.SuggestAsync(session, query, kind, SuggestionLimit, timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { return []; }
+        catch (Exception ex)
+        {
+            // 联想失败不能影响手动提交，也不要在日志中记录用户的输入或请求地址。
+            _logger.LogDebug("在线联想失败: {SourceId} {Type}", source.Id, ex.GetType().Name);
+            return [];
+        }
     }
 
     public async Task<OnDemandPage> SearchSingleSourceAsync(

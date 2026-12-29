@@ -4032,6 +4032,12 @@ Sunucu: {1}</value>
   <data name="DiscoverScopeTracks" xml:space="preserve">
     <value>Parçalar</value>
   </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>Genel arama için uygun kaynak yok. Arama yapmak için yukarıdan bir kaynak seçin.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>Eşleşen sonuç bulunamadı.</value>
+  </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
     <value>Çevrimiçi parça, albüm, sanatçı, liste veya radyo ara...</value>
   </data>

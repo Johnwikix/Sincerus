@@ -4031,6 +4031,12 @@ SHA-256：{5}
   <data name="DiscoverScopeTracks" xml:space="preserve">
     <value>单曲</value>
   </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>没有可参与全局搜索的来源。请在上方选择一个来源后搜索。</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>未找到匹配的结果。</value>
+  </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
     <value>搜索在线单曲、专辑、艺术家、歌单或电台...</value>
   </data>

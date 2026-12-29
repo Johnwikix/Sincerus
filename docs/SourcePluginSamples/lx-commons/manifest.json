@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 2,
+  "id": "lx.commons",
+  "version": "1.0.0",
+  "name": { "default": "LX · Wikimedia Commons" },
+  "description": {
+    "default": "Search this three-recording catalog for Apollo or Bach. Playback uses the Wikimedia Commons API.",
+    "zh-CN": "在三条示例录音中搜索 Apollo 或巴赫，点播时通过维基共享资源 API 解析原始音频。"
+  },
+  "entry": "adapter.js",
+  "catalogMode": "ondemand",
+  "permissions": {
+    "usesUserBaseUri": false,
+    "allowPrivateNetwork": false,
+    "hosts": ["commons.wikimedia.org", "upload.wikimedia.org"],
+    "allowedMediaHeaders": ["User-Agent"]
+  },
+  "capabilities": { "onDemand": { "searchTracks": true } }
+}

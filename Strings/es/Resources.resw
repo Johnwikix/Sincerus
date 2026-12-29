@@ -4032,6 +4032,12 @@ Servidor: {1}</value>
   <data name="DiscoverScopeTracks" xml:space="preserve">
     <value>Canciones</value>
   </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>No hay fuentes disponibles para la búsqueda global. Selecciona una fuente arriba para buscar en ella.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>No se encontraron resultados.</value>
+  </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
     <value>Buscar canciones, álbumes, artistas, listas o radio en línea...</value>
   </data>

@@ -59,6 +59,7 @@ internal interface ITreeSourceProvider : IMusicSourceProvider
 /// <summary>二期非全量入库型在线搜索/浏览/电台提供者接口。</summary>
 internal interface IOnDemandSourceProvider : IMusicSourceProvider
 {
+    Task<IReadOnlyList<string>> SuggestAsync(CatalogSession session, string query, string kind, int limit, CancellationToken token);
     Task<OnDemandPage> SearchAsync(CatalogSession session, string query, string kind, string? cursor, int pageSize, CancellationToken token);
     Task<OnDemandPage> BrowseAsync(CatalogSession session, string? nodeId, string? cursor, int pageSize, CancellationToken token);
     Task<OnDemandCollectionResult> GetCollectionAsync(

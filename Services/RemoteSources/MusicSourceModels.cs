@@ -133,7 +133,8 @@ public sealed record OnDemandCapabilities(
     bool Browse = false,
     bool LiveStreams = false,
     bool UrlResolver = false,
-    IReadOnlyList<string>? Qualities = null)
+    IReadOnlyList<string>? Qualities = null,
+    bool Suggest = false)
 {
     public static OnDemandCapabilities None { get; } = new();
     public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams || UrlResolver;

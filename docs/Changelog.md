@@ -1,3 +1,13 @@
+## 2026-12-29 在线搜索联想与 LX 点播
+
+- `docs/SourcePluginSamples/lx-online/` 和 `archive-audio/` 分别接入酷我与互联网档案馆的在线检索，可从歌手、专辑详情进入曲目列表。酷我插件采用 pdone 收录的杰翔脚本的酷我分支。
+- `Services/SourcePlugins/`、`Services/RemoteSources/`、`Services/Online/OnlineDiscoveryService.cs` 和 `docs/MusicSourcePluginGuide.md` 新增可选的 `suggest` 接口，旧插件默认关闭。
+- `View/`、`ViewModel/Pages/` 和 `Strings/` 在发现页的两个搜索框按来源与类别提供联想，区分输入草稿与已提交的分页查询，增加无结果提示。其他页面输入时不发送在线联想请求。
+
+## 2026-12-29 新增可搜索的 LX 维基共享资源示例
+
+- `docs/SourcePluginSamples/lx-commons/` 可直接复制到来源插件目录，搜索 `Apollo` 或 `Bach`，点播时通过 LX 事件接口向维基共享资源解析原始 Ogg 音频。
+
 ## 2026-12-29 修复来源扫描、连接、缓存与插件兼容问题
 
 - `Services/SourcePlugins/JintMusicSourceProvider.cs`、`SourcePluginManifest.cs`、`docs/SourcePluginSamples/openlist/` 和 `MusicDatabaseService.RemoteCatalog.cs` 拒绝损坏、重复或未完成的分页，避免把未读到的曲目标为缺失。OpenList 示例更新至 1.0.1，已有本地副本需手动替换。

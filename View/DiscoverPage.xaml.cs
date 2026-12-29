@@ -7,6 +7,7 @@ namespace WinUIMusicPlayer.View;
 
 public sealed partial class DiscoverPage : Page, IBrowsePage
 {
+    private readonly SearchTextComposition _searchComposition = new();
     private bool _isCurrent = true;
     private bool _active;
 
@@ -65,9 +66,33 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         ViewModel.Deactivate();
     }
 
+    private void DiscoverSearchBox_GotFocus(object sender, RoutedEventArgs args) =>
+        _searchComposition.Attach((AutoSuggestBox)sender, OnSearchInput);
+
+    private void OnSearchInput(string text) => ViewModel.UpdateSearchSuggestions(text);
+
+    private void DiscoverSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && !_searchComposition.IsComposing && args.CheckCurrent())
+            OnSearchInput(sender.Text);
+    }
+
+    private void DiscoverSearchBox_LostFocus(object sender, RoutedEventArgs args)
+    {
+        _searchComposition.Detach();
+        ViewModel.CancelPendingSuggestions(ViewModel.SearchSuggestions);
+    }
+
+    private void DiscoverSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is GlobalSearchSuggestionItem suggestion)
+            sender.Text = suggestion.QueryText;
+    }
+
     private void DiscoverSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        ViewModel.SearchQuery = args.QueryText ?? string.Empty;
+        if (_searchComposition.IsComposing) return;
+        ViewModel.SearchQuery = (args.ChosenSuggestion as GlobalSearchSuggestionItem)?.QueryText ?? args.QueryText ?? string.Empty;
         _ = ViewModel.SearchCommand.ExecuteAsync(null);
     }
 }

@@ -4032,6 +4032,12 @@ Server: {1}</value>
   <data name="DiscoverScopeTracks" xml:space="preserve">
     <value>Tracks</value>
   </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>No sources are available for global search. Select a source above to search it directly.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>No matches found.</value>
+  </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
     <value>Search online tracks, albums, artists, playlists, or radio...</value>
   </data>

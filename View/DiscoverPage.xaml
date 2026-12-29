@@ -146,7 +146,7 @@
                         CommandParameter="{x:Bind}"
                         Style="{StaticResource SubtleButtonStyle}"
                         ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DiscoverPlayOrOpen')}">
-                        <FontIcon FontSize="14" Glyph="&#xE768;" />
+                        <FontIcon FontSize="14" Glyph="{x:Bind PrimaryActionGlyph}" />
                     </Button>
                     <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2">
                         <Button
@@ -239,15 +239,35 @@
                 ColumnDefinitions="*,Auto"
                 ColumnSpacing="10"
                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasSources), Mode=OneWay}">
+                <TextBlock
+                    Grid.ColumnSpan="2"
+                    VerticalAlignment="Center"
+                    Text="{x:Bind tools:ToolUtils.GetString('DiscoverChooseSearchSource')}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.NeedsSearchSource), Mode=OneWay}" />
                 <AutoSuggestBox
                     x:Name="DiscoverSearchBox"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.NeedsSearchSource), Mode=OneWay}"
+                    ItemsSource="{x:Bind ViewModel.SearchSuggestions}"
+                    GotFocus="DiscoverSearchBox_GotFocus"
+                    LostFocus="DiscoverSearchBox_LostFocus"
+                    Unloaded="DiscoverSearchBox_LostFocus"
                     PlaceholderText="{x:Bind tools:ToolUtils.GetString('DiscoverSearchPlaceholder')}"
                     QueryIcon="Find"
                     QuerySubmitted="DiscoverSearchBox_QuerySubmitted"
-                    Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay}" />
+                    SuggestionChosen="DiscoverSearchBox_SuggestionChosen"
+                    Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay}"
+                    TextChanged="DiscoverSearchBox_TextChanged">
+                    <AutoSuggestBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GlobalSearchSuggestionItem">
+                            <TextBlock Text="{x:Bind DisplayText}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
                 <ComboBox
                     Grid.Column="1"
                     MinWidth="110"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.NeedsSearchSource), Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.ScopeOptions}"
                     SelectedItem="{x:Bind ViewModel.SelectedScope, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
@@ -396,6 +416,10 @@
                                                 Message="{x:Bind ErrorMessage}"
                                                 Severity="Warning"
                                                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasError)}" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{x:Bind tools:ToolUtils.GetString('DiscoverNoMatches')}"
+                                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(IsEmpty)}" />
                                             <ItemsRepeater
                                                 ItemTemplate="{StaticResource DiscoverRowTemplate}"
                                                 ItemsSource="{x:Bind Items}"

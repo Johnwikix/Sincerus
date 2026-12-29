@@ -351,6 +351,48 @@ internal sealed class JintMusicSourceProvider(
 
     // --- Phase 2 OnDemand & Stream Resolver implementations (Interactive Lane) ---
 
+    public async Task<IReadOnlyList<string>> SuggestAsync(CatalogSession session, string query, string kind, int limit, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        const int maxChars = 256;
+        if (!Descriptor.Capabilities.EffectiveOnDemand.Suggest || limit <= 0 || string.IsNullOrWhiteSpace(query))
+            return [];
+        string text = query.Trim();
+        if (text.Length > maxChars) return [];
+
+        var pluginSession = RequirePluginSession(session);
+        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+        envelope.Query = text;
+        envelope.Kind = string.IsNullOrWhiteSpace(kind) ? "track" : kind.Trim().ToLowerInvariant();
+        limit = Math.Min(limit, 20);
+        envelope.Limit = limit;
+        var dto = await runtimePool.InvokeAsync(payload, "suggest", envelope, pluginSession.ConnectionContext,
+            SourcePluginJsonContext.Default.PluginSuggestionsDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
+
+        token.ThrowIfCancellationRequested();
+        if (dto?.Items is not { Count: > 0 } items) return [];
+        var result = new List<string>(Math.Min(limit, items.Count));
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in items)
+        {
+            string? item = raw?.Trim();
+            if (item is not { Length: > 0 and <= maxChars } || ContainsControlCharacter(item) || !seen.Add(item))
+                continue;
+            result.Add(item);
+            if (result.Count == limit) break;
+        }
+        return result;
+
+        static bool ContainsControlCharacter(string item)
+        {
+            foreach (char ch in item)
+                if (char.IsControl(ch)) return true;
+            return false;
+        }
+    }
+
     public async Task<OnDemandPage> SearchAsync(CatalogSession session, string query, string kind, string? cursor, int pageSize, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);

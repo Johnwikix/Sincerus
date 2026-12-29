@@ -112,6 +112,9 @@ public sealed class SourcePluginCapabilitiesManifest
 
 public sealed class SourcePluginOnDemandManifest
 {
+    [JsonPropertyName("suggest")]
+    public bool Suggest { get; set; }
+
     [JsonPropertyName("searchTracks")]
     public bool SearchTracks { get; set; }
 
@@ -272,6 +275,9 @@ internal sealed class PluginInvocationEnvelope
 
     [JsonPropertyName("cursor")]
     public string? Cursor { get; set; }
+
+    [JsonPropertyName("limit")]
+    public int? Limit { get; set; }
 
     [JsonPropertyName("pageSize")]
     public int? PageSize { get; set; }
@@ -640,6 +646,12 @@ internal sealed class PluginOnDemandSectionDto
     public string? MoreNodeId { get; set; }
 }
 
+internal sealed class PluginSuggestionsDto
+{
+    [JsonPropertyName("items")]
+    public List<string?>? Items { get; set; }
+}
+
 internal sealed class PluginOnDemandPageDto
 {
     [JsonPropertyName("items")]
@@ -685,6 +697,7 @@ internal sealed class PluginOnDemandCollectionDto
 [JsonSerializable(typeof(PluginLyricsResultDto))]
 [JsonSerializable(typeof(PluginOnDemandItemDto))]
 [JsonSerializable(typeof(PluginOnDemandSectionDto))]
+[JsonSerializable(typeof(PluginSuggestionsDto))]
 [JsonSerializable(typeof(PluginOnDemandPageDto))]
 [JsonSerializable(typeof(PluginOnDemandCollectionDto))]
 [JsonSerializable(typeof(List<string>))]
@@ -854,7 +867,7 @@ public static partial class SourcePluginManifestValidator
         }
         bool effectiveUrlResolver = (capManifest?.OnDemand?.UrlResolver ?? false) || catalogMode == SourceCatalogMode.Resolver;
         var onDemand = capManifest?.OnDemand is { } od
-            ? new OnDemandCapabilities(od.SearchTracks, od.SearchAlbums, od.SearchArtists, od.SearchPlaylists, od.Browse, od.LiveStreams, effectiveUrlResolver, qualities)
+            ? new OnDemandCapabilities(od.SearchTracks, od.SearchAlbums, od.SearchArtists, od.SearchPlaylists, od.Browse, od.LiveStreams, effectiveUrlResolver, qualities, od.Suggest)
             : catalogMode == SourceCatalogMode.Resolver
                 ? new OnDemandCapabilities(UrlResolver: true, Qualities: qualities)
                 : OnDemandCapabilities.None;
@@ -876,6 +889,13 @@ public static partial class SourcePluginManifestValidator
         if (!TryParseConfigFields(manifest.ConfigFields, out configFields, out errorMessage))
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            return false;
+        }
+
+        if (onDemand.Suggest && (catalogMode != SourceCatalogMode.OnDemand || !onDemand.HasSearch))
+        {
+            failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            errorMessage = "Suggestions require an ondemand plugin with a search capability.";
             return false;
         }
 

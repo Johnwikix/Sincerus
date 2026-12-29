@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "id": "sincerus.lx.kuwo",
+  "name": {
+    "default": "LX · Kuwo (JieXiang)",
+    "zh-CN": "LX · 酷我音乐（杰翔）"
+  },
+  "description": {
+    "default": "Search Kuwo tracks, artists and albums. Uses the Kuwo branch of JieXiang from pdone/lx-music-source for anonymous playback.",
+    "zh-CN": "在线检索酷我歌曲、歌手和专辑。使用 pdone/lx-music-source 收录的杰翔酷我分支，仅限平台允许匿名播放的内容。"
+  },
+  "homepage": "https://github.com/pdone/lx-music-source/tree/d078706ccc26956d9141044c6e5195ba8e833958/jiexiang",
+  "version": "1.0.0",
+  "entry": "source.js",
+  "catalogMode": "ondemand",
+  "permissions": {
+    "usesUserBaseUri": false,
+    "allowPrivateNetwork": false,
+    "hosts": ["*.kuwo.cn", "*.kwcdn.kuwo.cn"],
+    "allowCrossOriginMediaRedirects": false
+  },
+  "capabilities": {
+    "covers": true,
+    "onDemand": {
+      "suggest": true,
+      "searchTracks": true,
+      "searchArtists": true,
+      "searchAlbums": true,
+      "qualities": ["128k", "320k"]
+    }
+  }
+}

@@ -16,6 +16,9 @@ namespace WinUIMusicPlayer.ViewModel.Pages
         bool IsOnlineAction,
         string Glyph)
     {
+        public static GlobalSearchSuggestionItem OnlineAction(string query) =>
+            new(string.Format(ToolUtils.GetString("SearchOnlineActionFormat"), query), query, true, "\uE774");
+
         public override string ToString() => QueryText;
     }
 
@@ -80,8 +83,7 @@ namespace WinUIMusicPlayer.ViewModel.Pages
             string query = (rawQuery ?? string.Empty).Trim();
             if (query.Length == 0 || !HasEnabledOnDemandSources) return;
 
-            string onlinePrompt = string.Format(ToolUtils.GetString("SearchOnlineActionFormat"), query);
-            GlobalSearchSuggestions.Add(new GlobalSearchSuggestionItem(onlinePrompt, query, IsOnlineAction: true, Glyph: "\uE774"));
+            GlobalSearchSuggestions.Add(GlobalSearchSuggestionItem.OnlineAction(query));
         }
 
         public void Dispose()

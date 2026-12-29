@@ -4032,6 +4032,12 @@ Server: {1}</value>
   <data name="DiscoverScopeTracks" xml:space="preserve">
     <value>Titel</value>
   </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>Keine Quellen für die globale Suche verfügbar. Wähle oben eine Quelle für die direkte Suche aus.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>Keine Treffer gefunden.</value>
+  </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
     <value>Online-Titel, Alben, Künstler, Playlists oder Radio suchen...</value>
   </data>

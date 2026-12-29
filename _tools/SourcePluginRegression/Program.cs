@@ -44,6 +44,7 @@ internal static class Program
             await TestJintSandboxAndLimitsAsync(tempRoot);
             await TestHostHttpProxySecurityAsync(tempRoot);
             await TestExpiringStreamOpenerAsync();
+            await WinUIMusicPlayer.ViewModel.Pages.DiscoverViewModel.CheckSuggestionTimingAsync();
             await TestQuarantineAndPermissionDriftAsync(tempRoot);
             await TestMockCatalogPluginEndToEndAsync(tempRoot);
             await TestMockOnDemandAndResolverEndToEndAsync(tempRoot, repoRoot ?? FindRepoRoot());
@@ -796,7 +797,16 @@ internal static class Program
         Assert(sampleScan.Payloads.ContainsKey("official.jamendo"), "Official Jamendo sample plugin should scan as Ready.");
         Assert(sampleScan.Payloads.ContainsKey("sample.stream-resolver"), "Official Resolver template plugin should scan as Ready.");
         Assert(sampleScan.Payloads["official.radiobrowser"].Descriptor.Capabilities.EffectiveOnDemand.LiveStreams, "Radio Browser should declare liveStreams=true.");
-        Assert(sampleScan.Payloads["official.jamendo"].Descriptor.Capabilities.EffectiveOnDemand.SearchTracks, "Jamendo should declare searchTracks=true.");
+        var jamendo = sampleScan.Payloads["official.jamendo"].Descriptor.Capabilities.EffectiveOnDemand;
+        Assert(jamendo.SearchTracks && !jamendo.Suggest, "Existing search providers must not opt in to suggestions implicitly.");
+        foreach (string id in new[] { "sincerus.lx.kuwo", "sincerus.archive.audio" })
+        {
+            var sample = sampleScan.Payloads[id];
+            Assert(sample.Descriptor.Capabilities.EffectiveOnDemand is
+                { SearchTracks: true, SearchArtists: true, SearchAlbums: true, Suggest: true }, $"Missing search capabilities: {id}");
+            foreach (string export in new[] { "probe", "suggest", "search", "getCollection", "getTrack", "resolveStream" })
+                Assert(sample.EffectiveExportedNames.Contains(export), $"{id} missing {export}.");
+        }
         Assert(sampleScan.Payloads["sample.stream-resolver"].Descriptor.CatalogMode == SourceCatalogMode.Resolver, "Resolver template should have CatalogMode=Resolver.");
 
         // 2. Spin up local mock HTTP server exercising browse, search, collection, track, quality stream, live radio, cover, lyrics, and metadata resolver.
@@ -847,6 +857,19 @@ internal static class Program
                 ? """{"title":"All Charts","items":[{"id":"trk-2","kind":"track","title":"Nebula","artist":"Luna","isPlayable":true}],"nextCursor":null}"""
                 : """{"title":"All Charts","items":[{"id":"trk-1","kind":"track","title":"Starlight","artist":"Luna","isPlayable":true}],"nextCursor":"p2"}""",
                 "application/json");
+        });
+
+        var started = System.Threading.Channels.Channel.CreateBounded<bool>(1);
+        app.MapGet("/api/suggest", async (string q, int limit, CancellationToken aborted) =>
+        {
+            if (q == "slow")
+            {
+                started.Writer.TryWrite(true);
+                await Task.Delay(TimeSpan.FromSeconds(10), aborted);
+            }
+            return q == "星 &" && limit == 2
+                ? Results.Text("""{"items":[null," ","  星 & Light ","星 & LIGHT","bad\nline","月","overflow"]}""", "application/json")
+                : Results.BadRequest();
         });
 
         app.MapGet("/api/search", (string? q, string? kind, string? cursor) =>
@@ -928,7 +951,7 @@ internal static class Program
               "capabilities": {
                 "covers": true,
                 "lyrics": true,
-                "onDemand": { "searchTracks": true, "searchAlbums": true, "browse": true, "liveStreams": true, "qualities": ["128k", "flac"] }
+                "onDemand": { "searchTracks": true, "suggest": true, "searchAlbums": true, "browse": true, "liveStreams": true, "qualities": ["128k", "flac"] }
               }
             }
             """);
@@ -950,6 +973,12 @@ internal static class Program
             export async function search(ctx, input) {
               const q = `q=${encodeURIComponent(input.query || '')}&kind=${encodeURIComponent(input.kind || 'track')}&cursor=${encodeURIComponent(input.cursor || '')}`;
               return await getJson(ctx, base(input) + '/api/search?' + q);
+            }
+            export async function suggest(ctx, input) {
+              if (input.query === 'malformed') return { items: [{}] };
+              if (input.query === 'limit') return { items: [String(input.limit), 'x'.repeat(257)] };
+              if (input.query === '星 &' && input.kind !== 'album') ctx.fail('InvalidAddress');
+              return await getJson(ctx, base(input) + '/api/suggest?q=' + encodeURIComponent(input.query) + '&limit=' + input.limit);
             }
             export async function getCollection(ctx, input) {
               return await getJson(ctx, base(input) + '/api/collection?id=' + encodeURIComponent(input.collectionId));
@@ -976,6 +1005,21 @@ internal static class Program
             }
             """);
 
+            // A manifest must not offer typeahead if the plugin cannot search or lacks the declared export.
+            string manifest = File.ReadAllText(Path.Combine(odDir, "manifest.json"));
+            foreach (string invalidId in new[] { "mock.no-search", "mock.no-export" })
+            {
+                string invalidDir = Directory.CreateDirectory(Path.Combine(pluginRoot, invalidId)).FullName;
+                string invalidManifest = manifest.Replace("mock.ondemand", invalidId);
+                if (invalidId == "mock.no-search")
+                    invalidManifest = invalidManifest.Replace("\"searchTracks\": true", "\"searchTracks\": false")
+                        .Replace("\"searchAlbums\": true", "\"searchAlbums\": false");
+                File.WriteAllText(Path.Combine(invalidDir, "manifest.json"), invalidManifest);
+                File.WriteAllText(Path.Combine(invalidDir, "source.js"), invalidId == "mock.no-search"
+                    ? "export function suggest() { return { items: [] }; }"
+                    : "export function search() { return { items: [] }; }");
+            }
+
             // Copy official resolver template into temp plugin root to test it end-to-end!
             string resDir = Path.Combine(pluginRoot, "sample.stream-resolver");
             Directory.CreateDirectory(resDir);
@@ -986,6 +1030,9 @@ internal static class Program
             using var proxy = new HostHttpProxy();
             using var pool = new JintPluginRuntimePool(proxy, NullLogger.Instance);
 
+            foreach (string invalidId in new[] { "mock.no-search", "mock.no-export" })
+                Assert(scan.Descriptors.Any(d => d.Id == invalidId && d.Status == MusicSourceProviderStatus.ManifestInvalid),
+                    $"Expected invalid suggestions manifest: {invalidId}");
             var odProvider = new JintMusicSourceProvider(scan.Payloads["mock.ondemand"], pool, proxy);
             var odSource = new WebDavSource { Id = 88, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.ondemand", BaseUri = baseUrl, Enabled = true };
             var odCtx = new SourceConnectionContext(odSource, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
@@ -993,6 +1040,30 @@ internal static class Program
             // Authenticate (optional export omitted!) + Probe
             var odSession = await odProvider.AuthenticateAsync(odCtx, CancellationToken.None);
             await odProvider.ProbeAsync(odSession, CancellationToken.None);
+
+            Assert(odProvider.Descriptor.Capabilities.EffectiveOnDemand.Suggest, "Suggestion capability lost in manifest.");
+            Assert((await odProvider.SuggestAsync(odSession, " ", "track", 2, default)).Count == 0, "Empty input must not reach the network.");
+            Assert((await odProvider.SuggestAsync(odSession, "limit", "track", 100, default)).SequenceEqual(["20"]),
+                "Suggestion count or text length not bounded.");
+            await AssertThrowsCodeAsync(() => odProvider.SuggestAsync(odSession, "malformed", "track", 2, default),
+                "InvalidDirectoryResponse", "Malformed suggestions");
+
+            // Abort three real HTTP waits. Typing quickly must not trip the fatal-failure threshold.
+            for (int i = 0; i < 3; i++)
+            {
+                using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var pending = odProvider.SuggestAsync(odSession, "slow", "track", 2, cancel.Token);
+                await started.Reader.ReadAsync(cancel.Token);
+                cancel.Cancel();
+                try
+                {
+                    await pending;
+                    throw new Exception("Cancelled suggestion request returned results.");
+                }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            }
+            var suggestions = await odProvider.SuggestAsync(odSession, " 星 & ", "album", 2, default);
+            Assert(suggestions.SequenceEqual(["星 & Light", "月"]), "Suggestion cancellation, trimming, ordering or deduplication failed.");
 
             // Browse root sections + node pagination
             var rootBrowse = await odProvider.BrowseAsync(odSession, null, null, 20, CancellationToken.None);

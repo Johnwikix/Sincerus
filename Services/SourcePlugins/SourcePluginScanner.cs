@@ -526,6 +526,13 @@ internal sealed class SourcePluginScanner(
             ErrorMessage: null);
 
         var exportedNames = CollectModuleExports(entryKey, preparedModules);
+        if (capabilities.EffectiveOnDemand.Suggest && !exportedNames.Contains("suggest"))
+        {
+            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
+                localizedNames, localizedDescs, permissions, capabilities, configFields,
+                MusicSourceProviderStatus.ManifestInvalid, contentHash, "Missing declared 'suggest' export.");
+        }
+
         var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources, preparedModules, exportedNames);
         return new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload);
     }
