@@ -3991,9 +3991,6 @@ SHA-256: {5}
   <data name="DiscoverSource" xml:space="preserve">
     <value>オンラインソース</value>
   </data>
-  <data name="DiscoverQuality" xml:space="preserve">
-    <value>音質</value>
-  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>検索カテゴリ</value>
   </data>
@@ -4038,9 +4035,6 @@ SHA-256: {5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>次に再生</value>
-  </data>
-  <data name="DiscoverQualityAuto" xml:space="preserve">
-    <value>自動音質</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>更新</value>

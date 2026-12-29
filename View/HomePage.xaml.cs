@@ -457,6 +457,8 @@ public sealed partial class HomePage : Page, IBrowsePage
         ViewModel.ShowPreview(song);
         if (!ReferenceEquals(ViewModel.PreviewSong, song)) return;
         _previewSource = source;
+        // 预览浮层在轮播外，接管命中后仍需保持拼贴的暂停状态，直到原卡片恢复。
+        if (IsWithin(source, Featured)) Featured.SetThumbnailPreviewOpen(true);
         RetainPreview();
         var bounds = SongPreview.Prepare(viewport, artwork, source);
         // 复用的 Canvas 坐标可能停在滚动前的屏外位置。首次布局就在视口内测量，
@@ -561,6 +563,7 @@ public sealed partial class HomePage : Page, IBrowsePage
             source.ClearValue(IsHitTestVisibleProperty);
         }
         _previewSource = null;
+        Featured.SetThumbnailPreviewOpen(false);
         ClearHoverTarget();
         _collapsingPreview = false;
         // 滚动收起时把焦点交给视口，避免原卡片的 BringIntoView 把页面拉回旧位置。

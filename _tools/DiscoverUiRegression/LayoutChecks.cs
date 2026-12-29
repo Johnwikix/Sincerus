@@ -29,6 +29,8 @@ internal sealed partial class TestApp
             int calls = Calls.Total;
             preview.Preview(layout.Pages["home"], Model, "zh-CN");
             await ShotAsync("layout-home", 1060, false, 712);
+            Check(((ScrollViewer)preview.FindName("CategoryScroll")).Visibility == Visibility.Collapsed,
+                "D03 preview hides categories for an empty query");
             Check(preview.State == "ready" && preview.SearchInput.IsLoaded &&
                 Visible(preview).OfType<TextBlock>().Any(t => t.Text == "浏览音乐") &&
                 Visible(preview).OfType<ItemsRepeater>().Any(r => r.Layout is UniformGridLayout) &&

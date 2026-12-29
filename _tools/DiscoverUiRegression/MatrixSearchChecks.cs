@@ -17,6 +17,7 @@ internal sealed partial class TestApp
             $"D05 standalone search home with centered editor at y={y:F1}");
         await CheckMatrixResultsAsync();
         Model.SearchQuery = "";
+        await CheckEntryMotionAsync("DiscoverWorkspace");
         await Model.SearchCommand.ExecuteAsync(null);
         await UntilAsync(() => Model.IsLayoutActive && Model.ShowSearchStart && !Model.IsLoading,
             "D05 return to standalone search");

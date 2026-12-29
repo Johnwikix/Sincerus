@@ -44,7 +44,9 @@ internal sealed partial class TestApp
             var entity = Model.BrowseSections[0].Items.First(i => i.Item.Kind == kind);
             var link = BoundButton(Model.PrimaryItemActionCommand, entity);
             Check(link.Focus(FocusState.Keyboard), "D05 focus " + kind + " from home");
-            await ClickAsync(link);
+            var entering = ClickAsync(link);
+            if (kind == "album") await CheckEntryMotionAsync("DiscoverDetailHost");
+            await entering;
             await DrainAsync();
             Check(Model.IsInDetailMode && Model.DetailTracks.Count == 3 && Model.IsLayoutActive == useLayout &&
                 !Model.ShowLayoutWarning && Calls.Snapshot().Count(k => k.StartsWith("collection|" + entity.Item.Id + "|")) == 1,
@@ -61,6 +63,7 @@ internal sealed partial class TestApp
             }
             if (kind == "album")
             {
+                CheckDiscoverHeader();
                 await CheckDiscoverRowsAsync();
                 await CheckPlayAllAsync();
             }
@@ -71,20 +74,48 @@ internal sealed partial class TestApp
                 "D05 home and focus restored from " + kind);
         }
         var section = Model.BrowseSections.Single(s => s.Id == "popular-tracks");
-        await ClickAsync(BoundButton(Model.OpenSectionMoreCommand, section));
+        var more = BoundButton(Model.OpenSectionMoreCommand, section);
+        Check(Visible(more).OfType<FontIcon>().Any(icon => icon.Glyph == "\uE76C") &&
+            !string.IsNullOrWhiteSpace(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(more)),
+            "D05 section link has chevron and accessible label");
+        var shelf = TrackShelf();
+        var scroll = (ScrollView)shelf.FindName("ShelfScroll");
+        InvokeNativeButton((Button)shelf.FindName("NextButton"));
+        await UntilAsync(() => scroll.HorizontalOffset > 1 &&
+            Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1, "D05 nonzero shelf offset before more");
+        double offset = scroll.HorizontalOffset;
+        Check(more.Focus(FocusState.Keyboard), "D05 focus the section link");
+        await ClickAsync(more);
         await DrainAsync();
         Check(Model.IsInDetailMode && Model.IsLayoutActive == useLayout && Model.DetailTracks.Count == 2 &&
             Calls.Count("browse|field|-|40") == 1, "D05 node forwards the host-issued section ID and node page size");
         await CloseMatrixDetailAsync();
+        var restored = (ScrollView)TrackShelf().FindName("ShelfScroll");
+        await UntilAsync(() => Math.Abs(restored.HorizontalOffset - offset) < 1 &&
+            FocusedParameter() == Model.BrowseSections.Single(s => s.Id == "popular-tracks"),
+            "D05 section link focus and nonzero horizontal offset restored");
         Check(writes == await Store.ExecuteScalarAsync<int>("SELECT total_changes()") &&
               MainModel.AllPlayList.Count == 100 && MainModel.SongsSource.Count == 10_000,
             "D06 opening a provider playlist or other entity never creates a personal playlist or imports songs");
+    }
+
+    private async Task CheckEntryMotionAsync(string name)
+    {
+        var target = (UIElement)Page.FindName(name);
+        var visual = ElementCompositionPreview.GetElementVisual(target);
+        bool Animating() => visual.TryGetAnimationController("Translation") != null &&
+            visual.TryGetAnimationController("Opacity") != null;
+        if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            await UntilAsync(Animating, "D05 slide and fade on " + name);
+        else
+            Check(!Animating(), "D05 motion disabled on " + name);
     }
 
     private async Task CloseMatrixDetailAsync()
     {
         Check(Page.FindName("DetailBack") == null && MainModel.IsBackBtnEnable && Model.TryGoBack(),
             "D05 shell back is enabled with no duplicate detail arrow");
+        await CheckEntryMotionAsync("DiscoverWorkspace");
         await UntilAsync(() => !Model.IsLoading && !Model.IsInDetailMode, "D05 detail back");
         await DrainAsync();
     }

@@ -31,15 +31,39 @@ internal sealed partial class TestApp
         shell.IsPaneOpen = true;
         await Task.Delay(520);
         double opened = Page.ActualWidth;
+        CheckDiscoverHeader();
         shell.IsPaneOpen = false;
         await Task.Delay(520);
         double closed = Page.ActualWidth;
+        CheckDiscoverHeader();
         Check(opened > 0 && closed > opened &&
             Visible(Page).OfType<AutoSuggestBox>().Count() == 1,
             $"D05 native NavigationView open={opened:F1}, closed={closed:F1}, one search field");
         shell.IsPaneVisible = false;
         await Task.Delay(400);
         Log($"D05 no pane: page={Page.ActualWidth:F1}, root={Root.ActualWidth:F1}");
+    }
+
+    private void CheckDiscoverHeader(bool stacked = false)
+    {
+        var source = (ComboBox)Page.FindName("DiscoverSourceBox");
+        var refresh = (Button)Page.FindName("DiscoverRefreshButton");
+        var layout = (Button)Page.FindName("LayoutToggle");
+        var title = (TextBlock)Page.FindName("DiscoverTitle");
+        Rect Bounds(FrameworkElement element) => element.TransformToVisual(Page)
+            .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+        var picker = Bounds(source);
+        var first = Bounds(refresh);
+        var last = Bounds(layout);
+        var label = Bounds(title);
+        double center = first.Y + first.Height / 2;
+        Check(Page.FindName("DiscoverQualityBox") == null && Page.FindName("DetailSourceBox") == null &&
+            picker.Width is >= 95 and <= 169 && first.Width >= 31 && last.Width >= 31 &&
+            Math.Abs(center - picker.Y - picker.Height / 2) <= 1 && Math.Abs(center - last.Y - last.Height / 2) <= 1 &&
+            Math.Abs(first.Left - picker.Right - 8) <= 1 && Math.Abs(last.Left - first.Right - 8) <= 1 &&
+            Math.Abs(label.Left - 24) <= 1 && Math.Abs(Page.ActualWidth - last.Right - 24) <= 1 &&
+            (stacked ? picker.Top >= label.Bottom : label.Right < picker.Left && Math.Abs(center - label.Y - label.Height / 2) <= 1),
+            $"D05 header width={Page.ActualWidth}, stacked={stacked}, title={label}, source={picker}, refresh={first}, layout={last}");
     }
 
     private async Task CheckScopeLanguagesAsync()
@@ -49,6 +73,13 @@ internal sealed partial class TestApp
         var tabs = (SelectorBar)Page.FindName("ScopeTabs");
         Check(tabs.Items.Count == 5 && Visible(Page).OfType<AutoSuggestBox>().Single() == box,
             "D05 one native search control, five categories");
+        Check(scroller.Visibility == Visibility.Collapsed, "D05 empty draft hides the category row");
+        Model.SearchQuery = "  ";
+        Root.UpdateLayout();
+        Check(scroller.Visibility == Visibility.Collapsed, "D05 blank draft keeps categories hidden");
+        Model.SearchQuery = "rain";
+        Root.UpdateLayout();
+        Check(scroller.Visibility == Visibility.Visible, "D05 typing exposes categories before submission");
         var originals = tabs.Items.Select(i => (i.Text, i.FontSize)).ToArray();
         string[] keys = ["DiscoverScopeTracks", "DiscoverScopeArtists", "DiscoverScopeAlbums",
             "DiscoverScopePlaylists", "DiscoverScopeRadio"];
@@ -58,6 +89,22 @@ internal sealed partial class TestApp
         {
             // Resolve the actual published PRI labels in a private context. Never change the system's
             // locale, accessibility preferences or installed IME. Enlarge only this native control.
+            var title = (TextBlock)Page.FindName("DiscoverTitle");
+            var text = title.Text;
+            var size = title.FontSize;
+            try
+            {
+                Page.Width = 397;
+                title.Text = "Musik entdecken";
+                title.FontSize = 42;
+                Root.UpdateLayout();
+                CheckDiscoverHeader(stacked: true);
+            }
+            finally
+            {
+                title.Text = text;
+                title.FontSize = size;
+            }
             foreach (string lang in new[] { "de", "en", "es", "ja", "ru", "tr", "zh-CN" })
             {
                 var context = manager.CreateResourceContext();
@@ -88,7 +135,7 @@ internal sealed partial class TestApp
                             throw new InvalidOperationException($"D05 {lang} {width} item {i}: x={left}, w={tab.ActualWidth}, visible={scroller.ActualWidth}");
                     }
                     var pt = box.TransformToVisual(Page).TransformPoint(default);
-                    Check(Page.ActualWidth == width && box.ActualWidth > 100 && pt.X >= 0 &&
+                    Check(Page.ActualWidth == width && Math.Abs(box.ActualWidth - (width - 48)) < 1 && pt.X >= 0 &&
                         pt.X + box.ActualWidth <= Page.ActualWidth &&
                         ReferenceEquals(Visible(Page).OfType<AutoSuggestBox>().Single(), box),
                         $"D05 {lang} {width} DIP 21 DIP tabs first/last focus, total={scroller.ExtentWidth:F1}, viewport={scroller.ActualWidth:F1}, " +
@@ -106,6 +153,10 @@ internal sealed partial class TestApp
             Page.ClearValue(FrameworkElement.WidthProperty);
             Root.Width = 1060;
             tabs.SelectedItem = tabs.Items[0];
+            Model.SearchQuery = "";
+            Root.UpdateLayout();
+            Check(scroller.Visibility == Visibility.Collapsed && tabs.SelectedItem == tabs.Items[0],
+                "D05 clearing the input collapses categories and preserves the scope");
         }
     }
 
@@ -178,6 +229,7 @@ internal sealed partial class TestApp
         Root.Height = 740;
         Root.RequestedTheme = ElementTheme.Light;
         Model.SubmitExternalSearch("late");
+        await CheckEntryMotionAsync("DiscoverResultsHost");
         await UntilAsync(() => Calls.Snapshot().Any(c => c.StartsWith("search|late|")), "D05 in-flight search");
         Check(Model.IsLoading && CurrentCustomView.State == "loading", "D05 loading state before switching source");
         await SelectMatrixSourceAsync(SourceB.Id);

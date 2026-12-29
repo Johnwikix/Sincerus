@@ -37,20 +37,40 @@
         </Style>
     </UserControl.Resources>
     <!-- Reserve an overflow gutter without changing image or arrow coordinates in the page. -->
-    <Grid x:Name="OverflowRoot" KeyDown="Carousel_KeyDown" PointerEntered="Carousel_PointerEntered" PointerExited="Carousel_PointerExited"
-          GotFocus="Carousel_GotFocus" LostFocus="Carousel_LostFocus">
-    <Grid x:Name="LayoutGrid" Margin="16,0,16,0" ColumnDefinitions="*,0" RowDefinitions="0,24" ColumnSpacing="15" RowSpacing="15"
+    <Grid x:Name="OverflowRoot" PointerExited="Carousel_PointerExited" PointerCanceled="Carousel_PointerExited"
+          GotFocus="Carousel_FocusChanged" LostFocus="Carousel_FocusChanged">
+    <Grid x:Name="LayoutGrid" Padding="16,0,16,0" ColumnDefinitions="*,0" RowDefinitions="0,24" ColumnSpacing="15" RowSpacing="15"
           SizeChanged="Layout_SizeChanged">
-        <Grid x:Name="SliderGrid" Background="Transparent" SizeChanged="Slider_SizeChanged">
+        <Grid x:Name="SliderGrid" Background="Transparent" SizeChanged="Slider_SizeChanged"
+              PointerEntered="Region_PointerEntered" KeyDown="Carousel_KeyDown">
             <ContentPresenter x:Name="Presenter" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                 Content="{x:Bind MainContent, Mode=OneWay}" />
             <local:CarouselCountdown x:Name="Countdown" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10"
                 Visibility="{x:Bind CountdownVisibility, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
         </Grid>
+        <!-- Keep arrows next in tab order after the hero. Preserve both overflow gutters for hit testing. -->
+        <Canvas x:Name="NavigationOverlay" Grid.ColumnSpan="2" Margin="-16,0,-16,0" Canvas.ZIndex="10" PointerEntered="Region_PointerEntered" KeyDown="Carousel_KeyDown">
+            <Button x:Name="PreviousButton" x:Uid="HomePrevious" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource NavigationButtonStyle}"
+                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0"
+                Visibility="{x:Bind NavigationVisibility, Mode=OneWay}" Opacity="{x:Bind NavigationOpacity, Mode=OneWay}"
+                IsHitTestVisible="{x:Bind NavigationActive, Mode=OneWay}" IsTabStop="{x:Bind NavigationActive, Mode=OneWay}" Click="Previous_Click">
+                <Button.OpacityTransition><ScalarTransition Duration="0:0:0.2" /></Button.OpacityTransition>
+                <FontIcon Glyph="&#xE76B;" FontSize="12" />
+            </Button>
+            <Button x:Name="NextButton" x:Uid="HomeNext" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource NavigationButtonStyle}"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"
+                Visibility="{x:Bind NavigationVisibility, Mode=OneWay}" Opacity="{x:Bind NavigationOpacity, Mode=OneWay}"
+                IsHitTestVisible="{x:Bind NavigationActive, Mode=OneWay}" IsTabStop="{x:Bind NavigationActive, Mode=OneWay}" Click="Next_Click">
+                <Button.OpacityTransition><ScalarTransition Duration="0:0:0.2" /></Button.OpacityTransition>
+                <FontIcon Glyph="&#xE76C;" FontSize="12" />
+            </Button>
+        </Canvas>
         <PipsPager x:Name="Pager" Grid.Row="1" HorizontalAlignment="Center" Margin="0,-10,0,0"
+            PointerEntered="Region_PointerEntered"
             NumberOfPages="{x:Bind PageCount, Mode=OneWay}" SelectedPageIndex="{x:Bind SelectedIndex, Mode=OneWay}"
             SelectedIndexChanged="Pager_SelectedIndexChanged" Visibility="{x:Bind PagerVisibility, Mode=OneWay}" />
         <Grid x:Name="ThumbnailGrid" Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="2*,*" ColumnSpacing="15" RowSpacing="15"
+            PointerEntered="Region_PointerEntered"
             Visibility="{x:Bind ThumbnailVisibility, Mode=OneWay}">
             <Grid x:Name="PrimaryShadowHost" Grid.ColumnSpan="2" IsHitTestVisible="False" />
             <Grid x:Name="SecondaryShadowHost" Grid.Row="1" IsHitTestVisible="False" Visibility="{x:Bind SecondaryVisibility, Mode=OneWay}" />
@@ -68,21 +88,5 @@
             </ContentPresenter>
         </Grid>
     </Grid>
-    <Canvas x:Name="NavigationOverlay" Canvas.ZIndex="10">
-            <Button x:Name="PreviousButton" x:Uid="HomePrevious" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource NavigationButtonStyle}"
-                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0"
-                Visibility="{x:Bind NavigationVisibility, Mode=OneWay}" Opacity="{x:Bind NavigationOpacity, Mode=OneWay}"
-                IsHitTestVisible="{x:Bind NavigationActive, Mode=OneWay}" IsTabStop="{x:Bind NavigationActive, Mode=OneWay}" Click="Previous_Click">
-                <Button.OpacityTransition><ScalarTransition Duration="0:0:0.2" /></Button.OpacityTransition>
-                <FontIcon Glyph="&#xE76B;" FontSize="12" />
-            </Button>
-            <Button x:Name="NextButton" x:Uid="HomeNext" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource NavigationButtonStyle}"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"
-                Visibility="{x:Bind NavigationVisibility, Mode=OneWay}" Opacity="{x:Bind NavigationOpacity, Mode=OneWay}"
-                IsHitTestVisible="{x:Bind NavigationActive, Mode=OneWay}" IsTabStop="{x:Bind NavigationActive, Mode=OneWay}" Click="Next_Click">
-                <Button.OpacityTransition><ScalarTransition Duration="0:0:0.2" /></Button.OpacityTransition>
-                <FontIcon Glyph="&#xE76C;" FontSize="12" />
-            </Button>
-    </Canvas>
     </Grid>
 </UserControl>

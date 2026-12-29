@@ -3991,9 +3991,6 @@ Sunucu: {1}</value>
   <data name="DiscoverSource" xml:space="preserve">
     <value>Çevrimiçi kaynak</value>
   </data>
-  <data name="DiscoverQuality" xml:space="preserve">
-    <value>Ses kalitesi</value>
-  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Arama kategorisi</value>
   </data>
@@ -4038,9 +4035,6 @@ Sunucu: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Sıradaki olarak çal</value>
-  </data>
-  <data name="DiscoverQualityAuto" xml:space="preserve">
-    <value>Otomatik kalite</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Yenile</value>

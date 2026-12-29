@@ -22,7 +22,6 @@ namespace WinUIMusicPlayer.ViewModel.Pages;
 public sealed partial class DiscoverViewModel : ObservableObject
 {
     private readonly OnlineDiscoveryService _discovery;
-    private readonly OnlinePlaybackResolver _resolver;
     private readonly AppViewModel _app;
     private readonly DiscoverDataSession _session;
     private readonly DiscoverNavigator _navigator = new();
@@ -52,9 +51,9 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private readonly HashSet<string> _pinnedKeys = new(StringComparer.Ordinal);
 
     public ObservableCollection<DiscoverSourceOption> SourceOptions { get; } = [];
-    public ObservableCollection<DiscoverQualityOption> QualityOptions { get; } = [];
     public ObservableCollection<DiscoverScopeOption> ScopeOptions { get; } = [];
     public bool HasMultipleScopes => ScopeOptions.Count > 1;
+    public bool ShowSearchScopes => HasMultipleScopes && !string.IsNullOrWhiteSpace(SearchQuery);
     public bool CanSearch => ScopeOptions.Count > 0;
     public bool NeedsSearchSource => SelectedSource is not null && ScopeOptions.Count == 0;
     public string SearchSourceHint => ToolUtils.GetString(SelectedSource?.Source is null
@@ -71,16 +70,6 @@ public sealed partial class DiscoverViewModel : ObservableObject
         {
             if (!SetProperty(ref field, value) || _suppressSelectionReload) return;
             if (value is not null) SelectSource(value);
-        }
-    }
-
-    public DiscoverQualityOption? SelectedQuality
-    {
-        get;
-        set
-        {
-            if (!SetProperty(ref field, value) || value is null) return;
-            _resolver.PreferredQuality = value.Value;
         }
     }
 
@@ -104,9 +93,11 @@ public sealed partial class DiscoverViewModel : ObservableObject
         get;
         set
         {
+            bool wasVisible = ShowSearchScopes;
             if (!SetProperty(ref field, value ?? "")) return;
+            if (wasVisible != ShowSearchScopes) OnPropertyChanged(nameof(ShowSearchScopes));
             if (!_suppressSelectionReload && string.IsNullOrWhiteSpace(field) && IsInSearchMode)
-                _ = ShowHomeAsync("");
+                _ = ShowHomeAsync("", DiscoverEntry.Back);
         }
     } = "";
 
@@ -220,7 +211,6 @@ public sealed partial class DiscoverViewModel : ObservableObject
 
     public DiscoverViewModel(
         OnlineDiscoveryService discovery,
-        OnlinePlaybackResolver resolver,
         AppViewModel app,
         PlaybackCoordinator playback,
         ILogger<DiscoverViewModel> logger,
@@ -234,13 +224,10 @@ public sealed partial class DiscoverViewModel : ObservableObject
         _musicActions = musicActions;
         AddToPlaylistCommand = new AsyncRelayCommand<DiscoverItemViewModel>(AddToPlaylistAsync, _ => _musicActions?.WritesEnabled == true);
         _discovery = discovery;
-        _resolver = resolver;
         _app = app;
         _session = new DiscoverDataSession(discovery);
         _actions = new DiscoverActions(app, playback, musicActions);
         _logger = logger;
-
-        InitQualityOptions();
 
         ManageSourcesCommand = new RelayCommand(navigation.ShowMusicSources);
         RefreshCommand = new AsyncRelayCommand(RefreshActiveViewAsync);
@@ -261,17 +248,6 @@ public sealed partial class DiscoverViewModel : ObservableObject
         OpenAlbumCommand = new AsyncRelayCommand<DiscoverItemViewModel>(OpenAlbumAsync);
         _presenter = new DiscoverPresenter(PrimaryItemActionCommand, PlayNextItemCommand, ToggleFavoriteOrPinCommand,
             AddToPlaylistCommand, OpenAlbumCommand, musicActions?.Projection);
-    }
-
-    private void InitQualityOptions()
-    {
-        QualityOptions.Clear();
-        QualityOptions.Add(new("auto", ToolUtils.GetString("DiscoverQualityAuto")));
-        QualityOptions.Add(new("128k", "128 kbps"));
-        QualityOptions.Add(new("320k", "320 kbps"));
-        QualityOptions.Add(new("flac", "FLAC"));
-        QualityOptions.Add(new("flac24bit", "Hi-Res (24-bit)"));
-        SelectedQuality = QualityOptions.FirstOrDefault(q => q.Value == _resolver.PreferredQuality) ?? QualityOptions[0];
     }
 
     public void Activate(DispatcherQueue dispatcher)
@@ -398,6 +374,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSearch));
         OnPropertyChanged(nameof(ShowSearchStart));
         OnPropertyChanged(nameof(HasMultipleScopes));
+        OnPropertyChanged(nameof(ShowSearchScopes));
         OnPropertyChanged(nameof(ScopeOptions));
     }
 

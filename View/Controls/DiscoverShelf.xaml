@@ -16,11 +16,13 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <ScrollViewer x:Name="ShelfScroll" Grid.Row="1" IsTabStop="False"
-            HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Enabled"
-            VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
-            SizeChanged="ScrollSizeChanged" ViewChanged="ScrollChanged">
-            <ContentPresenter Content="{x:Bind Rows, Mode=OneWay}" SizeChanged="ScrollSizeChanged" />
-        </ScrollViewer>
+        <ScrollView x:Name="ShelfScroll" Grid.Row="1" IsTabStop="False"
+            ContentOrientation="Horizontal" HorizontalScrollMode="Disabled" VerticalScrollMode="Disabled"
+            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+            IgnoredInputKinds="MouseWheel" ZoomMode="Disabled"
+            SizeChanged="ScrollSizeChanged" ExtentChanged="ScrollChanged"
+            ViewChanged="ScrollChanged" ScrollCompleted="ScrollCompleted">
+            <ContentPresenter Content="{x:Bind Rows, Mode=OneWay}" />
+        </ScrollView>
     </Grid>
 </UserControl>

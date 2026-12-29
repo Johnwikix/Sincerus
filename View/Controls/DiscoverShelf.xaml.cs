@@ -17,21 +17,37 @@ public sealed partial class DiscoverShelf : UserControl
     public ItemsRepeater? Rows { get => (ItemsRepeater?)GetValue(RowsProperty); set => SetValue(RowsProperty, value); }
     public double CardWidth { get; set; } = 160;
 
-    private double? _target;
+    internal double HorizontalOffset => ShelfScroll.HorizontalOffset;
 
-    public DiscoverShelf() => InitializeComponent();
+    private readonly ScrollingScrollOptions _pageOptions = new(ScrollingAnimationMode.Auto);
+    private readonly ScrollingScrollOptions _restoreOptions = new(ScrollingAnimationMode.Disabled);
+    private double _target;
+    private int _scrollId = -1;
 
-    internal void Reset()
+    public DiscoverShelf()
     {
-        _target = null;
-        ShelfScroll.ChangeView(0, null, null, true);
+        InitializeComponent();
+        Unloaded += (_, _) => _scrollId = -1;
+    }
+
+    internal void Reset() => RestoreOffset(0);
+
+    internal void RestoreOffset(double offset) => ScrollTo(offset, _restoreOptions);
+
+    private void ScrollTo(double offset, ScrollingScrollOptions options)
+    {
+        _target = Math.Clamp(offset, 0, ShelfScroll.ScrollableWidth);
+        _scrollId = ShelfScroll.ScrollTo(_target, 0, options);
     }
 
     private void ScrollSizeChanged(object sender, SizeChangedEventArgs args) => UpdateButtons();
 
-    private void ScrollChanged(object sender, ScrollViewerViewChangedEventArgs args)
+    private void ScrollChanged(ScrollView sender, object args) => UpdateButtons();
+
+    private void ScrollCompleted(ScrollView sender, ScrollingScrollCompletedEventArgs args)
     {
-        if (!args.IsIntermediate) _target = null;
+        // A superseded scroll may complete after a subsequent click.
+        if (args.CorrelationId == _scrollId) _scrollId = -1;
         UpdateButtons();
     }
 
@@ -51,9 +67,7 @@ public sealed partial class DiscoverShelf : UserControl
         if (Rows?.Layout is not StackLayout layout || ShelfScroll.ScrollableWidth <= .5) return;
         double stride = CardWidth + layout.Spacing;
         double count = Math.Max(1, Math.Floor((ShelfScroll.ViewportWidth + layout.Spacing) / stride));
-        double start = _target ?? ShelfScroll.HorizontalOffset;
-        double offset = Math.Clamp(start + direction * count * stride, 0, ShelfScroll.ScrollableWidth);
-        _target = offset;
-        if (!ShelfScroll.ChangeView(offset, null, null)) _target = null;
+        double start = _scrollId >= 0 ? _target : ShelfScroll.HorizontalOffset;
+        ScrollTo(start + direction * count * stride, _pageOptions);
     }
 }

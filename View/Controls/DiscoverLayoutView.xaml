@@ -69,9 +69,14 @@
         <StackPanel x:Name="LayoutContent" Margin="24,8,24,24" Spacing="12">
             <StackPanel x:Name="LayoutBlocks" Spacing="12" />
             <StackPanel x:Name="SearchSlot" Spacing="8" Visibility="Collapsed">
-                <AutoSuggestBox x:Name="LayoutSearch" QueryIcon="Find"
-                    PlaceholderText="{x:Bind tools:ToolUtils.GetString('DiscoverSearchPlaceholder')}"
-                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSearchHeading')}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="SearchColumn" Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <AutoSuggestBox x:Name="LayoutSearch" QueryIcon="Find" TextChanged="LayoutSearch_TextChanged"
+                        PlaceholderText="{x:Bind tools:ToolUtils.GetString('DiscoverSearchPlaceholder')}"
+                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSearchHeading')}" />
+                </Grid>
                 <ScrollViewer x:Name="CategoryScroll" HorizontalScrollMode="Enabled"
                     HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled"
                     VerticalScrollBarVisibility="Disabled" IsTabStop="False">

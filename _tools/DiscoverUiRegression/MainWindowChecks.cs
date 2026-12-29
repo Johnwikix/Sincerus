@@ -8,6 +8,7 @@ using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
+using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
 
@@ -28,6 +29,7 @@ internal sealed partial class TestApp
         var bindings = typeof(MainPage).GetField("Bindings", InstanceMembers)!.GetValue(shell)!;
         Invoke(bindings, "Initialize");
         await CheckDiscoveryShellBackAsync(shell);
+        await CheckCarouselNavigationAsync();
         var grid = (Grid)shell.Content;
         var notices = (StackPanel)shell.FindName("MusicActionNotices");
         var notice = notices.Children.OfType<InfoBar>().Single(b => b.ActionButton is Button button && button.Command == Actions.RetryCommand);
@@ -60,6 +62,35 @@ internal sealed partial class TestApp
             Root.Children.Remove(surface);
             await shutdown.ShutdownAsync();
         }
+    }
+
+    // Load the real carousel and verify its XBF event targets and compiled bindings after trimming.
+    private async Task CheckCarouselNavigationAsync()
+    {
+        var carousel = new FeaturedCarousel
+        {
+            AutoShuffle = false,
+            ItemsSource = new[] { "first", "second" },
+            ThumbnailItemsSource = new[] { "one", "two", "three" }
+        };
+        Root.Children.Add(carousel);
+        try
+        {
+            await UntilAsync(() => carousel.IsLoaded, "home carousel loaded");
+            var prev = (Button)carousel.FindName("PreviousButton");
+            var next = (Button)carousel.FindName("NextButton");
+            foreach (int width in new[] { 780, 530 })
+            {
+                carousel.Width = width;
+                Root.UpdateLayout();
+                Invoke(carousel, "Region_PointerEntered", carousel.FindName("SliderGrid"), null);
+                Check(prev.IsHitTestVisible && next.IsTabStop, $"home {width} hero activates arrows");
+                Invoke(carousel, "Region_PointerEntered", carousel.FindName("ThumbnailGrid"), null);
+                Check(!prev.IsHitTestVisible && !next.IsHitTestVisible && !prev.IsTabStop && !next.IsTabStop,
+                    $"home {width} thumbnails release both arrows");
+            }
+        }
+        finally { Root.Children.Remove(carousel); }
     }
 
     private async Task CheckDiscoveryShellBackAsync(MainPage shell)

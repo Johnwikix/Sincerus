@@ -1,3 +1,10 @@
+## 2026-12-29 发现页导航与首页卡片悬停
+
+- `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverViewModel.cs` 将来源、刷新和布局合并到共用页头，移除音质下拉框，沿用自动音质。仅输入有效关键词且有多个类别时显示分类。
+- `View/Controls/DiscoverShelf.xaml`、`View/Controls/DiscoverLayoutView.xaml.cs` 让横排忽略滚轮，保留按钮翻页和返回位置，统一“查看更多”的文字和箭头。
+- `View/BrowseHost.cs`、`View/DiscoverPage.xaml.cs` 在发现页搜索、进入详情和返回时复用本地页面过渡，遵循系统动画设置。
+- `View/Controls/FeaturedCarousel.xaml`、`View/HomePage.xaml.cs` 将轮播箭头与三张推荐卡的悬停区域分开，预览期间保持轮播暂停。
+
 ## 2026-12-29 发现页列表与翻页交互
 
 - `View/DiscoverPage.xaml`、`View/Controls/DiscoverLayoutView.xaml` 对齐时长和操作列，收藏沿用本地红心。单击封面或双击歌曲行播放，单击歌单、专辑和歌手仍进入详情。

@@ -3990,9 +3990,6 @@ SHA-256：{5}
   <data name="DiscoverSource" xml:space="preserve">
     <value>在线来源</value>
   </data>
-  <data name="DiscoverQuality" xml:space="preserve">
-    <value>音质</value>
-  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>搜索类别</value>
   </data>
@@ -4037,9 +4034,6 @@ SHA-256：{5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>下一首播放</value>
-  </data>
-  <data name="DiscoverQualityAuto" xml:space="preserve">
-    <value>自动音质</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>刷新</value>

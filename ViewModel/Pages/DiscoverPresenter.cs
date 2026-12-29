@@ -21,7 +21,6 @@ public sealed record DiscoverSourceOption(int SourceId, string DisplayName, OnDe
     internal DiscoverLayout? Layout { get; init; }
     internal Services.SourceStamp? Stamp { get; init; }
 }
-public sealed record DiscoverQualityOption(string Value, string DisplayName);
 public sealed record DiscoverScopeOption(string Kind, string DisplayName);
 
 public sealed partial class DiscoverItemViewModel : ObservableObject

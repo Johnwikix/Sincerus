@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System;
+using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
 
 namespace WinUIMusicPlayer.View;
@@ -27,7 +28,8 @@ public sealed partial class DiscoverPage
         }
         if (button?.CommandParameter is DiscoverSectionViewModel section)
         {
-            frame.Viewport = new(offset, section.Source.Id, ItemId: section.Id, Focus: "section");
+            frame.Viewport = new(offset, section.Source.Id, ItemId: section.Id,
+                Horizontal: FindShelf(button)?.HorizontalOffset ?? 0, Focus: "section");
             return;
         }
 
@@ -44,7 +46,7 @@ public sealed partial class DiscoverPage
             if (frame.Route == DiscoverRoute.Home)
                 foreach (var shelf in ViewModel.BrowseSections)
                     if (ReferenceEquals(row.Group, shelf.Items)) { shelfId = shelf.Id; break; }
-            double horizontal = shelfId is null ? 0 : ShelfScroll(row.Repeater)?.HorizontalOffset ?? 0;
+            double horizontal = shelfId is null ? 0 : FindShelf(row.Repeater)?.HorizontalOffset ?? 0;
             var focus = selected
                 ? ReferenceEquals(button!.Command, row.Item.OpenAlbumCommand) ? "album" : "primary"
                 : viewport.Focus;
@@ -109,7 +111,9 @@ public sealed partial class DiscoverPage
                 scroll.UpdateLayout();
                 if (point.Focus is "section" or "more")
                 {
-                    if (MatchingButton(scroll, point)?.Focus(FocusState.Keyboard) != true) ResetPosition();
+                    var button = MatchingButton(scroll, point);
+                    if (button == null || !button.Focus(FocusState.Keyboard)) ResetPosition();
+                    else if (point.Focus == "section") FindShelf(button)?.RestoreOffset(point.Horizontal);
                     return;
                 }
                 object? expectedGroup = null;
@@ -122,7 +126,7 @@ public sealed partial class DiscoverPage
                         foreach (var row in _realized.Values)
                         {
                             if (!ReferenceEquals(row.Group, section.Items)) continue;
-                            ShelfScroll(row.Repeater)?.ChangeView(point.Horizontal, null, null, true);
+                            FindShelf(row.Repeater)?.RestoreOffset(point.Horizontal);
                             break;
                         }
                         break;
@@ -161,17 +165,17 @@ public sealed partial class DiscoverPage
                             title.IsTabStop = true;
                             if (title.Focus(FocusState.Keyboard)) return;
                         }
-                        if (frame.IsDetail) DetailSourceBox.Focus(FocusState.Keyboard);
+                        if (frame.IsDetail) DiscoverSourceBox.Focus(FocusState.Keyboard);
                     }
                 }
             });
         });
     }
 
-    private static ScrollViewer? ShelfScroll(ItemsRepeater rows)
+    private static DiscoverShelf? FindShelf(DependencyObject child)
     {
-        for (var parent = VisualTreeHelper.GetParent(rows); parent is not null; parent = VisualTreeHelper.GetParent(parent))
-            if (parent is ScrollViewer viewer) return viewer;
+        for (var parent = VisualTreeHelper.GetParent(child); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent is DiscoverShelf shelf) return shelf;
         return null;
     }
 

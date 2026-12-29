@@ -54,7 +54,7 @@
                         </controls:FeaturedCarousel.MainContent>
                         <controls:FeaturedCarousel.PrimaryThumbnailTemplate>
                             <DataTemplate x:DataType="vm:HomeSong">
-                                <controls:HomeSongItem x:Uid="HomeSongOpen" Tag="{x:Bind}" IsTabStop="True"
+                                <controls:HomeSongItem x:Uid="HomeSongOpen" Background="Transparent" Tag="{x:Bind}" IsTabStop="True"
                                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                     AutomationProperties.Name="{x:Bind Music.Title, Mode=OneWay}"
                                     Invoked="Song_Invoked" LostFocus="Song_LostFocus">
@@ -64,7 +64,7 @@
                         </controls:FeaturedCarousel.PrimaryThumbnailTemplate>
                         <controls:FeaturedCarousel.ThumbnailTemplate>
                             <DataTemplate x:DataType="vm:HomeSong">
-                                <controls:HomeSongItem x:Uid="HomeSongOpen" Tag="{x:Bind}" IsTabStop="True"
+                                <controls:HomeSongItem x:Uid="HomeSongOpen" Background="Transparent" Tag="{x:Bind}" IsTabStop="True"
                                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                     AutomationProperties.Name="{x:Bind Music.Title, Mode=OneWay}"
                                     Invoked="Song_Invoked" LostFocus="Song_LostFocus">

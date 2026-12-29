@@ -64,7 +64,8 @@ public sealed partial class DiscoverViewModel
         _active && !_stopped && !_sourcesDirty && !token.IsCancellationRequested &&
         ReferenceEquals(_navigator.Current, frame) && _session.IsCurrent(ticket);
 
-    private async Task VisitAsync(DiscoverFrame frame, bool restoring = false, bool refresh = false)
+    private async Task VisitAsync(DiscoverFrame frame, bool restoring = false, bool refresh = false,
+        DiscoverEntry entry = DiscoverEntry.None)
     {
         if (!_active || _stopped) return;
         _picker?.Cancel();
@@ -97,6 +98,10 @@ public sealed partial class DiscoverViewModel
         NotifyBack();
         try
         {
+            // The title and loading state are visible now. A slow source or a multi-page
+            // restore must not animate the same surface again when results arrive.
+            if (entry != DiscoverEntry.None && Accept(frame, ticket, token))
+                FrameEntered?.Invoke(entry);
             // The navigator retains only the first cursor and a bounded replay length.
             // Each cache lookup still rechecks the catalog and its authorization.
             int pages = restoring ? Math.Max(1, frame.Pages) : 1;

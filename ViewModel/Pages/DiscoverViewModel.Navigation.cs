@@ -12,10 +12,13 @@ using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.ViewModel.Pages;
 
+internal enum DiscoverEntry { None, Replace, Forward, Back }
+
 public sealed partial class DiscoverViewModel
 {
     internal event Action<DiscoverFrame>? CaptureRequested;
     internal event Action<DiscoverFrame>? RestoreRequested;
+    internal event Action<DiscoverEntry>? FrameEntered;
     internal DiscoverFrame? CurrentFrame => _navigator.Current;
     public bool CanGoBack => IsInDetailMode || _navigator.CanGoBack;
 
@@ -44,11 +47,11 @@ public sealed partial class DiscoverViewModel
         _ = SubmitAsync(trimmed);
     }
 
-    private Task SubmitAsync(string query)
+    private Task SubmitAsync(string query, DiscoverEntry entry = DiscoverEntry.Replace)
     {
         ClearSuggestions();
         if (!_active || _stopped) return Task.CompletedTask;
-        if (query.Length == 0) return IsInSearchMode ? ShowHomeAsync("") : Task.CompletedTask;
+        if (query.Length == 0) return IsInSearchMode ? ShowHomeAsync("", DiscoverEntry.Back) : Task.CompletedTask;
         if (!_sourcesLoaded || _sourcesDirty)
         {
             _pendingSearch = query;
@@ -58,7 +61,7 @@ public sealed partial class DiscoverViewModel
         {
             SearchQuery = query;
             if (SelectedSource is not null && (IsInDetailMode || _navigator.Current is not { Loaded: true }))
-                return ShowHomeAsync(query);
+                return ShowHomeAsync(query, entry);
             return Task.CompletedTask;
         }
 
@@ -74,7 +77,7 @@ public sealed partial class DiscoverViewModel
         string draft = current?.Query == query && current.Scope != scope.Kind ? SearchQuery : query;
         var frame = _navigator.Search(source.SourceId, scope.Kind, query, drillDown: false);
         frame.Draft = draft;
-        return VisitAsync(frame);
+        return VisitAsync(frame, entry: entry);
     }
 
     private void SelectSource(DiscoverSourceOption source)
@@ -92,15 +95,15 @@ public sealed partial class DiscoverViewModel
         {
             var search = _navigator.Search(source.SourceId, scope.Kind, previous.Query, drillDown: false);
             search.Draft = SearchQuery;
-            _ = VisitAsync(search);
+            _ = VisitAsync(search, entry: DiscoverEntry.Replace);
         }
-        else _ = VisitAsync(home);
+        else _ = VisitAsync(home, entry: DiscoverEntry.Replace);
     }
 
-    private Task ShowHomeAsync(string draft)
+    private Task ShowHomeAsync(string draft, DiscoverEntry entry = DiscoverEntry.None)
     {
         if (!_active || _stopped || SelectedSource is not { } source) return Task.CompletedTask;
-        return VisitAsync(_navigator.Home(source.SourceId, SelectedScope?.Kind ?? "", draft));
+        return VisitAsync(_navigator.Home(source.SourceId, SelectedScope?.Kind ?? "", draft), entry: entry);
     }
 
     public bool TryGoBack()
@@ -118,9 +121,9 @@ public sealed partial class DiscoverViewModel
             return true;
         }
         if (_navigator.Back() is { } previous)
-            _ = VisitAsync(previous, restoring: true);
+            _ = VisitAsync(previous, restoring: true, entry: DiscoverEntry.Back);
         else
-            _ = ShowHomeAsync("");
+            _ = ShowHomeAsync("", DiscoverEntry.Back);
         return true;
     }
 
@@ -139,7 +142,7 @@ public sealed partial class DiscoverViewModel
         {
             _pendingSearch = null;
             if (_navigator.Current is null) _navigator.Home(source.SourceId, SelectedScope?.Kind ?? "");
-            await SubmitAsync(pending);
+            await SubmitAsync(pending, DiscoverEntry.None);
             return;
         }
         if (!dirty && _navigator.Current is { } frame)
@@ -246,7 +249,7 @@ public sealed partial class DiscoverViewModel
         CaptureViewport();
         var search = _navigator.Search(group.Source.Id, frame.Scope, frame.Query, drillDown: true);
         search.Draft = frame.Draft;
-        return VisitAsync(search);
+        return VisitAsync(search, entry: DiscoverEntry.Forward);
     }
 
     private Task OpenSectionMoreAsync(DiscoverSectionViewModel? section)
@@ -257,7 +260,7 @@ public sealed partial class DiscoverViewModel
             CaptureViewport();
             var detail = _navigator.ExpandRoot(section.Source.Id, SelectedScope?.Kind ?? "", section.Title);
             _session.ExpandRoot(home.Id, detail.Id, section.Source.Id, cursor);
-            return VisitAsync(detail);
+            return VisitAsync(detail, entry: DiscoverEntry.Forward);
         }
         // Legacy flat shelves deliberately pass their synthetic 'root' id.
         if (string.IsNullOrWhiteSpace(section.MoreNodeId)) return Task.CompletedTask;
@@ -270,7 +273,8 @@ public sealed partial class DiscoverViewModel
         if (_navigator.Current is { IsDetail: true } current &&
             current.SourceId == source.Id && current.Kind == kind && current.EntityId == id) return Task.CompletedTask;
         CaptureViewport();
-        return VisitAsync(_navigator.Open(source.Id, SelectedScope?.Kind ?? "", kind, id, title, subtitle));
+        var detail = _navigator.Open(source.Id, SelectedScope?.Kind ?? "", kind, id, title, subtitle);
+        return VisitAsync(detail, entry: DiscoverEntry.Forward);
     }
 
     private bool ActionsEnabled => _active && !_stopped && !_sourcesDirty;

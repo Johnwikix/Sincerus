@@ -1,11 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Windows.UI.ViewManagement;
 using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
 
@@ -14,6 +17,7 @@ namespace WinUIMusicPlayer.View;
 public sealed partial class DiscoverPage : Page, IBrowsePage
 {
     private readonly SearchTextComposition _searchComposition = new();
+    private readonly UISettings _motion = new();
     private bool _isCurrent = true;
     private bool _active;
     private readonly record struct Row(ItemsRepeater Repeater, object Group, DiscoverItemViewModel Item);
@@ -56,8 +60,6 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         PinnedRows.ItemsSource = null;
         DiscoverSearchBox.ItemsSource = null;
         DiscoverSourceBox.ItemsSource = null;
-        DetailSourceBox.ItemsSource = null;
-        DiscoverQualityBox.ItemsSource = null;
         Loaded -= Page_Loaded;
         Unloaded -= Page_Unloaded;
     }
@@ -78,6 +80,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         ViewModel.PropertyChanged += OnViewModelChanged;
         ViewModel.CaptureRequested += CaptureViewport;
         ViewModel.RestoreRequested += RestoreViewport;
+        ViewModel.FrameEntered += AnimateFrame;
         UpdateScopeTabs();
         ViewModel.Activate(DispatcherQueue);
         ViewModel.LayoutChanged += UpdateLayoutSurface;
@@ -100,6 +103,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         ReleaseLayout();
         ViewModel.CaptureRequested -= CaptureViewport;
         ViewModel.RestoreRequested -= RestoreViewport;
+        ViewModel.FrameEntered -= AnimateFrame;
         _pendingRows.Clear();
         ViewModel.SearchGroups.CollectionChanged -= GroupsChanged;
         ViewModel.BrowseSections.CollectionChanged -= GroupsChanged;
@@ -108,6 +112,20 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         ViewModel.PropertyChanged -= OnViewModelChanged;
         _searchComposition.Detach();
         Bindings.StopTracking();
+    }
+
+    private void AnimateFrame(DiscoverEntry entry)
+    {
+        if (!_active || !IsLoaded) return;
+        // A search-only home has no results surface. Its editor is part of the workspace.
+        var target = ViewModel.IsInDetailMode ? DiscoverDetailHost :
+            ViewModel.IsInBrowseMode ? DiscoverWorkspace : DiscoverResultsHost;
+        int direction = entry switch { DiscoverEntry.Forward => 1, DiscoverEntry.Back => -1, _ => 0 };
+        try { BrowseHost.AnimateEntry(target, _motion, direction); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            App.GetLogger<DiscoverPage>().LogWarning(error, "Discovery navigation animation failed");
+        }
     }
 
     private void ItemPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
@@ -287,14 +305,14 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
             }
         }
         finally { ScopeTabs.SelectionChanged += ScopeTabs_SelectionChanged; }
-        if (ViewModel.HasMultipleScopes) DispatcherQueue.TryEnqueue(ShowSelectedScope);
+        if (ViewModel.ShowSearchScopes) DispatcherQueue.TryEnqueue(ShowSelectedScope);
     }
 
     private void ScopeScroller_SizeChanged(object sender, SizeChangedEventArgs args) => ShowSelectedScope();
 
     private void ShowSelectedScope()
     {
-        if (_active && ScopeTabs.SelectedItem is { } selected) ShowScope(selected);
+        if (_active && ViewModel.ShowSearchScopes && ScopeTabs.SelectedItem is { } selected) ShowScope(selected);
     }
 
     private void ScopeTabs_GotFocus(object sender, RoutedEventArgs args)

@@ -3991,9 +3991,6 @@ SHA-256: {5}
   <data name="DiscoverSource" xml:space="preserve">
     <value>Онлайн-источник</value>
   </data>
-  <data name="DiscoverQuality" xml:space="preserve">
-    <value>Качество звука</value>
-  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Категория поиска</value>
   </data>
@@ -4038,9 +4035,6 @@ SHA-256: {5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Воспроизвести следующим</value>
-  </data>
-  <data name="DiscoverQualityAuto" xml:space="preserve">
-    <value>Автокачество</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Обновить</value>

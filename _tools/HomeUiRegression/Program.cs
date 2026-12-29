@@ -297,6 +297,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             }
             if (Environment.GetCommandLineArgs().Contains("--hover-pointer"))
             {
+                await CheckCarouselPointerAsync(window, page, home);
                 await CheckHoverPointerAsync(page, home);
                 File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
                 return;
@@ -887,8 +888,10 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             refreshButton.Focus(FocusState.Keyboard);
             await Task.Delay(200);
             Check(next.Opacity < .01 && !next.IsHitTestVisible && !next.IsTabStop, "faded arrow actions leave no invisible pointer hit or tab area");
+            CarouselPointer.Enter(carousel, slider);
+            CarouselPointer.Enter(carousel, next);
             next.Focus(FocusState.Pointer);
-            typeof(FeaturedCarousel).GetMethod("Carousel_PointerExited", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(carousel, [null, null]);
+            CarouselPointer.Exit(carousel);
             await Task.Delay(240);
             Check(next.Opacity < .01 && !next.IsHitTestVisible, "pointer focus from an arrow click cannot keep navigation visible after mouse exit");
             refreshButton.Focus(FocusState.Programmatic);
@@ -898,12 +901,12 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Task.Delay(220);
             Check(countdown.Visibility == Visibility.Visible && countdown.Remaining is > .4 and < .95,
                 "lower-left countdown pie animates its remaining autoplay fraction");
-            typeof(FeaturedCarousel).GetMethod("Carousel_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(carousel, [null, null]);
+            CarouselPointer.Enter(carousel, slider);
             double pausedFraction = countdown.Remaining;
             await Task.Delay(250);
             Check(Math.Abs(pausedFraction - countdown.Remaining) < .01,
                 "hover pauses both countdown drawing and the automatic page timer");
-            typeof(FeaturedCarousel).GetMethod("Carousel_PointerExited", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(carousel, [null, null]);
+            CarouselPointer.Exit(carousel);
             await Task.Delay(100);
             Check(countdown.Remaining < pausedFraction - .05,
                 "leaving resumes the same remaining countdown instead of starting a fresh full disc");
@@ -919,12 +922,10 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Wait(() => carousel.SelectedIndex != 0);
             int autoAdvanced = carousel.SelectedIndex;
             Check(autoAdvanced > 0, "store autoplay advances the featured pages automatically");
-            typeof(FeaturedCarousel).GetMethod("Carousel_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(carousel, [null, null]);
+            CarouselPointer.Enter(carousel, primary);
             await Task.Delay(500);
             Check(carousel.SelectedIndex == autoAdvanced, "hover pauses autoplay like the upstream store carousel");
-            typeof(FeaturedCarousel).GetMethod("Carousel_PointerExited", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(carousel, [null, null]);
+            CarouselPointer.Exit(carousel);
             await Wait(() => carousel.SelectedIndex != autoAdvanced);
             carousel.AutoShuffle = false;
             var baseTheme = home.Themes[0];

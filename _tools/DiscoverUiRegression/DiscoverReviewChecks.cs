@@ -14,15 +14,15 @@ internal sealed partial class TestApp
         await UntilAsync(() => !Model.IsLoading && Model.IsInBrowseMode && Model.IsLayoutActive, "D05 source root");
         var heading = (StackPanel)Page.FindName("SearchPrelude");
         var input = (AutoSuggestBox)Page.FindName("DiscoverSearchBox");
-        var fields = (Grid)Page.FindName("SearchFields");
+        var tools = (StackPanel)Page.FindName("DiscoverSearchTools");
         await DrainAsync();
         var origin = new Windows.Foundation.Point(0, 0);
-        double left = input.TransformToVisual(fields).TransformPoint(origin).X;
-        Check(heading.Children.Count > 0 && input.ActualWidth is > 0 and <= 400 && Math.Abs(left) < 1,
-            "D05 inline search is aligned with the start of the fields");
+        double left = input.TransformToVisual(tools).TransformPoint(origin).X;
+        Check(heading.Children.Count > 0 && Math.Abs(input.ActualWidth - Math.Min(400, tools.ActualWidth)) < 1 && Math.Abs(left) < 1,
+            "D05 inline search is aligned with the plugin heading");
         await SelectMatrixSourceAsync(-1);
         Check(heading.Children.Count == 0 && heading.Visibility == Visibility.Collapsed &&
-            input.MaxWidth > 400 && fields.ColumnDefinitions[0].MaxWidth > 400,
+            Math.Abs(input.ActualWidth - tools.ActualWidth) < 1,
             "D05 aggregate clears plugin heading and inline width");
         await SelectMatrixSourceAsync(SourceA.Id);
 

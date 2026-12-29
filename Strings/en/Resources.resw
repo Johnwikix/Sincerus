@@ -3991,9 +3991,6 @@ Server: {1}</value>
   <data name="DiscoverSource" xml:space="preserve">
     <value>Online source</value>
   </data>
-  <data name="DiscoverQuality" xml:space="preserve">
-    <value>Audio quality</value>
-  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Search category</value>
   </data>
@@ -4038,9 +4035,6 @@ Server: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Play next</value>
-  </data>
-  <data name="DiscoverQualityAuto" xml:space="preserve">
-    <value>Auto quality</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Refresh</value>

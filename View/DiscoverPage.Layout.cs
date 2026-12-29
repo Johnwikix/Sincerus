@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Windows.Foundation;
 using WinUIMusicPlayer.Services.SourcePlugins;
 using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
@@ -44,14 +45,14 @@ public sealed partial class DiscoverPage
             _presentedPage = page;
             UpdateScopeTabs();
             SearchPrelude.Children.Clear();
-            SetSearchWidth(double.PositiveInfinity);
+            SetInlineSearch(false);
             if (page != null && page.Blocks.Any(static block => block is LayoutSearch))
             {
                 foreach (var block in page.Blocks)
                 {
                     if (block is LayoutSearch search)
                     {
-                        if (search.Variant == "inline") SetSearchWidth(400);
+                        if (search.Variant == "inline") SetInlineSearch(true);
                         break;
                     }
                     if (block is DiscoverHeading heading)
@@ -115,11 +116,10 @@ public sealed partial class DiscoverPage
         return view;
     }
 
-    private void SetSearchWidth(double width)
+    private void SetInlineSearch(bool inline)
     {
-        // Constrain the column too so the inline editor stays aligned with its heading and source picker.
-        SearchFields.ColumnDefinitions[0].MaxWidth = width;
-        DiscoverSearchBox.MaxWidth = width;
+        // Keep the editor stretched within a left-aligned column even when its text is short.
+        SearchColumn.MaxWidth = inline ? 400 : double.PositiveInfinity;
     }
 
     private void RestorePins()
@@ -132,7 +132,7 @@ public sealed partial class DiscoverPage
     {
         SearchPrelude.Children.Clear();
         SearchPrelude.Visibility = Visibility.Collapsed;
-        SetSearchWidth(double.PositiveInfinity);
+        SetInlineSearch(false);
         ReleaseHost(CustomLayout);
         ReleaseHost(CustomDetailLayout);
         if (_active) RestorePins();
@@ -151,5 +151,54 @@ public sealed partial class DiscoverPage
         view.RowsDetached -= RecycleRows;
         host.Children.Clear();
         host.Visibility = Visibility.Collapsed;
+    }
+}
+
+// The source may shrink to its minimum before the entire action group wraps.
+// Both rows stay right aligned on the action side, including at larger text scales.
+public sealed partial class DiscoverHeaderPanel : Panel
+{
+    private const double Gap = 8;
+    private bool _stacked;
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (Children.Count != 3 || Children[1] is not ComboBox source) return base.MeasureOverride(availableSize);
+        var title = Children[0];
+        var actions = Children[2];
+        title.Measure(availableSize);
+        actions.Measure(new Size(double.PositiveInfinity, availableSize.Height));
+        if (source.Visibility == Visibility.Collapsed)
+        {
+            _stacked = false;
+            return title.DesiredSize;
+        }
+
+        double actionsWidth = actions.DesiredSize.Width + Gap;
+        double inlineSpace = availableSize.Width - title.DesiredSize.Width - Gap - actionsWidth;
+        _stacked = inlineSpace < source.MinWidth;
+        double sourceSpace = _stacked ? availableSize.Width - actionsWidth : inlineSpace;
+        source.Measure(new Size(Math.Max(source.MinWidth, sourceSpace), availableSize.Height));
+        double groupWidth = source.DesiredSize.Width + actionsWidth;
+        double groupHeight = Math.Max(source.DesiredSize.Height, actions.DesiredSize.Height);
+        return _stacked
+            ? new Size(Math.Max(title.DesiredSize.Width, groupWidth), title.DesiredSize.Height + Gap + groupHeight)
+            : new Size(title.DesiredSize.Width + Gap + groupWidth, Math.Max(title.DesiredSize.Height, groupHeight));
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        if (Children.Count != 3) return base.ArrangeOverride(finalSize);
+        var title = Children[0];
+        var source = Children[1];
+        var actions = Children[2];
+        double titleHeight = _stacked ? title.DesiredSize.Height : finalSize.Height;
+        title.Arrange(new Rect(0, 0, title.DesiredSize.Width, titleHeight));
+        double top = _stacked ? titleHeight + Gap : 0;
+        double height = Math.Max(0, finalSize.Height - top);
+        double left = finalSize.Width - actions.DesiredSize.Width;
+        actions.Arrange(new Rect(left, top, actions.DesiredSize.Width, height));
+        source.Arrange(new Rect(left - Gap - source.DesiredSize.Width, top, source.DesiredSize.Width, height));
+        return finalSize;
     }
 }

@@ -183,16 +183,24 @@ public sealed partial class DiscoverLayoutView : UserControl
         LayoutContent.VerticalAlignment = centered ? VerticalAlignment.Center : VerticalAlignment.Top;
         SearchSlot.MaxWidth = centered ? 600 : double.PositiveInfinity;
         LayoutSearch.Text = search.Draft;
-        LayoutSearch.MaxWidth = search.Variant == "inline" ? 400 : double.PositiveInfinity;
-        LayoutSearch.HorizontalAlignment = search.Variant == "inline" ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        SearchColumn.MaxWidth = search.Variant == "inline" ? 400 : double.PositiveInfinity;
         foreach (var scope in search.Scopes)
         {
             var item = new SelectorBarItem { Text = scope.DisplayName, Tag = scope.Kind };
             Categories.Items.Add(item);
             if (scope.Kind == search.Kind) Categories.SelectedItem = item;
         }
-        CategoryScroll.Visibility = search.Scopes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateCategoryVisibility();
         LayoutBlocks.Children.Add(SearchSlot);
+    }
+
+    private void LayoutSearch_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+        => UpdateCategoryVisibility();
+
+    private void UpdateCategoryVisibility()
+    {
+        CategoryScroll.Visibility = Categories.Items.Count > 1 && !string.IsNullOrWhiteSpace(LayoutSearch.Text)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static TextBlock Heading(string title) => new()
@@ -220,11 +228,10 @@ public sealed partial class DiscoverLayoutView : UserControl
             label.Children.Add(Heading(section.Title));
             if (section.HasMore)
             {
-                var more = LabelButton("DiscoverViewMore");
+                var more = new DiscoverMoreButton { IsEnabled = _model != null };
                 if (_model != null)
                 {
                     more.CommandParameter = section;
-                    more.IsEnabled = true;
                     more.Command = section.OpenMoreCommand;
                 }
                 Grid.SetColumn(more, 1);
@@ -422,5 +429,29 @@ public sealed partial class DiscoverLayoutView : UserControl
         LayoutMessage.Text = "";
         LayoutScroll.ChangeView(null, 0, null, true);
         State = "empty";
+    }
+}
+
+// Native sections, aggregated search and compiled layouts share one accessible action.
+public sealed partial class DiscoverMoreButton : Button
+{
+    public DiscoverMoreButton()
+    {
+        var label = ToolUtils.GetString("DiscoverViewMore");
+        Style = (Style)Application.Current.Resources["SubtleButtonStyle"];
+        MinHeight = 32;
+        HorizontalAlignment = HorizontalAlignment.Right;
+        VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetName(this, label);
+        Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = label, FontSize = 14, VerticalAlignment = VerticalAlignment.Center },
+                new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }
+            }
+        };
     }
 }
