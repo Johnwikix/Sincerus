@@ -5,6 +5,8 @@
     <DefineConstants>$(DefineConstants);REAL_REMOTE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Model/WebDavSource.cs" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <Compile Include="../../Services/PlaybackCommands.cs" />
     <Compile Include="../../Services/Automation/PlaybackProtocol.cs;../../Services/AutomationHost/PlaybackAutomationService.cs" />
     <Compile Include="../../Services/AutoAdvanceGate.cs" />
@@ -15,7 +17,7 @@
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../PlaybackNavigationRegression/Adapters.cs;../WebDavRegression/Fixture.cs" />
     <Compile Include="../../State/PlaybackState.cs;../../Services/PlaybackCoordinator.cs;../../Services/ApplicationTasks.cs;../../Services/AppLifecycle.cs;../../Services/ShutdownCoordinator.cs;../../Services/RemotePlaybackService.cs;../../Services/WebDavLibraryService.Availability.cs" />
-    <Compile Include="../../Services/WebDav/*.cs" Exclude="../../Services/WebDav/RemoteMetadataProbe.cs;../../Services/WebDav/RemoteTrackResource.cs" />
+    <Compile Include="../../Services/WebDav/*.cs" Exclude="../../Services/WebDav/RemoteMetadataProbe.cs" />
     <Compile Include="../../Services/RemoteSources/*.cs" Exclude="../../Services/RemoteSources/RemoteSyncApi.cs" />
     <Compile Include="../../Services/RemotePlaybackService.*.cs" />
   </ItemGroup>

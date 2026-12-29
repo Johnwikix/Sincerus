@@ -49,7 +49,18 @@ public partial class MusicDatabaseService
                     db.Insert(source);
                     RegisterRemoteSyncSource(db, source);
                 }
-                else if (db.Update(source) != 1) throw new WebDavException("SourceUnavailable");
+                else
+                {
+                    if (source.Kind == RemoteSourceKind.Plugin && !string.IsNullOrWhiteSpace(source.Roots) &&
+                        db.Find<WebDavSource>(source.Id) is { } previous &&
+                        (previous.BaseUri != source.BaseUri || previous.ProviderConfigJson != source.ProviderConfigJson ||
+                         previous.CredentialKey != source.CredentialKey || previous.EffectiveProviderId != source.EffectiveProviderId))
+                    {
+                        // 同一路径可能已指向另一个服务器或账号，不能按旧目录版本继续离线命中。
+                        db.Execute("UPDATE RemoteTrack SET ETag='', MetadataState='Pending' WHERE SourceId=?", source.Id);
+                    }
+                    if (db.Update(source) != 1) throw new WebDavException("SourceUnavailable");
+                }
                 if (source.Kind == RemoteSourceKind.WebDav) ApplyWebDavScope(db, source);
                 else if (source.Kind == RemoteSourceKind.Plugin && !string.IsNullOrWhiteSpace(source.Roots))
                     ApplyPluginTreeScope(db, source);
@@ -103,13 +114,13 @@ public partial class MusicDatabaseService
             normalized.Add(root);
         }
         var sql = new StringBuilder("SourceId = ? AND NOT (");
-        var parameters = new List<object>(1 + normalized.Count * 2) { source.Id };
+        var parameters = new List<object>(1 + normalized.Count) { source.Id };
         for (int i = 0; i < normalized.Count; i++)
         {
             string root = normalized[i];
             if (i != 0) sql.Append(" OR ");
-            sql.Append("substr(Href, 1, ?) = ? COLLATE BINARY");
-            parameters.Add(root.Length);
+            // SQLite counts Unicode code points, while .NET string.Length counts UTF-16 units.
+            sql.Append("instr(Href, ?) = 1");
             parameters.Add(root);
         }
         sql.Append(')');
@@ -179,6 +190,22 @@ public partial class MusicDatabaseService
             "SELECT COUNT(*) FROM RemoteTrack WHERE SourceId = ? AND Missing = 0", sourceId);
     }
 
+    // 播放探测与来源编辑、重扫可以并行。只有仍在当前目录版本下的曲目才能接受探测结果。
+    internal async Task<bool> TryBindPluginAudioVersionAsync(WebDavSource source, WebDavEntry entry,
+        string version, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (source.Kind != RemoteSourceKind.Plugin || !entry.IsPluginFile || entry.Modified is null || entry.Length <= 0 ||
+            !version.StartsWith(WebDavEntry.MediaVersionPrefix, StringComparison.Ordinal)) return false;
+        int changed = await _dbConnection.ExecuteAsync("""
+            UPDATE RemoteTrack SET ETag=?
+            WHERE SourceId=? AND Href=? COLLATE BINARY AND Missing=0 AND Length=? AND Modified=? AND ETag=?
+              AND EXISTS (SELECT 1 FROM WebDavSource WHERE Id=? AND Enabled=1 AND Kind=? AND ConfigurationRevision=?)
+            """, version, source.Id, entry.Href, entry.Length, entry.Modified.Value.ToString("O"), entry.ETag,
+            source.Id, (int)RemoteSourceKind.Plugin, source.ConfigurationRevision).ConfigureAwait(false);
+        return changed == 1;
+    }
+
     /// <summary>记录扫描状态，仅返回新增、复现或属性变化的曲目。</summary>
     public async Task<List<Music>> CommitRemoteEntriesAsync(WebDavSource source, string parent, string run,
         IReadOnlyList<WebDavEntry> entries, Action? onCommitted = null, CancellationToken token = default)
@@ -217,7 +244,12 @@ public partial class MusicDatabaseService
                     };
                 }
                 string modified = entry.Modified?.ToString("O") ?? "";
-                bool versionChanged = remote!.Length != entry.Length || remote.ETag != entry.ETag || remote.Modified != modified;
+                string version = entry.ETag;
+                if (source.Kind == RemoteSourceKind.Plugin && version.Length == 0 && modified.Length != 0 &&
+                    remote!.Length == entry.Length && remote.Modified == modified && !remote.Missing &&
+                    remote.ETag.StartsWith(WebDavEntry.MediaVersionPrefix, StringComparison.Ordinal))
+                    version = remote.ETag;
+                bool versionChanged = remote!.Length != entry.Length || remote.ETag != version || remote.Modified != modified;
                 bool normalizeExtension = music.Extension.StartsWith('.');
                 bool restoreAvailability = music.IsMissing || music.IsDetached;
                 bool updateCover = versionChanged || music.ImageHash.Length == 0;
@@ -235,7 +267,7 @@ public partial class MusicDatabaseService
                 if (normalizeExtension || updateCover || restoreAvailability) db.Update(music);
                 if (inserted || normalizeExtension || updateCover || restoreAvailability || remote.Missing) changed.Add(music);
                 remote.Length = entry.Length;
-                remote.ETag = entry.ETag;
+                remote.ETag = version;
                 remote.Modified = modified;
                 remote.SeenRun = run;
                 remote.Missing = false;

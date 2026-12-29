@@ -11,7 +11,10 @@ internal static class RemoteTrackResource
 
     internal static WebDavEntry Entry(RemoteTrack track) => new(track.Href,
         string.IsNullOrEmpty(track.ResourcePath) ? Uri.UnescapeDataString(Path.GetFileName(track.Href)) : track.Href, false,
-        track.Length, track.ETag, DateTimeOffset.TryParse(track.Modified, out var date) ? date : null);
+        track.Length, track.ETag, DateTimeOffset.TryParse(track.Modified, out var date) ? date : null)
+    {
+        IsPluginFile = track.ResourcePath?.StartsWith("remote://", StringComparison.Ordinal) == true
+    };
 
     internal static bool IsSameVersion(RemoteTrack first, RemoteTrack second) =>
         first.SourceId == second.SourceId && first.Length == second.Length && first.ETag == second.ETag &&

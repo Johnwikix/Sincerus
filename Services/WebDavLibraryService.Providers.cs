@@ -23,6 +23,23 @@ public sealed partial class WebDavLibraryService
 
     public static string GetResourceIdentity(RemoteTrack track) => RemoteTrackResource.Identity(track);
 
+    internal async Task<bool> TryBindPluginAudioVersionAsync(WebDavSource source, WebDavEntry entry,
+        string version, CancellationToken token)
+    {
+        if (source.Kind != RemoteSourceKind.Plugin || GetProviderDescriptor(source)?.CatalogMode != SourceCatalogMode.Tree)
+            return false;
+        try
+        {
+            return await database.TryBindPluginAudioVersionAsync(source, entry, version, token).ConfigureAwait(false);
+        }
+        catch (SQLite.SQLiteException ex)
+        {
+            // 缓存版本提交失败不应阻止在线播放。
+            logger.LogWarning("Plugin source {SourceId} cache version could not be saved: {Result}", source.Id, ex.Result);
+            return false;
+        }
+    }
+
     public SourcePluginHealthState GetSourceHealth(WebDavSource source) => _registry.GetSourceHealth(source);
 
     public MusicSourceProviderDescriptor? GetProviderDescriptor(WebDavSource source) =>
@@ -287,14 +304,17 @@ public sealed partial class WebDavLibraryService
             }
         });
 
-    public HashSet<string> GetSavedPluginSecretKeys(WebDavSource source)
+    internal async Task<HashSet<string>> GetSavedPluginSecretKeysAsync(WebDavSource source)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        if (source.Kind != RemoteSourceKind.Plugin || source.Id == 0) return keys;
-        var saved = TryReadPluginSecrets(source);
-        if (saved is null) return keys;
-        foreach (var pair in saved)
-            if (!string.IsNullOrEmpty(pair.Value)) keys.Add(pair.Key);
+        if (!source.IsPlugin || source.Id == 0) return keys;
+        await RunSourceOperationAsync(() =>
+        {
+            if (TryReadPluginSecrets(source) is { } saved)
+                foreach (var pair in saved)
+                    if (!string.IsNullOrEmpty(pair.Value)) keys.Add(pair.Key);
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
         return keys;
     }
 
@@ -454,7 +474,8 @@ public sealed partial class WebDavLibraryService
     private static Dictionary<string, string> ReadPluginSecrets(WebDavSource source) =>
         TryReadPluginSecrets(source) ?? new Dictionary<string, string>(StringComparer.Ordinal);
 
-    private async Task TestPluginSourceCoreAsync(WebDavSource source, IReadOnlyDictionary<string, string>? secretsOverride, CancellationToken token)
+    private async Task<(IMusicSourceProvider Provider, SourceConnectionContext Context, CatalogSession Session)>
+        TestPluginSourceCoreAsync(WebDavSource source, IReadOnlyDictionary<string, string>? secretsOverride, CancellationToken token)
     {
         var provider = ResolvePluginProvider(source);
         var descriptor = provider.Descriptor;
@@ -470,35 +491,52 @@ public sealed partial class WebDavLibraryService
         var context = BuildPluginContext(draft, mergedSecrets);
         var session = await provider.AuthenticateAsync(context, token).ConfigureAwait(false);
         await provider.ProbeAsync(session, token).ConfigureAwait(false);
+        return (provider, context, session);
     }
 
-    public Task<List<RemoteTreeEntry>> ListPluginDirectoryAsync(
-        WebDavSource source,
-        IReadOnlyDictionary<string, string>? secretsOverride,
-        string path,
-        CancellationToken token)
+    // 会话随表单销毁，不能放入按来源 ID 索引的全局缓存：多个新建草稿的 ID 都是 0。
+    internal async Task<Func<string, CancellationToken, Task<List<RemoteTreeEntry>>>> OpenPluginFolderBrowserAsync(
+        WebDavSource source, IReadOnlyDictionary<string, string>? secretsOverride, CancellationToken token)
     {
-        List<RemoteTreeEntry> entries = [];
-        return RunSourceOperationAsync(async () =>
+        Func<string, CancellationToken, Task<List<RemoteTreeEntry>>>? browse = null;
+        await RunSourceOperationAsync(async () =>
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
-            if (ResolvePluginProvider(source) is not ITreeSourceProvider provider)
-                throw new WebDavException("SourceUnavailable");
-            var descriptor = provider.Descriptor;
-            string normalizedBaseUri = NormalizePluginBaseUri(source.BaseUri, descriptor);
-            WebDavSource? previous = source.Id == 0 ? null : await database.GetRemoteSourceAsync(source.Id).ConfigureAwait(false);
-            var config = SourceConfigJson.ParseStringMap(source.ProviderConfigJson);
-            var mergedSecrets = MergePluginSecrets(previous, source, normalizedBaseUri, config, secretsOverride, descriptor);
-            var draft = ClonePluginDraft(source, normalizedBaseUri, previous?.CredentialKey ?? source.CredentialKey, descriptor);
-            var session = await provider.AuthenticateAsync(BuildPluginContext(draft, mergedSecrets), linked.Token).ConfigureAwait(false);
-            string normalizedPath = provider.NormalizeRootPath(path);
-            await foreach (var entry in provider.ListDirectoryAsync(session, normalizedPath, linked.Token).ConfigureAwait(false))
-                entries.Add(entry);
-        }).ContinueWith(task =>
+            var (provider, context, session) = await TestPluginSourceCoreAsync(source, secretsOverride, linked.Token).ConfigureAwait(false);
+            if (provider is not ITreeSourceProvider tree) throw new WebDavException("SourceUnavailable");
+            var sessions = new CatalogProviders.SessionCache(provider.Descriptor.Id, session);
+            browse = (path, ct) => ListPluginFoldersAsync(tree, context, sessions, path, ct);
+        }).ConfigureAwait(false);
+        return browse!;
+    }
+
+    private async Task<List<RemoteTreeEntry>> ListPluginFoldersAsync(ITreeSourceProvider tree,
+        SourceConnectionContext context, CatalogProviders.SessionCache sessions, string path, CancellationToken token)
+    {
+        var folders = new List<RemoteTreeEntry>();
+        await RunSourceOperationAsync(async () =>
         {
-            task.GetAwaiter().GetResult();
-            return entries;
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
+            var current = ResolvePluginProvider(context.Source);
+            if (current.Descriptor.ContentHash != tree.Descriptor.ContentHash)
+                throw new WebDavException("SourceUnavailable");
+            var session = await sessions.ConnectPluginAsync(tree, () => context, linked.Token).ConfigureAwait(false);
+            try
+            {
+                await foreach (var entry in tree.ListDirectoryAsync(session, tree.NormalizeRootPath(path), linked.Token).ConfigureAwait(false))
+                {
+                    if (!entry.IsDirectory) continue;
+                    if (folders.Count == MaxPluginTreeDirectories) throw new WebDavException("InvalidDirectoryResponse");
+                    folders.Add(entry);
+                }
+            }
+            catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
+            {
+                sessions.Forget(session);
+                throw;
+            }
+        }).ConfigureAwait(false);
+        return folders;
     }
 
     private static WebDavSource ClonePluginDraft(WebDavSource source, string normalizedBaseUri, string credentialKey, MusicSourceProviderDescriptor descriptor) =>
@@ -901,10 +939,11 @@ public sealed partial class WebDavLibraryService
             _http.Dispose();
         }
 
-        private sealed class SessionCache(string providerId)
+        public sealed class SessionCache(string providerId, CatalogSession? initial = null)
         {
             private readonly SemaphoreSlim _gate = new(1, 1);
-            private CatalogSession? _session;
+            private CatalogSession? _session = initial;
+            public void Forget(CatalogSession expected) => Interlocked.CompareExchange(ref _session, null, expected);
             public string ProviderId { get; } = providerId;
 
             public async Task<CatalogSession> ConnectAsync(WebDavSource source, IRemoteMediaProvider provider, CancellationToken token)
@@ -943,7 +982,9 @@ public sealed partial class WebDavLibraryService
                     session = _session;
                     if (IsReusable(session)) return session!;
                     token.ThrowIfCancellationRequested();
-                    session = await provider.AuthenticateAsync(contextFactory(), token).ConfigureAwait(false);
+                    // 同步凭据库只在需要新会话时读取，不能阻塞可能来自 UI 的首个调用方。
+                    var context = await Task.Run(contextFactory, token).ConfigureAwait(false);
+                    session = await provider.AuthenticateAsync(context, token).ConfigureAwait(false);
                     Volatile.Write(ref _session, session);
                     return session;
                 }

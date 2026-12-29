@@ -36,14 +36,18 @@ public sealed partial class WebDavSourcesControl : UserControl
     private async Task EditAsync(WebDavSource? source, RemoteSourceKind kind, string? providerId)
     {
         if (_editing) return;
+        var library = App.Services.GetRequiredService<WebDavLibraryService>();
         _editing = true;
         try
         {
+            var savedKeys = source is { IsPlugin: true } ? await library.GetSavedPluginSecretKeysAsync(source) : null;
+            if (!IsLoaded || library.StoppingToken.IsCancellationRequested) return;
             using var form = new WebDavConnectionViewModel(App.Services.GetRequiredService<WebDavTransport>(),
-                App.Services.GetRequiredService<WebDavLibraryService>(), source, kind, providerId);
+                library, source, kind, providerId, savedKeys);
             await new WebDavConnectionDialog(form, ViewModel.TryQueueSourceSave, ViewModel.TryQueuePluginSourceSave)
                 .ShowThemedAsync(XamlRoot);
         }
+        catch (OperationCanceledException) when (!IsLoaded || library.StoppingToken.IsCancellationRequested) { }
         finally { _editing = false; }
     }
 }

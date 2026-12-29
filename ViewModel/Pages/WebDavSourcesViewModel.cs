@@ -84,8 +84,8 @@ public partial class WebDavSourcesViewModel : ObservableObject
         App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
         {
             if (_stopped) return;
+            // 目录诊断也会在无可用插件变更时更新。来源行统一由 SourcesChanged 刷新。
             RefreshPluginDiagnostics();
-            _ = LoadAsync(refreshCacheSize: false);
         });
     }
 
@@ -144,7 +144,6 @@ public partial class WebDavSourcesViewModel : ObservableObject
                 _loaded = true;
                 _app.State.Preferences.PropertyChanged += OnPreferencesChanged;
             }
-            RefreshPluginDiagnostics();
             if (refreshCacheSize) await RefreshCacheSizeAsync();
         }
         catch { Status = ToolUtils.GetString("WebDavErrorConnectionFailed"); }

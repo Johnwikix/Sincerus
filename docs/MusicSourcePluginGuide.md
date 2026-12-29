@@ -82,3 +82,52 @@ export async function readLyrics(ctx, input)          // 可选：返回 { candi
   - `{{secretJson:key}}`：JSON 字符串内容转义后替换（适用于 JSON 请求体中的字符串字面量，防止引号/反斜杠破坏 JSON）。
   - `{{secretUri:key}}`：URI 编码后替换（适用于查询参数）。
 - 占位符仅在请求目标命中用户服务器或 `permissions.hosts` 白名单时展开，绝不会发送到未授权主机或跨源重定向目标。
+
+## 5. 通过本地工具导入 LX 脚本
+
+本节适用于使用 LX 事件接口的脚本。播放器不自动运行裸 `.js`。先阅读代码，确认服务和媒体均已获得使用授权，再从仓库根目录用 PowerShell 7 运行 [Import-LxSource.ps1](../_tools/LxSource/Import-LxSource.ps1)。转换在本机完成，不联网、不执行输入脚本。工具生成标准 v2 插件目录，保留原有沙箱和网络限制。
+
+### 5.1 用示例目录搜索并播放本机测试音调
+
+1. 在第一个 PowerShell 窗口运行以下命令。服务仅监听本机，提供固定的 JSON 路由和仓库测试音调。按 Ctrl+C 停止。
+
+```powershell
+./_tools/LxSource/Serve-TestTone.ps1
+```
+
+2. 在第二个窗口运行以下命令。请先核对 [示例脚本](../_tools/LxSource/example/test-source.js) 和 [本地目录](../_tools/LxSource/example/tracks.json)。`-Reviewed` 表示你已经审阅输入。输出目录可按需改到“音乐来源 → 添加来源 → 打开来源插件目录”显示的位置。
+
+```powershell
+$root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPlayer/SourcePlugins'
+./_tools/LxSource/Import-LxSource.ps1 -Name local -ScriptPath './_tools/LxSource/example/test-source.js' -Catalog './_tools/LxSource/example/tracks.json' -UseOwnServer -OutputRoot $root -Reviewed
+```
+
+3. 在播放器的“音乐来源”中添加 `LX · local`，核对服务地址与私网权限，填入 `http://127.0.0.1:51947/`。测试连接并保存。打开“发现”页搜索 `Local tone`，或允许来源参与全局搜索后使用全局搜索。点击搜索结果播放。该示例的 `kw` 和 `test001` 只是本机测试标识。
+4. 传入 `-Catalog` 会创建 `ondemand` 来源。搜索范围限于导入的 JSON 数组，支持 1–2,000 条记录，每条包含 `source`、字符串 `id`、`title`，可选 `artist` 和 `album`。目录和每个脚本都须满足 512 KiB 限额。平台代码支持 `kw`、`kg`、`tx`、`wy`、`mg`。ID 为 1–128 个 ASCII 字母、数字、短横线或下划线，组合键不能重复。
+
+### 5.2 为已有搜索来源添加独立解析器
+
+对于已审核的公网脚本，把以下路径和示例域名换成实际获准使用的脚本、接口和媒体域名。公网模式仅接受精确主机名，最多 32 个。请勿为解决公网连接问题启用私网权限。`-UseOwnServer` 供自建服务使用，只授权在界面填写的同源服务，不能和 `-AllowedHost` 同时使用。
+
+```powershell
+$root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPlayer/SourcePlugins'
+./_tools/LxSource/Import-LxSource.ps1 -Name approved -ScriptPath './reviewed/latest.js' -AllowedHost @('api.example.org','media.example.org') -OutputRoot $root -Reviewed
+```
+
+省略 `-Catalog` 会创建 `resolver` 来源。添加并测试该来源后，已有在线搜索插件可在曲目 `extraMeta` 字符串中显式提供可与解析器共享的标识，例如 `JSON.stringify({ lx: { source: "kw", id: "test001" } })`。主来源解析失败并触发回退时，宿主会把这两个值传给 `resolverQuery.platformHint` 和 `externalIdHint`。缺标识时 LX 解析器返回无匹配，不按标题猜 ID。此模式本身不提供搜索。
+
+静态转换成功只表示生成了目录。脚本、适配器或目录内容发生变化会产生新插件 ID，请重新添加来源并停用旧配置。工具不会覆盖已有目录。上游脚本内的硬编码凭据或敏感内容不会被自动移除，不应把这类文件提交或分享。
+
+### 5.3 兼容范围与故障判断
+
+- 连接测试只校验离线初始化。适配器要求 `inited` 声明支持 `musicUrl` 的平台并注册 `request` 处理器。初始化期间拒绝网络访问，等待异步注册最多约 1.5 秒。解析阶段使用 `ctx.http.request`，支持 GET、HEAD、POST 的文本和 JSON 回调。域名限制、请求上限、重定向限制和原生播放器格式限制仍生效。
+- 支持有限的定时回调和 MD5，未实现完整 LX 工具库、浏览器 API、远程更新、动态代码编译和额外加密接口。`ctx.delay(ms)` 在单次调用内最多 32 次，总等待窗口约 10 秒，调用结束时取消尚未完成的延迟。脚本的单次取消操作抑制其回调，底层 HTTP 由宿主在整次调用结束或超时时取消。
+- 核对 [pdone/lx-music-source 固定快照](https://github.com/pdone/lx-music-source/tree/d078706ccc26956d9141044c6e5195ba8e833958) 的 19 个 `latest.js`。17 个可静态转换，15 个在屏蔽所有网络和用户配置的隔离宿主中通过初始化。未测试这些外部服务的实际取链、媒体可用性或解码。
+
+| 阶段 | 样本 | 结果 |
+| --- | --- | --- |
+| 离线初始化通过 | allinone、changqing、doubao、feichangdao、flower、grass、helloworld、huanyin、huibq、jiexiang、qdy、qingliang、suyin、xinghai、xinglan | 已注册目标事件和支持的平台 |
+| 转换拒绝 | fish、hyw | 分别为脚本 686,153 字节超限、使用动态编译 |
+| 初始化拒绝 | juhe、yuningxi | 前者依赖远端 `/init.conf`，后者触发 `PluginMemoryLimit` |
+
+开发者可在独立目录上运行 `dotnet run --project ./_tools/SourcePluginRegression -c Release -- --lx-preflight <已审核的转换目录根路径>`。该模式使用生产扫描器、Jint 及拒绝全部网络目的地的权限，仅做初始化，任一失败时返回非零退出码。普通导入无需回归工程或 .NET SDK。

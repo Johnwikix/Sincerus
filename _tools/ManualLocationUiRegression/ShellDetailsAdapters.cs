@@ -16,6 +16,7 @@ public sealed partial class MainPage : Page
     {
         CreatePage = type => type == typeof(MusicBrowsePage) ? new MusicBrowsePage() :
             type == typeof(FolderBrowsePage) ? new FolderBrowsePage() :
+            type == typeof(HomePage) ? new HomePage() :
             type == typeof(Page) ? new Page() : throw new ArgumentOutOfRangeException(nameof(type))
     };
     private readonly ContentControl PlaybackHost = new() { Visibility = Visibility.Collapsed };
@@ -31,6 +32,7 @@ public sealed partial class MainPage : Page
     private bool _isPageTransitioning;
     private FixtureShellViewModel? _viewModel;
     public FixtureShellViewModel ViewModel => _viewModel ??= new(App.Services.GetRequiredService<AppViewModel>());
+    internal bool NavigateHomeForFixture() => NavigateTo(typeof(HomePage));
     public BrowseHost ShellFrame => MainFrame;
     public NavigationView ShellNavigation => NavigationViewControl;
     public MusicBrowsePage? CurrentLibraryPage => MainFrame.Content as MusicBrowsePage;
@@ -64,6 +66,15 @@ public sealed partial class MainPage : Page
     }
 }
 public sealed class FixtureShellViewModel(AppViewModel app) { public AppViewModel AppViewModel { get; } = app; }
+public sealed class DiscoverPage : Page
+{
+    public FixtureDiscoverState ViewModel { get; } = new();
+}
+public sealed class FixtureDiscoverState
+{
+    public bool IsInDetailMode { get; set; }
+    public void SubmitExternalSearch(string query) => throw new NotSupportedException();
+}
 public sealed class HomePage : Page { public void SetExternalDetailsVisible(bool value) { } }
 public sealed class PlayListPage : Page { public FixturePlaylistState ViewModel { get; } = new(); }
 public sealed class FixturePlaylistState { public bool IsInDetailMode { get; set; } }

@@ -41,29 +41,51 @@ internal sealed class HostHttpProxy : IDisposable
     private readonly HttpClient _publicOnlyClient;
     private readonly HttpClient _privateAllowedClient;
 
-    public HostHttpProxy()
+    public HostHttpProxy() : this(HttpClient.DefaultProxy) { }
+
+    internal HostHttpProxy(IWebProxy systemProxy)
     {
-        _publicOnlyClient = CreateClient(allowPrivateNetwork: false);
-        _privateAllowedClient = CreateClient(allowPrivateNetwork: true);
+        _publicOnlyClient = CreateClient(systemProxy, allowPrivateNetwork: false);
+        _privateAllowedClient = CreateClient(systemProxy, allowPrivateNetwork: true);
     }
 
-    private static HttpClient CreateClient(bool allowPrivateNetwork)
+    private static HttpClient CreateClient(IWebProxy systemProxy, bool allowPrivateNetwork)
     {
         var handler = new SocketsHttpHandler
         {
+            Proxy = systemProxy,
             AllowAutoRedirect = false,
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.None,
             MaxResponseDrainSize = 0,
             ConnectTimeout = TimeSpan.FromSeconds(8),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-            ConnectCallback = (context, token) => ConnectValidatedAsync(context, allowPrivateNetwork, token)
+            ConnectCallback = (context, token) => ConnectValidatedAsync(context, systemProxy, allowPrivateNetwork, token)
         };
         return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
+    // The socket endpoint may be the user's system proxy. Only the exact proxy
+    // chosen by the host for this destination can be a private transport hop.
+    // ValidateAddressPolicyAsync still checks the destination on every redirect.
+    internal static bool IsSystemProxyHop(IWebProxy systemProxy, HttpRequestMessage request, DnsEndPoint endpoint)
+    {
+        Uri? destination = request.RequestUri;
+        if (request.Method == HttpMethod.Connect &&
+            request.Headers.Host is { Length: > 0 } authority &&
+            Uri.TryCreate("https://" + authority, UriKind.Absolute, out var tunnel))
+            destination = tunnel;
+        if (destination is null || systemProxy.IsBypassed(destination))
+            return false;
+        Uri? selected = systemProxy.GetProxy(destination);
+        return selected is not null && !WebDavTransport.SameOrigin(selected, destination)
+            && selected.Port == endpoint.Port
+            && string.Equals(selected.IdnHost, endpoint.Host, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async ValueTask<Stream> ConnectValidatedAsync(
         SocketsHttpConnectionContext context,
+        IWebProxy systemProxy,
         bool allowPrivateNetwork,
         CancellationToken token)
     {
@@ -80,16 +102,16 @@ internal sealed class HostHttpProxy : IDisposable
         if (addresses.Length == 0)
             throw new WebDavException("ConnectionFailed");
 
-        List<IPAddress>? allowed = null;
         foreach (var ip in addresses)
         {
-            if (IsBlockedIpAddress(ip, allowPrivateNetwork))
+            if (!IsBlockedIpAddress(ip, allowPrivateNetwork)) continue;
+            if (IsBlockedIpAddress(ip, allowPrivateNetwork: true) ||
+                !IsSystemProxyHop(systemProxy, context.InitialRequestMessage, context.DnsEndPoint))
                 throw new WebDavException("PluginHostBlocked");
-            (allowed ??= []).Add(ip);
         }
 
         Exception? lastError = null;
-        foreach (var ip in allowed!)
+        foreach (var ip in addresses)
         {
             var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
@@ -97,9 +119,10 @@ internal sealed class HostHttpProxy : IDisposable
                 await socket.ConnectAsync(new IPEndPoint(ip, context.DnsEndPoint.Port), token).ConfigureAwait(false);
                 return new NetworkStream(socket, ownsSocket: true);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+            catch (Exception ex)
             {
                 socket.Dispose();
+                if (ex is OperationCanceledException && token.IsCancellationRequested) throw;
                 lastError = ex;
             }
         }

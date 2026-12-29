@@ -51,7 +51,9 @@ internal sealed partial class CatalogServiceApp : Application
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         try
         {
-            if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_LIBRARY_PUBLICATION") == "1")
+            if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_PLUGIN_FORM") == "1")
+                await VerifyPluginFormAsync(window.DispatcherQueue, directory.FullName, deadline.Token);
+            else if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_LIBRARY_PUBLICATION") == "1")
                 await VerifyLibraryPublicationAsync((Grid)window.Content, window.DispatcherQueue, directory.FullName);
             else if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_LOCAL_SAVE_AND_SCAN") == "1")
                 await VerifyLocalSaveAndScanAsync(window.DispatcherQueue, directory.FullName, deadline.Token);
@@ -84,6 +86,109 @@ internal sealed partial class CatalogServiceApp : Application
             window.Close();
             Exit();
         }
+    }
+
+    private static async Task VerifyPluginFormAsync(DispatcherQueue dispatcher, string directory, CancellationToken token)
+    {
+        var sqlite = await OpenAsync(directory, mustBeFresh: true);
+        try
+        {
+            using var transport = new WebDavTransport();
+            var database = await InitializeAsync(sqlite);
+            var registry = new MusicSourceProviderRegistry();
+            var provider = new FolderProvider();
+            string id = provider.Descriptor.Id;
+            registry.ReplacePlugins([provider.Descriptor], new Dictionary<string, IMusicSourceProvider> { [id] = provider },
+                new HashSet<string> { id });
+            var service = new WebDavLibraryService(database, transport, new RemoteAudioCache(),
+                NullLogger<WebDavLibraryService>.Instance, registry);
+            try
+            {
+                using var form = new WebDavConnectionViewModel(transport, service, null, RemoteSourceKind.Plugin, id) { Name = "Folders" };
+                bool offThread = false;
+                form.Folders.CollectionChanged += (_, _) => offThread |= !dispatcher.HasThreadAccess;
+                var url = form.PluginFields.Single();
+                url.TextValue = "http://fixture";
+                await form.ConnectCommand.ExecuteAsync(null).WaitAsync(token);
+                var branch = form.Folders.Single().Children.Single();
+                await form.LoadChildrenAsync(branch).WaitAsync(token);
+                Check(!offThread && branch.Children.Count == 1 && provider.Authentications == 1, "folder login or UI dispatch");
+                Check(form.TryPreparePluginSave(out var source, out _) && source.BaseUri == "http://fixture/" &&
+                    SourceConfigJson.ParseStringMap(source.ProviderConfigJson)["baseUri"] == source.BaseUri, "noncanonical draft");
+                source.ProviderConfigJson = """{"baseUri":"http://fixture"}""";
+                await database.SaveWebDavSourceAsync(source);
+                using var edit = new WebDavConnectionViewModel(transport, service, source) { Enabled = false };
+                Check(edit.TryPreparePluginSave(out var disabled, out _) && !disabled.Enabled && disabled.Roots == source.Roots,
+                    "existing noncanonical JSON forced login");
+                edit.PluginFields.Single().TextValue = "http://changed";
+                Check(!edit.TryPreparePluginSave(out _, out _), "new endpoint reused old authentication");
+
+                var pending = form.LoadChildrenAsync(branch.Children.Single());
+                await provider.Started.Task.WaitAsync(token);
+                url.TextValue = "http://changed";
+                await pending.WaitAsync(token);
+                Check(form.Folders.Count == 0 && provider.Cancelled && !form.TryPreparePluginSave(out _, out _),
+                    "edited draft retained an earlier request");
+                await form.ConnectCommand.ExecuteAsync(null).WaitAsync(token);
+                Check(provider.Authentications == 2 && form.Folders.Count == 1, "reconnect after cancellation");
+                var next = form.Folders.Single().Children.Single();
+                await form.LoadChildrenAsync(next);
+                provider.Reset();
+                var closing = form.LoadChildrenAsync(next.Children.Single());
+                await provider.Started.Task.WaitAsync(token);
+                form.Dispose();
+                await closing.WaitAsync(token);
+                Check(provider.Cancelled && !form.CanSubmit, "closing retained a live folder read");
+                Log("PASS plugin form authentication, folder filtering, canonical URI, edit and close cancellation");
+            }
+            finally { await service.StopAsync(); }
+        }
+        finally { await sqlite.CloseAsync(); }
+    }
+
+    private sealed class FolderProvider : ITreeSourceProvider
+    {
+        public int Authentications;
+        public bool Cancelled;
+        public TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public MusicSourceProviderDescriptor Descriptor { get; } = new("test.tree", false, MusicSourceProviderStatus.Ready,
+            "1", "test", "", SourceCatalogMode.Tree, new Dictionary<string, string>(), new Dictionary<string, string>(),
+            MusicSourcePermissions.UserServerDefault, new MusicSourceProviderCapabilities(),
+            [new SourceConfigFieldDefinition("baseUri", SourceConfigFieldType.Url, new Dictionary<string, string>(), Required: true)]);
+
+        public void Reset()
+        {
+            Cancelled = false;
+            Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public Task<CatalogSession> AuthenticateAsync(SourceConnectionContext context, CancellationToken token)
+        {
+            Interlocked.Increment(ref Authentications);
+            return Task.FromResult(new CatalogSession(new Uri(context.Source.BaseUri), "", ""));
+        }
+
+        public Task ProbeAsync(CatalogSession session, CancellationToken token) => Task.CompletedTask;
+        public string NormalizeRootPath(string path) => path;
+        public async IAsyncEnumerable<RemoteTreeEntry> ListDirectoryAsync(CatalogSession session, string path,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        {
+            await Task.Yield();
+            if (path == "/folder/folder/")
+            {
+                Started.TrySetResult();
+                try { await Task.Delay(Timeout.Infinite, token); }
+                finally { Cancelled = token.IsCancellationRequested; }
+            }
+            for (int i = 0; i < 500; i++) yield return new("file", path + i, "sample", false, 0, "", null);
+            yield return new("folder", path + "folder/", "folder", true, 0, "", null);
+        }
+
+        public Task<WebDavResponse> OpenAudioAsync(CatalogSession session, string trackId, long? start, long? end,
+            bool foreground, CancellationToken token) => throw new NotSupportedException();
+        public Task<WebDavResponse> OpenFileAsync(CatalogSession session, string path, long? start, long? end,
+            bool foreground, CancellationToken token) => throw new NotSupportedException();
     }
 
     private static async Task VerifyLibraryPublicationAsync(Grid host, DispatcherQueue dispatcher, string directory)

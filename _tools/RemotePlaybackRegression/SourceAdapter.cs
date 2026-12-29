@@ -10,7 +10,7 @@ namespace WinUIMusicPlayer.Services
     public sealed class MusicDatabaseService
     {
         public List<PlayListMusicItem> GetMusicByPlayListIdFromMem(int playlistId, int sourceScope) => throw new NotSupportedException();
-        public Task<List<WebDavSource>> GetRemoteSourcesAsync() => Task.FromResult<List<WebDavSource>>([new(10)]);
+        public Task<List<WebDavSource>> GetRemoteSourcesAsync() => Task.FromResult<List<WebDavSource>>([new() { Id = 10 }]);
     }
     public sealed partial class WebDavLibraryService(MusicDatabaseService database, WebDavTransport transport,
         RemoteAudioCache cache, ILogger<WebDavLibraryService> logger) : IAsyncDisposable
@@ -31,14 +31,17 @@ namespace WinUIMusicPlayer.Services
         internal WebDavConnection? LiveConnection;
         internal readonly Dictionary<int, LiveTrack> LiveSources = [];
         internal TaskCompletionSource? StalledPreload;
-        internal sealed record LiveTrack(RemoteSourceKind Kind, TrackRow Row, Func<CancellationToken, Task> Probe,
+        internal sealed record LiveTrack(RemoteSourceKind Kind, RemoteTrack Row, Func<CancellationToken, Task> Probe,
             Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Open);
-        public sealed record TrackRow(WebDavEntry Entry, bool Missing, string Extension, string ResourcePath)
+        public static RemoteTrack CreateTrack(int sourceId, WebDavEntry entry, bool missing, string extension, string path) => new()
         {
-            public string Href => Entry.Href;
-            public string ETag => Entry.ETag;
-            public long Length => Entry.Length;
-        }
+            SourceId = sourceId, Href = entry.Href, ETag = entry.ETag, Length = entry.Length,
+            Modified = entry.Modified?.ToString("O") ?? "", Missing = missing, Extension = extension, ResourcePath = path
+        };
+        internal RemoteSources.SourcePluginHealthState GetSourceHealth(WebDavSource source) =>
+            RemoteSources.SourcePluginHealthState.Ready;
+        internal Task<bool> TryBindPluginAudioVersionAsync(WebDavSource source, WebDavEntry entry, string etag, CancellationToken token)
+            => Task.FromResult(false);
         public int Connects;
         public event Action<int, bool>? SourceAvailabilityChanged;
         internal event Action<int, bool>? PlaybackSourceChanged;
@@ -50,20 +53,20 @@ namespace WinUIMusicPlayer.Services
             if (RejectCredentials) throw new InvalidOperationException("cached playback requested credentials");
             return LiveConnection ?? new(new Uri(Root), "", "");
         }
-        public Task<(WebDavSource Source, TrackRow Track)> ResolveAsync(Music music)
+        public Task<(WebDavSource Source, RemoteTrack Track)> ResolveAsync(Music music)
         {
             if (music.Id == MissingTrack)
-                return Task.FromException<(WebDavSource, TrackRow)>(new WebDavException("ResourceMissing"));
+                return Task.FromException<(WebDavSource, RemoteTrack)>(new WebDavException("ResourceMissing"));
             if (LiveSources.TryGetValue(music.SourceId, out var configured))
-                return Task.FromResult((new WebDavSource(music.SourceId) { Kind = configured.Kind }, configured.Row));
-            return Task.FromResult((new WebDavSource(music.SourceId) { Kind = SourceKind },
-                new TrackRow(Entry, music.Id == MissingAtOrigin, Extension, music.Path)));
+                return Task.FromResult((new WebDavSource { Id = music.SourceId, Kind = configured.Kind }, configured.Row));
+            return Task.FromResult((new WebDavSource { Id = music.SourceId, Kind = SourceKind },
+                CreateTrack(music.SourceId, Entry, music.Id == MissingAtOrigin, Extension, music.Path)));
         }
-        public static string GetResourceIdentity(TrackRow track) => track.ResourcePath;
+        public static string GetResourceIdentity(RemoteTrack track) => RemoteTrackResource.Identity(track);
         private Task<bool> IsCurrentSourceAsync(WebDavSource source) => Task.FromResult(true);
         private Task ProbeCatalogAsync(WebDavSource source, CancellationToken token) =>
             CatalogProbe?.Invoke(token) ?? (LiveSources.TryGetValue(source.Id, out var live) ? live.Probe(token) : transport.ProbeAsync(Connect(source), token));
-        public Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> CreateAudioOpener(WebDavSource source, TrackRow track)
+        public Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> CreateAudioOpener(WebDavSource source, RemoteTrack track)
         {
             var connection = new Lazy<WebDavConnection>(() => Connect(source));
             return async (start, end, foreground, token) =>
@@ -83,7 +86,7 @@ namespace WinUIMusicPlayer.Services
                 return await transport.OpenAsync(connection.Value, track.Href, start, end, foreground, token).ConfigureAwait(false);
             };
         }
-        public static WebDavEntry ToEntry(TrackRow track) => track.Entry;
+        public static WebDavEntry ToEntry(RemoteTrack track) => RemoteTrackResource.Entry(track);
         public async ValueTask DisposeAsync()
         {
             _stop.Cancel();

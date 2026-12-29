@@ -60,5 +60,14 @@ namespace WinUIMusicPlayer.View.SubView
     public sealed partial class WebDavSourcesControl : UserControl
     {
         public Task ShowAddAsync(RemoteSourceKind kind) => Task.CompletedTask;
+        public Task ShowAddPluginAsync(string providerId) => throw new NotSupportedException();
+    }
+}
+namespace WinUIMusicPlayer.Services.SourcePlugins
+{
+    public sealed class MusicSourcePluginService
+    {
+        public Task OpenPluginsFolderAsync() => throw new NotSupportedException();
+        public Task RefreshAsync() => throw new NotSupportedException();
     }
 }

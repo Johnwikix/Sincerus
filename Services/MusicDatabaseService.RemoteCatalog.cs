@@ -62,6 +62,9 @@ public partial class MusicDatabaseService
                 token.ThrowIfCancellationRequested();
                 var remote = db.FindWithQuery<RemoteTrack>(
                     "SELECT * FROM RemoteTrack WHERE SourceId=? AND Href=? COLLATE BINARY", source.Id, track.Id);
+                // Reuse the scan marker instead of retaining a second in-memory index of the full catalog.
+                if (source.Kind == RemoteSourceKind.Plugin && remote?.SeenRun == run)
+                    throw new WebDavException("InvalidDirectoryResponse");
                 var music = remote is null ? null : db.Find<Music>(remote.MusicId);
                 string folder = track.AlbumId.Length == 0 ? root : root + Uri.EscapeDataString(track.AlbumId);
                 string folderName = track.AlbumId.Length == 0 ? source.Name : source.Name + " / " + track.Album;

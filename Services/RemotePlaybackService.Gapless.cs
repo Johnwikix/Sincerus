@@ -86,8 +86,14 @@ public sealed partial class RemotePlaybackService
             token.ThrowIfCancellationRequested();
             bool probeRange = !target.IsLiveStream && target.CanSeek && source.Kind != RemoteSourceKind.WebDav;
             bool cacheOnly = !target.IsEphemeral && (trackMissing || (speculative && library.IsSourceOffline(source.Id)));
+            Func<string, CancellationToken, Task<bool>>? bindMediaVersion = null;
+            if (!target.IsEphemeral && source.Kind == RemoteSourceKind.Plugin && entry.IsPluginFile &&
+                (entry.ETag.Length == 0 || entry.HasMediaVersion))
+                bindMediaVersion = (version, ct) => library.TryBindPluginAudioVersionAsync(source, entry, version, ct);
+
             var session = await RemoteReadSession.CreateAsync(opener, entry, cache, target.ResourceIdentity, probeRange, token,
-                speculative, cacheOnly: cacheOnly, allowCache: !target.IsEphemeral).ConfigureAwait(false);
+                speculative, cacheOnly: cacheOnly, allowCache: !target.IsEphemeral,
+                bindMediaVersion: bindMediaVersion, configurationRevision: source.ConfigurationRevision).ConfigureAwait(false);
             bridge = new WebDavPlaybackBridge(session, speculative);
             if (!speculative && !session.HasCompleteCache && library.IsSourceOffline(source.Id) &&
                 !await library.EnsureAvailableAsync(source, token).ConfigureAwait(false))

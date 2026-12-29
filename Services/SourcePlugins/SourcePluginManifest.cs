@@ -402,7 +402,7 @@ internal sealed class PluginTreeEntryDto
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
-    [JsonPropertyName("isDirectory")]
+    [JsonRequired, JsonPropertyName("isDirectory")]
     public bool IsDirectory { get; set; }
 
     [JsonPropertyName("length")]

@@ -72,7 +72,6 @@ public sealed class OnlineDiscoveryService : IDisposable
         _logger = logger;
 
         _library.SourcesChanged += OnSourcesOrPluginsChanged;
-        MusicSourceProviderRegistry.Default.CatalogChanged += OnSourcesOrPluginsChanged;
         _database.PinnedRadioStationsChanged += OnPinnedStationsChanged;
     }
 
@@ -413,7 +412,6 @@ public sealed class OnlineDiscoveryService : IDisposable
         if (_disposed) return;
         _disposed = true;
         _library.SourcesChanged -= OnSourcesOrPluginsChanged;
-        MusicSourceProviderRegistry.Default.CatalogChanged -= OnSourcesOrPluginsChanged;
         _database.PinnedRadioStationsChanged -= OnPinnedStationsChanged;
         _browseCache.Clear();
     }

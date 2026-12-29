@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
@@ -13,6 +14,7 @@ using Jint.Native.Object;
 using Jint.Native.Promise;
 using Jint.Runtime;
 using Jint.Runtime.Interop;
+using Jint.Runtime.Descriptors;
 using Microsoft.Extensions.Logging;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
@@ -105,26 +107,29 @@ internal sealed class JintPluginRuntimePool : IDisposable
         string probeKey = $"{pluginId}|{contentHash}";
         string bucketKey = lane == PluginExecutionLane.Interactive ? pluginId + "#interactive" : pluginId + "#background";
 
-        bool startedProbe = _probedKeys.TryAdd(probeKey, 0);
-        if (startedProbe) _beginProbe?.Invoke(pluginId, contentHash);
-
+        token.ThrowIfCancellationRequested();
+        // Reject a stale provider during the service's asynchronous quarantine/rescan.
+        if (_consecutiveFatals.TryGetValue(probeKey, out int failures) && failures >= FatalFailuresBeforeQuarantine)
+            throw new WebDavException("PluginQuarantined");
         var bucket = _buckets.GetOrAdd(bucketKey, static _ => new PluginPoolBucket());
-        var slot = await bucket.AcquireAsync(payload, maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
+        bool startedProbe = _probedKeys.TryAdd(probeKey, 0);
+        EngineSlot? slot = null;
         bool discardSlot = false;
-
         try
         {
+            if (startedProbe) _beginProbe?.Invoke(pluginId, contentHash);
+            // Import executes top-level JS. Count failures and honor cancellation just like an export.
+            slot = await bucket.AcquireAsync(payload, maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
             string? result = await ExecuteOnSlotAsync(
                 slot, payload, exportName, envelope, connectionContext,
                 maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
-            _consecutiveFatals.TryRemove(probeKey, out _);
-            if (startedProbe) _markProbeHealthy?.Invoke(pluginId, contentHash);
+            if (_consecutiveFatals.TryGetValue(probeKey, out int previous) && previous < FatalFailuresBeforeQuarantine)
+                _consecutiveFatals.TryRemove(new KeyValuePair<string, int>(probeKey, previous));
             return result;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             discardSlot = true;
-            if (startedProbe) _markProbeHealthy?.Invoke(pluginId, contentHash);
             throw;
         }
         catch (PluginTimeoutException ex)
@@ -151,9 +156,10 @@ internal sealed class JintPluginRuntimePool : IDisposable
             RecordFatal(pluginId, contentHash, probeKey, "Regular expression execution timed out.", immediate: false);
             throw new WebDavException("PluginTimeout");
         }
-        catch (WebDavException)
+        catch (WebDavException ex)
         {
-            if (startedProbe) _markProbeHealthy?.Invoke(pluginId, contentHash);
+            if (slot is null && ex.Code == "PluginInvalid")
+                RecordFatal(pluginId, contentHash, probeKey, "Invalid module.", immediate: false);
             throw;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -161,11 +167,13 @@ internal sealed class JintPluginRuntimePool : IDisposable
             discardSlot = true;
             _logger.LogWarning("Source plugin {PluginId} export {Export} failed ({ExceptionType})", pluginId, exportName, ex.GetType().Name);
             RecordFatal(pluginId, contentHash, probeKey, $"Runtime error: {ex.GetType().Name}", immediate: false);
-            throw new WebDavException("ConnectionFailed");
+            throw new WebDavException(slot is null ? "PluginInvalid" : "ConnectionFailed");
         }
         finally
         {
-            bucket.Release(slot, discardSlot);
+            if (slot is not null) bucket.Release(slot, discardSlot);
+            // Every handled outcome clears its own crash marker, including failed imports.
+            if (startedProbe) _markProbeHealthy?.Invoke(pluginId, contentHash);
         }
     }
 
@@ -268,10 +276,18 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 if (pendingOps.Count == 0)
                     throw new WebDavException("InvalidDirectoryResponse");
 
-                Task[] tasks = new Task[pendingOps.Count];
-                for (int i = 0; i < pendingOps.Count; i++) tasks[i] = pendingOps[i].Task;
-
-                await Task.WhenAny(tasks).WaitAsync(token).ConfigureAwait(false);
+                if (pendingOps.Count == 1)
+                {
+                    // Preserve fault translation in SettleHostOp, including certificate prompts.
+                    await pendingOps[0].Task.WaitAsync(token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+                else
+                {
+                    Task[] tasks = new Task[pendingOps.Count];
+                    for (int i = 0; i < pendingOps.Count; i++) tasks[i] = pendingOps[i].Task;
+                    await Task.WhenAny(tasks).WaitAsync(token).ConfigureAwait(false);
+                }
+                token.ThrowIfCancellationRequested();
 
                 constraint.BeginJsSlice();
                 try
@@ -410,29 +426,29 @@ internal sealed class JintPluginRuntimePool : IDisposable
         }));
         ctx.FastSetDataProperty("http", httpObj);
 
-        // ctx.crypto
-        var cryptoObj = new JsObject(engine);
-        cryptoObj.FastSetDataProperty("md5", new ClrFunction(engine, "md5", (_, args) =>
-            new JsString(HostCryptoHost.Md5Hex(ArgText(args, 0)))));
-        cryptoObj.FastSetDataProperty("sha256", new ClrFunction(engine, "sha256", (_, args) =>
-            new JsString(HostCryptoHost.Sha256Hex(ArgText(args, 0)))));
-        cryptoObj.FastSetDataProperty("hmacSha256", new ClrFunction(engine, "hmacSha256", (_, args) =>
-            new JsString(HostCryptoHost.HmacSha256Hex(ArgText(args, 0), ArgText(args, 1)))));
-        cryptoObj.FastSetDataProperty("md5Secret", new ClrFunction(engine, "md5Secret", (_, args) =>
-            new JsString(HostCryptoHost.Md5Hex(ArgText(args, 0), connectionContext.Secrets))));
-        cryptoObj.FastSetDataProperty("sha256Secret", new ClrFunction(engine, "sha256Secret", (_, args) =>
-            new JsString(HostCryptoHost.Sha256Hex(ArgText(args, 0), connectionContext.Secrets))));
-        cryptoObj.FastSetDataProperty("hmacSha256Secret", new ClrFunction(engine, "hmacSha256Secret", (_, args) =>
-            new JsString(HostCryptoHost.HmacSha256Hex(ArgText(args, 0), ArgText(args, 1), connectionContext.Secrets))));
-        cryptoObj.FastSetDataProperty("randomHex", new ClrFunction(engine, "randomHex", (_, args) =>
-            new JsString(HostCryptoHost.RandomHex(args.Length > 0 && args[0].IsNumber() ? (int)args[0].AsNumber() : 16))));
-        cryptoObj.FastSetDataProperty("base64Encode", new ClrFunction(engine, "base64Encode", (_, args) =>
-            new JsString(HostCryptoHost.Base64Encode(ArgText(args, 0)))));
-        cryptoObj.FastSetDataProperty("base64EncodeSecret", new ClrFunction(engine, "base64EncodeSecret", (_, args) =>
-            new JsString(HostCryptoHost.Base64Encode(ArgText(args, 0), connectionContext.Secrets))));
-        cryptoObj.FastSetDataProperty("base64Decode", new ClrFunction(engine, "base64Decode", (_, args) =>
-            new JsString(HostCryptoHost.Base64Decode(ArgText(args, 0)))));
-        ctx.FastSetDataProperty("crypto", cryptoObj);
+        // LX adapters use bounded delays for request timeouts. Drain callbacks only
+        // on the owning engine's promise pump and cancel all timers when the call ends.
+        int delayCount = 0;
+        long delayStart = 0;
+        ctx.FastSetDataProperty("delay", new ClrFunction(engine, "delay", (_, args) =>
+        {
+            if (args.Length != 1 || !args[0].IsNumber() || !double.IsFinite(args[0].AsNumber()) || ++delayCount > 32)
+                throw new JavaScriptException(CreateCodedError(engine, "PluginTimeout", "Invalid or excessive delay."));
+            if (delayCount == 1) delayStart = Stopwatch.GetTimestamp();
+            double remaining = 10000 - Stopwatch.GetElapsedTime(delayStart).TotalMilliseconds;
+            if (remaining <= 0)
+                throw new JavaScriptException(CreateCodedError(engine, "PluginTimeout", "Delay budget exceeded."));
+            int milliseconds = (int)Math.Clamp(args[0].AsNumber(), 0, remaining);
+            var manual = engine.Advanced.RegisterPromise();
+            pendingOps.Add(new PendingHostOp(Task.Delay(milliseconds, token), manual));
+            return manual.Promise;
+        }));
+
+        // Only construct ten crypto functions for calls that use them. Never cache a
+        // connection's secrets on the engine, which can be reused by another account.
+        JsObject? crypto = null;
+        var cryptoGetter = new ClrFunction(engine, "get crypto", (_, _) => crypto ??= CreateCrypto(engine, connectionContext));
+        ctx.DefineOwnProperty("crypto", new GetSetPropertyDescriptor(cryptoGetter, JsValue.Undefined, true, true));
 
         // ctx.log (secret-scrubbed, rate-limited)
         int logCount = 0;
@@ -461,6 +477,32 @@ internal sealed class JintPluginRuntimePool : IDisposable
         return ctx;
     }
 
+    private static JsObject CreateCrypto(Engine engine, SourceConnectionContext connectionContext)
+    {
+        var cryptoObj = new JsObject(engine);
+        cryptoObj.FastSetDataProperty("md5", new ClrFunction(engine, "md5", (_, args) =>
+            new JsString(HostCryptoHost.Md5Hex(ArgText(args, 0)))));
+        cryptoObj.FastSetDataProperty("sha256", new ClrFunction(engine, "sha256", (_, args) =>
+            new JsString(HostCryptoHost.Sha256Hex(ArgText(args, 0)))));
+        cryptoObj.FastSetDataProperty("hmacSha256", new ClrFunction(engine, "hmacSha256", (_, args) =>
+            new JsString(HostCryptoHost.HmacSha256Hex(ArgText(args, 0), ArgText(args, 1)))));
+        cryptoObj.FastSetDataProperty("md5Secret", new ClrFunction(engine, "md5Secret", (_, args) =>
+            new JsString(HostCryptoHost.Md5Hex(ArgText(args, 0), connectionContext.Secrets))));
+        cryptoObj.FastSetDataProperty("sha256Secret", new ClrFunction(engine, "sha256Secret", (_, args) =>
+            new JsString(HostCryptoHost.Sha256Hex(ArgText(args, 0), connectionContext.Secrets))));
+        cryptoObj.FastSetDataProperty("hmacSha256Secret", new ClrFunction(engine, "hmacSha256Secret", (_, args) =>
+            new JsString(HostCryptoHost.HmacSha256Hex(ArgText(args, 0), ArgText(args, 1), connectionContext.Secrets))));
+        cryptoObj.FastSetDataProperty("randomHex", new ClrFunction(engine, "randomHex", (_, args) =>
+            new JsString(HostCryptoHost.RandomHex(args.Length > 0 && args[0].IsNumber() ? (int)args[0].AsNumber() : 16))));
+        cryptoObj.FastSetDataProperty("base64Encode", new ClrFunction(engine, "base64Encode", (_, args) =>
+            new JsString(HostCryptoHost.Base64Encode(ArgText(args, 0)))));
+        cryptoObj.FastSetDataProperty("base64EncodeSecret", new ClrFunction(engine, "base64EncodeSecret", (_, args) =>
+            new JsString(HostCryptoHost.Base64Encode(ArgText(args, 0), connectionContext.Secrets))));
+        cryptoObj.FastSetDataProperty("base64Decode", new ClrFunction(engine, "base64Decode", (_, args) =>
+            new JsString(HostCryptoHost.Base64Decode(ArgText(args, 0)))));
+        return cryptoObj;
+    }
+
     private static void SettleHostOp(Engine engine, PendingHostOp op)
     {
         if (op.Task.IsFaulted)
@@ -480,7 +522,12 @@ internal sealed class JintPluginRuntimePool : IDisposable
             op.Manual.Reject(CreateCodedError(engine, "Cancelled", "Cancelled"));
             return;
         }
-        string responseJson = System.Text.Json.JsonSerializer.Serialize(op.Task.Result, SourcePluginJsonContext.Default.PluginHttpResponseDto);
+        if (op.Task is not Task<PluginHttpResponseDto> response)
+        {
+            op.Manual.Resolve(JsValue.Undefined);
+            return;
+        }
+        string responseJson = System.Text.Json.JsonSerializer.Serialize(response.Result, SourcePluginJsonContext.Default.PluginHttpResponseDto);
         op.Manual.Resolve(new JsonParser(engine).Parse(responseJson));
     }
 
@@ -519,6 +566,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
         "InvalidDirectoryResponse" => "InvalidDirectoryResponse",
         "InvalidRedirect" => "InvalidRedirect",
         "PluginHostBlocked" => "PluginHostBlocked",
+        "PluginInvalid" => "PluginInvalid",
         "PluginTimeout" => "PluginTimeout",
         "PluginMemoryLimit" => "PluginMemoryLimit",
         "TlsConnectionFailed" => "TlsConnectionFailed",
@@ -546,9 +594,8 @@ internal sealed class JintPluginRuntimePool : IDisposable
     private void RecordFatal(string pluginId, string contentHash, string probeKey, string reason, bool immediate)
     {
         int count = _consecutiveFatals.AddOrUpdate(probeKey, 1, static (_, c) => c + 1);
-        if (immediate || count >= FatalFailuresBeforeQuarantine)
+        if (immediate || count == FatalFailuresBeforeQuarantine)
         {
-            _consecutiveFatals.TryRemove(probeKey, out _);
             _onFatalFailure?.Invoke(pluginId, contentHash, reason);
         }
     }
@@ -578,7 +625,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
         _buckets.Clear();
     }
 
-    private sealed record PendingHostOp(Task<PluginHttpResponseDto> Task, ManualPromise Manual);
+    private sealed record PendingHostOp(Task Task, ManualPromise Manual);
 
     private sealed class EngineSlot : IDisposable
     {
@@ -596,7 +643,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
             Exports = exports;
         }
 
-        public static EngineSlot Create(CompiledSourcePluginPayload payload, int maxStatements, TimeSpan? maxCpuTime, long maxAllocatedBytes)
+        public static EngineSlot Create(CompiledSourcePluginPayload payload, int maxStatements, TimeSpan? maxCpuTime, long maxAllocatedBytes, CancellationToken token)
         {
             var constraint = new PluginExecutionConstraint(maxStatements, maxCpuTime, maxAllocatedBytes);
             var loader = new InMemoryPluginModuleLoader(payload.PreparedModules);
@@ -612,13 +659,19 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 // AllowClr() is intentionally NEVER enabled.
             });
 
-            constraint.BeginInvocation(CancellationToken.None);
+            constraint.BeginInvocation(token);
             constraint.BeginJsSlice();
             ObjectInstance exports;
             try
             {
+                token.ThrowIfCancellationRequested();
                 exports = engine.Modules.Import(payload.EntryModuleKey);
                 engine.Advanced.ProcessTasks();
+            }
+            catch
+            {
+                engine.Dispose();
+                throw;
             }
             finally
             {
@@ -660,7 +713,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
                         candidate.Dispose();
                     }
                 }
-                return EngineSlot.Create(payload, maxStatements, maxCpuTime, maxAllocatedBytes);
+                return EngineSlot.Create(payload, maxStatements, maxCpuTime, maxAllocatedBytes, token);
             }
             catch
             {

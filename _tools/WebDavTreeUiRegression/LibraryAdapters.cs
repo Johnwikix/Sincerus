@@ -17,7 +17,7 @@ namespace WinUIMusicPlayer.Services
         public Lyrics.LyricsRepository Lyrics { get; } = new(connection, new Lyrics.LyricsParser());
     }
     public sealed record WebDavScanStatus(int SourceId, string Phase, int Found, int Tagged, string? Error = null);
-    public sealed class WebDavLibraryService(MusicDatabaseService? database = null)
+    public sealed partial class WebDavLibraryService(MusicDatabaseService? database = null)
     {
         public CancellationToken StoppingToken => CancellationToken.None;
         public WebDavSource? Saved { get; private set; }

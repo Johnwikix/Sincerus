@@ -153,20 +153,18 @@ internal sealed class JintMusicSourceProvider(
                 SourcePluginJsonContext.Default.PluginCatalogPageDto,
                 token).ConfigureAwait(false);
 
-            if (pageDto?.Tracks is { Count: > 0 } tracks)
-            {
-                foreach (var dto in tracks)
-                {
-                    if (string.IsNullOrWhiteSpace(dto.Id) || dto.Id.Length > 1024)
-                        throw new WebDavException("InvalidDirectoryResponse");
-                    yield return MapCatalogTrack(dto);
-                }
-            }
-
-            if (string.IsNullOrEmpty(pageDto?.NextCursor)) break;
-            if (!seenCursors.Add(pageDto.NextCursor))
+            if (pageDto?.Tracks is not { } tracks)
                 throw new WebDavException("InvalidDirectoryResponse");
-            cursor = pageDto.NextCursor;
+
+            cursor = ValidateNextCursor(pageDto.NextCursor, page, seenCursors);
+            foreach (var dto in tracks)
+            {
+                token.ThrowIfCancellationRequested();
+                if (dto is null || string.IsNullOrWhiteSpace(dto.Id) || dto.Id.Length > 1024)
+                    throw new WebDavException("InvalidDirectoryResponse");
+                yield return MapCatalogTrack(dto);
+            }
+            if (cursor is null) break;
         }
     }
 
@@ -174,6 +172,7 @@ internal sealed class JintMusicSourceProvider(
     {
         var pluginSession = RequirePluginSession(session);
         string normalizedPath = NormalizeRootPath(path);
+        var seenPaths = new HashSet<string>(StringComparer.Ordinal);
         string? cursor = null;
         var seenCursors = new HashSet<string>(StringComparer.Ordinal);
 
@@ -193,32 +192,42 @@ internal sealed class JintMusicSourceProvider(
                 SourcePluginJsonContext.Default.PluginTreePageDto,
                 token).ConfigureAwait(false);
 
-            if (pageDto?.Entries is { Count: > 0 } entries)
-            {
-                foreach (var dto in entries)
-                {
-                    string name = (dto.Name ?? string.Empty).Trim();
-                    string entryPath = NormalizeEntryPath(normalizedPath, dto.Path, name, dto.IsDirectory);
-                    if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(entryPath))
-                        continue;
-                    string id = string.IsNullOrWhiteSpace(dto.Id) ? entryPath : dto.Id.Trim();
-                    yield return new RemoteTreeEntry(
-                        Id: id,
-                        Path: entryPath,
-                        Name: name,
-                        IsDirectory: dto.IsDirectory,
-                        Length: dto.Length,
-                        ETag: dto.ETag ?? string.Empty,
-                        Modified: TryParseTimestamp(dto.Modified),
-                        CoverHint: dto.CoverHint ?? string.Empty);
-                }
-            }
-
-            if (string.IsNullOrEmpty(pageDto?.NextCursor)) break;
-            if (!seenCursors.Add(pageDto.NextCursor))
+            if (pageDto?.Entries is not { } entries)
                 throw new WebDavException("InvalidDirectoryResponse");
-            cursor = pageDto.NextCursor;
+
+            cursor = ValidateNextCursor(pageDto.NextCursor, page, seenCursors);
+            foreach (var dto in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                if (dto is null || string.IsNullOrWhiteSpace(dto.Name))
+                    throw new WebDavException("InvalidDirectoryResponse");
+                string name = dto.Name.Trim();
+                string entryPath = NormalizeEntryPath(normalizedPath, dto.Path, name, dto.IsDirectory);
+                if (entryPath.Length == 0 || entryPath == "/" || !seenPaths.Add(entryPath))
+                    throw new WebDavException("InvalidDirectoryResponse");
+                string id = string.IsNullOrWhiteSpace(dto.Id) ? entryPath : dto.Id.Trim();
+                yield return new RemoteTreeEntry(
+                    Id: id,
+                    Path: entryPath,
+                    Name: name,
+                    IsDirectory: dto.IsDirectory,
+                    Length: dto.Length,
+                    ETag: dto.ETag ?? string.Empty,
+                    Modified: TryParseTimestamp(dto.Modified),
+                    CoverHint: dto.CoverHint ?? string.Empty);
+            }
+            if (cursor is null) break;
         }
+    }
+
+    // A normal return allows CompleteCatalogSyncAsync to mark all unseen tracks missing.
+    // Never turn an unfinished scan into a successful one at the page limit.
+    private static string? ValidateNextCursor(string? cursor, int page, HashSet<string> seen)
+    {
+        if (string.IsNullOrEmpty(cursor)) return null;
+        if (page + 1 >= MaxPagesPerEnumeration || string.IsNullOrWhiteSpace(cursor) || !seen.Add(cursor))
+            throw new WebDavException("InvalidDirectoryResponse");
+        return cursor;
     }
 
     public async Task<WebDavResponse> OpenFileAsync(CatalogSession session, string path, long? start, long? end, bool foreground, CancellationToken token)

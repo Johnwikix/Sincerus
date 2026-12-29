@@ -7,6 +7,7 @@ namespace WinUIMusicPlayer.Model
 {
     public sealed class Music
     {
+        public bool IsLiveStream => false;
         public int CueTrackNo { get; set; }
         public string CuePath { get; set; } = "";
         public bool IsCueTrack => CueTrackNo > 0;
@@ -69,8 +70,10 @@ namespace WinUIMusicPlayer.Services
     }
     public sealed class WebDavLibraryService
     {
+        public bool HasPluginSidecarLyrics(WebDavSource source) => false;
+        public bool HasPluginServerLyrics(WebDavSource source) => false;
         public Task<(LyricsDocument? Document, bool SourceAvailable, bool RequestFailed, int SourceRevision)> ReadLyricsDocumentAsync(
-            Music music, RemoteSourceKind expectedKind, string order, CancellationToken token) => throw new InvalidOperationException("Unexpected remote lyrics access");
+            Music music, RemoteSourceKind expectedKind, string order, bool preferSidecar, CancellationToken token) => throw new InvalidOperationException("Unexpected remote lyrics access");
     }
     internal static class OneShotLyricsCache
     {

@@ -38,11 +38,14 @@ function parseOpenListJson(ctx, response) {
   }
   let payload;
   try {
-    payload = JSON.parse(response.text || "{}");
+    payload = JSON.parse(response.text);
   } catch {
     ctx.fail("InvalidDirectoryResponse");
   }
-  const code = Number(payload.code ?? response.status);
+  if (!payload || !Number.isInteger(payload.code)) {
+    ctx.fail("InvalidDirectoryResponse");
+  }
+  const code = payload.code;
   if (code === 401 || code === 403) {
     ctx.fail("AuthenticationFailed");
   }
@@ -53,6 +56,13 @@ function parseOpenListJson(ctx, response) {
     ctx.fail("ConnectionFailed");
   }
   return payload.data;
+}
+
+// Preserve an actual strong HTTP validator only. OpenList hashinfo and timestamps
+// are not interchangeable with the ETag on the media response.
+function strongETag(data) {
+  const tag = data.etag ?? data.ETag;
+  return typeof tag === "string" && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(tag) ? tag : "";
 }
 
 function folderPasswordPlaceholder(ctx) {
@@ -122,7 +132,8 @@ export async function probe(ctx, input) {
 export async function listDirectory(ctx, input) {
   const base = normalizeBaseUri(ctx.baseUri);
   const path = input.path || "/";
-  const page = input.cursor ? Math.max(1, Number(input.cursor) || 1) : 1;
+  const cursor = input.cursor ? JSON.parse(input.cursor) : null;
+  const page = cursor ? cursor.page : 1;
   const perPage = Math.min(200, Math.max(1, Number(input.pageSize || 200)));
   const refresh = String(ctx.config.forceRefresh || "false").toLowerCase() === "true";
 
@@ -143,12 +154,22 @@ export async function listDirectory(ctx, input) {
   });
 
   const data = parseOpenListJson(ctx, res);
-  const content = Array.isArray(data?.content) ? data.content : [];
+  // A short or shifting page is not EOF. Completing a partial scan would mark
+  // the remaining files missing. Some empty mounts serialize a nil slice as null.
+  const total = data?.total;
+  const content = total === 0 && data.content === null ? [] : data?.content;
+  const offset = (page - 1) * perPage;
+  if (!Number.isSafeInteger(total) || total < 0 || (cursor && total !== cursor.total) ||
+      !Array.isArray(content) || content.length !== Math.min(perPage, total - offset)) {
+    ctx.fail("InvalidDirectoryResponse");
+  }
   const entries = [];
 
   for (const item of content) {
-    if (!item || !item.name) continue;
-    const isDir = Boolean(item.is_dir);
+    if (typeof item?.name !== "string" || !item.name.trim() || typeof item.is_dir !== "boolean") {
+      ctx.fail("InvalidDirectoryResponse");
+    }
+    const isDir = item.is_dir;
     const fullPath = joinPath(path, item.name);
     entries.push({
       id: fullPath,
@@ -156,18 +177,15 @@ export async function listDirectory(ctx, input) {
       name: String(item.name),
       isDirectory: isDir,
       length: isDir ? 0 : Number(item.size || 0),
-      etag: "",
+      etag: strongETag(item),
       modified: item.modified ? String(item.modified) : "",
       coverHint: item.thumb ? String(item.thumb) : ""
     });
   }
 
-  const total = Number(data?.total || 0);
-  const hasMore = content.length > 0 && page * perPage < total;
-
   return {
     entries,
-    nextCursor: hasMore ? String(page + 1) : null
+    nextCursor: offset + content.length < total ? JSON.stringify({ page: page + 1, total }) : null
   };
 }
 
@@ -218,7 +236,7 @@ export async function resolveStream(ctx, input) {
     headers,
     canSeek: true,
     length: Number(data.size || -1),
-    etag: "",
+    etag: strongETag(data),
     modified: data.modified ? String(data.modified) : "",
     followRedirects: true,
     expiresInSeconds: 300

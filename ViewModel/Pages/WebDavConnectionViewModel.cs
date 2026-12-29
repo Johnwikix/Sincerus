@@ -13,6 +13,8 @@ using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 
+using PluginFolderBrowser = System.Func<string, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.List<WinUIMusicPlayer.Services.RemoteSources.RemoteTreeEntry>>>;
+
 namespace WinUIMusicPlayer.ViewModel;
 
 public sealed record SourceConfigChoiceItem(string Value, string Label);
@@ -165,8 +167,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     private WebDavConnection? _tested;
     private bool _catalogTested;
     private bool _pluginTested;
-    private WebDavSource? _testedPluginDraft;
-    private Dictionary<string, string>? _testedPluginSecrets;
+    private PluginFolderBrowser? _browseFolders;
     private CancellationTokenSource? _requestCancel;
     private CancellationTokenSource _treeCancel;
     private readonly HashSet<string> _savedRoots;
@@ -183,6 +184,12 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
 
     public WebDavConnectionViewModel(WebDavTransport transport, WebDavLibraryService library, WebDavSource? original,
         RemoteSourceKind kind, string? providerId)
+        : this(transport, library, original, kind, providerId, null)
+    {
+    }
+
+    internal WebDavConnectionViewModel(WebDavTransport transport, WebDavLibraryService library, WebDavSource? original,
+        RemoteSourceKind kind, string? providerId, IReadOnlySet<string>? savedSecretKeys)
     {
         this.transport = transport;
         this.library = library;
@@ -195,11 +202,10 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         _stop = CancellationTokenSource.CreateLinkedTokenSource(library.StoppingToken);
         _treeCancel = CancellationTokenSource.CreateLinkedTokenSource(library.StoppingToken);
         _savedRoots = new(original?.Roots.Split('\n', StringSplitOptions.RemoveEmptyEntries) ?? [], StringComparer.Ordinal);
-        _trust = string.IsNullOrEmpty(original?.TrustedCertificateSha256) ? null
-            : new(original.TrustedCertificateOrigin, original.TrustedCertificateSha256);
-
         Name = original?.Name ?? "";
         Address = original?.BaseUri ?? "";
+        _trust = string.IsNullOrEmpty(original?.TrustedCertificateSha256) ? null
+            : new(original.TrustedCertificateOrigin, original.TrustedCertificateSha256);
         UserName = original?.UserName ?? "";
         ScanOnStartup = original?.ScanOnStartup ?? false;
         ReadMetadata = original?.ReadMetadata ?? true;
@@ -208,7 +214,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         IncludeInGlobalSearch = original?.IncludeInGlobalSearch ?? true;
         ResolverPriority = original?.ResolverPriority ?? 0;
 
-        if (IsPlugin) InitializePluginFields();
+        if (IsPlugin) InitializePluginFields(savedSecretKeys);
     }
 
     public RemoteSourceKind Kind { get; }
@@ -297,7 +303,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     public ObservableCollection<WebDavTreeItem> Folders { get; } = [];
     public bool HasFolders => Folders.Count != 0;
 
-    private void InitializePluginFields()
+    private void InitializePluginFields(IReadOnlySet<string>? savedSecretKeys)
     {
         if (_pluginDescriptor is null)
         {
@@ -316,7 +322,6 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
 
         string culture = AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name;
         var savedConfig = SourceConfigJson.ParseStringMap(original?.ProviderConfigJson);
-        var savedSecretKeys = original is null ? [] : library.GetSavedPluginSecretKeys(original);
 
         foreach (var field in _pluginDescriptor.ConfigFields)
         {
@@ -333,7 +338,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
                 culture,
                 initialVal,
                 isExistingSource: original is not null,
-                hasSavedSecret: field.Type == SourceConfigFieldType.Secret && savedSecretKeys.Contains(field.Key),
+                hasSavedSecret: field.Type == SourceConfigFieldType.Secret && savedSecretKeys?.Contains(field.Key) == true,
                 onChanged: OnPluginFieldChanged);
             PluginFields.Add(item);
         }
@@ -397,8 +402,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         _tested = null;
         _catalogTested = false;
         _pluginTested = false;
-        _testedPluginDraft = null;
-        _testedPluginSecrets = null;
+        _browseFolders = null;
         SetCertificate(null);
         Folders.Clear();
         OnPropertyChanged(nameof(HasFolders));
@@ -458,6 +462,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             else if (field.FieldType == SourceConfigFieldType.Url && string.Equals(field.Key, "baseUri", StringComparison.OrdinalIgnoreCase))
             {
                 baseUri = field.EffectiveStringValue;
+                if (baseUri.Length > 0) baseUri = WebDavTransport.NormalizeRoot(baseUri).AbsoluteUri;
                 config[field.Key] = baseUri;
             }
             else
@@ -502,8 +507,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             _tested = null;
             _catalogTested = false;
             _pluginTested = false;
-            _testedPluginDraft = null;
-            _testedPluginSecrets = null;
+            _browseFolders = null;
             SetCertificate(null);
             Folders.Clear();
             OnPropertyChanged(nameof(HasFolders));
@@ -512,31 +516,29 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             if (IsPlugin)
             {
                 var (draft, secrets) = BuildPluginDraft();
-                await library.TestSourceAsync(draft, null, secrets, requestCancel.Token);
-                if (_disposed || revision != _revision) return;
-
                 if (SupportsFolderTree)
                 {
+                    var browse = await library.OpenPluginFolderBrowserAsync(draft, secrets, requestCancel.Token);
+                    if (_disposed || revision != _revision) return;
                     var root = new WebDavTreeItem("/", ToolUtils.GetString("WebDavEntireRoot"), true)
                     {
                         IsScanRoot = original is null || _savedRoots.Count == 0 || HasSavedPluginRoot("/"),
                         IsExpanded = true
                     };
-                    await LoadPluginChildrenCoreAsync(root, draft, secrets, requestCancel.Token);
-                    if (original is not null) await RevealSavedPluginRootsAsync(root, draft, secrets, requestCancel.Token);
+                    await LoadPluginChildrenCoreAsync(root, browse, requestCancel.Token);
+                    if (original is not null) await RevealSavedPluginRootsAsync(root, browse, requestCancel.Token);
                     if (_disposed || revision != _revision) return;
                     Folders.Add(root);
                     RefreshSelection();
                     OnPropertyChanged(nameof(HasFolders));
-                    _testedPluginDraft = draft;
-                    _testedPluginSecrets = secrets;
+                    _browseFolders = browse;
                     _pluginTested = true;
                     Status = ToolUtils.GetString("WebDavConnected");
                     return;
                 }
 
-                _testedPluginDraft = draft;
-                _testedPluginSecrets = secrets;
+                await library.TestSourceAsync(draft, null, secrets, requestCancel.Token);
+                if (_disposed || revision != _revision) return;
                 _pluginTested = true;
                 Status = ToolUtils.GetString("MusicSourcesTestSucceeded");
                 return;
@@ -603,8 +605,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RevealSavedPluginRootsAsync(WebDavTreeItem folder, WebDavSource draft,
-        Dictionary<string, string> secrets, CancellationToken token)
+    private async Task RevealSavedPluginRootsAsync(WebDavTreeItem folder, PluginFolderBrowser browse, CancellationToken token)
     {
         foreach (var child in folder.Children)
         {
@@ -619,8 +620,8 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             child.IsScanRoot = HasSavedPluginRoot(child.Href);
             if (!hasDescendant) continue;
             child.IsExpanded = true;
-            await LoadPluginChildrenCoreAsync(child, draft, secrets, token);
-            await RevealSavedPluginRootsAsync(child, draft, secrets, token);
+            await LoadPluginChildrenCoreAsync(child, browse, token);
+            await RevealSavedPluginRootsAsync(child, browse, token);
         }
     }
 
@@ -633,8 +634,8 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             Task work;
             if (IsPlugin)
             {
-                if (_testedPluginDraft is not { } draft || _testedPluginSecrets is not { } secrets) return;
-                work = LoadPluginChildrenCoreAsync(folder, draft, secrets, _treeCancel.Token);
+                if (_browseFolders is not { } browse) return;
+                work = LoadPluginChildrenCoreAsync(folder, browse, _treeCancel.Token);
             }
             else
             {
@@ -671,14 +672,13 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         finally { folder.IsLoading = false; }
     }
 
-    private async Task LoadPluginChildrenCoreAsync(WebDavTreeItem folder, WebDavSource draft,
-        Dictionary<string, string> secrets, CancellationToken token)
+    private async Task LoadPluginChildrenCoreAsync(WebDavTreeItem folder, PluginFolderBrowser browse, CancellationToken token)
     {
         if (folder.IsLoaded || folder.IsLoading) return;
         folder.IsLoading = true;
         try
         {
-            var entries = await library.ListPluginDirectoryAsync(draft, secrets, folder.Href, token);
+            var entries = await browse(folder.Href, token);
             token.ThrowIfCancellationRequested();
             foreach (var entry in entries)
                 if (entry.IsDirectory) folder.Children.Add(new(entry.Path, entry.Name, true) { Parent = folder });
@@ -813,6 +813,24 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         catch (WebDavException ex) { Status = WebDavText.Error(ex.Code); return false; }
     }
 
+    private bool HasSamePluginConfig(WebDavSource draft)
+    {
+        if (original is null || original.BaseUri != draft.BaseUri) return false;
+        if (original.ProviderConfigJson == draft.ProviderConfigJson) return true;
+
+        // 旧版只规范化 BaseUri 列，配置中可能仍是未补尾斜杠的输入。其他字段仍需逐项比较。
+        var saved = SourceConfigJson.ParseStringMap(original.ProviderConfigJson);
+        var current = SourceConfigJson.ParseStringMap(draft.ProviderConfigJson);
+        if (saved.Count != current.Count) return false;
+        var addressKey = GetPluginBaseUriField()?.Key;
+        foreach (var pair in current)
+        {
+            if (!saved.TryGetValue(pair.Key, out var value)) return false;
+            if (pair.Key != addressKey && pair.Value != value) return false;
+        }
+        return true;
+    }
+
     internal bool TryPreparePluginSave(out WebDavSource source, out Dictionary<string, string>? secrets)
     {
         source = null!;
@@ -824,8 +842,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             var (draft, draftSecrets) = BuildPluginDraft();
 
             bool requireTest = original is null || IsPermissionReviewRequired || draftSecrets.Count > 0 ||
-                !string.Equals(original.ProviderConfigJson, draft.ProviderConfigJson, StringComparison.Ordinal) ||
-                !string.Equals(original.BaseUri, string.IsNullOrWhiteSpace(draft.BaseUri) ? "" : WebDavTransport.NormalizeRoot(draft.BaseUri).AbsoluteUri, StringComparison.Ordinal);
+                !HasSamePluginConfig(draft);
 
             if (SupportsFolderTree)
             {
@@ -876,8 +893,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         Password = "";
         foreach (var field in PluginFields) field.ClearSecret();
         _tested = null;
-        _testedPluginDraft = null;
-        _testedPluginSecrets = null;
+        _browseFolders = null;
         _ = DrainAsync();
     }
     private async Task DrainAsync()

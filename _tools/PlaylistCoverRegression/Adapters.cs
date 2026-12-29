@@ -48,7 +48,11 @@ namespace WinUIMusicPlayer.Model
         public long CoverAudioWriteTicks { get; set; }
         public string ImageHash { get; set; } = "";
     }
-    public static class AppData { public static Type? CurrentPage { get; set; } }
+    public static class AppData
+    {
+        public static string SystemLanguage => "en-US";
+        public static Type? CurrentPage { get; set; }
+    }
 }
 namespace WinUIMusicPlayer.Services
 {

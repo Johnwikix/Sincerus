@@ -12,6 +12,7 @@ internal static class Program
             using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             if (args.Length == 0)
             {
+                await PluginAudioCacheChecks.RunAsync(deadline.Token);
                 await Fixtures.RunAsync(deadline.Token);
                 await FeiNiuSyncChecks.RunAsync(deadline.Token);
                 await RemoteSyncChecks.RunAsync(deadline.Token);
@@ -23,6 +24,7 @@ internal static class Program
                 await LostSyncResponseChecks.RunAsync(deadline.Token);
                 await HeadlessProviderChecks.RunAsync(deadline.Token);
             }
+            else if (args is ["plugin-cache"]) await PluginAudioCacheChecks.RunAsync(deadline.Token);
             else if (args is ["catalog-storage-gate"]) await RemoteVersionSyncChecks.RunAsync(deadline.Token, includeStorageReport: true);
             else if (args is ["serve-providers", var package]) await ProviderLoopback.ListenAsync(package, deadline.Token);
             else if (args is ["headless-providers"]) await HeadlessProviderChecks.RunAsync(deadline.Token);

@@ -21,6 +21,7 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class AppData
     {
+        public static string SystemLanguage => "en-US";
         public static Type CurrentPage { get; set; } = typeof(object);
         public static nint HWnd => WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow!);
     }

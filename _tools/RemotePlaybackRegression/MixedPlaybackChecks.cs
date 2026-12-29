@@ -456,7 +456,7 @@ internal static class MixedPlaybackChecks
                 || track.SampleRate is < 44100 or > 192000 || track.Channels is < 1 or > 2) continue;
             string resourcePath = $"remote://{sourceId}/track/{Uri.EscapeDataString(track.Id)}";
             var entry = new WebDavEntry(track.Id, "Validation track", false, track.Length, "", null);
-            library.LiveSources.Add(sourceId, new(provider.Kind, new(entry, false, track.Extension, resourcePath),
+            library.LiveSources.Add(sourceId, new(provider.Kind, WebDavLibraryService.CreateTrack(sourceId, entry, false, track.Extension, resourcePath),
                 ct => provider.ProbeAsync(session, ct), (start, end, foreground, ct) => provider.OpenAudioAsync(session, track.Id, start, end, foreground, ct)));
             return new(sourceId + 1, sourceId)
             {

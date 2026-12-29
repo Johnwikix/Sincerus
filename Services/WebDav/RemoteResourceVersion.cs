@@ -1,4 +1,6 @@
 using System;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace WinUIMusicPlayer.Services.WebDav;
 
@@ -10,13 +12,38 @@ internal sealed class RemoteResourceVersion(WebDavEntry entry)
     private string? _etag;
     private DateTimeOffset? _modified;
 
-    /// <returns>是否能够把字节持久化到以 DAV 强 ETag 为键的缓存。</returns>
+    // 强 ETag 仅在同一资源内可比较。版本不落盘签名查询串，换源时由配置版本隔离旧文件。
+    internal static string? ProbeMediaVersion(WebDavEntry file, WebDavResponse response, int configurationRevision)
+    {
+        if (!file.IsPluginFile || file.Modified is not { } listed || response.IsRedirected ||
+            response.Message.Headers.ETag is not { IsWeak: false, Tag: var tag } || tag.Length < 2 || tag[0] != '"' ||
+            response.Message.RequestMessage?.RequestUri is not { IsAbsoluteUri: true } uri)
+            return null;
+        var modified = response.Message.Content.Headers.LastModified;
+        if (modified.HasValue && modified.Value.ToUnixTimeSeconds() != listed.ToUnixTimeSeconds())
+            return null;
+        var identity = uri.GetLeftPart(UriPartial.Path) + "\n" + tag;
+        return string.Concat(WebDavEntry.MediaVersionPrefix, configurationRevision.ToString("X8"),
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))));
+    }
+
+    /// <returns>能否用已校验的版本持久化当前窗口。</returns>
     public bool Validate(WebDavResponse response)
     {
         string? etag = response.Message.Headers.ETag?.ToString();
         var modified = response.Message.Content.Headers.LastModified;
         bool sourceIsStrong = entry.ETag.Length != 0 && !entry.ETag.StartsWith("W/", StringComparison.Ordinal);
-        bool sameStrongTag = sourceIsStrong && MatchesStrongTag(entry.ETag.AsSpan(), etag.AsSpan());
+        bool sameStrongTag;
+        if (entry.HasMediaVersion)
+        {
+            int prefixLength = WebDavEntry.MediaVersionPrefix.Length;
+            if (entry.ETag.Length != prefixLength + 8 + 64 ||
+                !int.TryParse(entry.ETag.AsSpan(prefixLength, 8), System.Globalization.NumberStyles.HexNumber, null, out int revision) ||
+                ProbeMediaVersion(entry, response, revision) != entry.ETag)
+                throw new WebDavException("ResourceChanged");
+            sameStrongTag = true;
+        }
+        else sameStrongTag = sourceIsStrong && MatchesStrongTag(entry.ETag.AsSpan(), etag.AsSpan());
         if (!response.IsRedirected && sourceIsStrong && etag is not null && !sameStrongTag)
             throw new WebDavException("ResourceChanged");
         lock (_gate)

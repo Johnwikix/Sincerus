@@ -50,7 +50,8 @@ public sealed class RemoteReadSession : IAsyncDisposable
 
     internal static async Task<RemoteReadSession> CreateAsync(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
         WebDavEntry entry, RemoteAudioCache cache, string resource, bool probeRange, CancellationToken token,
-        bool speculative = false, bool cacheOnly = false, bool allowCache = true)
+        bool speculative = false, bool cacheOnly = false, bool allowCache = true,
+        Func<string, CancellationToken, Task<bool>>? bindMediaVersion = null, int configurationRevision = 0)
     {
         if (allowCache && (speculative || probeRange || cacheOnly) && cache.AcquireCompleteRead(resource, entry) is { } complete)
             return new(open, entry, cache, resource, true, complete, speculative, allowCache);
@@ -72,8 +73,22 @@ public sealed class RemoteReadSession : IAsyncDisposable
                 content.ContentRange is { Unit: "bytes", From: 0, To: 0, Length: long length } && length > 0)
             {
                 canSeek = true;
-                // 只按扫描时已知且经读取验证的版本持久化，保证重启后能用同一身份找到缓存。
-                entry = entry with { Length = length, ETag = allowCache && entry.Length == length ? entry.ETag : "" };
+                bool sameLength = entry.Length == length;
+                if (allowCache && sameLength && cache.Enabled && bindMediaVersion is not null &&
+                    (entry.ETag.Length == 0 || entry.HasMediaVersion))
+                {
+                    string? verified = RemoteResourceVersion.ProbeMediaVersion(entry, probe, configurationRevision);
+                    if (verified is null)
+                        entry = entry with { ETag = "" };
+                    else if (verified != entry.ETag)
+                    {
+                        bool bound = await bindMediaVersion(verified, token).ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        entry = entry with { ETag = bound ? verified : "" };
+                    }
+                }
+                if (!sameLength || !allowCache)
+                    entry = entry with { Length = length, ETag = "" };
             }
             else
             {

@@ -252,6 +252,56 @@ internal static class CatalogDatabaseChecks
         await SyncAsync(store, navidrome, "complete", [item], token);
         Program.Check(await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM RemoteTrack WHERE SourceId=? AND Missing=1", navidrome.Id) == 1,
             "successful scan failed to mark a missing track");
+
+        await CheckPluginScanAsync(db, store, item, token);
+    }
+
+    private static async Task CheckPluginScanAsync(SQLiteAsyncConnection db, MusicDatabaseService store,
+        CatalogTrack item, CancellationToken token)
+    {
+        var source = new WebDavSource { Kind = RemoteSourceKind.Plugin, Name = "Tree", ProviderId = "openlist", Roots = "/" };
+        await store.SaveWebDavSourceAsync(source);
+        async Task<int> AddAsync(string parent)
+        {
+            var rows = await store.CommitRemoteEntriesAsync(source, parent, "seed",
+                [new(parent + "x.wav", "x.wav", false, 2048, "", null)], token: token);
+            return rows.Single().Id;
+        }
+        int keep = await AddAsync("/音符🎵/A/");
+        int sibling = await AddAsync("/音符🎵-old/");
+        int other = await AddAsync("/Music/");
+        int wrongCase = await AddAsync("/music/");
+        source.Roots = "/音符🎵/\n/音符🎵/A/\n/Music/";
+        await store.SaveWebDavSourceAsync(source);
+        await store.SaveWebDavSourceAsync(source);
+        foreach (int id in new[] { keep, sibling, other, wrongCase })
+        {
+            bool detached = id == sibling || id == wrongCase;
+            var music = await db.GetAsync<Music>(id);
+            var track = await db.GetAsync<RemoteTrack>(id);
+            Program.Check(music.IsMissing == detached && music.IsDetached == detached && track.Missing == detached,
+                "Plugin root scope changed a Unicode, nested, sibling or case-sensitive match.");
+        }
+
+        var catalog = new WebDavSource { Kind = RemoteSourceKind.Plugin, Name = "Catalog", ProviderId = "mock.catalog" };
+        await store.SaveWebDavSourceAsync(catalog);
+        var second = item with { Id = "other" };
+        await SyncAsync(store, catalog, "initial", [item, second], token);
+        DateTime lastScan = (await db.GetAsync<WebDavSource>(catalog.Id)).LastScanUtc;
+        await store.CommitCatalogTracksAsync(catalog, "interrupted", [item], token);
+        try
+        {
+            await store.CommitCatalogTracksAsync(catalog, "interrupted", [item], token);
+            throw new CheckException("Duplicate plugin ID was accepted across catalog pages.");
+        }
+        catch (WebDavException ex) when (ex.Code == "InvalidDirectoryResponse") { }
+        Program.Check(await store.GetWebDavSourceTrackCountAsync(catalog.Id) == 2 &&
+            (await db.GetAsync<WebDavSource>(catalog.Id)).LastScanUtc == lastScan,
+            "Failed plugin catalog sync marked a previously seen track missing or advanced LastScanUtc.");
+        await SyncAsync(store, catalog, "retry", [item, second], token);
+        Program.Check(await store.GetWebDavSourceTrackCountAsync(catalog.Id) == 2,
+            "Retry with a fresh run marker did not restore the complete catalog.");
+        Console.WriteLine("PASS plugin roots, duplicate catalog page protection and retry");
     }
 
     private static async Task<WebDavSource> AddSourceAsync(SQLiteAsyncConnection db, RemoteSourceKind kind)

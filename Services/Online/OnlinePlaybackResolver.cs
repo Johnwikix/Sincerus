@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -160,6 +161,30 @@ public sealed class OnlinePlaybackResolver
         return (source, target, entry, expiring.OpenAsync);
     }
 
+    // Only forward explicitly shared LX identifiers. A generic provider's track ID,
+    // homepage, or private metadata must not be sent to unrelated resolvers.
+    private static (string? Platform, string? Id) ReadLxHints(string? extraMeta)
+    {
+        if (string.IsNullOrEmpty(extraMeta) || extraMeta.Length > 4096) return default;
+        try
+        {
+            using var document = JsonDocument.Parse(extraMeta);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("lx", out var lx) || lx.ValueKind != JsonValueKind.Object ||
+                !lx.TryGetProperty("source", out var platform) || platform.ValueKind != JsonValueKind.String ||
+                !lx.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String)
+                return default;
+            string? source = platform.GetString();
+            string? value = id.GetString();
+            if (source is not ("kw" or "kg" or "tx" or "wy" or "mg") || value is not { Length: > 0 and <= 128 })
+                return default;
+            foreach (char ch in value)
+                if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')) return default;
+            return (source, value);
+        }
+        catch (JsonException) { return default; }
+    }
+
     private async Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
         Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener)> ResolveByMetadataChainAsync(
         Music music,
@@ -170,12 +195,15 @@ public sealed class OnlinePlaybackResolver
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(TimeSpan.FromSeconds(20));
 
+        var hints = ReadLxHints(music.OnlineTrack?.ExtraMetaJson);
         var query = new OnlineStreamMetadataQuery(
             Title: music.Title,
             Artist: music.Author,
             Album: music.Album,
             DurationMs: music.Duration.TotalMilliseconds,
-            PreferredQuality: quality);
+            PreferredQuality: quality,
+            PlatformHint: hints.Platform,
+            ExternalIdHint: hints.Id);
 
         // 1. 优先遍历所有已启用的 IStreamResolverProvider（按 ResolverPriority 升序）。
         var resolverSources = await _library.GetEnabledSourcesByModeAsync(SourceCatalogMode.Resolver, budget.Token).ConfigureAwait(false);

@@ -18,6 +18,9 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        if (args is ["--lx-preflight", var stagedRoot])
+            return await LxAdapterChecks.PreflightAsync(stagedRoot);
+
         string? openListUrl = null;
         string? openListUser = "admin";
         string? openListPass = "SincerusTest!2026";
@@ -45,6 +48,9 @@ internal static class Program
             await TestMockCatalogPluginEndToEndAsync(tempRoot);
             await TestMockOnDemandAndResolverEndToEndAsync(tempRoot, repoRoot ?? FindRepoRoot());
             await TestReviewHardeningAsync(tempRoot);
+            await DirectoryPageChecks.RunAsync(tempRoot, repoRoot ?? FindRepoRoot());
+            await RuntimeLifecycleChecks.RunAsync(tempRoot);
+            await LxAdapterChecks.RunAsync(tempRoot, repoRoot ?? FindRepoRoot());
 
             if (!string.IsNullOrWhiteSpace(openListUrl))
             {

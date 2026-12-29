@@ -14,6 +14,7 @@ namespace WinUIMusicPlayer.Model
 {
     public class Music
     {
+        public bool IsLiveStream => false;
         [PrimaryKey] public int Id { get; set; }
         public int SongId { get; set; }
         [Ignore] public bool HasVersionLyrics { get; set; }
@@ -111,6 +112,8 @@ namespace WinUIMusicPlayer.Services
     }
     public class WebDavLibraryService
     {
+        public bool HasPluginSidecarLyrics(WebDavSource source) => false;
+        public bool HasPluginServerLyrics(WebDavSource source) => false;
         public LyricsDocument? Result;
         public int Calls;
         public string? LastOrder;
@@ -120,7 +123,7 @@ namespace WinUIMusicPlayer.Services
         public int SourceRevision;
         public Func<CancellationToken, Task<LyricsDocument?>>? Handler;
         public async Task<(LyricsDocument? Document, bool SourceAvailable, bool RequestFailed, int SourceRevision)> ReadLyricsDocumentAsync(
-            Music music, RemoteSourceKind expectedKind, string order, CancellationToken token)
+            Music music, RemoteSourceKind expectedKind, string order, bool preferSidecar, CancellationToken token)
         {
             Calls++;
             LastOrder = order;

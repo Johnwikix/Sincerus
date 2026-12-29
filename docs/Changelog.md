@@ -1,3 +1,14 @@
+## 2026-12-29 修复来源扫描、连接、缓存与插件兼容问题
+
+- `Services/SourcePlugins/JintMusicSourceProvider.cs`、`SourcePluginManifest.cs`、`docs/SourcePluginSamples/openlist/` 和 `MusicDatabaseService.RemoteCatalog.cs` 拒绝损坏、重复或未完成的分页，避免把未读到的曲目标为缺失。OpenList 示例更新至 1.0.1，已有本地副本需手动替换。
+- `MusicDatabaseService.WebDav.cs` 修正保存含表情符号的扫描目录时误解绑歌曲的问题。此前已解绑的歌曲可在修复后重新扫描恢复。
+- `WebDavConnectionViewModel.cs`、`WebDavLibraryService.Providers.cs` 和 `WebDavSourcesControl.xaml.cs` 统一地址比较方式，异步读取已保存的凭据状态，浏览目录时复用登录会话，只向目录树返回文件夹。重新编辑 WebDAV 连接时保留原有的证书确认。
+- `View/MainPage.LibraryNavigation.cs` 修复返回曲库时专辑或艺术家详情页的返回按钮失效。
+- `RemoteReadSession.cs`、`RemoteResourceVersion.cs` 和 `MusicDatabaseService.WebDav.cs` 使用实际下载时的强 ETag 校验插件音频缓存，文件版本或来源配置变化后重新验证。
+- `WebDavSourcesViewModel.cs` 和 `OnlineDiscoveryService.cs` 避免插件热更新重复刷新。`JintPluginRuntimePool.cs` 为模块初始化接入取消、连续失败隔离和探针清理，按需加载加密模块。`HostHttpProxy.cs` 区分系统代理和请求目标，继续校验目标网络与重定向。
+- `_tools/LxSource/`、`Services/Online/OnlinePlaybackResolver.cs` 和 `docs/MusicSourcePluginGuide.md` 提供 LX 的 `inited`、`musicUrl` 接口子集离线转换，支持在自有曲目目录中搜索或按已知曲目 ID 解析。转换后仍需确认域名并测试连接，不附带曲库。
+- `_tools/*Regression/` 更新来源、播放、歌词等回归工程的测试适配，新增分页、目录范围、重试、缓存、运行时初始化、代理和 LX 转换用例。
+
 ## 2026-12-28 非全量入库在线搜索、电台与直链解析源架构改造（二期）
 
 - `Services/RemoteSources/*`、`Services/SourcePlugins/*` 将插件清单扩展至 Schema v2，正式启用 `catalogMode: "ondemand"` 与独立直链解析器 `"resolver"`（`search`、`browse`、`getCollection`、`getTrack`、`resolveStream`、`resolveByMetadata`、音质声明），并在 `JintPluginRuntimePool` 隔离交互车道与后台扫描车道。

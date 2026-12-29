@@ -199,6 +199,13 @@ internal sealed partial class TestWindow : Window
             }
             if (Environment.GetEnvironmentVariable("LIBRARY_PRESENTER_CHECK") == "1")
             {
+                Check(!_app.IsBackBtnEnable, "initial songs tab starts without a back action");
+                _app.IsBackBtnEnable = true;
+                Check(_shell.NavigateHomeForFixture() && !_app.IsBackBtnEnable,
+                    "home clears the previous page's back action");
+                _shell.NavigateToMusicBrowsePage();
+                await Wait(() => ActiveTab is SongListPage { IsLoaded: true });
+                Check(!_app.IsBackBtnEnable, "returning to the cached song list keeps the back action disabled");
                 await CheckTabPresenter();
                 await CheckNavigation();
                 await CheckCrossDetailsNavigation();
@@ -515,7 +522,8 @@ internal sealed partial class TestWindow : Window
         Check(CurrentTrackLookup.Find(wrappers, new Music { Id = 4 }) is null, "playlist lookup rejects filtered-out playback");
         var queueVm = new WinUIMusicPlayer.ViewModel.Pages.MainViewModel(_app,
             App.Services.GetRequiredService<BassPlayerCommandService>(), browser.ViewModel,
-            new WinUIMusicPlayer.DesktopLyrics.DesktopLyricsViewModel());
+            new WinUIMusicPlayer.DesktopLyrics.DesktopLyricsViewModel(),
+            new WinUIMusicPlayer.Services.Online.OnlineDiscoveryService());
         await _app.CurrentPlayingList.ReplaceAllAsync([_all[100], _all[800]]);
         _app.SelectedPlaybackMusic = new Music { Id = 801 };
         Check(queueVm.LocateCurrentTrack() == 1, "shared queue ViewModel resolves the displayed current queue instance");

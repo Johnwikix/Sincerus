@@ -38,7 +38,9 @@ public sealed partial class MainPage
         PrepareForBrowseNavigation();
         WinUIMusicPlayer.Services.UiLayoutDiagnostics.SetContext(pageType.FullName ?? pageType.Name);
         if (!MainFrame.Navigate(pageType)) return false;
-        ViewModel.AppViewModel.IsBackBtnEnable = false;
+        // 曲库在同步 Enter 时已按当前页签和详情状态设置返回按钮，复用页面时不会再次激活。
+        if (MainFrame.Content is not MusicBrowsePage)
+            ViewModel.AppViewModel.IsBackBtnEnable = false;
         if (pageType == typeof(HomePage))
             AppData.CurrentPage = typeof(HomePage);
         else if (pageType == typeof(DiscoverPage))

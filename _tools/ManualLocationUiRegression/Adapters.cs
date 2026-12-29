@@ -40,8 +40,14 @@ namespace AnimatedWin2dControls.Messages { }
 namespace WinUIMusicPlayer.Reader { public static class Placeholder { } }
 namespace WinUIMusicPlayer.Model
 {
+    public sealed record OnlineTrackPayload(string IdentityKey, int SourceId, string ProviderId, string ExternalId,
+        string CoverId, string Codec, string HomepageUrl, string ExtraMetaJson, bool IsLiveStream, bool RequiresMetadataResolution);
+
     public sealed class Music : ObservableObject
     {
+        public bool IsEphemeralOnline => OnlineTrack is not null;
+        public OnlineTrackPayload? OnlineTrack { get; set; }
+        public int BitRate { get; set; }
         public string LocalTrackKey => Path;
 #if LIBRARY_COVER_CHECK
         public Music? ArtistTileSource { get; set => SetProperty(ref field, value); }
@@ -98,7 +104,7 @@ namespace WinUIMusicPlayer.Model
         public bool IsUnavailable { get; set; }
         public Music Music { get; set; } = null!;
     }
-    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8 }
+    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8, RemotePlugin }
     public sealed class PlayList
     {
         public int Id { get; set; }
@@ -110,12 +116,23 @@ namespace WinUIMusicPlayer.Model
     public enum PlayMode { SingleLoop, ListLoop, RandomLoop, RepeatOff, NoRepeat }
 
 }
-namespace WinUIMusicPlayer.Utils { public static class AppData { public static Type CurrentPage { get; set; } = typeof(SongListPage); } }
+namespace WinUIMusicPlayer.Utils
+{
+    public static class AppData
+    {
+        public static string SystemLanguage => "en-US";
+        public static Type CurrentPage { get; set; } = typeof(SongListPage);
+    }
+}
 namespace WinUIMusicPlayer.DesktopLyrics { public sealed class DesktopLyricsViewModel { } }
 namespace WinUIMusicPlayer.Services
 {
     public sealed class MusicDatabaseService
     {
+        public Task<bool> IsRadioStationPinnedAsync(int sourceId, string stationId) => throw new NotSupportedException();
+        public Task PinRadioStationAsync(PinnedRadioStation station) => throw new NotSupportedException();
+        public Task UnpinRadioStationAsync(int sourceId, string stationId) => throw new NotSupportedException();
+        public Task<WebDavSource?> GetRemoteSourceAsync(int sourceId) => throw new NotSupportedException();
         internal void RefreshLegacyWaveMetadata(Music music) { }
         public Task AddMusicListToPlayList(IEnumerable<Music> songs, int id) => Task.CompletedTask;
         internal Func<IReadOnlyList<LastFm.LastFmFavoriteOrder>, Task>? TestFavoriteOrder { get; set; }
@@ -352,4 +369,13 @@ namespace WinUIMusicPlayer.View.Controls
 namespace WinUIMusicPlayer.Services.LastFm
 {
     public readonly record struct LastFmFavoriteOrder(int MusicId, int Order);
+}
+namespace WinUIMusicPlayer.Services.Online
+{
+    public sealed class OnlineDiscoveryService
+    {
+        public bool HasEnabledOnDemandSources => false;
+        public Task<bool> ToggleTrackFavoriteAsync(WebDavSource source, Music music, bool addOnly) => throw new NotSupportedException();
+        public event Action? SourcesAvailabilityChanged { add { } remove { } }
+    }
 }

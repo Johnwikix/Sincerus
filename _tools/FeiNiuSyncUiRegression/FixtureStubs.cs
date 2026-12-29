@@ -14,13 +14,14 @@ namespace WinUIMusicPlayer
 namespace WinUIMusicPlayer.Model
 {
     public enum RemoteSourceKind { WebDav, Jellyfin, Navidrome, FeiNiu }
-    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8 }
+    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8, RemotePlugin }
     public sealed record WebDavSource(int Id, string Name, bool Enabled = true, RemoteSourceKind Kind = RemoteSourceKind.FeiNiu);
     public sealed class Music;
 }
 
 namespace WinUIMusicPlayer.Utils
 {
+    public static class AppData { public static string SystemLanguage => "en-US"; }
     public static class ToolUtils
     {
         internal static IReadOnlyDictionary<string, string> Strings { get; set; } = null!;

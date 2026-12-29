@@ -16,6 +16,9 @@
     <DefineConstants>$(DefineConstants);LIBRARY_COVER_CHECK</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Model/WebDavSource.cs;../../Model/PinnedRadioStation.cs" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../SourceFixtures/PresentationRegistry.cs" />
     <Compile Include="../../View/BrowseHost.cs;../../View/Controls/MusicGroupDetailControl.Lifetime.cs" />
     <Compile Include="../../View/Controls/ListTextLayout.cs" />
     <Compile Include="../../Services/UiLayoutDiagnostics.cs;../SettingsNavigationUiRegression/SelectorStress.cs" />
