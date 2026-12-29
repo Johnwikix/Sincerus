@@ -86,17 +86,19 @@ public sealed partial class LastFmService
 
     internal async Task<T> SaveFavoriteBatchAsync<T>(
         Func<SQLite.SQLiteConnection, (IReadOnlyList<LastFmFavoriteChange> Changes, T Result)> apply,
-        CancellationToken token)
+        CancellationToken token, LastFmStatus? acceptedOwner = null, Action? beforeCommit = null)
     {
         if (favorites is null) throw new InvalidOperationException("The library favorite store is not configured.");
-        var owner = Status;
+        var owner = acceptedOwner ?? Status;
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             bool sameOwner = !_stopped && _ready && owner.ApiKey == _identity?.Credentials.ApiKey
                 && string.Equals(owner.UserName, _identity?.Account?.Name, StringComparison.OrdinalIgnoreCase);
+            // A queued action belongs to the session at acceptance. A later login can never adopt it.
+            if (acceptedOwner is not null) sameOwner &= CanSend(owner.Revision);
             var (pending, changes, result) = await favorites.SaveLocalBatchAsync(apply, sameOwner ? owner.ApiKey : null,
-                sameOwner ? owner.UserName : null, token).ConfigureAwait(false);
+                sameOwner ? owner.UserName : null, token, beforeCommit).ConfigureAwait(false);
             _favoritePending = pending;
             if (changes.Count > 0)
             {
@@ -109,6 +111,8 @@ public sealed partial class LastFmService
             return result;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        // A rejected action (for example a changed source) is unrelated to Last.fm storage health.
+        catch (InvalidOperationException) when (acceptedOwner is not null) { throw; }
         catch
         {
             _problem = LastFmProblem.Storage;

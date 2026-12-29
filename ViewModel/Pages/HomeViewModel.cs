@@ -27,9 +27,6 @@ public sealed record HomeSong(Music Music, string Reason, IReadOnlyList<Music> Q
 public sealed record HomeTheme(string Title, string Description, Music Artwork, IReadOnlyList<Music> Queue,
     IAsyncRelayCommand<HomeTheme> PlayCommand);
 
-/// <summary>保存打开歌单菜单时的曲目和歌单标识，避免面板换项影响在途操作。</summary>
-public sealed record HomePlaylistTarget(int PlaylistId, int MusicId, Music? EphemeralMusic = null);
-
 /// <summary>拥有首页快照、命令和显式生命周期；后台计算不持有视图或可变曲库。</summary>
 public sealed class HomeViewModel : ObservableObject
 {
@@ -45,6 +42,8 @@ public sealed class HomeViewModel : ObservableObject
     private readonly AddFolderViewModel _folders;
     private readonly WebDavLibraryService _remote;
     private readonly OnlineDiscoveryService? _onlineDiscovery;
+    private readonly MusicActionUiService? _musicActions;
+    private CancellationTokenSource? _playlistVisit;
     private readonly ILogger<HomeViewModel> _logger;
     private readonly IMusicDetailsEditorFactory _editors;
     private readonly EditorSessions _editorSessions;
@@ -57,6 +56,7 @@ public sealed class HomeViewModel : ObservableObject
     private Task _playlistTask = Task.CompletedTask;
     private bool _started, _active, _stopped, _running, _deferredRefresh, _dirty = true;
     private bool _onlineDirty = true;
+    private long _onlineCatalogRevision = -1;
     private bool _isOnlineRefreshing;
     private long _revision, _snapshotVersion = -1;
     private long _historyRevision, _requestedHistoryRevision, _cachedHistoryRevision = -1;
@@ -206,12 +206,8 @@ public sealed class HomeViewModel : ObservableObject
     public IAsyncRelayCommand<HomeSong> PlaySongCommand { get; }
     /// <summary>获取播放精选主题的命令。</summary>
     public IAsyncRelayCommand<HomeTheme> PlayThemeCommand { get; }
-    /// <summary>获取歌单菜单项，打开菜单时根据当前规范曲目与歌单重新准备。</summary>
-    public List<MenuModel> PlaylistMenuItems { get; } = [];
-    /// <summary>获取歌单菜单的准备命令。</summary>
-    public IRelayCommand PreparePlaylistMenuCommand { get; }
-    /// <summary>获取写入指定歌单的命令，参数保存打开菜单时的曲目标识。</summary>
-    public IAsyncRelayCommand<HomePlaylistTarget> AddToPlaylistCommand { get; }
+    /// <summary>打开共享歌单选择器，捕获用户点击的具体版本。</summary>
+    public IAsyncRelayCommand<Music> AddToPlaylistCommand { get; }
     /// <summary>获取复用现有导入流程的命令。</summary>
     public IAsyncRelayCommand AddFolderCommand => _folders.AddFolderCommand;
     /// <summary>获取扫描状态，供空库反馈使用。</summary>
@@ -221,11 +217,13 @@ public sealed class HomeViewModel : ObservableObject
     public HomeViewModel(AppViewModel app, MusicDatabaseService database, PlaybackStatsService statistics,
         HomeRecommendationService recommendations, PlaybackCoordinator playback, AddFolderViewModel folders,
         WebDavLibraryService remote, ILogger<HomeViewModel> logger, IMusicDetailsEditorFactory editors, EditorSessions editorSessions,
-        IAudioRecommendationSource analysis, ICommunityRecommendationSource community, OnlineDiscoveryService? onlineDiscovery = null)
+        IAudioRecommendationSource analysis, ICommunityRecommendationSource community, OnlineDiscoveryService? onlineDiscovery = null,
+        MusicActionUiService? musicActions = null)
     {
         _analysis = analysis;
         _community = community;
         _onlineDiscovery = onlineDiscovery;
+        _musicActions = musicActions;
         _app = app;
         _database = database;
         _statistics = statistics;
@@ -238,16 +236,16 @@ public sealed class HomeViewModel : ObservableObject
         _editorSessions = editorSessions;
         _recommendationSaves = new SettingsSaveQueue(SaveRecommendationStateAsync);
         RefreshCommand = new RelayCommand(() => { _batch = unchecked(_batch + 1); _onlineDirty = true; RequestRefresh(invalidateSnapshot: true); RequestOnlineRefresh(bypassCache: true); }, () => !_stopped);
-        PlaySongCommand = new AsyncRelayCommand<HomeSong>(song => PlayAsync(song?.Music, song?.Queue),
-            song => song is not null && CanPlay, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        PlaySongCommand = new AsyncRelayCommand<HomeSong>(
+            song => CanPlayHomeSong(song) ? PlayAsync(song!.Music, song.Queue) : Task.CompletedTask,
+            CanPlayHomeSong, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         PlayThemeCommand = new AsyncRelayCommand<HomeTheme>(theme => PlayAsync(theme?.Artwork, theme?.Queue),
             theme => theme is not null && CanPlay, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         _playDetailsCommand = new AsyncRelayCommand<MusicDetailsRequest>(
             request => PlayAsync(request?.Music, DetailSong?.Queue, request?.ExactVersion == true),
             request => request is not null && CanPlay, AsyncRelayCommandOptions.AllowConcurrentExecutions);
-        PreparePlaylistMenuCommand = new RelayCommand(PreparePlaylistMenu);
-        AddToPlaylistCommand = new AsyncRelayCommand<HomePlaylistTarget>(QueuePlaylistAdd, CanAddToPlaylist,
-            AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        AddToPlaylistCommand = new AsyncRelayCommand<Music>(AddToPlaylistAsync,
+            music => _active && !_stopped && _musicActions?.CanAddToPlaylist(music) == true);
     }
 
     private bool CanPlay => _active && !_stopped && _app.CanStartPlayback;
@@ -271,7 +269,7 @@ public sealed class HomeViewModel : ObservableObject
         _remote.SourceAvailabilityChanged += SourceChanged;
         if (_onlineDiscovery is not null)
         {
-            _onlineDiscovery.SourcesChanged += OnOnlineSourcesChanged;
+            _onlineDiscovery.SourcesChanged += OnSourceConfigurationChanged;
             _onlineDiscovery.PinnedRadioStationsChanged += OnOnlineSourcesChanged;
         }
     }
@@ -290,6 +288,7 @@ public sealed class HomeViewModel : ObservableObject
             _onlineDirty = true;
         }
         _active = true;
+        ObserveOnlineShelves();
         NotifyCommands();
         if (_deferredRefresh || (_app.SongsSource.Count > 0 && _cachedHistoryRevision != _historyRevision)) _dirty = true;
         if (_publishedDay != now.Date || _snapshotVersion != _app.State.Library.Version) _dirty = true;
@@ -304,6 +303,8 @@ public sealed class HomeViewModel : ObservableObject
         DismissPreview();
         ClearDetails();
         _active = false;
+        CancelPlaylistSelection();
+        _musicActions?.Projection.Detach(this);
         _revision++;
         _operation?.Cancel();
         _onlineOperation?.Cancel();
@@ -337,7 +338,7 @@ public sealed class HomeViewModel : ObservableObject
             _remote.SourceAvailabilityChanged -= SourceChanged;
             if (_onlineDiscovery is not null)
             {
-                _onlineDiscovery.SourcesChanged -= OnOnlineSourcesChanged;
+                _onlineDiscovery.SourcesChanged -= OnSourceConfigurationChanged;
                 _onlineDiscovery.PinnedRadioStationsChanged -= OnOnlineSourcesChanged;
             }
         }
@@ -351,64 +352,28 @@ public sealed class HomeViewModel : ObservableObject
         _snapshot = [];
         _recentRecommendations = [];
         _history.Clear();
-        PlaylistMenuItems.Clear();
     }
 
-    private void PreparePlaylistMenu()
+    public void CancelPlaylistSelection() => _playlistVisit?.Cancel();
+
+    private async Task AddToPlaylistAsync(Music? music)
     {
-        PlaylistMenuItems.Clear();
-        if (!_active || _stopped || (DetailSong ?? PreviewSong) is not { Music: var music }) return;
-        if (music.IsLiveStream || (music.IsEphemeralOnline && music.OnlineTrack?.RequiresMetadataResolution == true))
-        {
-            PlaylistMenuItems.Add(new MenuModel { Title = ToolUtils.GetString("HomeOnlinePlaylistUnsupported"), IsEnabled = false });
-            return;
-        }
-        foreach (var playlist in _app.AllPlayList)
-            PlaylistMenuItems.Add(new MenuModel { Title = playlist.Name, PlaylistOrigin = playlist.CreationOrigin,
-                Tag = new HomePlaylistTarget(playlist.Id, music.Id, music.IsEphemeralOnline ? music : null), Command = AddToPlaylistCommand });
-        if (PlaylistMenuItems.Count == 0)
-            PlaylistMenuItems.Add(new MenuModel { Title = ToolUtils.GetString("HomeNoPlaylists"), IsEnabled = false });
-    }
-    private bool PlaylistExists(int playlistId)
-    {
-        foreach (var playlist in _app.AllPlayList) if (playlist.Id == playlistId) return true;
-        return false;
-    }
-    private bool CanAddToPlaylist(HomePlaylistTarget? target) => _active && !_stopped && _app.CanPublishState
-        && target is not null && PlaylistExists(target.PlaylistId)
-        && (target.EphemeralMusic is { IsEphemeralOnline: true, IsLiveStream: false } || _app.FindById(target.MusicId) is not null);
-    private Task QueuePlaylistAdd(HomePlaylistTarget? target)
-    {
-        if (!CanAddToPlaylist(target)) return Task.CompletedTask;
-        // 菜单参数为不可变标识；串行写入保留每次点击，避免重复查询/插入并发竞争。
-        _playlistTask = AddToPlaylistAfterAsync(_playlistTask, target!);
-        return _playlistTask;
-    }
-    private async Task AddToPlaylistAfterAsync(Task previous, HomePlaylistTarget target)
-    {
-        await previous;
-        if (!PlaylistExists(target.PlaylistId)) return;
+        if (!_active || _stopped || music is null || _musicActions is null) return;
+        using var visit = new CancellationTokenSource();
+        _playlistVisit = visit;
         try
         {
-            if (target.EphemeralMusic is { IsEphemeralOnline: true, IsLiveStream: false, OnlineTrack: { SourceId: > 0 } online } ephemeral &&
-                _onlineDiscovery is not null)
-            {
-                var source = await _database.GetRemoteSourceAsync(online.SourceId);
-                if (source is null) return;
-                await _onlineDiscovery.MaterializeAndAddToPlaylistAsync(source, ephemeral, target.PlaylistId);
-            }
-            else
-            {
-                if (_app.FindById(target.MusicId) is null) return;
-                await _database.AddMusicToPlayList(target.PlaylistId, target.MusicId);
-            }
-            if (_active && !_stopped && ErrorMessage == ToolUtils.GetString("HomePlaylistAddFailed")) ErrorMessage = "";
+            _playlistTask = _musicActions.AddToPlaylistAsync(new[] { music }, token: visit.Token);
+            await _playlistTask;
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "添加首页歌曲 {MusicId} 到歌单 {PlaylistId} 失败", target.MusicId, target.PlaylistId);
-            if (_active && !_stopped) ErrorMessage = ToolUtils.GetString("HomePlaylistAddFailed");
-        }
+        finally { if (ReferenceEquals(visit, _playlistVisit)) _playlistVisit = null; }
+    }
+
+    private void ObserveOnlineShelves()
+    {
+        if (_musicActions is null) return;
+        var songs = OnlineRadioSongs.Concat(OnlineFeaturedSongs).Select(static row => row.Music).ToArray();
+        _ = _musicActions.Projection.AttachAsync(this, songs);
     }
 
     /// <summary>复用文件夹导入与扫描互斥规则。</summary>
@@ -450,6 +415,12 @@ public sealed class HomeViewModel : ObservableObject
         PostInvalidate(history: true);
         OnOnlineSourcesChanged();
     }
+    private void OnSourceConfigurationChanged()
+    {
+        _dispatcher?.TryEnqueue(CancelPlaylistSelection);
+        OnOnlineSourcesChanged();
+    }
+
     private void OnOnlineSourcesChanged()
     {
         _dispatcher?.TryEnqueue(() =>
@@ -482,6 +453,7 @@ public sealed class HomeViewModel : ObservableObject
         try
         {
             if (_onlineDiscovery is null) return;
+            long revision = _onlineDiscovery.CatalogRevision;
             // 在 UI 线程安全拍下本地曲库收录键快照，再交后台筛选 Last.fm 库外差集。
             var inLibraryKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var m in _app.SongsSource)
@@ -495,19 +467,23 @@ public sealed class HomeViewModel : ObservableObject
                 var radioQueue = new List<Music>();
                 var featuredQueue = new List<Music>();
 
+                var onDemandSources = await _onlineDiscovery.GetEnabledOnDemandSourcesAsync(token).ConfigureAwait(false);
                 var pinned = await _onlineDiscovery.GetPinnedRadioStationsAsync(token).ConfigureAwait(false);
                 var seenStationKeys = new HashSet<string>(StringComparer.Ordinal);
                 string pinnedReason = ToolUtils.GetString("HomeOnlinePinnedRadioReason");
                 foreach (var station in pinned)
                 {
                     if (radioQueue.Count >= 12) break;
+                    var origin = onDemandSources.Find(entry => entry.Source.Id == station.SourceId);
+                    if (origin is null || !OnlineTrackProjection.CanProjectStation(station, origin.Source,
+                        origin.Descriptor.Capabilities.EffectiveOnDemand.LiveStreams)) continue;
                     seenStationKeys.Add($"{station.SourceId}:{station.StationId}");
-                    var m = OnlineTrackProjection.ToEphemeralMusic(station);
+                    var m = OnlineTrackProjection.ToEphemeralMusic(station, origin.Source);
+                    _musicActions?.Projection.Remember(m, origin.Source);
                     radioQueue.Add(m);
                     radioList.Add(new HomeSong(m, pinnedReason, radioQueue, PlaySongCommand));
                 }
 
-                var onDemandSources = await _onlineDiscovery.GetEnabledOnDemandSourcesAsync(token).ConfigureAwait(false);
                 foreach (var entry in onDemandSources)
                 {
                     token.ThrowIfCancellationRequested();
@@ -526,12 +502,14 @@ public sealed class HomeViewModel : ObservableObject
                             {
                                 if (radioQueue.Count >= 12 || !seenStationKeys.Add($"{entry.Source.Id}:{item.Id}")) continue;
                                 var m = OnlineTrackProjection.ToEphemeralMusic(entry.Source, item);
+                                _musicActions?.Projection.Remember(m, entry.Source);
                                 radioQueue.Add(m);
                                 radioList.Add(new HomeSong(m, entry.Source.Name, radioQueue, PlaySongCommand));
                             }
                             else if (featuredQueue.Count < 16)
                             {
                                 var m = OnlineTrackProjection.ToEphemeralMusic(entry.Source, item);
+                                _musicActions?.Projection.Remember(m, entry.Source);
                                 featuredQueue.Add(m);
                                 featuredList.Add(new HomeSong(m, entry.Source.Name, featuredQueue, PlaySongCommand));
                             }
@@ -550,9 +528,12 @@ public sealed class HomeViewModel : ObservableObject
 
             if (token.IsCancellationRequested || _stopped || !_active) return;
 
+            if (revision != _onlineDiscovery.CatalogRevision) return;
+            _onlineCatalogRevision = revision;
             OnlineRadioSongs = radios;
             OnlineDiscoverySongs = discovery;
             OnlineFeaturedSongs = featured;
+            ObserveOnlineShelves();
             if (PreviewSong is not null && !IsDisplayed(PreviewSong)) DismissPreview();
             OnPropertyChanged(nameof(HasOnlineContent));
             OnPropertyChanged(nameof(HasAnyHomeContent));
@@ -964,6 +945,10 @@ public sealed class HomeViewModel : ObservableObject
         }
         return result;
     }
+    private bool CanPlayHomeSong(HomeSong? song) =>
+        song is not null && CanPlay && (!song.Music.IsLiveStream ||
+            (_active && !_stopped && _onlineCatalogRevision == _onlineDiscovery?.CatalogRevision && OnlineRadioSongs.Contains(song)));
+
     private async Task PlayAsync(Music? selected, IReadOnlyList<Music>? songs, bool exactVersion = false)
     {
         if (!CanPlay || selected is null || songs is null) return;

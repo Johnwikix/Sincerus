@@ -47,37 +47,50 @@ public partial class MusicDatabaseService
         await WhenInitialized.ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
 
-        station.StationId = station.StationId.Trim();
         station.PinnedAtUtcTicks = station.PinnedAtUtcTicks > 0 ? station.PinnedAtUtcTicks : DateTime.UtcNow.Ticks;
-
         await _dbConnection.RunInTransactionAsync(db =>
         {
-            var existing = db.FindWithQuery<PinnedRadioStation>(
-                "SELECT * FROM PinnedRadioStation WHERE SourceId = ? AND StationId = ? COLLATE BINARY",
-                station.SourceId, station.StationId);
-            if (existing is not null)
-            {
-                existing.ProviderId = station.ProviderId;
-                existing.Name = station.Name;
-                existing.Subtitle = station.Subtitle;
-                existing.Tags = station.Tags;
-                existing.CoverId = station.CoverId;
-                existing.Codec = station.Codec;
-                existing.BitRate = station.BitRate;
-                existing.HomepageUrl = station.HomepageUrl;
-                existing.ExtraMetaJson = station.ExtraMetaJson;
-                db.Update(existing);
-                station.Id = existing.Id;
-            }
-            else
-            {
-                int maxOrder = db.ExecuteScalar<int>("SELECT COALESCE(MAX(SortOrder), 0) FROM PinnedRadioStation");
-                station.SortOrder = maxOrder + 1;
-                db.Insert(station);
-            }
+            token.ThrowIfCancellationRequested();
+            SaveStation(db, station, desired: true, refresh: true);
         }).ConfigureAwait(false);
 
         PinnedRadioStationsChanged?.Invoke();
+    }
+
+    internal static bool SaveStation(SQLiteConnection db, PinnedRadioStation station, bool desired, bool refresh = false)
+    {
+        if (station.SourceId <= 0 || string.IsNullOrWhiteSpace(station.StationId))
+            throw new ArgumentException("Invalid radio station identity.", nameof(station));
+        station.StationId = station.StationId.Trim();
+        if (!desired)
+            return db.Execute("DELETE FROM PinnedRadioStation WHERE SourceId=? AND StationId=? COLLATE BINARY",
+                station.SourceId, station.StationId) > 0;
+        var existing = db.FindWithQuery<PinnedRadioStation>(
+            "SELECT * FROM PinnedRadioStation WHERE SourceId = ? AND StationId = ? COLLATE BINARY",
+            station.SourceId, station.StationId);
+        if (existing is not null)
+        {
+            if (!refresh) return false;
+            existing.ProviderId = station.ProviderId;
+            existing.Name = station.Name;
+            existing.Subtitle = station.Subtitle;
+            existing.Tags = station.Tags;
+            existing.CoverId = station.CoverId;
+            existing.Codec = station.Codec;
+            existing.BitRate = station.BitRate;
+            existing.HomepageUrl = station.HomepageUrl;
+            existing.ExtraMetaJson = station.ExtraMetaJson;
+            db.Update(existing);
+            station.Id = existing.Id;
+        }
+        else
+        {
+            station.PinnedAtUtcTicks = station.PinnedAtUtcTicks > 0 ? station.PinnedAtUtcTicks : DateTime.UtcNow.Ticks;
+            int maxOrder = db.ExecuteScalar<int>("SELECT COALESCE(MAX(SortOrder), 0) FROM PinnedRadioStation");
+            station.SortOrder = maxOrder + 1;
+            db.Insert(station);
+        }
+        return true;
     }
 
     public async Task UnpinRadioStationAsync(int sourceId, string stationId, CancellationToken token = default)
@@ -144,7 +157,6 @@ public partial class MusicDatabaseService
 
         string externalId = online.ExternalId.Trim();
         string providerId = source.EffectiveProviderId;
-        string canonicalPath = $"online://{source.Id}/{providerId}/{externalId}";
         string resourceIdentity = $"online:{source.Id}:{providerId}:{externalId}";
         string imageHash = !string.IsNullOrWhiteSpace(ephemeralMusic.ImageHash)
             ? ephemeralMusic.ImageHash
@@ -214,47 +226,8 @@ public partial class MusicDatabaseService
             }
             else
             {
-                int favoriteOrder = setFavorite ? ComputeNextFavoriteOrder(db) : 0;
                 favoriteChanged = setFavorite;
-                var row = new Music
-                {
-                    SourceId = source.Id,
-                    Path = canonicalPath,
-                    Title = ephemeralMusic.Title,
-                    Author = ephemeralMusic.Author,
-                    Album = ephemeralMusic.Album,
-                    Duration = ephemeralMusic.Duration,
-                    Extension = string.IsNullOrWhiteSpace(ephemeralMusic.Extension) ? "mp3" : ephemeralMusic.Extension.TrimStart('.').ToLowerInvariant(),
-                    BitRate = ephemeralMusic.BitRate,
-                    FolderPath = $"online://{source.Id}",
-                    LastLevelFolderPath = source.Name,
-                    ImageHash = imageHash,
-                    IsFavorite = setFavorite,
-                    Order = favoriteOrder,
-                    CreateTime = DateTime.Now,
-                    UpdateTime = DateTime.Now
-                };
-                db.Insert(row);
-                MusicMetadataStorage.AttachSong(db, row);
-
-                var remote = new RemoteTrack
-                {
-                    MusicId = row.Id,
-                    SourceId = source.Id,
-                    Href = externalId,
-                    ParentHref = online.ExtraMetaJson,
-                    Length = -1,
-                    ETag = "",
-                    Modified = "",
-                    MetadataState = "Ready",
-                    SeenRun = "ondemand",
-                    Missing = false,
-                    ResourcePath = resourceIdentity,
-                    Extension = row.Extension,
-                    CoverId = online.CoverId
-                };
-                db.InsertOrReplace(remote);
-                materialized = row;
+                materialized = InsertOnDemandTrack(db, source, ephemeralMusic, setFavorite);
                 newlyInsertedOrRestored = true;
             }
         }).ConfigureAwait(false);
@@ -270,6 +243,59 @@ public partial class MusicDatabaseService
             NotifyRecommendationPreferencesChanged();
         }
         return materialized!;
+    }
+
+    // 兼容入口和批量保存共享同一写入格式。调用方负责在同一事务中确认没有现有映射。
+    internal static Music InsertOnDemandTrack(SQLiteConnection db, WebDavSource source, Music ephemeralMusic, bool setFavorite)
+    {
+        var online = ephemeralMusic.OnlineTrack!;
+        string externalId = online.ExternalId.Trim();
+        string providerId = source.EffectiveProviderId;
+        string canonicalPath = $"online://{source.Id}/{providerId}/{externalId}";
+        string resourceIdentity = $"online:{source.Id}:{providerId}:{externalId}";
+        string imageHash = !string.IsNullOrWhiteSpace(ephemeralMusic.ImageHash)
+            ? ephemeralMusic.ImageHash
+            : ComputeOnlineCoverHash(providerId, online.CoverId);
+        int favoriteOrder = setFavorite ? ComputeNextFavoriteOrder(db) : 0;
+        var row = new Music
+        {
+            SourceId = source.Id,
+            Path = canonicalPath,
+            Title = ephemeralMusic.Title,
+            Author = ephemeralMusic.Author,
+            Album = ephemeralMusic.Album,
+            Duration = ephemeralMusic.Duration,
+            Extension = string.IsNullOrWhiteSpace(ephemeralMusic.Extension) ? "mp3" : ephemeralMusic.Extension.TrimStart('.').ToLowerInvariant(),
+            BitRate = ephemeralMusic.BitRate,
+            FolderPath = $"online://{source.Id}",
+            LastLevelFolderPath = source.Name,
+            ImageHash = imageHash,
+            IsFavorite = setFavorite,
+            Order = favoriteOrder,
+            CreateTime = DateTime.Now,
+            UpdateTime = DateTime.Now
+        };
+        db.Insert(row);
+        MusicMetadataStorage.AttachSong(db, row);
+
+        var remote = new RemoteTrack
+        {
+            MusicId = row.Id,
+            SourceId = source.Id,
+            Href = externalId,
+            ParentHref = online.ExtraMetaJson,
+            Length = -1,
+            ETag = "",
+            Modified = "",
+            MetadataState = "Ready",
+            SeenRun = "ondemand",
+            Missing = false,
+            ResourcePath = resourceIdentity,
+            Extension = row.Extension,
+            CoverId = online.CoverId
+        };
+        db.InsertOrReplace(remote);
+        return row;
     }
 
     public static string ComputeOnlineCoverHash(string providerId, string? coverId)

@@ -40,6 +40,31 @@ internal static class Program
         Directory.CreateDirectory(tempRoot);
         try
         {
+            if (args.Contains("--service-lifetime"))
+            {
+                await ServiceLifetimeChecks.RunAsync(tempRoot);
+                return 0;
+            }
+            if (args.Contains("--samples"))
+            {
+                SampleChecks.Run(repoRoot ?? FindRepoRoot(), tempRoot);
+                return 0;
+            }
+            if (args is ["--matrix"])
+            {
+                await MatrixChecks.RunAsync(tempRoot);
+                return 0;
+            }
+            await DiscoverDataChecks.RunAsync();
+            if (args is ["--discover-data"]) return 0;
+            DiscoverLayoutChecks.Run(repoRoot ?? FindRepoRoot());
+            await PackageChecks.RunAsync(tempRoot);
+            SampleChecks.Run(repoRoot ?? FindRepoRoot(), tempRoot);
+            await PluginIsolationChecks.RunAsync();
+            AccountPolicyChecks.Run();
+            await ServiceLifetimeChecks.RunAsync(tempRoot);
+            await MatrixChecks.RunAsync(tempRoot);
+            if (args.Contains("--packages")) return 0;
             TestManifestValidationAndScanner(tempRoot);
             await TestJintSandboxAndLimitsAsync(tempRoot);
             await TestHostHttpProxySecurityAsync(tempRoot);

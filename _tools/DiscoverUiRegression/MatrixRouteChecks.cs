@@ -1,0 +1,164 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.View.Controls;
+using WinUIMusicPlayer.ViewModel.Pages;
+
+internal sealed partial class TestApp
+{
+    private async Task CheckFlatBrowseAsync()
+    {
+        Check(Model.IsLayoutActive && Model.BrowseSections.Count == 1, "D06 flat v3 root uses the custom home");
+        var section = Model.BrowseSections.Single();
+        int initial = Calls.Total;
+        await ClickAsync(BoundButton(Model.OpenSectionMoreCommand, section));
+        await DrainAsync();
+        Check(Model.IsInDetailMode && Model.IsLayoutActive && Model.DetailTracks.Count == 1 &&
+            Calls.Total == initial, "D06 flat root expands without another root call");
+        await Model.LoadMoreDetailCommand.ExecuteAsync(null);
+        await DrainAsync();
+        Check(Calls.Count("browse|empty|flat-second|20") == 1 &&
+            !Calls.Snapshot().Any(k => k.StartsWith("browse|root|")) &&
+            Model.DetailTracks.Count == 2 && Model.DetailTracks[1].Item.Id == "track1" &&
+            !Model.LoadMoreDetailCommand.CanExecute(null), "D06 next page preserves empty node, cursor and original page size");
+        await CloseMatrixDetailAsync();
+    }
+
+    private async Task CheckCollectionsAsync()
+    {
+        if (!Model.IsInBrowseMode)
+        {
+            Model.SearchQuery = "";
+            await Model.SearchCommand.ExecuteAsync(null);
+            await DrainAsync();
+        }
+        int writes = await Store.ExecuteScalarAsync<int>("SELECT total_changes()");
+        var source = Model.SelectedSource;
+        bool useLayout = Scenario != "matrix-off";
+        foreach (string kind in new[] { "album", "artist", "playlist" })
+        {
+            var entity = Model.BrowseSections[0].Items.First(i => i.Item.Kind == kind);
+            var link = BoundButton(Model.PrimaryItemActionCommand, entity);
+            Check(link.Focus(FocusState.Keyboard), "D05 focus " + kind + " from home");
+            await ClickAsync(link);
+            await DrainAsync();
+            Check(Model.IsInDetailMode && Model.DetailTracks.Count == 3 && Model.IsLayoutActive == useLayout &&
+                !Model.ShowLayoutWarning && Calls.Snapshot().Count(k => k.StartsWith("collection|" + entity.Item.Id + "|")) == 1,
+                $"D05 {kind} uses its own route exactly once, custom={useLayout}");
+            if (kind == "album")
+            {
+                await CheckPlayAllAsync();
+            }
+            await CloseMatrixDetailAsync();
+            await UntilAsync(() => FocusedParameter() is DiscoverItemViewModel row && row.Item.Id == entity.Item.Id,
+                "D05 return focus to " + kind);
+            Check(ReferenceEquals(Model.SelectedSource, source) && Model.IsLayoutActive == useLayout,
+                "D05 home and focus restored from " + kind);
+        }
+        var section = Model.BrowseSections.Single(s => s.Id == "popular-tracks");
+        await ClickAsync(BoundButton(Model.OpenSectionMoreCommand, section));
+        await DrainAsync();
+        Check(Model.IsInDetailMode && Model.IsLayoutActive == useLayout && Model.DetailTracks.Count == 2 &&
+            Calls.Count("browse|field|-|40") == 1, "D05 node forwards the host-issued section ID and node page size");
+        await CloseMatrixDetailAsync();
+        Check(writes == await Store.ExecuteScalarAsync<int>("SELECT total_changes()") &&
+              MainModel.AllPlayList.Count == 100 && MainModel.SongsSource.Count == 10_000,
+            "D06 opening a provider playlist or other entity never creates a personal playlist or imports songs");
+    }
+
+    private async Task CloseMatrixDetailAsync()
+    {
+        var back = (Button)Page.FindName("DetailBack");
+        Check(back.IsEnabled && back.Command == Model.CloseDetailCommand, "D05 detail back command is reachable");
+        back.Command.Execute(back.CommandParameter);
+        await UntilAsync(() => !Model.IsLoading && !Model.IsInDetailMode, "D05 detail back");
+        await DrainAsync();
+    }
+
+    private async Task CheckPlayAllAsync()
+    {
+        // The host must actually build the production queue. Its playback coordinator is stopped
+        // before the device boundary; the --player regression separately verifies decode and IPC.
+        int previousCalls = Calls.Total;
+        var expected = Model.DetailTracks.Select(t => t.PreviewMusic).ToArray();
+        MainModel.IsPlaybackEngineReady = true;
+        try
+        {
+            await ShotAsync("matrix-album", 860, false);
+            var play = Visible(Page).OfType<Button>().Single(b => b.Command == Model.PlayAllDetailCommand);
+            await ClickAsync(play);
+            Check(State.Queue.Playing.SequenceEqual(expected), "D04 play-all preserves order and repeated occurrences");
+            var next = Visible(Page).OfType<Button>().Single(b => b.Command == Model.QueueAllDetailNextCommand);
+            Check(next.IsEnabled, "D04 queue-all button enabled");
+            State.Queue.Replace(null);
+            next.Command.Execute(next.CommandParameter);
+            Check(State.Queue.Playing.SequenceEqual(expected) && previousCalls == Calls.Total,
+                "D04 queue-all uses only the loaded collection, no new page");
+        }
+        finally
+        {
+            MainModel.IsPlaybackEngineReady = false;
+            State.Queue.Replace(null);
+        }
+    }
+
+    private async Task CheckExpiredRowsAsync(DiscoverItemViewModel old)
+    {
+        int existing = await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic");
+        int id = MainModel.AllPlayList[0].Id;
+        await SubmitMatrixAsync("unsubmitted", MatrixAggregate ? 2 : 1);
+        await RejectMatrixRowAsync(old, "expired item after navigation");
+        var row = GroupA.Items[0];
+        var opening = ClickAsync(BoundButton(row.AddToPlaylistCommand, row));
+        await AwaitPickerAsync(opening);
+        await SelectMatrixSourceAsync(SourceB.Id);
+        await opening.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(!Model.IsLayoutActive || MatrixAggregate, "M10 switching source closes the host picker");
+        await RejectMatrixRowAsync(row, "old instance after source switch");
+        await SelectMatrixSourceAsync(MatrixAggregate ? -1 : SourceA.Id);
+        await ResultsAsync(MatrixAggregate ? 2 : 1);
+        Check(Model.IsLayoutActive == MatrixCustom, "D06 original renderer recovered after source switch");
+        foreach (var (change, sql) in new[]
+        {
+            ("disabled", "UPDATE WebDavSource SET Enabled=0 WHERE Id=?"),
+            ("changed-account", "UPDATE WebDavSource SET UserName='next', ConfigurationRevision=ConfigurationRevision+1 WHERE Id=?"),
+            ("expired-permission", "UPDATE WebDavSource SET ApprovedPermissionsHash='expired' WHERE Id=?"),
+            ("deleted", "DELETE FROM WebDavSource WHERE Id=?")
+        })
+        {
+            string track = "unsubmitted-" + change;
+            await SubmitMatrixAsync(track, MatrixAggregate ? 2 : 1);
+            var current = GroupA.Items[0];
+            Check(current.Item.Id == track && (bool)Invoke(Model, "IsCurrentItem", current)!, "M10 valid prior ticket " + change);
+            var pending = ClickAsync(BoundButton(current.AddToPlaylistCommand, current));
+            try { await AwaitPickerAsync(pending); }
+            catch { Log($"M10 {change} feedback={Actions.IsOpen}: {Actions.Message}"); throw; }
+            int calls = Calls.Total;
+            // The normal writer controls transaction depth. Restore from an isolated test-table copy
+            // outside its transaction, including the original primary key when simulating deletion.
+            await Store.ExecuteAsync("CREATE TEMP TABLE BeforeInvalidation AS SELECT * FROM WebDavSource WHERE Id=?", SourceA.Id);
+            try
+            {
+                // Apply one stale-source condition, retaining the other 10k fixture rows.
+                await Store.ExecuteAsync(sql, SourceA.Id);
+                await ConfirmExistingPlaylistAsync(id);
+                await pending.WaitAsync(TimeSpan.FromSeconds(8));
+                Check(await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM RemoteTrack WHERE Href=?", track) == 0 &&
+                    await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic") == existing && Calls.Total == calls,
+                    "M10 " + change + " blocks the pending write, no JS or personal side effects");
+            }
+            finally
+            {
+                await Store.ExecuteAsync("INSERT OR REPLACE INTO WebDavSource SELECT * FROM BeforeInvalidation");
+                await Store.ExecuteAsync("DROP TABLE temp.BeforeInvalidation");
+                Actions.IsOpen = false;
+            }
+            var persisted = await Store.FindAsync<WebDavSource>(SourceA.Id);
+            Check(persisted != null && persisted.Enabled && persisted.ConfigurationRevision == SourceA.ConfigurationRevision &&
+                  persisted.ApprovedPermissionsHash == SourceA.ApprovedPermissionsHash,
+                "M10 restore source snapshot after " + change);
+        }
+    }
+}

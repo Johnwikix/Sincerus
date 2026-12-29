@@ -41,9 +41,12 @@ public sealed partial class WebDavSourcesControl : UserControl
         try
         {
             var savedKeys = source is { IsPlugin: true } ? await library.GetSavedPluginSecretKeysAsync(source) : null;
+            var linked = source is { IsPlugin: true } && library.GetProviderDescriptor(source)?.CatalogMode ==
+                WinUIMusicPlayer.Services.RemoteSources.SourceCatalogMode.OnDemand &&
+                await App.Services.GetRequiredService<MusicDatabaseService>().HasOnlineItemsAsync(source.Id);
             if (!IsLoaded || library.StoppingToken.IsCancellationRequested) return;
             using var form = new WebDavConnectionViewModel(App.Services.GetRequiredService<WebDavTransport>(),
-                library, source, kind, providerId, savedKeys);
+                library, source, kind, providerId, savedKeys, linked);
             await new WebDavConnectionDialog(form, ViewModel.TryQueueSourceSave, ViewModel.TryQueuePluginSourceSave)
                 .ShowThemedAsync(XamlRoot);
         }

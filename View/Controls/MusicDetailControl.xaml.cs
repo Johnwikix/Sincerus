@@ -174,7 +174,6 @@ public sealed partial class MusicDetailControl : UserControl
     /// <summary>收起详情关联的独立菜单。</summary>
     public void DismissMenus()
     {
-        PlaylistMenu.Hide();
         CoverMenu.Hide();
         LyricsToolsMenu.Hide();
         ConfirmFlyout.Hide();

@@ -136,6 +136,8 @@ public sealed record OnDemandCapabilities(
     IReadOnlyList<string>? Qualities = null,
     bool Suggest = false)
 {
+    public bool SearchRadio { get; init; } = true;
+    internal bool HasCollectionExport { get; init; }
     public static OnDemandCapabilities None { get; } = new();
     public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams || UrlResolver;
     public bool HasSearch => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists;
@@ -162,6 +164,8 @@ public sealed record MusicSourceProviderCapabilities(
     internal RemoteSyncCapabilities? SyncDescriptor { get; init; }
 }
 
+public interface IDiscoverLayout { }
+
 public sealed record MusicSourceProviderDescriptor(
     string Id,
     bool IsBuiltIn,
@@ -179,7 +183,14 @@ public sealed record MusicSourceProviderDescriptor(
     string? ContentHash = null,
     string? ErrorMessage = null)
 {
+    public int SchemaVersion { get; init; } = 1;
+    public string? ExecutionHash { get; init; }
+    public IDiscoverLayout? Layout { get; init; }
+    internal long ActivationGeneration { get; init; }
     public string PermissionsHash => Permissions.ComputePermissionsHash(Capabilities.SyncDescriptor);
+    internal bool AcceptsApproval(string? approved) => string.IsNullOrWhiteSpace(approved)
+        ? SchemaVersion < 3
+        : string.Equals(approved, PermissionsHash, StringComparison.OrdinalIgnoreCase);
     public string ResolveLocalizedName(string? culture) => MusicSourceLocalization.Resolve(LocalizedNames, culture, Id);
     public string ResolveLocalizedDescription(string? culture) => MusicSourceLocalization.Resolve(LocalizedDescriptions, culture, "");
 }
@@ -287,7 +298,12 @@ public sealed record SourceConnectionContext(
     IReadOnlyDictionary<string, string> Config,
     IReadOnlyDictionary<string, string> Secrets,
     string DeviceId,
-    string Locale);
+    string Locale)
+{
+    // Only a saved, live authentication session can lend an engine to another invocation.
+    internal bool IsDraft { get; init; }
+    internal System.Threading.CancellationToken Retirement { get; init; }
+}
 
 public static class MusicSourceLocalization
 {
@@ -310,6 +326,48 @@ public static class MusicSourceLocalization
         foreach (var value in map.Values)
             if (!string.IsNullOrWhiteSpace(value)) return value;
         return fallback;
+    }
+}
+
+internal static class OnlineAccountPolicy
+{
+    // Plugins must mark provider-specific identity fields immutableAfterCreate. For older
+    // manifests reserve explicit account identifiers; arbitrary preferences are not identities.
+    private static readonly HashSet<string> AccountFields = new(StringComparer.OrdinalIgnoreCase)
+        { "username", "userId", "account", "accountId", "login" };
+
+    internal static IReadOnlyDictionary<string, string> ContextSecrets(MusicSourceProviderDescriptor descriptor,
+        IReadOnlyDictionary<string, string>? supplied, Func<IReadOnlyDictionary<string, string>> read)
+    {
+        if (descriptor.CatalogMode != SourceCatalogMode.OnDemand) return supplied ?? read();
+
+        // An upgraded plugin can drop or rename a credential. Do not expose the previous slot
+        // under its former name. Public, fieldless sources do not need a vault lookup at all.
+        var declared = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in descriptor.ConfigFields)
+        {
+            if (field.Type != SourceConfigFieldType.Secret) continue;
+            supplied ??= read();
+            if (supplied.TryGetValue(field.Key, out string? value)) declared.Add(field.Key, value);
+        }
+        return declared;
+    }
+
+    internal static bool Changed(WebDavSource previous, WebDavSource next, MusicSourceProviderDescriptor descriptor)
+    {
+        if (previous.BaseUri != next.BaseUri || previous.UserName != next.UserName) return true;
+        if (previous.ProviderConfigJson == next.ProviderConfigJson) return false;
+        var before = SourceConfigJson.ParseStringMap(previous.ProviderConfigJson);
+        var after = SourceConfigJson.ParseStringMap(next.ProviderConfigJson);
+        foreach (string key in before.Keys)
+            if (AccountFields.Contains(key) && !after.ContainsKey(key) && !string.IsNullOrEmpty(before[key])) return true;
+        foreach (var field in descriptor.ConfigFields)
+        {
+            if (field.Type == SourceConfigFieldType.Secret ||
+                (!field.ImmutableAfterCreate && !AccountFields.Contains(field.Key))) continue;
+            if ((before.GetValueOrDefault(field.Key) ?? "") != (after.GetValueOrDefault(field.Key) ?? "")) return true;
+        }
+        return false;
     }
 }
 

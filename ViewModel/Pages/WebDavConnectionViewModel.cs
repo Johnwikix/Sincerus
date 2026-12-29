@@ -160,6 +160,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     private readonly WebDavTransport transport;
     private readonly WebDavLibraryService library;
     private readonly WebDavSource? original;
+    private readonly bool _hasLinkedOnlineItems;
     private readonly string? _providerId;
     private readonly MusicSourceProviderDescriptor? _pluginDescriptor;
     private readonly CancellationTokenSource _stop;
@@ -189,11 +190,12 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     }
 
     internal WebDavConnectionViewModel(WebDavTransport transport, WebDavLibraryService library, WebDavSource? original,
-        RemoteSourceKind kind, string? providerId, IReadOnlySet<string>? savedSecretKeys)
+        RemoteSourceKind kind, string? providerId, IReadOnlySet<string>? savedSecretKeys, bool hasLinkedOnlineItems = false)
     {
         this.transport = transport;
         this.library = library;
         this.original = original;
+        _hasLinkedOnlineItems = hasLinkedOnlineItems;
         Kind = original?.Kind ?? kind;
         _providerId = Kind == RemoteSourceKind.Plugin
             ? (string.IsNullOrWhiteSpace(providerId) ? original?.EffectiveProviderId : providerId.Trim())
@@ -220,6 +222,9 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     public RemoteSourceKind Kind { get; }
     public string? ProviderId => _providerId;
     public bool IsWebDav => Kind == RemoteSourceKind.WebDav;
+    public bool ShowAccountConfirmation => IsOnDemand && _hasLinkedOnlineItems &&
+        PluginFields.Any(item => item.FieldType == SourceConfigFieldType.Secret && !string.IsNullOrEmpty(item.TextValue));
+    public bool ConfirmSameAccount { get; set => SetProperty(ref field, value); }
     public bool IsPlugin => Kind == RemoteSourceKind.Plugin;
     public bool IsBuiltIn => !IsPlugin;
     public bool IsOnDemand => IsPlugin && _pluginDescriptor?.CatalogMode == SourceCatalogMode.OnDemand;
@@ -350,6 +355,8 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     private void OnPluginFieldChanged()
     {
         if (_disposed) return;
+        ConfirmSameAccount = false;
+        OnPropertyChanged(nameof(ShowAccountConfirmation));
         UpdatePluginFieldVisibility();
         if (GetPluginBaseUriField() is { } baseUriField &&
             !string.Equals(baseUriField.EffectiveStringValue, _trust?.Origin, StringComparison.OrdinalIgnoreCase))
@@ -478,7 +485,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             ProviderId = _pluginDescriptor.Id,
             Name = Name.Trim(),
             BaseUri = baseUri,
-            UserName = "",
+            UserName = original?.UserName ?? "",
             CredentialKey = original?.CredentialKey ?? Guid.NewGuid().ToString("N"),
             Enabled = Enabled,
             ScanOnStartup = !IsOnDemandOrResolver && ScanOnStartup,
@@ -841,6 +848,12 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
             if (string.IsNullOrWhiteSpace(Name)) { Status = WebDavText.Error("NameRequired"); return false; }
             var (draft, draftSecrets) = BuildPluginDraft();
 
+            if (IsOnDemand && _hasLinkedOnlineItems && original is not null &&
+                OnlineAccountPolicy.Changed(original, draft, _pluginDescriptor))
+            {
+                Status = WebDavText.Error("OnlineAccountChanged");
+                return false;
+            }
             bool requireTest = original is null || IsPermissionReviewRequired || draftSecrets.Count > 0 ||
                 !HasSamePluginConfig(draft);
 
@@ -870,6 +883,15 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
                 return false;
             }
 
+            if (ShowAccountConfirmation && original is not null)
+            {
+                if (!ConfirmSameAccount)
+                {
+                    Status = WebDavText.Error("OnlineAccountUnconfirmed");
+                    return false;
+                }
+                draft.ConfirmedOnlineAccountRevision = original.ConfigurationRevision;
+            }
             source = draft;
             secrets = draftSecrets.Count == 0 && original is not null ? null : draftSecrets;
             return true;

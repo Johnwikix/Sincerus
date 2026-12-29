@@ -204,8 +204,11 @@ namespace WinUIMusicPlayer.ViewModel
         private readonly LibraryProjectionService _projections;
         private readonly PlaylistCollectionChanges _playlistCollectionChanges;
 
-        public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections)
+        public MusicActionUiService MusicActions { get; }
+
+        public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections, MusicActionUiService musicActions)
         {
+            MusicActions = musicActions;
             State = state;
             _libraryQueries = libraryQueries;
             _playbackProgress = playbackProgress;
@@ -233,6 +236,24 @@ namespace WinUIMusicPlayer.ViewModel
             usbDeviceService.DeviceMusicChanged += OnUsbMusicChanged;
             AllPlayList.CollectionChanged += AllPlayList_CollectionChanged;
             State.LibraryViews.PropertyChanged += OnPreferencesStateChanged;
+            _lifecycle.Changed += OnMusicActionAvailabilityChanged;
+        }
+
+        private void OnMusicActionAvailabilityChanged(object? sender, EventArgs args)
+        {
+            var dispatcher = App.MainWindow?.DispatcherQueue;
+            if (dispatcher is null || _isDisposed) return;
+            if (dispatcher.HasThreadAccess) RefreshMusicActionAvailability();
+            else dispatcher.TryEnqueue(RefreshMusicActionAvailability);
+        }
+
+        private void RefreshMusicActionAvailability()
+        {
+            if (_isDisposed) return;
+            // Restored tracks can bind before Ready. Their command parameters need not change again.
+            OnPropertyChanged(nameof(IsInitialized));
+            MusicCommands.UpdateFavouriteCommand.NotifyCanExecuteChanged();
+            MusicCommands.AddToFavouriteCommand.NotifyCanExecuteChanged();
         }
 
         private void OnBrowseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -244,6 +265,12 @@ namespace WinUIMusicPlayer.ViewModel
 
         private void OnPlaybackStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName is nameof(DisplayedPlaybackMusic) or nameof(CurrentPlayingMusic))
+            {
+                var visible = DisplayedPlaybackMusic ?? CurrentPlayingMusic;
+                if (visible is null) MusicActions?.Projection.Detach(this);
+                else if (MusicActions is not null) _ = MusicActions.Projection.AttachAsync(this, new[] { visible });
+            }
             if (e.PropertyName == nameof(State.Playback.TransitionPresentation))
             {
                 if (State.Playback.TransitionPresentation is null && ReferenceEquals(_displayedTransitionLyrics, CurrentPlayingMusic))
@@ -437,6 +464,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         private void PublishSongsSourceChanged(bool reconcilePlayback, bool refreshAllViews = false)
         {
+            MusicActions?.Projection.LibraryChanged();
             _appendedSongIds = null;
             _appendedTrackIds = null;
             _libraryQueries.Invalidate();
@@ -810,6 +838,8 @@ namespace WinUIMusicPlayer.ViewModel
             {
                 if (_isDisposed) return;
                 _isDisposed = true;
+                _lifecycle.Changed -= OnMusicActionAvailabilityChanged;
+                MusicActions?.Projection.Detach(this);
                 StopProgressTimer();
                 _licenseService.StateChanged -= OnLicenseStateChanged;
                 UsbDeviceService.DevicesChanged -= OnUsbDevicesChanged;

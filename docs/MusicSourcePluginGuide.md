@@ -26,11 +26,11 @@ SourcePlugins/
 - 最多加载 64 个插件目录；单插件最多 32 个文件、16 个子目录、总大小不超过 4 MiB。
 - 禁止符号链接 / Junction 与目录穿越；仅允许插件内部相对路径 `import`（如 `import { helper } from "./util.js"`）。
 
-## 3. `manifest.json`（Schema v1 / v2）
+## 3. `manifest.json`（Schema v1 / v2 / v3）
 
 关键字段：
 
-- `schemaVersion`：支持 `1` 与 `2`（二期在线发现与直链解析推荐使用 `2`）。
+- `schemaVersion` 支持 `1`、`2`、`3`。自定义发现页使用 [v3 点播包和 UI v1](#6-点播来源自定义发现页包-v3布局-v1)。直链解析器仍使用 v2。
 - `id`：全局唯一标识，匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，不得以 `builtin:` 开头。
 - `catalogMode`：
   - `"catalog"`：媒体服务器型，导出 `enumerateCatalog` 分页返回结构化曲目。
@@ -46,6 +46,14 @@ SourcePlugins/
 - `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`onDemand`（`suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
 - `configFields`：最多 16 项，支持 `url`、`text`、`secret`、`toggle`、`choice`、`number`，支持 `required`、`immutableAfterCreate` 与 `visibleWhen` 条件显隐。
 
+### 点播来源的账号与队列
+
+- **换账号或服务器时请添加新来源。** 点播来源已有入库曲目或固定电台时，宿主禁止直接更改服务器地址、用户名及公开账号标识。公开字段名 `username`、`userId`、`account`、`accountId`、`login` 按不区分大小写识别。插件使用其他账号标识时，应声明 `immutableAfterCreate: true`。语言等普通偏好无需确认账号。
+- **原账号更新凭据时**，若该来源已有上述记录，修改或清除原凭据前需要确认仍属同一账号。已保存的歌曲和个人关系保留。队列用来源版本摘要核对临时曲目归属，摘要不包含明文凭据。配置变化前的临时曲目可能需要从原来源重新选择。
+- 点播插件的会话只接收当前清单声明的 `secret` 字段。更新后移除的字段不会再传给插件。当前清单没有任何密钥字段时，创建点播会话无需读取凭据库。
+- 旧检查点没有来源摘要时，宿主只接受从未修改、无需用户服务器地址或账号、没有配置字段和用户配置且仍已授权的公开来源。无法核对的临时曲目不会拿新账号重新解析或写入。仍在启用来源中的队列项可保留原有顺序和身份，请切回原账号并重新选曲。
+- 插件根目录不再允许列举时，宿主取消旧脚本任务。恢复访问权限后重新扫描并核对来源状态。
+
 ## 4. 脚本沙箱与宿主 API（Jint 4）
 
 插件运行在进程内 Jint 4 严格沙箱中：
@@ -55,7 +63,7 @@ SourcePlugins/
   - 后台通道限额：最多 500,000 条语句、累计纯 JS CPU 时间 5 秒（不含 HTTP 网络等待）、单次托管分配 32 MiB。
   - 前台交互通道限额（`suggest` / `search` / `browse` / `getCollection` / `getTrack` / `resolveCover` / `resolveStream` / `resolveByMetadata`）：最多 250,000 条语句、累计纯 JS CPU 时间 8 秒（直链解析为 10 秒）、单次托管分配 24 MiB。
   - 公共约束：递归深度 64、正则超时 250ms、最多 10 次 HTTP 子请求；单页响应最多保留 24 个货架分区、200 条条目。
-- 连续 3 次超时/超内存或进程级崩溃探针触发时，自动写入 `.state/quarantine.json` 隔离；修改插件文件导致内容哈希变化后自动解除隔离。
+- 连续 3 次超时/超内存或进程级崩溃探针触发时，自动写入 `.state/quarantine.json` 隔离；v1/v2 按内容哈希判断隔离，v3 单独计算执行哈希。只修改 `ui.json` 不会让同一份故障脚本重新执行。
 
 ### 导出函数签名
 
@@ -64,7 +72,7 @@ export async function authenticate(ctx, input)        // 返回 { accountId, tok
 export async function probe(ctx, input)               // 轻量探活，失败可调用 ctx.fail("AuthenticationFailed")
 export async function listDirectory(ctx, input)       // tree 模式：{ entries: [...], nextCursor }
 export async function enumerateCatalog(ctx, input)    // catalog 模式：{ tracks: [...], nextCursor }
-export async function browse(ctx, input)              // ondemand 模式：{ title?, sections?: [...], items?: [...], nextCursor? }（仅返回平铺 items + nextCursor 时，点击“查看更多”会传入 nodeId: "root"）
+export async function browse(ctx, input)              // ondemand 模式：{ title?, sections?: [...], items?: [...], nextCursor? }（平铺根续页 v1/v2 兼容 nodeId: "root"，v3 使用原空节点、游标和页长）
 export async function suggest(ctx, input)             // 可选：input.query、input.kind、input.limit → { items: ["候选词", ...] }
 export async function search(ctx, input)              // ondemand 模式：{ items: [...], nextCursor?, totalHint? }
 export async function getCollection(ctx, input)       // ondemand 模式：{ meta, tracks: [...], nextCursor? }
@@ -141,3 +149,103 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 | 初始化拒绝 | juhe、yuningxi | 前者依赖远端 `/init.conf`，后者触发 `PluginMemoryLimit` |
 
 开发者可在独立目录上运行 `dotnet run --project ./_tools/SourcePluginRegression -c Release -- --lx-preflight <已审核的转换目录根路径>`。该模式使用生产扫描器、Jint 及拒绝全部网络目的地的权限，仅做初始化，任一失败时返回非零退出码。普通导入无需回归工程或 .NET SDK。
+
+## 6. 点播来源自定义发现页（包 v3，布局 v1）
+
+### 6.1 启用、切回和升级
+
+最低要求是 **1.5.0 且包含 schema 3 支持的构建**。早期同版本号的宿主仍会拒收 v3。原有 v1/v2 来源使用默认页，无需改包或迁移曲库。已有来源和新添加的来源均默认使用原生页。不同插件可以调整首页、搜索分类和详情操作的顺序。为保留你习惯的入口，只有你主动为某个来源选择定制布局后，该来源才会使用它。
+
+1. 先选示例。[互联网档案馆](./SourcePluginSamples/archive-audio-v3/)提供居中搜索、联想和四条路由。[Jamendo](./SourcePluginSamples/jamendo-v3/)另有首页分区、节点及歌单详情，需按包内说明提供自己的 Client ID。两个 v3 示例使用与原示例不同的插件 ID，可以并存，配置、授权与曲目标识映射分别保存。
+2. 按第 1 节复制完整目录，在“添加来源”中选中该插件，核对权限、测试并保存。打开“发现”，从“全部在线源”切到刚保存的单一来源。选择标题栏的四格图标“使用来源布局”。详情页同样有这个入口。来源需要处于启用、可用和已授权状态。
+3. 再次点击四格图标“恢复默认布局”，只切换当前实例。右键打开菜单，选择“关闭所有来源布局”，可全局退回默认页。当前可用数据、搜索词和播放队列保留。全局关闭后，重新开启一个实例不会恢复其他实例。已安装宿主会在本地设置记住选择，无法打开本地设置时仅本次进程有效。
+
+全源搜索使用统一布局。可在聚合结果中打开具体来源的详情，随后返回原搜索。定制页和默认页共享收藏、固定电台、下一首和歌单命令。加入歌单要在宿主选择或创建个人歌单，已有的独立同步设置继续生效。查看来源歌单不会自动导入，也不会修改来源上的歌单。
+
+需要兼容旧宿主时，请单独分发不含布局的 v2 包。开发者若为同一插件发布同 ID 的兼容旧包，降级前退出宿主，把原包备份到扫描目录外，再用已核对配置和权限的旧包整体替换。不要同时安装两个同 ID 的目录。没有兼容包时停用该来源，保留原配置。
+
+### 6.2 文件和入口
+
+在可工作的点播包中保留原有身份、入口模块、能力、配置和授权字段。以下是合入 `manifest.json` 的字段片段。
+
+```json
+{
+  "schemaVersion": 3,
+  "minHostVersion": "1.5.0",
+  "catalogMode": "ondemand",
+  "ui": { "version": 1, "entry": "ui.json" }
+}
+```
+
+- v3 要求 `probe`、`resolveStream` 和至少一种浏览或搜索能力。声明的浏览、搜索、联想分别需要 `browse`、`search`、`suggest` 导出。搜索艺术家、专辑或歌单还需 `getCollection`。电台搜索需要 `liveStreams` 和 `search`。纯直链解析器不适用。
+- 布局文件仅允许包根目录的 `ui.json`，UTF-8、最多 64 KiB、JSON 最大深度 12。与 `manifest.json` 的入口脚本分开。省略 `ui` 继续用默认页。布局不执行脚本，不支持远程界面、XAML、表达式、任意属性路径或按名字调用 JS 函数。
+- 文件内容只含 `pages` 数组，1 至 6 页，页面 `id` 唯一，`blocks` 每页 1 至 12 个。组件 `id` 在页内唯一，匹配 `^[a-z][a-z0-9_-]{0,31}$`。严格区分字段和枚举的大小写，禁止重复键和未列出的字段。
+
+以下完整的 `ui.json` 适用于支持单曲和专辑搜索及专辑详情的点播来源。其他页面保留默认布局。实际条目与游标由原有导出提供。
+
+```json
+{
+  "pages": [
+    {
+      "id": "home", "data": "none",
+      "blocks": [
+        { "id": "title", "type": "heading", "text": { "default": "Explore", "zh-CN": "探索音乐" } },
+        { "id": "find", "type": "searchBox", "variant": "centered", "order": ["album", "track"] }
+      ]
+    },
+    {
+      "id": "search", "data": "search",
+      "blocks": [
+        { "id": "find", "type": "searchBox" },
+        { "id": "results", "type": "items", "bind": "items", "view": "list",
+          "viewByKind": { "album": "grid" }, "onItem": "primary",
+          "actions": ["favorite", "addToPlaylist", "queueNext", "openAlbum"] }
+      ]
+    },
+    {
+      "id": "album", "data": "collection",
+      "blocks": [
+        { "id": "album", "type": "entityHeader", "bind": "meta", "shape": "square" },
+        { "id": "controls", "type": "actionBar", "actions": ["playAll", "queueAllNext"] },
+        { "id": "songs", "type": "items", "bind": "tracks", "view": "list", "onItem": "primary" }
+      ]
+    }
+  ]
+}
+```
+
+### 6.3 路由、组件和动作
+
+| 页面 id | data | 最后一块 | 触发的查询 |
+|---|---|---|---|
+| `home` | `none` | 不放内容块 | 仅显示搜索入口，首页无浏览请求 |
+| `home` | `browse` | `sections` 绑定 `sections` | 首次 `browse` 的节点为空，分区的“查看更多”使用返回的 `moreNodeId`。平铺根展开复用已加载数据，续页保留空节点、原游标和页长 |
+| `search` | `search` | `items` 绑定 `items` | `search` 接收提交词、分类和分页参数 |
+| `node` | `browse` | `items` 绑定 `items` | `browse` 接收实际节点与分页参数 |
+| `artist`、`album`、`playlist` | `collection` | `items` 绑定 `tracks` | `getCollection` 接收对应的 `kind`、真实 `collectionId` 和分页参数 |
+
+所有组件都有 `id` 与 `type`。除 `home/none` 外，每页恰好一个内容块且放在最后。
+
+| type | 其他字段与约束 |
+|---|---|
+| `heading` | 每页至多两个。必填 `text` 字典，含 `default`，至多 16 个语言值，每值不超过 120 个 UTF-16 代码单元。按当前区域、语言、默认值依次取词 |
+| `searchBox` | 只在首页与搜索页，各至多一个。有搜索能力而未声明时由宿主补入。可选 `variant` 为 `compact`、`inline` 或 `centered`，仅 `home/none` 支持居中。可选 `order` 用 `track`、`artist`、`album`、`playlist`、`radio` 排序，跳过不支持的类别并补齐其余可用类别。搜索页未指定时沿用首页顺序 |
+| `entityHeader` | 集合页至多一个，要求 `bind: "meta"`。可选 `shape` 为 `square` 或 `circle` |
+| `actionBar` | 集合页至多一个，`actions` 从 `playAll`、`queueAllNext` 选一项或两项，顺序由声明决定。只作用于已加载曲目 |
+| `items` | 必填对应 `bind`、`onItem: "primary"` 和 `view`（`list` 或 `grid`）。仅搜索页可用 `viewByKind` 为实际支持的分类改视图 |
+| `sections` | 必填 `bind: "sections"`、`onItem: "primary"`、`onMore: "openNode"` 和 `view`，额外可选 `shelf` 视图。`overrides` 数组按唯一 `sectionId` 覆盖 `view` 和/或 `size`，分区 ID 与翻页节点 ID 分开传递 |
+
+两类内容块都可选卡片 `size`，`small/medium/large` 分别为 128/160/192 DIP，默认中等。可选 `actions` 数组用 `openAlbum`、`queueNext`、`favorite`、`addToPlaylist` 安排操作，数组项不可重复。适用的收藏和加歌单入口即使未列出也可在宿主菜单使用。脚本无法读取个人歌单目录、目标 ID 或收藏状态。电台的收藏动作对应固定电台，不提供歌曲入单。
+
+来源返回的 `id` 须非空、无首尾空白或空字符，至多 512 个 UTF-16 代码单元。保留大小写和平台原值。单曲与电台可播，实体与节点不可播。打开专辑要求合法的 `albumId` 和集合导出，宿主不会从显示名猜测 ID。不合法的条目会被过滤。
+
+### 6.4 排查与运维
+
+| 表现 | 检查 |
+|---|---|
+| 看不到布局入口 | 先确认支持 v3 的宿主、启用且通过权限审核的单一来源、清单中的 `ui`。旧包、聚合和未声明布局的来源使用默认页 |
+| 某一页回到默认布局 | 检查该页路由、数据块顺序、绑定、枚举和能力。单个定制视图累计超过 200 项也会退回默认页保留数据。修正后重新加载插件或重新启用布局 |
+| 整套布局不可用 | 检查 UTF-8、重复页面 ID、文件大小及结构预算。缺文件或不支持的 UI 版本可使用默认页。非法入口路径、缺少必需导出和脚本语法错误会阻止加载插件 |
+| 权限变更或已隔离 | 回到来源管理核对权限和脚本。默认页不会绕过停用、授权或隔离。只改布局不会解除相同 v3 脚本的执行隔离 |
+
+**紧急暂停统一编辑。** 仅供部署者排查。先正常退出所有宿主进程，让已受理操作完成。为下次进程设置环境变量 `SINCERUS_DISABLE_MUSIC_ACTION_WRITES=1`，或在宿主启动配置 `runtimeOptions.configProperties` 中设置 `"Sincerus.DisableMusicActionWrites": true`。确保实际启动进程继承配置，打包应用的系统激活不一定继承当前终端变量。该值在统一服务构造时只读取一次。新的收藏、固定电台和添加歌曲到歌单操作会被拒绝，其他浏览、播放、队列及布局选择仍可用。这不冻结整个数据库或已有后台同步。正常退出后移除变量并撤销该配置，再启动即可恢复。不会在同一进程启动旧写入通路。

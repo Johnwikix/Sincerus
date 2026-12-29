@@ -230,6 +230,20 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<BassPlayerCommandService>();
                  services.AddSingleton<PlaybackStatsService>();
                  services.AddSingleton<MusicDatabaseService>();
+                 services.AddSingleton<MusicIdentityResolver>();
+                 services.AddSingleton<MusicStateIndex>();
+                 services.AddSingleton<OnlineTrackMaterializer>();
+                 services.AddSingleton<ITrackMaterializer>(sp => sp.GetRequiredService<OnlineTrackMaterializer>());
+                 services.AddSingleton<FavoriteService>();
+                 services.AddSingleton<PlaylistService>();
+                 services.AddSingleton<IPlaylistWriter>(sp => sp.GetRequiredService<PlaylistService>());
+                 services.AddSingleton<IMusicActionPublisher, MusicActionPublisher>();
+                 services.AddSingleton<MusicActionService>();
+                 services.AddSingleton<MusicActionProjection>();
+                 services.AddSingleton<IPlaylistPicker, PlaylistPicker>();
+                 services.AddSingleton(sp => new MusicActionUiService(sp.GetRequiredService<MusicActionService>(),
+                     sp.GetRequiredService<MusicActionProjection>(), sp.GetRequiredService<IPlaylistPicker>(),
+                     sp.GetRequiredService<AppLifecycle>()));
                  services.AddSingleton<LrcService>(sp =>
                  {
                      var service = new LrcService(sp.GetRequiredService<ILogger<LrcService>>());

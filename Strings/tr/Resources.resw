@@ -2696,7 +2696,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>Dinlemeye başla</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>Öne çıkan seçimi çal</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>Bu şarkıyı çal</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>Favoriyi değiştir</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>Geçerli çalma kuyruğuna ekle</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>Önceki seçim</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>Sonraki seçim</value></data>
@@ -2726,7 +2725,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>Öneriler güncellenemedi. Yeniden deneyin.</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>Müzik çalınamadı. Yeniden deneyin.</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>Başka bir seçime geç</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>Favoriyi değiştir</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>Bu şarkıyı çal</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>Önceki seçim</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>Sonraki seçim</value></data>
@@ -3981,6 +3979,12 @@ Sunucu: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Kaynak eklentisi zaman aşımına uğradı.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Kaynak eklentisi bellek sınırını aştı.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Yetkisiz bir alan adına veya kısıtlı ağ adresine yapılan istek engellendi.</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Bu düzen seçilen kaynak için kullanılamıyor.</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Çok fazla öğe var. Varsayılan düzeni kullanın.</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>Sayfa yüklenemedi. Yeniden deneyin.</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>Kaynak düzenini kullan</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>Varsayılan düzene dön</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>Tüm kaynak düzenlerini kapat</value></data>
   <data name="DiscoverSearchHeading" xml:space="preserve">
     <value>Çevrimiçi müzik ara</value>
   </data>
@@ -4113,4 +4117,40 @@ Sunucu: {1}</value>
   <data name="SearchOnlineActionFormat" xml:space="preserve">
     <value>Çevrimiçi kaynaklarda &quot;{0}&quot; ara</value>
   </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>Kaydediliyor…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>Kaydedilen {0} · Değişmeyen {1} · Kaydedilmeyen {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>Kayıt durumu bilinmiyor. Önce yeniden yükleyin.</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>Parça kullanılamıyor veya kaynak değişti</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>Kaydedilemedi. Yeniden deneyin.</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>Bekleyen çok fazla değişiklik var. Daha sonra deneyin.</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>Kaydedildi. Ekranı yenilemek için denetleyin.</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>Yüklenen tüm parçaları favorilere ekle</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>Yüklenen tüm parçaları listeye ekle</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>Eklenebilir {0}/{1} · Kullanılamayan {2}</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>Yeni çalma listesi</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · {3} parça</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>Listede olan parçalar atlanır.</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>Kitaplık salt okunur. Çalma listesi oluşturulamaz veya değiştirilemez.</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>Çalma listesi silindi. Başka bir liste seçin.</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>Bu ad zaten kullanılıyor. Başka bir ad seçin.</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>İstasyonu sabitle</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>İstasyonu sabitlemeyi kaldır</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>Tek seferde en fazla {0} parça seçebilirsiniz. Daha küçük gruplar seçin.</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>Eklenen {0}/{1}</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>Favori durumu bilinmiyor. Tekrar kontrol etmek için seçin.</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>Favori durumu alınamıyor. Yenilemek için tekrar seçin.</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>Bu kaynakta yalnızca gezinebilirsiniz. Arama için başka bir kaynak seçin.</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>Bekleyen işlemleri denetle ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>Kaydedilen değişiklikler denetleniyor…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>Yeni çalma listesi doğrulanamadı. Yeniden denerken bir liste seçin.</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>Doğrulanmamış {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>Yenileme bekleyen {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>İzin yok {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>Geçersiz {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>Kullanılamıyor {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>Gönderilmedi {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>Başarısız {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>Yeni kimlik bilgilerinin aynı hesaba ait olduğunu onaylıyorum. Favoriler ve listelerin karışmaması için farklı bir hesaba geçerken yeni bir kaynak ekleyin.</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>Bu kaynakta kayıtlı parçalar veya sabitlenmiş istasyonlar var. Hesap ya da sunucu değiştirmek için yeni bir kaynak ekleyin.</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>Arşive eklendi, değişiklik bekliyor {0}</value></data>
 </root>

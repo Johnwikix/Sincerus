@@ -141,7 +141,7 @@ public sealed class LastFmFavoriteStore(Func<SQLiteAsyncConnection> connection, 
 
     internal async Task<(int Pending, IReadOnlyList<LastFmFavoriteChange> Changes, T Result)> SaveLocalBatchAsync<T>(
         Func<SQLiteConnection, (IReadOnlyList<LastFmFavoriteChange> Changes, T Result)> apply,
-        string? apiKey, string? account, CancellationToken token)
+        string? apiKey, string? account, CancellationToken token, Action? beforeCommit = null)
     {
         await InitializeAsync().ConfigureAwait(false);
         (int Pending, IReadOnlyList<LastFmFavoriteChange> Changes, T Result) committed = default;
@@ -151,13 +151,17 @@ public sealed class LastFmFavoriteStore(Func<SQLiteAsyncConnection> connection, 
             var (changes, result) = apply(tx);
             if (changes.Count > 0)
             {
-                if (observeLocalBatch is not null) observeLocalBatch(tx, changes);
+                // The existing bulk observer records adds only. Unlove must preserve the explicit direction.
+                if (observeLocalBatch is not null && changes.All(static change => change.Loved))
+                    observeLocalBatch(tx, changes);
                 else foreach (var change in changes) observeLocalEdit?.Invoke(tx, change);
                 if (!string.IsNullOrEmpty(apiKey) && !string.IsNullOrEmpty(account))
                     PutBatch(tx, apiKey, AccountKey(account), changes, token);
             }
             token.ThrowIfCancellationRequested();
             committed = (tx.ExecuteScalar<int>("SELECT COUNT(*) FROM LastFmFavoriteOutbox"), changes, result);
+            token.ThrowIfCancellationRequested();
+            beforeCommit?.Invoke();
         }).ConfigureAwait(false);
         return committed;
     }

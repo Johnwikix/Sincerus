@@ -43,11 +43,14 @@ internal sealed class JintPluginRuntimePool : IDisposable
     private readonly Action<string, string>? _beginProbe;
     private readonly Action<string, string>? _markProbeHealthy;
     private readonly Action<string, string, string>? _onFatalFailure;
-    private readonly ConcurrentDictionary<string, PluginPoolBucket> _buckets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _poolGate = new();
+    private readonly Dictionary<string, PluginPoolBucket> _buckets = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, int> _consecutiveFatals = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _probedKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly Timer _idleSweepTimer;
     private volatile bool _disposed;
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly CancellationToken _stopping;
 
     public JintPluginRuntimePool(
         HostHttpProxy httpProxy,
@@ -56,6 +59,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
         Action<string, string>? markProbeHealthy = null,
         Action<string, string, string>? onFatalFailure = null)
     {
+        _stopping = _shutdown.Token;
         _httpProxy = httpProxy;
         _logger = logger;
         _beginProbe = beginProbe;
@@ -103,26 +107,41 @@ internal sealed class JintPluginRuntimePool : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string pluginId = payload.Descriptor.Id;
-        string contentHash = payload.Descriptor.ContentHash ?? string.Empty;
-        string probeKey = $"{pluginId}|{contentHash}";
+        payload.ThrowIfRetired();
+        using var scope = CancellationTokenSource.CreateLinkedTokenSource(
+            token, connectionContext.Retirement, payload.Retirement, _stopping);
+        token = scope.Token;
+        string executionHash = payload.Descriptor.ExecutionHash ?? payload.Descriptor.ContentHash ?? string.Empty;
+        string probeKey = $"{pluginId}|{executionHash}";
         string bucketKey = lane == PluginExecutionLane.Interactive ? pluginId + "#interactive" : pluginId + "#background";
 
         token.ThrowIfCancellationRequested();
         // Reject a stale provider during the service's asynchronous quarantine/rescan.
         if (_consecutiveFatals.TryGetValue(probeKey, out int failures) && failures >= FatalFailuresBeforeQuarantine)
             throw new WebDavException("PluginQuarantined");
-        var bucket = _buckets.GetOrAdd(bucketKey, static _ => new PluginPoolBucket());
+        PluginPoolBucket bucket;
+        lock (_poolGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_buckets.TryGetValue(bucketKey, out bucket!))
+                _buckets[bucketKey] = bucket = new PluginPoolBucket();
+            bucket.Borrowers++;
+        }
         bool startedProbe = _probedKeys.TryAdd(probeKey, 0);
         EngineSlot? slot = null;
-        bool discardSlot = false;
+        bool discardSlot = connectionContext.IsDraft || connectionContext.Source.Id <= 0;
         try
         {
-            if (startedProbe) _beginProbe?.Invoke(pluginId, contentHash);
+            if (startedProbe) _beginProbe?.Invoke(pluginId, executionHash);
             // Import executes top-level JS. Count failures and honor cancellation just like an export.
-            slot = await bucket.AcquireAsync(payload, maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
+            slot = await bucket.AcquireAsync(payload, connectionContext, maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
+            payload.ThrowIfRetired();
+            token.ThrowIfCancellationRequested();
             string? result = await ExecuteOnSlotAsync(
                 slot, payload, exportName, envelope, connectionContext,
                 maxStatements, maxCpuTime, maxAllocatedBytes, token).ConfigureAwait(false);
+            payload.ThrowIfRetired();
+            token.ThrowIfCancellationRequested();
             if (_consecutiveFatals.TryGetValue(probeKey, out int previous) && previous < FatalFailuresBeforeQuarantine)
                 _consecutiveFatals.TryRemove(new KeyValuePair<string, int>(probeKey, previous));
             return result;
@@ -135,47 +154,59 @@ internal sealed class JintPluginRuntimePool : IDisposable
         catch (PluginTimeoutException ex)
         {
             discardSlot = true;
-            RecordFatal(pluginId, contentHash, probeKey, $"Timeout/statement limit: {ex.Message}", immediate: false);
+            RecordFatal(pluginId, executionHash, probeKey, $"Timeout/statement limit: {ex.Message}", immediate: false);
             throw new WebDavException("PluginTimeout");
         }
         catch (PluginMemoryLimitException ex)
         {
             discardSlot = true;
-            RecordFatal(pluginId, contentHash, probeKey, $"Memory allocation limit: {ex.Message}", immediate: false);
+            RecordFatal(pluginId, executionHash, probeKey, $"Memory allocation limit: {ex.Message}", immediate: false);
             throw new WebDavException("PluginMemoryLimit");
         }
         catch (RecursionDepthOverflowException)
         {
             discardSlot = true;
-            RecordFatal(pluginId, contentHash, probeKey, "Maximum call stack recursion depth exceeded.", immediate: false);
+            RecordFatal(pluginId, executionHash, probeKey, "Maximum call stack recursion depth exceeded.", immediate: false);
             throw new WebDavException("PluginInvalid");
         }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
         {
             discardSlot = true;
-            RecordFatal(pluginId, contentHash, probeKey, "Regular expression execution timed out.", immediate: false);
+            RecordFatal(pluginId, executionHash, probeKey, "Regular expression execution timed out.", immediate: false);
             throw new WebDavException("PluginTimeout");
         }
         catch (WebDavException ex)
         {
             if (slot is null && ex.Code == "PluginInvalid")
-                RecordFatal(pluginId, contentHash, probeKey, "Invalid module.", immediate: false);
+                RecordFatal(pluginId, executionHash, probeKey, "Invalid module.", immediate: false);
             throw;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             discardSlot = true;
             _logger.LogWarning("Source plugin {PluginId} export {Export} failed ({ExceptionType})", pluginId, exportName, ex.GetType().Name);
-            RecordFatal(pluginId, contentHash, probeKey, $"Runtime error: {ex.GetType().Name}", immediate: false);
+            RecordFatal(pluginId, executionHash, probeKey, $"Runtime error: {ex.GetType().Name}", immediate: false);
             throw new WebDavException(slot is null ? "PluginInvalid" : "ConnectionFailed");
         }
         finally
         {
-            if (slot is not null) bucket.Release(slot, discardSlot);
-            // Every handled outcome clears its own crash marker, including failed imports.
-            if (startedProbe) _markProbeHealthy?.Invoke(pluginId, contentHash);
+            try
+            {
+                if (slot is not null) bucket.Release(slot, discardSlot || token.IsCancellationRequested);
+            }
+            finally
+            {
+                lock (_poolGate)
+                {
+                    if (--bucket.Borrowers == 0 && bucket.Empty) _buckets.Remove(bucketKey);
+                }
+                if (startedProbe) _markProbeHealthy?.Invoke(pluginId, executionHash);
+            }
         }
     }
+
+    internal void ReportInvalidItems(string pluginId, int count) =>
+        _logger.LogWarning("Source plugin {PluginId}: skipped {Count} invalid discovery items", pluginId, count);
 
     public bool HasExport(CompiledSourcePluginPayload payload, string exportName)
     {
@@ -213,6 +244,12 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 var ctxObj = BuildContextObject(engine, payload, connectionContext, pendingOps, () => Interlocked.Increment(ref subRequestCount), invocationCts.Token);
                 string inputJson = System.Text.Json.JsonSerializer.Serialize(envelope, SourcePluginJsonContext.Default.PluginInvocationEnvelope);
                 JsValue inputJs = new JsonParser(engine).Parse(inputJson);
+                if (payload.Descriptor.SchemaVersion >= 3 && exportName == "browse")
+                {
+                    // V3 distinguishes the root and first page from real opaque identifiers.
+                    if (envelope.NodeId is null) inputJs.AsObject().Set("nodeId", JsValue.Null, true);
+                    if (envelope.Cursor is null) inputJs.AsObject().Set("cursor", JsValue.Null, true);
+                }
 
                 callResult = engine.Call(exportValue, JsValue.Undefined, [ctxObj, inputJs]);
                 engine.Advanced.ProcessTasks();
@@ -602,18 +639,33 @@ internal sealed class JintPluginRuntimePool : IDisposable
 
     public void InvalidatePlugin(string pluginId)
     {
-        if (_buckets.TryRemove(pluginId + "#background", out var bg))
-            bg.Dispose();
-        if (_buckets.TryRemove(pluginId + "#interactive", out var fg))
-            fg.Dispose();
+        InvalidateLane(pluginId + "#background");
+        InvalidateLane(pluginId + "#interactive");
+    }
+
+    private void InvalidateLane(string key)
+    {
+        // Keep the semaphore until all in-flight callers (including waiters) have returned.
+        lock (_poolGate)
+        {
+            if (!_buckets.TryGetValue(key, out var bucket)) return;
+            bucket.SweepIdle(DateTimeOffset.MaxValue);
+            if (bucket.Borrowers == 0) _buckets.Remove(key);
+        }
     }
 
     private void SweepIdleEngines(object? state)
     {
         if (_disposed) return;
         var cutoff = DateTimeOffset.UtcNow - IdleEngineLifetime;
-        foreach (var bucket in _buckets.Values)
-            bucket.SweepIdle(cutoff);
+        lock (_poolGate)
+        {
+            foreach (var (key, bucket) in _buckets)
+            {
+                bucket.SweepIdle(cutoff);
+                if (bucket.Borrowers == 0 && bucket.Empty) _buckets.Remove(key);
+            }
+        }
     }
 
     public void Dispose()
@@ -621,29 +673,53 @@ internal sealed class JintPluginRuntimePool : IDisposable
         if (_disposed) return;
         _disposed = true;
         _idleSweepTimer.Dispose();
-        foreach (var bucket in _buckets.Values) bucket.Dispose();
-        _buckets.Clear();
+        _shutdown.Cancel();
+        _shutdown.Dispose();
+        lock (_poolGate)
+        {
+            foreach (var bucket in _buckets.Values) bucket.Dispose();
+            _buckets.Clear();
+        }
     }
 
     private sealed record PendingHostOp(Task Task, ManualPromise Manual);
 
     private sealed class EngineSlot : IDisposable
     {
-        public string ContentHash { get; }
+        private readonly WeakReference<SourceConnectionContext> _owner;
+        private readonly CancellationTokenRegistration _registration;
+        private readonly int _revision;
+        private readonly string _contentHash;
+        public int SourceId { get; }
+
+        public bool Expired => !_owner.TryGetTarget(out var owner) || owner.Retirement.IsCancellationRequested;
+        public bool Matches(SourceConnectionContext context, string contentHash) =>
+            _owner.TryGetTarget(out var owner) && ReferenceEquals(owner, context) &&
+            SourceId == context.Source.Id && _revision == context.Source.ConfigurationRevision &&
+            _contentHash == contentHash;
         public Engine Engine { get; }
         public PluginExecutionConstraint Constraint { get; }
         public ObjectInstance Exports { get; }
         public DateTimeOffset LastUsedUtc { get; set; } = DateTimeOffset.UtcNow;
 
-        private EngineSlot(string contentHash, Engine engine, PluginExecutionConstraint constraint, ObjectInstance exports)
+        private EngineSlot(PluginPoolBucket bucket, SourceConnectionContext context, string contentHash,
+            Engine engine, PluginExecutionConstraint constraint, ObjectInstance exports)
         {
-            ContentHash = contentHash;
+            // Exactly one context is created per authenticated session. Never index by account data.
+            _owner = new(context);
+            SourceId = context.Source.Id;
+            _revision = context.Source.ConfigurationRevision;
+            _contentHash = contentHash;
+            _registration = context.Retirement.UnsafeRegister(
+                static state => ((PluginPoolBucket)state!).SweepIdle(DateTimeOffset.MinValue), bucket);
             Engine = engine;
             Constraint = constraint;
             Exports = exports;
         }
 
-        public static EngineSlot Create(CompiledSourcePluginPayload payload, int maxStatements, TimeSpan? maxCpuTime, long maxAllocatedBytes, CancellationToken token)
+        public static EngineSlot Create(PluginPoolBucket bucket, CompiledSourcePluginPayload payload,
+            SourceConnectionContext context, int maxStatements, TimeSpan? maxCpuTime,
+            long maxAllocatedBytes, CancellationToken token)
         {
             var constraint = new PluginExecutionConstraint(maxStatements, maxCpuTime, maxAllocatedBytes);
             var loader = new InMemoryPluginModuleLoader(payload.PreparedModules);
@@ -678,25 +754,28 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 constraint.EndInvocation();
             }
 
-            return new EngineSlot(payload.Descriptor.ContentHash ?? string.Empty, engine, constraint, exports);
+            return new EngineSlot(bucket, context, payload.Descriptor.ContentHash ?? string.Empty, engine, constraint, exports);
         }
 
-        public void Dispose() => Engine.Dispose();
+        public void Dispose()
+        {
+            _registration.Unregister();
+            Engine.Dispose();
+        }
     }
 
     private sealed class PluginPoolBucket : IDisposable
     {
         private readonly SemaphoreSlim _concurrency = new(MaxEnginesPerPlugin, MaxEnginesPerPlugin);
-        private readonly Stack<EngineSlot> _idle = new(MaxEnginesPerPlugin);
+        private readonly List<EngineSlot> _idle = new(MaxEnginesPerPlugin);
         private readonly object _gate = new();
         private bool _disposed;
+        public int Borrowers; // Includes semaphore waiters. Protected by the parent pool gate.
+        public bool Empty { get { lock (_gate) return _idle.Count == 0; } }
 
-        public async Task<EngineSlot> AcquireAsync(
-            CompiledSourcePluginPayload payload,
-            int maxStatements,
-            TimeSpan? maxCpuTime,
-            long maxAllocatedBytes,
-            CancellationToken token)
+        public async Task<EngineSlot> AcquireAsync(CompiledSourcePluginPayload payload,
+            SourceConnectionContext context, int maxStatements, TimeSpan? maxCpuTime,
+            long maxAllocatedBytes, CancellationToken token)
         {
             await _concurrency.WaitAsync(token).ConfigureAwait(false);
             try
@@ -705,15 +784,27 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 lock (_gate)
                 {
                     ObjectDisposedException.ThrowIf(_disposed, this);
-                    while (_idle.Count > 0)
+                    if (!context.IsDraft && context.Source.Id > 0)
                     {
-                        var candidate = _idle.Pop();
-                        if (string.Equals(candidate.ContentHash, hash, StringComparison.Ordinal))
-                            return candidate;
-                        candidate.Dispose();
+                        for (int i = _idle.Count - 1; i >= 0; i--)
+                        {
+                            var candidate = _idle[i];
+                            if (candidate.SourceId != context.Source.Id) continue;
+                            _idle.RemoveAt(i);
+                            if (candidate.Matches(context, hash)) return candidate;
+                            candidate.Dispose();
+                        }
+                    }
+                    // The idle set and active calls share a single per-lane engine budget.
+                    if (_idle.Count > _concurrency.CurrentCount)
+                    {
+                        var oldest = _idle[0];
+                        _idle.RemoveAt(0);
+                        oldest.Dispose();
                     }
                 }
-                return EngineSlot.Create(payload, maxStatements, maxCpuTime, maxAllocatedBytes, token);
+                token.ThrowIfCancellationRequested();
+                return EngineSlot.Create(this, payload, context, maxStatements, maxCpuTime, maxAllocatedBytes, token);
             }
             catch
             {
@@ -724,55 +815,45 @@ internal sealed class JintPluginRuntimePool : IDisposable
 
         public void Release(EngineSlot slot, bool discard)
         {
-            bool keep = false;
-            if (!discard)
+            try
             {
                 lock (_gate)
                 {
-                    if (!_disposed && _idle.Count < MaxEnginesPerPlugin)
+                    if (!_disposed && !discard && !slot.Expired && _idle.Count < MaxEnginesPerPlugin)
                     {
                         slot.LastUsedUtc = DateTimeOffset.UtcNow;
-                        _idle.Push(slot);
-                        keep = true;
+                        _idle.Add(slot);
+                        return;
                     }
                 }
+                slot.Dispose();
             }
-            if (!keep) slot.Dispose();
-            _concurrency.Release();
+            finally { _concurrency.Release(); }
         }
 
         public void SweepIdle(DateTimeOffset cutoff)
         {
-            List<EngineSlot>? toDispose = null;
             lock (_gate)
             {
-                if (_disposed || _idle.Count == 0) return;
-                var retained = new List<EngineSlot>(_idle.Count);
-                while (_idle.Count > 0)
+                for (int i = _idle.Count - 1; i >= 0; i--)
                 {
-                    var slot = _idle.Pop();
-                    if (slot.LastUsedUtc < cutoff) (toDispose ??= []).Add(slot);
-                    else retained.Add(slot);
+                    var slot = _idle[i];
+                    if (slot.LastUsedUtc >= cutoff && !slot.Expired) continue;
+                    _idle.RemoveAt(i);
+                    slot.Dispose();
                 }
-                for (int i = retained.Count - 1; i >= 0; i--) _idle.Push(retained[i]);
             }
-            if (toDispose is not null)
-                foreach (var slot in toDispose) slot.Dispose();
         }
 
         public void Dispose()
         {
-            List<EngineSlot> toDispose;
             lock (_gate)
             {
-                if (_disposed) return;
                 _disposed = true;
-                toDispose = [.. _idle];
+                foreach (var slot in _idle) slot.Dispose();
                 _idle.Clear();
             }
-            foreach (var slot in toDispose) slot.Dispose();
-            // Do NOT dispose _concurrency while in-flight borrowers may still exit through Release();
-            // SemaphoreSlim never touches AvailableWaitHandle here, so it owns no unmanaged kernel handle.
+            // Borrowers still release the semaphore. Its AvailableWaitHandle was never created.
         }
     }
 }

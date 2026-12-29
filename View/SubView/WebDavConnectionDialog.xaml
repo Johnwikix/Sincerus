@@ -123,6 +123,11 @@
                         Text="{x:Bind ViewModel.PluginPermissionsSummary}"
                         TextWrapping="Wrap" />
                 </Expander>
+                <CheckBox x:Name="ConfirmOnlineAccount" HorizontalAlignment="Stretch"
+                          IsChecked="{x:Bind ViewModel.ConfirmSameAccount, Mode=TwoWay}"
+                          Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.ShowAccountConfirmation), Mode=OneWay}">
+                    <TextBlock Text="{x:Bind utils:ToolUtils.GetString('SourcePluginSameAccount')}" TextWrapping="Wrap" />
+                </CheckBox>
                 <Button Content="{x:Bind ViewModel.ConnectLabel}" Command="{x:Bind ViewModel.ConnectCommand}" />
                 <InfoBar IsOpen="{x:Bind ViewModel.HasCertificate, Mode=OneWay}" IsClosable="False" Severity="Warning"
                          Title="{x:Bind utils:ToolUtils.GetString('WebDavCertificateTitle')}"

@@ -37,7 +37,7 @@
                             Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Button>
-                <Grid ColumnDefinitions="*,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind DurationText}" TextTrimming="CharacterEllipsis" />
@@ -49,18 +49,32 @@
                         <FontIcon FontSize="14" Glyph="&#xE710;" />
                     </Button>
                     <Button Grid.Column="2" Style="{StaticResource DiscoverActionButton}"
-                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverFavoriteOrPin')}"
+                        AutomationProperties.Name="{x:Bind PlaylistActionLabel}"
+                        ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}"
+                        Command="{x:Bind AddToPlaylistCommand}" CommandParameter="{x:Bind}"
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanAddToPlaylist)}">
+                        <FontIcon FontSize="14" Glyph="&#xE8F1;" />
+                    </Button>
+                    <Button Grid.Column="3" Style="{StaticResource DiscoverActionButton}"
+                        AutomationProperties.Name="{x:Bind FavoriteActionLabel(PreviewMusic.IsFavorite), Mode=OneWay}"
                         Command="{x:Bind ToggleFavoriteOrPinCommand}" CommandParameter="{x:Bind}"
-                        ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DiscoverFavoriteOrPin')}"
+                        ToolTipService.ToolTip="{x:Bind FavoriteActionLabel(PreviewMusic.IsFavorite), Mode=OneWay}"
                         Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanFavoriteOrPin)}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph, Mode=OneWay}" />
+                        <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph(PreviewMusic.IsFavorite), Mode=OneWay}" />
+                    </Button>
+                    <Button Grid.Column="4" Style="{StaticResource DiscoverActionButton}"
+                        AutomationProperties.Name="{x:Bind AlbumActionLabel}"
+                        ToolTipService.ToolTip="{x:Bind AlbumActionLabel}"
+                        Command="{x:Bind OpenAlbumCommand}" CommandParameter="{x:Bind}"
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanOpenAlbum)}">
+                        <FontIcon FontSize="14" Glyph="&#xE93C;" />
                     </Button>
                 </Grid>
             </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="DiscoverRowTemplate" x:DataType="vm:DiscoverItemViewModel">
-            <Grid ColumnDefinitions="*,Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6" BorderThickness="0"
                     AutomationProperties.Name="{x:Bind ActionLabel}" ToolTipService.ToolTip="{x:Bind Title}"
                     Command="{x:Bind PrimaryActionCommand}" CommandParameter="{x:Bind}"
@@ -95,21 +109,39 @@
                     <FontIcon FontSize="14" Glyph="&#xE710;" />
                 </Button>
                 <Button Grid.Column="2" Style="{StaticResource DiscoverActionButton}"
-                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverFavoriteOrPin')}"
+                    AutomationProperties.Name="{x:Bind PlaylistActionLabel}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}"
+                    Command="{x:Bind AddToPlaylistCommand}" CommandParameter="{x:Bind}"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanAddToPlaylist)}">
+                    <FontIcon FontSize="14" Glyph="&#xE8F1;" />
+                </Button>
+                <Button Grid.Column="3" Style="{StaticResource DiscoverActionButton}"
+                    AutomationProperties.Name="{x:Bind FavoriteActionLabel(PreviewMusic.IsFavorite), Mode=OneWay}"
                     Command="{x:Bind ToggleFavoriteOrPinCommand}" CommandParameter="{x:Bind}"
-                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DiscoverFavoriteOrPin')}"
+                    ToolTipService.ToolTip="{x:Bind FavoriteActionLabel(PreviewMusic.IsFavorite), Mode=OneWay}"
                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanFavoriteOrPin)}">
-                    <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph, Mode=OneWay}" />
+                    <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph(PreviewMusic.IsFavorite), Mode=OneWay}" />
+                </Button>
+                <Button Grid.Column="4" Style="{StaticResource DiscoverActionButton}"
+                    AutomationProperties.Name="{x:Bind AlbumActionLabel}"
+                    ToolTipService.ToolTip="{x:Bind AlbumActionLabel}"
+                    Command="{x:Bind OpenAlbumCommand}" CommandParameter="{x:Bind}"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanOpenAlbum)}">
+                    <FontIcon FontSize="14" Glyph="&#xE93C;" />
                 </Button>
             </Grid>
         </DataTemplate>
     </Page.Resources>
 
-    <Grid>
-        <Grid RowDefinitions="Auto,*"
+    <Grid RowDefinitions="Auto,*">
+        <InfoBar Margin="24,0" Severity="Warning" IsClosable="False"
+            IsOpen="{x:Bind ViewModel.ShowLayoutWarning, Mode=OneWay}"
+            Message="{x:Bind tools:ToolUtils.GetString('DiscoverLayoutUnavailable')}"
+            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowLayoutWarning), Mode=OneWay}" />
+        <Grid Grid.Row="1" RowDefinitions="Auto,*"
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.IsInDetailMode), Mode=OneWay}">
             <controls:MusicLibraryHeaderPanel x:Name="DiscoverHeader" Margin="24,4,24,12">
-                <TextBlock VerticalAlignment="Center" FontSize="28" FontWeight="SemiBold"
+                <TextBlock x:Name="DiscoverTitle" VerticalAlignment="Center" FontSize="28" FontWeight="SemiBold"
                     Text="{x:Bind tools:ToolUtils.GetString('DiscoverNav')}" TextWrapping="Wrap" />
                 <controls:MusicLibraryFilterPanel
                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasSources), Mode=OneWay}">
@@ -123,6 +155,19 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+                    <Button x:Name="LayoutToggle" Style="{StaticResource SubtleButtonStyle}"
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.CanUseLayout), Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind ViewModel.LayoutButtonText, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.LayoutButtonText, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ToggleLayoutCommand}">
+                        <Button.ContextFlyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="{x:Bind tools:ToolUtils.GetString('DiscoverDisableLayouts')}"
+                                    Command="{x:Bind ViewModel.DisableLayoutsCommand}" />
+                            </MenuFlyout>
+                        </Button.ContextFlyout>
+                        <FontIcon FontSize="16" Glyph="&#xE8A9;" />
+                    </Button>
                     <Button x:Name="DiscoverRefreshButton" Style="{StaticResource SubtleButtonStyle}"
                         AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverRefresh')}"
                         Command="{x:Bind ViewModel.RefreshCommand}"
@@ -138,23 +183,24 @@
                 VerticalAlignment="{x:Bind local:DiscoverPage.WorkspaceAlignment(ViewModel.ShowSearchStart), Mode=OneWay}">
                 <StackPanel x:Name="DiscoverSearchTools" Margin="24,0,24,12" Spacing="8"
                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasSources), Mode=OneWay}">
+                    <StackPanel x:Name="SearchPrelude" Spacing="4" Visibility="Collapsed" />
                     <TextBlock x:Name="SearchHeading" Margin="0,0,0,12" FontSize="24" FontWeight="SemiBold"
                         Text="{x:Bind tools:ToolUtils.GetString('DiscoverSearchHeading')}"
                         TextAlignment="Center" TextWrapping="Wrap"
-                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowSearchStart), Mode=OneWay}" />
+                        Visibility="{x:Bind local:DiscoverPage.SearchHeadingVisibility(ViewModel.ShowSearchStart, ViewModel.IsLayoutActive), Mode=OneWay}" />
                     <Grid x:Name="SearchFields" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="4*" />
                             <ColumnDefinition Width="2*" MinWidth="120" MaxWidth="248" />
                         </Grid.ColumnDefinitions>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
-                            Text="{x:Bind tools:ToolUtils.GetString('DiscoverChooseSearchSource')}"
+                            x:Name="SearchSourceHint" Text="{x:Bind ViewModel.SearchSourceHint, Mode=OneWay}"
                             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.NeedsSearchSource), Mode=OneWay}" />
                         <AutoSuggestBox
                             x:Name="DiscoverSearchBox"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSearchHeading')}"
-                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.NeedsSearchSource), Mode=OneWay}"
+                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.CanSearch), Mode=OneWay}"
                             ItemsSource="{x:Bind ViewModel.SearchSuggestions}"
                             GotFocus="DiscoverSearchBox_GotFocus"
                             LostFocus="DiscoverSearchBox_LostFocus"
@@ -198,8 +244,9 @@
                     </ScrollViewer>
                 </StackPanel>
                 <Grid Grid.Row="1">
+                    <Grid x:Name="CustomLayout" Visibility="Collapsed" />
                     <ScrollViewer x:Name="DiscoverResults" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled"
-                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasSources), Mode=OneWay}">
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowDefaultResults), Mode=OneWay}">
                         <StackPanel Margin="24,0,24,24" Spacing="16">
                             <InfoBar
                                 IsClosable="False" Severity="Warning"
@@ -207,18 +254,18 @@
                                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                                 Visibility="{x:Bind tools:BindUtils.StringToVisibilityConverter(ViewModel.ErrorMessage), Mode=OneWay}" />
                             <!-- 浏览态 -->
-                            <StackPanel
+                            <StackPanel x:Name="DefaultBrowseContent"
                                 Spacing="24"
                                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsInBrowseMode), Mode=OneWay}">
                                 <!-- 我收藏的电台 -->
-                                <StackPanel
+                                <StackPanel x:Name="PinnedSection"
                                     Spacing="10"
                                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasPinnedStations), Mode=OneWay}">
                                     <TextBlock
                                         FontSize="20"
                                         FontWeight="SemiBold"
                                         Text="{x:Bind tools:ToolUtils.GetString('DiscoverPinnedRadioTitle')}" />
-                                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.PinnedStations}">
+                                    <ItemsRepeater x:Name="PinnedRows" ItemsSource="{x:Bind ViewModel.PinnedStations}">
                                         <ItemsRepeater.Layout>
                                             <UniformGridLayout ItemsStretch="Fill" MinItemWidth="248" MinColumnSpacing="12" MinRowSpacing="12" />
                                         </ItemsRepeater.Layout>
@@ -253,11 +300,11 @@
                                                             Width="32"
                                                             Height="32"
                                                             Padding="0"
-                                                            AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('CancelFavorite')}"
+                                                            AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('MusicActionUnpinRadio')}"
                                                             Command="{x:Bind UnpinCommand}"
                                                             CommandParameter="{x:Bind}"
                                                             Style="{StaticResource SubtleButtonStyle}"
-                                                            ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('CancelFavorite')}">
+                                                            ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('MusicActionUnpinRadio')}">
                                                             <FontIcon FontSize="14" Glyph="&#xE77A;" />
                                                         </Button>
                                                     </Grid>
@@ -268,7 +315,8 @@
                                 </StackPanel>
 
                                 <!-- 在线浏览货架 -->
-                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.BrowseSections}">
+                                <ItemsRepeater x:Name="BrowseGroups" ElementPrepared="GroupPrepared" ElementClearing="GroupClearing"
+                                    ItemsSource="{x:Bind ViewModel.DefaultBrowseSections, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Spacing="24" />
                                     </ItemsRepeater.Layout>
@@ -293,7 +341,9 @@
                                                 </Grid>
                                                 <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                                                     VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                                                    <ItemsRepeater ItemTemplate="{StaticResource DiscoverCardTemplate}" ItemsSource="{x:Bind Items}">
+                                                    <ItemsRepeater x:Name="GroupItems" Loaded="RowsLoaded"
+                                                        ElementPrepared="ItemPrepared" ElementClearing="ItemClearing"
+                                                        ItemTemplate="{StaticResource DiscoverCardTemplate}" ItemsSource="{x:Bind Items}">
                                                         <ItemsRepeater.Layout>
                                                             <StackLayout Orientation="Horizontal" Spacing="16" />
                                                         </ItemsRepeater.Layout>
@@ -309,7 +359,8 @@
                             <StackPanel
                                 Spacing="20"
                                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsInSearchMode), Mode=OneWay}">
-                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.SearchGroups}"
+                                <ItemsRepeater x:Name="SearchGroups" ElementPrepared="GroupPrepared" ElementClearing="GroupClearing"
+                                    ItemsSource="{x:Bind ViewModel.DefaultSearchGroups, Mode=OneWay}"
                                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.ShowNoMatches), Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Spacing="20" />
@@ -338,11 +389,11 @@
                                                 <TextBlock
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     Text="{x:Bind tools:ToolUtils.GetString('DiscoverNoMatches')}"
-                                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(IsEmpty)}" />
-                                                <ItemsRepeater
-                                                    ItemTemplate="{StaticResource DiscoverRowTemplate}"
+                                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(IsEmpty), Mode=OneWay}" />
+                                                <ItemsRepeater x:Name="GroupItems" Loaded="RowsLoaded"
+                                                    ElementPrepared="ItemPrepared" ElementClearing="ItemClearing" ItemTemplate="{StaticResource DiscoverRowTemplate}"
                                                     ItemsSource="{x:Bind Items}"
-                                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasItems)}">
+                                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasItems), Mode=OneWay}">
                                                     <ItemsRepeater.Layout>
                                                         <StackLayout Spacing="2" />
                                                     </ItemsRepeater.Layout>
@@ -397,29 +448,55 @@
             </Grid>
         </Grid>
 
-        <Grid RowDefinitions="Auto,*" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsInDetailMode), Mode=OneWay}">
-            <Grid Margin="24,4,24,10" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsInDetailMode), Mode=OneWay}">
+            <Grid Margin="24,4,24,10" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
                 <Button x:Name="DetailBack" Style="{StaticResource DiscoverActionButton}" Command="{x:Bind ViewModel.CloseDetailCommand}"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('NavigationBack')}"
                     ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationBack')}">
                     <FontIcon FontSize="16" Glyph="&#xE72B;" />
                 </Button>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.DetailSourceName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                <ComboBox x:Name="DetailSourceBox" Grid.Column="1" MaxWidth="360"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSource')}"
+                    ItemsSource="{x:Bind ViewModel.SourceOptions}"
+                    SelectedItem="{x:Bind ViewModel.SelectedSource, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DiscoverSourceOption">
+                            <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis"
+                                ToolTipService.ToolTip="{x:Bind DisplayName}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button x:Name="DetailLayoutToggle" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.CanUseLayout), Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.LayoutButtonText, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.LayoutButtonText, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleLayoutCommand}">
+                    <Button.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="{x:Bind tools:ToolUtils.GetString('DiscoverDisableLayouts')}"
+                                Command="{x:Bind ViewModel.DisableLayoutsCommand}" />
+                        </MenuFlyout>
+                    </Button.ContextFlyout>
+                    <FontIcon FontSize="16" Glyph="&#xE8A9;" />
+                </Button>
                 <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverRefresh')}"
                     ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DiscoverRefresh')}">
                     <FontIcon FontSize="16" Glyph="&#xE72C;" />
                 </Button>
             </Grid>
-            <ScrollViewer x:Name="DetailScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+            <Grid x:Name="CustomDetailLayout" Grid.Row="1" Visibility="Collapsed" />
+            <ScrollViewer x:Name="DetailScroll" Grid.Row="1"
+                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(ViewModel.IsLayoutActive), Mode=OneWay}"
+                HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
                 <StackPanel Margin="24,0,24,24" Spacing="12">
                     <Grid ColumnDefinitions="Auto,*">
                         <controls:MusicCoverControl Width="112" Height="112" CornerRadius="8" Margin="0,0,16,0" VerticalAlignment="Top"
                             Music="{x:Bind ViewModel.DetailCoverMusic, Mode=OneWay}"
                             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasDetailCover), Mode=OneWay}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                            <TextBlock FontSize="24" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                            <TextBlock x:Name="EntityTitle" FontSize="24" FontWeight="SemiBold" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                 Text="{x:Bind ViewModel.DetailTitle, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.DetailTitle, Mode=OneWay}" />
                             <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxLines="2" TextWrapping="Wrap"
                                 TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.DetailSubtitle, Mode=OneWay}"
@@ -442,7 +519,9 @@
                     <TextBlock Margin="0,20,0,0" TextAlignment="Center" TextWrapping="Wrap"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind tools:ToolUtils.GetString('DiscoverEmptyDetail')}"
                         Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowEmptyDetail), Mode=OneWay}" />
-                    <ItemsRepeater ItemTemplate="{StaticResource DiscoverRowTemplate}" ItemsSource="{x:Bind ViewModel.DetailTracks}">
+                    <ItemsRepeater x:Name="DetailRows" Loaded="RowsLoaded"
+                        ElementPrepared="ItemPrepared" ElementClearing="ItemClearing"
+                        ItemTemplate="{StaticResource DiscoverRowTemplate}" ItemsSource="{x:Bind ViewModel.DefaultDetailTracks, Mode=OneWay}">
                         <ItemsRepeater.Layout>
                             <StackLayout Spacing="2" />
                         </ItemsRepeater.Layout>
@@ -454,11 +533,11 @@
             </ScrollViewer>
         </Grid>
 
-        <ProgressRing Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+        <ProgressRing Grid.Row="1" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverLoading')}"
             IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsLoading), Mode=OneWay}" />
-        <ProgressBar Margin="24,0" VerticalAlignment="Bottom" IsHitTestVisible="False"
+        <ProgressBar Grid.Row="1" Margin="24,0" VerticalAlignment="Bottom" IsHitTestVisible="False"
             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverLoading')}"
             IsIndeterminate="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}"
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsLoadingMore), Mode=OneWay}" />

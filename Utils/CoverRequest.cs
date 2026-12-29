@@ -27,8 +27,12 @@ internal readonly record struct CoverRequest(
 
     internal bool IsCurrent() => ArtistImagePath is not null || this == Capture(Music);
 
-    internal bool IsKnownLocalCacheCurrent() => ArtistImagePath is not null || CoverOverridePath.Length == 0 &&
-        (IsRemote || LocalCoverSource.IsKnownCacheCurrent(Path, CoverSourceStamp, CoverAudioWriteTicks));
+    // A temporary online row has no durable version. Its raw bytes must pass the library's
+    // account and permission checks even when an in-memory or disk thumbnail already exists.
+    internal bool NeedsSourceValidation => IsRemote && Id <= 0;
+
+    internal bool IsKnownLocalCacheCurrent() => !NeedsSourceValidation && (ArtistImagePath is not null ||
+        CoverOverridePath.Length == 0 && (IsRemote || LocalCoverSource.IsKnownCacheCurrent(Path, CoverSourceStamp, CoverAudioWriteTicks)));
 
     internal bool IsLocalCacheCurrent(string cache, CancellationToken token)
     {
@@ -36,7 +40,7 @@ internal readonly record struct CoverRequest(
         if (ArtistImagePath is not null) return true;
         if (CoverOverridePath.Length != 0)
             return File.Exists(CoverOverridePath) && ImageHash == System.IO.Path.GetFileNameWithoutExtension(CoverOverridePath);
-        if (IsRemote) return true;
+        if (IsRemote) return !NeedsSourceValidation;
         if (Path.Length == 0) return false;
         if (LocalCoverSource.IsWatchedCacheCurrent(Path, CoverSourceStamp, CoverAudioWriteTicks, cache)) return true;
         var audio = LocalCoverSource.GetAudioState(Path);

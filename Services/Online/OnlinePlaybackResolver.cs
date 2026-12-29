@@ -64,7 +64,8 @@ public sealed class OnlinePlaybackResolver
 
         var source = await _database.GetRemoteSourceAsync(online.SourceId).ConfigureAwait(false)
             ?? throw new WebDavException("SourceUnavailable");
-        if (!source.Enabled)
+        // Reject before invoking the source or falling back to another resolver with stale metadata.
+        if (!OnlineTrackAuthorization.Matches(music, source, _library.GetProviderDescriptor(source)))
             throw new WebDavException("SourceUnavailable");
 
         var provider = _library.TryGetOnDemandProvider(source)

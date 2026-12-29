@@ -13,21 +13,34 @@ public static class OnlineTrackProjection
     public static Music ToEphemeralMusic(WebDavSource source, OnDemandItem item, string? preferredQuality = null)
     {
         ArgumentNullException.ThrowIfNull(source);
+        return ProjectItem(source, item, OnlineCoverIdentity.CaptureSource(source), preferredQuality);
+    }
+
+    // A page maps a single immutable source snapshot on the UI thread. Share its identity
+    // within this batch only. A subsequent response must capture the current revision again.
+    internal static Music ProjectItem(WebDavSource source, OnDemandItem item, string sourceIdentity,
+        string? preferredQuality = null)
+    {
         ArgumentNullException.ThrowIfNull(item);
 
         string providerId = source.EffectiveProviderId;
+        bool live = item.IsLiveStream || string.Equals(item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
         string artist = !string.IsNullOrWhiteSpace(item.Artist) ? item.Artist : item.Subtitle;
-        string imageHash = MusicDatabaseService.ComputeOnlineCoverHash(providerId, item.CoverId);
+        string imageHash = string.IsNullOrWhiteSpace(item.CoverId) ? "" :
+            OnlineCoverIdentity.Capture(source, MusicSourceProviderRegistry.Default.TryGetDescriptor(providerId), item.CoverId);
         var payload = new OnlineTrackPayload(
             SourceId: source.Id,
             ProviderId: providerId,
             ExternalId: item.Id,
             CoverId: item.CoverId,
-            IsLiveStream: item.IsLiveStream || string.Equals(item.Kind, "radio", StringComparison.OrdinalIgnoreCase),
+            IsLiveStream: live,
             PreferredQuality: preferredQuality ?? string.Empty,
             ExtraMetaJson: item.ExtraMetaJson,
             Codec: item.Codec,
             HomepageUrl: item.HomepageUrl,
+            SourceIdentity: sourceIdentity,
+            RadioSubtitle: live ? item.Subtitle : null,
+            RadioTags: live && item.Tags is { Count: > 0 } ? string.Join(", ", item.Tags) : null,
             RequiresMetadataResolution: false);
 
         return new Music
@@ -50,12 +63,17 @@ public static class OnlineTrackProjection
         };
     }
 
-    public static Music ToEphemeralMusic(PinnedRadioStation station)
+    internal static bool CanProjectStation(PinnedRadioStation station, WebDavSource? source, bool liveStreams) =>
+        liveStreams && source is { Enabled: true } && source.Id == station.SourceId &&
+        string.Equals(source.EffectiveProviderId, station.ProviderId, StringComparison.OrdinalIgnoreCase);
+
+    public static Music ToEphemeralMusic(PinnedRadioStation station, WebDavSource source)
     {
         ArgumentNullException.ThrowIfNull(station);
+        if (!CanProjectStation(station, source, true)) throw new ArgumentException(nameof(source));
 
         string providerId = station.ProviderId;
-        string imageHash = MusicDatabaseService.ComputeOnlineCoverHash(providerId, station.CoverId);
+        string imageHash = MusicDatabaseService.ComputeOnlineCoverHash($"station:{station.SourceId}:{providerId}", station.CoverId);
         var payload = new OnlineTrackPayload(
             SourceId: station.SourceId,
             ProviderId: providerId,
@@ -66,6 +84,9 @@ public static class OnlineTrackProjection
             ExtraMetaJson: station.ExtraMetaJson,
             Codec: station.Codec,
             HomepageUrl: station.HomepageUrl,
+            RadioSubtitle: station.Subtitle,
+            RadioTags: station.Tags,
+            SourceIdentity: OnlineCoverIdentity.CaptureSource(source),
             RequiresMetadataResolution: false);
 
         return new Music

@@ -437,11 +437,8 @@ namespace WinUIMusicPlayer.View
                 if (reportPage.CanNavigateBack) reportPage.NavigateBack();
                 return;
             }
-            if (MainFrame.Content is DiscoverPage discoverPage && discoverPage.ViewModel.IsInDetailMode)
-            {
-                discoverPage.ViewModel.CloseDetail();
+            if (MainFrame.Content is DiscoverPage discoverPage && discoverPage.ViewModel.TryGoBack())
                 return;
-            }
             if (MainFrame.Content is HomePage homePage && homePage.ViewModel.IsInDetailMode)
             {
                 homePage.CollapseDetail();

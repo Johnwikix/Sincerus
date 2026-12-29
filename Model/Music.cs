@@ -19,7 +19,10 @@ namespace WinUIMusicPlayer.Model
         string ExtraMetaJson = "",
         string Codec = "",
         string HomepageUrl = "",
-        bool RequiresMetadataResolution = false)
+        bool RequiresMetadataResolution = false,
+        string? RadioSubtitle = null,
+        string? RadioTags = null,
+        string? SourceIdentity = null)
     {
         public string IdentityKey =>
             RequiresMetadataResolution && string.IsNullOrEmpty(ExternalId)
@@ -186,6 +189,18 @@ namespace WinUIMusicPlayer.Model
         public int Channel { get; set => SetProperty(ref field, value); } = 0;
         public int Year { get; set => SetProperty(ref field, value); } = 0;
         public bool IsFavorite { get; set => SetProperty(ref field, value); } = false;
+
+        // A failed projection is not evidence that an online song is absent from favorites.
+        [Ignore]
+        public bool IsFavoriteUnknown
+        {
+            get;
+            internal set
+            {
+                if (SetProperty(ref field, value))
+                    OnPropertyChanged(nameof(IsFavorite)); // Existing tray and compiled glyph bindings watch this property.
+            }
+        }
         public int TrackNumber { get; set => SetProperty(ref field, value); } = 0;
         public int DiskNumber { get; set => SetProperty(ref field, value); } = 0;
         public int LyricsOffsetMs
@@ -250,6 +265,7 @@ namespace WinUIMusicPlayer.Model
 
         [Ignore] public ICommand PlayCommand => MusicCommands.PlayCommand;
         [Ignore] public ICommand UpdateFavouriteCommand => MusicCommands.UpdateFavouriteCommand;
+        /// <summary>插入当前播放队列，不写入个人歌单。</summary>
         [Ignore] public ICommand AddMusicToCurrentPlayListCommand => MusicCommands.AddToPlayListCommand;
         [Ignore] public ICommand OpenSourceCommand => MusicCommands.OpenSourceCommand;
     }

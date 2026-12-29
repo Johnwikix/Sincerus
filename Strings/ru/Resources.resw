@@ -2696,7 +2696,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>Начать прослушивание</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>Воспроизвести подборку</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>Воспроизвести эту песню</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>Изменить избранное</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>Добавить в текущую очередь воспроизведения</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>Предыдущая подборка</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>Следующая подборка</value></data>
@@ -2726,7 +2725,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>Не удалось обновить рекомендации. Повторите попытку.</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>Не удалось воспроизвести музыку. Повторите попытку.</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>Перейти к другой подборке</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>Изменить избранное</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>Воспроизвести эту песню</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>Предыдущая подборка</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>Следующая подборка</value></data>
@@ -3981,6 +3979,12 @@ SHA-256: {5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Превышено время выполнения плагина источника.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Плагин источника превысил лимит памяти.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Запрос к неразрешённому домену или ограниченному сетевому адресу заблокирован.</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Макет недоступен для выбранного источника.</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Слишком много элементов. Выберите стандартный макет.</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>Не удалось загрузить страницу. Повторите попытку.</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>Макет источника</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>Вернуть стандартный макет</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>Отключить макеты всех источников</value></data>
   <data name="DiscoverSearchHeading" xml:space="preserve">
     <value>Поиск музыки в интернете</value>
   </data>
@@ -4113,4 +4117,40 @@ SHA-256: {5}
   <data name="SearchOnlineActionFormat" xml:space="preserve">
     <value>Искать «{0}» в онлайн-источниках</value>
   </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>Сохранение…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>Сохранено {0} · Без изменений {1} · Не сохранено {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>Результат не подтверждён. Обновите данные.</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>Трек недоступен или источник изменился</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>Не удалось сохранить. Повторите попытку.</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>Слишком много изменений. Повторите попытку позже.</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>Сохранено. Проверьте изменения, чтобы обновить вид.</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>В избранное все загруженные треки</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>Добавить все загруженные треки в плейлист</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>Можно добавить {0}/{1} · Недоступно {2}</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>Новый плейлист</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>№{0}  {1} · {2} · Треков {3}</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>Треки, уже добавленные в плейлист, будут пропущены.</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>Медиатека доступна только для чтения. Создавать и изменять плейлисты нельзя.</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>Плейлист удалён. Выберите другой.</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>Это имя уже занято. Выберите другое.</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>Закрепить станцию</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>Открепить станцию</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>Выбирайте не более {0} треков за раз. Разделите выбор на несколько групп.</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>Уже добавлено {0}/{1}</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>Статус избранного неизвестен. Нажмите для проверки.</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>Статус избранного недоступен. Нажмите ещё раз, чтобы обновить.</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>В этом источнике доступен только просмотр. Для поиска смените источник.</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>Проверить изменения ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>Проверяем сохранённые изменения…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>Новый плейлист не подтверждён. При повторе выберите плейлист заново.</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>Не подтверждено {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>Ожидают обновления {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>Нет доступа {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>Недействительно {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>Недоступно {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>Не отправлено {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>Ошибок {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>Подтверждаю, что новые данные относятся к прежнему аккаунту. При смене аккаунта добавьте новый источник, чтобы не перепутать избранное и плейлисты.</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>У источника есть сохранённые треки или закреплённые станции. Для смены аккаунта или сервера добавьте новый источник.</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>В медиатеке, изменение ещё не сохранено {0}</value></data>
 </root>

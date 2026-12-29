@@ -20,6 +20,7 @@ public sealed class MusicSourcePluginService : IDisposable
 {
     private static readonly int[] RetryDelaysMs = [200, 500, 1000];
     private const int DebounceMs = 300;
+    private static long _nextActivation;
 
     private readonly MusicSourceProviderRegistry _registry;
     private readonly ILogger<MusicSourcePluginService> _logger;
@@ -36,6 +37,11 @@ public sealed class MusicSourcePluginService : IDisposable
         new UnboundedChannelOptions { SingleReader = true });
     private readonly SemaphoreSlim _scanGate = new(1, 1);
     private readonly object _watcherLock = new();
+    private readonly object _dirtyLock = new();
+    private readonly HashSet<string> _dirty = new(StringComparer.OrdinalIgnoreCase);
+    private bool _rescanAll;
+    private long _changeSequence;
+    private readonly Dictionary<string, CompiledSourcePluginPayload> _published = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _refreshLock = new();
     private readonly object _stateLock = new();
     private readonly List<Task> _activeRefreshes = [];
@@ -73,13 +79,19 @@ public sealed class MusicSourcePluginService : IDisposable
         ILogger<MusicSourcePluginService> logger,
         string rootDirectory,
         Version hostVersion)
+        : this(registry, logger, rootDirectory, hostVersion, Directory.GetDirectories)
+    {
+    }
+
+    internal MusicSourcePluginService(MusicSourceProviderRegistry registry, ILogger<MusicSourcePluginService> logger,
+        string rootDirectory, Version hostVersion, Func<string, string[]> enumerateRoot)
     {
         _registry = registry;
         _logger = logger;
         _rootDirectory = rootDirectory;
         _hostVersion = hostVersion;
         _quarantineStore = new SourcePluginQuarantineStore(Path.Combine(_rootDirectory, ".state"));
-        _scanner = new SourcePluginScanner(_hostVersion, _quarantineStore);
+        _scanner = new SourcePluginScanner(_hostVersion, _quarantineStore, enumerateRoot);
         _httpProxy = new HostHttpProxy();
         _runtimePool = new JintPluginRuntimePool(
             _httpProxy,
@@ -245,7 +257,13 @@ public sealed class MusicSourcePluginService : IDisposable
         try
         {
             EnsureWatcherActive();
-            await RunScanCoreAsync(token, forcePublish: true).ConfigureAwait(false);
+            // Startup consumers must not observe an uninitialized registry after an overlapping copy.
+            for (int retry = 0; ; retry++)
+            {
+                if (!await RunScanCoreAsync(token, forcePublish: true).ConfigureAwait(false)) break;
+                if (retry == RetryDelaysMs.Length) break;
+                await Task.Delay(RetryDelaysMs[retry], token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (Exception ex) { _logger.LogError(ex, "首次扫描社区音乐来源插件目录失败"); }
@@ -300,8 +318,22 @@ public sealed class MusicSourcePluginService : IDisposable
         try
         {
             var previous = _lastSnapshot;
-            var result = _scanner.Scan(_rootDirectory, previous, bypassCache, token);
-            if (token.IsCancellationRequested) return false;
+            HashSet<string>? dirty;
+            long sequence;
+            lock (_dirtyLock)
+            {
+                dirty = bypassCache || _rescanAll || previous is null ? null : new(_dirty, StringComparer.OrdinalIgnoreCase);
+                _dirty.Clear();
+                _rescanAll = false;
+                sequence = _changeSequence;
+            }
+            var result = _scanner.Scan(_rootDirectory, previous, bypassCache, token, dirty);
+            lock (_dirtyLock)
+            {
+                if (sequence != _changeSequence || result.HasRetryableIoErrors) _rescanAll = true;
+                if (sequence != _changeSequence) return true; // Never publish a mixture from overlapping writes.
+            }
+            if (token.IsCancellationRequested || _disposed) return false;
             _lastSnapshot = result.SnapshotByFolder;
 
             bool catalogChanged = forcePublish
@@ -312,13 +344,35 @@ public sealed class MusicSourcePluginService : IDisposable
             if (catalogChanged)
             {
                 foreach (string changedId in result.ChangedOrReloadedIds)
+                {
+                    if (_published.Remove(changedId, out var retired)) retired.Retire();
                     _runtimePool.InvalidatePlugin(changedId);
+                }
 
                 var providers = new Dictionary<string, IMusicSourceProvider>(result.Payloads.Count, StringComparer.OrdinalIgnoreCase);
-                foreach (var pair in result.Payloads)
-                    providers[pair.Key] = new JintMusicSourceProvider(pair.Value, _runtimePool, _httpProxy);
+                foreach (var (id, scanned) in result.Payloads)
+                {
+                    if (_published.ContainsKey(id) && _registry.TryGetPluginProvider(id) is { } current)
+                    {
+                        providers.Add(id, current);
+                        continue;
+                    }
+                    // Activation and scan lifetimes differ: a duplicate loser can later be promoted again.
+                    var descriptor = scanned.Descriptor;
+                    if (descriptor.SchemaVersion >= 3)
+                        descriptor = descriptor with { ActivationGeneration = Interlocked.Increment(ref _nextActivation) };
+                    var activation = new CompiledSourcePluginPayload(descriptor, scanned.EntryModuleKey,
+                        scanned.ModuleSources, scanned.PreparedModules, scanned.EffectiveExportedNames);
+                    _published[id] = activation;
+                    providers.Add(id, new JintMusicSourceProvider(activation, _runtimePool, _httpProxy));
+                }
 
-                _registry.ReplacePlugins(result.Descriptors, providers, result.ChangedOrReloadedIds);
+                // Unchanged sources keep the exact same descriptor and provider, even on a forced rescan.
+                var catalog = new List<MusicSourceProviderDescriptor>(result.Descriptors.Count);
+                foreach (var descriptor in result.Descriptors)
+                    catalog.Add(descriptor.Status == MusicSourceProviderStatus.Ready &&
+                        providers.TryGetValue(descriptor.Id, out var provider) ? provider.Descriptor : descriptor);
+                _registry.ReplacePlugins(catalog, providers, result.ChangedOrReloadedIds);
             }
             return result.HasRetryableIoErrors;
         }
@@ -360,9 +414,30 @@ public sealed class MusicSourcePluginService : IDisposable
         }
     }
 
+    private void MarkDirty(string? path)
+    {
+        lock (_dirtyLock)
+        {
+            _changeSequence++;
+            if (_rescanAll) return;
+            if (path is not null && _dirty.Count < SourcePluginScanner.MaxPluginFolders)
+            {
+                string relative = Path.GetRelativePath(_rootDirectory, path);
+                int slash = relative.AsSpan().IndexOfAny(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (slash > 0 && !Path.IsPathRooted(relative) && !relative.StartsWith("..", StringComparison.Ordinal))
+                {
+                    _dirty.Add(Path.Combine(_rootDirectory, relative[..slash]));
+                    return;
+                }
+            }
+            _rescanAll = true;
+        }
+    }
+
     private void OnWatcherEvent(object sender, FileSystemEventArgs e)
     {
         if (IsStatePath(e.FullPath)) return;
+        MarkDirty(e.FullPath);
         Interlocked.Exchange(ref _retryAttempt, 0);
         _reconcileSignals.Writer.TryWrite(true);
     }
@@ -370,6 +445,8 @@ public sealed class MusicSourcePluginService : IDisposable
     private void OnWatcherRenamed(object sender, RenamedEventArgs e)
     {
         if (IsStatePath(e.FullPath) && IsStatePath(e.OldFullPath)) return;
+        MarkDirty(e.OldFullPath);
+        MarkDirty(e.FullPath);
         Interlocked.Exchange(ref _retryAttempt, 0);
         _reconcileSignals.Writer.TryWrite(true);
     }
@@ -378,6 +455,7 @@ public sealed class MusicSourcePluginService : IDisposable
     {
         _logger.LogWarning(e.GetException(), "音乐来源插件目录监听出现错误，将重建监听器");
         DisposeWatcher();
+        MarkDirty(null);
         Interlocked.Exchange(ref _retryAttempt, 1);
         _reconcileSignals.Writer.TryWrite(true);
     }
@@ -432,6 +510,8 @@ public sealed class MusicSourcePluginService : IDisposable
         }
         if (stateWorker is not null) { try { await stateWorker.ConfigureAwait(false); } catch { } }
 
+        foreach (var payload in _published.Values) payload.Retire();
+        _published.Clear();
         _runtimePool.Dispose();
         _httpProxy.Dispose();
         _quarantineStore.ClearProbe();

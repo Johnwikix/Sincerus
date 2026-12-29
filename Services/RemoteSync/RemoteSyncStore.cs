@@ -405,15 +405,15 @@ internal static class RemoteSyncStore
         }
     }
 
-    internal static void RecordPlaylistInsert(SQLiteConnection db, PlayList playlist)
+    internal static void RecordPlaylistInsert(SQLiteConnection db, PlayList playlist, bool requireAccount = false)
     {
         AdvanceRevision(db);
         if (playlist.CreationOrigin is not (PlaylistCreationOrigin.Local or PlaylistCreationOrigin.M3u8)) return;
         db.Execute("""
             INSERT OR IGNORE INTO RemoteSyncPlaylistCreateIntent(SourceId,LocalId,AccountKey)
             SELECT c.SourceId,?,c.AccountKey FROM RemoteSyncSource c JOIN WebDavSource s ON s.Id=c.SourceId
-            WHERE s.Enabled=1 AND c.PlaylistsEnabled=1
-            """, playlist.Id);
+            WHERE s.Enabled=1 AND c.PlaylistsEnabled=1 AND (?=0 OR c.AccountKey<>'')
+            """, playlist.Id, requireAccount);
     }
 
     internal static void RecordPlaylistRemoval(SQLiteConnection db, int playlistId, int entryId)

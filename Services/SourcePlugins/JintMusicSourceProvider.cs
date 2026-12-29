@@ -21,6 +21,7 @@ internal sealed record PluginCatalogSession(
     : CatalogSession(Root, UserName, Secret, SessionData.AccountId ?? string.Empty, SessionData.Token ?? string.Empty)
 {
     public override DateTimeOffset? ExpiresAtUtc { get; } = ExpiresAtUtc;
+    internal required CompiledSourcePluginPayload Owner { get; init; }
     public override string ToString() => "Plugin music source connection";
 }
 
@@ -49,6 +50,12 @@ internal sealed class JintMusicSourceProvider(
 
     public async Task<CatalogSession> AuthenticateAsync(SourceConnectionContext context, CancellationToken token)
     {
+        payload.ThrowIfRetired();
+        context.Retirement.ThrowIfCancellationRequested();
+        if (Descriptor.SchemaVersion >= 3 && !Descriptor.AcceptsApproval(context.Source.ApprovedPermissionsHash))
+            throw new WebDavException("PluginPermissionChanged");
+        // A re-authentication always owns a new slot identity, even when a caller reuses its input.
+        context = context with { };
         PluginSessionDto dto;
         if (!runtimePool.HasExport(payload, "authenticate") &&
             Descriptor.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver)
@@ -73,7 +80,12 @@ internal sealed class JintMusicSourceProvider(
 
         DateTimeOffset? expiresAt = TryParseTimestamp(dto.ExpiresAt);
         Uri root = TryParseRoot(context.Source.BaseUri);
-        return new PluginCatalogSession(root, context.Source.UserName, string.Empty, context, dto, expiresAt);
+        payload.ThrowIfRetired();
+        context.Retirement.ThrowIfCancellationRequested();
+        return new PluginCatalogSession(root, context.Source.UserName, string.Empty, context, dto, expiresAt)
+        {
+            Owner = payload
+        };
     }
 
     public async Task ProbeAsync(CatalogSession session, CancellationToken token)
@@ -102,15 +114,7 @@ internal sealed class JintMusicSourceProvider(
             openResolved: (media, start, end, foreground, token) =>
             {
                 var session = Volatile.Read(ref latestSession) ?? throw new WebDavException("SourceUnavailable");
-                return httpProxy.OpenMediaAsync(
-                    media,
-                    Descriptor.Permissions,
-                    session.ConnectionContext,
-                    Descriptor.Capabilities.CertificatePinning,
-                    start,
-                    end,
-                    foreground,
-                    token);
+                return OpenCurrentMediaAsync(session, media, start, end, foreground, token);
             },
             onAuthenticationFailed: invalidateSession);
 
@@ -121,15 +125,7 @@ internal sealed class JintMusicSourceProvider(
     {
         var pluginSession = RequirePluginSession(session);
         var media = await ResolveStreamInternalAsync(pluginSession, trackId, "play", token).ConfigureAwait(false);
-        return await httpProxy.OpenMediaAsync(
-            media,
-            Descriptor.Permissions,
-            pluginSession.ConnectionContext,
-            Descriptor.Capabilities.CertificatePinning,
-            start,
-            end,
-            foreground,
-            token).ConfigureAwait(false);
+        return await OpenCurrentMediaAsync(pluginSession, media, start, end, foreground, token).ConfigureAwait(false);
     }
 
     public async IAsyncEnumerable<CatalogTrack> EnumerateAsync(CatalogSession session, [EnumeratorCancellation] CancellationToken token)
@@ -248,15 +244,7 @@ internal sealed class JintMusicSourceProvider(
             token).ConfigureAwait(false) ?? throw new WebDavException("ResourceMissing");
 
         var media = MapMediaStream(dto, pluginSession.ConnectionContext.Source.BaseUri);
-        return await httpProxy.OpenMediaAsync(
-            media,
-            Descriptor.Permissions,
-            pluginSession.ConnectionContext,
-            Descriptor.Capabilities.CertificatePinning,
-            start,
-            end,
-            foreground,
-            token).ConfigureAwait(false);
+        return await OpenCurrentMediaAsync(pluginSession, media, start, end, foreground, token).ConfigureAwait(false);
     }
 
     public string NormalizeRootPath(string path)
@@ -315,15 +303,7 @@ internal sealed class JintMusicSourceProvider(
             throw new WebDavException("ResourceMissing");
         }
 
-        return await httpProxy.OpenMediaAsync(
-            media,
-            Descriptor.Permissions,
-            pluginSession.ConnectionContext,
-            Descriptor.Capabilities.CertificatePinning,
-            start: null,
-            end: null,
-            foreground: false,
-            token).ConfigureAwait(false);
+        return await OpenCurrentMediaAsync(pluginSession, media, start: null, end: null, foreground: false, token).ConfigureAwait(false);
     }
 
     public async Task<List<string>> ReadLyricsAsync(CatalogSession session, string trackId, CancellationToken token)
@@ -411,6 +391,7 @@ internal sealed class JintMusicSourceProvider(
     public async Task<OnDemandPage> BrowseAsync(CatalogSession session, string? nodeId, string? cursor, int pageSize, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
+        if (IsV3 && nodeId is not null && !ValidId(nodeId)) throw new WebDavException("PluginInvalid");
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
         envelope.NodeId = nodeId;
         envelope.Cursor = cursor;
@@ -428,6 +409,8 @@ internal sealed class JintMusicSourceProvider(
         var pluginSession = RequirePluginSession(session);
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
         envelope.Kind = string.IsNullOrWhiteSpace(kind) ? "playlist" : kind.Trim().ToLowerInvariant();
+        if (IsV3 && (kind is not ("album" or "artist" or "playlist") || !ValidId(collectionId) ||
+            !runtimePool.HasExport(payload, "getCollection"))) throw new WebDavException("PluginInvalid");
         envelope.CollectionId = collectionId;
         envelope.Cursor = cursor;
         envelope.PageSize = Math.Clamp(pageSize, 1, 200);
@@ -436,10 +419,13 @@ internal sealed class JintMusicSourceProvider(
             maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
             maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
 
+        if (IsV3 && dto?.Meta is { } identity &&
+            (!IsValidItem(identity) || identity.Kind != kind || identity.Id != collectionId))
+            throw new WebDavException("PluginInvalid");
         var meta = dto?.Meta is { } m
             ? MapOnDemandItem(m, fallbackKind: envelope.Kind, fallbackId: collectionId)
             : new OnDemandItem(collectionId, envelope.Kind, collectionId, "", "", IsPlayable: false);
-        var tracks = MapOnDemandItems(dto?.Tracks, fallbackKind: "track");
+        var tracks = MapOnDemandItems(dto?.Tracks, tracksOnly: true);
         return new OnDemandCollectionResult(meta, tracks, dto?.NextCursor);
     }
 
@@ -452,6 +438,8 @@ internal sealed class JintMusicSourceProvider(
             SourcePluginJsonContext.Default.PluginOnDemandItemDto, token,
             maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
             maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
+        if (IsV3 && dto is not null && (!IsValidItem(dto) || dto.Kind != "track" || dto.Id != trackId))
+            throw new WebDavException("PluginInvalid");
         return dto is null || string.IsNullOrWhiteSpace(dto.Id) ? null : MapOnDemandItem(dto, fallbackKind: "track", fallbackId: trackId);
     }
 
@@ -507,15 +495,7 @@ internal sealed class JintMusicSourceProvider(
         CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
-        return httpProxy.OpenMediaAsync(
-            media,
-            Descriptor.Permissions,
-            pluginSession.ConnectionContext,
-            Descriptor.Capabilities.CertificatePinning,
-            start,
-            end,
-            foreground,
-            token);
+        return OpenCurrentMediaAsync(pluginSession, media, start, end, foreground, token);
     }
 
     private async Task<ResolvedMediaStream> ResolveStreamInternalAsync(
@@ -561,8 +541,27 @@ internal sealed class JintMusicSourceProvider(
             SecretKeys = [.. context.Secrets.Keys]
         };
 
-    private static PluginCatalogSession RequirePluginSession(CatalogSession session) =>
-        session as PluginCatalogSession ?? throw new WebDavException("SourceUnavailable");
+    private PluginCatalogSession RequirePluginSession(CatalogSession session)
+    {
+        payload.ThrowIfRetired();
+        if (session is not PluginCatalogSession plugin || !ReferenceEquals(plugin.Owner, payload))
+            throw new WebDavException("SourceUnavailable");
+        plugin.ConnectionContext.Retirement.ThrowIfCancellationRequested();
+        return plugin;
+    }
+
+    private async Task<WebDavResponse> OpenCurrentMediaAsync(PluginCatalogSession session, ResolvedMediaStream media,
+        long? start, long? end, bool foreground, CancellationToken token)
+    {
+        var context = RequirePluginSession(session).ConnectionContext;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, payload.Retirement, context.Retirement);
+        var response = await httpProxy.OpenMediaAsync(media, Descriptor.Permissions, context,
+            Descriptor.Capabilities.CertificatePinning, start, end, foreground, linked.Token).ConfigureAwait(false);
+        if (!linked.IsCancellationRequested) return response;
+
+        await response.DisposeAsync().ConfigureAwait(false);
+        throw new OperationCanceledException(linked.Token);
+    }
 
     private static Uri TryParseRoot(string? baseUri)
     {
@@ -641,7 +640,27 @@ internal sealed class JintMusicSourceProvider(
         ETag: dto.ETag ?? string.Empty,
         ModifiedUtc: dto.ModifiedUtc ?? string.Empty);
 
-    private static OnDemandPage MapOnDemandPage(PluginOnDemandPageDto? dto)
+    private bool IsV3 => Descriptor.SchemaVersion >= 3;
+
+    // An identifier is opaque. Never project a shortened ID or turn a disabled
+    // track / non-playable entity into something the host can play or save.
+    private static bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) &&
+        id.Length <= MaxFieldChars && id == id.Trim() && !id.Contains('\0');
+
+    private bool IsValidItem(PluginOnDemandItemDto item)
+    {
+        if (!ValidId(item.Id) || item.IsLiveStream && item.Kind != "radio") return false;
+        return item.Kind switch
+        {
+            "track" => item.IsPlayable != false,
+            "radio" => item.IsPlayable != false && Descriptor.Capabilities.EffectiveOnDemand.LiveStreams,
+            "artist" or "album" or "playlist" => item.IsPlayable != true && runtimePool.HasExport(payload, "getCollection"),
+            "node" or "category" => item.IsPlayable != true && Descriptor.Capabilities.EffectiveOnDemand.Browse,
+            _ => false
+        };
+    }
+
+    private OnDemandPage MapOnDemandPage(PluginOnDemandPageDto? dto)
     {
         if (dto is null)
             return new OnDemandPage([]);
@@ -655,7 +674,7 @@ internal sealed class JintMusicSourceProvider(
             foreach (var section in dto.Sections)
             {
                 if (sections.Count >= MaxSectionsPerPage) break;
-                if (section is null) continue;
+                if (section is null || IsV3 && section.Id is not null && !ValidId(section.Id)) continue;
                 var secItems = MapOnDemandItems(section.Items);
                 if (secItems.Count == 0) continue;
                 sections.Add(new OnDemandBrowseSection(
@@ -663,28 +682,36 @@ internal sealed class JintMusicSourceProvider(
                     Title: ClampText(section.Title, MaxFieldChars),
                     Style: string.IsNullOrWhiteSpace(section.Style) ? "shelf" : ClampText(section.Style, 32).ToLowerInvariant(),
                     Items: secItems,
-                    MoreNodeId: string.IsNullOrWhiteSpace(section.MoreNodeId) ? null : ClampText(section.MoreNodeId, MaxFieldChars)));
+                    MoreNodeId: string.IsNullOrWhiteSpace(section.MoreNodeId) || IsV3 && !ValidId(section.MoreNodeId)
+                        ? null : ClampText(section.MoreNodeId, MaxFieldChars)));
                 idx++;
             }
         }
         return new OnDemandPage(items, dto.NextCursor, ClampText(dto.Title, MaxFieldChars), sections, dto.TotalHint);
     }
 
-    private static List<OnDemandItem> MapOnDemandItems(List<PluginOnDemandItemDto>? raw, string fallbackKind = "track")
+    private List<OnDemandItem> MapOnDemandItems(List<PluginOnDemandItemDto>? raw, bool tracksOnly = false)
     {
         if (raw is not { Count: > 0 }) return [];
         int cap = Math.Min(raw.Count, MaxItemsPerCollection);
         var items = new List<OnDemandItem>(cap);
+        int invalid = 0;
         foreach (var item in raw)
         {
             if (items.Count >= MaxItemsPerCollection) break;
-            if (item is null || string.IsNullOrWhiteSpace(item.Id)) continue;
-            items.Add(MapOnDemandItem(item, fallbackKind));
+            if (item is null || string.IsNullOrWhiteSpace(item.Id) ||
+                IsV3 && (!IsValidItem(item) || tracksOnly && item.Kind != "track"))
+            {
+                invalid++;
+                continue;
+            }
+            items.Add(MapOnDemandItem(item));
         }
+        if (IsV3 && invalid > 0) runtimePool.ReportInvalidItems(Descriptor.Id, invalid);
         return items;
     }
 
-    private static OnDemandItem MapOnDemandItem(PluginOnDemandItemDto item, string fallbackKind = "track", string? fallbackId = null)
+    private OnDemandItem MapOnDemandItem(PluginOnDemandItemDto item, string fallbackKind = "track", string? fallbackId = null)
     {
         string id = ClampText(string.IsNullOrWhiteSpace(item.Id) ? fallbackId : item.Id, MaxFieldChars);
         string kind = string.IsNullOrWhiteSpace(item.Kind) ? fallbackKind : ClampText(item.Kind, 32).ToLowerInvariant();
@@ -700,7 +727,7 @@ internal sealed class JintMusicSourceProvider(
         string homepageUrl = SanitizeHttpUrl(item.HomepageUrl);
 
         bool isLive = item.IsLiveStream || kind == "radio";
-        bool playable = item.IsPlayable || kind is "track" or "radio";
+        bool playable = item.IsPlayable == true || kind is "track" or "radio";
 
         return new OnDemandItem(
             Id: id,
@@ -712,8 +739,10 @@ internal sealed class JintMusicSourceProvider(
             IsLiveStream: isLive,
             Artist: artist,
             Album: ClampText(item.Album, MaxFieldChars),
-            AlbumId: ClampText(item.AlbumId, MaxFieldChars),
-            DurationMs: item.DurationMs > 0 && double.IsFinite(item.DurationMs) ? item.DurationMs : 0,
+            AlbumId: IsV3 && (!ValidId(item.AlbumId) || !runtimePool.HasExport(payload, "getCollection"))
+                ? "" : ClampText(item.AlbumId, MaxFieldChars),
+            DurationMs: item.DurationMs > 0 && double.IsFinite(item.DurationMs) &&
+                (!IsV3 || item.DurationMs < TimeSpan.MaxValue.TotalMilliseconds) ? item.DurationMs : 0,
             Qualities: CleanStringList(item.Qualities, 16, 24),
             Badges: CleanStringList(item.Badges, 8, 24),
             Tags: CleanStringList(item.Tags, 12, 48),

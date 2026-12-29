@@ -33,6 +33,8 @@ namespace WinUIMusicPlayer
 {
     public sealed partial class MainWindow : WindowEx, IDisposable
     {
+        internal bool IsShellContainer(object element) => ReferenceEquals(element, ShellFrame);
+
         public AppViewModel ViewModel { get; } = App.Services.GetRequiredService<AppViewModel>();
         internal event Action? EndingSession;
         public event EventHandler themeChanged;

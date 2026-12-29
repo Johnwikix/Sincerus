@@ -73,7 +73,7 @@ public sealed class DiscoverPage : Page
 }
 public sealed class FixtureDiscoverState
 {
-    public bool IsInDetailMode { get; set; }
+    public bool CanGoBack { get; set; }
     public void SubmitExternalSearch(string query) => throw new NotSupportedException();
 }
 public sealed class HomePage : Page { public void SetExternalDetailsVisible(bool value) { } }

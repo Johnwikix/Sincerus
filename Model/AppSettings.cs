@@ -110,16 +110,19 @@ namespace WinUIMusicPlayer.Model
         //public static CanvasHorizontalAlignment LyricsAlignment { get; set; } = CanvasHorizontalAlignment.Left;
         private static long _cacheRevision;
         internal static long CacheRevision => System.Threading.Interlocked.Read(ref _cacheRevision);
+        // Sorting and formatting do not require package storage. Resolve the default only when a
+        // caller reads the cover directory before settings supply it. A concurrent setter wins.
         public static string MusicCoverCache
         {
-            get;
+            get => System.Threading.LazyInitializer.EnsureInitialized(ref field, static () =>
+                System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "MusicCoverCache"));
             set
             {
                 if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
                 field = value;
                 System.Threading.Interlocked.Increment(ref _cacheRevision);
             }
-        } = System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "MusicCoverCache");
+        }
         public static ImageSwitchType ImageSwitchType = ImageSwitchType.ScaleInOut;
         public static bool EnableGlobalHotKey { get; set; } = false;
         private static string _artistSplitSymbols = ", ; / 、 & feat. :";

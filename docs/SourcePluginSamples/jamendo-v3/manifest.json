@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 3,
+  "minHostVersion": "1.5.0",
+  "ui": { "version": 1, "entry": "ui.json" },
+  "id": "official.jamendo.v3",
+  "version": "1.0.0",
+  "name": {
+    "default": "Jamendo Music (CC) · v3",
+    "zh-CN": "Jamendo 免费音乐（CC 协议） · v3",
+    "ja": "Jamendo ミュージック (CC) · v3"
+  },
+  "description": {
+    "default": "Free Creative Commons independent music catalog powered by the official Jamendo v3.0 API.",
+    "zh-CN": "基于官方 Jamendo v3.0 API 的独立音乐与 Creative Commons 免费点播曲库，支持搜歌、专辑、歌单浏览与在线流媒体播放。"
+  },
+  "author": "Sincerus",
+  "license": "AGPL-3.0",
+  "homepage": "https://developer.jamendo.com/v3.0",
+  "iconGlyph": "E8D6",
+  "entry": "source.js",
+  "catalogMode": "ondemand",
+  "permissions": {
+    "usesUserBaseUri": false,
+    "allowPrivateNetwork": false,
+    "hosts": [
+      "api.jamendo.com",
+      "*.jamendo.com"
+    ],
+    "allowCrossOriginMediaRedirects": true,
+    "allowedMediaHeaders": [
+      "User-Agent"
+    ]
+  },
+  "capabilities": {
+    "covers": true,
+    "onDemand": {
+      "searchTracks": true,
+      "searchAlbums": true,
+      "searchArtists": true,
+      "searchPlaylists": true,
+      "browse": true,
+      "liveStreams": false,
+      "qualities": ["128k", "320k", "flac"]
+    }
+  },
+  "configFields": [
+    {
+      "key": "clientId",
+      "type": "secret",
+      "required": true,
+      "label": {
+        "default": "Jamendo API Client ID",
+        "zh-CN": "Jamendo 开发者 Client ID"
+      },
+      "placeholder": "Register free at developer.jamendo.com"
+    }
+  ]
+}

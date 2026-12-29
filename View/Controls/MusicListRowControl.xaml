@@ -74,12 +74,14 @@
             BorderThickness="0"
             CornerRadius="5"
             Style="{StaticResource MusicRowButtonStyle}"
+            AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(Music, Music.IsFavorite), Mode=OneWay}"
+            ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(Music, Music.IsFavorite), Mode=OneWay}"
             Command="{x:Bind Music.UpdateFavouriteCommand, Mode=OneWay}"
             CommandParameter="{x:Bind Music, Mode=OneWay}">
             <FontIcon
                 x:Name="IsFavouriteIcon"
                 Foreground="Red"
-                Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(Music.IsFavorite), Mode=OneWay}" />
+                Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(Music, Music.IsFavorite), Mode=OneWay}" />
         </Button>
         <StackPanel
             local:MusicRowPanel.ColumnKind="Title"

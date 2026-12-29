@@ -46,6 +46,8 @@ namespace WinUIMusicPlayer.Utils
         public static string FolderChevronGlyph(bool expanded) => expanded ? "\uE70D" : "\uE76C";
         public static double MusicRowOpacity(bool value) => value ? 1 : .45;
         public static string IsExistOnDeviceGlyphConverter(int value) => "";
+        public static string FavoriteActionName(Music? music, bool active) => music?.Title ?? "";
+        public static string FavoriteStateGlyph(Music? music, bool active) => FavouriteGlyphConverter(active);
         public static string FavouriteGlyphConverter(bool value) => value ? "\uEB51" : "\uEB52";
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
         public static string TimeSpanToTextConverter(TimeSpan value) => value.ToString();

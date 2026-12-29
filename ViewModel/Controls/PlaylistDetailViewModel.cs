@@ -88,8 +88,8 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             PlayCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnPlayFromSelectionAsync));
             AddMusicToCurrentPlayListCommand = new RelayCommand(OnAddMusicToCurrentPlayListFromSelection);
             UpdateFavouriteCommand = new RelayCommand<PlayListMusicItem>(OnUpdateFavourite);
-            AddToFavourCommand = new RelayCommand(OnAddToFavourFromSelection);
-            AddToPlayListCommand = new RelayCommand<int>(OnAddToPlayList);
+            AddToFavourCommand = new AsyncRelayCommand(OnAddToFavourFromSelection);
+            AddToPlayListCommand = new AsyncRelayCommand(OnAddToPlayList);
             DeleteMenuItemCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnDeleteFromPlaylistAsync));
             ConvertAudioCommand = new AsyncRelayCommand<string>(tag => ObserveCommandAsync(() => OnConvertAudioAsync(tag)));
             // 统一入口：本地曲目在资源管理器定位，远程曲目打开来源浏览器（与列表行按钮同源）。
@@ -322,28 +322,15 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             MusicCommands.UpdateFavouriteCommand.Execute(item.Music);
         }
 
-        private void OnAddToFavourFromSelection()
-        {
-            if (SelectedMusics.Count == 0)
-            {
-                OnUpdateFavourite(SelectedMusic);
-                return;
-            }
-            foreach (var music in SelectedTracks())
-            {
-                if (!music.IsFavorite) MusicCommands.AddToFavouriteCommand.Execute(music);
-            }
-        }
+        private Task OnAddToFavourFromSelection()
+            => MusicCommands.ChangeSelectionFavoritesAsync(SelectedTracks().ToArray(), null);
 
         private IEnumerable<Music> SelectedTracks() => SelectedMusics.Count > 0
             ? SelectedMusics.Where(static item => !item.IsUnavailable).Select(static item => item.Music)
             : SelectedMusic is { IsUnavailable: false } item ? [item.Music] : [];
 
-        private void OnAddToPlayList(int playListId)
-        {
-            var targets = SelectedTracks().ToArray();
-            if (targets.Length != 0) _ = _db.AddMusicListToPlayList(targets, playListId);
-        }
+        private Task OnAddToPlayList()
+            => MusicCommands.SaveToPlaylistAsync(SelectedTracks().ToArray());
 
         private async Task OnDeleteFromPlaylistAsync()
         {
@@ -404,7 +391,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         {
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPlayItem"), Tag = "Play", Command = PlayCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutFavoriteItem"), Tag = "AddToFavour", Command = AddToFavourCommand });
-            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Children = [] });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Command = AddToPlayListCommand });
             MenuOptions.Add(new()
             {
                 Title = ToolUtils.GetString("FlyoutConvertItem"),
@@ -422,31 +409,21 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         [RelayCommand]
         private void PrepareMenu()
         {
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
             var tracks = SelectedTracks().ToArray();
             ToolUtils.UpdateMusicMenuAvailability(MenuOptions, tracks);
+            MusicCommands.UpdateSaveOptions(MenuOptions, tracks, null);
             foreach (var option in MenuOptions)
             {
                 if (option.Tag is "DeleteMenuItem")
                     option.IsEnabled = SelectedMusic is not null || SelectedMusics.Count > 0;
-                else if (option.Tag is "AddToFavour" or "AddToPlayList" or "AddMusicToCurrentPlayList" or "MusicDetail")
+                else if (option.Tag is "AddMusicToCurrentPlayList" or "MusicDetail")
                     option.IsEnabled = tracks.Length != 0;
             }
         }
 
         public void UpDateUsbDeviceMenuflyout()
             => ToolUtils.UpdateUsbSendMenu(MenuOptions, TransmitFileToUsbCommand);
-
-        public void UpdateAlbumMenuOptionsPlayList()
-        {
-            var option = MenuOptions.AsValueEnumerable().FirstOrDefault(a => (string)a.Tag == "AddToPlayList");
-            option?.Children.Clear();
-            foreach (var item in AppViewModel.AllPlayList)
-            {
-                option?.Children.Add(new() { Title = item.Name, PlaylistOrigin = item.CreationOrigin, Tag = item.Id, Command = AddToPlayListCommand });
-            }
-        }
 
         public void Dispose()
         {

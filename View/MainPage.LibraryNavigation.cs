@@ -48,7 +48,7 @@ public sealed partial class MainPage
         if (MainFrame.Content is PlayListPage playlist)
             ViewModel.AppViewModel.IsBackBtnEnable = playlist.ViewModel.IsInDetailMode;
         if (MainFrame.Content is DiscoverPage discover)
-            ViewModel.AppViewModel.IsBackBtnEnable = discover.ViewModel.IsInDetailMode;
+            ViewModel.AppViewModel.IsBackBtnEnable = discover.ViewModel.CanGoBack;
         return true;
     }
 

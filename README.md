@@ -84,6 +84,10 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 按账号同步收藏、歌单和播放上报，支持导入服务器歌单或将已有的本地与远程歌单配对。只读歌单可导入为本地副本
   - 支持本地与网络曲目混播，并在兼容的音源和输出模式下应用无缝播放或淡化过渡
 
+- **在线发现与音乐来源插件**
+  - 支持单一来源定制首页、搜索与详情，默认使用播放器布局。可从发现页的四格按钮启用，右键可关闭所有来源布局。
+  - [安装、布局协议与兼容说明](docs/MusicSourcePluginGuide.md) · [互联网档案馆示例](docs/SourcePluginSamples/archive-audio-v3/) · [Jamendo 示例](docs/SourcePluginSamples/jamendo-v3/)
+
 - 💿 **CUE 整轨专辑**
   - 本地 CUE 专辑按轨序入库，支持分轨播放、定位、标签与歌词管理，并读取同目录封面
   - 支持 FLAC、WAV、PCM AIFF/AIFC、ALAC M4A、可定位的 APE 和无损 PCM WavPack 整轨，分轨转码、声谱图和 USB 导出使用与播放一致的区间

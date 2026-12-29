@@ -77,6 +77,10 @@ public sealed partial class HomeSongPreview : UserControl
     {
         InitializeComponent();
         _detailsPadding = Details.Padding;
+        Loaded += (_, _) =>
+        {
+            if (ViewModel is not null) ViewModel.AddToPlaylistCommand.PropertyChanged += PlaylistCommandChanged;
+        };
         Unloaded += OnUnloaded;
     }
     private static void SongChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
@@ -124,20 +128,16 @@ public sealed partial class HomeSongPreview : UserControl
         CoverHost.Height = Math.Min(contentWidth / aspectRatio, coverBudget);
         return available;
     }
-    private void PlaylistMenu_Opening(object sender, object args)
+    private void PlaylistCommandChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        IsPlaylistMenuOpen = true;
+        if (args.PropertyName != nameof(ViewModel.AddToPlaylistCommand.IsRunning)) return;
+        IsPlaylistMenuOpen = ViewModel?.AddToPlaylistCommand.IsRunning == true;
         MenuStateChanged?.Invoke(this, EventArgs.Empty);
     }
-    private void PlaylistMenu_Closed(object sender, object args)
-    {
-        IsPlaylistMenuOpen = false;
-        MenuStateChanged?.Invoke(this, EventArgs.Empty);
-    }
-    /// <summary>收起歌单弹层，避免关闭详情或离页后留下独立菜单。</summary>
+
     public void DismissMenus()
     {
-        PlaylistMenu.Hide();
+        if (IsPlaylistMenuOpen) ViewModel?.CancelPlaylistSelection();
         IsPlaylistMenuOpen = false;
     }
 
@@ -328,6 +328,7 @@ public sealed partial class HomeSongPreview : UserControl
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        if (ViewModel is not null) ViewModel.AddToPlaylistCommand.PropertyChanged -= PlaylistCommandChanged;
         DismissMenus();
         CancelClosing();
         ResetDetails();

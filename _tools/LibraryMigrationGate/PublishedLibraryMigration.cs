@@ -430,9 +430,14 @@ void VerifyPublishedJintSandbox()
     object nullLogger = logAsm.GetType("Microsoft.Extensions.Logging.Abstractions.NullLogger", throwOnError: true)!
         .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
 
-    object scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
-        new object?[] { new Version(2, 0, 0, 0), null }, null)!;
-    object scanResult = scannerType.GetMethod("Scan")!.Invoke(scanner, new object?[] { pluginRoot, null, false, System.Threading.CancellationToken.None })!;
+    // Keep production defaults for all optional scanner dependencies, including directory enumeration.
+    ConstructorInfo scannerCtor = scannerType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        .Single(c => c.GetParameters() is [{ ParameterType: var first }, .. var rest] &&
+            first == typeof(Version) && rest.All(p => p.IsOptional));
+    object?[] scannerArgs = scannerCtor.GetParameters().Select(p => p.DefaultValue).ToArray();
+    scannerArgs[0] = new Version(2, 0, 0, 0);
+    object scanner = scannerCtor.Invoke(scannerArgs);
+    object scanResult = scannerType.GetMethod("Scan")!.Invoke(scanner, new object?[] { pluginRoot, null, false, System.Threading.CancellationToken.None, null })!;
     object payloads = scanResult.GetType().GetProperty("Payloads")!.GetValue(scanResult)!;
     object payload = payloads.GetType().GetProperty("Item")!.GetValue(payloads, new object[] { "trimmed.ok" })!;
 

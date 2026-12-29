@@ -20,6 +20,7 @@ namespace WinUIMusicPlayer.Model
         public string ImageHash { get; set; } = "";
         public string ExtraMetaJson { get; set; } = "";
         public bool RequiresMetadataResolution { get; set; }
+        public string? SourceIdentity { get; set; }
     }
 
     public class SavePlayState

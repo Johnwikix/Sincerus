@@ -12,6 +12,9 @@ public sealed class MusicSourceProviderRegistry
     public static MusicSourceProviderRegistry Default { get; } = new();
 
     private readonly object _gate = new();
+    private long _generation;
+
+    internal long Generation { get { lock (_gate) return _generation; } }
     private readonly IReadOnlyList<MusicSourceProviderDescriptor> _builtInDescriptors;
     private readonly Dictionary<string, MusicSourceProviderDescriptor> _builtInMap;
 
@@ -69,8 +72,7 @@ public sealed class MusicSourceProviderRegistry
             MusicSourceProviderStatus.Quarantined => SourcePluginHealthState.PluginQuarantined,
             MusicSourceProviderStatus.DeferredFeature => SourcePluginHealthState.DeferredFeature,
             MusicSourceProviderStatus.Ready =>
-                !string.IsNullOrWhiteSpace(source.ApprovedPermissionsHash) &&
-                !string.Equals(source.ApprovedPermissionsHash, descriptor.PermissionsHash, StringComparison.OrdinalIgnoreCase)
+                !descriptor.AcceptsApproval(source.ApprovedPermissionsHash)
                     ? SourcePluginHealthState.PendingPermissionReview
                     : SourcePluginHealthState.Ready,
             _ => SourcePluginHealthState.PluginInvalid
@@ -109,7 +111,8 @@ public sealed class MusicSourceProviderRegistry
 
         lock (_gate)
         {
-            _allDescriptors = combined;
+            _generation++;
+            _allDescriptors = combined.AsReadOnly();
             _descriptorMap = map;
             _pluginProviders = nextProviders;
         }

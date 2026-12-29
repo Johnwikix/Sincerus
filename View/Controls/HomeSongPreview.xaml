@@ -4,8 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:WinUIMusicPlayer.View.Controls"
     xmlns:tools="using:WinUIMusicPlayer.Utils"
-    xmlns:animations="using:WinUIMusicPlayer.Helper.Animations"
-    xmlns:extensions="using:WinUIMusicPlayer.Extensions">
+    xmlns:animations="using:WinUIMusicPlayer.Helper.Animations">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
@@ -39,24 +38,22 @@
                         Command="{x:Bind Song.PlayCommand, Mode=OneWay}" CommandParameter="{x:Bind Song, Mode=OneWay}">
                         <FontIcon Glyph="&#xE768;" FontSize="16" />
                     </Button>
-                    <Button x:Name="FavoriteButton" x:Uid="HomeFavorite" Style="{StaticResource HomeSongActionButtonStyle}"
+                    <Button x:Name="FavoriteButton" Style="{StaticResource HomeSongActionButtonStyle}"
+                        AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(Song.Music, Song.Music.IsFavorite), Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(Song.Music, Song.Music.IsFavorite), Mode=OneWay}"
                         Command="{x:Bind Song.Music.UpdateFavouriteCommand, Mode=OneWay}" CommandParameter="{x:Bind Song.Music, Mode=OneWay}"
                         Visibility="{x:Bind tools:BindUtils.CanFavoriteMusicVisibility(Song.Music), Mode=OneWay}">
-                        <FontIcon Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(Song.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
+                        <FontIcon Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(Song.Music, Song.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
                     </Button>
                     <Button x:Name="QueueButton" x:Uid="HomeAddToQueue" Style="{StaticResource HomeSongActionButtonStyle}"
                         Command="{x:Bind Song.Music.AddMusicToCurrentPlayListCommand, Mode=OneWay}" CommandParameter="{x:Bind Song.Music, Mode=OneWay}">
                         <FontIcon Glyph="&#xE710;" FontSize="16" />
                     </Button>
                     <Button x:Name="PlaylistButton" Style="{StaticResource HomeSongActionButtonStyle}"
+                        Command="{x:Bind ViewModel.AddToPlaylistCommand, Mode=OneWay}" CommandParameter="{x:Bind Song.Music, Mode=OneWay}"
                         AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}"
                         ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}">
                         <FontIcon Glyph="&#xE8F1;" FontSize="16" />
-                        <Button.Flyout>
-                            <MenuFlyout x:Name="PlaylistMenu" Opening="PlaylistMenu_Opening" Closed="PlaylistMenu_Closed"
-                                extensions:MenuFlyoutExtensions.PrepareCommand="{x:Bind ViewModel.PreparePlaylistMenuCommand, Mode=OneWay}"
-                                extensions:MenuFlyoutExtensions.ItemsSource="{x:Bind ViewModel.PlaylistMenuItems, Mode=OneWay}" />
-                        </Button.Flyout>
                     </Button>
                 </StackPanel>
             </StackPanel>

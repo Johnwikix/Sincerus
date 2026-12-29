@@ -3,6 +3,7 @@ using System;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Services.RemoteSources;
@@ -22,6 +23,21 @@ internal sealed class ExpiringStreamOpener(
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private volatile ResolvedMediaStream? _current = initialStream;
+
+    // Stored versions keep the provider's opaque id and resolver metadata, never a resolved URL.
+    internal static ExpiringStreamOpener ForStoredTrack(WebDavSource source, RemoteTrack track,
+        Func<string?>? getQuality,
+        Func<string, string?, string, string, CancellationToken, Task<ResolvedMediaStream>> resolve,
+        Func<ResolvedMediaStream, long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
+        Action? forget = null)
+    {
+        if (source.Id <= 0 || track.SourceId != source.Id || string.IsNullOrEmpty(track.Href))
+            throw new WebDavException("SourceUnavailable");
+        string metadata = track.SeenRun == "ondemand" ? track.ParentHref ?? "" : "";
+        if (metadata.Length == 0 && track.ResourcePath?.StartsWith('{') == true)
+            metadata = track.ResourcePath;
+        return new((reason, token) => resolve(track.Href, getQuality?.Invoke(), metadata, reason, token), open, forget);
+    }
 
     public async Task<WebDavResponse> OpenAsync(long? start, long? end, bool foreground, CancellationToken token)
     {

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jint" Version="4.19.0" />
+    <Compile Include="../../Services/SourcePlugins/*.cs;../SourcePluginRegression/DiscoveryMatrix.cs" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="ZLinq" Version="1.6.1" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+    <Compile Include="../../Model/PlayListMusicItem.cs;../FeiNiuSyncRegression/PlaylistModelFixture.cs" />
+    <Compile Include="../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/AdditionalMusicMetadata.cs;../../Model/WebDavSource.cs;../../Model/SongRecord.cs;../../Model/PlayListMusic.cs;../../Model/PinnedRadioStation.cs" />
+    <Compile Include="../../Model/LyricsDocument.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs;../../Services/Lyrics/LyricsParser*.cs" />
+    <Compile Include="../../Services/SongVersionStore*.cs;../../Services/SongVersionPolicy.cs;../../Services/LibraryDatabaseMigration*.cs;../../Services/LibraryAccess/*.cs" />
+    <Compile Include="../../Services/MusicDatabaseService.OnDemand.cs;../../Services/MusicDatabaseService.PlaylistEdits.cs;../../Services/MusicDatabaseService.SongVersions.cs;../../Services/MusicDatabaseService.Automatic.cs;../../Services/FavoriteLocatorSchema.cs;../../Services/MusicMetadataStorage.cs;../../Services/Online/OnlineTrackProjection.cs" />
+    <Compile Include="../../Services/RemoteSources/OnlineCoverIdentity.cs;../../Services/RemoteSources/MusicSourceProviderRegistry.cs;../../Services/RemoteSources/IMusicSourceProvider.cs;../../Services/RemoteSources/MusicSourceModels.cs;../../Services/RemoteSources/IRemoteSyncProvider.cs;../../Services/RemoteSync/RemoteSyncStore.cs;../../Services/RemoteSync/RemoteTrackEligibility.cs" />
+    <Compile Include="../../Services/MusicActions/*.cs;../../Services/AppLifecycle.cs;../../Services/ApplicationTasks.cs" />
+    <Compile Include="../../Services/RemoteSources/ExpiringStreamOpener.cs;../../Services/WebDav/RemoteReadSession.cs;../../Services/WebDav/WebDavPlaybackBridge.cs;../../Services/WebDav/WebDavCachePaths.cs;../../Services/WebDav/RemoteAudioCache.cs;../../Services/WebDav/RemoteResourceVersion.cs;../../Services/WebDav/WebDavReadFailure.cs" />
+    <Compile Include="../../Services/LastFm/*.cs" Exclude="../../Services/LastFm/LastFmRecommendationService.cs;../../Services/LastFm/LastFmPlaybackBridge.cs;../../Services/LastFm/WindowsLastFmCredentialVault.cs" />
+    <Compile Include="../../Services/PlaybackRenderClock.cs;../../Model/Stats/PlaybackHistory.cs" />
+    <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
+    <Compile Include="../../Services/RemoteSync/RemotePlaybackStore.cs;../../Services/RemoteSources/RemoteMediaProvider.cs;../../Services/WebDav/WebDavTransport.cs;../../Services/WebDav/WebDavCertificates.cs" />
+    <Compile Include="../../State/PlaybackQueueState.cs;../../Model/BulkObservableCollection.cs" />
+  </ItemGroup>
+</Project>

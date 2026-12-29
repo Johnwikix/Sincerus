@@ -25,6 +25,7 @@ public sealed partial class WebDavLibraryService
         public bool UpdateSecret;
         public bool RemovePreviousSecret;
         public string? SerializedSecrets;
+        public string? LinkedAccountError { get; set; }
     }
 
     partial void CancelSyncOperations(int sourceId);
@@ -138,7 +139,7 @@ public sealed partial class WebDavLibraryService
                         WriteSourceSecret(source, password!);
                     provisionalCredential = true;
                 }
-                await database.SaveWebDavSourceAsync(source).ConfigureAwait(false);
+                await database.SaveWebDavSourceAsync(source, pluginState.LinkedAccountError).ConfigureAwait(false);
             }
             catch
             {

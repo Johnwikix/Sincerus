@@ -49,7 +49,8 @@ public sealed class TrayViewModel : ObservableObject, IDisposable
     }
 
     private bool CanToggleFavorite()
-        => IsReady && State.DisplayedPlaybackMusic is { } music && !(music.IsMissing && music.Id <= 0);
+        => IsReady && State.DisplayedPlaybackMusic is { } music && !(music.IsMissing && music.Id <= 0)
+            && music.UpdateFavouriteCommand.CanExecute(music);
 
     private void ToggleFavorite()
     {

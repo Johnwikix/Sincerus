@@ -2696,7 +2696,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>Start listening</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>Play featured mix</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>Play this song</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>Toggle favorite</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>Add to current playback queue</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>Previous featured mix</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>Next featured mix</value></data>
@@ -2726,7 +2725,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>Could not update your picks. Please retry.</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>Could not play this music. Please retry.</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>Switch to another featured mix</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>Toggle favorite</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>Play this song</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>Previous featured mix</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>Next featured mix</value></data>
@@ -3981,6 +3979,12 @@ Server: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>The source plugin timed out.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>The source plugin exceeded its memory limit.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Blocked a request to an unauthorized host or restricted network address.</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>This layout is unavailable for the selected source.</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Too many items for this layout. Use the default layout.</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>Unable to load this page. Try again.</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>Use source layout</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>Restore default layout</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>Disable all source layouts</value></data>
   <data name="DiscoverSearchHeading" xml:space="preserve">
     <value>Search online music</value>
   </data>
@@ -4113,4 +4117,40 @@ Server: {1}</value>
   <data name="SearchOnlineActionFormat" xml:space="preserve">
     <value>Search online sources for &quot;{0}&quot;</value>
   </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>Saved {0} · Unchanged {1} · Not saved {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>Save status unknown. Reload before retrying.</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>Track unavailable or source changed</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>Couldn’t save. Try again.</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>Too many pending changes. Try again shortly.</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>Changes saved. Check to refresh the display.</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>Favorite all loaded tracks</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>Add all loaded tracks to playlist</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>Can add {0}/{1} · Unavailable {2}</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>New playlist</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · Tracks {3}</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>Tracks already in the playlist will be skipped.</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>This library is read-only. You can’t create or edit playlists.</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>Playlist deleted. Choose another one.</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>Playlist name already in use. Choose another name.</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>Pin station</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>Unpin station</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>Select up to {0} tracks at a time. Split your selection into smaller groups.</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>Already added {0}/{1}</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>Favorite status unknown. Select to check again.</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>Favorite status unavailable. Select again to reload.</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>This source only supports browsing. Switch sources to search.</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>Check pending changes ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>Checking saved changes…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>Could not confirm the new playlist. Choose a playlist when retrying.</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>Unconfirmed {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>Refresh pending {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>Permission denied {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>No longer valid {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>Unavailable {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>Not submitted {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>Failed {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>I confirm these credentials belong to the same account. To switch accounts, add a new source to keep favorites and playlists separate.</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>This source has saved tracks or pinned stations. Add a new source to change accounts or servers.</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>Added to library, change pending {0}</value></data>
 </root>

@@ -152,6 +152,8 @@ namespace WinUIMusicPlayer.Utils
         public static double BoolToOpacityConverter(bool value) => value ? 1 : 0;
         public static bool BoolToBoolReConverter(bool value) => !value;
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+        public static string FavoriteActionName(Music? music, bool active) => music?.Title ?? "";
+        public static string FavoriteStateGlyph(Music? music, bool active) => FavouriteGlyphConverter(active);
         public static string FavouriteGlyphConverter(bool value) => value ? "\uEB52" : "\uEB51";
         public static Visibility CanFavoriteMusicVisibility(Music? music)
             => music is null || (music.IsEphemeralOnline && music.OnlineTrack?.RequiresMetadataResolution == true)
@@ -161,7 +163,7 @@ namespace WinUIMusicPlayer.Utils
 }
 namespace WinUIMusicPlayer.Services.RemoteSources
 {
-    public sealed record OnDemandCapabilities(bool Browse = false);
+    public sealed record OnDemandCapabilities(bool Browse = false, bool LiveStreams = false);
     public sealed record MusicSourceProviderCapabilities(OnDemandCapabilities? OnDemand = null)
     {
         public OnDemandCapabilities EffectiveOnDemand => OnDemand ?? new();
@@ -201,15 +203,30 @@ namespace WinUIMusicPlayer.Services.Online
     public static class OnlineTrackProjection
     {
         public static Music ToEphemeralMusic(WebDavSource source, OnDemandItem item) => new() { Title = item.Title };
-        public static Music ToEphemeralMusic(PinnedRadioStation station) => new() { Title = station.StationId };
+        internal static bool CanProjectStation(PinnedRadioStation station, WebDavSource source, bool liveStreams) =>
+            station.SourceId == source.Id && liveStreams;
+        public static Music ToEphemeralMusic(PinnedRadioStation station, WebDavSource source) => new()
+        {
+            SourceId = source.Id, Title = station.StationId,
+            OnlineTrack = new(source.Id, "fixture", station.StationId, IsLiveStream: true)
+        };
     }
     public sealed class OnlineDiscoveryService
     {
+        internal long CatalogRevision { get; private set; }
+        internal List<OnlineSourceEntry> Entries { get; } = [];
+        internal List<PinnedRadioStation> Stations { get; } = [];
+        internal void DisableAll()
+        {
+            Entries.Clear();
+            ++CatalogRevision;
+            SourcesChanged?.Invoke();
+        }
         public bool HasAnyOnlinePlaybackCapability => false;
         public event Action? SourcesChanged;
         public event Action? PinnedRadioStationsChanged;
-        public Task<List<PinnedRadioStation>> GetPinnedRadioStationsAsync(CancellationToken token = default) => Task.FromResult(new List<PinnedRadioStation>());
-        public Task<List<OnlineSourceEntry>> GetEnabledOnDemandSourcesAsync(CancellationToken token = default) => Task.FromResult(new List<OnlineSourceEntry>());
+        public Task<List<PinnedRadioStation>> GetPinnedRadioStationsAsync(CancellationToken token = default) => Task.FromResult(Stations.ToList());
+        public Task<List<OnlineSourceEntry>> GetEnabledOnDemandSourcesAsync(CancellationToken token = default) => Task.FromResult(Entries.ToList());
         public Task<OnDemandPage> BrowseAsync(int sourceId, string? nodeId = null, string? cursor = null, int pageSize = 12, bool bypassCache = false, CancellationToken token = default)
             => Task.FromResult(new OnDemandPage([]));
         public Task<List<OnlineOutOfLibraryDiscoveryItem>> BuildOutOfLibraryDiscoveryAsync(IReadOnlySet<string> inLibraryKeys, int limit = 12, CancellationToken token = default)
@@ -220,8 +237,44 @@ namespace WinUIMusicPlayer.Services.Online
 }
 namespace WinUIMusicPlayer.Services
 {
+    // The real picker runs under DiscoverUiRegression. This boundary controls confirmation and storage delays.
+    public sealed class MusicActionUiService(MusicDatabaseService database)
+    {
+        public MusicActionProjection Projection { get; } = new();
+        public TaskCompletionSource<int?>? Choice { get; set; }
+        public int Destination { get; set; }
+        public bool SaveFailed { get; private set; }
+        public bool CanAddToPlaylist(Music? music) => music is { Id: > 0 };
+        public async Task AddToPlaylistAsync(IReadOnlyList<Music> selection, bool pinCue = false, CancellationToken token = default)
+        {
+            var id = selection.Single().Id;
+            int? destination = Choice is null ? Destination : await Choice.Task.WaitAsync(token);
+            if (destination is not > 0) return;
+            try
+            {
+                await database.AddMusicToPlayList(destination.Value, id);
+                SaveFailed = false;
+            }
+            catch (IOException) { SaveFailed = true; }
+        }
+    }
+
+    public sealed class MusicActionProjection
+    {
+        public void Detach(object owner) { }
+        public Task AttachAsync(object owner, IReadOnlyList<Music> songs) => Task.CompletedTask;
+        public void Remember(Music music, WebDavSource source) { }
+    }
+
     public static class MusicCommands
     {
+        public static int DetailsPlaylistId;
+        public static bool CanSaveToPlaylist(Music? music) => music?.Id > 0;
+        public static Task SaveToPlaylistAsync(IReadOnlyList<Music> selection, bool pinCue = false, CancellationToken token = default)
+        {
+            var database = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<MusicDatabaseService>(App.Services);
+            return database.AddMusicToPlayList(DetailsPlaylistId, selection.Single().Id);
+        }
         public static MusicDetailsRequest? LastDetailsPlay;
         public static IAsyncRelayCommand<MusicDetailsRequest> DetailsPlayCommand { get; } = new AsyncRelayCommand<MusicDetailsRequest>(request => { LastDetailsPlay = request; return Task.CompletedTask; });
         public static Music? LastRowMusic;

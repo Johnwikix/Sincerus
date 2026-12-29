@@ -1,7 +1,9 @@
 using AnimatedWin2dControls.Messages;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
-using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
@@ -15,9 +17,14 @@ namespace WinUIMusicPlayer.Services
     {
         // 协调器用选曲代次取消旧请求；不能让共享命令在网络探活期间禁用所有歌曲行。
         public static IAsyncRelayCommand<Music> PlayCommand { get; } = new AsyncRelayCommand<Music>(PlayAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
-        public static IRelayCommand<Music> UpdateFavouriteCommand { get; } = new RelayCommand<Music>(UpdateFavourite);
+        public static IAsyncRelayCommand<Music> UpdateFavouriteCommand { get; } = new AsyncRelayCommand<Music>(
+            ToggleFavoriteAsync, CanEditFavorite, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        public static IAsyncRelayCommand<Music> AddToFavouriteCommand { get; } = new AsyncRelayCommand<Music>(
+            music => CanEditFavorite(music) ? SetFavoritesAsync(new[] { music! }) : Task.CompletedTask,
+            CanEditFavorite, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+        // Kept for queue bindings. Persisting a playlist always goes through SaveToPlaylistAsync.
         public static IRelayCommand<Music> AddToPlayListCommand { get; } = new RelayCommand<Music>(AddToCurrentPlayList);
-        public static IRelayCommand<Music> AddToFavouriteCommand { get; } = new RelayCommand<Music>(AddToFavourite);
         /// <summary>按歌单关系身份播放，区分同曲多个位置。</summary>
         public static IAsyncRelayCommand<PlayListMusicItem> PlayPlaylistEntryCommand { get; } = new AsyncRelayCommand<PlayListMusicItem>(
             item => item is null ? Task.CompletedTask : PlayPlaylistEntryAsync(item),
@@ -147,137 +154,57 @@ namespace WinUIMusicPlayer.Services
             else app.State.Queue.InsertNext(app.CurrentPlayingMusic, music, scope, playlistEntries: entries, requestedVersions: requested);
         }
 
-        private static void UpdateFavourite(Music? music)
+        private static MusicActionUiService Actions => App.Services.GetRequiredService<MusicActionUiService>();
+
+        internal static bool CanEditFavorite(Music? music) => music is not null && Actions.CanEdit(music);
+
+        internal static bool CanSaveToPlaylist(Music? music) => music is not null && Actions.CanAddToPlaylist(music);
+
+        internal static Task ToggleFavoriteAsync(Music? music)
+            => CanEditFavorite(music) ? Actions.ToggleAsync(music!) : Task.CompletedTask;
+
+        internal static Task SetFavoritesAsync(IReadOnlyList<Music> selection, bool desired = true)
+            => selection.Count == 0 ? Task.CompletedTask : Actions.SetFavoritesAsync(selection, desired);
+
+        internal static Task SaveToPlaylistAsync(IReadOnlyList<Music> selection, bool pinCue = false,
+            CancellationToken token = default)
+            => selection.Count == 0 ? Task.CompletedTask : Actions.AddToPlaylistAsync(selection, pinCue, token);
+
+        internal static Music[] Snapshot(IReadOnlyList<Music> selection, Music? fallback)
+            => selection.Count > 0 ? selection.ToArray() : fallback is null ? [] : [fallback];
+
+        internal static Task ChangeSelectionFavoritesAsync(IReadOnlyList<Music> selection, Music? fallback, bool removeOnly = false)
         {
-            if (music is null || (music.IsMissing && music.Id <= 0)) return;
-            if (music.IsEphemeralOnline)
-            {
-                EnqueueEphemeralFavorite(music, addOnly: false);
-                return;
-            }
-            music.IsFavorite = !music.IsFavorite;
-            var app = App.Services.GetRequiredService<AppViewModel>();
-            if (music.IsFavorite)
-            {
-                music.Order = ComputeNextFavoriteOrder(app);
-            }
-            else
-            {
-                music.Order = 0;
-            }
-            PublishFavoriteProjection(app, music);
-            PersistFavorite(music);
+            var songs = Snapshot(selection, fallback);
+            return !removeOnly && songs.Length == 1
+                ? ToggleFavoriteAsync(songs[0])
+                : SetFavoritesAsync(songs, desired: !removeOnly);
         }
 
-        private static void EnqueueEphemeralFavorite(Music music, bool addOnly)
+        internal static void UpdateSaveOptions(IEnumerable<MenuModel> options, IReadOnlyList<Music> selection,
+            Music? fallback, bool removeOnly = false, bool allLoaded = false)
         {
-            _ = App.Services.GetRequiredService<ApplicationTasks>().RunCommittedAsync(
-                () => ToggleEphemeralFavoriteAsync(music, addOnly));
-        }
-
-        private static async Task ToggleEphemeralFavoriteAsync(Music music, bool addOnly)
-        {
-            var online = music.OnlineTrack;
-            if (online is null || online.RequiresMetadataResolution) return;
-            var database = App.Services.GetRequiredService<MusicDatabaseService>();
-            var discovery = App.Services.GetRequiredService<Online.OnlineDiscoveryService>();
-            var dispatcher = App.MainWindow?.DispatcherQueue;
-            try
+            var actions = Actions;
+            bool canFavorite = false, canSave = false;
+            if (selection.Count == 0 && fallback is not null)
             {
-                if (online.IsLiveStream)
-                {
-                    if (online.SourceId <= 0 || string.IsNullOrWhiteSpace(online.ExternalId)) return;
-                    bool pinned = await database.IsRadioStationPinnedAsync(online.SourceId, online.ExternalId).ConfigureAwait(false);
-                    bool nextPinned;
-                    if (pinned && !addOnly)
-                    {
-                        await database.UnpinRadioStationAsync(online.SourceId, online.ExternalId).ConfigureAwait(false);
-                        nextPinned = false;
-                    }
-                    else if (!pinned)
-                    {
-                        await database.PinRadioStationAsync(new PinnedRadioStation
-                        {
-                            SourceId = online.SourceId,
-                            ProviderId = online.ProviderId,
-                            StationId = online.ExternalId,
-                            Name = music.Title,
-                            Subtitle = music.Author,
-                            Tags = music.Album ?? "",
-                            CoverId = online.CoverId,
-                            Codec = online.Codec,
-                            BitRate = music.BitRate,
-                            HomepageUrl = online.HomepageUrl,
-                            ExtraMetaJson = online.ExtraMetaJson
-                        }).ConfigureAwait(false);
-                        nextPinned = true;
-                    }
-                    else
-                    {
-                        nextPinned = true;
-                    }
-
-                    if (dispatcher is not null) dispatcher.TryEnqueue(() => music.IsFavorite = nextPinned);
-                    return;
-                }
-
-                if (online.SourceId <= 0 || string.IsNullOrWhiteSpace(online.ExternalId)) return;
-                var source = await database.GetRemoteSourceAsync(online.SourceId).ConfigureAwait(false);
-                if (source is null) return;
-                bool nextFav = await discovery.ToggleTrackFavoriteAsync(source, music, addOnly).ConfigureAwait(false);
-                if (dispatcher is not null)
-                {
-                    dispatcher.TryEnqueue(() =>
-                    {
-                        music.IsFavorite = nextFav;
-                    });
-                }
+                canFavorite = actions.CanEdit(fallback);
+                canSave = actions.CanAddToPlaylist(fallback);
             }
-            catch
+            foreach (var song in selection)
             {
-                if (dispatcher is not null) dispatcher.TryEnqueue(() => ShowShellError("Error"));
+                canFavorite |= actions.CanEdit(song);
+                canSave |= actions.CanAddToPlaylist(song);
+                if (canFavorite && canSave) break;
             }
-        }
-
-        private static void AddToFavourite(Music? music)
-        {
-            if (music is null || (music.IsMissing && music.Id <= 0) || music.IsFavorite) return;
-            if (music.IsEphemeralOnline)
+            foreach (var option in options)
             {
-                EnqueueEphemeralFavorite(music, addOnly: true);
-                return;
+                if (option.Tag is "AddToPlayList") option.IsEnabled = canSave;
+                if (option.Tag is not "AddToFavour") continue;
+                option.IsEnabled = canFavorite;
+                if (!removeOnly && !allLoaded)
+                    option.Title = ToolUtils.GetString(selection.Count > 1 ? "AddToFavourite" : "FlyoutFavoriteItem");
             }
-            music.IsFavorite = true;
-            var app = App.Services.GetRequiredService<AppViewModel>();
-            music.Order = ComputeNextFavoriteOrder(app);
-            PublishFavoriteProjection(app, music);
-            PersistFavorite(music);
-        }
-
-        private static void PersistFavorite(Music music)
-        {
-            var database = App.Services.GetRequiredService<MusicDatabaseService>();
-            _ = App.Services.GetRequiredService<ApplicationTasks>().RunCommittedAsync(async () =>
-            {
-                await database.AddToFavourite(music);
-            });
-        }
-
-        private static void PublishFavoriteProjection(AppViewModel app, Music music)
-        {
-            if (music.SongId > 0)
-            {
-                foreach (var version in app.FindVersions(music.SongId))
-                {
-                    version.IsFavorite = music.IsFavorite;
-                    version.Order = music.Order;
-                }
-                if (app.CurrentPlayingMusic is { } current && current.SongId == music.SongId)
-                { current.IsFavorite = music.IsFavorite; current.Order = music.Order; }
-            }
-            app.NotifyIdIndexChanged();
-            app.NotifySharedFavoriteChanged();
-            app.RefreshAllViews();
         }
 
         private static void AddToCurrentPlayList(Music? music)
@@ -300,18 +227,6 @@ namespace WinUIMusicPlayer.Services
             shell.InfoBarTitle = ToolUtils.GetString("Error");
             shell.InfoBarMessage = ToolUtils.GetString(messageKey);
             shell.InfoBarIsOpen = true;
-        }
-
-        private static int ComputeNextFavoriteOrder(AppViewModel app)
-        {
-            var span = CollectionsMarshal.AsSpan(app.SongsSource);
-            int max = 0;
-            for (int i = 0; i < span.Length; i++)
-            {
-                var m = span[i];
-                if (m.IsFavorite && m.Order > max) max = m.Order;
-            }
-            return max + 1;
         }
 
         public static void OnLyricsOffsetChanged(Music music, int value)

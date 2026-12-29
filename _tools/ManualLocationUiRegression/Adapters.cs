@@ -127,6 +127,15 @@ namespace WinUIMusicPlayer.Utils
 namespace WinUIMusicPlayer.DesktopLyrics { public sealed class DesktopLyricsViewModel { } }
 namespace WinUIMusicPlayer.Services
 {
+    // This host exercises navigation and favorite ordering. Persistence is tested by MusicActionRegression.
+    public sealed class MusicActionUiService
+    {
+        public bool CanEdit(Music music) => music.Id > 0;
+        public bool CanAddToPlaylist(Music music) => CanEdit(music);
+        public Task ToggleAsync(Music music) => throw new NotSupportedException();
+        public Task SetFavoritesAsync(IReadOnlyList<Music> songs, bool desired) => throw new NotSupportedException();
+        public Task AddToPlaylistAsync(IReadOnlyList<Music> songs, bool pinCue, CancellationToken token) => throw new NotSupportedException();
+    }
     public sealed class MusicDatabaseService
     {
         public Task<bool> IsRadioStationPinnedAsync(int sourceId, string stationId) => throw new NotSupportedException();

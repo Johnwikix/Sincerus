@@ -2696,7 +2696,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>再生する</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>特集を再生</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>この曲を再生</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>お気に入りを切り替え</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>現在の再生キューに追加</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>前の特集</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>次の特集</value></data>
@@ -2726,7 +2725,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>おすすめを更新できませんでした。再試行してください。</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>音楽を再生できませんでした。再試行してください。</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>別の特集に切り替え</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>お気に入りを切り替え</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>この曲を再生</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>前の特集</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>次の特集</value></data>
@@ -3981,6 +3979,12 @@ SHA-256: {5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>ソースプラグインの実行がタイムアウトしました。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>ソースプラグインがメモリ上限を超えました。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>未許可のホストまたは制限されたネットワークアドレスへのリクエストをブロックしました。</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>このソースではレイアウトを表示できません。</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>項目が多すぎます。標準レイアウトを使用してください。</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>ページを読み込めませんでした。もう一度お試しください。</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>ソースのレイアウトを使用</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>標準レイアウトに戻す</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>すべてのソースのレイアウトを無効にする</value></data>
   <data name="DiscoverSearchHeading" xml:space="preserve">
     <value>オンラインで音楽を検索</value>
   </data>
@@ -4113,4 +4117,40 @@ SHA-256: {5}
   <data name="SearchOnlineActionFormat" xml:space="preserve">
     <value>オンラインソースで「{0}」を検索</value>
   </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>保存中…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>保存 {0} 件 · 変更なし {1} 件 · 未保存 {2} 件</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>保存を確認できません。再読み込みしてください。</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>曲を利用できないか、ソースが変更されました</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>保存に失敗しました。もう一度お試しください。</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>処理中の変更が多すぎます。しばらくしてからお試しください。</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>保存しました。確認して表示を更新してください。</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>読み込み済みの全曲をお気に入りに追加</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>読み込み済みの全曲をプレイリストに追加</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>追加可能 {0}/{1} 曲 · 追加不可 {2} 曲</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>新規プレイリスト</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · {3} 曲</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>追加済みの曲はスキップします。</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>ライブラリは読み取り専用です。プレイリストを作成・編集できません。</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>プレイリストが削除されました。選び直してください。</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>同名のプレイリストがあります。別の名前を入力してください。</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>放送局を固定</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>放送局の固定を解除</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>一度に選択できるのは {0} 曲までです。複数回に分けてください。</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>追加済み {0}/{1} 曲</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>お気に入りの状態が不明です。選択して再確認してください。</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>お気に入りの状態を取得できません。もう一度選択して再読み込みしてください。</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>このソースは閲覧専用です。検索するにはソースを切り替えてください。</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>保留中の変更を確認 ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>保存結果を確認中…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>新しいプレイリストを確認できません。再試行時に選択し直してください。</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>未確認 {0} 件</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>更新待ち {0} 件</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>権限なし {0} 件</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>無効 {0} 件</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>利用不可 {0} 件</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>未送信 {0} 件</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>保存失敗 {0} 件</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>新しい認証情報が同じアカウントのものであることを確認しました。別のアカウントを使う場合は、お気に入りやプレイリストの誤った関連付けを防ぐため、新しいソースを追加してください。</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>このソースにはライブラリに保存した曲または固定したラジオ局があります。別のアカウントやサーバーを使うには、新しいソースを追加してください。</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>ライブラリ登録済み・変更保留 {0} 件</value></data>
 </root>

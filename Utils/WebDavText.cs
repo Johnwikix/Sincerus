@@ -41,6 +41,8 @@ public static class WebDavText
         "ResourceChanged" => "WebDavChangedError",
         "RangeNotSupported" => "WebDavRangeError",
         "Cancelled" => "WebDavCancelled",
+        "OnlineAccountChanged" => "SourcePluginNewAccountRequired",
+        "OnlineAccountUnconfirmed" => "SourcePluginSameAccount",
         "PluginMissing" => "SourcePluginErrorMissing",
         "PluginInvalid" => "SourcePluginErrorInvalid",
         "PluginQuarantined" => "SourcePluginErrorQuarantined",

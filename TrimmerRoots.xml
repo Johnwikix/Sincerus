@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <linker>
 	<assembly fullname="Sincerus">
+		<!-- Compiled preview is hosted separately until layout activation is enabled. -->
+		<type fullname="WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderDescriptor">
+			<method name="get_Layout" />
+		</type>
+		<type fullname="WinUIMusicPlayer.Services.SourcePlugins.DiscoverLayout">
+			<method name="get_Pages" />
+			<method name="get_Diagnostics" />
+			<method name="get_IsValid" />
+		</type>
+		<type fullname="WinUIMusicPlayer.Services.SourcePlugins.DiscoverLayoutDiagnostic" preserve="methods" />
+		<type fullname="WinUIMusicPlayer.View.Controls.DiscoverLayoutView">
+			<method name=".ctor" />
+			<method name="Preview" />
+			<method name="Clear" />
+			<method name="get_SearchInput" />
+			<method name="get_State" />
+		</type>
 		<!-- RemoteSync settings XAML is rooted through compiled bindings and DI; SQLite rows below are read by reflection. -->
 		<type fullname="WinUIMusicPlayer.Model.PlayListMusic" preserve="all"/>
 		<type fullname="WinUIMusicPlayer.Model.PlayList" preserve="all"/>

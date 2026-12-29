@@ -26,6 +26,8 @@ namespace WinUIMusicPlayer.Utils
     public static class BindUtils
     {
         public static string FavouriteStatusToTextConverter(bool value) => ToolUtils.GetString(value ? "CancelFavorite" : "FlyoutFavorite");
+        public static string FavoriteActionName(Music? music, bool value) => FavouriteStatusToTextConverter(value);
+        public static string FavoriteStateGlyph(Music? music, bool active) => FavouriteGlyphConverter(active);
         public static string FavouriteGlyphConverter(bool value) => value ? "Y" : "N";
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
         public static bool BoolToBoolReConverter(bool value) => !value;
@@ -45,6 +47,7 @@ namespace WinUIMusicPlayer.ViewModel
     public sealed class AppViewModel : ObservableObject
     {
         public Music? DisplayedPlaybackMusic { get; set => SetProperty(ref field, value); }
+        public bool IsInitialized => true;
         public bool CanPublishState => true;
         public int SpectralEnhancement => 0;
         public ObservableCollection<BassOutputDevice> BassOutputDevices { get; } = new();

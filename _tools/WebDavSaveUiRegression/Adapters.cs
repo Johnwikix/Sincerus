@@ -20,7 +20,7 @@ namespace WinUIMusicPlayer.Services
             Thread.Sleep(300); // Reproduce a slow synchronous prefix, independent of vault warm-up.
             return Task.FromResult(Stored is null ? new List<WebDavSource>() : new List<WebDavSource> { Stored });
         }
-        public async Task SaveWebDavSourceAsync(WebDavSource source)
+        public async Task SaveWebDavSourceAsync(WebDavSource source, string? linkedAccountError = null)
         {
             CommitStarted.TrySetResult();
             if (CommitGate is not null) await CommitGate.Task;

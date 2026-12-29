@@ -2,13 +2,15 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace WinUIMusicPlayer.Services.SourcePlugins;
 
 /// <summary>
 /// 管理社区音乐来源插件的激活探针（active-probe.json）与熔断记录（quarantine.json）。
-/// 内容哈希变更时自动解除旧哈希的熔断，便于作者修复后复测。
+/// v1/v2 沿用内容摘要。v3 按脚本执行摘要分开持久化，布局更新不会清除隔离。
 /// </summary>
 public sealed class SourcePluginQuarantineStore(string stateDirectory)
 {
@@ -16,31 +18,60 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
     private SourcePluginQuarantineState? _cachedState;
     private long _cachedStateWriteTicks = -1;
     private long _cachedStateLength = -1;
-    private string ProbePath => Path.Combine(stateDirectory, "active-probe.json");
+    private string LegacyProbe => Path.Combine(stateDirectory, "active-probe.json");
+    private string ExecutionDirectory => Path.Combine(stateDirectory, "execution-v3");
+    private SourcePluginQuarantineStore? _executionStore;
+    private SourcePluginQuarantineStore Execution => _executionStore ??= new(ExecutionDirectory);
+
+    private static bool IsExecution(string hash) => hash.StartsWith("v3:", StringComparison.Ordinal);
+
+    private string ProbePath(string hash) => !IsExecution(hash) ? LegacyProbe : Path.Combine(ExecutionDirectory,
+        $"active-probe-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hash)))}.json");
     private string QuarantinePath => Path.Combine(stateDirectory, "quarantine.json");
 
     public SourcePluginQuarantineEntry? CheckPreviousCrashOnStartup()
     {
         lock (_gate)
         {
-            SourcePluginActiveProbeRecord? probe = ReadProbeUnsafe();
-            if (probe is null || string.IsNullOrWhiteSpace(probe.PluginId))
+            SourcePluginQuarantineEntry? first = RecoverProbe(LegacyProbe);
+            foreach (string path in ExecutionProbes())
             {
-                DeleteQuietly(ProbePath);
-                return null;
+                var entry = RecoverProbe(path);
+                first ??= entry;
             }
-
-            DeleteQuietly(ProbePath);
-            var entry = new SourcePluginQuarantineEntry
-            {
-                PluginId = probe.PluginId,
-                ContentHash = probe.ContentHash ?? string.Empty,
-                Reason = "Previous session terminated unexpectedly while this source plugin was active.",
-                QuarantinedAtUtc = DateTimeOffset.UtcNow
-            };
-            AddQuarantineUnsafe(entry);
-            return entry;
+            return first;
         }
+    }
+
+    private string[] ExecutionProbes()
+    {
+        try
+        {
+            return Directory.Exists(ExecutionDirectory)
+                ? Directory.GetFiles(ExecutionDirectory, "active-probe-*.json") : [];
+        }
+        catch (IOException) { return []; }
+        catch (UnauthorizedAccessException) { return []; }
+    }
+
+    private SourcePluginQuarantineEntry? RecoverProbe(string path)
+    {
+        var probe = ReadProbeUnsafe(path);
+        if (probe is null || string.IsNullOrWhiteSpace(probe.PluginId))
+        {
+            DeleteQuietly(path);
+            return null;
+        }
+        var entry = new SourcePluginQuarantineEntry
+        {
+            PluginId = probe.PluginId,
+            ContentHash = probe.ContentHash ?? string.Empty,
+            Reason = "Previous session terminated unexpectedly while this source plugin was active.",
+            QuarantinedAtUtc = DateTimeOffset.UtcNow
+        };
+        AddQuarantineUnsafe(entry);
+        DeleteQuietly(path);
+        return entry;
     }
 
     public void BeginProbe(string pluginId, string contentHash)
@@ -54,7 +85,7 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
                 ContentHash = contentHash ?? string.Empty,
                 StartedAtUtc = DateTimeOffset.UtcNow
             };
-            WriteAtomicUnsafe(ProbePath, JsonSerializer.SerializeToUtf8Bytes(probe, SourcePluginJsonContext.Default.SourcePluginActiveProbeRecord));
+            WriteAtomicUnsafe(ProbePath(probe.ContentHash), JsonSerializer.SerializeToUtf8Bytes(probe, SourcePluginJsonContext.Default.SourcePluginActiveProbeRecord));
         }
     }
 
@@ -62,19 +93,23 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
     {
         lock (_gate)
         {
-            var probe = ReadProbeUnsafe();
+            var probe = ReadProbeUnsafe(ProbePath(contentHash));
             if (probe is null) return;
             if (string.Equals(probe.PluginId, pluginId, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(probe.ContentHash, contentHash, StringComparison.OrdinalIgnoreCase))
             {
-                DeleteQuietly(ProbePath);
+                DeleteQuietly(ProbePath(contentHash));
             }
         }
     }
 
     public void ClearProbe()
     {
-        lock (_gate) DeleteQuietly(ProbePath);
+        lock (_gate)
+        {
+            DeleteQuietly(LegacyProbe);
+            foreach (string path in ExecutionProbes()) DeleteQuietly(path);
+        }
     }
 
     public void Quarantine(string pluginId, string contentHash, string reason)
@@ -82,7 +117,7 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
         if (string.IsNullOrWhiteSpace(pluginId)) return;
         lock (_gate)
         {
-            DeleteQuietly(ProbePath);
+            DeleteQuietly(ProbePath(contentHash));
             AddQuarantineUnsafe(new SourcePluginQuarantineEntry
             {
                 PluginId = pluginId,
@@ -98,6 +133,18 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
         lock (_gate)
         {
             var state = ReadStateUnsafe();
+            if (IsExecution(contentHash))
+            {
+                var migrated = Execution.ReadStateUnsafe();
+                foreach (var prior in state.Entries)
+                {
+                    if (!string.Equals(prior.PluginId, pluginId, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (migrated.Entries.Any(e => e.PluginId == pluginId && e.LegacyContentHash == prior.ContentHash)) continue;
+                    reason = "Unverified legacy quarantine. Review the original plugin before enabling.";
+                    return true;
+                }
+                state = migrated;
+            }
             var match = state.Entries.FirstOrDefault(e =>
                 string.Equals(e.PluginId, pluginId, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(e.ContentHash, contentHash ?? string.Empty, StringComparison.OrdinalIgnoreCase));
@@ -106,12 +153,37 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
         }
     }
 
+    // Only a verified v1/v2 snapshot can establish the execution identity behind an old content hash.
+    internal void RecognizeLegacy(string id, string hash, string executionHash)
+    {
+        lock (_gate)
+        {
+            var prior = ReadStateUnsafe().Entries.FirstOrDefault(e => e.PluginId == id && e.ContentHash == hash);
+            if (prior is null || Execution.ReadStateUnsafe().Entries.Any(e => e.PluginId == id && e.LegacyContentHash == hash)) return;
+            AddQuarantineUnsafe(new()
+            {
+                PluginId = id,
+                ContentHash = executionHash,
+                LegacyContentHash = hash,
+                Reason = "Quarantined legacy execution.",
+                QuarantinedAtUtc = prior.QuarantinedAtUtc
+            });
+        }
+    }
+
     private void AddQuarantineUnsafe(SourcePluginQuarantineEntry entry)
+    {
+        var store = IsExecution(entry.ContentHash) ? Execution : this;
+        store.PersistUnsafe(entry);
+    }
+
+    private void PersistUnsafe(SourcePluginQuarantineEntry entry)
     {
         var state = ReadStateUnsafe();
         state.Entries.RemoveAll(e =>
             string.Equals(e.PluginId, entry.PluginId, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(e.ContentHash, entry.ContentHash, StringComparison.OrdinalIgnoreCase));
+            string.Equals(e.ContentHash, entry.ContentHash, StringComparison.OrdinalIgnoreCase) &&
+            e.LegacyContentHash == entry.LegacyContentHash);
         state.Entries.Add(entry);
         if (WriteAtomicUnsafe(QuarantinePath, JsonSerializer.SerializeToUtf8Bytes(state, SourcePluginJsonContext.Default.SourcePluginQuarantineState)))
         {
@@ -126,12 +198,12 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
         }
     }
 
-    private SourcePluginActiveProbeRecord? ReadProbeUnsafe()
+    private static SourcePluginActiveProbeRecord? ReadProbeUnsafe(string path)
     {
         try
         {
-            if (!File.Exists(ProbePath)) return null;
-            using var fs = new FileStream(ProbePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (!File.Exists(path)) return null;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return JsonSerializer.Deserialize(fs, SourcePluginJsonContext.Default.SourcePluginActiveProbeRecord);
         }
         catch { return null; }
@@ -179,8 +251,9 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
         string? tempPath = null;
         try
         {
-            Directory.CreateDirectory(stateDirectory);
-            tempPath = Path.Combine(stateDirectory, $"{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.tmp");
+            string directory = Path.GetDirectoryName(targetPath)!;
+            Directory.CreateDirectory(directory);
+            tempPath = Path.Combine(directory, $"{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.tmp");
             using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
                 fs.Write(bytes, 0, bytes.Length);

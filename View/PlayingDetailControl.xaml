@@ -317,13 +317,15 @@
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
+                            AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}"
                             Command="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.UpdateFavouriteCommand, Mode=OneWay}"
                             CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                             Style="{StaticResource MenuButtonStyle}">
                             <FontIcon
                                 FontSize="18"
                                 Foreground="Red"
-                                Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
+                                Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
                         </Button>
                         <Button
                             x:Name="FastBackwardButton"

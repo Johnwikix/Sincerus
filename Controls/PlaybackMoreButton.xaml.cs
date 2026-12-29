@@ -92,7 +92,8 @@ public sealed partial class PlaybackMoreButton : UserControl
 
     private void OnPlaybackChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(ViewModel.AppViewModel.DisplayedPlaybackMusic) or null or "")
+        if (args.PropertyName is nameof(ViewModel.AppViewModel.DisplayedPlaybackMusic)
+            or nameof(ViewModel.AppViewModel.IsInitialized) or null or "")
             TrackFavourite();
     }
 
@@ -104,7 +105,7 @@ public sealed partial class PlaybackMoreButton : UserControl
         if (_favouriteMusic is not null) _favouriteMusic.PropertyChanged += OnFavouriteChanged;
         item.CommandParameter = _favouriteMusic;
         item.Command = _favouriteMusic?.UpdateFavouriteCommand;
-        item.IsEnabled = _favouriteMusic is not null;
+        item.IsEnabled = _favouriteMusic is not null && item.Command?.CanExecute(_favouriteMusic) == true;
         UpdateFavouriteLabel();
     }
 
@@ -118,7 +119,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     {
         if (_favouriteItem is not { } item) return;
         bool favourite = _favouriteMusic?.IsFavorite == true;
-        item.Text = BindUtils.FavouriteStatusToTextConverter(favourite);
+        item.Text = BindUtils.FavoriteActionName(_favouriteMusic, favourite);
         ((FontIcon)item.Icon).Glyph = BindUtils.FavouriteGlyphConverter(favourite);
     }
 

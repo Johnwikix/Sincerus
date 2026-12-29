@@ -59,6 +59,10 @@ public sealed class WebDavSource
     public string ProviderId { get; set; } = "";
     public string ProviderConfigJson { get; set; } = "";
     public string ApprovedPermissionsHash { get; set; } = "";
+
+    // One edit confirmation, bound to the revision shown in the connection dialog.
+    [Ignore, System.Text.Json.Serialization.JsonIgnore]
+    internal int? ConfirmedOnlineAccountRevision { get; set; }
     /// <summary>在线发现源是否在首页展示精选/电台货架。</summary>
     public bool ShowInHome { get; set; } = true;
     /// <summary>在线发现源是否参与全局联邦搜索。</summary>

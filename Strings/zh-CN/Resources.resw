@@ -2695,7 +2695,6 @@ SHA-256：{5}
   <data name="HomePlay.Text" xml:space="preserve"><value>开始播放</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>播放精选主题</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>播放这首歌曲</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>切换收藏</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>加入当前播放队列</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>上一个主题</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>下一个主题</value></data>
@@ -2725,7 +2724,6 @@ SHA-256：{5}
   <data name="HomeError" xml:space="preserve"><value>暂时无法更新推荐，请重试。</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>暂时无法播放这首音乐，请重试。</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>切换到另一个主题</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>切换收藏</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>播放这首歌曲</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>上一个主题</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>下一个主题</value></data>
@@ -3980,6 +3978,12 @@ SHA-256：{5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>来源插件执行超时。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>来源插件超出内存限额。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>已拦截插件访问未授权域名或受限网络地址。</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>此来源暂时无法显示此布局。</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>此页内容较多，请使用默认布局。</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>加载失败，请重试。</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>使用来源布局</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>恢复默认布局</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>关闭所有来源布局</value></data>
   <data name="DiscoverSearchHeading" xml:space="preserve">
     <value>搜索在线音乐</value>
   </data>
@@ -4112,4 +4116,40 @@ SHA-256：{5}
   <data name="SearchOnlineActionFormat" xml:space="preserve">
     <value>在在线来源中搜索 &quot;{0}&quot;</value>
   </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>正在保存…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>已保存 {0}，已存在 {1}，未保存 {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>提交结果待核实，请先重新读取</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>曲目不可用或来源已更改</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>保存失败，请重试</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>待保存操作过多，请稍后重试</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>已保存，请核对并刷新显示。</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>收藏全部已加载歌曲</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>全部已加载歌曲加入歌单</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>可添加 {0}/{1} 首 · 不可添加 {2} 首</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>新建歌单</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · {3} 首</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>已在歌单中的曲目会自动跳过。</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>曲库只读，无法创建或编辑歌单。</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>该歌单已删除，请重新选择。</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>已有同名歌单，请换个名称。</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>固定电台</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>取消固定电台</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>每次最多选择 {0} 首，请分批操作。</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>已加入 {0}/{1} 首</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>尚未确认收藏状态，点击重读</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>收藏状态暂时不可用，再点一次重新读取</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>当前来源只支持浏览，搜索请切换来源。</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>核对待处理操作 ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>正在核对已保存的结果…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>无法确认新歌单，重试时请重新选择。</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>待核实 {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>待刷新 {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>无权操作 {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>已失效 {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>不可用 {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>未提交 {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>保存失败 {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>我确认新凭据属于原账号。切换账号请另建来源，以免收藏和歌单关联错误。</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>此来源已有入库曲目或固定电台。切换账号或服务器请另建来源。</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>已入库 {0}，尚未保存目标关系</value></data>
 </root>

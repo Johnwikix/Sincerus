@@ -865,7 +865,7 @@ internal static class CoverLoadQueue
     }
 
     private static bool CanUseThumbnail(CoverRequest version) =>
-        WebDavCachePaths.IsCoverKey(version.ImageHash) &&
+        !version.NeedsSourceValidation && WebDavCachePaths.IsCoverKey(version.ImageHash) &&
         (version.CoverOverridePath.Length == 0 || WebDavCachePaths.IsVersionCoverKey(version.ImageHash) &&
             Path.GetFileNameWithoutExtension(version.CoverOverridePath) == version.ImageHash);
 

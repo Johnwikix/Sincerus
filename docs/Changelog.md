@@ -1,3 +1,30 @@
+## 2026-12-29 统一曲目操作与发现页导航
+
+- `Services/MusicActions/` 统一批量身份查询、按需入库、收藏和歌单编辑，按受理顺序执行，提交结果不明时先核对数据库。
+- `Services/MusicActionUiService.cs` 和 `View/MainPage.xaml` 将待核实操作独立于消息提示保留。重试采用实际提交的收藏目标，新歌单编号未经确认时须重新选择，批量取消逐项汇总。
+- `Services/MusicActionProjection.cs`、`Services/PlaylistPicker.cs` 和 `Strings/` 在收藏状态未知时先重读，选择目标歌单时显示已有曲目数。固定电台保留原副标题和标签。
+- `Services/RemoteSources/`、`Model/SavePlayState.cs` 和 `View/SubView/WebDavConnectionDialog.xaml` 校验恢复队列的来源归属，防止旧账号曲目误交给新账号。已有个人数据的来源更换账号或服务器需另建来源。
+- `Services/WebDavLibraryService.Providers.cs` 仅向点播插件提供当前清单声明的凭据字段，无密钥字段的点播会话跳过凭据库读取。
+- `App.xaml.cs`、`Services/MusicDatabaseService*.cs`、`Services/LastFm/`、`Services/RemoteSync/` 复用现有数据库和账户同步流程，合并提交后的界面通知，无曲库迁移。
+- `Services/MusicAction*.cs`、`Services/MusicCommands.cs`、`ViewModel/` 和 `View/` 让首页、发现、播放栏、托盘、详情和曲库共享收藏状态与操作，发现页可直接把歌曲加入歌单。
+- `View/DiscoverPage.xaml(.cs)` 修复首行漏订阅及隐藏分组继续接收收藏通知的问题。释放页面时解除原生控件的集合监听。
+- `ViewModel/Pages/Discover*.cs`、`View/DiscoverPage*.cs` 和 `View/MainPage*.cs` 统一发现页内和主窗口返回，恢复搜索草稿、分类、列表位置和焦点，显式切换来源重置历史。
+- `Services/Online/DiscoverDataSession.cs` 和 `OnlineDiscoveryService*.cs` 按来源和访问代次核验缓存，取消过期请求，追加分页时识别重复游标并支持重试。
+- `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverActions.cs` 支持从带专辑标识的歌曲查看专辑，播放时保留分组顺序和重复歌曲的实际点击位置。
+- `Services/SourcePlugins/`、`Services/RemoteSources/` 按包和脚本分别校验 v3 来源，热更新按同一版本替换，限制 Jint 池并发并回收已失效的会话。
+- `Services/MusicActions/`、`Services/WebDavLibraryService*.cs` 和 `Utils/Cover*.cs` 隔离不同账号的临时封面，按权限和启用代次拒绝旧卡片操作。
+- `Services/SourcePlugins/DiscoverLayout*.cs`、`View/Controls/DiscoverLayoutView.xaml` 和 `Strings/` 支持 UI v1 布局校验与原生预览。浏览型 v3 来源仅显示声明且可用的检索类别。
+- `View/DiscoverPage*.cs`、`View/Controls/DiscoverLayoutView.xaml(.cs)` 和 `ViewModel/Pages/Discover*.cs` 支持单一来源定制首页、搜索、节点和歌手、专辑、歌单详情，沿用宿主搜索框、导航与曲目操作，单页异常保留已有结果并恢复默认布局。
+- `ViewModel/Pages/DiscoverViewModel.Loading.cs`、`View/DiscoverPage.Layout.cs` 和 `View/Controls/DiscoverLayoutView.xaml.cs` 在搜索页返回时复用同一视口并优先显示首批结果，保留相同的分类控件，更多菜单按需创建。
+- `Services/Online/DiscoverLayoutSettings.cs` 和 `DiscoverActionScope.cs` 默认关闭定制布局。可按来源切换或从布局按钮菜单全局关闭，换源、换账号或更新插件后拒绝旧卡片操作。
+- `ViewModel/AppViewModel.cs`、`ViewModel/Controls/MusicDetailsViewModel.cs` 和 `Controls/PlaybackMoreButton.xaml.cs` 在启动就绪时刷新恢复曲目的收藏与歌单命令。
+- `Services/PlaylistPicker.cs`、`MainWindow.xaml.cs`、`View/MainPage.xaml` 和 `Strings/` 统一歌单选择与新建，显示重复、部分成功及重试结果，取消后恢复原按钮焦点。下一首仍只修改播放队列。
+- `Services/MusicActions/MusicActionService.cs` 增加独立的运维禁写开关，默认不禁用编辑，不改变播放或布局选择。
+- `docs/MusicSourcePluginGuide.md` 和 `docs/SourcePluginSamples/` 提供 v3 布局协议、兼容说明和两个可独立安装的布局示例。
+- `Model/AppSettings.cs` 将默认封面目录延迟到首次读取，排序或已指定封面路径时不再触发包存储访问，默认位置不变。
+- `Services/WebDavLibraryService.Providers.cs` 和 `Services/RemoteSources/ExpiringStreamOpener.cs` 统一已入库在线版本重播时的来源校验和流地址更新。
+- `_tools/MusicActionRegression/`、`_tools/DiscoverUiRegression/` 和 `_tools/HomeUiRegression/` 增加隔离曲库、跨页操作、取消、失败恢复及实际音频桥重播回归。
+
 ## 2026-12-29 重设发现页并对齐播放栏云图标
 
 - `View/DiscoverPage.xaml(.cs)`、`ViewModel/Pages/DiscoverViewModel.cs` 和 `Strings/` 按来源能力显示分类页签，整合搜索与来源选择，调整浏览、结果和详情布局，补齐空结果及重试提示。

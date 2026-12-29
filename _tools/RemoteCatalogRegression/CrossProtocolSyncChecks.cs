@@ -337,6 +337,29 @@ internal static class CrossProtocolSyncChecks
                 "SELECT COUNT(*) FROM RemoteSyncPlaybackOutbox WHERE SourceId=? AND Delivery=?", sourceId, delivery);
 
         }
+        catch (CheckException)
+        {
+            // A missed deadline can mean a missing enqueue, a blocked delivery or an extra report.
+            // Inspect only protocol and counters, after the original assertion has already failed.
+            try
+            {
+                var snapshot = await db.QueryAsync<RemotePlaybackEvent>(
+                    "SELECT SourceId, Delivery FROM RemoteSyncPlaybackOutbox");
+                foreach (var peer in peers)
+                {
+                    var counts = snapshot.Where(row => row.SourceId == peer.SourceId)
+                        .GroupBy(row => row.Delivery).OrderBy(group => group.Key)
+                        .Select(group => $"{group.Key}={group.Count()}");
+                    Console.Error.WriteLine($"Playback {peer.Kind}: attempts={peer.AttemptedReports} " +
+                        $"reported={peer.Reports.Count} warnings={logger.Warnings} outbox=[{string.Join(", ", counts)}]");
+                }
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"Playback counters unavailable ({error.GetType().Name})");
+            }
+            throw;
+        }
         finally { await bridge.StopAsync(); }
     }
 

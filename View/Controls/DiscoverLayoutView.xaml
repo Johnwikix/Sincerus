@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="WinUIMusicPlayer.View.Controls.DiscoverLayoutView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinUIMusicPlayer.View.Controls"
+    xmlns:tools="using:WinUIMusicPlayer.Utils"
+    xmlns:vm="using:WinUIMusicPlayer.ViewModel.Pages">
+    <UserControl.Resources>
+        <DataTemplate x:Key="LayoutListEntry" x:DataType="vm:DiscoverPreviewRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Button x:Name="LayoutPrimary" Padding="4" BorderThickness="0" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}"
+                    IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <controls:MusicCoverControl x:Name="LayoutCover" Width="44" Height="44" CornerRadius="4"
+                            Music="{x:Bind Item.PreviewMusic}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="LayoutItemTitle" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
+                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <StackPanel x:Name="LayoutItemTools" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
+                        Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
+                        AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
+                        <FontIcon FontSize="14" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="LayoutCardEntry" x:DataType="vm:DiscoverPreviewRow">
+            <StackPanel Width="{x:Bind Size}" HorizontalAlignment="Center" Spacing="4">
+                <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}"
+                    IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
+                    <StackPanel Spacing="4">
+                        <controls:MusicCoverControl x:Name="LayoutCover" Width="{x:Bind Size}" Height="{x:Bind Size}"
+                            CornerRadius="8" Music="{x:Bind Item.PreviewMusic}" />
+                        <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
+                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Button>
+                <StackPanel x:Name="LayoutItemTools" Orientation="Horizontal">
+                    <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
+                        Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
+                        AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
+                        <FontIcon FontSize="14" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+        <Style x:Key="LayoutItemButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="LayoutScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <StackPanel x:Name="LayoutContent" Margin="24,8,24,24" Spacing="12">
+            <StackPanel x:Name="LayoutBlocks" Spacing="12" />
+            <StackPanel x:Name="SearchSlot" Spacing="8" Visibility="Collapsed">
+                <AutoSuggestBox x:Name="LayoutSearch" QueryIcon="Find"
+                    PlaceholderText="{x:Bind tools:ToolUtils.GetString('DiscoverSearchPlaceholder')}"
+                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSearchHeading')}" />
+                <ScrollViewer x:Name="CategoryScroll" HorizontalScrollMode="Enabled"
+                    HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled"
+                    VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+                    <SelectorBar x:Name="Categories" AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverCategory')}" />
+                </ScrollViewer>
+            </StackPanel>
+            <Grid x:Name="Entity" ColumnDefinitions="Auto,*" ColumnSpacing="16" Visibility="Collapsed">
+                <controls:MusicCoverControl x:Name="EntityCover" Width="100" Height="100" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock x:Name="EntityName" FontSize="24" FontWeight="SemiBold"
+                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="EntitySubtitle" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+            <StackPanel x:Name="LayoutStatus" HorizontalAlignment="Center" Spacing="12">
+                <ProgressRing x:Name="LayoutProgress" IsActive="False" Visibility="Collapsed" />
+                <TextBlock x:Name="LayoutMessage" TextAlignment="Center" TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="LayoutNext" IsEnabled="False" Visibility="Collapsed" HorizontalAlignment="Center" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

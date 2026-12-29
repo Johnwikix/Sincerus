@@ -398,7 +398,8 @@ namespace WinUIMusicPlayer.Services
                         CoverId: onlineItem.CoverId,
                         IsLiveStream: false,
                         ExtraMetaJson: onlineItem.ExtraMetaJson,
-                        RequiresMetadataResolution: onlineItem.RequiresMetadataResolution);
+                        RequiresMetadataResolution: onlineItem.RequiresMetadataResolution,
+                        SourceIdentity: onlineItem.SourceIdentity);
                     string restoredPath = onlineItem.RequiresMetadataResolution
                         ? $"online://discovery/{Uri.EscapeDataString(string.IsNullOrEmpty(onlineItem.ExternalId) ? onlineItem.EntryId.ToString() : onlineItem.ExternalId)}"
                         : string.IsNullOrEmpty(onlineItem.ExternalId)
@@ -529,32 +530,6 @@ namespace WinUIMusicPlayer.Services
         public IReadOnlyList<PlayListMusicItem> GetMusicByPlayListIdFromMem(int playListId, string? search = null, int sourceScope = -1) =>
             AppViewModel.GetPlaylistItems(playListId, search, sourceScope);
 
-        public async Task UpdatePlayListMusicOrderBatch(int playListId, IEnumerable<PlayListMusicItem> musicList)
-        {
-            try
-            {
-                var items = musicList.AsValueEnumerable().ToArray();
-                if (items.Length == 0) return;
-
-                await _dbConnection.RunInTransactionAsync(conn =>
-                {
-                    int changed = 0;
-                    for (int i = 0; i < items.Length; i++)
-                    {
-                        var m = items[i];
-                        changed += conn.Execute(
-                            "UPDATE PlayListMusic SET [Order]=? WHERE PlayListId=? AND Id=? AND [Order]<>?",
-                            m.PlayListOrder, playListId, m.EntryId, m.PlayListOrder);
-                    }
-                    if (changed != 0) RemoteSyncStore.AdvanceRevision(conn);
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"UpdatePlayListMusicOrderBatch 批量更新播放列表音乐排序时出错: {ex.Message}");
-            }
-        }
-
         public IEnumerable<Music> FindMusicListByAlbum(string album)
         {
             return AppViewModel.SongsSource.AsValueEnumerable()
@@ -654,19 +629,6 @@ namespace WinUIMusicPlayer.Services
                 RemoteSyncDataChanged?.Invoke();
             }
             await GetPlayListMusic();
-        }
-
-        public async Task<int> InsertPlayList(PlayList playList)
-        {
-            await _dbConnection.RunInTransactionAsync(db =>
-            {
-                if (playList.SortOrder <= 0)
-                    playList.SortOrder = db.ExecuteScalar<int>("SELECT COALESCE(MAX(SortOrder),0)+1 FROM PlayList");
-                db.Insert(playList);
-                RemoteSyncStore.RecordPlaylistInsert(db, playList);
-            });
-            RemoteSyncDataChanged?.Invoke();
-            return playList.Id;
         }
 
         public async Task UpdatePlayList(PlayList playList)
@@ -933,7 +895,11 @@ namespace WinUIMusicPlayer.Services
 
         private volatile bool _librarySnapshotRequired;
 
-        internal async Task PublishLibraryChangesAsync(CancellationToken token = default, bool refreshAllViews = false)
+        internal Task PublishLibraryChangesAsync(CancellationToken token = default, bool refreshAllViews = false)
+            => PublishLibraryChangesCoreAsync(token, refreshAllViews, false, null);
+
+        private async Task PublishLibraryChangesCoreAsync(CancellationToken token, bool refreshAllViews,
+            bool includePlaylists, Action? afterPublish)
         {
             await _libraryPublishGate.WaitAsync(token).ConfigureAwait(false);
             try
@@ -941,17 +907,23 @@ namespace WinUIMusicPlayer.Services
                 var delta = _librarySnapshotRequired ? null : await LibraryChanges.ReadAsync(_dbConnection).ConfigureAwait(false);
                 if (delta is null)
                 {
-                    await PublishLibrarySnapshotCoreAsync(token, preserveRows: true, refreshAllViews).ConfigureAwait(false);
+                    await PublishLibrarySnapshotCoreAsync(token, preserveRows: true, refreshAllViews, afterPublish).ConfigureAwait(false);
                     return;
                 }
-                if (delta.TrackIds.Count == 0 && delta.EntryIds.Count == 0) return;
+                bool changed = delta.TrackIds.Count > 0 || delta.EntryIds.Count > 0;
+                if (!changed && afterPublish is null) return;
+                var playlists = includePlaylists
+                    ? await _dbConnection.QueryAsync<PlayList>("SELECT * FROM PlayList ORDER BY SortOrder,Id").ConfigureAwait(false)
+                    : null;
                 LocalizeUnknownTags(delta.Tracks);
                 // Once read, committed changes must still be published when the producer is cancelled.
                 await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
                 {
                     if (!AppViewModel.CanPublishState) return;
-                    AppViewModel.ApplyLibraryChanges(delta, refreshAllViews);
-                    if (delta.EntryIds.Count > 0) PublishRecommendationPreferencesChanged();
+                    if (playlists is not null) AppViewModel.ApplyLibraryPlaylists(playlists);
+                    if (changed) AppViewModel.ApplyLibraryChanges(delta, refreshAllViews);
+                    afterPublish?.Invoke();
+                    if (delta.EntryIds.Count > 0 && afterPublish is null) PublishRecommendationPreferencesChanged();
                 }).ConfigureAwait(false);
             }
             catch
@@ -971,7 +943,8 @@ namespace WinUIMusicPlayer.Services
             finally { _libraryPublishGate.Release(); }
         }
 
-        private async Task PublishLibrarySnapshotCoreAsync(CancellationToken token, bool preserveRows, bool refreshAllViews)
+        private async Task PublishLibrarySnapshotCoreAsync(CancellationToken token, bool preserveRows, bool refreshAllViews,
+            Action? afterPublish = null)
         {
             _librarySnapshotRequired = true;
             var snapshot = await LibraryChanges.ReadSnapshotAsync(_dbConnection, includePlaylists: true).ConfigureAwait(false);
@@ -982,7 +955,8 @@ namespace WinUIMusicPlayer.Services
                 AppData.AllPlayListMusics = snapshot.Entries;
                 AppViewModel.ApplyLibraryPlaylists(snapshot.Playlists!);
                 AppViewModel.ApplyLibrarySnapshot(snapshot.Music, preserveRows, refreshAllViews);
-                PublishRecommendationPreferencesChanged();
+                if (afterPublish is null) PublishRecommendationPreferencesChanged();
+                else afterPublish();
                 _librarySnapshotRequired = false;
             }).ConfigureAwait(false);
         }
@@ -995,20 +969,6 @@ namespace WinUIMusicPlayer.Services
             await _libraryPublishGate.WaitAsync(token).ConfigureAwait(false);
             try { await window.DispatcherQueue.EnqueueAsync(publish).ConfigureAwait(false); }
             finally { _libraryPublishGate.Release(); }
-        }
-
-        internal async Task<List<PlayList>> ReadStartupPlaylistsAsync()
-        {
-            try
-            {
-                return await _dbConnection.QueryAsync<PlayList>("SELECT * FROM PlayList ORDER BY SortOrder,Id")
-                    .ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "初始化播放列表失败");
-                return [];
-            }
         }
 
         internal void PublishStartupPlaylists(List<PlayList> playlists)

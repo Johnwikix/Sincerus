@@ -18,17 +18,15 @@ namespace WinUIMusicPlayer.ViewModel
         private MusicBrowseViewModel? _musicBrowseViewModel { get; }
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
-        private MusicDatabaseService _musicDatabaseService { get; }
 
         private readonly ArtistCoverCommands _covers;
 
         public ArtistViewModel(MusicBrowseViewModel? musicBrowseViewModel, AppViewModel appViewModel,
-            MusicDatabaseService musicDatabaseService, ArtistCoverCommands covers)
+            ArtistCoverCommands covers)
         {
             _covers = covers;
             _musicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
-            _musicDatabaseService = musicDatabaseService;
         }
 
         public void ReceiveNavigation()
@@ -58,10 +56,7 @@ namespace WinUIMusicPlayer.ViewModel
         internal ObservableCollection<MenuModel> CreateMenu(Music group)
         {
             string artist = group.Author;
-            var menu = MusicGroupCommands.BuildMenu(AppViewModel, group,
-                AppViewModel.SongsSource.Where(m => ArtistHelper.IsMusicByArtist(m, artist)),
-                () => AddToFavour(artist),
-                playlistId => AddToPlayList(artist, playlistId),
+            var menu = MusicGroupCommands.BuildMenu(group, FindOrderedSongs(artist),
                 target => TransmitFileToUsb(artist, target));
             if (ArtistImageService.CanCustomize(artist))
             {
@@ -139,15 +134,6 @@ namespace WinUIMusicPlayer.ViewModel
             }
             await _musicBrowseViewModel.PlayMusic(music: first, IsChangeList: true);
         }
-
-        private void AddToFavour(string artist)
-        {
-            foreach (var song in FindOrderedSongs(artist))
-                MusicCommands.AddToFavouriteCommand.Execute(song);
-        }
-
-        private void AddToPlayList(string artist, int playListId)
-            => _ = _musicDatabaseService.AddMusicListToPlayList(FindOrderedSongs(artist), playListId);
 
         private Task TransmitFileToUsb(string artist, UsbSendTarget? target) => target?.Device is null
             ? Task.CompletedTask

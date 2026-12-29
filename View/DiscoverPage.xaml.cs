@@ -1,6 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using WinUIMusicPlayer.ViewModel.Pages;
 
@@ -11,6 +15,10 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     private readonly SearchTextComposition _searchComposition = new();
     private bool _isCurrent = true;
     private bool _active;
+    private readonly record struct Row(ItemsRepeater Repeater, object Group, DiscoverItemViewModel Item);
+    private readonly Dictionary<UIElement, Row> _realized = new();
+    private readonly Dictionary<ItemsRepeater, object> _pendingRows = new();
+    private bool _rowsScheduled;
 
     public DiscoverViewModel ViewModel { get; }
 
@@ -38,7 +46,17 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     void IBrowsePage.Release()
     {
         DeactivateView();
+        _realized.Clear();
         Bindings.StopTracking();
+        // Stopping x:Bind does not detach native collection observers from a singleton VM.
+        DetailRows.ItemsSource = null;
+        SearchGroups.ItemsSource = null;
+        BrowseGroups.ItemsSource = null;
+        PinnedRows.ItemsSource = null;
+        DiscoverSearchBox.ItemsSource = null;
+        DiscoverSourceBox.ItemsSource = null;
+        DetailSourceBox.ItemsSource = null;
+        DiscoverQualityBox.ItemsSource = null;
         Loaded -= Page_Loaded;
         Unloaded -= Page_Unloaded;
     }
@@ -57,18 +75,159 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         Bindings.Initialize();
         Bindings.Update();
         ViewModel.PropertyChanged += OnViewModelChanged;
+        ViewModel.CaptureRequested += CaptureViewport;
+        ViewModel.RestoreRequested += RestoreViewport;
         UpdateScopeTabs();
         ViewModel.Activate(DispatcherQueue);
+        ViewModel.LayoutChanged += UpdateLayoutSurface;
+        if (ViewModel.IsLayoutActive) UpdateLayoutSurface();
+        else RestorePins();
+        ViewModel.SearchGroups.CollectionChanged += GroupsChanged;
+        ViewModel.BrowseSections.CollectionChanged += GroupsChanged;
+        ViewModel.DetailTracks.CollectionChanged += DetailChanged;
+        PruneGroups();
+        foreach (var (element, row) in _realized) ViewModel.Realize(element, row.Item);
     }
 
     private void DeactivateView()
     {
         if (!_active) return;
         _active = false;
+        ++_restoreVersion;
+        ViewModel.Deactivate();
+        ViewModel.LayoutChanged -= UpdateLayoutSurface;
+        ReleaseLayout();
+        ViewModel.CaptureRequested -= CaptureViewport;
+        ViewModel.RestoreRequested -= RestoreViewport;
+        _pendingRows.Clear();
+        ViewModel.SearchGroups.CollectionChanged -= GroupsChanged;
+        ViewModel.BrowseSections.CollectionChanged -= GroupsChanged;
+        ViewModel.DetailTracks.CollectionChanged -= DetailChanged;
+        foreach (var element in _realized.Keys) ViewModel.Recycle(element);
         ViewModel.PropertyChanged -= OnViewModelChanged;
         _searchComposition.Detach();
         Bindings.StopTracking();
-        ViewModel.Deactivate();
+    }
+
+    private void ItemPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        TrackRow(sender, args.Element, args.Index);
+        if (args.Index == 1 && sender.TryGetElement(0) is { } first && !_realized.ContainsKey(first))
+            ScheduleRows(sender);
+    }
+
+    private void TrackRow(ItemsRepeater rows, UIElement element, int index)
+    {
+        if (index < 0 || index >= rows.ItemsSourceView.Count) return;
+        var value = rows.ItemsSourceView.GetAt(index);
+        var item = value is DiscoverPreviewRow card ? card.Item : value as DiscoverItemViewModel;
+        if (item == null) return;
+        var group = rows.Tag ?? rows.ItemsSource;
+        if (_realized.TryGetValue(element, out var current) &&
+            ReferenceEquals(current.Item, item) && ReferenceEquals(current.Group, group)) return;
+        if (_realized.Remove(element)) ViewModel.Recycle(element);
+        _realized[element] = new(rows, group, item);
+        if (_active) ViewModel.Realize(element, item);
+    }
+
+    private void GroupPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
+            ScheduleRows(rows);
+    }
+
+    private void RowsLoaded(object sender, RoutedEventArgs args) => ScheduleRows((ItemsRepeater)sender);
+
+    // The first row of a nested repeater can already be realized before its template
+    // hooks ElementPrepared. Reconcile only live visual children after that layout pass.
+    private void ScheduleRows(ItemsRepeater rows)
+    {
+        if (rows.ItemsSource is not { } source) return;
+        _pendingRows[rows] = source;
+        if (_rowsScheduled) return;
+        _rowsScheduled = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, ReconcileRows);
+        if (!_rowsScheduled) _pendingRows.Clear();
+    }
+
+    private void ReconcileRows()
+    {
+        _rowsScheduled = false;
+        if (!_active) { _pendingRows.Clear(); return; }
+        foreach (var (rows, source) in _pendingRows)
+        {
+            if (!rows.IsLoaded || !ReferenceEquals(rows.ItemsSource, source)) continue;
+            var group = rows.Tag ?? source;
+            if (ReferenceEquals(group, ViewModel.DetailTracks) ? !ViewModel.IsInDetailMode : !IsCurrentGroup(group)) continue;
+            for (int i = 0, count = VisualTreeHelper.GetChildrenCount(rows); i < count; ++i)
+            {
+                if (VisualTreeHelper.GetChild(rows, i) is UIElement child)
+                    TrackRow(rows, child, rows.GetElementIndex(child));
+            }
+        }
+        _pendingRows.Clear();
+    }
+
+    private bool IsCurrentGroup(object source)
+    {
+        if (ViewModel.IsInSearchMode)
+        {
+            foreach (var group in ViewModel.SearchGroups)
+                if (ReferenceEquals(group.Items, source)) return true;
+        }
+        else if (ViewModel.IsInBrowseMode)
+        {
+            foreach (var section in ViewModel.BrowseSections)
+                if (ReferenceEquals(section.Items, source)) return true;
+        }
+        return false;
+    }
+
+    // A collapsed group may retain loaded children without raising their ElementClearing.
+    private void GroupsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (args.Action is not (NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Move))
+            PruneGroups();
+    }
+
+    private void PruneGroups()
+    {
+        if (_realized.Count == 0) return;
+        var current = new HashSet<object>(ReferenceEqualityComparer.Instance) { ViewModel.DetailTracks };
+        foreach (var group in ViewModel.SearchGroups) current.Add(group.Items);
+        foreach (var section in ViewModel.BrowseSections) current.Add(section.Items);
+        foreach (var (element, row) in _realized)
+        {
+            if (current.Contains(row.Group)) continue;
+            _realized.Remove(element);
+            ViewModel.Recycle(element);
+        }
+    }
+
+    private void GroupClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
+            RecycleRows(rows);
+    }
+
+    private void DetailChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (args.Action == NotifyCollectionChangedAction.Reset) RecycleRows(DetailRows);
+    }
+
+    private void RecycleRows(ItemsRepeater rows)
+    {
+        _pendingRows.Remove(rows);
+        foreach (var (element, row) in _realized)
+        {
+            if (!ReferenceEquals(row.Repeater, rows)) continue;
+            _realized.Remove(element);
+            ViewModel.Recycle(element);
+        }
+    }
+
+    private void ItemClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (_realized.Remove(args.Element)) ViewModel.Recycle(args.Element);
     }
 
     public static double WorkspaceWidth(bool start) => start ? 720 : double.PositiveInfinity;
@@ -87,11 +246,27 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     // SelectorBar 只有 Items，按来源实际支持的类别更新，避免隐藏项仍可被键盘选中。
     private void UpdateScopeTabs()
     {
+        // A detail visit can change the renderer without changing any category.
+        // Retain the native focus and scroll range when all visible values still match.
+        var options = new List<DiscoverScopeOption>(OrderedScopes());
+        if (ScopeTabs.Items.Count == options.Count && ScopeTabs.SelectedItem?.Tag as string == ViewModel.SelectedScope?.Kind)
+        {
+            bool unchanged = true;
+            for (int i = 0; i < options.Count; i++)
+            {
+                var tab = ScopeTabs.Items[i];
+                if (tab.Tag as string == options[i].Kind && tab.Text == options[i].DisplayName) continue;
+                unchanged = false;
+                break;
+            }
+            if (unchanged) return;
+        }
+
         ScopeTabs.SelectionChanged -= ScopeTabs_SelectionChanged;
         try
         {
             ScopeTabs.Items.Clear();
-            foreach (var option in ViewModel.ScopeOptions)
+            foreach (var option in options)
             {
                 var tab = new SelectorBarItem
                 {

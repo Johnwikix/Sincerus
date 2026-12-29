@@ -163,17 +163,14 @@
                         </Button.Content>
                     </Button>
                     <Button
-                        x:Name="AddToPlayListBtn"
-                        Click="AddToPlayListBtn_Click">
+                        Command="{x:Bind ViewModel.SaveAllToPlaylistCommand, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('MusicActionSaveLoaded')}">
                         <Button.Content>
                             <StackPanel Orientation="Horizontal">
                                 <FontIcon Glyph="&#xE710;" />
-                                <TextBlock x:Uid="AddTo" Margin="10,0,0,0" />
+                                <TextBlock Text="{x:Bind tools:ToolUtils.GetString('MusicActionSaveLoaded')}" Margin="10,0,0,0" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button.Content>
-                        <Button.Flyout>
-                            <MenuFlyout x:Name="PlayList" />
-                        </Button.Flyout>
                     </Button>
                     <Button
                         Command="{x:Bind ViewModel.AlbumInfoChangedCommand, Mode=OneWay}"

@@ -38,7 +38,8 @@ public sealed partial class PlaybackStatePersistence
                 CoverId = online.CoverId,
                 ImageHash = music.ImageHash,
                 ExtraMetaJson = online.ExtraMetaJson,
-                RequiresMetadataResolution = online.RequiresMetadataResolution
+                RequiresMetadataResolution = online.RequiresMetadataResolution,
+                SourceIdentity = online.SourceIdentity
             });
         }
         items = captured?.ToArray();

@@ -33,7 +33,20 @@ public partial class MusicDatabaseService
 
     partial void RegisterRemoteSyncSource(SQLite.SQLiteConnection db, WebDavSource source);
 
-    public async Task SaveWebDavSourceAsync(WebDavSource source)
+    private const string HasOnlineItemsSql = """
+        SELECT EXISTS(SELECT 1 FROM RemoteTrack WHERE SourceId=?)
+            OR EXISTS(SELECT 1 FROM PinnedRadioStation WHERE SourceId=?)
+        """;
+
+    internal async Task<bool> HasOnlineItemsAsync(int sourceId)
+    {
+        await WhenInitialized.ConfigureAwait(false);
+        return await _dbConnection.ExecuteScalarAsync<bool>(HasOnlineItemsSql, sourceId, sourceId).ConfigureAwait(false);
+    }
+
+    public Task SaveWebDavSourceAsync(WebDavSource source) => SaveWebDavSourceAsync(source, null);
+
+    internal async Task SaveWebDavSourceAsync(WebDavSource source, string? linkedAccountError)
     {
         await WhenInitialized.ConfigureAwait(false);
         bool inserting = false;
@@ -51,6 +64,9 @@ public partial class MusicDatabaseService
                 }
                 else
                 {
+                    // Recheck in the same transaction: a track can be saved while the dialog is open.
+                    if (linkedAccountError is not null && db.ExecuteScalar<bool>(HasOnlineItemsSql, source.Id, source.Id))
+                        throw new WebDavException(linkedAccountError);
                     if (source.Kind == RemoteSourceKind.Plugin && !string.IsNullOrWhiteSpace(source.Roots) &&
                         db.Find<WebDavSource>(source.Id) is { } previous &&
                         (previous.BaseUri != source.BaseUri || previous.ProviderConfigJson != source.ProviderConfigJson ||

@@ -135,13 +135,40 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await data.Lyrics.InitializeAsync();
             var editorFactory = new FixtureEditorFactory(data, app);
             var analysis = new FixtureEnrichment();
-            home = new(app, data, statistics, new HomeRecommendationService(), playback, folders, remote, NullLogger<HomeViewModel>.Instance, editorFactory, editorFactory.Sessions, analysis, new FixtureEnrichment());
-            using var services = new ServiceCollection().AddSingleton(home).AddSingleton(app).BuildServiceProvider();
+            var actionUi = new MusicActionUiService(data);
+            var online = Environment.GetCommandLineArgs().Contains("--pinned-station")
+                ? new WinUIMusicPlayer.Services.Online.OnlineDiscoveryService() : null;
+            home = new(app, data, statistics, new HomeRecommendationService(), playback, folders, remote, NullLogger<HomeViewModel>.Instance, editorFactory, editorFactory.Sessions, analysis, new FixtureEnrichment(), online, actionUi);
+            using var services = new ServiceCollection().AddSingleton(home).AddSingleton(app).AddSingleton(data).BuildServiceProvider();
             App.Services = services;
             App.MainWindow = new CoverFixtureMainWindow();
             window = App.MainWindow;
             window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 820));
             window.AppWindow.Move(new Windows.Graphics.PointInt32(-30000, -30000));
+            if (online is not null)
+            {
+                online.Stations.Add(new() { SourceId = 2, StationId = "disabled" });
+                online.Stations.Add(new() { SourceId = 1, StationId = "available" });
+                online.Entries.Add(new(new() { Id = 1 }, new("fixture", new(new(LiveStreams: true)))));
+                app.State.Lifecycle.TransitionTo(AppPhase.Initializing);
+                app.State.Lifecycle.TransitionTo(AppPhase.Ready);
+                app.IsPlaybackEngineReady = true;
+                home.Activate(window.DispatcherQueue);
+                await Wait(() => home.OnlineRadioSongs.Count == 1);
+                var song = home.OnlineRadioSongs.Single();
+                Check(song.Music.Title == "available" && home.PlaySongCommand.CanExecute(song), "home only offers live stations in the active catalog");
+                await home.PlaySongCommand.ExecuteAsync(song);
+                var queue = app.SequentialPlayingList;
+                Check(ReferenceEquals(queue.Single(), song.Music), "a pinned station starts a single-entry queue");
+                online.DisableAll();
+                Check(!home.PlaySongCommand.CanExecute(song), "catalog change closes the old intent before rendering");
+                await home.PlaySongCommand.ExecuteAsync(song);
+                await Wait(() => home.OnlineRadioSongs.Count == 0);
+                Check(ReferenceEquals(app.SequentialPlayingList, queue) && online.Stations.Count == 2,
+                    "stale home station cannot replace the queue or erase stored pins");
+                File.WriteAllText(_resultPath, string.Join(Environment.NewLine, _results));
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--composition-lifetime"))
             {
                 await CheckCompositionLifetimeAsync(window, home, data, app);
@@ -457,27 +484,14 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             await Wait(() => playback.LastId == selected.Music.Id);
             Check(app.SequentialPlayingList.Select(m => m.Id).SequenceEqual(selected.Queue.Select(m => m.Id)),
                 "full properties play action uses the original source shelf queue");
-            var detailPlaylist = (MenuFlyout)((Button)details.FindName("PlaylistButton")).Flyout;
-            detailPlaylist.ShowAt((Button)details.FindName("PlaylistButton"));
-            await Task.Delay(80);
-            Check(detailPlaylist.Items.Count == 1 && !detailPlaylist.Items[0].IsEnabled,
-                "full properties playlist menu resolves the detail song while preview is closed");
-            await CloseFlyout(detailPlaylist);
+            var detailPlaylist = (Button)details.FindName("PlaylistButton");
+            Check(ReferenceEquals(detailPlaylist.CommandParameter, selected.Music),
+                "full properties playlist command resolves the detail song while preview is closed");
+            MusicCommands.DetailsPlaylistId = 42;
             app.AllPlayList.Add(new PlayList { Id = 42, Name = "Properties playlist" });
-            detailPlaylist.ShowAt((Button)details.FindName("PlaylistButton"));
-            await Task.Delay(80);
-            var detailMenuItem = (MenuFlyoutItem)detailPlaylist.Items[0];
-            var detailTarget = detailMenuItem.CommandParameter;
-            Check((int)detailTarget.GetType().GetProperty("PlaylistId")!.GetValue(detailTarget)! == 42
-                && (int)detailTarget.GetType().GetProperty("MusicId")!.GetValue(detailTarget)! == selected.Music.Id,
-                "full properties playlist menu captures the correct song without depending on hover state");
-            await CloseFlyout(detailPlaylist);
-            data.FailPlaylistAdd = true;
-            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)detailMenuItem.Command).ExecuteAsync(detailTarget);
-            Check(((InfoBar)details.FindName("ErrorInfo")).IsOpen,
-                "playlist failures remain visible inside the properties view while browse is hidden");
-            data.FailPlaylistAdd = false;
-            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)detailMenuItem.Command).ExecuteAsync(detailTarget);
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)detailPlaylist.Command).ExecuteAsync(selected.Music);
+            Check(await database.ExecuteScalarAsync<int>("SELECT MusicId FROM PlayListMusic WHERE PlayListId = 42") == selected.Music.Id,
+                "full properties command captures the correct song independently of hover state");
             app.AllPlayList.Clear();
             await database.ExecuteAsync("DELETE FROM PlayListMusic WHERE PlayListId = 42");
             await Capture(page, "home-song-properties.png");
@@ -574,54 +588,51 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             Check(app.SequentialPlayingList.Select(m => m.Id).SequenceEqual(selected.Queue.Select(m => m.Id)),
                 "detail play preserves the explicit source shelf queue");
             var playlistButton = (Button)preview.FindName("PlaylistButton");
-            var playlistMenu = (MenuFlyout)playlistButton.Flyout;
-            playlistMenu.ShowAt(playlistButton);
+            int beforePicker = data.PlaylistAddsStarted;
+            var invokePlaylist = (IInvokeProvider)new ButtonAutomationPeer(playlistButton).GetPattern(PatternInterface.Invoke);
+            actionUi.Choice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            invokePlaylist.Invoke();
             await Wait(() => preview.IsPlaylistMenuOpen);
-            Check(playlistMenu.Items.Count == 1 && !playlistMenu.Items[0].IsEnabled,
-                "empty playlist menu displays one disabled localized placeholder");
-            playlistMenu.Hide();
+            actionUi.Choice.SetResult(null);
             await Wait(() => !preview.IsPlaylistMenuOpen);
+            Check(data.PlaylistAddsStarted == beforePicker, "canceling host selection writes no membership");
             app.AllPlayList.Add(new PlayList { Id = 1, Name = "First playlist" });
             app.AllPlayList.Add(new PlayList { Id = 2, Name = "Second playlist" });
-            playlistMenu.ShowAt(playlistButton);
-            await Wait(() => preview.IsPlaylistMenuOpen && playlistMenu.Items.Count == 2);
+            actionUi.Choice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            invokePlaylist.Invoke();
+            await Wait(() => preview.IsPlaylistMenuOpen);
             typeof(HomePage).GetMethod("LeavePreview", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null);
             await Task.Delay(400);
             Check(ReferenceEquals(home.PreviewSong, selected) && preview.Visibility == Visibility.Visible,
-                "moving into the playlist flyout pins its owning detail panel");
-            var firstMenuItem = (MenuFlyoutItem)playlistMenu.Items[0];
-            Check(firstMenuItem.CommandParameter is HomePlaylistTarget { PlaylistId: 1 } target && target.MusicId == selected.Music.Id,
-                "playlist menu captures the source song and destination identifiers");
+                "moving into the host picker pins its owning detail panel");
+            Check(ReferenceEquals(playlistButton.CommandParameter, selected.Music), "picker captures the source song");
             home.ShowPreview(home.Songs.First(song => !ReferenceEquals(song, selected)));
-            ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(firstMenuItem).GetPattern(PatternInterface.Invoke)).Invoke();
-            await Wait(() => data.PlaylistAddsStarted > 0);
-            await Wait(() => !home.AddToPlaylistCommand.IsRunning);
+            actionUi.Choice.SetResult(1);
+            await Wait(() => data.PlaylistAddsStarted > beforePicker && !home.AddToPlaylistCommand.IsRunning);
             Check(await database.ExecuteScalarAsync<int>("SELECT MusicId FROM PlayListMusic LIMIT 1") == selected.Music.Id,
-                "native menu invocation writes the captured song even if the preview selection changes");
-            playlistMenu.Hide();
-            await Wait(() => !preview.IsPlaylistMenuOpen);
+                "picker writes the captured song even if preview selection changes");
+            actionUi.Choice = null;
+            actionUi.Destination = 2;
             home.ShowPreview(selected);
             typeof(HomePage).GetMethod("UpdatePreviewPointer", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, [preview, false]);
             var playlistGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             data.PlaylistGate = playlistGate.Task;
             int addsBefore = data.PlaylistAddsStarted;
-            var firstWrite = home.AddToPlaylistCommand.ExecuteAsync(new HomePlaylistTarget(1, selected.Music.Id));
-            var secondWrite = home.AddToPlaylistCommand.ExecuteAsync(new HomePlaylistTarget(2, selected.Music.Id));
+            var firstWrite = home.AddToPlaylistCommand.ExecuteAsync(selected.Music);
             await Task.Delay(40);
-            Check(data.PlaylistAddsStarted == addsBefore + 1 && !secondWrite.IsCompleted,
-                "rapid additions are queued without overlapping database writes or dropping a target playlist");
+            Check(data.PlaylistAddsStarted == addsBefore + 1 && !firstWrite.IsCompleted &&
+                !home.AddToPlaylistCommand.CanExecute(selected.Music), "second picker disabled during a pending write");
             playlistGate.SetResult();
-            await Task.WhenAll(firstWrite, secondWrite);
+            await firstWrite;
             data.PlaylistGate = Task.CompletedTask;
             Check(await database.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic WHERE MusicId = ?", selected.Music.Id) == 2,
-                "queued additions preserve both playlist destinations and avoid duplicate membership");
+                "different destinations preserve both memberships");
             data.FailPlaylistAdd = true;
-            await home.AddToPlaylistCommand.ExecuteAsync(new HomePlaylistTarget(2, selected.Music.Id));
-            Check(home.ErrorMessage == WinUIMusicPlayer.Utils.ToolUtils.GetString("HomePlaylistAddFailed"),
-                "playlist failure is observed and published as localized page feedback");
+            await home.AddToPlaylistCommand.ExecuteAsync(selected.Music);
+            Check(actionUi.SaveFailed, "playlist failure reaches the shared UI action boundary");
             data.FailPlaylistAdd = false;
-            await home.AddToPlaylistCommand.ExecuteAsync(new HomePlaylistTarget(2, selected.Music.Id));
-            Check(home.ErrorMessage.Length == 0, "retry clears the playlist error after a successful write");
+            await home.AddToPlaylistCommand.ExecuteAsync(selected.Music);
+            Check(!actionUi.SaveFailed, "retry clears the save failure");
             home.DismissPreview();
             ((ScrollViewer)page.FindName("ContentScroll")).ChangeView(null, 0, null, true);
             await Task.Delay(150);
@@ -1290,7 +1301,7 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
             var exitPlaylistGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             data.PlaylistGate = exitPlaylistGate.Task;
             var exitMusic = songs.First(song => song.Id != selected.Music.Id);
-            var exitPlaylistWrite = home.AddToPlaylistCommand.ExecuteAsync(new HomePlaylistTarget(2, exitMusic.Id));
+            var exitPlaylistWrite = home.AddToPlaylistCommand.ExecuteAsync(exitMusic);
             using var blockingConnection = new SQLiteConnection(path);
             blockingConnection.Execute("BEGIN EXCLUSIVE");
             try

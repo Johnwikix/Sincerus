@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -10,6 +11,7 @@ using System.Threading;
 using Acornima.Ast;
 using Jint;
 using WinUIMusicPlayer.Services.RemoteSources;
+using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Services.SourcePlugins;
 
@@ -21,6 +23,20 @@ internal sealed record CompiledSourcePluginPayload(
     IReadOnlySet<string>? ExportedNames = null)
 {
     private IReadOnlySet<string>? _cachedExportedNames;
+    private readonly CancellationTokenSource _retired = new();
+
+    internal CancellationToken Retirement => _retired.Token;
+
+    internal void Retire()
+    {
+        try { _retired.Cancel(); }
+        catch (AggregateException) { /* A cancellation callback cannot keep a retired package active. */ }
+    }
+
+    internal void ThrowIfRetired()
+    {
+        if (_retired.IsCancellationRequested) throw new WebDavException("ResourceChanged");
+    }
 
     public IReadOnlySet<string> EffectiveExportedNames =>
         ExportedNames ?? (_cachedExportedNames ??= SourcePluginScanner.CollectModuleExports(EntryModuleKey, PreparedModules));
@@ -33,7 +49,8 @@ internal sealed record ScannedSourcePluginEntry(
     CompiledSourcePluginPayload? Payload,
     bool WasDuplicateLoser = false,
     bool IsDiagnostic = false,
-    DateTime NewestWriteUtc = default);
+    DateTime NewestWriteUtc = default,
+    string? LegacyExecutionHash = null);
 
 internal sealed record SourcePluginScanResult(
     IReadOnlyList<MusicSourceProviderDescriptor> Descriptors,
@@ -47,9 +64,10 @@ internal sealed record SourcePluginScanResult(
 /// 支持一层防套娃解压、无文件锁读取、符号链接/路径穿越阻断、资源限额与重复 ID 裁决，
 /// 并在扫描阶段提前将所有 .js/.mjs 模块解析为 Prepared&lt;Module&gt;。
 /// </summary>
-internal sealed class SourcePluginScanner(
+internal sealed partial class SourcePluginScanner(
     Version hostVersion,
-    SourcePluginQuarantineStore? quarantineStore = null)
+    SourcePluginQuarantineStore? quarantineStore = null,
+    Func<string, string[]>? enumerateRoot = null)
 {
     public const int MaxPluginFolders = 64;
     public const int MaxFilesPerPlugin = 32;
@@ -62,13 +80,19 @@ internal sealed class SourcePluginScanner(
         string rootDirectory,
         IReadOnlyDictionary<string, ScannedSourcePluginEntry>? previousSnapshot = null,
         bool bypassCache = false,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        IReadOnlySet<string>? dirtyFolders = null)
     {
         var nextSnapshot = new Dictionary<string, ScannedSourcePluginEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
         bool hasRetryableIo = false;
 
-        if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory))
+        if (quarantineStore is not null && previousSnapshot is not null)
+            foreach (var previous in previousSnapshot.Values)
+                if (previous.LegacyExecutionHash is not null && previous.Descriptor.ContentHash is { } legacy)
+                    quarantineStore.RecognizeLegacy(previous.Descriptor.Id, legacy, previous.LegacyExecutionHash);
+
+        SourcePluginScanResult RevokeAll()
         {
             var removedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (previousSnapshot is not null)
@@ -76,10 +100,13 @@ internal sealed class SourcePluginScanner(
             return new SourcePluginScanResult([], new Dictionary<string, CompiledSourcePluginPayload>(), nextSnapshot, removedIds, false);
         }
 
+        if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory) || IsReparsePoint(rootDirectory))
+            return RevokeAll();
+
         string[] topDirs;
         try
         {
-            topDirs = Directory.GetDirectories(rootDirectory);
+            topDirs = (enumerateRoot ?? Directory.GetDirectories)(rootDirectory);
         }
         catch (IOException)
         {
@@ -96,7 +123,8 @@ internal sealed class SourcePluginScanner(
         }
         catch (UnauthorizedAccessException)
         {
-            return new SourcePluginScanResult([], new Dictionary<string, CompiledSourcePluginPayload>(), nextSnapshot, new HashSet<string>(), false);
+            // Losing list access retires every active package just like removing the directory.
+            return RevokeAll();
         }
 
         Array.Sort(topDirs, StringComparer.OrdinalIgnoreCase);
@@ -141,7 +169,7 @@ internal sealed class SourcePluginScanner(
                 }
 
                 string fingerprint = ComputeDirectoryFingerprint(resolvedDir, out int fileCount, out long totalBytes,
-                    out DateTime newestWriteUtc, out bool hasReparsePoint, out bool fpError);
+                    out DateTime newestWriteUtc, out bool hasReparsePoint, out bool fpError, out var files);
                 if (hasReparsePoint)
                 {
                     AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, resolvedDir, Path.GetFileName(resolvedDir),
@@ -171,10 +199,10 @@ internal sealed class SourcePluginScanner(
                     continue;
                 }
 
-                if (!bypassCache &&
+                if (!bypassCache && dirtyFolders is not null && !dirtyFolders.Contains(topDir) &&
                     previousSnapshot is not null &&
                     previousSnapshot.TryGetValue(resolvedDir, out var cached) &&
-                    !cached.IsDiagnostic &&
+                    !cached.IsDiagnostic && cached.Descriptor.Status != MusicSourceProviderStatus.Quarantined &&
                     string.Equals(cached.Fingerprint, fingerprint, StringComparison.Ordinal))
                 {
                     var effective = ApplyQuarantineCheck(cached);
@@ -184,7 +212,7 @@ internal sealed class SourcePluginScanner(
                     continue;
                 }
 
-                var scannedEntry = LoadAndPreparePlugin(resolvedDir, fingerprint, out bool ioRetry);
+                var scannedEntry = LoadAndPreparePlugin(resolvedDir, fingerprint, files, token, out bool ioRetry);
                 scannedEntry = scannedEntry with { NewestWriteUtc = newestWriteUtc };
                 if (ioRetry)
                 {
@@ -202,7 +230,11 @@ internal sealed class SourcePluginScanner(
                 bool wasPreviouslyReady = hasPrev && !prevEntry!.WasDuplicateLoser && prevEntry.Descriptor.Status == MusicSourceProviderStatus.Ready;
                 bool changed = !hasPrev ||
                     prevEntry!.IsDiagnostic ||
-                    !string.Equals(prevEntry.Fingerprint, scannedEntry.Fingerprint, StringComparison.Ordinal) ||
+                    prevEntry.Descriptor.Id != scannedEntry.Descriptor.Id ||
+                    prevEntry.Descriptor.ContentHash != scannedEntry.Descriptor.ContentHash ||
+                    prevEntry.Descriptor.ErrorMessage != scannedEntry.Descriptor.ErrorMessage ||
+                    LayoutChanged(prevEntry.Descriptor, scannedEntry.Descriptor) ||
+                    prevEntry.Descriptor.SchemaVersion != scannedEntry.Descriptor.SchemaVersion ||
                     prevEntry.Descriptor.Status != scannedEntry.Descriptor.Status ||
                     (prevEntry.WasDuplicateLoser && scannedEntry.Descriptor.Status == MusicSourceProviderStatus.Ready) ||
                     (!wasPreviouslyReady && scannedEntry.Descriptor.Status == MusicSourceProviderStatus.Ready);
@@ -224,10 +256,15 @@ internal sealed class SourcePluginScanner(
                 AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name,
                     MusicSourceProviderStatus.ManifestInvalid, "Access denied while reading plugin folder.");
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (InvalidDataException)
             {
                 AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name,
-                    MusicSourceProviderStatus.ManifestInvalid, $"Unexpected error reading plugin folder: {ex.Message}");
+                    MusicSourceProviderStatus.ManifestInvalid, "Invalid package file or path.");
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+            {
+                AddDiagnosticCandidate(candidates, nextSnapshot, previousSnapshot, topDir, name,
+                    MusicSourceProviderStatus.ManifestInvalid, "Unexpected package read failure.");
             }
         }
 
@@ -240,6 +277,19 @@ internal sealed class SourcePluginScanner(
         IReadOnlyDictionary<string, ScannedSourcePluginEntry>? previousSnapshot,
         bool hasRetryableIo)
     {
+        // A transient package read may retain an old snapshot, but never bypass a new quarantine.
+        if (hasRetryableIo)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var prior = candidates[i];
+                var effective = ApplyQuarantineCheck(prior.Entry);
+                if (ReferenceEquals(effective, prior.Entry)) continue;
+                candidates[i] = new(effective, prior.NewestWriteUtc, true);
+                nextSnapshot[effective.FolderPath] = effective;
+            }
+        }
+
         var finalDescriptors = new List<MusicSourceProviderDescriptor>(candidates.Count);
         var payloads = new Dictionary<string, CompiledSourcePluginPayload>(StringComparer.OrdinalIgnoreCase);
         var changedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -306,11 +356,18 @@ internal sealed class SourcePluginScanner(
         return new SourcePluginScanResult(finalDescriptors, payloads, nextSnapshot, changedIds, hasRetryableIo);
     }
 
+    private static bool LayoutChanged(MusicSourceProviderDescriptor previous, MusicSourceProviderDescriptor current)
+    {
+        if (previous.Layout is DiscoverLayout before && current.Layout is DiscoverLayout after)
+            return !before.Diagnostics.SequenceEqual(after.Diagnostics);
+        return (previous.Layout is null) != (current.Layout is null);
+    }
+
     private ScannedSourcePluginEntry ApplyQuarantineCheck(ScannedSourcePluginEntry entry)
     {
         if (entry.Descriptor.Status != MusicSourceProviderStatus.Ready || quarantineStore is null)
             return entry;
-        if (quarantineStore.IsQuarantined(entry.Descriptor.Id, entry.Descriptor.ContentHash ?? string.Empty, out string? reason))
+        if (quarantineStore.IsQuarantined(entry.Descriptor.Id, entry.Descriptor.ExecutionHash ?? entry.Descriptor.ContentHash ?? string.Empty, out string? reason))
         {
             return entry with
             {
@@ -325,44 +382,32 @@ internal sealed class SourcePluginScanner(
         return entry;
     }
 
-    private ScannedSourcePluginEntry LoadAndPreparePlugin(string pluginDir, string fingerprint, out bool ioRetry)
+    private ScannedSourcePluginEntry LoadAndPreparePlugin(string pluginDir, string fingerprint,
+        string[] files, CancellationToken token, out bool ioRetry)
     {
         ioRetry = false;
         string folderName = Path.GetFileName(pluginDir);
         string fallbackId = $"invalid.{SanitizeFallbackId(folderName)}";
-        string manifestPath = Path.Combine(pluginDir, "manifest.json");
         string rootFull = Path.GetFullPath(pluginDir);
-        string rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar) ? rootFull : rootFull + Path.DirectorySeparatorChar;
-
-        if (HasReparsePointInPath(rootFull, manifestPath))
-            return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, "manifest.json must not be a symlink.");
-
-        byte[] manifestBytes;
-        try
-        {
-            manifestBytes = ReadAllBytesNoLock(manifestPath, MaxManifestBytes);
-        }
-        catch (IOException ex) when (IsSharingViolation(ex))
+        string rootPrefix = Path.EndsInDirectorySeparator(rootFull) ? rootFull : rootFull + Path.DirectorySeparatorChar;
+        Package package;
+        try { package = Capture(pluginDir, fingerprint, files, token); }
+        catch (IOException)
         {
             ioRetry = true;
-            return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, ex.Message);
-        }
-        catch (Exception ex)
-        {
-            return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, $"Failed to read manifest.json: {ex.Message}");
+            return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, "Package busy.");
         }
 
+        ReadOnlyMemory<byte> ui;
         SourcePluginManifest? manifest;
         try
         {
-            ReadOnlySpan<byte> jsonSpan = StripUtf8Bom(manifestBytes);
-            manifest = JsonSerializer.Deserialize(jsonSpan, SourcePluginJsonContext.Default.SourcePluginManifest);
-            if (manifest is null)
-                return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, "manifest.json is empty.");
+            manifest = ParseManifest(package.Manifest, out ui);
+            if (manifest is null) throw new JsonException();
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, $"Invalid JSON in manifest.json: {ex.Message}");
+            return BuildInvalidEntry(pluginDir, fingerprint, fallbackId, folderName, MusicSourceProviderStatus.ManifestInvalid, "Invalid manifest.json.");
         }
 
         if (!SourcePluginManifestValidator.TryValidate(
@@ -398,7 +443,7 @@ internal sealed class SourcePluginScanner(
                 ConfigFields: configFields,
                 PluginDirectory: pluginDir,
                 ContentHash: null,
-                ErrorMessage: validationError);
+                ErrorMessage: manifest.SchemaVersion == 3 ? failStatus.ToString() : validationError) { SchemaVersion = manifest.SchemaVersion };
             return new ScannedSourcePluginEntry(pluginDir, fingerprint, desc, null);
         }
 
@@ -413,71 +458,17 @@ internal sealed class SourcePluginScanner(
         {
             return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
                 localizedNames, localizedDescs, permissions, capabilities, configFields,
-                MusicSourceProviderStatus.ManifestInvalid, null, pathError);
+                MusicSourceProviderStatus.ManifestInvalid, null, manifest.SchemaVersion == 3 ? "InvalidEntry" : pathError);
         }
 
         // Load all .js/.mjs files inside the plugin folder into memory and pre-parse them as ES Modules.
         var moduleSources = new Dictionary<string, string>(StringComparer.Ordinal);
         var preparedModules = new Dictionary<string, Prepared<Module>>(StringComparer.Ordinal);
-        var hashInput = new MemoryStream(4096);
-        byte[] normalizedManifest = NormalizeSourceTextBytes(manifestBytes);
-        hashInput.Write(normalizedManifest);
-
-        string[] scriptFiles;
-        try
+        foreach (var (relKey, normalizedBytes) in package.Scripts)
         {
-            scriptFiles = Directory.EnumerateFiles(rootFull, "*", SearchOption.AllDirectories)
-                .Where(static p =>
-                {
-                    string ext = Path.GetExtension(p);
-                    return string.Equals(ext, ".js", StringComparison.OrdinalIgnoreCase) ||
-                           string.Equals(ext, ".mjs", StringComparison.OrdinalIgnoreCase);
-                })
-                .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-        }
-        catch (IOException ex)
-        {
-            ioRetry = true;
-            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
-                localizedNames, localizedDescs, permissions, capabilities, configFields,
-                MusicSourceProviderStatus.ManifestInvalid, null, ex.Message);
-        }
-
-        foreach (string scriptFile in scriptFiles)
-        {
-            if (HasReparsePointInPath(rootFull, scriptFile))
-            {
-                return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
-                    localizedNames, localizedDescs, permissions, capabilities, configFields,
-                    MusicSourceProviderStatus.ManifestInvalid, null, "Script files inside plugin folders must not be symlinks.");
-            }
-            byte[] rawBytes;
-            try
-            {
-                rawBytes = ReadAllBytesNoLock(scriptFile, MaxScriptBytes);
-            }
-            catch (IOException ex) when (IsSharingViolation(ex))
-            {
-                ioRetry = true;
-                return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
-                    localizedNames, localizedDescs, permissions, capabilities, configFields,
-                    MusicSourceProviderStatus.ManifestInvalid, null, ex.Message);
-            }
-            catch (Exception ex)
-            {
-                return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
-                    localizedNames, localizedDescs, permissions, capabilities, configFields,
-                    MusicSourceProviderStatus.ManifestInvalid, null, $"Failed to read script '{Path.GetRelativePath(rootFull, scriptFile)}': {ex.Message}");
-            }
-
-            byte[] normalizedBytes = NormalizeSourceTextBytes(rawBytes);
-            string relKey = "/" + Path.GetRelativePath(rootFull, scriptFile).Replace('\\', '/');
+            token.ThrowIfCancellationRequested();
             string sourceText = Encoding.UTF8.GetString(normalizedBytes);
             moduleSources[relKey] = sourceText;
-            hashInput.Write(Encoding.UTF8.GetBytes(relKey + "\n"));
-            hashInput.Write(normalizedBytes);
-
             try
             {
                 preparedModules[relKey] = Engine.PrepareModule(sourceText, relKey);
@@ -486,7 +477,7 @@ internal sealed class SourcePluginScanner(
             {
                 return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
                     localizedNames, localizedDescs, permissions, capabilities, configFields,
-                    MusicSourceProviderStatus.ManifestInvalid, null, $"Syntax error in '{relKey}': {ex.Message}");
+                    MusicSourceProviderStatus.ManifestInvalid, null, manifest.SchemaVersion == 3 ? "InvalidScript" : $"Syntax error in '{relKey}': {ex.Message}");
             }
         }
 
@@ -498,16 +489,24 @@ internal sealed class SourcePluginScanner(
                 MusicSourceProviderStatus.ManifestInvalid, null, $"Entry script '{entryRel}' was not found.");
         }
 
-        string contentHash = Convert.ToHexStringLower(SHA256.HashData(hashInput.GetBuffer().AsSpan(0, (int)hashInput.Length)));
-
-        if (quarantineStore is not null && quarantineStore.IsQuarantined(pluginId, contentHash, out string? qReason))
+        bool schema3 = manifest.SchemaVersion == 3;
+        var (contentHash, executionHash) = ComputeHashes(package, pluginId, entryKey, schema3, !ui.IsEmpty);
+        var exportedNames = CollectModuleExports(entryKey, preparedModules);
+        if ((capabilities.EffectiveOnDemand.Suggest && !exportedNames.Contains("suggest")) ||
+            (schema3 && (!CheckExports(exportedNames, ref capabilities) || !ReferencesExist(preparedModules))))
         {
             return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
                 localizedNames, localizedDescs, permissions, capabilities, configFields,
-                MusicSourceProviderStatus.Quarantined, contentHash,
-                qReason ?? "Source plugin was quarantined after a previous failure.");
+                MusicSourceProviderStatus.ManifestInvalid, contentHash, "Missing required export.");
         }
-
+        DiscoverLayout? layout;
+        try { layout = schema3 ? CompileUi(ui, package, capabilities.EffectiveOnDemand, exportedNames) : null; }
+        catch (InvalidDataException)
+        {
+            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
+                localizedNames, localizedDescs, permissions, capabilities, configFields,
+                MusicSourceProviderStatus.ManifestInvalid, contentHash, "InvalidLayoutPath");
+        }
         var descriptor = new MusicSourceProviderDescriptor(
             Id: pluginId,
             IsBuiltIn: false,
@@ -516,25 +515,50 @@ internal sealed class SourcePluginScanner(
             Author: manifest.Author ?? string.Empty,
             IconGlyph: iconGlyph,
             CatalogMode: catalogMode,
-            LocalizedNames: localizedNames,
-            LocalizedDescriptions: localizedDescs,
-            Permissions: permissions,
+            LocalizedNames: localizedNames.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            LocalizedDescriptions: localizedDescs.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            Permissions: permissions with
+            {
+                Hosts = Array.AsReadOnly(permissions.Hosts.ToArray()),
+                AllowedMediaHeaders = Array.AsReadOnly(permissions.AllowedMediaHeaders.ToArray())
+            },
             Capabilities: capabilities,
-            ConfigFields: configFields,
+            ConfigFields: configFields.AsReadOnly(),
             PluginDirectory: pluginDir,
             ContentHash: contentHash,
-            ErrorMessage: null);
-
-        var exportedNames = CollectModuleExports(entryKey, preparedModules);
-        if (capabilities.EffectiveOnDemand.Suggest && !exportedNames.Contains("suggest"))
+            ErrorMessage: null)
         {
-            return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
-                localizedNames, localizedDescs, permissions, capabilities, configFields,
-                MusicSourceProviderStatus.ManifestInvalid, contentHash, "Missing declared 'suggest' export.");
-        }
+            SchemaVersion = manifest.SchemaVersion,
+            ExecutionHash = schema3 ? executionHash : null,
+            Layout = layout
+        };
 
-        var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources, preparedModules, exportedNames);
-        return new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload);
+        if (!schema3) quarantineStore?.RecognizeLegacy(pluginId, contentHash, executionHash);
+        var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources.ToFrozenDictionary(),
+            preparedModules.ToFrozenDictionary(), exportedNames.ToFrozenSet());
+        return ApplyQuarantineCheck(new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload,
+            LegacyExecutionHash: schema3 ? null : executionHash));
+    }
+
+    // Resolve static imports and re-exports against exactly the modules captured in this scan.
+    private static bool ReferencesExist(IReadOnlyDictionary<string, Prepared<Module>> modules)
+    {
+        foreach (var (key, prepared) in modules)
+        {
+            foreach (var statement in prepared.Program!.Body)
+            {
+                var relative = statement switch
+                {
+                    ImportDeclaration import => import.Source.Value,
+                    ExportNamedDeclaration named => named.Source?.Value,
+                    ExportAllDeclaration all => all.Source.Value,
+                    _ => null
+                };
+                if (relative is not null && !InMemoryPluginModuleLoader.TryResolveModuleKey(modules, key, relative, out _))
+                    return false;
+            }
+        }
+        return true;
     }
 
     internal static HashSet<string> CollectModuleExports(
@@ -658,7 +682,7 @@ internal sealed class SourcePluginScanner(
             ConfigFields: configFields,
             PluginDirectory: pluginDir,
             ContentHash: contentHash,
-            ErrorMessage: error);
+            ErrorMessage: error) { SchemaVersion = manifest.SchemaVersion };
         return new ScannedSourcePluginEntry(pluginDir, fingerprint, desc, null);
     }
 
@@ -718,7 +742,7 @@ internal sealed class SourcePluginScanner(
             var children = Directory.GetDirectories(topDir)
                 .Where(d => !ShouldIgnoreDirectory(Path.GetFileName(d)))
                 .ToArray();
-            if (children.Length == 1 && File.Exists(Path.Combine(children[0], "manifest.json")))
+            if (children.Length == 1 && !IsReparsePoint(children[0]) && File.Exists(Path.Combine(children[0], "manifest.json")))
                 return children[0];
             hasLooseJs = Directory.EnumerateFiles(topDir, "*.js", SearchOption.TopDirectoryOnly).Any() ||
                          Directory.EnumerateFiles(topDir, "*.mjs", SearchOption.TopDirectoryOnly).Any();
@@ -734,8 +758,10 @@ internal sealed class SourcePluginScanner(
         out long totalBytes,
         out DateTime newestWriteUtc,
         out bool hasReparsePoint,
-        out bool error)
+        out bool error,
+        out string[] files)
     {
+        files = [];
         fileCount = 0;
         totalBytes = 0;
         newestWriteUtc = DateTime.MinValue;
@@ -750,7 +776,7 @@ internal sealed class SourcePluginScanner(
             while (dirs.Count > 0)
             {
                 string currentDir = dirs.Pop();
-                if (!string.Equals(currentDir, pluginDir, StringComparison.OrdinalIgnoreCase) && IsReparsePoint(currentDir))
+                if (IsReparsePoint(currentDir))
                 {
                     hasReparsePoint = true;
                     return string.Empty;
@@ -775,6 +801,7 @@ internal sealed class SourcePluginScanner(
                 }
             }
             records.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Rel, b.Rel));
+            files = records.Select(static file => file.Rel).ToArray();
             var sb = new StringBuilder(512);
             foreach (var rec in records)
                 sb.Append(rec.Rel).Append('|').Append(rec.Length).Append('|').Append(rec.Ticks).Append('\n');
@@ -798,16 +825,6 @@ internal sealed class SourcePluginScanner(
             if (!combined.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 error = $"Path '{relativePath}' escapes the plugin folder.";
-                return false;
-            }
-            if (!File.Exists(combined))
-            {
-                error = $"File '{relativePath}' does not exist.";
-                return false;
-            }
-            if (HasReparsePointInPath(rootFull, combined))
-            {
-                error = $"File '{relativePath}' must not be a symlink or junction.";
                 return false;
             }
             fullPath = combined;
@@ -842,29 +859,6 @@ internal sealed class SourcePluginScanner(
             current = Path.GetDirectoryName(current);
         }
         return false;
-    }
-
-    private static byte[] ReadAllBytesNoLock(string path, int maxBytes)
-    {
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        if (fs.Length > maxBytes)
-            throw new InvalidDataException($"File exceeds maximum allowed size ({maxBytes} bytes).");
-        int len = (int)fs.Length;
-        byte[] buffer = new byte[len];
-        int offset = 0;
-        while (offset < len)
-        {
-            int read = fs.Read(buffer, offset, len - offset);
-            if (read == 0) break;
-            offset += read;
-        }
-        return offset == len ? buffer : buffer[..offset];
-    }
-
-    private static bool IsSharingViolation(IOException ex)
-    {
-        int code = ex.HResult & 0xFFFF;
-        return code is 32 or 33; // ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION
     }
 
     private static ReadOnlySpan<byte> StripUtf8Bom(byte[] bytes) =>

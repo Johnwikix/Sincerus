@@ -149,10 +149,11 @@ public sealed partial class WebDavLibraryService
             ?? throw new WebDavException("PluginMissing");
     }
 
-    private SourceConnectionContext BuildPluginContext(WebDavSource source, IReadOnlyDictionary<string, string>? secretsOverride = null)
+    private SourceConnectionContext BuildPluginContext(WebDavSource source, MusicSourceProviderDescriptor descriptor,
+        IReadOnlyDictionary<string, string>? secretsOverride = null)
     {
         var config = SourceConfigJson.ParseStringMap(source.ProviderConfigJson);
-        var secrets = secretsOverride ?? ReadPluginSecrets(source);
+        var secrets = OnlineAccountPolicy.ContextSecrets(descriptor, secretsOverride, () => ReadPluginSecrets(source));
         string deviceId = string.IsNullOrWhiteSpace(source.CredentialKey) ? "default" : source.CredentialKey;
         string locale = AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name;
         return new SourceConnectionContext(source, config, secrets, deviceId, locale);
@@ -195,26 +196,21 @@ public sealed partial class WebDavLibraryService
                         cachedProvider = provider;
                         if (provider is IOnDemandSourceProvider onDemand && provider.Descriptor.CatalogMode == SourceCatalogMode.OnDemand)
                         {
-                            string extraMeta = string.Equals(track.SeenRun, "ondemand", StringComparison.Ordinal)
-                                ? (track.ParentHref ?? string.Empty)
-                                : string.Empty;
-                            if (extraMeta.Length == 0 && !string.IsNullOrEmpty(track.ResourcePath) && track.ResourcePath.StartsWith('{'))
-                                extraMeta = track.ResourcePath;
                             CatalogSession? latestSession = null;
-                            var expiring = new ExpiringStreamOpener(
-                                resolveStream: async (reason, ct) =>
+                            var expiring = ExpiringStreamOpener.ForStoredTrack(source, track,
+                                () => GetPreferredOnlineQuality?.Invoke(),
+                                async (externalId, quality, metadata, reason, ct) =>
                                 {
                                     var session = await ConnectPluginAsync(source, provider, ct).ConfigureAwait(false);
                                     Volatile.Write(ref latestSession, session);
-                                    string? preferredQuality = GetPreferredOnlineQuality?.Invoke();
-                                    return await onDemand.ResolveStreamAsync(session, track.Href, preferredQuality, extraMeta, reason, ct).ConfigureAwait(false);
+                                    return await onDemand.ResolveStreamAsync(session, externalId, quality, metadata, reason, ct).ConfigureAwait(false);
                                 },
-                                openResolved: (media, s, e, fg, ct) =>
+                                (media, s, e, fg, ct) =>
                                 {
                                     var session = Volatile.Read(ref latestSession) ?? throw new WebDavException("SourceUnavailable");
                                     return onDemand.OpenResolvedMediaAsync(session, media, s, e, fg, ct);
                                 },
-                                onAuthenticationFailed: () => _catalog.Forget(source));
+                                () => _catalog.Forget(source));
                             cachedOpener = expiring.OpenAsync;
                         }
                         else
@@ -343,6 +339,15 @@ public sealed partial class WebDavLibraryService
         var previousSecrets = previous is null ? null : TryReadPluginSecrets(previous);
         state.UpdateSecret = merged.Count > 0 && !DictionariesEqual(previousSecrets, merged);
         state.RemovePreviousSecret = merged.Count == 0;
+        if (previous is not null && descriptor.CatalogMode == SourceCatalogMode.OnDemand)
+        {
+            if (OnlineAccountPolicy.Changed(previous, source, descriptor))
+                state.LinkedAccountError = "OnlineAccountChanged";
+            else if ((state.UpdateSecret || (state.RemovePreviousSecret && previousSecrets is { Count: > 0 })) &&
+                source.ConfirmedOnlineAccountRevision != previous.ConfigurationRevision)
+                state.LinkedAccountError = "OnlineAccountUnconfirmed";
+            source.ConfirmedOnlineAccountRevision = null;
+        }
         if (state.UpdateSecret)
             state.SerializedSecrets = SourceConfigJson.SerializeStringMap(merged);
     }
@@ -392,7 +397,8 @@ public sealed partial class WebDavLibraryService
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
         bool allowReusePrevious = previous is not null &&
             string.Equals(previous.BaseUri, normalizedBaseUri, StringComparison.Ordinal) &&
-            string.Equals(previous.EffectiveProviderId, descriptor.Id, StringComparison.OrdinalIgnoreCase);
+            string.Equals(previous.EffectiveProviderId, descriptor.Id, StringComparison.OrdinalIgnoreCase) &&
+            (descriptor.CatalogMode != SourceCatalogMode.OnDemand || !OnlineAccountPolicy.Changed(previous, source, descriptor));
 
         if (allowReusePrevious && TryReadPluginSecrets(previous!) is { } saved)
         {
@@ -482,13 +488,17 @@ public sealed partial class WebDavLibraryService
         string normalizedBaseUri = NormalizePluginBaseUri(source.BaseUri, descriptor);
         WebDavSource? previous = source.Id == 0 ? null : await database.GetRemoteSourceAsync(source.Id).ConfigureAwait(false);
         if (source.Id != 0) ValidatePluginReplacement(source, previous, normalizedBaseUri, descriptor);
+        if (descriptor.CatalogMode == SourceCatalogMode.OnDemand && previous is not null &&
+            OnlineAccountPolicy.Changed(previous, source, descriptor) &&
+            await database.HasOnlineItemsAsync(previous.Id).ConfigureAwait(false))
+            throw new WebDavException("OnlineAccountChanged");
 
         var config = SourceConfigJson.ParseStringMap(source.ProviderConfigJson);
         var mergedSecrets = MergePluginSecrets(previous, source, normalizedBaseUri, config, secretsOverride, descriptor);
         ValidatePluginFields(descriptor, normalizedBaseUri, config, mergedSecrets);
 
         var draft = ClonePluginDraft(source, normalizedBaseUri, previous?.CredentialKey ?? source.CredentialKey, descriptor);
-        var context = BuildPluginContext(draft, mergedSecrets);
+        var context = BuildPluginContext(draft, descriptor, mergedSecrets) with { IsDraft = true };
         var session = await provider.AuthenticateAsync(context, token).ConfigureAwait(false);
         await provider.ProbeAsync(session, token).ConfigureAwait(false);
         return (provider, context, session);
@@ -518,9 +528,9 @@ public sealed partial class WebDavLibraryService
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
             var current = ResolvePluginProvider(context.Source);
-            if (current.Descriptor.ContentHash != tree.Descriptor.ContentHash)
+            if (!ReferenceEquals(current, tree))
                 throw new WebDavException("SourceUnavailable");
-            var session = await sessions.ConnectPluginAsync(tree, () => context, linked.Token).ConfigureAwait(false);
+            var session = await sessions.ConnectPluginAsync(tree, context.Source, () => Task.FromResult(context), linked.Token).ConfigureAwait(false);
             try
             {
                 await foreach (var entry in tree.ListDirectoryAsync(session, tree.NormalizeRootPath(path), linked.Token).ConfigureAwait(false))
@@ -563,8 +573,28 @@ public sealed partial class WebDavLibraryService
     private Task<CatalogSession> ConnectCatalogAsync(WebDavSource source, IRemoteMediaProvider provider, CancellationToken token) =>
         _catalog.ConnectAsync(source, provider, token);
 
-    private Task<CatalogSession> ConnectPluginAsync(WebDavSource source, IMusicSourceProvider provider, CancellationToken token) =>
-        _catalog.ConnectPluginAsync(source, provider, () => BuildPluginContext(source), token);
+    private Task<CatalogSession> ConnectPluginAsync(WebDavSource source, IMusicSourceProvider provider, CancellationToken token)
+    {
+        if (!source.Enabled || source.Id <= 0 || !ReferenceEquals(ResolvePluginProvider(source), provider))
+            throw new WebDavException("SourceUnavailable");
+        return _catalog.ConnectPluginAsync(source, provider, async () =>
+        {
+            // Never let a stale view recreate a retired account after Forget removed its cache entry.
+            var current = await database.GetRemoteSourceAsync(source.Id).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (current is not { Enabled: true } || !SamePluginAccount(source, current) ||
+                !ReferenceEquals(ResolvePluginProvider(current), provider))
+                throw new WebDavException("ResourceChanged");
+            return await Task.Run(() => BuildPluginContext(current, provider.Descriptor), token).ConfigureAwait(false);
+        }, token);
+    }
+
+    private static bool SamePluginAccount(WebDavSource a, WebDavSource b) =>
+        a.Id == b.Id && a.ConfigurationRevision == b.ConfigurationRevision &&
+        a.Kind == b.Kind && a.EffectiveProviderId == b.EffectiveProviderId &&
+        a.CredentialKey == b.CredentialKey && a.UserName == b.UserName && a.ProviderConfigJson == b.ProviderConfigJson &&
+        a.BaseUri == b.BaseUri && a.Roots == b.Roots && a.ApprovedPermissionsHash == b.ApprovedPermissionsHash &&
+        a.TrustedCertificateSha256 == b.TrustedCertificateSha256;
 
     private async Task<bool> IsCurrentSourceAsync(WebDavSource source)
     {
@@ -916,25 +946,39 @@ public sealed partial class WebDavLibraryService
             _sessions.GetOrAdd((source.Id, source.ConfigurationRevision), _ => new(source.EffectiveProviderId))
                 .ConnectAsync(source, provider, token);
 
-        public Task<CatalogSession> ConnectPluginAsync(WebDavSource source, IMusicSourceProvider provider,
-            Func<SourceConnectionContext> contextFactory, CancellationToken token) =>
-            _sessions.GetOrAdd((source.Id, source.ConfigurationRevision), _ => new(source.EffectiveProviderId))
-                .ConnectPluginAsync(provider, contextFactory, token);
+        public async Task<CatalogSession> ConnectPluginAsync(WebDavSource source, IMusicSourceProvider provider,
+            Func<Task<SourceConnectionContext>> contextFactory, CancellationToken token)
+        {
+            var key = (source.Id, source.ConfigurationRevision);
+            var entry = _sessions.GetOrAdd(key, _ => new(source.EffectiveProviderId));
+            try
+            {
+                return await entry.ConnectPluginAsync(provider, source, contextFactory, token).ConfigureAwait(false);
+            }
+            catch (WebDavException ex) when (ex.Code == "ResourceChanged")
+            {
+                if (_sessions.TryRemove(new(key, entry))) entry.Retire();
+                throw;
+            }
+        }
 
-        public void Forget(WebDavSource source) => _sessions.TryRemove((source.Id, source.ConfigurationRevision), out _);
+        public void Forget(WebDavSource source)
+        {
+            if (_sessions.TryRemove((source.Id, source.ConfigurationRevision), out var entry)) entry.Retire();
+        }
 
         public void ForgetByProviders(IReadOnlySet<string> providerIds)
         {
             if (providerIds.Count == 0) return;
             foreach (var pair in _sessions)
             {
-                if (providerIds.Contains(pair.Value.ProviderId))
-                    _sessions.TryRemove(pair.Key, out _);
+                if (providerIds.Contains(pair.Value.ProviderId) && _sessions.TryRemove(pair)) pair.Value.Retire();
             }
         }
 
         public void Dispose()
         {
+            foreach (var entry in _sessions.Values) entry.Retire();
             _sessions.Clear();
             _http.Dispose();
         }
@@ -942,6 +986,7 @@ public sealed partial class WebDavLibraryService
         public sealed class SessionCache(string providerId, CatalogSession? initial = null)
         {
             private readonly SemaphoreSlim _gate = new(1, 1);
+            private readonly bool _draft = initial is not null;
             private CatalogSession? _session = initial;
             public void Forget(CatalogSession expected) => Interlocked.CompareExchange(ref _session, null, expected);
             public string ProviderId { get; } = providerId;
@@ -971,22 +1016,60 @@ public sealed partial class WebDavLibraryService
                 session is not null &&
                 (session.ExpiresAtUtc is not { } exp || exp > DateTimeOffset.UtcNow + SessionRefreshMargin);
 
-            public async Task<CatalogSession> ConnectPluginAsync(IMusicSourceProvider provider,
-                Func<SourceConnectionContext> contextFactory, CancellationToken token)
+            private CancellationTokenSource? _retirement;
+            private IMusicSourceProvider? _provider;
+            private WebDavSource? _account;
+            private volatile bool _retired;
+
+            public void Retire()
             {
-                var session = Volatile.Read(ref _session);
-                if (IsReusable(session)) return session!;
+                _retired = true;
+                EndGeneration();
+            }
+
+            private void EndGeneration()
+            {
+                using var retirement = Interlocked.Exchange(ref _retirement, null);
+                retirement?.Cancel();
+            }
+
+            public async Task<CatalogSession> ConnectPluginAsync(IMusicSourceProvider provider, WebDavSource source,
+                Func<Task<SourceConnectionContext>> contextFactory, CancellationToken token)
+            {
                 await _gate.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
-                    session = _session;
-                    if (IsReusable(session)) return session!;
-                    token.ThrowIfCancellationRequested();
-                    // 同步凭据库只在需要新会话时读取，不能阻塞可能来自 UI 的首个调用方。
-                    var context = await Task.Run(contextFactory, token).ConfigureAwait(false);
-                    session = await provider.AuthenticateAsync(context, token).ConfigureAwait(false);
-                    Volatile.Write(ref _session, session);
-                    return session;
+                    if (_retired) throw new WebDavException("ResourceChanged");
+                    var session = _session;
+                    if (IsReusable(session) && (_draft ||
+                        ReferenceEquals(_provider, provider) && SamePluginAccount(_account!, source)))
+                        return session!;
+
+                    // Invalidate idle engines before re-authenticating. Source removal cancels an
+                    // in-flight authentication without waiting for this per-account semaphore.
+                    EndGeneration();
+                    _session = null;
+                    var context = await contextFactory().ConfigureAwait(false);
+                    var retirement = new CancellationTokenSource();
+                    var generation = retirement.Token;
+                    _retirement = retirement;
+                    try
+                    {
+                        if (_retired) throw new WebDavException("ResourceChanged");
+                        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, generation);
+                        session = await provider.AuthenticateAsync(context with { Retirement = generation }, linked.Token)
+                            .ConfigureAwait(false);
+                        linked.Token.ThrowIfCancellationRequested();
+                        _provider = provider;
+                        _account = context.Source;
+                        _session = session;
+                        return session;
+                    }
+                    catch
+                    {
+                        EndGeneration();
+                        throw;
+                    }
                 }
                 finally { _gate.Release(); }
             }

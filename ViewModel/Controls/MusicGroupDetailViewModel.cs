@@ -31,7 +31,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
         public MusicBrowseViewModel MusicBrowseViewModel { get; }
-        private MusicDatabaseService _db;
         private readonly ApplicationTasks _tasks;
         private readonly ILogger<MusicGroupDetailViewModel> _logger;
 
@@ -91,14 +90,12 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public MusicGroupDetailViewModel(
             MusicBrowseViewModel musicBrowseViewModel,
             AppViewModel appViewModel,
-            MusicDatabaseService db,
             ILogger<MusicGroupDetailViewModel> logger, ApplicationTasks tasks, ArtistCoverCommands covers)
         {
             ChooseArtistCoverCommand = covers.Choose;
             ResetArtistCoverCommand = covers.Reset;
             MusicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
-            _db = db;
             _logger = logger;
             _tasks = tasks;
 
@@ -109,8 +106,8 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             PlayCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnPlayFromSelectionAsync));
             AddMusicToCurrentPlayListCommand = new RelayCommand(OnAddMusicToCurrentPlayListFromSelection);
             UpdateFavouriteCommand = new RelayCommand<Music>(OnUpdateFavourite);
-            AddToFavourCommand = new RelayCommand(OnAddToFavourFromSelection);
-            AddToPlayListCommand = new RelayCommand<int>(OnAddToPlayList);
+            AddToFavourCommand = new AsyncRelayCommand(OnAddToFavourFromSelection);
+            AddToPlayListCommand = new AsyncRelayCommand(OnAddToPlayList);
             DeleteMenuItemCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnDeleteAsync));
             ConvertAudioCommand = new AsyncRelayCommand<string>(tag => ObserveCommandAsync(() => OnConvertAudioAsync(tag)));
             // 统一入口：本地曲目在资源管理器定位，远程曲目打开来源浏览器（与列表行按钮同源）。
@@ -156,9 +153,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             AppViewModel.AlbumSongs.CollectionChanged += OnSongsCollectionChanged;
             AppViewModel.ArtistSongs.CollectionChanged += OnSongsCollectionChanged;
             AppViewModel.FolderSongs.CollectionChanged += OnSongsCollectionChanged;
-            AppViewModel.PlaylistMenusChanged += UpdateAlbumMenuOptionsPlayList;
             AppViewModel.UsbMenusChanged += UpDateUsbDeviceMenuflyout;
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
         }
 
@@ -438,27 +433,15 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             MusicCommands.UpdateFavouriteCommand.Execute(m);
         }
 
-        private void OnAddToFavourFromSelection()
-        {
-            var targets = SelectedMusics.Count > 0 ? SelectedMusics : (SelectedMusic is null ? [] : [SelectedMusic]);
-            if (targets.Count == 0) return;
-            if (targets.Count == 1)
-            {
-                MusicCommands.AddToFavouriteCommand.Execute(targets[0]);
-                return;
-            }
-            foreach (var m in targets)
-            {
-                if (!m.IsFavorite) MusicCommands.AddToFavouriteCommand.Execute(m);
-            }
-        }
+        private Task OnAddToFavourFromSelection()
+            => MusicCommands.ChangeSelectionFavoritesAsync(SelectedMusics, SelectedMusic);
 
-        private void OnAddToPlayList(int playListId)
-        {
-            var targets = SelectedMusics.Count > 1 ? SelectedMusics : (SelectedMusic is null ? [] : [SelectedMusic]);
-            if (targets.Count == 0) return;
-            _ = _db.AddMusicListToPlayList(targets, playListId);
-        }
+        private Task OnAddToPlayList()
+            => MusicCommands.SaveToPlaylistAsync(MusicCommands.Snapshot(SelectedMusics, SelectedMusic), _kind == GroupKind.Folder);
+
+        [RelayCommand]
+        private Task SaveAllToPlaylistAsync()
+            => MusicCommands.SaveToPlaylistAsync(Songs.ToArray(), _kind == GroupKind.Folder);
 
         private async Task OnDeleteAsync()
         {
@@ -529,7 +512,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         {
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPlayItem"), Tag = "Play", Command = PlayCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutFavoriteItem"), Tag = "AddToFavour", Command = AddToFavourCommand });
-            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Children = [] });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Command = AddToPlayListCommand });
             MenuOptions.Add(new()
             {
                 Title = ToolUtils.GetString("FlyoutConvertItem"),
@@ -550,26 +533,15 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         [RelayCommand]
         private void PrepareMenu()
         {
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
             ToolUtils.UpdateMusicMenuAvailability(MenuOptions, SelectedMusics, SelectedMusic);
-        }
-
-        public void UpdateAlbumMenuOptionsPlayList()
-        {
-            var option = MenuOptions.AsValueEnumerable().FirstOrDefault(a => (string)a.Tag == "AddToPlayList");
-            option?.Children.Clear();
-            foreach (var item in AppViewModel.AllPlayList)
-            {
-                option?.Children.Add(new() { Title = item.Name, PlaylistOrigin = item.CreationOrigin, Tag = item.Id, Command = AddToPlayListCommand });
-            }
+            MusicCommands.UpdateSaveOptions(MenuOptions, SelectedMusics, SelectedMusic);
         }
 
         public void Dispose()
         {
             if (!_active) return;
             _active = false;
-            AppViewModel.PlaylistMenusChanged -= UpdateAlbumMenuOptionsPlayList;
             AppViewModel.UsbMenusChanged -= UpDateUsbDeviceMenuflyout;
             AppViewModel.PropertyChanged -= OnAppVmPropertyChanged;
             AppViewModel.AlbumSongs.CollectionChanged -= OnSongsCollectionChanged;

@@ -40,7 +40,7 @@ public sealed partial class DiscoverViewModel
         try
         {
             await Task.Delay(250, cts.Token);
-            var suggestions = await _discovery.SuggestAsync(sourceId, query, kind, cts.Token);
+            var suggestions = await _session.SuggestAsync(sourceId, query, kind, cts.Token);
             // 保留 WinUI 同步上下文。旧插件即使忽略取消，也不能改写新查询或已经离开的页面。
             if (!_active || _stopped || !ReferenceEquals(_suggestionCts, cts)) return;
             foreach (string term in suggestions)

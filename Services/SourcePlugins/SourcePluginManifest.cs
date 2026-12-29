@@ -238,6 +238,9 @@ public sealed class SourcePluginQuarantineEntry
     [JsonPropertyName("reason")]
     public string Reason { get; set; } = string.Empty;
 
+    [JsonPropertyName("legacyContentHash")]
+    public string? LegacyContentHash { get; set; }
+
     [JsonPropertyName("quarantinedAtUtc")]
     public DateTimeOffset QuarantinedAtUtc { get; set; }
 }
@@ -598,7 +601,7 @@ internal sealed class PluginOnDemandItemDto
     public string? CoverUrl { get; set; }
 
     [JsonPropertyName("isPlayable")]
-    public bool IsPlayable { get; set; }
+    public bool? IsPlayable { get; set; }
 
     [JsonPropertyName("isLiveStream")]
     public bool IsLiveStream { get; set; }
@@ -706,7 +709,8 @@ internal partial class SourcePluginJsonContext : JsonSerializerContext;
 public static partial class SourcePluginManifestValidator
 {
     public const int MinSupportedSchemaVersion = 1;
-    public const int MaxSupportedSchemaVersion = 2;
+    public const int MaxSupportedSchemaVersion = 3;
+    public static Version FirstV3Host { get; } = new(1, 5, 0, 0);
     public const int SupportedSchemaVersion = MaxSupportedSchemaVersion;
     public const int MaxConfigFields = 16;
     public const int MaxAllowedHosts = 32;
@@ -769,6 +773,15 @@ public static partial class SourcePluginManifestValidator
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
             errorMessage = $"Invalid plugin id '{manifest.Id}'. Must match ^[a-z0-9][a-z0-9._-]{{2,63}}$.";
+            return false;
+        }
+
+        if (manifest.SchemaVersion == 3 &&
+            (string.IsNullOrWhiteSpace(manifest.MinHostVersion) ||
+             !TryParseVersion(manifest.MinHostVersion, out var declaredMinimum) || declaredMinimum < FirstV3Host))
+        {
+            failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            errorMessage = "Schema 3 requires minHostVersion >= 1.5.0.";
             return false;
         }
 
@@ -889,6 +902,14 @@ public static partial class SourcePluginManifestValidator
         if (!TryParseConfigFields(manifest.ConfigFields, out configFields, out errorMessage))
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            return false;
+        }
+
+        if (manifest.SchemaVersion == 3 &&
+            (catalogMode != SourceCatalogMode.OnDemand || !(onDemand.Browse || onDemand.HasSearch || onDemand.LiveStreams)))
+        {
+            failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            errorMessage = "Schema 3 requires on-demand browse or search.";
             return false;
         }
 

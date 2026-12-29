@@ -16,7 +16,6 @@ namespace WinUIMusicPlayer.ViewModel;
 /// <summary>拥有歌曲详情及按版本保留的编辑会话，不复制播放和收藏状态。</summary>
 public sealed class MusicDetailsViewModel : ObservableObject
 {
-    private sealed record PlaylistTarget(int PlaylistId, int MusicId);
     private sealed record VersionSession(MusicDetailsEditorViewModel Editor, SpectrogramViewModel Spectrogram);
     private readonly AppViewModel _app;
     private readonly MusicDatabaseService _database;
@@ -25,9 +24,8 @@ public sealed class MusicDetailsViewModel : ObservableObject
     private readonly IMusicDetailsEditorFactory? _factory;
     private readonly MusicVersionDialogs? _dialogs;
     private readonly Dictionary<int, VersionSession> _versionSessions = [];
-    private readonly IAsyncRelayCommand<PlaylistTarget> _add;
     private IDisposable? _session;
-    private Task _playlistTask = Task.CompletedTask, _versionsTask = Task.CompletedTask, _mutationTask = Task.CompletedTask;
+    private Task _versionsTask = Task.CompletedTask, _mutationTask = Task.CompletedTask;
     private Task? _stopTask;
     private bool _started, _closing, _reloadRequested;
     private MusicVersionItem? _selectedVersion;
@@ -92,10 +90,8 @@ public sealed class MusicDetailsViewModel : ObservableObject
     public IAsyncRelayCommand UndoVersionCommand { get; }
     /// <summary>获取恢复共享歌词命令。</summary>
     public IAsyncRelayCommand UseSharedLyricsCommand { get; }
-    /// <summary>获取歌单菜单。</summary>
-    public List<MenuModel> PlaylistMenuItems { get; } = [];
-    /// <summary>获取菜单准备命令。</summary>
-    public IRelayCommand PreparePlaylistMenuCommand { get; }
+    /// <summary>将当前查看的版本交给宿主选择器。</summary>
+    public IAsyncRelayCommand<Music> SavePlaylistCommand { get; }
     /// <summary>获取歌单命令错误。</summary>
     public string ErrorMessage { get; private set => SetProperty(ref field, value); } = "";
     /// <summary>在当前版本已接受后台保存、文件保存成功或歌曲已不存在时请求宿主结束详情。</summary>
@@ -126,8 +122,8 @@ public sealed class MusicDetailsViewModel : ObservableObject
         });
         Reason = reason;
         _versionSessions.Add(editor.Music.Id, new(editor, spectrogram));
-        PreparePlaylistMenuCommand = new RelayCommand(PrepareMenu);
-        _add = new AsyncRelayCommand<PlaylistTarget>(EnqueueAdd, CanAdd, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        SavePlaylistCommand = new AsyncRelayCommand<Music>((music, token) =>
+            CanSave(music) ? MusicCommands.SaveToPlaylistAsync(new[] { music! }, !ShowVersions, token) : Task.CompletedTask, CanSave);
         SetPreferredCommand = new AsyncRelayCommand(() => SetPreferenceAsync(automatic: false), CanManage);
         UseAutomaticCommand = new AsyncRelayCommand(() => SetPreferenceAsync(automatic: true), CanManage);
         LinkVersionCommand = new AsyncRelayCommand(() => MutateAsync(LinkAsync), () => CanRestructure() && _dialogs is not null);
@@ -415,34 +411,12 @@ public sealed class MusicDetailsViewModel : ObservableObject
         if (_closing) return;
         if (args.PropertyName is nameof(AppViewModel.IsPlaybackEngineReady) or nameof(AppViewModel.IsInitialized))
             (PlayCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+        if (args.PropertyName == nameof(AppViewModel.IsInitialized)) SavePlaylistCommand.NotifyCanExecuteChanged();
         if (ShowVersions && args.PropertyName == nameof(AppViewModel.CurrentPlayingMusic)) RefreshVersionStatus();
     }
-    private bool PlaylistExists(int id)
-    {
-        foreach (var item in _app.AllPlayList) if (item.Id == id) return true;
-        return false;
-    }
-    private bool CanAdd(PlaylistTarget? target) => !_closing && _app.CanPublishState && target is not null
-        && _app.FindById(target.MusicId) is not null && PlaylistExists(target.PlaylistId);
-    private void PrepareMenu()
-    {
-        PlaylistMenuItems.Clear();
-        if (_closing) return;
-        foreach (var item in _app.AllPlayList)
-            PlaylistMenuItems.Add(new MenuModel { Title = item.Name, PlaylistOrigin = item.CreationOrigin, Tag = new PlaylistTarget(item.Id, Music.Id), Command = _add });
-        if (PlaylistMenuItems.Count == 0)
-            PlaylistMenuItems.Add(new MenuModel { Title = ToolUtils.GetString("HomeNoPlaylists"), IsEnabled = false });
-    }
-    private Task EnqueueAdd(PlaylistTarget? target)
-        => !CanAdd(target) ? Task.CompletedTask : _playlistTask = AddAfterAsync(_playlistTask, target!);
-    private async Task AddAfterAsync(Task previous, PlaylistTarget target)
-    {
-        await previous;
-        if (_app.FindById(target.MusicId) is null || !PlaylistExists(target.PlaylistId)) return;
-        try { await _database.AddMusicToPlayList(target.PlaylistId, target.MusicId); if (!_closing) ErrorMessage = ""; }
-        catch (Exception exception) { _logger.LogError(exception, "添加歌曲到歌单失败"); if (!_closing) ErrorMessage = ToolUtils.GetString("HomePlaylistAddFailed"); }
-    }
-    /// <summary>更新入口上下文，并在相同歌曲内切换查看版本。</summary>
+    private bool CanSave(Music? music)
+        => !_closing && _app.CanPublishState && ReferenceEquals(music, Music) && MusicCommands.CanSaveToPlaylist(music);
+
     public void SetPlaybackParameter(MusicDetailsRequest request)
     {
         if (_closing) return;
@@ -471,8 +445,8 @@ public sealed class MusicDetailsViewModel : ObservableObject
             session.Spectrogram.BeginClose();
         }
         CloseRequested = null;
-        PlaylistMenuItems.Clear();
-        _add.NotifyCanExecuteChanged();
+        SavePlaylistCommand.Cancel();
+        SavePlaylistCommand.NotifyCanExecuteChanged();
         NotifyVersionCommands();
     }
     /// <summary>等待全部在途任务后释放退出屏障。</summary>
@@ -480,7 +454,8 @@ public sealed class MusicDetailsViewModel : ObservableObject
     private async Task StopCoreAsync()
     {
         BeginClose();
-        List<Task> pending = [_playlistTask, _versionsTask, _mutationTask];
+        List<Task> pending = [_versionsTask, _mutationTask];
+        if (SavePlaylistCommand.ExecutionTask is { } save) pending.Add(save);
         foreach (var session in _versionSessions.Values)
         {
             pending.Add(session.Editor.StopAsync());
@@ -493,7 +468,6 @@ public sealed class MusicDetailsViewModel : ObservableObject
             PlayParameter = null;
             Versions.Clear();
             _versionSessions.Clear();
-            PlaylistMenuItems.Clear();
             _session?.Dispose();
             _session = null;
         }

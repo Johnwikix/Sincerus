@@ -120,7 +120,7 @@ internal sealed partial class TestWindow : Window
         services.AddSingleton(_app).AddSingleton(_shell);
         services.AddSingleton<AlbumViewModel>().AddSingleton<ArtistViewModel>().AddSingleton<FolderViewModel>();
         services.AddSingleton<MusicBrowseViewModel>().AddSingleton<SongListViewModel>().AddSingleton<FavouritePlayListViewModel>();
-        services.AddSingleton<BassPlayerCommandService>().AddSingleton<SystemMediaControlsService>().AddSingleton<MusicDatabaseService>()
+        services.AddSingleton<MusicActionUiService>().AddSingleton<BassPlayerCommandService>().AddSingleton<SystemMediaControlsService>().AddSingleton<MusicDatabaseService>()
             .AddSingleton<UsbDeviceService>().AddSingleton<PlaybackCoordinator>().AddSingleton<PlaybackCommands>().AddSingleton<CoverPresentationService>()
             .AddSingleton<AddFolderViewModel>();
 #if LIBRARY_COVER_CHECK

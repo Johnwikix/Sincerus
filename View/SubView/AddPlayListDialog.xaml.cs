@@ -1,6 +1,11 @@
 using CommunityToolkit.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Input;
+using System.Linq;
+using Windows.System;
+using WinUIMusicPlayer.Services;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -46,8 +51,88 @@ namespace WinUIMusicPlayer.View.SubView
             }
         }
 
+        // Picker instances are short-lived. The cached import dialog never enters this mode.
+        internal async Task<PlaylistDestination?> PickAsync(XamlRoot root, PlaylistChoices choices,
+            string? errorKey, CancellationToken token)
+        {
+            ImportM3u8Button.Visibility = Visibility.Collapsed;
+            PickerPanel.Visibility = Visibility.Visible;
+            bool writable = !choices.ReadOnly && choices.Available > 0;
+            var summary = string.Format(ToolUtils.GetString("PlaylistPickerSummary"), choices.Available,
+                choices.Total, choices.Total - choices.Available);
+            SelectionSummary.Text = string.IsNullOrWhiteSpace(choices.Title) ? summary : choices.Title + Environment.NewLine + summary;
+            AutomationProperties.SetName(PlaylistDestinationBox, Title + " · " + SelectionSummary.Text);
+            AutomationProperties.SetName(NameTextBox, NameTextBox.PlaceholderText + " · " + SelectionSummary.Text);
+            PlaylistDestinationBox.Items.Add(ToolUtils.GetString("PlaylistPickerCreate"));
+            string Coverage(int id) => string.Format(ToolUtils.GetString("PlaylistPickerCoverage"),
+                choices.Count(id), choices.DistinctTargets);
+            foreach (var item in choices.Lists)
+            {
+                string origin = PlaylistPresentation.OriginText(item.CreationOrigin, item.OriginProviderId);
+                PlaylistDestinationBox.Items.Add(string.Format(ToolUtils.GetString("PlaylistPickerOption"),
+                    item.Id, item.Name, origin, item.SongCount) + " · " + Coverage(item.Id));
+            }
+            PlaylistDestinationBox.IsEnabled = writable;
+            PlaylistDestinationBox.SelectedIndex = choices.Lists.Count > 0 ? 1 : 0;
+
+            void Refresh(string? notice = null)
+            {
+                int index = PlaylistDestinationBox.SelectedIndex;
+                NameTextBox.Visibility = writable && index == 0 ? Visibility.Visible : Visibility.Collapsed;
+                string name = NameTextBox.Text.Trim();
+                string? status = choices.ReadOnly ? "PlaylistPickerReadOnly" :
+                    !writable ? "MusicActionUnavailable" :
+                    index == 0 && name.Length > 0 && choices.Lists.Any(x =>
+                        string.Equals(name, x.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) ? "PlaylistPickerDuplicate" :
+                    null;
+                ConfirmButton.IsEnabled = writable && index >= 0 && (index != 0 || name.Length > 0 && status is null);
+                string? message = notice ?? status;
+                string coverage = index > 0 ? Coverage(choices.Lists[index - 1].Id) : "";
+                PickerStatus.Text = message is null ? coverage : ToolUtils.GetString(message);
+                PickerStatus.Visibility = PickerStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                AutomationProperties.SetName(ConfirmButton, ConfirmButton.Content + " · " + Title + " · " +
+                    SelectionSummary.Text + (PickerStatus.Text.Length == 0 ? "" : " · " + PickerStatus.Text));
+            }
+
+            Refresh(errorKey);
+            PlaylistDestinationBox.SelectionChanged += (_, _) => Refresh();
+            NameTextBox.TextChanged += (_, _) => Refresh();
+            Opened += (_, _) =>
+            {
+                Control initial = !writable ? CancelButton : choices.Lists.Count == 0 ? NameTextBox : PlaylistDestinationBox;
+                initial.Focus(FocusState.Keyboard);
+            };
+            KeyDown += OnPickerKeyDown;
+            token.ThrowIfCancellationRequested();
+            var dispatcher = DispatcherQueue;
+            var operation = this.ShowThemedAsync(root);
+            using var cancellation = token.Register(() => dispatcher.TryEnqueue(Hide));
+            await operation;
+            token.ThrowIfCancellationRequested();
+            if (!_confirmed) return null;
+            return PlaylistDestinationBox.SelectedIndex == 0
+                ? new(NewName: NameTextBox.Text.Trim())
+                : new(choices.Lists[PlaylistDestinationBox.SelectedIndex - 1].Id);
+        }
+
+        private void OnPickerKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (PlaylistDestinationBox.IsDropDownOpen) return;
+            if (e.Key is VirtualKey.Escape or VirtualKey.GoBack)
+            {
+                e.Handled = true;
+                Hide();
+            }
+            else if (e.Key == VirtualKey.Enter && ConfirmButton.IsEnabled && CancelButton.FocusState == FocusState.Unfocused)
+            {
+                e.Handled = true;
+                ConfirmButton_Click(sender, e);
+            }
+        }
+
         private void ConfirmButton_Click(object sender, RoutedEventArgs e)
         {
+            if (_confirmed || !ConfirmButton.IsEnabled) return;
             _confirmed = true;
             Hide();
         }

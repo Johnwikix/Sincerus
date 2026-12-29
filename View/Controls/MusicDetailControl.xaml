@@ -63,23 +63,21 @@
                                 Command="{x:Bind ViewModel.PlayCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.PlayParameter, Mode=OneWay}">
                                 <FontIcon Glyph="&#xE768;" FontSize="16" />
                             </Button>
-                            <Button x:Name="FavoriteButton" x:Uid="HomeFavorite" Style="{StaticResource HomeSongActionButtonStyle}"
+                            <Button x:Name="FavoriteButton" Style="{StaticResource HomeSongActionButtonStyle}"
+                                AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.Music, ViewModel.Music.IsFavorite), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.Music, ViewModel.Music.IsFavorite), Mode=OneWay}"
                                 Command="{x:Bind ViewModel.Music.UpdateFavouriteCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}">
-                                <FontIcon Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
+                                <FontIcon Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.Music, ViewModel.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
                             </Button>
                             <Button x:Name="QueueButton" x:Uid="HomeAddToQueue" Style="{StaticResource HomeSongActionButtonStyle}"
                                 Command="{x:Bind ViewModel.QueueCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}">
                                 <FontIcon Glyph="&#xE710;" FontSize="16" />
                             </Button>
                             <Button x:Name="PlaylistButton" Style="{StaticResource HomeSongActionButtonStyle}"
+                                Command="{x:Bind ViewModel.SavePlaylistCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}"
                                 ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}">
                                 <FontIcon Glyph="&#xE8F1;" FontSize="16" />
-                                <Button.Flyout>
-                                    <MenuFlyout x:Name="PlaylistMenu"
-                                        extensions:MenuFlyoutExtensions.PrepareCommand="{x:Bind ViewModel.PreparePlaylistMenuCommand, Mode=OneWay}"
-                                        extensions:MenuFlyoutExtensions.ItemsSource="{x:Bind ViewModel.PlaylistMenuItems, Mode=OneWay}" />
-                                </Button.Flyout>
                             </Button>
                         </StackPanel>
                     </StackPanel>

@@ -15,12 +15,12 @@ public sealed record GlobalSearchSuggestionItem(string DisplayText, string Query
 public sealed partial class DiscoverViewModel
 {
     private readonly NullLogger<DiscoverViewModel> _logger = NullLogger<DiscoverViewModel>.Instance;
-    private readonly DelayedSource _discovery = new();
+    private readonly DelayedSource _session = new();
     private bool _active = true;
     private bool _stopped = false;
     private (WebDavSource? Source, OnDemandCapabilities Capabilities)? SelectedSource { get; set; }
     private sealed record Scope(string Kind);
-    private Scope? SelectedScope { get; } = new("artist");
+    private Scope? SelectedScope { get; set; } = new("artist");
 
     private sealed record Request(int? Source, string Query, string Kind, CancellationToken Token)
     {
@@ -70,11 +70,11 @@ public sealed partial class DiscoverViewModel
         UpdateSearchSuggestions("d");
         UpdateSearchSuggestions("de");
         UpdateSearchSuggestions("deep");
-        var old = await _discovery.Requests.Reader.ReadAsync();
+        var old = await _session.Requests.Reader.ReadAsync();
         if (old is not { Query: "deep", Source: 42, Kind: "artist" }) throw new Exception("Wrong debounce result or scope.");
 
         UpdateSearchSuggestions("next");
-        var current = await _discovery.Requests.Reader.ReadAsync();
+        var current = await _session.Requests.Reader.ReadAsync();
         if (!old.Token.IsCancellationRequested || current.Query != "next") throw new Exception("Previous query not cancelled.");
         current.Reply.SetResult(["next result"]);
         await Task.Yield();
@@ -82,9 +82,40 @@ public sealed partial class DiscoverViewModel
         await Task.Yield();
         if (SearchSuggestions is not [{ QueryText: "next result" }]) throw new Exception("Stale response changed suggestions.");
 
+        // 焦点短暂离开已完成的候选框时，控件仍需要现有项处理选择。
+        CancelPendingSuggestions(SearchSuggestions);
+        if (SearchSuggestions is not [{ QueryText: "next result" }])
+            throw new Exception("Blur removed a selectable suggestion.");
+
+        SelectedScope = null;
+        UpdateSearchSuggestions("no-scope", global);
+        if (_suggestionCts is not null || SearchSuggestions.Count != 0 || global.Count != 0)
+            throw new Exception("A missing scope queued a request or left stale actions.");
+
+        SelectedSource = (null, new(SearchAlbums: true, Suggest: true));
+        SelectedScope = new("album");
+        UpdateSearchSuggestions(new string('x', 257), global);
+        if (_suggestionCts is not null || global.Count != 1)
+            throw new Exception("Long query should retain only the explicit search action.");
+
+        UpdateSearchSuggestions("  aggregate  ", global);
+        var aggregate = await _session.Requests.Reader.ReadAsync();
+        if (aggregate is not { Query: "aggregate", Source: null, Kind: "album" })
+            throw new Exception("Aggregate query reused an old source or category.");
+        CancelPendingSuggestions(global);
+        aggregate.Reply.SetResult(["late after blur"]);
+        await Task.Yield();
+        if (!aggregate.Token.IsCancellationRequested || global is not [{ QueryText: "aggregate" }])
+            throw new Exception("A late reply replaced an action during selection.");
+
+        UpdateSearchSuggestions("  ", global);
+        if (_suggestionCts is not null || global.Count != 0)
+            throw new Exception("Empty input left an online search action.");
+        Console.WriteLine("PASS: no scope, aggregate album, long/empty queries and focus cancellation.");
+
         UpdateSearchSuggestions("global", global);
         CancelPendingSuggestions(SearchSuggestions);
-        var pending = await _discovery.Requests.Reader.ReadAsync();
+        var pending = await _session.Requests.Reader.ReadAsync();
         if (pending.Token.IsCancellationRequested || SearchSuggestions.Count != 0 || global.Count != 1)
             throw new Exception("Focus hand-off cancelled another field or lost the online action.");
 

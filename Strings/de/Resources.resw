@@ -2696,7 +2696,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>Wiedergabe starten</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>Auswahl abspielen</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>Diesen Titel abspielen</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>Favorit umschalten</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>Zur aktuellen Wiedergabewarteschlange hinzufügen</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>Vorherige Auswahl</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>Nächste Auswahl</value></data>
@@ -2726,7 +2725,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>Die Auswahl konnte nicht aktualisiert werden. Versuche es erneut.</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>Die Musik konnte nicht abgespielt werden. Versuche es erneut.</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>Zu einer anderen Auswahl wechseln</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>Favorit umschalten</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>Diesen Titel abspielen</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>Vorherige Auswahl</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>Nächste Auswahl</value></data>
@@ -3981,6 +3979,12 @@ Server: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Zeitüberschreitung bei der Ausführung des Quellen-Plugins.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Das Quellen-Plugin hat sein Speicherlimit überschritten.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Anfrage an einen nicht autorisierten Host oder eine eingeschränkte Netzwerkadresse wurde blockiert.</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Das Layout ist für diese Quelle nicht verfügbar.</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Zu viele Einträge. Bitte das Standardlayout verwenden.</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>Laden fehlgeschlagen. Bitte erneut versuchen.</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>Quellenlayout verwenden</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>Standardlayout wiederherstellen</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>Alle Quellenlayouts deaktivieren</value></data>
   <data name="DiscoverSearchHeading" xml:space="preserve">
     <value>Online nach Musik suchen</value>
   </data>
@@ -4113,4 +4117,40 @@ Server: {1}</value>
   <data name="SearchOnlineActionFormat" xml:space="preserve">
     <value>Online-Quellen nach &quot;{0}&quot; durchsuchen</value>
   </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>Speichern…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>Gespeichert {0} · Unverändert {1} · Nicht gespeichert {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>Speicherstatus unbekannt. Bitte zuerst neu laden.</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>Titel nicht verfügbar oder Quelle geändert</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>Speichern fehlgeschlagen. Bitte erneut versuchen.</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>Zu viele ausstehende Änderungen. Bitte später erneut versuchen.</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>Gespeichert. Zum Aktualisieren prüfen.</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>Alle geladenen Titel favorisieren</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>Alle geladenen Titel zur Playlist hinzufügen</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>Verfügbar {0}/{1} · Nicht verfügbar {2}</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>Neue Playlist</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · Titel {3}</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>Bereits enthaltene Titel werden übersprungen.</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>Die Mediathek ist schreibgeschützt. Playlists können nicht erstellt oder bearbeitet werden.</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>Playlist gelöscht. Bitte erneut auswählen.</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>Name bereits vergeben. Bitte einen anderen wählen.</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>Sender anheften</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>Sender lösen</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>Bitte in Gruppen von jeweils höchstens {0} Titeln auswählen.</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>Bereits hinzugefügt {0}/{1}</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>Favoritenstatus unbekannt. Zum Prüfen auswählen.</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>Favoritenstatus nicht verfügbar. Zum Neuladen erneut auswählen.</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>Diese Quelle unterstützt nur das Durchsuchen. Zum Suchen die Quelle wechseln.</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>Offene Änderungen prüfen ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>Gespeicherte Änderungen werden geprüft…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>Neue Wiedergabeliste nicht bestätigt. Beim erneuten Versuch neu auswählen.</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>Unbestätigt {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>Zu aktualisieren {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>Zugriff verweigert {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>Ungültig {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>Nicht verfügbar {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>Nicht übermittelt {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>Fehlgeschlagen {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>Ich bestätige, dass die neuen Zugangsdaten zum bisherigen Konto gehören. Für ein anderes Konto eine neue Quelle anlegen, damit Favoriten und Wiedergabelisten getrennt bleiben.</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>Diese Quelle enthält gespeicherte Titel oder angeheftete Sender. Für ein anderes Konto oder einen anderen Server eine neue Quelle anlegen.</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>In Bibliothek, Änderung ausstehend {0}</value></data>
 </root>

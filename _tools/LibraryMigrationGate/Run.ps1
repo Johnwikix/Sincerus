@@ -1,10 +1,13 @@
-﻿#requires -Version 7.0
+#requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Source', 'RepeatScan', 'Publish')]
     [string] $Check = 'All',
     [string] $CsWinRTSource,
     [string] $ScratchRoot,
+    [string] $DiscoverUiEvidence,
+    [ValidateSet('Internal','OptIn')]
+    [string] $DiscoverUiStage = 'Internal',
     [switch] $DownloadCsWinRT,
     [switch] $Offline
 )
@@ -21,6 +24,12 @@ if ($DownloadCsWinRT -and ($CsWinRTSource -or $Offline)) { throw 'The download r
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
 $dotnet = (Get-Command dotnet -CommandType Application -TotalCount 1).Source
 $caller = (Get-Location).ProviderPath
+if (!$DiscoverUiEvidence -and $DiscoverUiStage -ne 'Internal') { throw '-DiscoverUiStage requires -DiscoverUiEvidence.' }
+if ($DiscoverUiEvidence) {
+    if ($Check -notin 'All', 'Publish') { throw '-DiscoverUiEvidence requires the Publish or All gate.' }
+    $DiscoverUiEvidence = [IO.Path]::GetFullPath($DiscoverUiEvidence, $caller)
+    if (Test-Path -LiteralPath $DiscoverUiEvidence) { throw "Discover UI evidence directory already exists: $DiscoverUiEvidence" }
+}
 if (-not $ScratchRoot) { $ScratchRoot = Join-Path $repo 'artifacts' }
 $artifactParent = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($ScratchRoot, $caller)).FullName
 $scratch = [IO.Directory]::CreateDirectory((Join-Path $artifactParent ("lm-" + [Guid]::NewGuid().ToString('N').Substring(0, 12)))).FullName
@@ -125,7 +134,10 @@ function Run-PublishedMigration {
     try {
         $pe = [System.Reflection.PortableExecutable.PEReader]::new($stream)
         try {
-            if ($pe.PEHeaders.CorHeader.ManagedNativeHeaderDirectory.Size -eq 0) {
+            $native = $pe.PEHeaders.CorHeader.ManagedNativeHeaderDirectory
+            if ($pe.PEHeaders.CoffHeader.Machine -ne [System.Reflection.PortableExecutable.Machine]::Amd64 -or
+                $native.Size -lt 4 -or
+                [BitConverter]::ToUInt32([byte[]]$pe.GetSectionData($native.RelativeVirtualAddress).GetContent(0, 4), 0) -ne 0x00525452) {
                 throw 'Expected a ReadyToRun image for the published product.'
             }
             # 真实对话框由隔离 MSIX 加载。这里另核对正式剪裁产物的绑定、授权与文件恢复入口。
@@ -159,6 +171,21 @@ function Run-PublishedMigration {
                 CollectionEdits = @('ExecuteAsync')
                 AutomationContext = @('ReadAsync','WriteAsync','ExecuteAsync')
                 DiscoveryActions = @('ExecuteAsync')
+                DiscoverPage = @('InitializeComponent','DiscoverSearchBox_QuerySubmitted','DiscoverSearchBox_SuggestionChosen')
+                DiscoverViewModel = @('get_ToggleLayoutCommand','get_DisableLayoutsCommand','get_SearchCommand',
+                    'get_OpenAlbumCommand','get_CanUseLayout','get_IsLayoutActive','get_ShowLayoutWarning','get_DefaultSearchGroups')
+                DiscoverItemViewModel = @('get_PrimaryActionCommand','get_PlayNextCommand','get_AddToPlaylistCommand',
+                    'get_ToggleFavoriteOrPinCommand','get_PreviewMusic','FavoriteGlyph','FavoriteActionLabel')
+                DiscoverPresenter = @('SelectLayout','Map')
+                DiscoverActions = @('BuildSelection','PlayAsync','Accepts')
+                DiscoverLayoutSettings = @('IsEnabled','SetEnabled','SetGlobal')
+                DiscoverLayoutCompiler = @('Compile')
+                DiscoverLayoutView = @('InitializeComponent','Preview','Render','Clear')
+                DiscoverPreviewRow = @('get_Item','get_Size','Actions')
+                MusicActionService = @('ToggleAsync','AddToPlaylistAsync','SetPinnedAsync','SetFavoriteAsync')
+                MusicActionUiService = @('get_RetryCommand','AddToPlaylistAsync','get_Message')
+                MusicActionProjection = @('AttachAsync','Detach')
+                MusicIdentityResolver = @('ResolveManyAsync','CaptureStamp')
                 SmartActions = @('ExecuteAsync')
                 LyricActions = @('Describe')
                 ControlAutomationService = @('ExecuteAsync')
@@ -180,7 +207,11 @@ function Run-PublishedMigration {
                 SourceConfigFieldItemViewModel = @('get_TextValue','set_TextValue','get_BoolValue','set_BoolValue','get_NumberValue','set_NumberValue','get_SelectedChoice','set_SelectedChoice','get_IsVisible')
                 JintPluginRuntimePool = @('InvokeRawJsonAsync','InvalidatePlugin','Dispose')
                 HostHttpProxy = @('SendPluginApiRequestAsync','OpenMediaAsync')
-                WebDavConnectionViewModel = @('get_PluginFields','get_IsPlugin','get_HasPluginPermissions','TryPreparePluginSave')
+                WebDavConnectionViewModel = @('get_PluginFields','get_IsPlugin','get_HasPluginPermissions','TryPreparePluginSave',
+                    'get_ShowAccountConfirmation','get_ConfirmSameAccount','set_ConfirmSameAccount')
+                SavedOnlineQueueItem = @('get_SourceIdentity','set_SourceIdentity')
+                OnlineTrackAuthorization = @('Matches')
+                OnlinePlaybackResolver = @('OpenEphemeralAsync')
                 WebDavSourcesViewModel = @('get_PluginDiagnosticMessage','TryQueuePluginSourceSave')
             }
             foreach ($handle in $reader.TypeDefinitions) {
@@ -196,10 +227,12 @@ function Run-PublishedMigration {
             }
             if ($required.Count) { throw "Missing trimmed types $($required.Keys)" }
             Write-Host 'PASS trimmed library access bindings, grant expiry and batch host'
+            Write-Host 'PASS AMD64 ReadyToRun signature, discovery view models, layout commands and music actions'
         }
         finally { $pe.Dispose() }
     }
     finally { $stream.Dispose() }
+    & (Join-Path $repo '_tools/DiscoverUiRegression/PublishedViews.ps1') -Published $publish
     $songVersion = Join-Path $repo '_tools/SongVersionRegression/SongVersionRegression.csproj'
     if ($Check -eq 'Publish') { Build-Regression $songVersion }
     Run-Regression $songVersion @('--verify-publish', $application)
@@ -292,6 +325,10 @@ try {
     }
 
     if ($Check -in 'All', 'Publish') { Run-PublishedMigration }
+    if ($DiscoverUiEvidence) {
+        & (Join-Path $repo '_tools/DiscoverUiRegression/Run.ps1') -Published (Join-Path $scratch 'published') `
+            -ScratchRoot $scratch -Evidence $DiscoverUiEvidence -RestoreArguments $restore -Phase $DiscoverUiStage
+    }
 }
 finally {
     $env:NUGET_SCRATCH = $previousNuGetScratch
