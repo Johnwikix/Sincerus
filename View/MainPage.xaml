@@ -272,15 +272,17 @@
                             </Button>
                             <Grid
                                 x:Name="MusicInfoRow"
+                                Margin="12,0,0,0"
                                 HorizontalAlignment="Left"
                                 ColumnDefinitions="*,Auto,Auto">
                                 <TextBlock
                                     x:Name="MusicInfoTextBlock"
                                     Grid.Column="0"
-                                    Margin="12,0,10,0"
+                                    Margin="0,0,10,0"
                                     FontSize="10"
                                     IsTextScaleFactorEnabled="False"
                                     Text="{x:Bind ViewModel.AppViewModel.SourceMusicInfo, Mode=OneWay}"
+                                    Visibility="{x:Bind MusicInfoVisibility(ViewModel.AppViewModel.SourceMusicInfo, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsRemote), Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                                 <trackControls:TrackBadges
                                     x:Name="MainBarTrackBadges"
@@ -291,7 +293,7 @@
                                 <FontIcon
                                     x:Name="RemoteSourceIcon"
                                     Grid.Column="2"
-                                    Margin="8,0,0,0"
+                                    Margin="{x:Bind RemoteSourceMargin(MusicInfoTextBlock.Visibility, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsMqa), Mode=OneWay}"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind tools:BindUtils.RemotePlaybackDescription(ViewModel.AppViewModel.RemotePlaybackStatus, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsRemoteCached), Mode=OneWay}"
                                     FontSize="12"

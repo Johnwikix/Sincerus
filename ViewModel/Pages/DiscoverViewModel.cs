@@ -31,17 +31,16 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public string SourceName => Source.Name;
     public string Title => string.IsNullOrWhiteSpace(Item.Title) ? Item.Id : Item.Title;
     public string Subtitle => !string.IsNullOrWhiteSpace(Item.Subtitle) ? Item.Subtitle : Item.Artist;
-    public string DurationText => Item.IsLiveStream
-        ? ToolUtils.GetString("LiveStreamBadge")
-        : Item.DurationMs > 0
-            ? TimeSpan.FromMilliseconds(Item.DurationMs).ToString(Item.DurationMs >= 3600_000 ? @"hh\:mm\:ss" : @"mm\:ss", CultureInfo.InvariantCulture)
-            : "";
-    public string BadgeText => Item.IsLiveStream
+    public string DurationText => !IsLiveStream && Item.DurationMs > 0
+        ? TimeSpan.FromMilliseconds(Item.DurationMs).ToString(Item.DurationMs >= 3600_000 ? @"hh\:mm\:ss" : @"mm\:ss", CultureInfo.InvariantCulture)
+        : "";
+    public string BadgeText => IsLiveStream
         ? ToolUtils.GetString("LiveStreamBadge")
         : Item.Badges is { Count: > 0 }
             ? Item.Badges[0]
             : Item.BitRate > 0 ? $"{Item.BitRate}k" : "";
     public bool HasBadge => BadgeText.Length > 0;
+    public string ActionLabel => $"{ToolUtils.GetString(IsPlayable ? "IconPlay" : "DiscoverOpen")} · {Title}";
     public bool IsPlayable => Item.IsPlayable || Item.Kind is "track" or "radio";
     public bool IsLiveStream => Item.IsLiveStream || string.Equals(Item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
     public bool IsCollection => !IsPlayable || Item.Kind is "album" or "playlist" or "artist" or "category" or "node" or "chart";
@@ -98,6 +97,7 @@ public sealed class DiscoverSectionViewModel(
     public string Style { get; } = style;
     public WebDavSource Source { get; } = source;
     public string SourceName => Source.Name;
+    public bool ShowSourceName => Title != SourceName;
     public string? MoreNodeId { get; } = moreNodeId;
     public bool HasMore => !string.IsNullOrWhiteSpace(MoreNodeId);
     public List<DiscoverItemViewModel> Items { get; } = items;
@@ -120,6 +120,7 @@ public sealed class DiscoverSearchGroupViewModel(
     public bool HasError => ErrorMessage.Length > 0;
     public bool HasItems => Items.Count > 0;
     public bool IsEmpty => !HasItems && !HasError;
+    public bool ShowSourceName { get; init; }
     public bool ShowViewAllButton { get; } = showViewAllButton;
     public IAsyncRelayCommand<DiscoverSearchGroupViewModel> ViewAllFromSourceCommand { get; } = viewAllFromSourceCommand;
 }
@@ -168,6 +169,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public ObservableCollection<DiscoverSourceOption> SourceOptions { get; } = [];
     public ObservableCollection<DiscoverQualityOption> QualityOptions { get; } = [];
     public ObservableCollection<DiscoverScopeOption> ScopeOptions { get; } = [];
+    public bool HasMultipleScopes => ScopeOptions.Count > 1;
     public bool NeedsSearchSource => SelectedSource is { Source: null } && ScopeOptions.Count == 0;
     public ObservableCollection<DiscoverPinnedRadioViewModel> PinnedStations { get; } = [];
     public ObservableCollection<DiscoverSectionViewModel> BrowseSections { get; } = [];
@@ -185,8 +187,17 @@ public sealed partial class DiscoverViewModel : ObservableObject
             _suppressSelectionReload = true;
             try { RebuildScopeOptions(); }
             finally { _suppressSelectionReload = false; }
-            if (IsInSearchMode) _ = ExecuteSearchAsync();
-            else _ = LoadBrowseAsync(bypassCache: false);
+            if (IsInSearchMode && SelectedScope is not null)
+            {
+                BrowseSections.Clear();
+                _ = ExecuteSearchAsync();
+            }
+            else
+            {
+                IsInSearchMode = false;
+                SearchGroups.Clear();
+                _ = LoadBrowseAsync(bypassCache: false);
+            }
         }
     }
 
@@ -224,6 +235,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             {
                 CancelPendingOperation();
                 IsInSearchMode = false;
+                ErrorMessage = "";
                 SearchGroups.Clear();
                 HasMoreSearchResults = false;
                 _singleSourceNextCursor = null;
@@ -238,8 +250,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         get;
         private set
         {
-            if (SetProperty(ref field, value))
-                OnPropertyChanged(nameof(IsEmptyNoSources));
+            if (SetProperty(ref field, value)) NotifyContentState();
         }
     }
     public bool IsLoadingMore { get; private set => SetProperty(ref field, value); }
@@ -250,12 +261,28 @@ public sealed partial class DiscoverViewModel : ObservableObject
         {
             if (SetProperty(ref field, value))
             {
-                OnPropertyChanged(nameof(IsEmptyNoSources));
+                NotifyContentState();
                 OnPropertyChanged(nameof(IsInBrowseMode));
             }
         }
     }
-    public bool IsEmptyNoSources => _sourcesLoaded && !IsLoading && !HasSources;
+    public bool IsEmptyNoSources => _sourcesLoaded && !IsLoading && !HasSources && ErrorMessage.Length == 0;
+    public bool ShowSearchStart => IsInBrowseMode && !IsLoading && !HasPinnedStations &&
+        BrowseSections.Count == 0 && ErrorMessage.Length == 0;
+    public bool ShowNoMatches => IsInSearchMode && !IsInDetailMode && !IsLoading && ErrorMessage.Length == 0 &&
+        !HasMoreSearchResults && !SearchGroups.Any(static group => group.HasItems || group.HasError);
+    public bool ShowEmptyDetail => IsInDetailMode && !IsLoading && ErrorMessage.Length == 0 &&
+        DetailTracks.Count == 0 && !HasMoreDetailTracks;
+    public bool HasDetailActions => DetailTracks.Any(static t => t.IsPlayable);
+
+    private void NotifyContentState()
+    {
+        OnPropertyChanged(nameof(IsEmptyNoSources));
+        OnPropertyChanged(nameof(ShowSearchStart));
+        OnPropertyChanged(nameof(ShowNoMatches));
+        OnPropertyChanged(nameof(ShowEmptyDetail));
+    }
+
     public bool IsInSearchMode
     {
         get;
@@ -263,6 +290,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         {
             if (SetProperty(ref field, value))
             {
+                NotifyContentState();
                 OnPropertyChanged(nameof(IsInBrowseMode));
             }
         }
@@ -275,6 +303,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         {
             if (SetProperty(ref field, value))
             {
+                NotifyContentState();
                 OnPropertyChanged(nameof(IsInBrowseMode));
                 _app.IsBackBtnEnable = value;
             }
@@ -284,13 +313,29 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public bool HasPinnedStations => PinnedStations.Count > 0;
     public bool HasMoreSearchResults { get; private set => SetProperty(ref field, value); }
     public bool HasMoreDetailTracks { get; private set => SetProperty(ref field, value); }
-    public string ErrorMessage { get; private set => SetProperty(ref field, value); } = "";
+    public string ErrorMessage
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) NotifyContentState();
+        }
+    } = "";
 
-    public Music? DetailCoverMusic { get; private set => SetProperty(ref field, value); }
+    public bool HasDetailCover => DetailCoverMusic is not null;
+    public Music? DetailCoverMusic
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasDetailCover));
+        }
+    }
     public string DetailTitle { get; private set => SetProperty(ref field, value); } = "";
     public string DetailSubtitle { get; private set => SetProperty(ref field, value); } = "";
     public string DetailSourceName { get; private set => SetProperty(ref field, value); } = "";
 
+    public IRelayCommand ManageSourcesCommand { get; }
     public IAsyncRelayCommand RefreshCommand { get; }
     public IAsyncRelayCommand SearchCommand { get; }
     public IAsyncRelayCommand LoadMoreSearchCommand { get; }
@@ -312,7 +357,8 @@ public sealed partial class DiscoverViewModel : ObservableObject
         AppViewModel app,
         PlaybackCoordinator playback,
         MusicDatabaseService database,
-        ILogger<DiscoverViewModel> logger)
+        ILogger<DiscoverViewModel> logger,
+        LibraryNavigationService navigation)
     {
         _discovery = discovery;
         _resolver = resolver;
@@ -323,6 +369,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
 
         InitQualityOptions();
 
+        ManageSourcesCommand = new RelayCommand(navigation.ShowMusicSources);
         RefreshCommand = new AsyncRelayCommand(() => RefreshActiveViewAsync(bypassCache: true));
         SearchCommand = new AsyncRelayCommand(() =>
         {
@@ -421,6 +468,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         if (!IsInDetailMode) return;
         CancelPendingOperation();
         IsInDetailMode = false;
+        ErrorMessage = "";
         DetailTracks.Clear();
         DetailCoverMusic = null;
         _detailNextCursor = null;
@@ -471,6 +519,14 @@ public sealed partial class DiscoverViewModel : ObservableObject
                 }
 
                 HasSources = entries.Count > 0;
+                if (!HasSources)
+                {
+                    CancelPendingOperation();
+                    IsInSearchMode = false;
+                    BrowseSections.Clear();
+                    SearchGroups.Clear();
+                    ErrorMessage = "";
+                }
                 OnPropertyChanged(nameof(IsEmptyNoSources));
                 OnPropertyChanged(nameof(IsInBrowseMode));
 
@@ -487,7 +543,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         catch (Exception ex)
         {
             _sourcesLoaded = true;
-            OnPropertyChanged(nameof(IsEmptyNoSources));
+            ErrorMessage = WebDavText.Error("ConnectionFailed");
             _logger.LogWarning(ex, "加载在线发现源列表失败");
         }
     }
@@ -502,6 +558,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             PinnedStations.Add(new DiscoverPinnedRadioViewModel(pin, PlayPinnedRadioCommand, UnpinRadioCommand));
         }
         OnPropertyChanged(nameof(HasPinnedStations));
+        OnPropertyChanged(nameof(ShowSearchStart));
         SyncPinnedStateToVisibleCards();
     }
 
@@ -530,8 +587,8 @@ public sealed partial class DiscoverViewModel : ObservableObject
         string? prev = SelectedScope?.Kind;
         ScopeOptions.Clear();
         if (caps.SearchTracks) ScopeOptions.Add(new("track", ToolUtils.GetString("DiscoverScopeTracks")));
-        if (caps.SearchAlbums) ScopeOptions.Add(new("album", ToolUtils.GetString("DiscoverScopeAlbums")));
         if (caps.SearchArtists) ScopeOptions.Add(new("artist", ToolUtils.GetString("DiscoverScopeArtists")));
+        if (caps.SearchAlbums) ScopeOptions.Add(new("album", ToolUtils.GetString("DiscoverScopeAlbums")));
         if (caps.SearchPlaylists) ScopeOptions.Add(new("playlist", ToolUtils.GetString("DiscoverScopePlaylists")));
         if (caps.LiveStreams) ScopeOptions.Add(new("radio", ToolUtils.GetString("DiscoverScopeRadio")));
         // 保留旧版单源的默认单曲入口，不为没有参与者的全局搜索虚构分类。
@@ -539,6 +596,8 @@ public sealed partial class DiscoverViewModel : ObservableObject
             ScopeOptions.Add(new("track", ToolUtils.GetString("DiscoverScopeTracks")));
         SelectedScope = ScopeOptions.FirstOrDefault(s => s.Kind == prev) ?? ScopeOptions.FirstOrDefault();
         OnPropertyChanged(nameof(NeedsSearchSource));
+        OnPropertyChanged(nameof(HasMultipleScopes));
+        OnPropertyChanged(nameof(ScopeOptions));
     }
 
     private static OnDemandCapabilities CombineCapabilities(List<OnlineSourceEntry> entries)
@@ -644,7 +703,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             }
 
             foreach (var sec in sections) BrowseSections.Add(sec);
-            if (errors.Count > 0 && sections.Count == 0) ErrorMessage = string.Join(" · ", errors);
+            if (errors.Count > 0) ErrorMessage = string.Join(" · ", errors);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally
@@ -701,7 +760,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
                         group.NextCursor,
                         group.ErrorMessage,
                         showViewAllButton: items.Count > 0,
-                        ViewAllFromSourceCommand));
+                        ViewAllFromSourceCommand) { ShowSourceName = true });
                 }
             }
             LoadMoreSearchCommand.NotifyCanExecuteChanged();
@@ -727,6 +786,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         var cts = ReplaceLoadMoreCts();
         var token = cts.Token;
         IsLoadingMore = true;
+        ErrorMessage = "";
         LoadMoreSearchCommand.NotifyCanExecuteChanged();
         try
         {
@@ -962,6 +1022,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         var cts = ReplaceLoadMoreCts();
         var token = cts.Token;
         IsLoadingMore = true;
+        ErrorMessage = "";
         LoadMoreDetailCommand.NotifyCanExecuteChanged();
         try
         {
@@ -1066,6 +1127,8 @@ public sealed partial class DiscoverViewModel : ObservableObject
 
     private void NotifyDetailCommands()
     {
+        OnPropertyChanged(nameof(HasDetailActions));
+        OnPropertyChanged(nameof(ShowEmptyDetail));
         LoadMoreDetailCommand.NotifyCanExecuteChanged();
         PlayAllDetailCommand.NotifyCanExecuteChanged();
         QueueAllDetailNextCommand.NotifyCanExecuteChanged();

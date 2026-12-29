@@ -1,3 +1,13 @@
+## 2026-12-29 重设发现页并对齐播放栏云图标
+
+- `View/DiscoverPage.xaml(.cs)`、`ViewModel/Pages/DiscoverViewModel.cs` 和 `Strings/` 按来源能力显示分类页签，整合搜索与来源选择，调整浏览、结果和详情布局，补齐空结果及重试提示。
+- `Services/LibraryNavigationService.cs`、`View/MainPage.xaml.cs` 允许从发现页无来源提示直接进入音乐来源管理。
+- `View/MainPage.xaml(.cs)` 修复主播放栏缺少音频格式信息时云图标偏右，常规和紧凑布局均与曲目信息左对齐，同步更新 `_tools/LocalControlsUiRegression/` 布局回归。
+
+## 2026-12-29 移除 LX 维基共享资源示例
+
+- `docs/SourcePluginSamples/` 移除仅含三条固定录音的 `lx-commons`。已安装的副本不受影响。
+
 ## 2026-12-29 在线搜索联想与 LX 点播
 
 - `docs/SourcePluginSamples/lx-online/` 和 `archive-audio/` 分别接入酷我与互联网档案馆的在线检索，可从歌手、专辑详情进入曲目列表。酷我插件采用 pdone 收录的杰翔脚本的酷我分支。

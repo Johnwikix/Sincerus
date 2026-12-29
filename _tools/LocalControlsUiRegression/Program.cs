@@ -160,7 +160,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         // MainPage applies these margins in CompactModeChanged.
         foreach (string name in new[] { "MusicTitleScroll", "MusicAlbumButton", "MusicAuthorButton" })
             ((FrameworkElement)grid.FindName(name)).Margin = new Thickness(8, 0, 4, 0);
-        ((TextBlock)grid.FindName("MusicInfoTextBlock")).Margin = new Thickness(9, 0, 6, 0);
+        ((Grid)grid.FindName("MusicInfoRow")).Margin = new Thickness(9, 0, 0, 0);
+        ((TextBlock)grid.FindName("MusicInfoTextBlock")).Margin = new Thickness(0, 0, 6, 0);
+        var cloud = (FontIcon)grid.FindName("RemoteSourceIcon");
+        cloud.Glyph = "\uE753";
+        cloud.Margin = new Thickness(8, 0, 0, 0);
         host.Children.Add(grid);
         await Wait(() => grid.IsLoaded && grid.ActualHeight > 0, "playback information layout");
         grid.UpdateLayout();
@@ -189,6 +193,16 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
                 && VisibleWidth(text) > 0 && text.ActualHeight <= button.ActualHeight,
                 $"{name} uses fixed-size text inside the button ({VisibleWidth(text):F2} × {text.ActualHeight:F2} DIP)");
         }
+        // XamlReader strips the compiled bindings. Apply their empty remote state to the same layout.
+        double formatLeft = format.TransformToVisual(grid).TransformPoint(default).X;
+        format.Text = "";
+        format.Visibility = Visibility.Collapsed;
+        ((Border)badges.Content).Visibility = Visibility.Collapsed;
+        cloud.Margin = default;
+        grid.UpdateLayout();
+        double cloudLeft = cloud.TransformToVisual(grid).TransformPoint(default).X;
+        Check(cloud.ActualWidth > 0 && Math.Abs(cloudLeft - formatLeft) < 0.5,
+            $"Cloud without audio metadata uses the format column's left edge ({cloudLeft:F2} DIP)");
         await RemoveAsync(host, grid);
     }
 

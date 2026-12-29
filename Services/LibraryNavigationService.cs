@@ -21,6 +21,7 @@ public sealed class LibraryNavigationService(Func<MainPage> getShell, ILogger<Li
     public void ShowPlayingDetail() => getShell().NavigateToPlayingDetailPage();
 
     public void ShowFolders() => getShell().NavigateToFoldersPage();
+    public void ShowMusicSources() => getShell().NavigateToMusicSourcesPage();
 
     public void Back() => getShell().CurrentLibraryPage?.BackButton();
 

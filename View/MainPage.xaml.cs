@@ -105,7 +105,8 @@ namespace WinUIMusicPlayer.View
                 MusicTitleScroll.Margin = textMargin;
                 MusicAlbumButton.Margin = textMargin;
                 MusicAuthorButton.Margin = textMargin;
-                MusicInfoTextBlock.Margin = compact ? new Thickness(9, 0, 6, 0) : new Thickness(12, 0, 10, 0);
+                MusicInfoRow.Margin = new Thickness(compact ? 9 : 12, 0, 0, 0);
+                MusicInfoTextBlock.Margin = new Thickness(0, 0, compact ? 6 : 10, 0);
             };
             MainPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
                 PlaybackBarOverflowMenuBuilder.Populate(
@@ -173,6 +174,14 @@ namespace WinUIMusicPlayer.View
             }
         }
 
+        // 仅云端曲目需要让出空格式文本的位置。本地曲目仍保留原有行高。
+        private Visibility MusicInfoVisibility(string? format, bool isRemote)
+            => isRemote ? BindUtils.NonEmptyTextVisibility(format) : Visibility.Visible;
+
+        // MQA 标记可以先于音频格式信息到达。
+        private Thickness RemoteSourceMargin(Visibility formatVisibility, bool isMqa)
+            => isMqa || formatVisibility == Visibility.Visible ? new Thickness(8, 0, 0, 0) : default;
+
         private static Page CreateBrowsePage(Type type)
         {
             if (type == typeof(HomePage)) return new HomePage();
@@ -200,6 +209,8 @@ namespace WinUIMusicPlayer.View
             }
             NavigateTo(typeof(HomePage));
         }
+
+        internal void NavigateToMusicSourcesPage() => NavigateToStartupEntry("AddFolder");
 
         private void NavigateToStartupEntry(string entry)
         {

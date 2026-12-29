@@ -3981,14 +3981,41 @@ Sunucu: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Kaynak eklentisi zaman aşımına uğradı.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Kaynak eklentisi bellek sınırını aştı.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Yetkisiz bir alan adına veya kısıtlı ağ adresine yapılan istek engellendi.</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>Çevrimiçi müzik ara</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>Çevrimiçi kaynak</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Ses kalitesi</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>Arama kategorisi</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>Aç</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>Müzik kaynaklarını yönet</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>Henüz içerik yok</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>Yeniden dene</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>Yükleniyor</value>
+  </data>
   <data name="DiscoverAllSources" xml:space="preserve">
     <value>Tüm çevrimiçi kaynaklar</value>
   </data>
   <data name="DiscoverEmptySubtitle" xml:space="preserve">
-    <value>Müzik Kaynakları bölümünden bir çevrimiçi arama veya radyo eklentisi etkinleştirin.</value>
+    <value>Müzik aramak ve radyo dinlemek için çevrimiçi bir kaynak ekleyin veya etkinleştirin.</value>
   </data>
   <data name="DiscoverEmptyTitle" xml:space="preserve">
-    <value>Etkin çevrimiçi keşif kaynağı yok</value>
+    <value>Etkin çevrimiçi kaynak yok</value>
   </data>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>Favorilere ekle / Sabitle</value>
@@ -4007,9 +4034,6 @@ Sunucu: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Sıradaki olarak çal</value>
-  </data>
-  <data name="DiscoverPlayOrOpen" xml:space="preserve">
-    <value>Çal veya aç</value>
   </data>
   <data name="DiscoverQualityAuto" xml:space="preserve">
     <value>Otomatik kalite</value>
@@ -4033,13 +4057,13 @@ Sunucu: {1}</value>
     <value>Parçalar</value>
   </data>
   <data name="DiscoverChooseSearchSource" xml:space="preserve">
-    <value>Genel arama için uygun kaynak yok. Arama yapmak için yukarıdan bir kaynak seçin.</value>
+    <value>Arama yapmak için bir kaynak seçin.</value>
   </data>
   <data name="DiscoverNoMatches" xml:space="preserve">
     <value>Eşleşen sonuç bulunamadı.</value>
   </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
-    <value>Çevrimiçi parça, albüm, sanatçı, liste veya radyo ara...</value>
+    <value>Anahtar sözcük girin</value>
   </data>
   <data name="DiscoverViewMore" xml:space="preserve">
     <value>Daha fazla</value>

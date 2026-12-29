@@ -3981,14 +3981,41 @@ Server: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Zeitüberschreitung bei der Ausführung des Quellen-Plugins.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Das Quellen-Plugin hat sein Speicherlimit überschritten.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Anfrage an einen nicht autorisierten Host oder eine eingeschränkte Netzwerkadresse wurde blockiert.</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>Online nach Musik suchen</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>Onlinequelle</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Audioqualität</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>Suchkategorie</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>Öffnen</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>Musikquellen verwalten</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>Noch keine Inhalte</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>Erneut versuchen</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>Wird geladen</value>
+  </data>
   <data name="DiscoverAllSources" xml:space="preserve">
     <value>Alle Online-Quellen</value>
   </data>
   <data name="DiscoverEmptySubtitle" xml:space="preserve">
-    <value>Installiere und aktiviere ein Online-Such- oder Radio-Plugin unter Musikquellen.</value>
+    <value>Füge eine Onlinequelle hinzu oder aktiviere sie, um Musik zu suchen und Radio zu hören.</value>
   </data>
   <data name="DiscoverEmptyTitle" xml:space="preserve">
-    <value>Keine Online-Entdeckungsquellen aktiviert</value>
+    <value>Keine Onlinequelle aktiviert</value>
   </data>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>Favorit / Sender anpinnen</value>
@@ -4007,9 +4034,6 @@ Server: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Als Nächstes abspielen</value>
-  </data>
-  <data name="DiscoverPlayOrOpen" xml:space="preserve">
-    <value>Abspielen oder öffnen</value>
   </data>
   <data name="DiscoverQualityAuto" xml:space="preserve">
     <value>Auto-Qualität</value>
@@ -4033,13 +4057,13 @@ Server: {1}</value>
     <value>Titel</value>
   </data>
   <data name="DiscoverChooseSearchSource" xml:space="preserve">
-    <value>Keine Quellen für die globale Suche verfügbar. Wähle oben eine Quelle für die direkte Suche aus.</value>
+    <value>Wähle für die Suche eine Quelle aus.</value>
   </data>
   <data name="DiscoverNoMatches" xml:space="preserve">
     <value>Keine Treffer gefunden.</value>
   </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
-    <value>Online-Titel, Alben, Künstler, Playlists oder Radio suchen...</value>
+    <value>Suchbegriff eingeben</value>
   </data>
   <data name="DiscoverViewMore" xml:space="preserve">
     <value>Mehr anzeigen</value>

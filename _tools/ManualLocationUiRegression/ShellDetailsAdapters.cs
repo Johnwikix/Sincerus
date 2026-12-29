@@ -45,6 +45,7 @@ public sealed partial class MainPage : Page
         NavigationViewControl.MenuItems.Add(new NavigationViewItem { Tag = "MusicBrowse", Content = "Library" });
         Content = MainFrame;
     }
+    internal void NavigateToMusicSourcesPage() => throw new NotSupportedException();
     public void NavigateToPlayingDetailPage() => ReturnedToPlaying++;
     public void NavigatebackToMusicBrowsePage()
     {

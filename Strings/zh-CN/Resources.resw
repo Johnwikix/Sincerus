@@ -3980,14 +3980,41 @@ SHA-256：{5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>来源插件执行超时。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>来源插件超出内存限额。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>已拦截插件访问未授权域名或受限网络地址。</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>搜索在线音乐</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>在线来源</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>音质</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>搜索类别</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>管理音乐来源</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>这里还没有内容</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>正在加载</value>
+  </data>
   <data name="DiscoverAllSources" xml:space="preserve">
     <value>全部在线源</value>
   </data>
   <data name="DiscoverEmptySubtitle" xml:space="preserve">
-    <value>请在「音乐来源」页安装并启用在线搜索或电台来源插件。</value>
+    <value>添加或启用在线来源，即可搜索音乐和收听电台。</value>
   </data>
   <data name="DiscoverEmptyTitle" xml:space="preserve">
-    <value>暂无已启用的在线发现源</value>
+    <value>尚未启用在线来源</value>
   </data>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>收藏 / 固定电台</value>
@@ -4006,9 +4033,6 @@ SHA-256：{5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>下一首播放</value>
-  </data>
-  <data name="DiscoverPlayOrOpen" xml:space="preserve">
-    <value>播放或打开</value>
   </data>
   <data name="DiscoverQualityAuto" xml:space="preserve">
     <value>自动音质</value>
@@ -4032,13 +4056,13 @@ SHA-256：{5}
     <value>单曲</value>
   </data>
   <data name="DiscoverChooseSearchSource" xml:space="preserve">
-    <value>没有可参与全局搜索的来源。请在上方选择一个来源后搜索。</value>
+    <value>请选择一个来源以开始搜索。</value>
   </data>
   <data name="DiscoverNoMatches" xml:space="preserve">
     <value>未找到匹配的结果。</value>
   </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
-    <value>搜索在线单曲、专辑、艺术家、歌单或电台...</value>
+    <value>输入关键词</value>
   </data>
   <data name="DiscoverViewMore" xml:space="preserve">
     <value>查看更多</value>

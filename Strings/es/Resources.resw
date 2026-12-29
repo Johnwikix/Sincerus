@@ -3981,14 +3981,41 @@ Servidor: {1}</value>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Se agotó el tiempo de ejecución del complemento de origen.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>El complemento de origen superó su límite de memoria.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Se bloqueó una solicitud a un host no autorizado o a una dirección de red restringida.</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>Buscar música en línea</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>Fuente en línea</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Calidad de audio</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>Categoría de búsqueda</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>Gestionar fuentes de música</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>Aún no hay contenido</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>Cargando</value>
+  </data>
   <data name="DiscoverAllSources" xml:space="preserve">
     <value>Todas las fuentes en línea</value>
   </data>
   <data name="DiscoverEmptySubtitle" xml:space="preserve">
-    <value>Instala y activa un complemento de búsqueda en línea o radio en Fuentes de música.</value>
+    <value>Añade o activa una fuente en línea para buscar música y escuchar la radio.</value>
   </data>
   <data name="DiscoverEmptyTitle" xml:space="preserve">
-    <value>No hay fuentes en línea activas</value>
+    <value>No hay fuentes en línea activadas</value>
   </data>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>Favorito / Fijar emisora</value>
@@ -4007,9 +4034,6 @@ Servidor: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Reproducir a continuación</value>
-  </data>
-  <data name="DiscoverPlayOrOpen" xml:space="preserve">
-    <value>Reproducir o abrir</value>
   </data>
   <data name="DiscoverQualityAuto" xml:space="preserve">
     <value>Calidad automática</value>
@@ -4033,13 +4057,13 @@ Servidor: {1}</value>
     <value>Canciones</value>
   </data>
   <data name="DiscoverChooseSearchSource" xml:space="preserve">
-    <value>No hay fuentes disponibles para la búsqueda global. Selecciona una fuente arriba para buscar en ella.</value>
+    <value>Selecciona una fuente para buscar.</value>
   </data>
   <data name="DiscoverNoMatches" xml:space="preserve">
     <value>No se encontraron resultados.</value>
   </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
-    <value>Buscar canciones, álbumes, artistas, listas o radio en línea...</value>
+    <value>Escribe una palabra clave</value>
   </data>
   <data name="DiscoverViewMore" xml:space="preserve">
     <value>Ver más</value>

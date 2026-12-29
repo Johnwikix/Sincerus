@@ -3981,14 +3981,41 @@ SHA-256: {5}
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>ソースプラグインの実行がタイムアウトしました。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>ソースプラグインがメモリ上限を超えました。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>未許可のホストまたは制限されたネットワークアドレスへのリクエストをブロックしました。</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>オンラインで音楽を検索</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>オンラインソース</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>音質</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>検索カテゴリ</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>開く</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>音楽ソースを管理</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>まだコンテンツがありません</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>読み込み中</value>
+  </data>
   <data name="DiscoverAllSources" xml:space="preserve">
     <value>すべてのオンラインソース</value>
   </data>
   <data name="DiscoverEmptySubtitle" xml:space="preserve">
-    <value>「音楽ソース」でオンライン検索またはラジオプラグインを追加して有効にしてください。</value>
+    <value>オンラインソースを追加または有効にすると、音楽を検索したりラジオを聴いたりできます。</value>
   </data>
   <data name="DiscoverEmptyTitle" xml:space="preserve">
-    <value>有効なオンライン発見ソースがありません</value>
+    <value>有効なオンラインソースがありません</value>
   </data>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>お気に入り / ラジオを固定</value>
@@ -4007,9 +4034,6 @@ SHA-256: {5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>次に再生</value>
-  </data>
-  <data name="DiscoverPlayOrOpen" xml:space="preserve">
-    <value>再生または開く</value>
   </data>
   <data name="DiscoverQualityAuto" xml:space="preserve">
     <value>自動音質</value>
@@ -4033,13 +4057,13 @@ SHA-256: {5}
     <value>トラック</value>
   </data>
   <data name="DiscoverChooseSearchSource" xml:space="preserve">
-    <value>全体検索に使えるソースがありません。上で検索先のソースを選択してください。</value>
+    <value>検索するソースを選択してください。</value>
   </data>
   <data name="DiscoverNoMatches" xml:space="preserve">
     <value>一致する結果はありません。</value>
   </data>
   <data name="DiscoverSearchPlaceholder" xml:space="preserve">
-    <value>オンラインの曲、アルバム、アーティスト、ラジオを検索...</value>
+    <value>キーワードを入力</value>
   </data>
   <data name="DiscoverViewMore" xml:space="preserve">
     <value>もっと見る</value>
