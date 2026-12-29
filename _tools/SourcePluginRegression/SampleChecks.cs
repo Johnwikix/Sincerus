@@ -1,5 +1,8 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
+using WinUIMusicPlayer.Model;
 using Jint;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.SourcePlugins;
@@ -9,44 +12,72 @@ namespace SourcePluginRegression;
 internal static class SampleChecks
 {
     private static readonly Version Host = new(1, 5, 0, 0);
-    private static readonly Dictionary<string, string[]> Exports = new()
-    {
-        ["openlist"] = ["authenticate", "probe", "listDirectory", "resolveStream", "resolveCover"],
-        ["official.radiobrowser"] = ["authenticate", "probe", "browse", "search", "getTrack", "resolveStream"],
-        ["sample.stream-resolver"] = ["authenticate", "probe", "resolveByMetadata"],
-        ["sincerus.lx.kuwo"] = ["probe", "suggest", "search", "getCollection", "getTrack", "resolveStream"],
-        ["sincerus.archive.audio"] = ["probe", "suggest", "search", "getCollection", "getTrack", "resolveStream"],
-        ["official.jamendo"] = ["authenticate", "probe", "browse", "search", "getCollection", "getTrack", "resolveStream"]
-    };
+    private const string LxId = "sincerus.lx.kuwo";
 
     internal static void Run(string repoRoot, string scratch)
     {
         string root = Path.Combine(repoRoot, "docs", "SourcePluginSamples");
         var scan = new SourcePluginScanner(Host).Scan(root);
-        Check(scan.Payloads.Count == Exports.Count + 2 && scan.Descriptors.All(x => x.Status == MusicSourceProviderStatus.Ready),
-            "all independent sample packages scan without collision");
-        foreach (var (id, names) in Exports) CheckSymbols(scan.Payloads[id], names, null);
-        CheckGuide(repoRoot, scan.Payloads["sincerus.archive.audio.v3"]);
-        foreach (bool archive in new[] { false, true })
+        Check(scan.Payloads.Count == 2 && scan.Descriptors.All(x => x.Status == MusicSourceProviderStatus.Ready),
+            "OpenList and LX are the only samples");
+        var openlist = scan.Payloads["openlist"];
+        Check(openlist.Descriptor is { CatalogMode: SourceCatalogMode.Tree, Layout: null }, "OpenList uses native UI");
+        CheckSymbols(openlist, ["authenticate", "probe", "listDirectory", "resolveStream", "resolveCover"], null);
+        var current = scan.Payloads[LxId];
+        CheckGuide(repoRoot, current);
+        Check(current.Descriptor is { SchemaVersion: 3, CatalogMode: SourceCatalogMode.OnDemand,
+            Layout: DiscoverLayout { IsValid: true } }, "LX v3 package");
+        var layout = (DiscoverLayout)current.Descriptor.Layout!;
+        Check(layout.Diagnostics.IsEmpty && layout.Pages.Keys.ToHashSet().SetEquals(
+            ["home", "search", "node", "artist", "album", "playlist"]), "all six LX routes compile");
+        var sections = layout.Pages["home"].Blocks.OfType<DiscoverLayoutItems>().Single();
+        Check(sections.Overrides.Select(x => x.SectionId).SequenceEqual(["mixes", "quiet", "cinema", "voices"]) &&
+            layout.Pages["search"].SearchOrder.SequenceEqual(["track", "playlist", "album", "artist"]),
+            "home sections and inherited search order");
+        CheckSymbols(current, ["probe", "browse", "suggest", "search", "getCollection", "getTrack", "resolveStream"], Kuwo);
+        VerifyUpgrade(root, scratch);
+    }
+
+    // Explicit opt-in. Exercise the actual provider, transport and DTOs without opening media.
+    internal static async Task CheckOnlineAsync(string repoRoot)
+    {
+        var scan = new SourcePluginScanner(Host).Scan(Path.Combine(repoRoot, "docs", "SourcePluginSamples"));
+        using var proxy = new HostHttpProxy();
+        using var pool = new JintPluginRuntimePool(proxy, NullLogger.Instance);
+        var provider = new JintMusicSourceProvider(scan.Payloads[LxId], pool, proxy);
+        var source = new WebDavSource
         {
-            string folder = archive ? "archive-audio" : "jamendo";
-            string id = archive ? "sincerus.archive.audio" : "official.jamendo";
-            var current = scan.Payloads[id + ".v3"];
-            var legacy = scan.Payloads[id];
-            Check(File.ReadAllBytes(Path.Combine(root, folder, "source.js")).AsSpan().SequenceEqual(
-                File.ReadAllBytes(Path.Combine(root, folder + "-v3", "source.js"))) &&
-                legacy.Descriptor is { SchemaVersion: 2, Layout: null } &&
-                current.Descriptor is { SchemaVersion: 3, Layout: DiscoverLayout { IsValid: true } } &&
-                legacy.Descriptor.PermissionsHash == current.Descriptor.PermissionsHash,
-                folder + " v3 uses the unchanged script and permission set");
-            var layout = (DiscoverLayout)current.Descriptor.Layout!;
-            string[] routes = archive ? ["home", "search", "album", "artist"] :
-                ["home", "search", "node", "artist", "album", "playlist"];
-            Check(layout.Diagnostics.IsEmpty && routes.ToHashSet().SetEquals(layout.Pages.Keys) &&
-                layout.Pages["home"].Data == (archive ? "none" : "browse"),
-                folder + " v3 compiled " + routes.Length + " routes on 1.5.0");
-            CheckSymbols(current, Exports[id], archive ? Archive : Jamendo);
-            VerifyUpgrade(root, scratch, folder, id, legacy.Descriptor);
+            Id = 1, Kind = RemoteSourceKind.Plugin, ProviderId = LxId, Enabled = true,
+            ApprovedPermissionsHash = provider.Descriptor.PermissionsHash
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var token = timeout.Token;
+        var session = await provider.AuthenticateAsync(new SourceConnectionContext(source,
+            new Dictionary<string, string>(), new Dictionary<string, string>(), "test", "zh-CN"), token);
+        await provider.ProbeAsync(session, token);
+        var home = await provider.BrowseAsync(session, null, null, 20, token);
+        Check(home.Sections?.Count == 4, "live home has four sections");
+        foreach (var section in home.Sections!)
+        {
+            var page = await provider.BrowseAsync(session, section.MoreNodeId, null, 20, token);
+            Check(page.Items.Count > 0 && page.NextCursor != null, "live directory " + section.Id);
+            var more = await provider.BrowseAsync(session, section.MoreNodeId, page.NextCursor, 10, token);
+            Check(more.Items.Count > 0 && page.Items[0].Id != more.Items[0].Id, "live pagination " + section.Id);
+        }
+        foreach (var (kind, query) in new[] { ("track", "白噪音"), ("album", "电影原声"), ("playlist", "钢琴"), ("artist", "陈奕迅") })
+        {
+            var terms = await provider.SuggestAsync(session, query, kind, 5, token);
+            var hits = await provider.SearchAsync(session, query, kind, null, 20, token);
+            Check(terms.Count > 0 && hits.Items.Count > 0 && hits.Items[0].Kind == kind, "live search and suggestions " + kind);
+            var first = hits.Items[0];
+            if (kind == "track")
+            {
+                var item = await provider.GetTrackAsync(session, first.Id, token);
+                Check(item?.Id == first.Id, "live track identity");
+                continue;
+            }
+            var detail = await provider.GetCollectionAsync(session, kind, first.Id, null, 20, token);
+            Check(detail.Meta.Id == first.Id && detail.Tracks.Count > 0, "live collection " + kind);
         }
     }
 
@@ -57,19 +88,16 @@ internal static class SampleChecks
             .Split("\u0060\u0060\u0060json\n").Skip(1).Select(block => block.Split("\n\u0060\u0060\u0060")[0]).ToArray();
         using var fragment = JsonDocument.Parse(blocks.Single(json => json.Contains("\"schemaVersion\"")));
         string template = blocks.Single(json => json.Contains("\"pages\""));
-        foreach (var folder in new[] { "archive-audio-v3", "jamendo-v3" })
-        {
-            using var actual = JsonDocument.Parse(File.ReadAllText(Path.Combine(docs, "SourcePluginSamples", folder, "manifest.json")));
-            Check(fragment.RootElement.EnumerateObject().Count() == 4 &&
-                fragment.RootElement.EnumerateObject().All(field =>
-                    JsonElement.DeepEquals(field.Value, actual.RootElement.GetProperty(field.Name))),
-                folder + " manifest matches guide");
-        }
+        using var actual = JsonDocument.Parse(File.ReadAllText(Path.Combine(docs, "SourcePluginSamples", "lx-online", "manifest.json")));
+        Check(fragment.RootElement.EnumerateObject().Count() == 4 &&
+            fragment.RootElement.EnumerateObject().All(field =>
+                JsonElement.DeepEquals(field.Value, actual.RootElement.GetProperty(field.Name))),
+            "LX manifest matches guide");
         var layout = DiscoverLayoutCompiler.Compile(Encoding.UTF8.GetBytes(template),
             sample.Descriptor.Capabilities.EffectiveOnDemand, sample.EffectiveExportedNames);
         Check(layout.Pages.Count == 3 && layout.Diagnostics.IsEmpty &&
             layout.Pages["home"].Data == "none" && layout.Pages["search"].Data == "search" &&
-            layout.Pages["album"].Data == "collection", "guide compiles three pages with the Archive v3 capabilities");
+            layout.Pages["album"].Data == "collection", "guide compiles three pages with the LX v3 capabilities");
     }
 
     // No CLR, sockets, credentials or external script imports. Host replies exist only as local JS data.
@@ -107,26 +135,33 @@ internal static class SampleChecks
         finally { constraint.EndInvocation(); }
     }
 
-    // A publisher can keep its existing ID. The two installable example variants intentionally do not share it.
-    private static void VerifyUpgrade(string samples, string scratch, string folder, string id, MusicSourceProviderDescriptor expected)
+    private static void VerifyUpgrade(string samples, string scratch)
     {
+        const string folder = "lx-online";
+        const string id = LxId;
         string root = Path.Combine(scratch, "swap-" + folder);
         string package = Directory.CreateDirectory(Path.Combine(root, folder)).FullName;
         var scanner = new SourcePluginScanner(Host);
-        void Write(string file, bool modern)
-        {
-            var text = File.ReadAllText(Path.Combine(samples, modern ? folder + "-v3" : folder, file));
-            if (modern && file == "manifest.json") text = text.Replace(id + ".v3", id);
-            File.WriteAllText(Path.Combine(package, file), text);
-        }
-        Write("source.js", false);
-        Write("manifest.json", false);
+        foreach (var script in Directory.GetFiles(Path.Combine(samples, folder), "*.js"))
+            File.Copy(script, Path.Combine(package, Path.GetFileName(script)));
+        string file = Path.Combine(package, "manifest.json");
+        var modern = File.ReadAllText(Path.Combine(samples, folder, "manifest.json"));
+        var legacy = JsonNode.Parse(modern)!.AsObject();
+        legacy["schemaVersion"] = 2;
+        legacy.Remove("minHostVersion");
+        legacy.Remove("ui");
+        var caps = legacy["capabilities"]!["onDemand"]!.AsObject();
+        caps.Remove("browse");
+        caps.Remove("searchPlaylists");
+        string previous = legacy.ToJsonString();
+        File.WriteAllText(file, previous);
         var v2 = scanner.Scan(root);
-        Write("manifest.json", true);
-        Write("ui.json", true);
+        var expected = v2.Payloads[id].Descriptor;
+        File.WriteAllText(file, modern);
+        File.Copy(Path.Combine(samples, folder, "ui.json"), Path.Combine(package, "ui.json"));
         var v3 = scanner.Scan(root, v2.SnapshotByFolder);
         var descriptor = v3.Payloads[id].Descriptor;
-        Check(v2.Payloads[id].Descriptor.ContentHash == expected.ContentHash &&
+        Check(expected is { SchemaVersion: 2, Layout: null } &&
             descriptor.Layout is DiscoverLayout { IsValid: true } && descriptor.AcceptsApproval(expected.PermissionsHash) &&
             !descriptor.AcceptsApproval("") && descriptor.ContentHash != expected.ContentHash &&
             new SourcePluginScanner(new Version(1, 4, 99)).Scan(root).Descriptors.Single().Status ==
@@ -137,7 +172,7 @@ internal static class SampleChecks
         var invalid = damaged.Payloads[id].Descriptor;
         Check(invalid.Layout is DiscoverLayout { IsValid: false } && invalid.ExecutionHash == descriptor.ExecutionHash &&
             invalid.Status == MusicSourceProviderStatus.Ready, folder + " invalid layout leaves native mode available");
-        Write("manifest.json", false);
+        File.WriteAllText(file, previous);
         File.Delete(Path.Combine(package, "ui.json"));
         var rollback = scanner.Scan(root, damaged.SnapshotByFolder).Payloads[id].Descriptor;
         Check(rollback is { SchemaVersion: 2, Layout: null } && rollback.ContentHash == expected.ContentHash &&
@@ -150,45 +185,61 @@ internal static class SampleChecks
         Console.WriteLine("PASS R02 " + message);
     }
 
-    private const string Archive = """
-        const metadata = {identifier:"field-note",title:"Field",creator:"Park",mediatype:"audio",
-                          licenseurl:"https://creativecommons.org/publicdomain/zero/1.0/"};
-        const file = {name:"note.mp3",sha1:"b".repeat(40),length:3};
-        const ctx = {http:{request: async ({url}) => ({ok:true,text:JSON.stringify(url.includes("/metadata/") ?
-          {metadata,files:[file]} : {response:{docs:[metadata], numFound:1}})})}};
-        const query = {kind:"track",query:"Field",pageSize:20,limit:8};
-        const terms = await plugin.suggest(ctx,query);
-        const song = (await plugin.search(ctx,query)).items[0];
-        const check = async (kind,query) => {
-          const item = (await plugin.search(ctx,{kind,query,pageSize:20})).items[0];
-          const group = await plugin.getCollection(ctx,{kind,collectionId:item.id,pageSize:20});
-          return group.meta.id === item.id && group.tracks[0].id === song.id;
-        };
-        const resolved = await plugin.resolveStream(ctx,{trackId:song.id});
-        return terms.items[0] === "Field" && await check("album","Field") && await check("artist","Park") &&
-          resolved.url.endsWith("/field-note/note.mp3");
-        """;
-
-    private const string Jamendo = """
-        const song = {id:"track-one",name:"Field",artist_name:"Park",album_id:"album-one",audio:"https://test.invalid/never-opened"};
-        const ctx = {http:{request: async ({url}) => {
-          const kind = url.split("/v3.0/")[1].split("/")[0];
-          const item = kind === "tracks" ? song : {id:kind.slice(0,-1)+"-one",name:"Park",tracks:[song]};
-          return {ok:true,text:JSON.stringify({results:[item]})};
+    private const string Kuwo = """
+        const song = {musicrid:"MUSIC_42",name:"Rain",artist:"Forest",albumid:7};
+        const artist = {id:3,name:"Forest",musicNum:25};
+        const album = {albumid:7,name:"Sky",musicList:[song]};
+        const mix = {playlistid:9,name:"Rain",pic:"http://img1.kuwo.cn/mix.jpg"};
+        let failing = "", lastUrl;
+        const ctx = {locale:"zh-CN",fail:code=>{throw Error(code)},http:{request: async ({url}) => {
+          lastUrl = url;
+          if (failing && url.includes(failing)) throw Error("offline");
+          let data;
+          if (url.includes("ft=music")) data = {abslist:[song],TOTAL:50};
+          else if (url.includes("ft=album")) data = {albumlist:[album],total:50};
+          else if (url.includes("ft=artist")) data = {abslist:[artist]};
+          else if (url.includes("ft=playlist")) data = {abslist:[mix]};
+          else if (url.includes("getRcmPlayList")) data = {data:{data:[mix],total:50}};
+          else if (url.includes("artistInfo")) data = {data:{artistList:[artist],total:50}};
+          else if (url.includes("artist?artistid=3")) data = {data:artist};
+          else if (url.includes("artistMusic")) data = {data:{list:[song]}};
+          else if (url.includes("albumInfo")) data = {data:album};
+          else if (url.includes("playListInfo?pid=9")) data = {data:{id:9,name:"Rain",musicList:[song],total:50}};
+          else if (url.includes("musicInfo?mid=42")) data = {data:song};
+          else if (url.includes("rid=42&br=320kmp3")) data = {code:200,data:{url:"http://test.kuwo.cn/song.mp3"}};
+          else throw Error("unexpected " + url);
+          return {ok:true,text:JSON.stringify(data)};
         }}};
-        const root = await plugin.browse(ctx,{nodeId:null,pageSize:20});
-        if (root.sections.map(s => s.id).join() !== "popular-tracks,featured-albums,latest-playlists") return false;
-        for (const section of root.sections.filter(s => s.moreNodeId)) {
-          const node = await plugin.browse(ctx,{nodeId:section.moreNodeId,pageSize:40});
-          if (node.items[0].id !== section.items[0].id) return false;
+        await plugin.probe(ctx);
+        const home = await plugin.browse(ctx,{});
+        if (home.sections.map(s=>s.id).join() !== "mixes,quiet,cinema,voices") throw Error("home");
+        for (const section of home.sections) {
+          const nodeId = section.moreNodeId;
+          const page = await plugin.browse(ctx,{nodeId,pageSize:10});
+          if (page.items[0].id !== section.items[0].id) throw Error(nodeId);
+          await plugin.browse(ctx,{nodeId,pageSize:20,cursor:page.nextCursor});
+          const second = ["mixes","voices"].includes(section.id) ? 2 : 1;
+          if (!lastUrl.includes("pn="+second+"&rn=10")) throw Error("cursor "+nodeId);
         }
-        for (const kind of ["album","artist","playlist"]) {
-          const item = (await plugin.search(ctx,{kind,query:"Park",pageSize:20})).items[0];
-          const group = await plugin.getCollection(ctx,{kind,collectionId:item.id,pageSize:50});
-          if (group.meta.id !== item.id || group.tracks[0].id !== song.id) return false;
+        for (const kind of ["artist","album","playlist"]) {
+          const hit = (await plugin.search(ctx,{kind,query:"Rain",pageSize:20})).items[0];
+          const group = await plugin.getCollection(ctx,{kind,collectionId:hit.id,pageSize:10});
+          if (group.meta.id !== hit.id || group.tracks[0].id !== "kw:42") throw Error(kind);
         }
-        const found = (await plugin.search(ctx,{kind:"track",query:"Field",pageSize:20})).items[0];
-        const resolved = await plugin.resolveStream(ctx,{trackId:found.id,preferredQuality:"320k"});
-        return found.id === song.id && resolved.url === song.audio;
+        if (home.sections[3].items[0].subtitle !== "25 首作品") throw Error("artist subtitle");
+        const invalid = async (input, code) => {
+          try { await plugin.browse(ctx,input); } catch (e) { return e.message === code; }
+          return false;
+        };
+        if (!await invalid({nodeId:"unknown"},"ResourceMissing") ||
+            !await invalid({nodeId:"top-artists",cursor:"3:0"},"InvalidAddress")) throw Error("invalid node or cursor");
+        const terms = await plugin.suggest(ctx,{kind:"playlist",query:"Rain",limit:5});
+        const found = await plugin.getTrack(ctx,{trackId:"kw:42"});
+        const stream = await plugin.resolveStream(ctx,{trackId:found.id,preferredQuality:"320k"});
+        failing = "artistInfo";
+        if ((await plugin.browse(ctx,{})).sections.length !== 3) throw Error("partial");
+        failing = "kuwo.cn";
+        try { await plugin.browse(ctx,{}); return false; } catch (e) { if (e.message !== "offline") throw e; }
+        return stream.url === "https://test.kuwo.cn/song.mp3" && terms.items[0] === "Rain";
         """;
 }

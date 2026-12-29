@@ -40,7 +40,7 @@ internal sealed partial class TestApp
 
             retiredRows.Add(await VisitDetailAsync(selected));
             if (i == 1) await ShotAsync("detail", 1060, true);
-            Model.CloseDetailCommand.Execute(null);
+            if (!Model.TryGoBack()) throw new InvalidOperationException("Detail back rejected.");
             if (Model.IsInDetailMode || Model.DetailTracks.Count != 0)
                 throw new InvalidOperationException("Detail was not cleared.");
             Root.UpdateLayout();
@@ -63,7 +63,7 @@ internal sealed partial class TestApp
             retired.Add(ReplacePage());
             await Task.Delay(90);
             retiredRows.Add(await VisitDetailAsync(option));
-            Model.CloseDetailCommand.Execute(null);
+            if (!Model.TryGoBack()) throw new InvalidOperationException("Detail back rejected.");
             Root.UpdateLayout();
             if (i % 10 != 0) continue;
             await DrainAsync();

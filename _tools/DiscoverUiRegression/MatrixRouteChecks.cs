@@ -1,4 +1,6 @@
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using WinUIMusicPlayer.Model;
@@ -47,8 +49,19 @@ internal sealed partial class TestApp
             Check(Model.IsInDetailMode && Model.DetailTracks.Count == 3 && Model.IsLayoutActive == useLayout &&
                 !Model.ShowLayoutWarning && Calls.Snapshot().Count(k => k.StartsWith("collection|" + entity.Item.Id + "|")) == 1,
                 $"D05 {kind} uses its own route exactly once, custom={useLayout}");
+            if (useLayout)
+            {
+                var cover = Visible(Page).OfType<MusicCoverControl>().Single(c => c.Name == "EntityCover");
+                var layer = (Grid)cover.FindName("CoverPresentation");
+                var clip = ElementCompositionPreview.GetElementVisual(layer).Clip as CompositionGeometricClip;
+                double radius = kind == "artist" ? cover.ActualWidth / 2 : 8;
+                Check(clip?.Geometry is CompositionRoundedRectangleGeometry geometry &&
+                    geometry.CornerRadius.X == radius && geometry.CornerRadius.Y == radius,
+                    $"D05 {kind} artwork clip has radius {radius}");
+            }
             if (kind == "album")
             {
+                await CheckDiscoverRowsAsync();
                 await CheckPlayAllAsync();
             }
             await CloseMatrixDetailAsync();
@@ -70,9 +83,8 @@ internal sealed partial class TestApp
 
     private async Task CloseMatrixDetailAsync()
     {
-        var back = (Button)Page.FindName("DetailBack");
-        Check(back.IsEnabled && back.Command == Model.CloseDetailCommand, "D05 detail back command is reachable");
-        back.Command.Execute(back.CommandParameter);
+        Check(Page.FindName("DetailBack") == null && MainModel.IsBackBtnEnable && Model.TryGoBack(),
+            "D05 shell back is enabled with no duplicate detail arrow");
         await UntilAsync(() => !Model.IsLoading && !Model.IsInDetailMode, "D05 detail back");
         await DrainAsync();
     }

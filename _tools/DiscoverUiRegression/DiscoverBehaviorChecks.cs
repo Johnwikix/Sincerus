@@ -61,7 +61,7 @@ internal sealed partial class TestApp
         }
         finally
         {
-            if (Model.IsInDetailMode) Model.CloseDetail();
+            if (Model.IsInDetailMode) Model.TryGoBack();
             Model.SearchGroups.Clear();
             Set(Model, nameof(Model.IsInSearchMode), false);
             Model.SearchQuery = string.Empty;
@@ -98,16 +98,14 @@ internal sealed partial class TestApp
         Root.UpdateLayout();
         await Task.Delay(180);
         await CheckActionsAsync(rows, separate[0].PreviewMusic);
-        // 精确触发绑定到 DetailBack 的生产命令，同时观察主请求和翻页的取消边界。
+        // 通过标题栏共用的返回入口，同时观察主请求和翻页的取消边界。
         Set(Model, nameof(Model.IsInDetailMode), true);
         Model.DetailTracks.Add(rows[0]);
         using var loading = (CancellationTokenSource)Invoke(Model, "ReplaceOperationCts")!;
         using var more = (CancellationTokenSource)Invoke(Model, "ReplaceLoadMoreCts")!;
         Set(Model, nameof(Model.IsLoading), true);
         Set(Model, nameof(Model.IsLoadingMore), true);
-        var back = (Button)Page.FindName("DetailBack");
-        Check(ReferenceEquals(back.Command, Model.CloseDetailCommand), "D01 detail back binding");
-        back.Command.Execute(null);
+        Check(Model.TryGoBack(), "D01 shell back handled");
         await Task.Yield();
         Check(loading.IsCancellationRequested && more.IsCancellationRequested && !Model.IsLoading && !Model.IsLoadingMore,
             "D01 detail back cancels page and pagination");

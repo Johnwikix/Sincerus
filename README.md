@@ -86,7 +86,7 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 - **在线发现与音乐来源插件**
   - 支持单一来源定制首页、搜索与详情，默认使用播放器布局。可从发现页的四格按钮启用，右键可关闭所有来源布局。
-  - [安装、布局协议与兼容说明](docs/MusicSourcePluginGuide.md) · [互联网档案馆示例](docs/SourcePluginSamples/archive-audio-v3/) · [Jamendo 示例](docs/SourcePluginSamples/jamendo-v3/)
+  - [安装、布局协议与兼容说明](docs/MusicSourcePluginGuide.md) · [LX · 酷我音乐自定义发现页](docs/SourcePluginSamples/lx-online/) · [OpenList 曲库示例](docs/SourcePluginSamples/openlist/)
 
 - 💿 **CUE 整轨专辑**
   - 本地 CUE 专辑按轨序入库，支持分轨播放、定位、标签与歌词管理，并读取同目录封面

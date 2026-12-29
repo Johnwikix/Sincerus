@@ -32,6 +32,7 @@ internal sealed partial class TestApp
         await CheckEmptyPlaylistPickerAsync();
         await PopulateLibraryAsync();
         await EnterMatrixSourceAsync();
+        if (Scenario is "matrix-active" or "matrix-off") await CheckShelfPagingAsync();
         if (Scenario == "matrix-active") await CheckLayoutSurfaceAsync();
         if (Scenario == "matrix-flat") await CheckFlatBrowseAsync();
         if (Scenario is "matrix-active" or "matrix-bad" or "matrix-off") await CheckCollectionsAsync();
@@ -149,7 +150,7 @@ internal sealed partial class TestApp
     private async Task CheckOverflowAsync(DiscoverItemViewModel row)
     {
         var favorite = BoundButton(Model.ToggleFavoriteOrPinCommand, row);
-        var tools = (StackPanel)favorite.Parent;
+        var tools = (Grid)favorite.Parent;
         var more = tools.Children.OfType<Button>().Single(button => button.Flyout is MenuFlyout);
         var menu = (MenuFlyout)more.Flyout;
         int before = State.Queue.Playing.Count;

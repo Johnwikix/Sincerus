@@ -45,6 +45,11 @@ internal static class Program
                 await ServiceLifetimeChecks.RunAsync(tempRoot);
                 return 0;
             }
+            if (args.Contains("--lx-catalog"))
+            {
+                await SampleChecks.CheckOnlineAsync(repoRoot ?? FindRepoRoot());
+                return 0;
+            }
             if (args.Contains("--samples"))
             {
                 SampleChecks.Run(repoRoot ?? FindRepoRoot(), tempRoot);
@@ -72,7 +77,7 @@ internal static class Program
             await WinUIMusicPlayer.ViewModel.Pages.DiscoverViewModel.CheckSuggestionTimingAsync();
             await TestQuarantineAndPermissionDriftAsync(tempRoot);
             await TestMockCatalogPluginEndToEndAsync(tempRoot);
-            await TestMockOnDemandAndResolverEndToEndAsync(tempRoot, repoRoot ?? FindRepoRoot());
+            await TestMockOnDemandAndResolverEndToEndAsync(tempRoot);
             await TestReviewHardeningAsync(tempRoot);
             await DirectoryPageChecks.RunAsync(tempRoot, repoRoot ?? FindRepoRoot());
             await RuntimeLifecycleChecks.RunAsync(tempRoot);
@@ -812,29 +817,9 @@ internal static class Program
         Console.WriteLine($"PASS Live OpenList E2E ({openListUrl}): auth, negative auth, probe, recursive tree walk ({discoveredFiles.Count} files incl. CJK/JP), 206 Range seek, FLAC magic check, sidecar LRC");
     }
 
-    private static async Task TestMockOnDemandAndResolverEndToEndAsync(string tempRoot, string repoRoot)
+    private static async Task TestMockOnDemandAndResolverEndToEndAsync(string tempRoot)
     {
-        // 1. Validate official Phase 2 sample plugins scan cleanly.
-        string samplesRoot = Path.Combine(repoRoot, "docs", "SourcePluginSamples");
-        var sampleScanner = new SourcePluginScanner(new Version(2, 0, 0, 0));
-        var sampleScan = sampleScanner.Scan(samplesRoot);
-        Assert(sampleScan.Payloads.ContainsKey("official.radiobrowser"), "Official Radio Browser sample plugin should scan as Ready.");
-        Assert(sampleScan.Payloads.ContainsKey("official.jamendo"), "Official Jamendo sample plugin should scan as Ready.");
-        Assert(sampleScan.Payloads.ContainsKey("sample.stream-resolver"), "Official Resolver template plugin should scan as Ready.");
-        Assert(sampleScan.Payloads["official.radiobrowser"].Descriptor.Capabilities.EffectiveOnDemand.LiveStreams, "Radio Browser should declare liveStreams=true.");
-        var jamendo = sampleScan.Payloads["official.jamendo"].Descriptor.Capabilities.EffectiveOnDemand;
-        Assert(jamendo.SearchTracks && !jamendo.Suggest, "Existing search providers must not opt in to suggestions implicitly.");
-        foreach (string id in new[] { "sincerus.lx.kuwo", "sincerus.archive.audio" })
-        {
-            var sample = sampleScan.Payloads[id];
-            Assert(sample.Descriptor.Capabilities.EffectiveOnDemand is
-                { SearchTracks: true, SearchArtists: true, SearchAlbums: true, Suggest: true }, $"Missing search capabilities: {id}");
-            foreach (string export in new[] { "probe", "suggest", "search", "getCollection", "getTrack", "resolveStream" })
-                Assert(sample.EffectiveExportedNames.Contains(export), $"{id} missing {export}.");
-        }
-        Assert(sampleScan.Payloads["sample.stream-resolver"].Descriptor.CatalogMode == SourceCatalogMode.Resolver, "Resolver template should have CatalogMode=Resolver.");
-
-        // 2. Spin up local mock HTTP server exercising browse, search, collection, track, quality stream, live radio, cover, lyrics, and metadata resolver.
+        // Spin up local mock HTTP server exercising browse, search, collection, track, quality stream, live radio, cover, lyrics, and metadata resolver.
         byte[] flacAudio = new byte[4096];
         Encoding.ASCII.GetBytes("fLaC").CopyTo(flacAudio, 0);
         for (int i = 4; i < flacAudio.Length; i++) flacAudio[i] = (byte)(i % 251);
@@ -1045,11 +1030,30 @@ internal static class Program
                     : "export function search() { return { items: [] }; }");
             }
 
-            // Copy official resolver template into temp plugin root to test it end-to-end!
-            string resDir = Path.Combine(pluginRoot, "sample.stream-resolver");
-            Directory.CreateDirectory(resDir);
-            File.Copy(Path.Combine(samplesRoot, "resolver-template", "manifest.json"), Path.Combine(resDir, "manifest.json"));
-            File.Copy(Path.Combine(samplesRoot, "resolver-template", "source.js"), Path.Combine(resDir, "source.js"));
+            // Exercise the resolver contract independently of the installed examples.
+            string resDir = Directory.CreateDirectory(Path.Combine(pluginRoot, "sample.stream-resolver")).FullName;
+            File.WriteAllText(Path.Combine(resDir, "manifest.json"), """
+                {
+                  "schemaVersion": 2, "id": "sample.stream-resolver", "version": "1.0.0",
+                  "name": { "default": "Test resolver" }, "entry": "source.js", "catalogMode": "resolver",
+                  "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true },
+                  "capabilities": { "onDemand": { "urlResolver": true, "qualities": ["flac"] } }
+                }
+                """);
+            File.WriteAllText(Path.Combine(resDir, "source.js"), """
+                export async function probe(ctx, input) {
+                  return ctx.http.request({ method: "GET", url: input.baseUri + "/health" });
+                }
+                export async function resolveByMetadata(ctx, input) {
+                  const q = input.resolverQuery;
+                  const response = await ctx.http.request({
+                    method: "POST", url: input.baseUri + "/api/resolve", contentType: "application/json",
+                    body: JSON.stringify({ ...q, quality: q.preferredQuality })
+                  });
+                  if (response.status === 404) return null;
+                  return JSON.parse(response.text);
+                }
+                """);
 
             var scan = new SourcePluginScanner(new Version(2, 0, 0, 0)).Scan(pluginRoot);
             using var proxy = new HostHttpProxy();
@@ -1143,7 +1147,7 @@ internal static class Program
             var lyrics = await odProvider.ReadLyricsAsync(odSession, "trk-1", CancellationToken.None);
             Assert(lyrics.Count == 1 && lyrics[0].Contains("trk-1"), "Online lyrics mismatch.");
 
-            // Official Resolver Template E2E (matched + unmatched)
+            // Mock Resolver E2E (matched + unmatched)
             var resProvider = new JintMusicSourceProvider(scan.Payloads["sample.stream-resolver"], pool, proxy);
             var resSource = new WebDavSource { Id = 89, Kind = RemoteSourceKind.Plugin, ProviderId = "sample.stream-resolver", BaseUri = baseUrl, Enabled = true };
             var resCtx = new SourceConnectionContext(resSource, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
@@ -1151,11 +1155,11 @@ internal static class Program
             await resProvider.ProbeAsync(resSession, CancellationToken.None);
 
             var resolvedHit = await resProvider.ResolveByMetadataAsync(resSession, new OnlineStreamMetadataQuery("Starlight", "Luna", "Orbit", 215000, "flac"), CancellationToken.None);
-            Assert(resolvedHit is { Quality: "flac", CanSeek: true } && resolvedHit.Length == flacAudio.Length, "Resolver template should match Starlight.");
+            Assert(resolvedHit is { Quality: "flac", CanSeek: true } && resolvedHit.Length == flacAudio.Length, "Mock resolver should match Starlight.");
             var resolvedMiss = await resProvider.ResolveByMetadataAsync(resSession, new OnlineStreamMetadataQuery("Unknown Song", "Nobody"), CancellationToken.None);
-            Assert(resolvedMiss is null, "Resolver template should return null on 404 miss.");
+            Assert(resolvedMiss is null, "Mock resolver should return null on 404 miss.");
 
-            Console.WriteLine("PASS Mock OnDemand + Live Radio + Official Samples + Stream Resolver E2E");
+            Console.WriteLine("PASS Mock OnDemand + Live Radio + Stream Resolver E2E");
         }
         finally
         {

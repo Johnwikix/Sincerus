@@ -15,28 +15,27 @@
         </Style>
 
         <DataTemplate x:Key="DiscoverCardTemplate" x:DataType="vm:DiscoverItemViewModel">
-            <StackPanel Width="160" Spacing="4">
+            <StackPanel Width="160" Spacing="4" Background="Transparent" controls:DiscoverItemInput.IsSurface="True">
                 <Button Padding="0" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch"
                     AutomationProperties.Name="{x:Bind ActionLabel}" ToolTipService.ToolTip="{x:Bind Title}"
                     Command="{x:Bind PrimaryActionCommand}" CommandParameter="{x:Bind}"
-                    Style="{StaticResource SubtleButtonStyle}" BorderThickness="0">
-                    <StackPanel Spacing="4">
-                        <Grid Margin="0,0,0,4">
-                            <controls:MusicCoverControl Width="160" Height="160" CornerRadius="8"
-                                EnableFadeTransition="True" Music="{x:Bind PreviewMusic}" />
-                            <Border Margin="8" Padding="6,2" MaxWidth="144" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="4"
-                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasBadge)}">
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
-                                    Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                                    TextTrimming="CharacterEllipsis" Text="{x:Bind BadgeText}" />
-                            </Border>
-                        </Grid>
-                        <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    Style="{x:Bind controls:DiscoverItemInput.CoverStyle(IsPlayable)}" Background="Transparent" BorderThickness="0">
+                    <Grid>
+                        <controls:MusicCoverControl Width="160" Height="160" CornerRadius="8"
+                            EnableFadeTransition="True" Music="{x:Bind PreviewMusic}" />
+                        <Border Margin="8" Padding="6,2" MaxWidth="144" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="4"
+                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasBadge)}">
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                TextTrimming="CharacterEllipsis" Text="{x:Bind BadgeText}" />
+                        </Border>
+                    </Grid>
                 </Button>
+                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" />
+
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -60,7 +59,7 @@
                         Command="{x:Bind ToggleFavoriteOrPinCommand}" CommandParameter="{x:Bind}"
                         ToolTipService.ToolTip="{x:Bind FavoriteActionLabel(PreviewMusic.IsFavorite), Mode=OneWay}"
                         Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanFavoriteOrPin)}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph(PreviewMusic.IsFavorite), Mode=OneWay}" />
+                        <FontIcon FontSize="14" Foreground="Red" Glyph="{x:Bind FavoriteGlyph(PreviewMusic.IsFavorite), Mode=OneWay}" />
                     </Button>
                     <Button Grid.Column="4" Style="{StaticResource DiscoverActionButton}"
                         AutomationProperties.Name="{x:Bind AlbumActionLabel}"
@@ -74,33 +73,32 @@
         </DataTemplate>
 
         <DataTemplate x:Key="DiscoverRowTemplate" x:DataType="vm:DiscoverItemViewModel">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6" BorderThickness="0"
-                    AutomationProperties.Name="{x:Bind ActionLabel}" ToolTipService.ToolTip="{x:Bind Title}"
-                    Command="{x:Bind PrimaryActionCommand}" CommandParameter="{x:Bind}"
-                    Style="{StaticResource SubtleButtonStyle}">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="*,32,32,32,32">
+                <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="10" Padding="6" Background="Transparent"
+                    controls:DiscoverItemInput.IsSurface="True" ToolTipService.ToolTip="{x:Bind Title}">
+                    <Button Padding="0" BorderThickness="0" Background="Transparent" FontSize="19"
+                        AutomationProperties.Name="{x:Bind ActionLabel}" Command="{x:Bind PrimaryActionCommand}"
+                        CommandParameter="{x:Bind}" Style="{x:Bind controls:DiscoverItemInput.CoverStyle(IsPlayable)}">
                         <controls:MusicCoverControl Width="44" Height="44" CornerRadius="5" DecodePixelSize="100"
                             Music="{x:Bind PreviewMusic}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                            <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Padding="4,0" Margin="0,0,6,0" MaxWidth="72" VerticalAlignment="Center" CornerRadius="3"
-                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasBadge)}">
-                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind BadgeText}"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                </Border>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Subtitle}"
-                                    TextTrimming="CharacterEllipsis" Visibility="{x:Bind tools:BindUtils.StringToVisibilityConverter(Subtitle)}" />
-                            </Grid>
-                        </StackPanel>
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind DurationText}" />
-                        <FontIcon Grid.Column="3" Width="20" VerticalAlignment="Center" FontSize="14" Glyph="{x:Bind PrimaryActionGlyph}" />
-                    </Grid>
-                </Button>
+                    </Button>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                        <Grid ColumnDefinitions="Auto,*">
+                            <Border Padding="4,0" Margin="0,0,6,0" MaxWidth="72" VerticalAlignment="Center" CornerRadius="3"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasBadge)}">
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind BadgeText}"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </Border>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Subtitle}"
+                                TextTrimming="CharacterEllipsis" Visibility="{x:Bind tools:BindUtils.StringToVisibilityConverter(Subtitle)}" />
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind DurationText}" />
+                </Grid>
                 <Button Grid.Column="1" Style="{StaticResource DiscoverActionButton}"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverPlayNext')}"
                     Command="{x:Bind PlayNextCommand}" CommandParameter="{x:Bind}"
@@ -120,7 +118,7 @@
                     Command="{x:Bind ToggleFavoriteOrPinCommand}" CommandParameter="{x:Bind}"
                     ToolTipService.ToolTip="{x:Bind FavoriteActionLabel(PreviewMusic.IsFavorite), Mode=OneWay}"
                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanFavoriteOrPin)}">
-                    <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph(PreviewMusic.IsFavorite), Mode=OneWay}" />
+                    <FontIcon FontSize="14" Foreground="Red" Glyph="{x:Bind FavoriteGlyph(PreviewMusic.IsFavorite), Mode=OneWay}" />
                 </Button>
                 <Button Grid.Column="4" Style="{StaticResource DiscoverActionButton}"
                     AutomationProperties.Name="{x:Bind AlbumActionLabel}"
@@ -277,26 +275,19 @@
                                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="8">
-                                                    <Grid ColumnDefinitions="48,*,Auto,Auto" ColumnSpacing="8">
-                                                        <controls:MusicCoverControl Width="48" Height="48" DecodePixelSize="100" Music="{x:Bind PreviewMusic}" />
+                                                    <Grid ColumnDefinitions="48,*,32" ColumnSpacing="8" Background="Transparent"
+                                                        controls:DiscoverItemInput.IsSurface="True">
+                                                        <Button Padding="0" Background="Transparent" Style="{StaticResource PlayHoverButtonStyle}"
+                                                            AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('IconPlay')}"
+                                                            Command="{x:Bind PlayCommand}" CommandParameter="{x:Bind}">
+                                                            <controls:MusicCoverControl Width="48" Height="48" DecodePixelSize="100" Music="{x:Bind PreviewMusic}" />
+                                                        </Button>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                                             <TextBlock FontWeight="SemiBold" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                         <Button
                                                             Grid.Column="2"
-                                                            Width="32"
-                                                            Height="32"
-                                                            Padding="0"
-                                                            AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('IconPlay')}"
-                                                            Command="{x:Bind PlayCommand}"
-                                                            CommandParameter="{x:Bind}"
-                                                            Style="{StaticResource SubtleButtonStyle}"
-                                                            ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('IconPlay')}">
-                                                            <FontIcon FontSize="14" Glyph="&#xE768;" />
-                                                        </Button>
-                                                        <Button
-                                                            Grid.Column="3"
                                                             Width="32"
                                                             Height="32"
                                                             Padding="0"
@@ -322,25 +313,26 @@
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:DiscoverSectionViewModel">
-                                            <StackPanel Spacing="10">
-                                                <Grid ColumnDefinitions="*,Auto">
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock FontSize="20" FontWeight="SemiBold" Text="{x:Bind Title}"
-                                                            TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind SourceName}"
-                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
-                                                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowSourceName)}" />
-                                                    </StackPanel>
-                                                    <Button
-                                                        Grid.Column="1"
-                                                        Command="{x:Bind OpenMoreCommand}"
-                                                        CommandParameter="{x:Bind}"
-                                                        Content="{x:Bind tools:ToolUtils.GetString('DiscoverViewMore')}"
-                                                        Style="{StaticResource SubtleButtonStyle}"
-                                                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasMore)}" />
-                                                </Grid>
-                                                <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                                                    VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                                            <controls:DiscoverShelf>
+                                                <controls:DiscoverShelf.Header>
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock FontSize="20" FontWeight="SemiBold" Text="{x:Bind Title}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind SourceName}"
+                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowSourceName)}" />
+                                                        </StackPanel>
+                                                        <Button
+                                                            Grid.Column="1"
+                                                            Command="{x:Bind OpenMoreCommand}"
+                                                            CommandParameter="{x:Bind}"
+                                                            Content="{x:Bind tools:ToolUtils.GetString('DiscoverViewMore')}"
+                                                            Style="{StaticResource SubtleButtonStyle}"
+                                                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasMore)}" />
+                                                    </Grid>
+                                                </controls:DiscoverShelf.Header>
+                                                <controls:DiscoverShelf.Rows>
                                                     <ItemsRepeater x:Name="GroupItems" Loaded="RowsLoaded"
                                                         ElementPrepared="ItemPrepared" ElementClearing="ItemClearing"
                                                         ItemTemplate="{StaticResource DiscoverCardTemplate}" ItemsSource="{x:Bind Items}">
@@ -348,8 +340,8 @@
                                                             <StackLayout Orientation="Horizontal" Spacing="16" />
                                                         </ItemsRepeater.Layout>
                                                     </ItemsRepeater>
-                                                </ScrollViewer>
-                                            </StackPanel>
+                                                </controls:DiscoverShelf.Rows>
+                                            </controls:DiscoverShelf>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
@@ -449,13 +441,8 @@
         </Grid>
 
         <Grid Grid.Row="1" RowDefinitions="Auto,*" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsInDetailMode), Mode=OneWay}">
-            <Grid Margin="24,4,24,10" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                <Button x:Name="DetailBack" Style="{StaticResource DiscoverActionButton}" Command="{x:Bind ViewModel.CloseDetailCommand}"
-                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('NavigationBack')}"
-                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('NavigationBack')}">
-                    <FontIcon FontSize="16" Glyph="&#xE72B;" />
-                </Button>
-                <ComboBox x:Name="DetailSourceBox" Grid.Column="1" MaxWidth="360"
+            <Grid Margin="24,4,24,10" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <ComboBox x:Name="DetailSourceBox" MaxWidth="360"
                     HorizontalAlignment="Stretch" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSource')}"
                     ItemsSource="{x:Bind ViewModel.SourceOptions}"
@@ -467,7 +454,7 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <Button x:Name="DetailLayoutToggle" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}"
+                <Button x:Name="DetailLayoutToggle" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.CanUseLayout), Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind ViewModel.LayoutButtonText, Mode=OneWay}"
                     ToolTipService.ToolTip="{x:Bind ViewModel.LayoutButtonText, Mode=OneWay}"
@@ -480,7 +467,7 @@
                     </Button.ContextFlyout>
                     <FontIcon FontSize="16" Glyph="&#xE8A9;" />
                 </Button>
-                <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}"
+                <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverRefresh')}"
                     ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DiscoverRefresh')}">
                     <FontIcon FontSize="16" Glyph="&#xE72C;" />

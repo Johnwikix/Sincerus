@@ -133,8 +133,7 @@ internal sealed partial class TestApp
         Check(Model.DetailTracks.Count == 1 && Calls.Count("a|collection:album|album-1|-") == 1,
             "D01 artist row opens its actual album");
         int prior = Calls.Total;
-        var back = (Button)Page.FindName("DetailBack");
-        back.Command.Execute(back.CommandParameter);
+        Check(MainModel.IsBackBtnEnable && Model.TryGoBack(), "D01 shell back from album");
         await UntilAsync(() => !Model.IsLoading && Model.DetailTracks.Count == 2 &&
             FocusedParameter() == Model.DetailTracks[0], "D01 album anchor restored");
         Check(Calls.Total == prior, "D01 album back restores both artist pages from cache");

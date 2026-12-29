@@ -210,7 +210,6 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public IAsyncRelayCommand LoadMoreDetailCommand { get; }
     public IAsyncRelayCommand PlayAllDetailCommand { get; }
     public IRelayCommand QueueAllDetailNextCommand { get; }
-    public IRelayCommand CloseDetailCommand { get; }
     public IAsyncRelayCommand<DiscoverItemViewModel> PrimaryItemActionCommand { get; }
     public IRelayCommand<DiscoverItemViewModel> PlayNextItemCommand { get; }
     public IAsyncRelayCommand<DiscoverItemViewModel> ToggleFavoriteOrPinCommand { get; }
@@ -250,7 +249,6 @@ public sealed partial class DiscoverViewModel : ObservableObject
         LoadMoreDetailCommand = new AsyncRelayCommand(LoadMoreDetailAsync, () => HasMoreDetailTracks && !IsLoading && !IsLoadingMore);
         PlayAllDetailCommand = new AsyncRelayCommand(PlayAllDetailAsync, () => DetailTracks.Any(static t => t.IsPlayable) && _app.CanStartPlayback);
         QueueAllDetailNextCommand = new RelayCommand(QueueAllDetailNext, () => DetailTracks.Any(static t => t.IsPlayable));
-        CloseDetailCommand = new RelayCommand(CloseDetail);
         PrimaryItemActionCommand = new AsyncRelayCommand<DiscoverItemViewModel>(HandlePrimaryItemActionAsync, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         PlayNextItemCommand = new RelayCommand<DiscoverItemViewModel>(PlayNextItem);
         ToggleFavoriteOrPinCommand = new AsyncRelayCommand<DiscoverItemViewModel>(ToggleFavoriteOrPinAsync,

@@ -44,14 +44,14 @@ public sealed partial class DiscoverPage
             _presentedPage = page;
             UpdateScopeTabs();
             SearchPrelude.Children.Clear();
-            DiscoverSearchBox.MaxWidth = double.PositiveInfinity;
+            SetSearchWidth(double.PositiveInfinity);
             if (page != null && page.Blocks.Any(static block => block is LayoutSearch))
             {
                 foreach (var block in page.Blocks)
                 {
                     if (block is LayoutSearch search)
                     {
-                        if (search.Variant == "inline") DiscoverSearchBox.MaxWidth = 400;
+                        if (search.Variant == "inline") SetSearchWidth(400);
                         break;
                     }
                     if (block is DiscoverHeading heading)
@@ -115,6 +115,13 @@ public sealed partial class DiscoverPage
         return view;
     }
 
+    private void SetSearchWidth(double width)
+    {
+        // Constrain the column too so the inline editor stays aligned with its heading and source picker.
+        SearchFields.ColumnDefinitions[0].MaxWidth = width;
+        DiscoverSearchBox.MaxWidth = width;
+    }
+
     private void RestorePins()
     {
         if (!DefaultBrowseContent.Children.Contains(PinnedSection))
@@ -125,7 +132,7 @@ public sealed partial class DiscoverPage
     {
         SearchPrelude.Children.Clear();
         SearchPrelude.Visibility = Visibility.Collapsed;
-        DiscoverSearchBox.MaxWidth = double.PositiveInfinity;
+        SetSearchWidth(double.PositiveInfinity);
         ReleaseHost(CustomLayout);
         ReleaseHost(CustomDetailLayout);
         if (_active) RestorePins();

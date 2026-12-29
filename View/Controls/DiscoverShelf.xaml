@@ -1,0 +1,26 @@
+<UserControl
+    x:Class="WinUIMusicPlayer.View.Controls.DiscoverShelf"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <ContentPresenter Content="{x:Bind Header, Mode=OneWay}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" />
+            <StackPanel x:Name="Pager" Grid.Column="1" Orientation="Horizontal" Spacing="16" Visibility="Collapsed">
+                <Button x:Name="PreviousButton" x:Uid="HomeShelfPrevious" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource MenuButtonStyle}"
+                    BorderThickness="0" Background="{ThemeResource SubtleFillColorSecondaryBrush}" IsEnabled="False" Click="Previous_Click">
+                    <FontIcon FontSize="8" Glyph="&#xEDD9;" />
+                </Button>
+                <Button x:Name="NextButton" x:Uid="HomeShelfNext" Width="32" Height="32" Padding="0" CornerRadius="16" Style="{StaticResource MenuButtonStyle}"
+                    BorderThickness="0" Background="{ThemeResource SubtleFillColorSecondaryBrush}" IsEnabled="False" Click="Next_Click">
+                    <FontIcon FontSize="8" Glyph="&#xEDDA;" />
+                </Button>
+            </StackPanel>
+        </Grid>
+        <ScrollViewer x:Name="ShelfScroll" Grid.Row="1" IsTabStop="False"
+            HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled"
+            SizeChanged="ScrollSizeChanged" ViewChanged="ScrollChanged">
+            <ContentPresenter Content="{x:Bind Rows, Mode=OneWay}" SizeChanged="ScrollSizeChanged" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

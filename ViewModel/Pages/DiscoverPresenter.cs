@@ -46,7 +46,6 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public bool IsPlayable => Item.IsPlayable || Item.Kind is "track" or "radio";
     public bool IsLiveStream => Item.IsLiveStream || string.Equals(Item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
     public bool IsCollection => !IsPlayable || Item.Kind is "album" or "playlist" or "artist" or "category" or "node" or "chart";
-    public string PrimaryActionGlyph => IsPlayable ? "\uE768" : "\uE76C";
     public bool CanFavoriteOrPin => IsPlayable && !string.IsNullOrWhiteSpace(Item.Id);
     public bool CanAddToPlaylist => CanFavoriteOrPin && !IsLiveStream && Item.Kind == "track";
     public bool CanOpenAlbum { get; }

@@ -150,13 +150,14 @@ public sealed class DiscoverPreviewRow(DiscoverItemViewModel item, int size, Imm
     internal static bool CanPlay(DiscoverItemViewModel row) =>
         row.IsPlayable && row.Item.Kind is "track" or "radio" && !string.IsNullOrWhiteSpace(row.Item.Id);
 
-    internal IEnumerable<(string Id, bool Shortcut)> Actions()
+    internal IEnumerable<(string Id, int Slot)> Actions()
     {
         if (!CanPlay(Item)) yield break;
-        foreach (string action in actions)
-            if (Available(action)) yield return (action, true);
-        if (!actions.Contains("favorite") && Available("favorite")) yield return ("favorite", false);
-        if (!actions.Contains("addToPlaylist") && Available("addToPlaylist")) yield return ("addToPlaylist", false);
+        // Keep the first two slots stable even if one song lacks an album or another action.
+        for (int i = 0; i < actions.Length; ++i)
+            if (Available(actions[i])) yield return (actions[i], i);
+        if (!actions.Contains("favorite") && Available("favorite")) yield return ("favorite", 2);
+        if (!actions.Contains("addToPlaylist") && Available("addToPlaylist")) yield return ("addToPlaylist", 2);
 
         bool Available(string action) => action switch
         {

@@ -123,7 +123,8 @@ internal sealed partial class TestApp
         await SubmitMatrixAsync("长标题");
         await ShotAsync("matrix-long", 397, true);
         var row = GroupA.Items[0];
-        var title = BoundButton(Model.PrimaryItemActionCommand, row);
+        var primary = BoundButton(Model.PrimaryItemActionCommand, row);
+        var title = Visible(primary.Parent).OfType<TextBlock>().Single(t => t.Name == "LayoutItemTitle");
         var favorite = BoundButton(Model.ToggleFavoriteOrPinCommand, row);
         var playlist = BoundButton(row.AddToPlaylistCommand, row);
         double right = title.TransformToVisual(Page).TransformPoint(default).X + title.ActualWidth;

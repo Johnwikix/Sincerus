@@ -130,7 +130,7 @@ internal sealed partial class TestApp
         export function getCollection(ctx,input) {
           mark(ctx, "collection", input.collectionId, input);
           const n = kinds.indexOf(input.kind);
-          return { meta:row(n,input.kind,input.collectionId),tracks:[row(0),row(1),row(0)] };
+          return { meta:row(n,input.kind,input.collectionId),tracks:[row(0),{...row(1),albumId:"album0",durationMs:3800000},row(0)] };
         }
         """;
 }

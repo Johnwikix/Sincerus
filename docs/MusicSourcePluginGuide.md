@@ -8,11 +8,7 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
 2. 将插件文件夹直接放入该目录（支持直接解压出的一层嵌套目录），无需重启应用，300ms 防抖后自动扫描加载。
 3. 官方参考示例见：
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
-   - 全球直播电台（`ondemand` + `liveStreams`）：[`docs/SourcePluginSamples/radiobrowser/`](./SourcePluginSamples/radiobrowser/)
-   - 酷我在线搜索与 LX 解析（单曲、歌手、专辑及输入联想）：[lx-online](./SourcePluginSamples/lx-online/)。这是独立的点播插件。直接导入其他 LX 脚本不会自动获得搜索能力。
-   - 互联网档案馆公有领域录音（创作者、归档条目、录音及输入联想）：[archive-audio](./SourcePluginSamples/archive-audio/)
-   - CC 在线点播曲库（`ondemand` + 搜索/专辑/歌单）：[`docs/SourcePluginSamples/jamendo/`](./SourcePluginSamples/jamendo/)
-   - 独立元数据直链解析器（`resolver`）：[`docs/SourcePluginSamples/resolver-template/`](./SourcePluginSamples/resolver-template/)
+   - [LX · 酷我音乐（杰翔）](./SourcePluginSamples/lx-online/)（`ondemand`，包 v3）：四个首页分区、四类检索与联想、分页和三类集合详情。布局由 [ui.json](./SourcePluginSamples/lx-online/ui.json) 声明。普通 LX 脚本单独导入时没有这些目录和布局能力。
 
 ## 2. 目录结构与限额
 
@@ -156,8 +152,8 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 最低要求是 **1.5.0 且包含 schema 3 支持的构建**。早期同版本号的宿主仍会拒收 v3。原有 v1/v2 来源使用默认页，无需改包或迁移曲库。已有来源和新添加的来源均默认使用原生页。不同插件可以调整首页、搜索分类和详情操作的顺序。为保留你习惯的入口，只有你主动为某个来源选择定制布局后，该来源才会使用它。
 
-1. 先选示例。[互联网档案馆](./SourcePluginSamples/archive-audio-v3/)提供居中搜索、联想和四条路由。[Jamendo](./SourcePluginSamples/jamendo-v3/)另有首页分区、节点及歌单详情，需按包内说明提供自己的 Client ID。两个 v3 示例使用与原示例不同的插件 ID，可以并存，配置、授权与曲目标识映射分别保存。
-2. 按第 1 节复制完整目录，在“添加来源”中选中该插件，核对权限、测试并保存。打开“发现”，从“全部在线源”切到刚保存的单一来源。选择标题栏的四格图标“使用来源布局”。详情页同样有这个入口。来源需要处于启用、可用和已授权状态。
+1. 复制完整的 [lx-online](./SourcePluginSamples/lx-online/) 目录。已有旧版时，先将原目录备份到扫描目录外再替换。两版共用插件 ID 和曲目标识，不要并存。
+2. 按第 1 节安装后，在“添加来源”中选中该插件，核对权限、测试并保存。打开“发现”，从“全部在线源”切到刚保存的单一来源。选择标题栏的四格图标“使用来源布局”。详情页同样有这个入口。来源需要处于启用、可用和已授权状态。
 3. 再次点击四格图标“恢复默认布局”，只切换当前实例。右键打开菜单，选择“关闭所有来源布局”，可全局退回默认页。当前可用数据、搜索词和播放队列保留。全局关闭后，重新开启一个实例不会恢复其他实例。已安装宿主会在本地设置记住选择，无法打开本地设置时仅本次进程有效。
 
 全源搜索使用统一布局。可在聚合结果中打开具体来源的详情，随后返回原搜索。定制页和默认页共享收藏、固定电台、下一首和歌单命令。加入歌单要在宿主选择或创建个人歌单，已有的独立同步设置继续生效。查看来源歌单不会自动导入，也不会修改来源上的歌单。

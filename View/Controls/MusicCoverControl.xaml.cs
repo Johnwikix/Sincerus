@@ -256,7 +256,10 @@ public sealed partial class MusicCoverControl : UserControl
             _coverVisual.Clip = _roundedClip;
         }
         _roundedGeometry!.Size = new Vector2((float)ActualWidth, (float)ActualHeight);
-        float radius = (float)Math.Min(8, Math.Min(ActualWidth, ActualHeight) / 2);
+        // The private composition clip draws the artwork, including circular artist portraits.
+        // Keep the existing 8 DIP rounding on small thumbnails and unstyled covers.
+        double requestedRadius = Math.Max(8, CornerRadius.TopLeft);
+        float radius = (float)Math.Min(requestedRadius, Math.Min(ActualWidth, ActualHeight) / 2);
         _roundedGeometry.CornerRadius = new Vector2(radius);
     }
 

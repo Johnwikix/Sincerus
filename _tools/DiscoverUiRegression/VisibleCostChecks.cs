@@ -138,10 +138,9 @@ internal sealed partial class TestApp
     private async Task<FirstLayoutSample> SubmitCachedReturnAsync()
     {
         // The session caches by frame. A second identical Search submission is deliberately a
-        // no-op. The detail Back command really replays a cached response into an empty page.
-        var back = (Button)Page.FindName("DetailBack");
-        if (!back.IsEnabled || back.Command != Model.CloseDetailCommand)
-            throw new InvalidOperationException("R01 missing enabled detail back button");
+        // no-op. The shell back action replays a cached response into an empty page.
+        if (!MainModel.IsBackBtnEnable || !Model.CanGoBack)
+            throw new InvalidOperationException("R01 shell back is disabled");
         long visible = 0, firstLayout = 0, firstDataLayout = 0;
         int layoutEvents = 0;
         int count = 0;
@@ -178,7 +177,7 @@ internal sealed partial class TestApp
         try
         {
             long start = Stopwatch.GetTimestamp();
-            back.Command.Execute(back.CommandParameter);
+            if (!Model.TryGoBack()) throw new InvalidOperationException("R01 shell back rejected");
             long commandReturn = Stopwatch.GetTimestamp();
             // Record gaps in the existing UI wait without issuing additional dispatcher
             // work. Report stalls separately from the actual layout timestamp.

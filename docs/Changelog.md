@@ -1,3 +1,15 @@
+## 2026-12-29 发现页列表与翻页交互
+
+- `View/DiscoverPage.xaml`、`View/Controls/DiscoverLayoutView.xaml` 对齐时长和操作列，收藏沿用本地红心。单击封面或双击歌曲行播放，单击歌单、专辑和歌手仍进入详情。
+- `View/Controls/DiscoverShelf.xaml` 为默认和来源布局提供左右翻页按钮，隐藏横排滚动条。
+- `View/DiscoverPage.Restoration.cs`、`ViewModel/Pages/DiscoverViewModel.Navigation.cs` 复用标题栏返回入口，移除重复的详情返回按钮及命令。
+
+## 2026-12-29 洛雪酷我自定义发现页
+
+- `docs/SourcePluginSamples/` 保留 OpenList 和 LX · 酷我音乐，后者沿用原 ID 升级至 v3，新增四个浏览分区、歌单搜索与详情，修正歌手详情，并提供六页自定义布局。已有来源仍需主动启用布局。
+- `View/DiscoverPage.Layout.cs` 对齐行内搜索框和来源选择器，`View/Controls/MusicCoverControl.xaml.cs` 让歌手封面按布局要求显示为圆形。
+- `_tools/SourcePluginRegression/` 覆盖分区降级、翻页、同 ID 升降级，增加可选的在线目录检查。
+
 ## 2026-12-29 统一曲目操作与发现页导航
 
 - `Services/MusicActions/` 统一批量身份查询、按需入库、收藏和歌单编辑，按受理顺序执行，提交结果不明时先核对数据库。

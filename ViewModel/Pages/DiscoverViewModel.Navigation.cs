@@ -103,11 +103,6 @@ public sealed partial class DiscoverViewModel
         return VisitAsync(_navigator.Home(source.SourceId, SelectedScope?.Kind ?? "", draft));
     }
 
-    public void CloseDetail()
-    {
-        if (IsInDetailMode) TryGoBack();
-    }
-
     public bool TryGoBack()
     {
         if (!_active || _stopped || !CanGoBack) return false;

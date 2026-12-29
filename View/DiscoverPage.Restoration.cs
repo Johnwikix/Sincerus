@@ -161,7 +161,7 @@ public sealed partial class DiscoverPage
                             title.IsTabStop = true;
                             if (title.Focus(FocusState.Keyboard)) return;
                         }
-                        if (frame.IsDetail) DetailBack.Focus(FocusState.Keyboard);
+                        if (frame.IsDetail) DetailSourceBox.Focus(FocusState.Keyboard);
                     }
                 }
             });

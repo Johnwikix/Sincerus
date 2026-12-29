@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
 
 namespace WinUIMusicPlayer.View;
@@ -132,7 +133,12 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void GroupPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
-        if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
+        if (args.Element is DiscoverShelf shelf)
+        {
+            shelf.Reset();
+            if (shelf.Rows is { } cards) ScheduleRows(cards);
+        }
+        else if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
             ScheduleRows(rows);
     }
 
@@ -205,7 +211,8 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void GroupClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
     {
-        if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
+        if (args.Element is DiscoverShelf { Rows: { } cards }) RecycleRows(cards);
+        else if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
             RecycleRows(rows);
     }
 

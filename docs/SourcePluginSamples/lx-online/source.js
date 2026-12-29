@@ -1,5 +1,5 @@
 import { register } from "./jiexiang.js";
-import { api, lookup, pageOf, searchPage, collection } from "./kuwo.js";
+import { api, lookup, pageOf, searchPage, collection, browsePage } from "./kuwo.js";
 
 function initialize(ctx) {
   let handler;
@@ -28,9 +28,13 @@ export async function probe(ctx) {
   return { ok: true };
 }
 
+export async function browse(ctx, input) {
+  return browsePage(ctx, input);
+}
+
 export async function search(ctx, input) {
   const q = input.query.trim();
-  if (!q || !["track", "album", "artist"].includes(input.kind)) return { items: [] };
+  if (!q || !["track", "album", "artist", "playlist"].includes(input.kind)) return { items: [] };
   const { page, size } = pageOf(ctx, input);
   return searchPage(ctx, input.kind, q, page, size);
 }
@@ -38,7 +42,7 @@ export async function search(ctx, input) {
 export async function suggest(ctx, input) {
   const q = input.query.trim();
   if (!q) return { items: [] };
-  const kind = ["artist", "album"].includes(input.kind) ? input.kind : "track";
+  const kind = ["artist", "album", "playlist"].includes(input.kind) ? input.kind : "track";
   const result = await searchPage(ctx, kind, q, 0, Math.min(30, input.limit * 2));
   const words = new Set();
   for (const item of result.items) {

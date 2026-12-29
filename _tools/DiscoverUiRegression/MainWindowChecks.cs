@@ -27,6 +27,7 @@ internal sealed partial class TestApp
         // Initialize the compiled bindings without running normal startup navigation or opening devices.
         var bindings = typeof(MainPage).GetField("Bindings", InstanceMembers)!.GetValue(shell)!;
         Invoke(bindings, "Initialize");
+        await CheckDiscoveryShellBackAsync(shell);
         var grid = (Grid)shell.Content;
         var notices = (StackPanel)shell.FindName("MusicActionNotices");
         var notice = notices.Children.OfType<InfoBar>().Single(b => b.ActionButton is Button button && button.Command == Actions.RetryCommand);
@@ -58,6 +59,36 @@ internal sealed partial class TestApp
         {
             Root.Children.Remove(surface);
             await shutdown.ShutdownAsync();
+        }
+    }
+
+    private async Task CheckDiscoveryShellBackAsync(MainPage shell)
+    {
+        // Drive the actual title-bar button without running normal shell startup.
+        var bar = (StackPanel)shell.FindName("TitleBarNavButtons");
+        var back = (Button)shell.FindName("TitleBarBackButton");
+        var frame = (BrowseHost)shell.FindName("MainFrame");
+        var route = new DiscoverPage();
+        Check(ReferenceEquals(route.ViewModel, Model), "D05 shell and test page share discovery navigation");
+        frame.Content = route;
+        bar.Children.Remove(back);
+        Root.Children.Add(back);
+        try
+        {
+            await (Task)Invoke(Model, "ReloadSourcesAndPinsAsync")!;
+            var source = Model.SourceOptions.Single(option => option.SourceId == SourceA.Id);
+            SelectOffline(source);
+            await VisitDetailAsync(source);
+            Check(back.IsEnabled && Model.CanGoBack, "D05 title-bar back enabled in discovery details");
+            InvokeNativeButton(back);
+            await UntilAsync(() => !Model.IsInDetailMode && !back.IsEnabled, "D05 title-bar back closes discovery details");
+            Check(Model.DetailTracks.Count == 0, "D05 title-bar click releases detail rows");
+        }
+        finally
+        {
+            Root.Children.Remove(back);
+            bar.Children.Insert(0, back);
+            frame.Content = null;
         }
     }
 

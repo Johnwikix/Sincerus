@@ -8,51 +8,53 @@
     xmlns:vm="using:WinUIMusicPlayer.ViewModel.Pages">
     <UserControl.Resources>
         <DataTemplate x:Key="LayoutListEntry" x:DataType="vm:DiscoverPreviewRow">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Button x:Name="LayoutPrimary" Padding="4" BorderThickness="0" HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}"
-                    IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Grid ColumnDefinitions="*,96" ColumnSpacing="8">
+                <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="10" Padding="4" Background="Transparent"
+                    controls:DiscoverItemInput.IsSurface="True" ToolTipService.ToolTip="{x:Bind Item.Title}">
+                    <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" Background="Transparent" FontSize="19"
+                        Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
+                        IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
                         <controls:MusicCoverControl x:Name="LayoutCover" Width="44" Height="44" CornerRadius="4"
                             Music="{x:Bind Item.PreviewMusic}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock x:Name="LayoutItemTitle" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
-                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </Grid>
-                </Button>
-                <StackPanel x:Name="LayoutItemTools" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
-                        Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
-                        AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
                     </Button>
-                </StackPanel>
-            </Grid>
-        </DataTemplate>
-        <DataTemplate x:Key="LayoutCardEntry" x:DataType="vm:DiscoverPreviewRow">
-            <StackPanel Width="{x:Bind Size}" HorizontalAlignment="Center" Spacing="4">
-                <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch" Style="{StaticResource SubtleButtonStyle}"
-                    IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
-                    <StackPanel Spacing="4">
-                        <controls:MusicCoverControl x:Name="LayoutCover" Width="{x:Bind Size}" Height="{x:Bind Size}"
-                            CornerRadius="8" Music="{x:Bind Item.PreviewMusic}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
                             Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                </Button>
-                <StackPanel x:Name="LayoutItemTools" Orientation="Horizontal">
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Item.DurationText}" />
+                </Grid>
+                <Grid x:Name="LayoutItemTools" Grid.Column="1" ColumnDefinitions="32,32,32" VerticalAlignment="Center">
                     <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
                         Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
                         AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
                         ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
+                        <FontIcon FontSize="14" Foreground="Red" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
                     </Button>
-                </StackPanel>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="LayoutCardEntry" x:DataType="vm:DiscoverPreviewRow">
+            <StackPanel Width="{x:Bind Size}" HorizontalAlignment="Center" Spacing="4" Background="Transparent"
+                controls:DiscoverItemInput.IsSurface="True">
+                <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" Background="Transparent"
+                    Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
+                    IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
+                    <controls:MusicCoverControl x:Name="LayoutCover" Width="{x:Bind Size}" Height="{x:Bind Size}"
+                        CornerRadius="8" Music="{x:Bind Item.PreviewMusic}" />
+                </Button>
+                <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
+                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Grid x:Name="LayoutItemTools" ColumnDefinitions="32,32,32" HorizontalAlignment="Left">
+                    <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
+                        Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
+                        AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
+                        <FontIcon FontSize="14" Foreground="Red" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
+                    </Button>
+                </Grid>
             </StackPanel>
         </DataTemplate>
         <Style x:Key="LayoutItemButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">

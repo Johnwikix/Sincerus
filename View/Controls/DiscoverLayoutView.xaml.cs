@@ -211,9 +211,10 @@ public sealed partial class DiscoverLayoutView : UserControl
 
     private void AddItems(DiscoverPreviewItems content)
     {
+        Grid? label = null;
         if (content.Section is { } section)
         {
-            var label = new Grid { ColumnSpacing = 12 };
+            label = new Grid { ColumnSpacing = 12 };
             label.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             label.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             label.Children.Add(Heading(section.Title));
@@ -229,7 +230,6 @@ public sealed partial class DiscoverLayoutView : UserControl
                 Grid.SetColumn(more, 1);
                 label.Children.Add(more);
             }
-            LayoutBlocks.Children.Add(label);
         }
 
         var rows = new ItemsRepeater
@@ -255,16 +255,13 @@ public sealed partial class DiscoverLayoutView : UserControl
         rows.ItemsSource = _model == null ? content.Rows : new ObservableCollection<DiscoverPreviewRow>(content.Rows);
         if (content.View == DiscoverItemView.Shelf)
         {
-            LayoutBlocks.Children.Add(new ScrollViewer
-            {
-                Content = rows,
-                HorizontalScrollMode = ScrollMode.Enabled,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollMode = ScrollMode.Disabled,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-            });
+            LayoutBlocks.Children.Add(new DiscoverShelf { Header = label, Rows = rows, CardWidth = content.Size });
         }
-        else LayoutBlocks.Children.Add(rows);
+        else
+        {
+            if (label != null) LayoutBlocks.Children.Add(label);
+            LayoutBlocks.Children.Add(rows);
+        }
     }
 
     private void Prepare(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
@@ -279,15 +276,14 @@ public sealed partial class DiscoverLayoutView : UserControl
             primary.Command = enabled ? row.Item.PrimaryActionCommand : null;
         }
         if (_model != null) RowPrepared?.Invoke(sender, args);
-        if (root.FindName("LayoutItemTools") is not StackPanel actions ||
+        if (root.FindName("LayoutItemTools") is not Grid actions ||
             root.FindName("LayoutFavorite") is not Button favorite) return;
 
         ResetActions(actions, favorite);
-        int direct = 0;
         var item = row.Item;
-        foreach (var (id, shortcut) in row.Actions())
+        foreach (var (id, slot) in row.Actions())
         {
-            if (!shortcut || direct == 2)
+            if (slot >= 2)
             {
                 // Avoid constructing hidden menu items (and their command bindings) for
                 // every realized row. Re-evaluate the labels when the user opens the menu.
@@ -296,6 +292,7 @@ public sealed partial class DiscoverLayoutView : UserControl
                 more.IsEnabled = true;
                 more.Flyout = new MenuFlyout();
                 more.Flyout.Opening += PrepareOverflow;
+                Grid.SetColumn(more, 2);
                 actions.Children.Add(more);
                 break;
             }
@@ -311,11 +308,11 @@ public sealed partial class DiscoverLayoutView : UserControl
                     _ => "\uE8F1"
                 });
                 button.CommandParameter = item;
-                actions.Children.Insert(direct, button);
+                actions.Children.Insert(slot, button);
             }
+            Grid.SetColumn(button, slot);
             button.IsEnabled = _model != null;
             button.Command = ActionCommand(item, id);
-            direct++;
         }
     }
 
@@ -339,13 +336,17 @@ public sealed partial class DiscoverLayoutView : UserControl
     {
         if (sender is not MenuFlyout { Target: Button { Tag: DiscoverPreviewRow row } } menu) return;
         menu.Items.Clear();
-        int direct = 0;
-        foreach (var (id, shortcut) in row.Actions())
+        foreach (var (id, slot) in row.Actions())
         {
-            if (shortcut && direct++ < 2) continue;
+            if (slot < 2) continue;
             menu.Items.Add(new MenuFlyoutItem
             {
                 Text = ActionText(row.Item, id),
+                Icon = id == "favorite" ? new FontIcon
+                {
+                    Glyph = row.Item.FavoriteGlyph(row.Item.IsFavoriteOrPinned),
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red)
+                } : null,
                 IsEnabled = _model != null,
                 CommandParameter = row.Item,
                 Command = ActionCommand(row.Item, id)
@@ -366,7 +367,7 @@ public sealed partial class DiscoverLayoutView : UserControl
         return button;
     }
 
-    private void ResetActions(StackPanel actions, Button favorite)
+    private void ResetActions(Grid actions, Button favorite)
     {
         for (int i = actions.Children.Count - 1; i >= 0; --i)
         {
@@ -388,7 +389,7 @@ public sealed partial class DiscoverLayoutView : UserControl
     {
         if (args.Element is not FrameworkElement root) return;
         if (root.FindName("LayoutCover") is MusicCoverControl cover) cover.SetRealized(false);
-        if (root.FindName("LayoutItemTools") is StackPanel actions && root.FindName("LayoutFavorite") is Button favorite)
+        if (root.FindName("LayoutItemTools") is Grid actions && root.FindName("LayoutFavorite") is Button favorite)
             ResetActions(actions, favorite);
         if (root.FindName("LayoutPrimary") is Button primary) primary.Command = null;
         RowClearing?.Invoke(sender, args);
