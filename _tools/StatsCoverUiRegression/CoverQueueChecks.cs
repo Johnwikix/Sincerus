@@ -76,6 +76,7 @@ public sealed partial class App
             await CheckNestedScrollViewItemsRepeaterAsync(frame, png);
             await CheckFixedArtworkAsync(frame, png);
             await CheckWindowResizeRetryAfterFailureAsync(frame, png);
+            await CheckOnlineCoverRetryAsync(frame, png);
             await CheckQueueAllocationAsync(png);
             await CheckQueueShutdownAsync(png);
         }
@@ -743,6 +744,40 @@ public sealed partial class App
             frame.Content = null;
             await Until(() => !host.IsLoaded, "resize retry host detached");
         }
+    }
+
+    private async Task CheckOnlineCoverRetryAsync(ContentControl frame, byte[] png)
+    {
+        var image = new Image { Width = 96, Height = 96 };
+        var behavior = new AlbumCoverBehavior();
+        Interaction.GetBehaviors(image).Add(behavior);
+        int reads = 0;
+        ToolUtils.TestRead = (request, _) =>
+        {
+            int index = Interlocked.Increment(ref reads);
+            return Task.FromResult<CoverData?>(new CoverData(index == 2 ? png : [], request));
+        };
+        try
+        {
+            frame.Content = image;
+            behavior.Music = QueuedCover(0, "online-transient");
+            await Until(() => image.Source is WriteableBitmap bitmap && ReadGreen(bitmap) == 128,
+                "visible online cover recovers after a transient empty read");
+            Check(Volatile.Read(ref reads) == 2, "one delayed retry restores the online image");
+
+            behavior.Music = QueuedCover(0, "online-missing");
+            await Until(() => Volatile.Read(ref reads) == 4, "second attempt on persistent online miss");
+            await Task.Delay(500);
+            Check(Volatile.Read(ref reads) == 4 && image.Source is null, "persistent online miss stops after one retry");
+
+            behavior.Music = QueuedCover(0, "online-recycled");
+            await Until(() => Volatile.Read(ref reads) == 5, "first online read before recycling");
+            frame.Content = null;
+            await Until(() => !image.IsLoaded, "recycled online cover detached");
+            await Task.Delay(500);
+            Check(Volatile.Read(ref reads) == 5, "recycling cancels a pending online retry");
+        }
+        finally { frame.Content = null; }
     }
 
     private async Task CheckQueueAllocationAsync(byte[] artwork)

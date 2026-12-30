@@ -1,3 +1,10 @@
+## 2026-12-30 发现页预览、封面与在线详情
+
+- `View/DiscoverPage.Preview.cs`、`View/Controls/HomeSongPreview.xaml` 在发现页复用首页歌曲悬浮卡片，保留发现页原有命令。轮播图未改动。
+- `ViewModel/Pages/DiscoverViewModel.cs`、`DiscoverViewModel.Layout.cs` 在提交搜索后显示分类，布局按钮图标随操作切换。
+- `View/Controls/DiscoverDetailBar.cs`、`Services/SourcePlugins/JintMusicSourceProvider.cs` 支持可选的歌手与专辑资料、关联节点及只读 MV 信息。未提供详情的来源保留原布局。
+- `Utils/CoverLoadQueue.cs`、`Utils/VisibleCoverLoader.cs` 在权限校验后优先读取在线封面缓存，返回详情前一页时避开网络排队，仍可见的失败请求最多重试一次。
+
 ## 2026-12-30 在播放器内选择在线歌单
 
 - `View/SubView/NativePlaylistDialog.xaml`、`ViewModel/NativePlaylistPickerViewModel.cs` 在播放器内显示当前歌曲和可添加的歌单，支持翻页、明确选择后确认以及结果反馈。

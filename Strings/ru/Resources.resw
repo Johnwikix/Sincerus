@@ -4158,4 +4158,6 @@ SHA-256: {5}
   <data name="NativePlaylistDenied" xml:space="preserve"><value>Нет доступа к плейлистам. Проверьте вход в аккаунт и права доступа.</value></data>
   <data name="NativePlaylistFailed" xml:space="preserve"><value>Не удалось добавить трек. Повторите попытку позже.</value></data>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Не удалось подтвердить добавление трека. Перед повторной попыткой проверьте плейлист в сервисе.</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Похожие исполнители</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>Описание</value></data>
 </root>

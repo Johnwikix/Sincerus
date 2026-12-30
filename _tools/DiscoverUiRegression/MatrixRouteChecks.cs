@@ -50,6 +50,30 @@ internal sealed partial class TestApp
             Check(Model.IsInDetailMode && Model.DetailTracks.Count == 3 && Model.IsLayoutActive == useLayout &&
                 !Model.ShowLayoutWarning && Calls.Snapshot().Count(k => k.StartsWith("collection|" + entity.Item.Id + "|")) == 1,
                 $"D05 {kind} uses its own route exactly once, custom={useLayout}");
+            if (kind is "artist" or "album")
+            {
+                var bar = Visible(Page).OfType<DiscoverDetailBar>().Single();
+                var buttons = Visible(bar).OfType<Button>().ToArray();
+                Check(bar.Info?.Facts == (kind == "artist" ? "17 albums" : "2025") &&
+                    buttons.Count(button => button.Command != null) == (kind == "artist" ? 3 : 1),
+                    "D14 detail metadata and related destinations rendered on " + kind);
+                if (kind == "artist")
+                {
+                    Check(buttons.Any(b => b.Flyout is Flyout), "D14 biography is available without a network request");
+                    foreach (string related in new[] { "album", "video" })
+                    {
+                        var active = Visible(Page).OfType<DiscoverDetailBar>().Single();
+                        var command = active.Info!.Links[related == "album" ? 0 : 1].Command;
+                        await ClickAsync(Visible(active).OfType<Button>().Single(b => b.Command == command));
+                        await DrainAsync();
+                        Check(Model.DetailTracks.Count == 1 && Model.DetailTracks[0].Item.Kind == related &&
+                            !Model.HasDetailActions && Model.DetailInfo == null, "D14 related " + related + " is not a song");
+                        Check(Model.TryGoBack(), "D14 back to artist");
+                        await UntilAsync(() => !Model.IsLoading && Model.DetailTracks.Count == 3, "D14 artist restored");
+                        await DrainAsync();
+                    }
+                }
+            }
             if (useLayout)
             {
                 var cover = Visible(Page).OfType<MusicCoverControl>().Single(c => c.Name == "EntityCover");

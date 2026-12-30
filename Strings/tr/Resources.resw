@@ -4158,4 +4158,6 @@ Sunucu: {1}</value>
   <data name="NativePlaylistDenied" xml:space="preserve"><value>Çalma listelerine erişilemiyor. Oturumunuzu ve liste izinlerini kontrol edin.</value></data>
   <data name="NativePlaylistFailed" xml:space="preserve"><value>Parça eklenemedi. Daha sonra tekrar deneyin.</value></data>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Parçanın eklenip eklenmediği doğrulanamadı. Yeniden denemeden önce çevrimiçi listeyi kontrol edin.</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Benzer sanatçılar</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>Hakkında</value></data>
 </root>

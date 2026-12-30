@@ -35,9 +35,12 @@ internal sealed partial class TestApp
             scroll.HorizontalScrollMode == ScrollingScrollMode.Disabled &&
             scroll.ScrollableWidth > 0 && !previous.IsEnabled && next.IsEnabled && next.ActualWidth > 0,
             "D05 overflowing shelf starts with next only, ignores the mouse wheel and hides its bar");
+        var track = Model.BrowseSections.Single(s => s.Id == "popular-tracks").Items[0];
+        var preview = await CheckPreviewAsync(track, card: true);
         InvokeNativeButton(next);
         await UntilAsync(() => previous.IsEnabled && !next.IsEnabled, "D05 last shelf page");
         Check(Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1, "D05 next reaches shelf end");
+        Check(preview.Visibility == Visibility.Collapsed, "D14 horizontal paging dismissed the card");
         InvokeNativeButton(previous);
         await UntilAsync(() => !previous.IsEnabled && next.IsEnabled, "D05 return to first shelf page");
         Check(scroll.HorizontalOffset < 1, "D05 previous reaches shelf start");

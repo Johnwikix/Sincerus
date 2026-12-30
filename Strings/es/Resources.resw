@@ -4158,4 +4158,6 @@ Servidor: {1}</value>
   <data name="NativePlaylistDenied" xml:space="preserve"><value>No se puede acceder a las listas. Comprueba tu sesión y los permisos de las listas.</value></data>
   <data name="NativePlaylistFailed" xml:space="preserve"><value>No se pudo añadir la canción. Inténtalo más tarde.</value></data>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>No se pudo confirmar si se añadió la canción. Revisa la lista en línea antes de volver a intentarlo.</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Artistas similares</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>Información</value></data>
 </root>

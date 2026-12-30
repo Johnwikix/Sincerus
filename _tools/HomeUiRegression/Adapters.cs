@@ -134,6 +134,9 @@ namespace WinUIMusicPlayer.Utils
             finally { Interlocked.Decrement(ref RawActive); }
         }
 
+        internal static Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
+            Task.FromResult(Array.Empty<byte>());
+
         internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)
         {
             var bytes = await GetRawImage(request.Music, cancellationToken: token);

@@ -116,6 +116,7 @@ public sealed partial class DiscoverViewModel
             IsInDetailMode = false;
             DetailTracks.Clear();
             DetailCoverMusic = null;
+            DetailInfo = null;
             SetCursor(null);
             ErrorMessage = "";
             return true;
@@ -298,6 +299,7 @@ public sealed partial class DiscoverViewModel
         if (item is null || CurrentGroup(item) is not { } group ||
             item.IsPlayable && !AcceptsGroup(group)) return Task.CompletedTask;
         ClearSuggestions();
+        if (item.Item.Kind == "video") return VideoInfoRequested?.Invoke(item) ?? Task.CompletedTask;
         return item.IsPlayable
             ? _actions.PlayAsync(group, item)
             : OpenAsync(item.Source, item.Item.Kind, item.Item.Id, item.Title, item.Subtitle);

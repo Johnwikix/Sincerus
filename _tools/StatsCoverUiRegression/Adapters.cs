@@ -74,6 +74,9 @@ namespace WinUIMusicPlayer.Services
     {
         public readonly System.Collections.Concurrent.ConcurrentDictionary<int, (byte[] Bytes, bool CanMatch)> Covers = new();
 
+        internal Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
+            Task.FromResult(Array.Empty<byte>());
+
         internal async Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(CoverRequest music, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

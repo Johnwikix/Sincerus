@@ -309,7 +309,7 @@ internal static class CoverLoadQueue
         bool thumbnailOnly = false)
     {
         var origin = version.IsRemote ? Remote : Local;
-        bool probeCache = CanUseThumbnail(version);
+        bool probeCache = CanUseThumbnail(version) || !thumbnailOnly && version.HasOnlineCover;
         Pending? probeMiss = null;
         while (true)
         {
@@ -589,6 +589,17 @@ internal static class CoverLoadQueue
         int size = request.Key.Size;
         token.ThrowIfCancellationRequested();
         if (!version.IsCurrent()) return null;
+        // Discovery entries never trust the pixel cache or an unvalidated thumbnail. Let the
+        // library check the current account and permissions before decoding a cached original.
+        if (version.HasOnlineCover)
+        {
+            if (!File.Exists(WebDavCachePaths.Cover(request.CacheRoot, version.ImageHash))) return null;
+            var bytes = await ToolUtils.ReadCachedOnlineCoverAsync(version, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (!CanPublish(version, request, token) || !CoverImageLimits.IsEncodedSizeSupported(bytes.Length)) return null;
+            var onlinePixels = await DecodeAsync(bytes, size, token).ConfigureAwait(false);
+            return onlinePixels is not null && CanPublish(version, request, token) ? new(version, onlinePixels) : null;
+        }
         if (size > CoverImageLimits.MaxOutputDimension)
         {
             var migrated = await MigrateLegacyThumbnailAsync(request.CacheRoot, version.ImageHash, size,

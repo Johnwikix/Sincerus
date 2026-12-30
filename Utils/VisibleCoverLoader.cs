@@ -745,7 +745,10 @@ internal sealed class VisibleCoverLoader
                 var resultVersion = artwork.Version ?? version;
                 if (!resultVersion.IsCurrent()) return;
                 bool fallback = ownedSource is null || artwork.IsFallback;
-                if (PreferCurrentSource?.Invoke(Math.Max(artwork.PixelWidth, artwork.PixelHeight), fallback) == true)
+                // An online read can miss while its prior view is being canceled. Retry once
+                // only while the same request is visible, using the same cancellation token.
+                bool retryOnline = attempt < maxAttempts && ownedSource is null && version.HasOnlineCover;
+                if (retryOnline || PreferCurrentSource?.Invoke(Math.Max(artwork.PixelWidth, artwork.PixelHeight), fallback) == true)
                 {
                     // A larger request can still return the original's exact dimensions.
                     // Keep the current bitmap instead of fading it into an identical copy.

@@ -29,6 +29,7 @@ public sealed partial class DiscoverViewModel
     public object? DefaultBrowseSections => IsLayoutActive ? null : BrowseSections;
     public object? DefaultDetailTracks => IsLayoutActive ? null : DetailTracks;
     public bool ShowLayoutWarning => _layoutWarning;
+    public string LayoutButtonGlyph => UsesSourceLayout ? "\uE8FD" : "\uE8A9";
     public string LayoutButtonText => ToolUtils.GetString(UsesSourceLayout ? "DiscoverDefaultLayout" : "DiscoverSourceLayout");
     internal DiscoverLayoutPage? ActiveLayout => _activeLayout;
     internal event Action? LayoutChanged;
@@ -110,6 +111,7 @@ public sealed partial class DiscoverViewModel
         OnPropertyChanged(nameof(CanUseLayout));
         OnPropertyChanged(nameof(UsesSourceLayout));
         OnPropertyChanged(nameof(LayoutButtonText));
+        OnPropertyChanged(nameof(LayoutButtonGlyph));
         OnPropertyChanged(nameof(ShowLayoutWarning));
         OnPropertyChanged(nameof(IsLayoutActive));
         if ((previous == null) != (_activeLayout == null))

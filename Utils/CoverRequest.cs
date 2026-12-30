@@ -30,6 +30,7 @@ internal readonly record struct CoverRequest(
     // A temporary online row has no durable version. Its raw bytes must pass the library's
     // account and permission checks even when an in-memory or disk thumbnail already exists.
     internal bool NeedsSourceValidation => IsRemote && Id <= 0;
+    internal bool HasOnlineCover => NeedsSourceValidation && ImageHash.Length != 0 && CoverOverridePath.Length == 0;
 
     internal bool IsKnownLocalCacheCurrent() => !NeedsSourceValidation && (ArtistImagePath is not null ||
         CoverOverridePath.Length == 0 && (IsRemote || LocalCoverSource.IsKnownCacheCurrent(Path, CoverSourceStamp, CoverAudioWriteTicks)));

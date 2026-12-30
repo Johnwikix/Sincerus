@@ -20,6 +20,7 @@ public sealed partial class DiscoverViewModel
     {
         _presenter.Clear();
         DetailCoverMusic = null;
+        DetailInfo = null;
         DetailSourceName = DetailTitle = DetailSubtitle = "";
         SetCursor(null);
         ErrorMessage = "";
@@ -259,6 +260,7 @@ public sealed partial class DiscoverViewModel
                 if (!append)
                 {
                     DetailTracks.Clear();
+                    DetailInfo = BuildDetailInfo(frame, page.Meta);
                     if (!string.IsNullOrWhiteSpace(page.Meta?.Title)) DetailTitle = page.Meta.Title;
                     if (!string.IsNullOrWhiteSpace(page.Meta?.Subtitle)) DetailSubtitle = page.Meta.Subtitle;
                     DetailCoverMusic = !string.IsNullOrWhiteSpace(page.Meta?.CoverId)

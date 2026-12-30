@@ -41,6 +41,7 @@ internal sealed partial class TestApp
         if (Scenario == "matrix-active") await CheckLayoutSurfaceAsync();
         if (Scenario == "matrix-flat") await CheckFlatBrowseAsync();
         if (Scenario is "matrix-active" or "matrix-bad" or "matrix-off") await CheckCollectionsAsync();
+        if (Scenario == "matrix-active") await CheckAlbumCoversAsync();
         await SubmitMatrixAsync("声景", MatrixAggregate ? 2 : 1);
         Check(Model.IsLayoutActive == MatrixCustom &&
               Visible(Page).OfType<DiscoverLayoutView>().Count() == (MatrixCustom ? 1 : 0),
@@ -53,6 +54,7 @@ internal sealed partial class TestApp
             !rows[2].IsPlayable, "D04 response contains two occurrences of one track, a radio and an artist");
         var other = MatrixAggregate ? Model.SearchGroups.Single(g => g.Source.Id == SourceB.Id).Items[0].PreviewMusic :
             OnlineTrackProjection.ToEphemeralMusic(SourceB, rows[0].Item);
+        if (Scenario is "matrix-active" or "matrix-off") await CheckSearchPreviewAsync(rows);
         await CheckMatrixCommandsAsync(rows);
         if (Scenario == "matrix-active")
         {
@@ -99,6 +101,8 @@ internal sealed partial class TestApp
         if (!hasUi) return;
         int prior = Calls.Total;
         var toggle = (Button)Page.FindName("LayoutToggle");
+        var icon = (FontIcon)toggle.Content;
+        string originalGlyph = icon.Glyph;
         Check(toggle.IsEnabled && toggle.Command == Model.ToggleLayoutCommand,
             "D06 current source has a host-owned opt-in");
         if (Environment.GetEnvironmentVariable("DISCOVER_UI_PHASE") == "OptIn")
@@ -109,10 +113,12 @@ internal sealed partial class TestApp
         }
         else toggle.Command.Execute(toggle.CommandParameter);
         await UntilAsync(() => Model.IsLayoutActive, "D06 enable layout");
+        Check(icon.Glyph != originalGlyph, "D06 layout toggle changes glyph with its action");
         if (Scenario == "matrix-off")
         {
             Model.DisableLayoutsCommand.Execute(null);
             await UntilAsync(() => !Model.IsLayoutActive, "D06 disable globally");
+            Check(icon.Glyph == originalGlyph, "D06 layout toggle restores its glyph");
         }
         await DrainAsync();
         Check(!settings.IsEnabled(SourceB) && Calls.Total == prior && Model.SelectedSource?.SourceId == SourceA.Id,

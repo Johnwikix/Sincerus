@@ -4158,4 +4158,6 @@ Server: {1}</value>
   <data name="NativePlaylistDenied" xml:space="preserve"><value>Can’t access playlists. Check your sign-in and playlist permissions.</value></data>
   <data name="NativePlaylistFailed" xml:space="preserve"><value>Couldn’t add the track. Try again later.</value></data>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Couldn’t confirm whether the track was added. Check the online playlist before trying again.</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Similar artists</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>About</value></data>
 </root>

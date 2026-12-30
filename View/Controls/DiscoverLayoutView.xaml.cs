@@ -84,6 +84,8 @@ public sealed partial class DiscoverLayoutView : UserControl
                         EntityCover.SetRealized(true);
                         Entity.Visibility = Visibility.Visible;
                         LayoutBlocks.Children.Add(Entity);
+                        if (interactive && model.DetailInfo is { } info)
+                            LayoutBlocks.Children.Add(new DiscoverDetailBar { Info = info });
                         break;
                     case DiscoverPreviewCommands commands:
                         var bar = new MusicLibraryFilterPanel();

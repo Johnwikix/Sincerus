@@ -106,6 +106,8 @@ internal sealed partial class TestApp
             return { items:[row(0)], nextCursor:"flat-second" };
           }
           if (input.nodeId === "field") return { items:[row(2),row(4)] };
+          if (input.nodeId === "artist:releases") return {items:[row(3,"album")]};
+          if (input.nodeId === "artist:videos") return {items:[row(5,"video")]};
           return { sections:[
             {id:"featured-albums",title:"本周精选",items:kinds.map((kind,i) => row(i,kind))},
             {id:"popular-tracks",title:"自然声景",items:Array.from({length:8},(_,i) => row(i+4)),moreNodeId:"field"}
@@ -161,7 +163,11 @@ internal sealed partial class TestApp
                     nextCursor:start < 200 ? String(start+50) : null};
           }
           const n = kinds.indexOf(input.kind);
-          return { meta:row(n,input.kind,input.collectionId),tracks:[row(0),{...row(1),albumId:"album0",durationMs:3800000},row(0)] };
+          const meta = row(n,input.kind,input.collectionId);
+          if (input.kind === "artist") meta.details = { facts:"17 albums", description:"Short biography",
+            albumsNode:"artist:releases",videosNode:"artist:videos",similarNode:"artist:similar" };
+          if (input.kind === "album") meta.details = { facts:"2025",artistId:"artist1",artistName:"Lead" };
+          return { meta,tracks:[row(0),{...row(1),albumId:"album0",durationMs:3800000},row(0)] };
         }
         """;
 }

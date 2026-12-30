@@ -262,7 +262,13 @@ public sealed record OnDemandItem(
     string Codec = "",
     string HomepageUrl = "",
     string ExtraMetaJson = "",
-    int TrackCount = 0);
+    int TrackCount = 0)
+{
+    public CollectionDetails? Details { get; init; }
+}
+
+public sealed record CollectionDetails(string Facts, string Description, string ArtistId, string ArtistName,
+    string AlbumsNode, string VideosNode, string SimilarNode);
 
 /// <summary>发现页与首页浏览货架分区。</summary>
 public sealed record OnDemandBrowseSection(

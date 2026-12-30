@@ -25,13 +25,13 @@
                 <controls:MusicCoverControl x:Name="Artwork" DecodePixelSize="400" EnableFadeTransition="True" />
             </Grid>
             <StackPanel x:Name="Details" Padding="16" Spacing="6">
-                <TextBlock x:Name="PreviewTitle" Text="{x:Bind Song.Music.Title, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
+                <TextBlock x:Name="PreviewTitle" Text="{x:Bind Artwork.Music.Title, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
                     MaxLines="1" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{x:Bind Song.Music.Author, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                <TextBlock Text="{x:Bind Artwork.Music.Author, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="{x:Bind Song.Music.Album, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="AlbumText" Text="{x:Bind Artwork.Music.Album, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="RecommendationReason" Text="{x:Bind Song.Reason, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="RecommendationReason" TextTrimming="CharacterEllipsis"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="6" Margin="0,8,0,0">
                     <Button x:Name="PlayButton" x:Uid="HomePlaySong" Style="{StaticResource HomeSongActionButtonStyle}"

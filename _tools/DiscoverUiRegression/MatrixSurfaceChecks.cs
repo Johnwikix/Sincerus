@@ -79,8 +79,12 @@ internal sealed partial class TestApp
         Check(scroller.Visibility == Visibility.Collapsed, "D05 blank draft keeps categories hidden");
         Model.SearchQuery = "rain";
         Root.UpdateLayout();
-        Check(scroller.Visibility == Visibility.Visible, "D05 typing exposes categories before submission");
+        Check(scroller.Visibility == Visibility.Collapsed, "D05 typing keeps categories hidden until submission");
+        await Model.SearchCommand.ExecuteAsync(null);
+        await DrainAsync();
+        Check(scroller.Visibility == Visibility.Visible, "D05 submitted search exposes categories");
         var originals = tabs.Items.Select(i => (i.Text, i.FontSize)).ToArray();
+        var originalOptions = Model.ScopeOptions.ToArray();
         string[] keys = ["DiscoverScopeTracks", "DiscoverScopeArtists", "DiscoverScopeAlbums",
             "DiscoverScopePlaylists", "DiscoverScopeRadio"];
         var manager = new ResourceManager(Path.Combine(AppContext.BaseDirectory, "resources.pri"));
@@ -114,11 +118,16 @@ internal sealed partial class TestApp
                     var label = resources.GetValue(keys[i], context).ValueAsString;
                     if (string.IsNullOrWhiteSpace(label) || label == keys[i])
                         throw new InvalidOperationException($"D05 unresolved PRI {lang} {keys[i]}");
+                    // Keyboard focus can commit a category on the active results page.
+                    // Keep the simulated locale consistent when selection rechecks its labels.
+                    int optionIndex = Array.FindIndex(originalOptions, option => option.Kind == tabs.Items[i].Tag as string);
+                    Model.ScopeOptions[optionIndex] = new(originalOptions[optionIndex].Kind, label);
                     tabs.Items[i].Text = label;
                     tabs.Items[i].FontSize = 21;
                 }
                 foreach (int width in new[] { 397, 400 })
                 {
+                    Log($"D05 testing {lang} {width} DIP");
                     Root.RequestedTheme = width == 397 ? ElementTheme.Dark : ElementTheme.Light;
                     Page.Width = width;
                     Root.UpdateLayout();
@@ -145,6 +154,7 @@ internal sealed partial class TestApp
         }
         finally
         {
+            for (int i = 0; i < originalOptions.Length; i++) Model.ScopeOptions[i] = originalOptions[i];
             for (int i = 0; i < originals.Length; i++)
             {
                 tabs.Items[i].Text = originals[i].Text;
@@ -154,6 +164,8 @@ internal sealed partial class TestApp
             Root.Width = 1060;
             tabs.SelectedItem = tabs.Items[0];
             Model.SearchQuery = "";
+            await UntilAsync(() => !Model.IsLoading && Model.IsInBrowseMode, "D05 clear returns home");
+            await DrainAsync();
             Root.UpdateLayout();
             Check(scroller.Visibility == Visibility.Collapsed && tabs.SelectedItem == tabs.Items[0],
                 "D05 clearing the input collapses categories and preserves the scope");

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Services.RemoteSources;
@@ -425,6 +426,18 @@ internal sealed class JintMusicSourceProvider(
         var meta = dto?.Meta is { } m
             ? MapOnDemandItem(m, fallbackKind: envelope.Kind, fallbackId: collectionId)
             : new OnDemandItem(collectionId, envelope.Kind, collectionId, "", "", IsPlayable: false);
+        if (IsV3 && kind is "artist" or "album" && dto?.Meta?.Details is { ValueKind: JsonValueKind.Object } info)
+        {
+            // Links are opaque identifiers, never URLs or commands. Ignore unknown or malformed options.
+            string Read(string name) => info.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? "" : "";
+            string Link(string name) => Read(name) is { } id && ValidId(id) ? id : "";
+            string Node(string name) => kind == "artist" && Descriptor.Capabilities.EffectiveOnDemand.Browse ? Link(name) : "";
+            meta = meta with { Details = new CollectionDetails(
+                ClampText(Read("facts"), MaxFieldChars), ClampText(Read("description"), 4096),
+                kind == "album" ? Link("artistId") : "", ClampText(Read("artistName"), MaxFieldChars),
+                Node("albumsNode"), Node("videosNode"), Node("similarNode")) };
+        }
         var tracks = MapOnDemandItems(dto?.Tracks, tracksOnly: true);
         return new OnDemandCollectionResult(meta, tracks, dto?.NextCursor);
     }
@@ -670,6 +683,7 @@ internal sealed class JintMusicSourceProvider(
         return item.Kind switch
         {
             "track" => item.IsPlayable != false,
+            "video" => item.IsPlayable == false && Descriptor.Capabilities.EffectiveOnDemand.Browse,
             "radio" => item.IsPlayable != false && Descriptor.Capabilities.EffectiveOnDemand.LiveStreams,
             "artist" or "album" or "playlist" => item.IsPlayable != true && runtimePool.HasExport(payload, "getCollection"),
             "node" or "category" => item.IsPlayable != true && Descriptor.Capabilities.EffectiveOnDemand.Browse,

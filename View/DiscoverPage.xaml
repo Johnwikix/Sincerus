@@ -131,6 +131,38 @@
                 </Button>
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="DiscoverPreviewActions" x:DataType="vm:DiscoverPreviewRow">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Style="{StaticResource HomeSongActionButtonStyle}" Command="{x:Bind Item.PrimaryActionCommand}"
+                    CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('IconPlay')}">
+                    <FontIcon Glyph="&#xE768;" FontSize="16" />
+                </Button>
+                <Button Style="{StaticResource HomeSongActionButtonStyle}" Command="{x:Bind Item.ToggleFavoriteOrPinCommand}"
+                    CommandParameter="{x:Bind Item}" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(Item.CanFavoriteOrPin)}"
+                    AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
+                    <FontIcon Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
+                </Button>
+                <Button Style="{StaticResource HomeSongActionButtonStyle}" Command="{x:Bind Item.PlayNextCommand}"
+                    CommandParameter="{x:Bind Item}" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowQueueNext)}"
+                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverPlayNext')}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DiscoverPlayNext')}">
+                    <FontIcon Glyph="&#xE710;" FontSize="16" />
+                </Button>
+                <Button Style="{StaticResource HomeSongActionButtonStyle}" Command="{x:Bind Item.AddToPlaylistCommand}"
+                    CommandParameter="{x:Bind Item}" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(Item.CanAddToPlaylist)}"
+                    AutomationProperties.Name="{x:Bind Item.PlaylistActionLabel}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}">
+                    <FontIcon Glyph="&#xE8F1;" FontSize="16" />
+                </Button>
+                <Button Style="{StaticResource HomeSongActionButtonStyle}" Command="{x:Bind Item.OpenAlbumCommand}"
+                    CommandParameter="{x:Bind Item}" Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowAlbum)}"
+                    AutomationProperties.Name="{x:Bind Item.AlbumActionLabel}" ToolTipService.ToolTip="{x:Bind Item.AlbumActionLabel}">
+                    <FontIcon Glyph="&#xE93C;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid RowDefinitions="Auto,*">
@@ -175,7 +207,7 @@
                                     Command="{x:Bind ViewModel.DisableLayoutsCommand}" />
                             </MenuFlyout>
                         </Button.ContextFlyout>
-                        <FontIcon FontSize="16" Glyph="&#xE8A9;" />
+                        <FontIcon FontSize="16" Glyph="{x:Bind ViewModel.LayoutButtonGlyph, Mode=OneWay}" />
                     </Button>
                 </StackPanel>
             </local:DiscoverHeaderPanel>
@@ -455,6 +487,7 @@
                                 </controls:MusicLibraryFilterPanel>
                             </StackPanel>
                         </Grid>
+                        <controls:DiscoverDetailBar Info="{x:Bind ViewModel.DetailInfo, Mode=OneWay}" />
                         <InfoBar IsClosable="False" Severity="Warning"
                             IsOpen="{x:Bind tools:BindUtils.IsNotEmptyString(ViewModel.ErrorMessage), Mode=OneWay}"
                             Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
@@ -484,6 +517,12 @@
                 AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverLoading')}"
                 IsIndeterminate="{x:Bind ViewModel.IsLoadingMore, Mode=OneWay}"
                 Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.IsLoadingMore), Mode=OneWay}" />
+            <Canvas x:Name="PreviewLayer" Grid.Row="1" SizeChanged="PreviewLayer_SizeChanged">
+                <controls:HomeSongPreview x:Name="SongPreview" Visibility="Collapsed"
+                    CloseAnimationCompleted="PreviewClosed" Invoked="PreviewInvoked"
+                    Tapped="PreviewTapped" DoubleTapped="PreviewDoubleTapped"
+                    PointerWheelChanged="PreviewWheel" BringIntoViewRequested="PreviewBringIntoView" />
+            </Canvas>
         </Grid>
     </Grid>
 </Page>

@@ -51,6 +51,8 @@ public sealed partial class WebDavLibraryService
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _metadataSlots = new(2, 2);
     private readonly SemaphoreSlim _coverSlot = new(1, 1);
+    // Validated disk reads must still complete while a remote cover is waiting for its server.
+    private readonly SemaphoreSlim _cachedOnlineCoverSlot = new(1, 1);
     // Older readers cached DSF as coverless. Recheck these misses once per bounded working set.
     // Access is serialized by _coverSlot; never retain artwork or Music instances here.
     private readonly HashSet<string> _checkedDsfCoverMisses = [];
@@ -407,11 +409,19 @@ public sealed partial class WebDavLibraryService
         return source is { Enabled: true } ? (source, track) : default;
     }
 
-    internal async Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(CoverRequest request, CancellationToken token)
+    internal Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(CoverRequest request, CancellationToken token) =>
+        ReadCoverCoreAsync(request, token, cachedOnlineOnly: false);
+
+    internal async Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
+        (await ReadCoverCoreAsync(request, token, cachedOnlineOnly: true).ConfigureAwait(false)).Bytes;
+
+    private async Task<(byte[] Bytes, bool CanMatch)> ReadCoverCoreAsync(CoverRequest request, CancellationToken token,
+        bool cachedOnlineOnly)
     {
         int generation = PlaybackCoverCache.Generation;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
-        await _coverSlot.WaitAsync(linked.Token).ConfigureAwait(false);
+        var slot = cachedOnlineOnly ? _cachedOnlineCoverSlot : _coverSlot;
+        await slot.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
             if (!request.IsCurrent()) return ([], false);
@@ -437,7 +447,7 @@ public sealed partial class WebDavLibraryService
                     await CoverEncodedData.ReadFileAsync(onlineFile, linked.Token).ConfigureAwait(false) is
                         { Length: > 0 and <= CatalogCoverLimit } cachedOnline)
                     return (await StillCurrentAsync().ConfigureAwait(false) ? cachedOnline : [], false);
-                if (IsSourceOffline(onlineSource.Id)) return ([], false);
+                if (cachedOnlineOnly || IsSourceOffline(onlineSource.Id)) return ([], false);
                 byte[] onlineBytes = await ReadOnDemandCoverBytesAsync(onlineSource, onlineTrack.CoverId,
                     onlineTrack.ExternalId, linked.Token).ConfigureAwait(false);
                 if (onlineBytes.Length == 0 || !await StillCurrentAsync().ConfigureAwait(false)) return ([], false);
@@ -457,6 +467,7 @@ public sealed partial class WebDavLibraryService
                         SamePluginAccount(onlineSource, current) && ReferenceEquals(descriptor, GetProviderDescriptor(current));
                 }
             }
+            if (cachedOnlineOnly) return ([], false);
             var (source, track) = await ResolveCoverAsync(request).ConfigureAwait(false);
             if (source is null || track is null) return ([], false);
             var pluginDescriptor = source.Kind == RemoteSourceKind.Plugin ? GetProviderDescriptor(source) : null;
@@ -498,7 +509,7 @@ public sealed partial class WebDavLibraryService
         catch (OperationCanceledException) when (_stop.IsCancellationRequested && !token.IsCancellationRequested)
         { return ([], false); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { return ([], false); }
-        finally { _coverSlot.Release(); }
+        finally { slot.Release(); }
     }
 
     private static bool IsOwnedCoverDirectory(DirectoryInfo folder) =>
@@ -847,6 +858,8 @@ public sealed partial class WebDavLibraryService
         await Task.WhenAll(probes);
         await Task.WhenAll(scans);
         await configuredScans;
+        await _cachedOnlineCoverSlot.WaitAsync();
+        _cachedOnlineCoverSlot.Release();
         await _coverSlot.WaitAsync();
         _coverSlot.Release();
         await _lyricsSlot.WaitAsync();

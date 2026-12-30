@@ -167,6 +167,9 @@ namespace WinUIMusicPlayer.Utils
 
     public static class ToolUtils
     {
+        internal static Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
+            Task.FromResult(Array.Empty<byte>());
+
         internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)
         {
             if (!File.Exists(request.Path)) return null;

@@ -31,6 +31,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         ViewModel = App.Services.GetRequiredService<DiscoverViewModel>();
         InitializeComponent();
+        InitializePreview();
         WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
         Loaded += Page_Loaded;
         Unloaded += Page_Unloaded;
@@ -75,12 +76,14 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_isCurrent || _active) return;
         _active = true;
+        _previewTimer.Tick += PreviewTimerTick;
         Bindings.Initialize();
         Bindings.Update();
         ViewModel.PropertyChanged += OnViewModelChanged;
         ViewModel.CaptureRequested += CaptureViewport;
         ViewModel.RestoreRequested += RestoreViewport;
         ViewModel.FrameEntered += AnimateFrame;
+        ViewModel.VideoInfoRequested += ShowVideoInfoAsync;
         UpdateScopeTabs();
         ViewModel.Activate(DispatcherQueue);
         ViewModel.LayoutChanged += UpdateLayoutSurface;
@@ -97,6 +100,8 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_active) return;
         _active = false;
+        _previewTimer.Tick -= PreviewTimerTick;
+        DismissPreview();
         StopPaging();
         ++_restoreVersion;
         ViewModel.Deactivate();
@@ -105,6 +110,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         ViewModel.CaptureRequested -= CaptureViewport;
         ViewModel.RestoreRequested -= RestoreViewport;
         ViewModel.FrameEntered -= AnimateFrame;
+        ViewModel.VideoInfoRequested -= ShowVideoInfoAsync;
         _pendingRows.Clear();
         ViewModel.SearchGroups.CollectionChanged -= GroupsChanged;
         ViewModel.BrowseSections.CollectionChanged -= GroupsChanged;
@@ -118,6 +124,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     private void AnimateFrame(DiscoverEntry entry)
     {
         if (!_active || !IsLoaded) return;
+        DismissPreview();
         // A search-only home has no results surface. Its editor is part of the workspace.
         var target = ViewModel.IsInDetailMode ? DiscoverDetailHost :
             ViewModel.IsInBrowseMode ? DiscoverWorkspace : DiscoverResultsHost;
@@ -145,7 +152,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         var group = rows.Tag ?? rows.ItemsSource;
         if (_realized.TryGetValue(element, out var current) &&
             ReferenceEquals(current.Item, item) && ReferenceEquals(current.Group, group)) return;
-        if (_realized.Remove(element)) ViewModel.Recycle(element);
+        RecycleItem(element);
         _realized[element] = new(rows, group, item);
         if (_active) ViewModel.Realize(element, item);
     }
@@ -223,8 +230,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         foreach (var (element, row) in _realized)
         {
             if (current.Contains(row.Group)) continue;
-            _realized.Remove(element);
-            ViewModel.Recycle(element);
+            RecycleItem(element);
         }
     }
 
@@ -246,14 +252,19 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         foreach (var (element, row) in _realized)
         {
             if (!ReferenceEquals(row.Repeater, rows)) continue;
-            _realized.Remove(element);
-            ViewModel.Recycle(element);
+            RecycleItem(element);
         }
     }
 
     private void ItemClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
     {
-        if (_realized.Remove(args.Element)) ViewModel.Recycle(args.Element);
+        RecycleItem(args.Element);
+    }
+
+    private void RecycleItem(UIElement element)
+    {
+        if (ReferenceEquals(element, _previewTarget)) DismissPreview();
+        if (_realized.Remove(element)) ViewModel.Recycle(element);
     }
 
     public static double WorkspaceWidth(bool start) => start ? 720 : double.PositiveInfinity;
@@ -262,7 +273,11 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading) StopPaging();
+        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading)
+        {
+            DismissPreview();
+            StopPaging();
+        }
         if (args.PropertyName == nameof(ViewModel.IsLoadingMore) && !ViewModel.IsLoadingMore) SchedulePaging(false);
         if (args.PropertyName == nameof(ViewModel.ScopeOptions)) UpdateScopeTabs();
         if (args.PropertyName == nameof(ViewModel.IsInDetailMode) && ViewModel.IsInDetailMode)

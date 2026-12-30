@@ -53,7 +53,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public ObservableCollection<DiscoverSourceOption> SourceOptions { get; } = [];
     public ObservableCollection<DiscoverScopeOption> ScopeOptions { get; } = [];
     public bool HasMultipleScopes => ScopeOptions.Count > 1;
-    public bool ShowSearchScopes => HasMultipleScopes && !string.IsNullOrWhiteSpace(SearchQuery);
+    public bool ShowSearchScopes => HasMultipleScopes && IsInSearchMode && !string.IsNullOrWhiteSpace(SearchQuery);
     public bool CanSearch => ScopeOptions.Count > 0;
     public bool NeedsSearchSource => SelectedSource is not null && ScopeOptions.Count == 0;
     public string SearchSourceHint => ToolUtils.GetString(SelectedSource?.Source is null
@@ -149,6 +149,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             if (SetProperty(ref field, value))
             {
                 NotifyContentState();
+                OnPropertyChanged(nameof(ShowSearchScopes));
                 OnPropertyChanged(nameof(IsInBrowseMode));
             }
         }

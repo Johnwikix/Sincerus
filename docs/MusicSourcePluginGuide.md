@@ -92,6 +92,10 @@ v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源�
 
 ### 在线联想、搜索与详情
 
+- 分类栏在提交搜索后显示，清空输入后隐藏。切换布局的按钮显示目标布局的图标。
+- schema 3 的 `getCollection` 可在艺术家、专辑的 `meta.details` 中提供纯文本 `facts`（最多 512 个 UTF-16 代码单元）和 `description`（最多 4096 个）。专辑可提供 `artistId` 和 `artistName` 以打开歌手详情。歌手可提供 `albumsNode`、`videosNode`、`similarNode`，点击后由宿主将相应节点 ID 传给同来源的 `browse`，支持原有分页和返回操作。未提供的字段不产生入口。
+- MV 目录用 `kind: "video", isPlayable: false` 返回资料。点击只显示封面、标题、副标题和时长。不要把视频放进 `tracks`，也无需提供媒体地址。
+
 - `catalogMode: "ondemand"` 的插件可在 `capabilities.onDemand` 中设置 `suggest: true`，同时声明至少一种搜索能力并导出 `suggest`。旧插件默认关闭，不会用常规搜索模拟输入联想。
 - 在「发现」页的搜索框或此页的主导航搜索框输入，停顿 250 毫秒后向选定且启用的来源请求联想。选择「全部来源」时，只向允许参与全局搜索且支持当前类别与联想的来源发送关键词。其他页面的主导航框保留手动在线搜索入口，输入时不发送联想请求。
 - `query` 去掉首尾空格后须为 1 至 256 个 UTF-16 代码单元。`kind` 是当前搜索类别，如 `track`、`artist` 或 `album`。按 `limit` 返回字符串数组，宿主会去重并过滤空词、控制字符、过长候选和输入原词，最多展示 8 个候选。单源联想超时为 4 秒，失败不影响手动搜索。
