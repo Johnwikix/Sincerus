@@ -127,7 +127,7 @@ $routes = [IO.Directory]::CreateDirectory((Join-Path $out 'routes')).FullName
 Invoke-WindowCheck $routes 'routes'
 $layout = [IO.Directory]::CreateDirectory((Join-Path $out 'layout')).FullName
 Invoke-WindowCheck $layout 'layout'
-foreach ($variant in 'legacy', 'aggregate', 'flat', 'active', 'bad', 'no-ui', 'off', 'search-only') {
+foreach ($variant in 'legacy', 'aggregate', 'flat', 'active', 'bad', 'no-ui', 'off', 'search-only', 'lazy') {
     $directory = [IO.Directory]::CreateDirectory((Join-Path $out $variant)).FullName
     Invoke-WindowCheck $directory "matrix-$variant"
 }

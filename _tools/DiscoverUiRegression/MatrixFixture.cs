@@ -68,6 +68,7 @@ internal sealed partial class TestApp
 
     private const string MatrixScript = """
         const names = ["雨落松林", "月光海岸", "溪流回声", "风过旷野", "夏夜虫鸣", "石桥听雨", "山间晨雾", "暮色归舟"];
+        let deepTailReads = 0;
         const kinds = ["album","artist","playlist","album","artist"];
         const authors = ["山林电台", "海风工作室", "沿岸录音社", "旷野电台"];
         function mark(ctx, action, key, input) {
@@ -114,6 +115,22 @@ internal sealed partial class TestApp
                         row(0,"artist","cached-artist") : row(start+i,"track","local"+(start+i+1))),
                     nextCursor:end < count ? String(end) : null};
           }
+          if (input.query === "grid") {
+            const start = Number(input.cursor || 0);
+            return {items:Array.from({length:30},(_,i) => row(start+i,"album")),
+                    nextCursor:start < 210 ? String(start+30) : null};
+          }
+          if (input.query === "delayed") {
+            if (input.cursor) return {items:[row(30)]};
+            return {items:Array.from({length:30},(_,i) => row(i)),nextCursor:"late"};
+          }
+          if (input.query === "deep") {
+            const start = Number(input.cursor || 0);
+            if (start === 990 && ++deepTailReads === 3) ctx.fail("ConnectionFailed");
+            return { items:Array.from({length:30},(_,i) =>
+                       ({...row(start+i),albumId:"deep-album",coverId:""})),
+                     nextCursor:start < 1050 ? String(start+30) : null };
+          }
           if (input.query === "长列表") {
             let start = Number(input.cursor || 0);
             return { items:Array.from({length:25},(_,i) => row(start+i)),
@@ -129,6 +146,12 @@ internal sealed partial class TestApp
         }
         export function getCollection(ctx,input) {
           mark(ctx, "collection", input.collectionId, input);
+          if (input.collectionId === "deep-album") {
+            const start = Number(input.cursor || 0);
+            return {meta:row(0,"album","deep-album"),
+                    tracks:Array.from({length:50},(_,i) => row(start+i)),
+                    nextCursor:start < 200 ? String(start+50) : null};
+          }
           const n = kinds.indexOf(input.kind);
           return { meta:row(n,input.kind,input.collectionId),tracks:[row(0),{...row(1),albumId:"album0",durationMs:3800000},row(0)] };
         }

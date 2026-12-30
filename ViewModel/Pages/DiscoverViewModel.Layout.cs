@@ -54,12 +54,11 @@ public sealed partial class DiscoverViewModel
     {
         Interlocked.Exchange(ref _pendingLayoutChange, 0);
         if (_stopped || !_active || _sourcesDirty) return;
-        _picker?.Cancel();
-        CaptureViewport();
-        ClearSuggestions();
         var previous = _activeLayout;
-        UpdateLayoutPlan(notify: false);
+        UpdateLayoutPlan(settingsChanged: true);
         if (ReferenceEquals(_activeLayout, previous) || _navigator.Current is not { } frame) return;
+        _picker?.Cancel();
+        ClearSuggestions();
         // The old template may still own a pending gesture. Issue new row identities from
         // the original response, without changing cursors or touching provider/queue state.
         ReissueRows();
@@ -91,18 +90,22 @@ public sealed partial class DiscoverViewModel
         }
     }
 
-    private void UpdateLayoutPlan(bool notify = true, bool newVisit = false)
+    private void UpdateLayoutPlan(bool settingsChanged = false, bool newVisit = false)
     {
         var previous = _activeLayout;
         bool failed = false;
-        _activeLayout = CanUseLayout
+        var next = CanUseLayout
             ? DiscoverPresenter.SelectLayout(SelectedSource, _navigator.Current, LayoutSettings, out failed)
             : null;
-        if (_activeLayout != null && _failedLayouts.Contains((SelectedSource!.SourceId, _activeLayout.Id)))
+        if (next != null && _failedLayouts.Contains((SelectedSource!.SourceId, next.Id)))
         {
             failed = true;
-            _activeLayout = null;
+            next = null;
         }
+        // Capturing suspends paging until restoration. An unrelated preference
+        // change must leave the current scroll owner and any pending input intact.
+        if (settingsChanged && !ReferenceEquals(previous, next)) CaptureViewport();
+        _activeLayout = next;
         _layoutWarning = failed;
         OnPropertyChanged(nameof(CanUseLayout));
         OnPropertyChanged(nameof(UsesSourceLayout));
@@ -119,7 +122,7 @@ public sealed partial class DiscoverViewModel
         OnPropertyChanged(nameof(ShowSearchStart));
         ToggleLayoutCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ShowNoMatches));
-        if (notify && (!ReferenceEquals(previous, _activeLayout) || newVisit && IsLayoutActive))
+        if (!settingsChanged && (!ReferenceEquals(previous, _activeLayout) || newVisit && IsLayoutActive))
             LayoutChanged?.Invoke();
     }
 
@@ -132,6 +135,6 @@ public sealed partial class DiscoverViewModel
         if (failure == null) CaptureViewport();
         ReissueRows();
         UpdateLayoutPlan();
-        if (failure == null && _navigator.Current is { } frame) RestoreRequested?.Invoke(frame);
+        if (_navigator.Current is { } frame) RestoreRequested?.Invoke(frame);
     }
 }

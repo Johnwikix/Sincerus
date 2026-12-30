@@ -4020,9 +4020,6 @@ SHA-256：{5}
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>收藏 / 固定电台</value>
   </data>
-  <data name="DiscoverLoadMore" xml:space="preserve">
-    <value>加载更多</value>
-  </data>
   <data name="DiscoverNav" xml:space="preserve">
     <value>发现</value>
   </data>

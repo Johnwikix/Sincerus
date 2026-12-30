@@ -32,6 +32,11 @@ internal sealed partial class TestApp
         await CheckEmptyPlaylistPickerAsync();
         await PopulateLibraryAsync();
         await EnterMatrixSourceAsync();
+        if (Scenario == "matrix-lazy")
+        {
+            await CheckLazyPagingAsync();
+            return;
+        }
         if (Scenario is "matrix-active" or "matrix-off") await CheckShelfPagingAsync();
         if (Scenario == "matrix-active") await CheckLayoutSurfaceAsync();
         if (Scenario == "matrix-flat") await CheckFlatBrowseAsync();

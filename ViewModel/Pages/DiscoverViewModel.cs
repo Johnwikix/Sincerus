@@ -169,6 +169,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     }
 
     public bool HasPinnedStations => PinnedStations.Count > 0;
+    public bool ShowAppendRetry => _retryAppend && _nextCursor != null && !IsLoadingMore && !IsLoading;
     public bool HasMoreSearchResults { get; private set => SetProperty(ref field, value); }
     public bool HasMoreDetailTracks { get; private set => SetProperty(ref field, value); }
     public string ErrorMessage
@@ -273,7 +274,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     public void Deactivate()
     {
         if (_active) CaptureViewport();
-        _interrupted |= IsLoading;
+        _interrupted |= IsLoading || IsLoadingMore && _navigator.Current is { RestorePages: > 0 };
         _active = false;
         _catalogSequence++;
         Interlocked.Increment(ref _pinsReloadSeq);

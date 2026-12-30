@@ -19,16 +19,17 @@ public static class OnlineTrackProjection
     // A page maps a single immutable source snapshot on the UI thread. Share its identity
     // within this batch only. A subsequent response must capture the current revision again.
     internal static Music ProjectItem(WebDavSource source, OnDemandItem item, string sourceIdentity,
+        string? preferredQuality = null) =>
+        ProjectMusic(source, item, CreatePayload(source, item, sourceIdentity, preferredQuality));
+
+    internal static OnlineTrackPayload CreatePayload(WebDavSource source, OnDemandItem item, string sourceIdentity,
         string? preferredQuality = null)
     {
         ArgumentNullException.ThrowIfNull(item);
 
         string providerId = source.EffectiveProviderId;
         bool live = item.IsLiveStream || string.Equals(item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
-        string artist = !string.IsNullOrWhiteSpace(item.Artist) ? item.Artist : item.Subtitle;
-        string imageHash = string.IsNullOrWhiteSpace(item.CoverId) ? "" :
-            OnlineCoverIdentity.Capture(source, MusicSourceProviderRegistry.Default.TryGetDescriptor(providerId), item.CoverId);
-        var payload = new OnlineTrackPayload(
+        return new OnlineTrackPayload(
             SourceId: source.Id,
             ProviderId: providerId,
             ExternalId: item.Id,
@@ -42,6 +43,14 @@ public static class OnlineTrackProjection
             RadioSubtitle: live ? item.Subtitle : null,
             RadioTags: live && item.Tags is { Count: > 0 } ? string.Join(", ", item.Tags) : null,
             RequiresMetadataResolution: false);
+    }
+
+    internal static Music ProjectMusic(WebDavSource source, OnDemandItem item, OnlineTrackPayload payload)
+    {
+        string providerId = payload.ProviderId;
+        string artist = !string.IsNullOrWhiteSpace(item.Artist) ? item.Artist : item.Subtitle;
+        string imageHash = string.IsNullOrWhiteSpace(item.CoverId) ? "" :
+            OnlineCoverIdentity.Capture(source, MusicSourceProviderRegistry.Default.TryGetDescriptor(providerId), item.CoverId);
 
         return new Music
         {

@@ -27,18 +27,16 @@ internal sealed partial class TestApp
             "D01 next item preserves real queue occurrence");
         State.Queue.Replace(null);
 
-        await ExpandAsync();
+        await ExpandAsync(expectAppendError: true);
         var group = GroupA;
         var first = group.Items[0];
-        await Model.LoadMoreSearchCommand.ExecuteAsync(null);
-        Check(ReferenceEquals(group, GroupA) && ReferenceEquals(first, group.Items[0]) &&
-              group.Items.Count == 4 && group.Items[3].Item.Id == "tail",
-            "D01 single-source page appends without replacing existing views");
-        await Model.LoadMoreSearchCommand.ExecuteAsync(null);
+        Check(group.Items.Count == 4 && group.Items[3].Item.Id == "tail" && Model.ShowAppendRetry,
+            "D01 short pages fill the viewport until an append needs an explicit retry");
+        await DrainAsync();
         Check(Model.ErrorMessage.Length > 0 && group.Items.Count == 4 && ReferenceEquals(first, group.Items[0]) &&
               Calls.Count("a|search:track|orchard|last") == 1,
             "D01 repeated cursor rejects the entire bad page without losing loaded rows");
-        await Model.RefreshCommand.ExecuteAsync(null);
+        await ClickAsync(Visible(Page).OfType<Button>().Single(b => b.Command == Model.LoadMoreSearchCommand));
         Check(Model.ErrorMessage.Length == 0 && group.Items.Count == 5 && group.Items[4].Item.Id == "end" &&
               Calls.Count("a|search:track|orchard|last") == 2 && Calls.Count("a|search:track|orchard|more") == 1 &&
               !Model.LoadMoreSearchCommand.CanExecute(null),
@@ -72,12 +70,14 @@ internal sealed partial class TestApp
         Check(Model.ErrorMessage.Length == 0, $"D01 {count} successful group(s)");
     }
 
-    private async Task ExpandAsync()
+    private async Task ExpandAsync(bool expectAppendError = false)
     {
         var more = BoundButton(Model.ViewAllFromSourceCommand, GroupA);
         Check(more.Focus(FocusState.Keyboard), "D01 focus aggregate more");
         await ClickAsync(more);
-        await ResultsAsync(1);
+        if (expectAppendError)
+            await UntilAsync(() => Model.ShowAppendRetry, "D01 automatic append stops at a repeated cursor");
+        else await ResultsAsync(1);
         Check(Model.SelectedSource?.SourceId == SourceA.Id && Model.CanGoBack,
             "D01 more opens only the requested source with history");
     }
@@ -121,12 +121,11 @@ internal sealed partial class TestApp
         Check(artist.Focus(FocusState.Keyboard), "D01 artist anchor");
         await ClickAsync(artist);
         await DrainAsync();
-        Check(Model.IsInDetailMode && Model.DetailTracks.Count == 1 &&
+        await UntilAsync(() => Model.DetailTracks.Count == 2 && !Model.IsLoadingMore, "D01 auto-fill artist");
+        Check(Model.IsInDetailMode && Model.DetailTracks.Count == 2 &&
             Calls.Count("a|collection:artist|artist-1|-") == 1, "D01 artist detail");
         var song = Model.DetailTracks[0];
-        await Model.LoadMoreDetailCommand.ExecuteAsync(null);
-        Check(Model.DetailTracks.Count == 2 && ReferenceEquals(Model.DetailTracks[0], song) &&
-            !Model.LoadMoreDetailCommand.CanExecute(null), "D01 artist page appends and ends");
+        Check(!Model.LoadMoreDetailCommand.CanExecute(null), "D01 artist page appends and ends");
         var album = BoundButton(Model.OpenAlbumCommand, song);
         Check(album.Focus(FocusState.Keyboard), "D01 album anchor");
         await ClickAsync(album);
@@ -156,7 +155,7 @@ internal sealed partial class TestApp
             "D01 clearing results requests the legacy empty root");
         var shelf = Model.BrowseSections.Single(s => s.Source.Id == SourceA.Id);
         await ClickAsync(BoundButton(Model.OpenSectionMoreCommand, shelf));
-        await Model.LoadMoreDetailCommand.ExecuteAsync(null);
+        await UntilAsync(() => Model.DetailTracks.Count == 2 && !Model.IsLoadingMore, "D01 auto-fill root");
         Check(Model.IsInDetailMode && Model.DetailTracks.Count == 2 &&
             Calls.Count("a|browse|root|-") == 1 && Calls.Count("a|browse|root|browse-more") == 1,
             "D01 legacy flat more sends synthetic root and its cursor unchanged");

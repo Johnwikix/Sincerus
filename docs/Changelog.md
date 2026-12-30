@@ -1,3 +1,10 @@
+## 2026-12-30 发现页滚动续页与返回定位
+
+- `View/DiscoverPage.Paging.cs`、`View/DiscoverPage.xaml` 在单源搜索和详情接近底部时自动续页，短列表自动补满，失败保留已加载内容并显示重试。首页和聚合搜索仍保留“查看更多”。
+- `View/Controls/DiscoverLayoutView.xaml.cs`、`ViewModel/Pages/DiscoverLayoutPreview.cs` 只为新行创建布局数据，累计超过 200 条仍使用插件布局，单次响应限制不变。修复返回后首行封面偶尔空白。
+- `ViewModel/Pages/DiscoverPresenter.cs`、`Services/Online/OnlineTrackProjection.cs` 按需创建歌曲预览，允许已滚出视口且未被其他位置使用的预览对象回收。
+- `ViewModel/Pages/DiscoverViewModel.Loading.cs`、`Services/Online/DiscoveryPageCache.cs` 取消 1000 条重置，缓存保留连续的前几页，返回时从缺失页续取并恢复滚动锚点。
+
 ## 2026-12-30 修复首页悬浮卡片收起时的封面跳变
 
 - `View/HomePage.xaml.cs`、`View/Controls/HomeSongPreview.xaml.cs` 按实际封面边缘对齐动画，矮窗口展开时居中裁切，收起时恢复原图比例和位置。

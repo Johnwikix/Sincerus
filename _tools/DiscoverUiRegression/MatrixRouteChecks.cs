@@ -17,10 +17,9 @@ internal sealed partial class TestApp
         int initial = Calls.Total;
         await ClickAsync(BoundButton(Model.OpenSectionMoreCommand, section));
         await DrainAsync();
-        Check(Model.IsInDetailMode && Model.IsLayoutActive && Model.DetailTracks.Count == 1 &&
-            Calls.Total == initial, "D06 flat root expands without another root call");
-        await Model.LoadMoreDetailCommand.ExecuteAsync(null);
-        await DrainAsync();
+        await UntilAsync(() => !Model.IsLoadingMore && Model.DetailTracks.Count == 2, "D06 auto-fill flat root");
+        Check(Model.IsInDetailMode && Model.IsLayoutActive && Calls.Total == initial + 1,
+            "D06 flat root reuses its first response and only loads one continuation");
         Check(Calls.Count("browse|empty|flat-second|20") == 1 &&
             !Calls.Snapshot().Any(k => k.StartsWith("browse|root|")) &&
             Model.DetailTracks.Count == 2 && Model.DetailTracks[1].Item.Id == "track1" &&

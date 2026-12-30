@@ -94,8 +94,12 @@ internal static class DiscoverDataChecks
         var nav = new DiscoverNavigator();
         var home = nav.Home(-1, "artist");
         var search = nav.Search(-1, "artist", "committed", false);
-        search.RecordPage(null, false);
-        search.RecordPage("a", true);
+        search.RecordPage(false, true);
+        search.RecordPage(true, true);
+        search.BeginVisit(true);
+        search.RecordPage(false, true);
+        Check(search.BeginVisit(true) == 2, "an interrupted return preserves its original target");
+        search.RecordPage(true, true);
         search.Draft = "draft";
         var child = nav.Search(2, "artist", search.Query, true);
         nav.Open(2, "artist", "artist", "A:9", "artist", "");
@@ -249,6 +253,25 @@ internal static class DiscoverDataChecks
         Check(collection.Meta.Id == "A:09" && collection.Tracks.Count == 1, "collection uses exact source-local ID");
         await RejectAsync(session.GetCollectionAsync(1, "artist", "A:09", "same"), "PluginInvalid",
             "collection self-loop stopped");
+        session.Clear();
+        session.StartVisit(40);
+        var batch = Enumerable.Range(0, 200).Select(i => new OnDemandItem(i.ToString(), "track", "item", "", "", true)).ToArray();
+        f.Provider.Reply = (r, _) => Task.FromResult(new OnDemandPage(batch,
+            r.Cursor == "7" ? "5" : (int.Parse(r.Cursor ?? "0") + 1).ToString()));
+        for (int page = 0; page < 7; page++)
+            await session.SearchSingleSourceAsync(1, "deep", cursor: page == 0 ? null : page.ToString());
+        Check(session.Retained.Items == 1000, "deep paging keeps a bounded replay prefix");
+        await RejectAsync(session.SearchSingleSourceAsync(1, "deep", cursor: "7"), "PluginInvalid",
+            "cursor cycles outside the replay prefix are rejected");
+        session.StartVisit(41);
+        f.Provider.Reply = (_, _) => Task.FromResult(Page("child"));
+        await session.BrowseAsync(1);
+        session.StartVisit(40);
+        calls = f.Provider.Calls.Count;
+        for (int page = 0; page < 4; page++)
+            await session.SearchSingleSourceAsync(1, "deep", cursor: page == 0 ? null : page.ToString());
+        Check(f.Provider.Calls.Count == calls, "opening a child evicts only the tail of the previous route");
+
         session.StartVisit(5);
         int attempts = 0;
         f.Provider.Reply = (_, _) => ++attempts == 1 ? throw new WebDavException("AuthenticationFailed") : Task.FromResult(Page("new"));

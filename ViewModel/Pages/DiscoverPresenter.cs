@@ -28,7 +28,28 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public WebDavSource Source { get; }
     public OnDemandItem Item { get; }
     internal DiscoverItemTicket? Ticket { get; set; }
-    public Music PreviewMusic { get; }
+    internal OnlineTrackPayload Track { get; }
+    private readonly MusicActionProjection? _projection;
+    private WeakReference<Music>? _preview;
+    private bool _pinned;
+
+    // Realized controls, projection leases and the queue own live Music instances.
+    // Scrolling past a row must not retain its cover state or subscriptions.
+    internal Music? LivePreview => _preview != null && _preview.TryGetTarget(out var music) ? music : null;
+    public Music PreviewMusic
+    {
+        get
+        {
+            if (LivePreview is { } current) return current;
+            var music = OnlineTrackProjection.ProjectMusic(Source, Item, Track);
+            music.IsFavorite = _pinned;
+            music.IsFavoriteUnknown = CanFavoriteOrPin && !IsLiveStream;
+            if (CanFavoriteOrPin) _projection?.Remember(music, Source);
+            if (_preview == null) _preview = new(music);
+            else _preview.SetTarget(music);
+            return music;
+        }
+    }
     public string SourceName => Source.Name;
     public string Title => string.IsNullOrWhiteSpace(Item.Title) ? Item.Id : Item.Title;
     public string Subtitle => !string.IsNullOrWhiteSpace(Item.Subtitle) ? Item.Subtitle : Item.Artist;
@@ -56,7 +77,11 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public bool IsFavoriteOrPinned
     {
         get => PreviewMusic.IsFavorite;
-        set => PreviewMusic.IsFavorite = value;
+        set
+        {
+            _pinned = value;
+            if (LivePreview is { } music) music.IsFavorite = value;
+        }
     }
 
     public IAsyncRelayCommand<DiscoverItemViewModel> AddToPlaylistCommand { get; }
@@ -67,7 +92,8 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     internal DiscoverItemViewModel(
         WebDavSource source,
         OnDemandItem item,
-        Music preview,
+        OnlineTrackPayload track,
+        MusicActionProjection? projection,
         bool isPinnedOrFav,
         IAsyncRelayCommand<DiscoverItemViewModel> primaryActionCommand,
         IRelayCommand<DiscoverItemViewModel> playNextCommand,
@@ -77,9 +103,9 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     {
         Source = source;
         Item = item;
-        PreviewMusic = preview;
-        IsFavoriteOrPinned = isPinnedOrFav;
-        PreviewMusic.IsFavoriteUnknown = CanFavoriteOrPin && !IsLiveStream;
+        Track = track;
+        _projection = projection;
+        _pinned = isPinnedOrFav;
         AddToPlaylistCommand = addToPlaylistCommand;
         OpenAlbumCommand = openAlbumCommand;
         CanOpenAlbum = supportsAlbums && CanAddToPlaylist && !string.IsNullOrWhiteSpace(item.AlbumId);
@@ -199,10 +225,9 @@ internal sealed class DiscoverPresenter(
         foreach (var item in items)
         {
             bool isPinned = (item.IsLiveStream || item.Kind == "radio") && pinned(source.Id, item.Id);
-            var preview = OnlineTrackProjection.ProjectItem(source, item, identity);
-            var row = new DiscoverItemViewModel(source, item, preview, isPinned, primary, next, favorite, playlist, album, supportsAlbums);
-            if (row.CanFavoriteOrPin) projection?.Remember(row.PreviewMusic, source);
-            result.Add(row);
+            var track = OnlineTrackProjection.CreatePayload(source, item, identity);
+            result.Add(new DiscoverItemViewModel(source, item, track, projection, isPinned,
+                primary, next, favorite, playlist, album, supportsAlbums));
         }
         return result;
     }

@@ -32,7 +32,7 @@ public sealed partial class DiscoverViewModel
     {
         if (_navigator.Current is not { } frame) return;
         frame.Draft = SearchQuery;
-        CaptureRequested?.Invoke(frame);
+        if (frame.RestorePages == 0) CaptureRequested?.Invoke(frame);
     }
 
     public void SubmitExternalSearch(string query)

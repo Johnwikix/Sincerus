@@ -97,6 +97,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_active) return;
         _active = false;
+        StopPaging();
         ++_restoreVersion;
         ViewModel.Deactivate();
         ViewModel.LayoutChanged -= UpdateLayoutSurface;
@@ -261,6 +262,8 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading) StopPaging();
+        if (args.PropertyName == nameof(ViewModel.IsLoadingMore) && !ViewModel.IsLoadingMore) SchedulePaging(false);
         if (args.PropertyName == nameof(ViewModel.ScopeOptions)) UpdateScopeTabs();
         if (args.PropertyName == nameof(ViewModel.IsInDetailMode) && ViewModel.IsInDetailMode)
             DetailScroll.ChangeView(null, 0, null, true);

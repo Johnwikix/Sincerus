@@ -24,20 +24,22 @@ internal sealed class DiscoverFrame(long id, DiscoverRoute route, int sourceId, 
     public bool IsFlatRoot => Route == DiscoverRoute.Node && EntityId.Length == 0;
     public bool IsDetail => Route is DiscoverRoute.Node or DiscoverRoute.Collection;
     public DiscoverViewport Viewport { get; set; }
-    public string? FirstCursor { get; private set; }
+    public int RestorePages { get; private set; }
     public int Pages { get; private set; }
     public bool Loaded => Pages != 0;
 
-    // Keep only a start cursor and a page count. Restoration follows the returned chain
-    // rather than combining new results with stale cursors after a cache miss.
-    public void RecordPage(string? cursor, bool append)
+    // Remember the target independently of partial progress. If a return is
+    // interrupted, the original anchor still belongs to the complete list.
+    public int BeginVisit(bool restoring)
     {
-        if (!append)
-        {
-            FirstCursor = cursor;
-            Pages = 0;
-        }
-        Pages++;
+        RestorePages = restoring ? Math.Max(Pages, RestorePages) : 0;
+        return Math.Max(1, RestorePages);
+    }
+
+    public void RecordPage(bool append, bool hasMore)
+    {
+        Pages = append ? Pages + 1 : 1;
+        if (!hasMore || Pages >= RestorePages) RestorePages = 0;
     }
 }
 

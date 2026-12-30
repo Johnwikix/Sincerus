@@ -12,7 +12,8 @@ namespace WinUIMusicPlayer.ViewModel.Pages;
 internal sealed record DiscoverItemTicket(DiscoverActionScope Scope, DiscoverItemViewModel Row, OnlineTrackPayload Track)
 {
     internal bool Matches(DiscoverItemViewModel row) =>
-        ReferenceEquals(Row, row) && row.PreviewMusic.OnlineTrack == Track &&
+        ReferenceEquals(Row, row) && row.Track == Track &&
+        (row.LivePreview is not { } music || music.OnlineTrack == Track) &&
         Track.SourceId == Scope.SourceId && Track.ProviderId == Scope.ProviderId &&
         Track.ExternalId == row.Item.Id && Track.IsLiveStream == row.IsLiveStream;
 }
@@ -29,8 +30,8 @@ internal sealed class DiscoverActions(AppViewModel app, PlaybackCoordinator play
             DiscoverActionScope.Capture(_issuer, frame, revision, source, expected) is not { } scope) return;
         foreach (var row in rows)
         {
-            if (!string.IsNullOrWhiteSpace(row.Item.Id) && row.PreviewMusic.OnlineTrack is { } track)
-                row.Ticket = new(scope, row, track);
+            if (!string.IsNullOrWhiteSpace(row.Item.Id))
+                row.Ticket = new(scope, row, row.Track);
         }
     }
 

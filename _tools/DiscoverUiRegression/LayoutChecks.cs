@@ -71,8 +71,8 @@ internal sealed partial class TestApp
             await CheckPreviewRecycleAsync(preview);
             await Model.LoadMoreSearchCommand.ExecuteAsync(null);
             preview.Preview(layout.Pages["search"], Model, "zh-CN");
-            Check(preview.State == "overflow" && GroupA.Items.Count == 201 && !LayoutTitles(preview).Any(),
-                "D03 excess data declines preview without truncating the default page");
+            Check(preview.State == "ready" && GroupA.Items.Count == 201,
+                "D03 cumulative pages exceed the single response budget without falling back");
             await CheckGalleryCoversAsync();
         }
         finally

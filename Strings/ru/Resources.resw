@@ -4021,9 +4021,6 @@ SHA-256: {5}
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>В избранное / Закрепить</value>
   </data>
-  <data name="DiscoverLoadMore" xml:space="preserve">
-    <value>Загрузить ещё</value>
-  </data>
   <data name="DiscoverNav" xml:space="preserve">
     <value>Обзор</value>
   </data>

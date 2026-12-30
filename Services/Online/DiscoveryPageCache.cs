@@ -24,7 +24,7 @@ internal sealed record DiscoveryPage(OnDemandPage Data, OnDemandItem? Meta = nul
 }
 
 /// <summary>Bound standard data only. The navigator owns the cursor chain and the UI owns realized rows.</summary>
-internal sealed class DiscoveryPageCache(int maxRoutes, int maxResponses)
+internal sealed class DiscoveryPageCache(int maxRoutes, int maxResponses, bool preservePrefix = false)
 {
     internal const int MaxItems = 1_000;
     private static readonly TimeSpan BrowseTtl = TimeSpan.FromMinutes(15);
@@ -38,6 +38,18 @@ internal sealed class DiscoveryPageCache(int maxRoutes, int maxResponses)
     {
         internal readonly long Id = id;
         internal readonly Dictionary<DiscoveryRequest, Entry> Pages = new();
+
+        // Beyond the replay budget keep only recent cursor guards, never response bodies.
+        internal Queue<DiscoveryRequest>? Tail;
+        internal DiscoveryRequest? AfterEmpty;
+
+        internal void RememberTail(DiscoveryRequest request, Entry entry)
+        {
+            Tail ??= new();
+            if (Tail.Count == MaxItems) Tail.Dequeue();
+            Tail.Enqueue(request);
+            AfterEmpty = entry.Count == 0 ? request with { Cursor = entry.Page.Data.NextCursor } : null;
+        }
     }
 
     private sealed record Entry(DiscoverySourceKey Source, DiscoveryPage Page, DateTimeOffset Expires, int Count, long Sequence);
@@ -72,8 +84,14 @@ internal sealed class DiscoveryPageCache(int maxRoutes, int maxResponses)
             }
             if (entry.Expires <= DateTimeOffset.UtcNow)
             {
-                Remove(node, request);
+                if (preservePrefix) RemoveRoute(node);
+                else Remove(node, request);
                 return null;
+            }
+            if (request.Cursor == null)
+            {
+                node.Value.Tail?.Clear();
+                node.Value.AfterEmpty = null;
             }
             Touch(node);
             return entry.Page;
@@ -99,11 +117,12 @@ internal sealed class DiscoveryPageCache(int maxRoutes, int maxResponses)
                     string? next = page.Data.NextCursor;
                     if (!string.IsNullOrWhiteSpace(next))
                     {
-                        if (pages.ContainsKey(request with { Cursor = next }))
+                        var continuation = request with { Cursor = next };
+                        if (pages.ContainsKey(continuation) || node.Value.Tail?.Contains(continuation) == true)
                             throw new WebDavException("PluginInvalid");
-                        if (count == 0 && pages.Any(pair => pair.Value.Count == 0 &&
+                        if (count == 0 && (node.Value.AfterEmpty == request || pages.Any(pair => pair.Value.Count == 0 &&
                             pair.Value.Page.Data.NextCursor == request.Cursor &&
-                            pair.Key == (request with { Cursor = pair.Key.Cursor })))
+                            pair.Key == (request with { Cursor = pair.Key.Cursor }))))
                             throw new WebDavException("PluginInvalid");
                     }
                 }
@@ -119,13 +138,29 @@ internal sealed class DiscoveryPageCache(int maxRoutes, int maxResponses)
             }
             var expiry = request.Operation == DiscoveryOperation.Browse
                 ? DateTimeOffset.UtcNow + BrowseTtl : DateTimeOffset.MaxValue;
-            node.Value.Pages.Add(request, new(source, page, expiry, count, ++_sequence));
+            var entry = new Entry(source, page, expiry, count, ++_sequence);
+            // A smaller final page may fit after a miss. Never leave a gap followed
+            // by cached data from an older chain.
+            if (request.Cursor != null && node.Value.Tail is { Count: > 0 })
+            {
+                node.Value.RememberTail(request, entry);
+                return;
+            }
+            node.Value.Pages.Add(request, entry);
             _items += count;
             _responses++;
             while (_routes.Count > maxRoutes || _responses > maxResponses || _items > MaxItems)
             {
                 var oldest = _routes.First!;
-                if (oldest != node) RemoveRoute(oldest);
+                // A return starts at the head and follows authorized cursors. Dropping
+                // the head would turn a single eviction into a miss on every next page.
+                if (preservePrefix && _routes.Count <= maxRoutes && (oldest != node || request.Cursor != null))
+                {
+                    var last = oldest.Value.Pages.MaxBy(static pair => pair.Value.Sequence);
+                    if (oldest == node) oldest.Value.RememberTail(last.Key, last.Value);
+                    Remove(oldest, last.Key);
+                }
+                else if (oldest != node) RemoveRoute(oldest);
                 else Remove(oldest, oldest.Value.Pages.MinBy(static pair => pair.Value.Sequence).Key);
             }
         }

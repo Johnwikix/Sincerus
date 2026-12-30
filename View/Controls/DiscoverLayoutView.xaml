@@ -14,7 +14,7 @@
                     <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" Background="Transparent" FontSize="19"
                         Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
                         IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
-                        <controls:MusicCoverControl x:Name="LayoutCover" Width="44" Height="44" CornerRadius="4"
+                        <controls:MusicCoverControl Width="44" Height="44" CornerRadius="4"
                             Music="{x:Bind Item.PreviewMusic}" />
                     </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -41,7 +41,7 @@
                 <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" Background="Transparent"
                     Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
                     IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
-                    <controls:MusicCoverControl x:Name="LayoutCover" Width="{x:Bind Size}" Height="{x:Bind Size}"
+                    <controls:MusicCoverControl Width="{x:Bind Size}" Height="{x:Bind Size}"
                         CornerRadius="8" Music="{x:Bind Item.PreviewMusic}" />
                 </Button>
                 <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />

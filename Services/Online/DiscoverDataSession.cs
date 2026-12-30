@@ -11,7 +11,7 @@ namespace WinUIMusicPlayer.Services.Online;
 public sealed class DiscoverDataSession(OnlineDiscoveryService discovery) : IDisposable
 {
     private readonly object _gate = new();
-    private readonly DiscoveryPageCache _pages = new(maxRoutes: 3, maxResponses: 1_000);
+    private readonly DiscoveryPageCache _pages = new(maxRoutes: 3, maxResponses: 1_000, preservePrefix: true);
     private Visit? _visit;
     private long _ticket;
     private bool _disposed;

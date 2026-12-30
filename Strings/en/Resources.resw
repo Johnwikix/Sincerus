@@ -4021,9 +4021,6 @@ Server: {1}</value>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>Favorite / Pin station</value>
   </data>
-  <data name="DiscoverLoadMore" xml:space="preserve">
-    <value>Load more</value>
-  </data>
   <data name="DiscoverNav" xml:space="preserve">
     <value>Discover</value>
   </data>

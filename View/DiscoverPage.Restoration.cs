@@ -16,6 +16,7 @@ public sealed partial class DiscoverPage
 
     private void CaptureViewport(DiscoverFrame frame)
     {
+        StopPaging();
         ++_restoreVersion;
         var scroll = _layoutView?.Scroller ?? (frame.IsDetail ? DetailScroll : DiscoverResults);
         var focused = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot);
@@ -96,15 +97,17 @@ public sealed partial class DiscoverPage
     // or page release invalidates both callbacks, even if it revisits the same frame.
     private void RestoreViewport(DiscoverFrame frame)
     {
+        StopPaging();
         var version = ++_restoreVersion;
         bool Current() => _active && IsLoaded && version == _restoreVersion && ReferenceEquals(frame, ViewModel.CurrentFrame);
-        var point = frame.Viewport;
+        bool partial = frame.RestorePages > 0;
+        var point = partial ? default : frame.Viewport;
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             if (!Current()) return;
             var scroll = _layoutView?.Scroller ?? (frame.IsDetail ? DetailScroll : DiscoverResults);
             scroll.UpdateLayout();
-            scroll.ChangeView(null, point.Offset, null, true);
+            scroll.ChangeView(null, partial ? scroll.ScrollableHeight : point.Offset, null, true);
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {
                 if (!Current()) return;
@@ -153,6 +156,8 @@ public sealed partial class DiscoverPage
                 else if (point.ItemId != null) ResetPosition();
                 if (point.Focus == "search" && DiscoverSearchBox.IsLoaded)
                     DiscoverSearchBox.Focus(FocusState.Keyboard);
+
+                if (Current()) WatchPaging(scroll, frame);
 
                 void ResetPosition()
                 {

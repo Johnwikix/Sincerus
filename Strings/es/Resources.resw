@@ -4021,9 +4021,6 @@ Servidor: {1}</value>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>Favorito / Fijar emisora</value>
   </data>
-  <data name="DiscoverLoadMore" xml:space="preserve">
-    <value>Cargar más</value>
-  </data>
   <data name="DiscoverNav" xml:space="preserve">
     <value>Descubrir</value>
   </data>

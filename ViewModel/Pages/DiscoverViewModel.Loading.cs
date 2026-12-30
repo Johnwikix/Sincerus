@@ -16,8 +16,6 @@ namespace WinUIMusicPlayer.ViewModel.Pages;
 
 public sealed partial class DiscoverViewModel
 {
-    private const int SegmentLimit = 1_000;
-
     private void ClearPage()
     {
         _presenter.Clear();
@@ -33,6 +31,7 @@ public sealed partial class DiscoverViewModel
         _nextCursor = string.IsNullOrWhiteSpace(cursor) ? null : cursor;
         HasMoreDetailTracks = IsInDetailMode && _nextCursor is not null;
         HasMoreSearchResults = IsInSearchMode && _nextCursor is not null;
+        OnPropertyChanged(nameof(ShowAppendRetry));
         LoadMoreSearchCommand.NotifyCanExecuteChanged();
         NotifyDetailCommands();
         NotifyContentState();
@@ -45,6 +44,11 @@ public sealed partial class DiscoverViewModel
         {
             _sourcesDirty = true;
             await InitializeOrRefreshOnActivateAsync();
+            return;
+        }
+        if (_navigator.Current is { RestorePages: > 0 } pending && _nextCursor == null)
+        {
+            await VisitAsync(pending, restoring: true);
             return;
         }
         if (_retryAppend && _nextCursor is not null)
@@ -102,10 +106,9 @@ public sealed partial class DiscoverViewModel
             // restore must not animate the same surface again when results arrive.
             if (entry != DiscoverEntry.None && Accept(frame, ticket, token))
                 FrameEntered?.Invoke(entry);
-            // The navigator retains only the first cursor and a bounded replay length.
-            // Each cache lookup still rechecks the catalog and its authorization.
-            int pages = restoring ? Math.Max(1, frame.Pages) : 1;
-            string? cursor = restoring ? frame.FirstCursor : null;
+            // Replay the provider's current chain. Every cache hit rechecks authorization.
+            int pages = frame.BeginVisit(restoring);
+            string? cursor = null;
             for (int i = 0; i < pages; i++)
             {
                 bool applied = await LoadPageAsync(frame, ticket, cursor, i != 0, refresh, token);
@@ -152,6 +155,11 @@ public sealed partial class DiscoverViewModel
         }
     }
 
+    internal bool CanAutoLoad => !_retryAppend && !IsLoading && !IsLoadingMore &&
+        _nextCursor != null && ErrorMessage.Length == 0;
+
+    internal Task RequestNextPageAsync() => CanAutoLoad ? LoadMoreAsync() : Task.CompletedTask;
+
     private Task LoadMoreSearchAsync() => IsInSearchMode ? LoadMoreAsync() : Task.CompletedTask;
     private Task LoadMoreDetailAsync() => IsInDetailMode ? LoadMoreAsync() : Task.CompletedTask;
 
@@ -162,12 +170,19 @@ public sealed partial class DiscoverViewModel
         var operation = ReplaceLoadMoreCts();
         var token = operation.Token;
         long ticket = _ticket;
+        bool resuming = frame.RestorePages > 0;
         IsLoadingMore = true;
         ErrorMessage = "";
+        _retryAppend = false;
         SetCursor(cursor);
         try
         {
-            await LoadPageAsync(frame, ticket, cursor, append: true, bypassCache: false, token);
+            do
+            {
+                if (!await LoadPageAsync(frame, ticket, cursor, append: true, bypassCache: false, token) ||
+                    !Accept(frame, ticket, token) || _nextCursor == null) break;
+                cursor = _nextCursor;
+            } while (frame.RestorePages > 0);
         }
         catch (Exception ex)
         {
@@ -184,6 +199,7 @@ public sealed partial class DiscoverViewModel
                 IsLoadingMore = false;
                 SetCursor(_nextCursor);
                 if (IsLayoutActive) LayoutChanged?.Invoke();
+                if (resuming && frame.RestorePages == 0) RestoreRequested?.Invoke(frame);
             }
             ReleaseLoadMoreCts(operation);
         }
@@ -237,13 +253,6 @@ public sealed partial class DiscoverViewModel
         {
             var page = await ReadSingleAsync(frame, cursor, bypassCache, token);
             if (!Accept(frame, ticket, token)) return false;
-            int existing = frame.IsDetail ? DetailTracks.Count : SearchGroups.FirstOrDefault()?.Items.Count ?? 0;
-            bool split = append && existing + page.Items.Count > SegmentLimit;
-            if (split)
-            {
-                append = false;
-                frame.Viewport = default;
-            }
             var mapped = MapItems(source, page.Items);
             if (frame.IsDetail)
             {
@@ -260,11 +269,10 @@ public sealed partial class DiscoverViewModel
             }
             else _presenter.PresentSearch(source, mapped, page.Next, ViewAllFromSourceCommand, append);
             SetCursor(page.Next);
-            if (split) RestoreRequested?.Invoke(frame);
         }
         else return false;
 
-        frame.RecordPage(cursor, append);
+        frame.RecordPage(append, _nextCursor != null);
         _retryAppend = false;
         _loadedAt = DateTimeOffset.UtcNow;
         return true;

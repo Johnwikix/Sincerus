@@ -321,7 +321,7 @@
                                                     </Grid>
                                                 </controls:DiscoverShelf.Header>
                                                 <controls:DiscoverShelf.Rows>
-                                                    <ItemsRepeater x:Name="GroupItems" Loaded="RowsLoaded"
+                                                    <ItemsRepeater x:Name="GroupItems" VerticalCacheLength="1" Loaded="RowsLoaded"
                                                         ElementPrepared="ItemPrepared" ElementClearing="ItemClearing"
                                                         ItemTemplate="{StaticResource DiscoverCardTemplate}" ItemsSource="{x:Bind Items}">
                                                         <ItemsRepeater.Layout>
@@ -384,8 +384,8 @@
                                 <Button
                                     HorizontalAlignment="Center"
                                     Command="{x:Bind ViewModel.LoadMoreSearchCommand}"
-                                    Content="{x:Bind tools:ToolUtils.GetString('DiscoverLoadMore')}"
-                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasMoreSearchResults), Mode=OneWay}" />
+                                    Content="{x:Bind tools:ToolUtils.GetString('DiscoverRetry')}"
+                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowAppendRetry), Mode=OneWay}" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
@@ -460,7 +460,7 @@
                         <TextBlock Margin="0,20,0,0" TextAlignment="Center" TextWrapping="Wrap"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind tools:ToolUtils.GetString('DiscoverEmptyDetail')}"
                             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowEmptyDetail), Mode=OneWay}" />
-                        <ItemsRepeater x:Name="DetailRows" Loaded="RowsLoaded"
+                        <ItemsRepeater x:Name="DetailRows" VerticalCacheLength="1" Loaded="RowsLoaded"
                             ElementPrepared="ItemPrepared" ElementClearing="ItemClearing"
                             ItemTemplate="{StaticResource DiscoverRowTemplate}" ItemsSource="{x:Bind ViewModel.DefaultDetailTracks, Mode=OneWay}">
                             <ItemsRepeater.Layout>
@@ -468,8 +468,8 @@
                             </ItemsRepeater.Layout>
                         </ItemsRepeater>
                         <Button HorizontalAlignment="Center" Command="{x:Bind ViewModel.LoadMoreDetailCommand}"
-                            Content="{x:Bind tools:ToolUtils.GetString('DiscoverLoadMore')}"
-                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasMoreDetailTracks), Mode=OneWay}" />
+                            Content="{x:Bind tools:ToolUtils.GetString('DiscoverRetry')}"
+                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.ShowAppendRetry), Mode=OneWay}" />
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

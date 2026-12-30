@@ -4021,9 +4021,6 @@ Sunucu: {1}</value>
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>Favorilere ekle / Sabitle</value>
   </data>
-  <data name="DiscoverLoadMore" xml:space="preserve">
-    <value>Daha fazla yükle</value>
-  </data>
   <data name="DiscoverNav" xml:space="preserve">
     <value>Keşfet</value>
   </data>

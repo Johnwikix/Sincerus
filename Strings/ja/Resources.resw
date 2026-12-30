@@ -4021,9 +4021,6 @@ SHA-256: {5}
   <data name="DiscoverFavoriteOrPin" xml:space="preserve">
     <value>お気に入り / ラジオを固定</value>
   </data>
-  <data name="DiscoverLoadMore" xml:space="preserve">
-    <value>さらに読み込む</value>
-  </data>
   <data name="DiscoverNav" xml:space="preserve">
     <value>発見</value>
   </data>

@@ -49,10 +49,13 @@ public sealed partial class DiscoverLayoutView : UserControl
     {
         try
         {
+            if (interactive && ReferenceEquals(_model, model) && ReferenceEquals(_page, page) &&
+                _scope == model.SelectedScope?.Kind && TryExtend(page, model)) return true;
+
             var presentation = DiscoverLayoutPreview.Build(page, model, language);
             if (interactive && presentation.Unavailable) return false;
             if (interactive && ReferenceEquals(_page, page) && _scope == model.SelectedScope?.Kind &&
-                TryAppend(presentation))
+                TryPopulateSearch(presentation))
             {
                 UpdateStatus(presentation);
                 return true;
@@ -132,27 +135,36 @@ public sealed partial class DiscoverLayoutView : UserControl
         LayoutScroll.ChangeView(null, 0, null, true);
     }
 
-    // A continuation extends the existing realized rows; navigation replaces their ownership.
-    private bool TryAppend(DiscoverLayoutPreview presentation)
+    private bool TryExtend(DiscoverLayoutPage page, DiscoverViewModel model)
     {
-        if (_model == null || _page?.Id == "home" || _lists.Count != 1 ||
+        if (page.Id == "home" || _lists.Count != 1 ||
+            _lists[0].ItemsSource is not ObservableCollection<DiscoverPreviewRow> { Count: > 0 } visible)
+            return false;
+        var items = page.Data == "search"
+            ? model.SearchGroups.Count == 1 ? model.SearchGroups[0].Items : null
+            : model.DetailTracks;
+        // A detail visit reuses the collection but replaces its rows. Never carry over
+        // commands or a header across a reset, refresh, or source change.
+        if (items == null || !ReferenceEquals(items, _lists[0].Tag) || items.Count < visible.Count ||
+            !ReferenceEquals(items[0], visible[0].Item) ||
+            !ReferenceEquals(items[visible.Count - 1], visible[^1].Item) ||
+            DiscoverLayoutPreview.Append(page, model, items, visible.Count) is not { } status)
+            return false;
+        var template = visible[0];
+        for (int i = visible.Count; i < items.Count; i++) visible.Add(template.WithItem(items[i]));
+        UpdateStatus(status);
+        return true;
+    }
+
+    private bool TryPopulateSearch(DiscoverLayoutPreview presentation)
+    {
+        if (_model == null || _page?.Data != "search" || _lists.Count != 1 ||
+            _lists[0].ItemsSource is not (null or ObservableCollection<DiscoverPreviewRow> { Count: 0 }) ||
             presentation.Parts.OfType<DiscoverPreviewItems>().FirstOrDefault() is not { } group)
             return false;
-
-        var rows = _lists[0];
-        if (_page?.Data == "search" && rows.ItemsSource is null or ObservableCollection<DiscoverPreviewRow> { Count: 0 })
-        {
-            if (group.Rows.Count == 0) return true;
-            rows.Tag = group.Original;
-            rows.ItemsSource = new ObservableCollection<DiscoverPreviewRow>(group.Rows);
-            return true;
-        }
-        if (rows.ItemsSource is not ObservableCollection<DiscoverPreviewRow> existing ||
-            !ReferenceEquals(group.Original, rows.Tag) || existing.Count > group.Rows.Count)
-            return false;
-        for (int i = 0; i < existing.Count; ++i)
-            if (!ReferenceEquals(existing[i].Item, group.Rows[i].Item)) return false;
-        for (int i = existing.Count; i < group.Rows.Count; ++i) existing.Add(group.Rows[i]);
+        if (group.Rows.Count == 0) return true;
+        _lists[0].Tag = group.Original;
+        _lists[0].ItemsSource = new ObservableCollection<DiscoverPreviewRow>(group.Rows);
         return true;
     }
 
@@ -168,12 +180,11 @@ public sealed partial class DiscoverLayoutView : UserControl
         LayoutMessage.Visibility = State == "ready" ? Visibility.Collapsed : Visibility.Visible;
         LayoutProgress.IsActive = waiting && _model == null;
         LayoutProgress.Visibility = LayoutProgress.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        LayoutNext.Visibility = failed || presentation.HasMore ? Visibility.Visible : Visibility.Collapsed;
-        LayoutNext.Content = ToolUtils.GetString(failed ? "DiscoverRetry" : "DiscoverLoadMore");
+        LayoutNext.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        LayoutNext.Content = ToolUtils.GetString("DiscoverRetry");
         LayoutNext.IsEnabled = _model != null;
-        LayoutNext.Command = _model == null ? null : failed ? _model.RefreshCommand :
-            _model.IsInDetailMode ? _model.LoadMoreDetailCommand : _model.LoadMoreSearchCommand;
-        LayoutStatus.Visibility = State != "ready" || presentation.HasMore ? Visibility.Visible : Visibility.Collapsed;
+        LayoutNext.Command = failed ? _model?.RefreshCommand : null;
+        LayoutStatus.Visibility = State != "ready" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void AddSearch(DiscoverPreviewSearch search)
@@ -275,9 +286,11 @@ public sealed partial class DiscoverLayoutView : UserControl
     {
         if (args.Element is not FrameworkElement root || sender.ItemsSourceView.GetAt(args.Index) is not DiscoverPreviewRow row)
             return;
-        if (root.FindName("LayoutCover") is MusicCoverControl cover) cover.SetRealized(true);
         if (root.FindName("LayoutPrimary") is Button primary)
         {
+            // During recycling the button can already own the cover while its
+            // content is still absent from the template name scope.
+            if (primary.Content is MusicCoverControl cover) cover.SetRealized(true);
             bool enabled = _model != null && row.HasPrimary;
             primary.IsEnabled = enabled;
             primary.Command = enabled ? row.Item.PrimaryActionCommand : null;
@@ -395,10 +408,13 @@ public sealed partial class DiscoverLayoutView : UserControl
     private void Recycle(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
     {
         if (args.Element is not FrameworkElement root) return;
-        if (root.FindName("LayoutCover") is MusicCoverControl cover) cover.SetRealized(false);
         if (root.FindName("LayoutItemTools") is Grid actions && root.FindName("LayoutFavorite") is Button favorite)
             ResetActions(actions, favorite);
-        if (root.FindName("LayoutPrimary") is Button primary) primary.Command = null;
+        if (root.FindName("LayoutPrimary") is Button primary)
+        {
+            if (primary.Content is MusicCoverControl cover) cover.SetRealized(false);
+            primary.Command = null;
+        }
         RowClearing?.Invoke(sender, args);
     }
 

@@ -12,12 +12,11 @@ namespace WinUIMusicPlayer.ViewModel.Pages;
 /// <summary>Projects one already-loaded, single-source response. Never starts requests or mutates a queue.</summary>
 internal sealed class DiscoverLayoutPreview
 {
-    private const int ItemBudget = 200;
+    private const int HomeItemBudget = 200;
     public string State { get; private set; } = "ready";
     public string Message { get; private set; } = "";
     public List<DiscoverPreviewPart> Parts { get; } = [];
     public bool Unavailable { get; private set; }
-    public bool HasMore { get; private set; }
 
     public static DiscoverLayoutPreview Build(DiscoverLayoutPage page, DiscoverViewModel model, string language)
     {
@@ -40,14 +39,13 @@ internal sealed class DiscoverLayoutPreview
             {
                 if (section.Source.Id != source.Id) return result.Fail("error", "DiscoverLayoutUnavailable");
                 count += section.Items.Count;
-                if (count > ItemBudget) return result.Fail("overflow", "DiscoverLayoutOverflow");
-                if (!Valid(section.Items)) return result.Fail("error", "DiscoverLayoutUnavailable");
+                if (count > HomeItemBudget) return result.Fail("overflow", "DiscoverLayoutOverflow");
+                if (!Valid(section.Items, source)) return result.Fail("error", "DiscoverLayoutUnavailable");
             }
         }
         if (!isHome)
         {
-            if (count > ItemBudget) return result.Fail("overflow", "DiscoverLayoutOverflow");
-            if (!Valid(rows) || group != null && group.Source.Id != source.Id)
+            if (!Valid(rows, source) || group != null && group.Source.Id != source.Id)
                 return result.Fail("error", "DiscoverLayoutUnavailable");
         }
 
@@ -81,23 +79,42 @@ internal sealed class DiscoverLayoutPreview
                     break;
             }
         }
-        if (model.IsLoading || model.IsLoadingMore) return result.Fail("loading", "DiscoverLoading");
-        if (model.ErrorMessage.Length > 0 || group?.HasError == true)
-            return result.Fail("error", "DiscoverLayoutLoadFailed");
-        result.HasMore = !isHome && (search ? model.HasMoreSearchResults : model.HasMoreDetailTracks);
-        if (count == 0 && page.Data != "none" && !result.HasMore)
-            return result.Fail("empty", search ? "DiscoverNoMatches" : "DiscoverEmptyDetail");
+        result.SetStatus(page, model, count, group);
         return result;
+    }
 
-        bool Valid(IReadOnlyList<DiscoverItemViewModel> list)
+    // Called only for a continuation of the same list. Its prefix was validated on insertion.
+    internal static DiscoverLayoutPreview? Append(DiscoverLayoutPage page, DiscoverViewModel model,
+        IReadOnlyList<DiscoverItemViewModel> rows, int start)
+    {
+        if (model.SelectedSource?.Source is not { } source || !Valid(rows, source, start)) return null;
+        var result = new DiscoverLayoutPreview();
+        result.SetStatus(page, model, rows.Count, null);
+        return result;
+    }
+
+    private static bool Valid(IReadOnlyList<DiscoverItemViewModel> list, WebDavSource source, int start = 0)
+    {
+        for (int i = start; i < list.Count; i++)
         {
-            for (int i = 0; i < list.Count; i++)
-            {
-                var current = list[i].Source;
-                if (current.Id != source.Id || current.ProviderId != source.ProviderId ||
-                    current.ConfigurationRevision != source.ConfigurationRevision) return false;
-            }
-            return true;
+            var current = list[i].Source;
+            if (current.Id != source.Id || current.ProviderId != source.ProviderId ||
+                current.ConfigurationRevision != source.ConfigurationRevision) return false;
+        }
+        return true;
+    }
+
+    private void SetStatus(DiscoverLayoutPage page, DiscoverViewModel model, int count,
+        DiscoverSearchGroupViewModel? group)
+    {
+        if (model.IsLoading || model.IsLoadingMore) Fail("loading", "DiscoverLoading");
+        else if (model.ErrorMessage.Length > 0 || group?.HasError == true) Fail("error", "DiscoverLayoutLoadFailed");
+        else
+        {
+            bool search = page.Data == "search";
+            bool hasMore = page.Id != "home" && (search ? model.HasMoreSearchResults : model.HasMoreDetailTracks);
+            if (count == 0 && page.Data != "none" && !hasMore)
+                Fail("empty", search ? "DiscoverNoMatches" : "DiscoverEmptyDetail");
         }
     }
 
@@ -144,6 +161,7 @@ public sealed class DiscoverPreviewRow(DiscoverItemViewModel item, int size, Imm
 {
     public DiscoverItemViewModel Item { get; } = item;
     public double Size { get; } = size;
+    internal DiscoverPreviewRow WithItem(DiscoverItemViewModel next) => new(next, (int)Size, actions);
     public bool HasPrimary => CanPlay(Item) || (!Item.IsPlayable &&
         Item.Item.Kind is "artist" or "album" or "playlist" or "node" or "category" && Item.Item.Id.Length != 0);
 
