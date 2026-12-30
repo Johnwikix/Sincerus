@@ -66,7 +66,7 @@ public sealed partial class DiscoverShelf : UserControl
     {
         if (Rows?.Layout is not StackLayout layout || ShelfScroll.ScrollableWidth <= .5) return;
         double stride = CardWidth + layout.Spacing;
-        double count = Math.Max(1, Math.Floor((ShelfScroll.ViewportWidth + layout.Spacing) / stride));
+        double count = Math.Max(1, Math.Floor((ActualWidth + layout.Spacing) / stride));
         double start = _scrollId >= 0 ? _target : ShelfScroll.HorizontalOffset;
         ScrollTo(start + direction * count * stride, _pageOptions);
     }

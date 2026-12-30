@@ -164,7 +164,7 @@ public sealed partial class DiscoverPage
                     scroll.ChangeView(null, 0, null, true);
                     if (point.Focus != null && point.Focus != "search")
                     {
-                        var title = frame.IsDetail ? _layoutView?.HeadingElement ?? EntityTitle : DiscoverTitle;
+                        var title = frame.IsDetail ? _layoutView?.HeadingElement ?? DefaultEntity.HeadingElement : DiscoverTitle;
                         if (title.IsLoaded)
                         {
                             title.IsTabStop = true;

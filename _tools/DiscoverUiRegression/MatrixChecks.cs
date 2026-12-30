@@ -37,7 +37,13 @@ internal sealed partial class TestApp
             await CheckLazyPagingAsync();
             return;
         }
-        if (Scenario is "matrix-active" or "matrix-off") await CheckShelfPagingAsync();
+        if (Scenario is "matrix-active" or "matrix-off")
+        {
+            Check(Page.FindName("PreviewLayer") == null && Page.FindName("SongPreview") == null,
+                "D15 discovery uses inline controls without the Home hover overlay");
+            await CheckShelfPagingAsync();
+            await CheckCardMotionAsync();
+        }
         if (Scenario == "matrix-active") await CheckLayoutSurfaceAsync();
         if (Scenario == "matrix-flat") await CheckFlatBrowseAsync();
         if (Scenario is "matrix-active" or "matrix-bad" or "matrix-off") await CheckCollectionsAsync();
@@ -54,7 +60,6 @@ internal sealed partial class TestApp
             !rows[2].IsPlayable, "D04 response contains two occurrences of one track, a radio and an artist");
         var other = MatrixAggregate ? Model.SearchGroups.Single(g => g.Source.Id == SourceB.Id).Items[0].PreviewMusic :
             OnlineTrackProjection.ToEphemeralMusic(SourceB, rows[0].Item);
-        if (Scenario is "matrix-active" or "matrix-off") await CheckSearchPreviewAsync(rows);
         await CheckMatrixCommandsAsync(rows);
         if (Scenario == "matrix-active")
         {

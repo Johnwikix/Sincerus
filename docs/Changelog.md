@@ -1,3 +1,10 @@
+## 2026-12-31 发现页详情页头与封面动效
+
+- `View/Controls/DiscoverDetailBar.xaml` 统一艺术家与专辑页头。封面旁显示标题、资料和播放操作，歌手名可直接打开作品页，窄窗口下操作栏移到封面下方。
+- `View/DiscoverPage.xaml` 移除发现页悬浮预览，保留行内操作。首页悬浮预览和轮播继续使用原有交互。
+- `View/Controls/DiscoverCardMotion.cs`、`Behaviors/CoverGridMotion.cs` 将本地网格缩放动效用于发现页横排和网格卡片，回收时还原，并遵循系统动画设置。
+- `Utils/CoverScrollViewport.cs` 修复返回专辑网格后封面变空的问题。滚动容器误报未加载时，核对当前窗口的可见祖先和裁剪范围。
+
 ## 2026-12-30 发现页预览、封面与在线详情
 
 - `View/DiscoverPage.Preview.cs`、`View/Controls/HomeSongPreview.xaml` 在发现页复用首页歌曲悬浮卡片，保留发现页原有命令。轮播图未改动。

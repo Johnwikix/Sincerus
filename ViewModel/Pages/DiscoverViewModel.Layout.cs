@@ -119,6 +119,8 @@ public sealed partial class DiscoverViewModel
             OnPropertyChanged(nameof(DefaultSearchGroups));
             OnPropertyChanged(nameof(DefaultBrowseSections));
             OnPropertyChanged(nameof(DefaultDetailTracks));
+            OnPropertyChanged(nameof(DefaultDetailCover));
+            OnPropertyChanged(nameof(DefaultDetailInfo));
         }
         OnPropertyChanged(nameof(ShowDefaultResults));
         OnPropertyChanged(nameof(ShowSearchStart));

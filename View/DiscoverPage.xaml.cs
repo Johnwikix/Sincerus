@@ -18,6 +18,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 {
     private readonly SearchTextComposition _searchComposition = new();
     private readonly UISettings _motion = new();
+    private readonly DiscoverCardMotion _cardMotion = new();
     private bool _isCurrent = true;
     private bool _active;
     private readonly record struct Row(ItemsRepeater Repeater, object Group, DiscoverItemViewModel Item);
@@ -31,7 +32,6 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         ViewModel = App.Services.GetRequiredService<DiscoverViewModel>();
         InitializeComponent();
-        InitializePreview();
         WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
         Loaded += Page_Loaded;
         Unloaded += Page_Unloaded;
@@ -52,6 +52,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     void IBrowsePage.Release()
     {
         DeactivateView();
+        foreach (var element in _realized.Keys) _cardMotion.Detach(element);
         _realized.Clear();
         Bindings.StopTracking();
         // Stopping x:Bind does not detach native collection observers from a singleton VM.
@@ -76,7 +77,6 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_isCurrent || _active) return;
         _active = true;
-        _previewTimer.Tick += PreviewTimerTick;
         Bindings.Initialize();
         Bindings.Update();
         ViewModel.PropertyChanged += OnViewModelChanged;
@@ -100,8 +100,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_active) return;
         _active = false;
-        _previewTimer.Tick -= PreviewTimerTick;
-        DismissPreview();
+        _cardMotion.Unload();
         StopPaging();
         ++_restoreVersion;
         ViewModel.Deactivate();
@@ -124,7 +123,6 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     private void AnimateFrame(DiscoverEntry entry)
     {
         if (!_active || !IsLoaded) return;
-        DismissPreview();
         // A search-only home has no results surface. Its editor is part of the workspace.
         var target = ViewModel.IsInDetailMode ? DiscoverDetailHost :
             ViewModel.IsInBrowseMode ? DiscoverWorkspace : DiscoverResultsHost;
@@ -154,6 +152,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
             ReferenceEquals(current.Item, item) && ReferenceEquals(current.Group, group)) return;
         RecycleItem(element);
         _realized[element] = new(rows, group, item);
+        _cardMotion.Attach(element);
         if (_active) ViewModel.Realize(element, item);
     }
 
@@ -263,8 +262,9 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void RecycleItem(UIElement element)
     {
-        if (ReferenceEquals(element, _previewTarget)) DismissPreview();
-        if (_realized.Remove(element)) ViewModel.Recycle(element);
+        if (!_realized.Remove(element)) return;
+        _cardMotion.Detach(element);
+        ViewModel.Recycle(element);
     }
 
     public static double WorkspaceWidth(bool start) => start ? 720 : double.PositiveInfinity;
@@ -273,11 +273,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading)
-        {
-            DismissPreview();
-            StopPaging();
-        }
+        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading) StopPaging();
         if (args.PropertyName == nameof(ViewModel.IsLoadingMore) && !ViewModel.IsLoadingMore) SchedulePaging(false);
         if (args.PropertyName == nameof(ViewModel.ScopeOptions)) UpdateScopeTabs();
         if (args.PropertyName == nameof(ViewModel.IsInDetailMode) && ViewModel.IsInDetailMode)

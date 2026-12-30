@@ -3,6 +3,7 @@
     x:Class="WinUIMusicPlayer.View.Controls.DiscoverLayoutView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:animations="using:WinUIMusicPlayer.Helper.Animations"
     xmlns:controls="using:WinUIMusicPlayer.View.Controls"
     xmlns:tools="using:WinUIMusicPlayer.Utils"
     xmlns:vm="using:WinUIMusicPlayer.ViewModel.Pages">
@@ -38,7 +39,7 @@
         <DataTemplate x:Key="LayoutCardEntry" x:DataType="vm:DiscoverPreviewRow">
             <StackPanel Width="{x:Bind Size}" HorizontalAlignment="Center" Spacing="4" Background="Transparent"
                 controls:DiscoverItemInput.IsSurface="True">
-                <Button x:Name="LayoutPrimary" Padding="0" BorderThickness="0" Background="Transparent"
+                <Button animations:FluentAnimation.UsePointerOver="False" x:Name="LayoutPrimary" Padding="0" BorderThickness="0" Background="Transparent"
                     Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
                     IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
                     <controls:MusicCoverControl Width="{x:Bind Size}" Height="{x:Bind Size}"
@@ -85,15 +86,7 @@
                     <SelectorBar x:Name="Categories" AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverCategory')}" />
                 </ScrollViewer>
             </StackPanel>
-            <Grid x:Name="Entity" ColumnDefinitions="Auto,*" ColumnSpacing="16" Visibility="Collapsed">
-                <controls:MusicCoverControl x:Name="EntityCover" Width="100" Height="100" />
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                    <TextBlock x:Name="EntityName" FontSize="24" FontWeight="SemiBold"
-                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="EntitySubtitle" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Grid>
+            <controls:DiscoverDetailBar x:Name="Entity" />
             <StackPanel x:Name="LayoutStatus" HorizontalAlignment="Center" Spacing="12">
                 <ProgressRing x:Name="LayoutProgress" IsActive="False" Visibility="Collapsed" />
                 <TextBlock x:Name="LayoutMessage" TextAlignment="Center" TextWrapping="Wrap"

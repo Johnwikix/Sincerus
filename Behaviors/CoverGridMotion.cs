@@ -101,18 +101,23 @@ internal sealed class CoverGridMotion
         _entering!.Clear();
     }
 
-    internal void SetActions(FrameworkElement card, Grid overlay, Grid? badge, bool show, bool animate = true)
+    internal void SetActions(FrameworkElement card, Grid overlay, Grid? badge, bool show, bool animate = true) =>
+        SetHover(card, show, animate, overlay, badge);
+
+    internal void SetHover(FrameworkElement card, bool show, bool animate = true, Grid? overlay = null, Grid? badge = null)
     {
+        bool canAnimate = animate && card.IsLoaded && Settings.AnimationsEnabled;
         if (!_cards.TryGetValue(card, out var layers))
         {
+            if (overlay is null && (!show || !canAnimate)) return;
             layers = new(ElementCompositionPreview.GetElementVisual(card), overlay, badge);
             _cards.Add(card, layers);
         }
 
-        if (!animate || !card.IsLoaded || !Settings.AnimationsEnabled)
+        if (!canAnimate)
         {
             layers.Reset(show);
-            if (!show) _cards.Remove(card);
+            if (!show || overlay is null) _cards.Remove(card);
             return;
         }
 
@@ -129,7 +134,7 @@ internal sealed class CoverGridMotion
         if (_cards.Remove(card, out var layers)) layers.Reset(false);
     }
 
-    private readonly record struct Layers(Visual Content, Grid Actions, Grid? Badge)
+    private readonly record struct Layers(Visual Content, Grid? Actions, Grid? Badge)
     {
         internal void Reset(bool show)
         {
@@ -140,6 +145,7 @@ internal sealed class CoverGridMotion
 
         internal void SetVisibility(bool show, ScalarTransition? transition)
         {
+            if (Actions is null) return;
             Actions.OpacityTransition = transition;
             Actions.Opacity = show ? 1 : 0;
             if (Badge is null) return;

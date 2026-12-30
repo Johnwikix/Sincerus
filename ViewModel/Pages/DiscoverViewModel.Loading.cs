@@ -95,6 +95,7 @@ public sealed partial class DiscoverViewModel
             ClearPage();
             IsInSearchMode = frame.Route == DiscoverRoute.Search;
             IsInDetailMode = frame.IsDetail;
+            IsArtistDetail = frame.Kind == "artist";
             DetailTitle = frame.Title;
             DetailSubtitle = frame.Subtitle;
             DetailSourceName = frame.IsDetail ? SelectedSource!.DisplayName : "";

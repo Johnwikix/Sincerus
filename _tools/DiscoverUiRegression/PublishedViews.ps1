@@ -7,7 +7,7 @@ $pub = (Resolve-Path -LiteralPath $Published).ProviderPath
 $reference = Join-Path (Split-Path -Parent $pub) 'build/bin/WinUIMusicPlayer/release_win-x64'
 $views = 'MainWindow.xbf', 'View/MainPage.xbf', 'View/DiscoverPage.xbf', 'View/SubView/AddPlayListDialog.xbf', 'View/SubView/NativePlaylistDialog.xbf',
     'View/HomePage.xbf', 'View/Controls/FeaturedCarousel.xbf', 'View/Controls/HomeSongPreview.xbf', 'View/Controls/MusicDetailControl.xbf', 'View/Controls/MusicListRowControl.xbf',
-    'View/Controls/DiscoverLayoutView.xbf', 'View/Controls/DiscoverShelf.xbf', 'View/SubView/WebDavConnectionDialog.xbf'
+    'View/Controls/DiscoverDetailBar.xbf', 'View/Controls/DiscoverLayoutView.xbf', 'View/Controls/DiscoverShelf.xbf', 'View/SubView/WebDavConnectionDialog.xbf'
 $binary = [Text.Encoding]::Latin1
 $priBytes = $binary.GetString([IO.File]::ReadAllBytes((Join-Path $pub 'resources.pri')))
 $viewHashes = foreach ($view in $views) {

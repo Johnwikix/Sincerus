@@ -161,8 +161,6 @@ public sealed class DiscoverPreviewRow(DiscoverItemViewModel item, int size, Imm
 {
     public DiscoverItemViewModel Item { get; } = item;
     public double Size { get; } = size;
-    public bool ShowQueueNext => actions.Contains("queueNext");
-    public bool ShowAlbum => Item.CanOpenAlbum && actions.Contains("openAlbum");
     internal DiscoverPreviewRow WithItem(DiscoverItemViewModel next) => new(next, (int)Size, actions);
     public bool HasPrimary => CanPlay(Item) || (!Item.IsPlayable &&
         Item.Item.Kind is "artist" or "album" or "playlist" or "node" or "category" or "video" && Item.Item.Id.Length != 0);

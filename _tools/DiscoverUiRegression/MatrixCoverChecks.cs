@@ -10,6 +10,7 @@ internal sealed partial class TestApp
         await SubmitMatrixAsync("grid");
         ItemsRepeater GridRows() => Visible(CurrentCustomView).OfType<ItemsRepeater>().Single(r => r.Layout is UniformGridLayout);
         var original = await ReadRowCoversAsync(GridRows(), 0);
+        await CheckCardMotionAsync();
         Check(original.Distinct().Count() == 8, "D05 album grid starts with eight distinct decoded images");
 
         var library = Host.GetService(typeof(WebDavLibraryService))!;

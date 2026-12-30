@@ -304,7 +304,9 @@ internal sealed class CoverScrollViewport
     {
         clipBounds = default;
         detachedFromRoot = false;
-        if (!AreAncestorsVisible || !ClipElement.IsLoaded ||
+        // After navigating back, WinUI can leave IsLoaded false on a ScrollContentPresenter
+        // even while its children are loaded. Verify the visible path to root.Content below.
+        if (!AreAncestorsVisible || (!ClipElement.IsLoaded && _scrollViewer is null) ||
             ClipElement.ActualWidth <= 0 || ClipElement.ActualHeight <= 0 ||
             !ReferenceEquals(ClipElement.XamlRoot, root))
             return false;
@@ -422,8 +424,9 @@ internal sealed class CoverScrollViewport
     private bool TryReadGeometry(out ViewportGeometry geometry)
     {
         geometry = default;
-        if (!ClipElement.IsLoaded || ClipElement.ActualWidth <= 0 || ClipElement.ActualHeight <= 0 ||
-            ClipElement.XamlRoot is not { IsHostVisible: true })
+        if (ClipElement.ActualWidth <= 0 || ClipElement.ActualHeight <= 0 ||
+            ClipElement.XamlRoot is not { IsHostVisible: true } root ||
+            (!ClipElement.IsLoaded && (_scrollViewer is null || !ComputeClipBounds(root, out _, out _))))
             return false;
 
         Point origin;

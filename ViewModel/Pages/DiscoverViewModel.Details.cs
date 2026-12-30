@@ -8,13 +8,22 @@ using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.ViewModel.Pages;
 
-public sealed record DiscoverDetailLink(string Label, string Glyph, IAsyncRelayCommand Command);
+public sealed record DiscoverDetailLink(string Label, string Glyph, IAsyncRelayCommand Command, bool IsArtist);
 public sealed record DiscoverDetailInfo(string Facts, string Description, IReadOnlyList<DiscoverDetailLink> Links);
 
 public sealed partial class DiscoverViewModel
 {
     internal event Func<DiscoverItemViewModel, Task>? VideoInfoRequested;
-    public DiscoverDetailInfo? DetailInfo { get; private set => SetProperty(ref field, value); }
+    public bool IsArtistDetail { get; private set => SetProperty(ref field, value); }
+    public DiscoverDetailInfo? DefaultDetailInfo => IsLayoutActive ? null : DetailInfo;
+    public DiscoverDetailInfo? DetailInfo
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(DefaultDetailInfo));
+        }
+    }
 
     private DiscoverDetailInfo? BuildDetailInfo(DiscoverFrame frame, OnDemandItem? meta)
     {
@@ -29,7 +38,7 @@ public sealed partial class DiscoverViewModel
                 ActionsEnabled && ReferenceEquals(frame, _navigator.Current) && revision == _discovery.CatalogRevision &&
                 SelectedSource?.Source == source && !IsLoading && !IsLoadingMore
                     ? OpenAsync(source, kind, id, title, "") : Task.CompletedTask);
-            links.Add(new(label, glyph, command));
+            links.Add(new(label, glyph, command, kind == "artist"));
         }
         Link(details.ArtistId, details.ArtistName, "\uE77B", "artist");
         Link(details.AlbumsNode, ToolUtils.GetString("DiscoverScopeAlbums"), "\uE93C");

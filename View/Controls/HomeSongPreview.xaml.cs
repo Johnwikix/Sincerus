@@ -8,7 +8,6 @@ using System;
 using System.Numerics;
 using Windows.Foundation;
 using Windows.UI.ViewManagement;
-using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.View.Controls;
@@ -22,7 +21,6 @@ public sealed partial class HomeSongPreview : UserControl
     /// <summary>标识歌单菜单复用的首页 ViewModel。</summary>
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel), typeof(HomeViewModel), typeof(HomeSongPreview), new PropertyMetadata(null));
-    private ContentPresenter? _customActions;
     private readonly UISettings _settings = new();
     private readonly Thickness _detailsPadding;
     private Vector3KeyFrameAnimation? _transform;
@@ -70,7 +68,7 @@ public sealed partial class HomeSongPreview : UserControl
     {
         protected override string GetClassNameCore() => nameof(HomeSongPreview);
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
-        protected override string GetNameCore() => owner.Artwork.Music?.Title ?? base.GetNameCore();
+        protected override string GetNameCore() => owner.Song?.Music.Title ?? base.GetNameCore();
         protected override object GetPatternCore(PatternInterface patternInterface)
             => patternInterface == PatternInterface.Invoke ? this : base.GetPatternCore(patternInterface);
         public void Invoke() => owner.DispatcherQueue.TryEnqueue(owner.Invoke);
@@ -91,27 +89,10 @@ public sealed partial class HomeSongPreview : UserControl
     {
         var preview = (HomeSongPreview)sender;
         preview.Artwork.Music = preview.Song?.Music;
-        preview.RecommendationReason.Text = preview.Song?.Reason ?? "";
-    }
-
-    // 发现页复用相同的封面与合成动画。操作模板由宿主提供，不能走首页的播放队列和歌单命令。
-    internal void SetCustomItem(Music music, string caption, DataTemplate template, object item)
-    {
-        if (_customActions is null)
-        {
-            _customActions = new ContentPresenter();
-            Actions.Children.Clear();
-            Actions.Children.Add(_customActions);
-        }
-        _customActions.ContentTemplate = template;
-        _customActions.Content = item;
-        Artwork.Music = music;
-        AlbumText.Visibility = string.IsNullOrWhiteSpace(music.Album) ? Visibility.Collapsed : Visibility.Visible;
-        RecommendationReason.Text = caption;
     }
 
     /// <summary>按滚动视口内的可用区域测量面板，返回预留阴影后的定位边界。</summary>
-    internal Rect Prepare(Rect viewport, MusicCoverControl sourceArtwork, FrameworkElement source, TextBlock? sourceTitle = null)
+    internal Rect Prepare(Rect viewport, MusicCoverControl sourceArtwork, FrameworkElement source)
     {
         // 48 DIP 高度的主题阴影实测向两侧延伸约 17 DIP、向下约 29 DIP。
         // 窄视口下减小投影，保留四个操作按钮的宽度和间距。
@@ -129,9 +110,9 @@ public sealed partial class HomeSongPreview : UserControl
             viewport.Width - 2 * side, viewport.Height - top - bottom);
 
         Artwork.ShowPreviewThumbnail(sourceArtwork);
-        bool compact = _customActions is not null || source is HomeSongItem { Content: StackPanel };
+        bool compact = source is HomeSongItem { Content: StackPanel };
         var tile = source as HomeCarouselTile ?? (source as HomeSongItem)?.Content as HomeCarouselTile;
-        var title = sourceTitle ?? (compact ? source.FindName("ShelfTitle") : tile?.FindName("TitleText")) as TextBlock;
+        var title = (compact ? source.FindName("ShelfTitle") : tile?.FindName("TitleText")) as TextBlock;
         _sourceTitleSize = 0;
         if (title is { IsLoaded: true, Visibility: Visibility.Visible, ActualHeight: > 0 })
         {
@@ -314,13 +295,6 @@ public sealed partial class HomeSongPreview : UserControl
     public void Hide()
     {
         Visibility = Visibility.Collapsed;
-        if (_customActions is not null)
-        {
-            _customActions.ContentTemplate = null;
-            _customActions.Content = null;
-            Artwork.Music = null;
-            RecommendationReason.Text = "";
-        }
         CancelClosing();
         if (_visual is null) return;
         _visual.StopAnimation("Scale");

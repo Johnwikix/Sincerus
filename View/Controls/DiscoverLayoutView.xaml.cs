@@ -21,7 +21,7 @@ public sealed partial class DiscoverLayoutView : UserControl
     private DiscoverViewModel? _model;
     private DiscoverLayoutPage? _page;
     private string? _scope;
-    internal TextBlock HeadingElement => EntityName;
+    internal TextBlock HeadingElement => Entity.HeadingElement;
     internal ScrollViewer Scroller => LayoutScroll;
     internal event Action<ItemsRepeater, ItemsRepeaterElementPreparedEventArgs>? RowPrepared;
     internal event Action<ItemsRepeater, ItemsRepeaterElementClearingEventArgs>? RowClearing;
@@ -77,30 +77,24 @@ public sealed partial class DiscoverLayoutView : UserControl
                         if (!interactive) AddSearch(search);
                         break;
                     case DiscoverPreviewEntity entity:
-                        EntityName.Text = entity.Title;
-                        EntitySubtitle.Text = entity.Subtitle;
-                        EntityCover.CornerRadius = new CornerRadius(entity.Circle ? 50 : 8);
-                        EntityCover.Music = entity.Cover;
-                        EntityCover.SetRealized(true);
-                        Entity.Visibility = Visibility.Visible;
+                        Entity.Title = entity.Title;
+                        Entity.Subtitle = entity.Subtitle;
+                        Entity.Circle = entity.Circle;
+                        Entity.Cover = entity.Cover;
+                        Entity.Info = _model?.DetailInfo;
                         LayoutBlocks.Children.Add(Entity);
-                        if (interactive && model.DetailInfo is { } info)
-                            LayoutBlocks.Children.Add(new DiscoverDetailBar { Info = info });
                         break;
                     case DiscoverPreviewCommands commands:
-                        var bar = new MusicLibraryFilterPanel();
-                        foreach (string action in commands.Actions)
+                        // Only merge adjacent blocks. Standalone or reordered action bars keep their position.
+                        if (LayoutBlocks.Children.LastOrDefault() == Entity)
+                            Entity.SetPlayback(_model, commands.Actions);
+                        else
                         {
-                            bool play = action == "playAll";
-                            var button = LabelButton(play ? "DiscoverPlayAll" : "DiscoverPlayNext");
-                            if (_model != null)
-                            {
-                                button.IsEnabled = true;
-                                button.Command = play ? _model.PlayAllDetailCommand : _model.QueueAllDetailNextCommand;
-                            }
-                            bar.Children.Add(button);
+                            var bar = new MusicLibraryFilterPanel();
+                            foreach (string action in commands.Actions)
+                                bar.Children.Add(DiscoverDetailBar.PlaybackButton(_model, action));
+                            LayoutBlocks.Children.Add(bar);
                         }
-                        LayoutBlocks.Children.Add(bar);
                         break;
                     case DiscoverPreviewItems items:
                         AddItems(items);
@@ -222,12 +216,6 @@ public sealed partial class DiscoverLayoutView : UserControl
         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
         FontSize = 20,
         TextWrapping = TextWrapping.Wrap
-    };
-
-    private static Button LabelButton(string key) => new()
-    {
-        IsEnabled = false,
-        Content = new TextBlock { Text = ToolUtils.GetString(key), TextWrapping = TextWrapping.Wrap }
     };
 
     private void AddItems(DiscoverPreviewItems content)
@@ -437,9 +425,10 @@ public sealed partial class DiscoverLayoutView : UserControl
         _scope = null;
         LayoutBlocks.Children.Clear();
         LayoutContent.VerticalAlignment = VerticalAlignment.Top;
-        EntityCover.SetRealized(false);
-        EntityCover.Music = null;
-        EntityName.Text = EntitySubtitle.Text = "";
+        Entity.Cover = null;
+        Entity.Title = Entity.Subtitle = "";
+        Entity.Info = null;
+        Entity.SetPlayback(null, []);
         Categories.Items.Clear();
         LayoutSearch.Text = "";
         LayoutProgress.IsActive = false;

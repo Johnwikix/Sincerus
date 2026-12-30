@@ -182,13 +182,13 @@ public sealed partial class DiscoverViewModel : ObservableObject
         }
     } = "";
 
-    public bool HasDetailCover => DetailCoverMusic is not null;
+    public Music? DefaultDetailCover => IsLayoutActive ? null : DetailCoverMusic;
     public Music? DetailCoverMusic
     {
         get;
         private set
         {
-            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(HasDetailCover));
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(DefaultDetailCover));
         }
     }
     public string DetailTitle { get; private set => SetProperty(ref field, value); } = "";

@@ -16,13 +16,14 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <ScrollView x:Name="ShelfScroll" Grid.Row="1" IsTabStop="False"
+        <!-- Extend the clip by the hover overshoot without moving the resting cards. -->
+        <ScrollView x:Name="ShelfScroll" Grid.Row="1" IsTabStop="False" Margin="-5,-8,-5,-8"
             ContentOrientation="Horizontal" HorizontalScrollMode="Disabled" VerticalScrollMode="Disabled"
             HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
             IgnoredInputKinds="MouseWheel" ZoomMode="Disabled"
             SizeChanged="ScrollSizeChanged" ExtentChanged="ScrollChanged"
             ViewChanged="ScrollChanged" ScrollCompleted="ScrollCompleted">
-            <ContentPresenter Content="{x:Bind Rows, Mode=OneWay}" />
+            <ContentPresenter Padding="5,8,5,8" Content="{x:Bind Rows, Mode=OneWay}" />
         </ScrollView>
     </Grid>
 </UserControl>

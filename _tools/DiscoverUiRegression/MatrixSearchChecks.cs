@@ -43,8 +43,18 @@ internal sealed partial class TestApp
             var cover = Visible(row).OfType<MusicCoverControl>().Single();
             var image = (Image)cover.FindName("CoverImage");
             var song = GroupA.Items[position].PreviewMusic;
-            await UntilAsync(() => ReferenceEquals(cover.Music, song) && image.Source is WriteableBitmap,
-                $"D05 realized cover for row {position}");
+            try
+            {
+                await UntilAsync(() => ReferenceEquals(cover.Music, song) && image.Source is WriteableBitmap,
+                    $"D05 realized cover for row {position}");
+            }
+            catch (TimeoutException)
+            {
+                Log($"D05 cover {position} loaded={cover.IsLoaded} width={cover.ActualWidth} " +
+                    $"currentRow={ReferenceEquals(row, rows.TryGetElement(position))} " +
+                    $"currentSong={ReferenceEquals(cover.Music, song)} image={image.Source?.GetType().Name}");
+                throw;
+            }
             var bitmap = (WriteableBitmap)image.Source;
             using var reader = DataReader.FromBuffer(bitmap.PixelBuffer);
             var pixels = new byte[reader.UnconsumedBufferLength];

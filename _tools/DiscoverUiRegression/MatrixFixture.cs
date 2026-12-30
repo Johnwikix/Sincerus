@@ -164,9 +164,13 @@ internal sealed partial class TestApp
           }
           const n = kinds.indexOf(input.kind);
           const meta = row(n,input.kind,input.collectionId);
-          if (input.kind === "artist") meta.details = { facts:"17 albums", description:"Short biography",
-            albumsNode:"artist:releases",videosNode:"artist:videos",similarNode:"artist:similar" };
-          if (input.kind === "album") meta.details = { facts:"2025",artistId:"artist1",artistName:"Lead" };
+          if (input.kind === "artist") {
+            meta.subtitle = "59 首作品";
+            meta.details = { facts:"22 张专辑 · 6 部 MV", description:"来自海边的独立乐队。",
+              albumsNode:"artist:releases",videosNode:"artist:videos",similarNode:"artist:similar" };
+          }
+          if (input.kind === "album") meta.details = { facts:"2025-09-12 · EP · 林间唱片 · 3 首",
+            artistId:"artist1",artistName:meta.subtitle };
           return { meta,tracks:[row(0),{...row(1),albumId:"album0",durationMs:3800000},row(0)] };
         }
         """;

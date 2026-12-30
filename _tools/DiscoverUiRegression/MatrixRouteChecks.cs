@@ -54,9 +54,12 @@ internal sealed partial class TestApp
             {
                 var bar = Visible(Page).OfType<DiscoverDetailBar>().Single();
                 var buttons = Visible(bar).OfType<Button>().ToArray();
-                Check(bar.Info?.Facts == (kind == "artist" ? "17 albums" : "2025") &&
-                    buttons.Count(button => button.Command != null) == (kind == "artist" ? 3 : 1),
+                var info = bar.Info!;
+                Check(info.Facts == (kind == "artist" ? "22 张专辑 · 6 部 MV" : "2025-09-12 · EP · 林间唱片 · 3 首") &&
+                    info.Links.Count == (kind == "artist" ? 3 : 1) &&
+                    info.Links.All(link => buttons.Count(button => button.Command == link.Command) == 1),
                     "D14 detail metadata and related destinations rendered on " + kind);
+                await CheckDetailLayoutAsync(kind, bar);
                 if (kind == "artist")
                 {
                     Check(buttons.Any(b => b.Flyout is Flyout), "D14 biography is available without a network request");
@@ -120,6 +123,31 @@ internal sealed partial class TestApp
         Check(writes == await Store.ExecuteScalarAsync<int>("SELECT total_changes()") &&
               MainModel.AllPlayList.Count == 100 && MainModel.SongsSource.Count == 10_000,
             "D06 opening a provider playlist or other entity never creates a personal playlist or imports songs");
+    }
+
+    private async Task CheckDetailLayoutAsync(string kind, DiscoverDetailBar bar)
+    {
+        bool ready = MainModel.IsPlaybackEngineReady;
+        MainModel.IsPlaybackEngineReady = true;
+        try
+        {
+            foreach (int width in new[] { 397, 1060 })
+            {
+                await ShotAsync($"detail-{kind}-{width}", width, width == 1060, 720);
+                var buttons = Visible(bar).OfType<Button>().Where(b => b.ActualWidth > 0).ToArray();
+                Check(buttons.Count(b => b.Command == Model.PlayAllDetailCommand) == 1 &&
+                      buttons.Count(b => b.Command == Model.QueueAllDetailNextCommand) == 1 &&
+                      buttons.All(b =>
+                      {
+                          var origin = b.TransformToVisual(Page).TransformPoint(default);
+                          return origin.X >= 0 && origin.X + b.ActualWidth <= Page.ActualWidth + 1;
+                      }), $"D15 {kind} playback and related actions fit at {width} DIP");
+                if (kind == "album")
+                    Check(Visible(bar).OfType<TextBlock>().Count(t => t.Text == Model.DetailSubtitle) == 1,
+                        "D15 single album artist link without duplicate subtitle");
+            }
+        }
+        finally { MainModel.IsPlaybackEngineReady = ready; }
     }
 
     private async Task CheckEntryMotionAsync(string name)
