@@ -23,10 +23,12 @@ public sealed partial class HomeSongPreview : UserControl
         nameof(ViewModel), typeof(HomeViewModel), typeof(HomeSongPreview), new PropertyMetadata(null));
     private readonly UISettings _settings = new();
     private readonly Thickness _detailsPadding;
-    private Vector3KeyFrameAnimation? _scale;
-    private Vector3KeyFrameAnimation? _translation;
+    private Vector3KeyFrameAnimation? _transform;
     private ScalarKeyFrameAnimation? _reveal;
     private InsetClip? _clip;
+    private InsetClip? _coverClip;
+    private Visual? _artworkVisual;
+    private float _coverTrim;
     private Visual? _visual;
     private Visual? _surfaceVisual;
     private Visual? _contentVisual;
@@ -125,7 +127,9 @@ public sealed partial class HomeSongPreview : UserControl
             Math.Min(inset, _detailsPadding.Right), _detailsPadding.Bottom);
         Details.Measure(new Size(contentWidth, double.PositiveInfinity));
         double coverBudget = Math.Max(0, available.Height - frame.Top - frame.Bottom - Details.DesiredSize.Height);
-        CoverHost.Height = Math.Min(contentWidth / aspectRatio, coverBudget);
+        // 保留与原卡片相同的取景。矮视口只减少封面占用的布局高度，展开时再居中裁切。
+        CoverHost.Height = contentWidth / aspectRatio;
+        CoverHost.Margin = new Thickness(0, 0, 0, Math.Min(0, coverBudget - CoverHost.Height));
         return available;
     }
     private void PlaylistCommandChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -145,28 +149,31 @@ public sealed partial class HomeSongPreview : UserControl
     public void Reveal(Rect source, Point destination)
     {
         EnsureAnimation();
+        _coverTrim = Math.Max(0, CoverHost.ActualOffset.Y + (float)CoverHost.ActualHeight - Details.ActualOffset.Y);
         Restore();
-        if (_visual is null || _clip is null) return;
-        _originScale = (float)(source.Width / ActualWidth);
-        _originTranslation = new Vector3((float)(source.X - destination.X), (float)(source.Y - destination.Y), 0);
-        _collapsedInset = (float)Math.Max(0, ActualHeight - CoverHost.ActualHeight);
-        if (!_settings.AnimationsEnabled) return;
+        if (_visual is null || _clip is null || CoverHost.ActualWidth <= 0) return;
+        // 以布局舍入后的封面内沿为锚点。分数 DPI 下 1 DIP 的内边距可能占两个物理像素。
+        var cover = CoverHost.TransformToVisual(this).TransformPoint(default);
+        _originScale = (float)(source.Width / CoverHost.ActualWidth);
+        _originTranslation = new Vector3((float)(source.X - destination.X - cover.X * _originScale),
+            (float)(source.Y - destination.Y - cover.Y * _originScale), 0);
+        _collapsedInset = (float)(ActualHeight - cover.Y - CoverHost.ActualHeight);
+        _detailsTranslation = new Vector3(0, _coverTrim, 0);
         if (_sourceTitleSize > 0)
         {
             // 标题随面板一起缩放。抵消父级首帧的缩放，使字号和位置与原卡片对齐。
             var offset = PreviewTitle.TransformToVisual(this).TransformPoint(default);
             float scale = (float)(_sourceTitleSize / PreviewTitle.FontSize) / _originScale;
             _titleScale = new Vector3(scale, scale, 1);
-            // 矮视口会压缩封面，把标题的起点推到正文内。让整组详情跟随标题下缘下移，
-            // 再从标题自身的位移中扣除这段距离，保留原运动路径和正文间距。
-            double titleBottom = _sourceTitleOffset.Y / _originScale + PreviewTitle.ActualHeight * scale;
-            float shift = (float)Math.Max(0, titleBottom - offset.Y - PreviewTitle.ActualHeight);
-            _detailsTranslation = new Vector3(0, shift, 0);
-            _titleTranslation = new Vector3((float)(_sourceTitleOffset.X / _originScale - offset.X),
-                (float)(_sourceTitleOffset.Y / _originScale - offset.Y) - shift, 0);
-            _collapsedInset = Math.Min(_collapsedInset, (float)Math.Max(0, ActualHeight - titleBottom));
+            // 正文跟随封面下沿移动，标题还需单独回到原歌名位置（轮播标题在图内）。
+            double titleTop = cover.Y + _sourceTitleOffset.Y / _originScale;
+            double titleBottom = titleTop + PreviewTitle.ActualHeight * scale;
+            _detailsTranslation.Y = Math.Max(_coverTrim, (float)(titleBottom - offset.Y - PreviewTitle.ActualHeight));
+            _titleTranslation = new Vector3((float)(cover.X + _sourceTitleOffset.X / _originScale - offset.X),
+                (float)(titleTop - offset.Y) - _detailsTranslation.Y, 0);
+            _collapsedInset = Math.Min(_collapsedInset, (float)(ActualHeight - titleBottom));
         }
-        Animate(closing: false, fromSource: true);
+        if (_settings.AnimationsEnabled) Animate(closing: false, fromSource: true);
     }
 
     /// <summary>缩回原封面；调用方在动画结束后清除曲目和覆盖层。</summary>
@@ -186,59 +193,47 @@ public sealed partial class HomeSongPreview : UserControl
 
     private void Animate(bool closing, bool fromSource = false)
     {
-        var origin = new Vector3(_originScale, _originScale, 1);
-        _scale!.Duration = TimeSpan.FromMilliseconds(closing ? 200 : 240);
-        _translation!.Duration = _scale.Duration;
-        _reveal!.Duration = _scale.Duration;
-        if (fromSource)
+        _transform!.Duration = TimeSpan.FromMilliseconds(closing ? 200 : 240);
+        _reveal!.Duration = _transform.Duration;
+        Transform(_visual!, "Scale", new Vector3(_originScale, _originScale, 1), Vector3.One);
+        Transform(_visual!, "Translation", _originTranslation, Vector3.Zero);
+        ClipBottom(_clip!, _collapsedInset, 0);
+        if (_coverTrim > 0)
         {
-            _scale.InsertKeyFrame(0, origin);
-            _translation.InsertKeyFrame(0, _originTranslation);
-            _reveal.InsertKeyFrame(0, _collapsedInset);
+            ClipBottom(_coverClip!, 0, _coverTrim);
+            Transform(_artworkVisual!, "Translation", Vector3.Zero, ExpandedArtworkOffset);
         }
-        else
-        {
-            // 中途反向时接续当前帧，避免歌名与封面跳到已展开或已收起的位置。
-            _scale.InsertExpressionKeyFrame(0, "this.StartingValue");
-            _translation.InsertExpressionKeyFrame(0, "this.StartingValue");
-            _reveal.InsertExpressionKeyFrame(0, "this.StartingValue");
-        }
-        _scale.InsertKeyFrame(1, closing ? origin : Vector3.One);
-        _translation.InsertKeyFrame(1, closing ? _originTranslation : Vector3.Zero);
-        _reveal.InsertKeyFrame(1, closing ? _collapsedInset : 0);
-        // 只裁切正文，封面始终不透明，避免与下方缩略图重复混合。
-        _visual!.StartAnimation("Scale", _scale);
-        _visual.StartAnimation("Translation", _translation);
-        _clip!.StartAnimation("BottomInset", _reveal);
 
         // 仅裁切内容。带阴影的圆角底板从顶边同步缩放，避免切掉阴影或在收起时留下空框。
         float height = (float)ActualHeight;
         var surfaceScale = new Vector3(1, height > 0 ? 1 - _collapsedInset / height : 1, 1);
-        if (fromSource) _scale.InsertKeyFrame(0, surfaceScale);
-        if (closing) _scale.InsertKeyFrame(1, surfaceScale);
-        _surfaceVisual!.StartAnimation("Scale", _scale);
-
-        if (_sourceTitleSize <= 0 || _titleVisual is null) return;
-        // StartAnimation 复制关键帧，标题复用面板的时长、曲线以及展开终点。
-        if (fromSource)
-        {
-            _scale.InsertKeyFrame(0, _titleScale);
-            _translation.InsertKeyFrame(0, _titleTranslation);
-        }
-        if (closing)
-        {
-            _scale.InsertKeyFrame(1, _titleScale);
-            _translation.InsertKeyFrame(1, _titleTranslation);
-        }
-        _titleVisual.StartAnimation("Scale", _scale);
-        _titleVisual.StartAnimation("Translation", _translation);
+        Transform(_surfaceVisual!, "Scale", surfaceScale, Vector3.One);
         if (_detailsTranslation.Y > 0)
+            Transform(_detailsVisual!, "Translation", _detailsTranslation, Vector3.Zero);
+        if (_sourceTitleSize > 0)
         {
-            if (fromSource) _translation.InsertKeyFrame(0, _detailsTranslation);
-            if (closing) _translation.InsertKeyFrame(1, _detailsTranslation);
-            _detailsVisual!.StartAnimation("Translation", _translation);
+            Transform(_titleVisual!, "Scale", _titleScale, Vector3.One);
+            Transform(_titleVisual!, "Translation", _titleTranslation, Vector3.Zero);
+        }
+
+        // StartAnimation 复制关键帧。中途反向时各属性都从合成器当前帧继续。
+        void Transform(Visual visual, string property, Vector3 collapsed, Vector3 expanded)
+        {
+            if (fromSource) _transform.InsertKeyFrame(0, collapsed);
+            else _transform.InsertExpressionKeyFrame(0, "this.StartingValue");
+            _transform.InsertKeyFrame(1, closing ? collapsed : expanded);
+            visual.StartAnimation(property, _transform);
+        }
+
+        void ClipBottom(InsetClip clip, float collapsed, float expanded)
+        {
+            if (fromSource) _reveal.InsertKeyFrame(0, collapsed);
+            else _reveal.InsertExpressionKeyFrame(0, "this.StartingValue");
+            _reveal.InsertKeyFrame(1, closing ? collapsed : expanded);
+            clip.StartAnimation("BottomInset", _reveal);
         }
     }
+    private Vector3 ExpandedArtworkOffset => new(0, -_coverTrim / 2, 0);
     private void ClosingCompleted(object sender, CompositionBatchCompletedEventArgs args)
     {
         if (!ReferenceEquals(sender, _closingBatch)) return;
@@ -278,12 +273,16 @@ public sealed partial class HomeSongPreview : UserControl
         _visual.Properties.InsertVector3("Translation", Vector3.Zero);
         _visual.Opacity = 1;
         _clip.BottomInset = 0;
-        ResetDetails();
+        ResetContent();
     }
 
-    private void ResetDetails()
+    private void ResetContent()
     {
         if (_titleVisual is null) return;
+        _coverClip!.StopAnimation("BottomInset");
+        _coverClip.BottomInset = _coverTrim;
+        _artworkVisual!.StopAnimation("Translation");
+        _artworkVisual.Properties.InsertVector3("Translation", ExpandedArtworkOffset);
         _detailsVisual!.StopAnimation("Translation");
         _detailsVisual.Properties.InsertVector3("Translation", Vector3.Zero);
         _titleVisual.StopAnimation("Scale");
@@ -304,7 +303,7 @@ public sealed partial class HomeSongPreview : UserControl
         _clip?.StopAnimation("BottomInset");
         _surfaceVisual?.StopAnimation("Scale");
         _visual.Opacity = 0;
-        ResetDetails();
+        ResetContent();
     }
 
     private void EnsureAnimation()
@@ -317,13 +316,16 @@ public sealed partial class HomeSongPreview : UserControl
         ElementCompositionPreview.SetIsTranslationEnabled(Details, true);
         _detailsVisual = ElementCompositionPreview.GetElementVisual(Details);
         var compositor = _visual.Compositor;
-        _scale = compositor.CreateVector3KeyFrameAnimation();
-        _translation = compositor.CreateVector3KeyFrameAnimation();
+        _transform = compositor.CreateVector3KeyFrameAnimation();
         _reveal = compositor.CreateScalarKeyFrameAnimation();
         _clip = compositor.CreateInsetClip();
         _surfaceVisual = ElementCompositionPreview.GetElementVisual(PanelRoot);
         _contentVisual = ElementCompositionPreview.GetElementVisual(PanelContent);
         _contentVisual.Clip = _clip;
+        ElementCompositionPreview.SetIsTranslationEnabled(Artwork, true);
+        _artworkVisual = ElementCompositionPreview.GetElementVisual(Artwork);
+        _coverClip = compositor.CreateInsetClip();
+        ElementCompositionPreview.GetElementVisual(CoverHost).Clip = _coverClip;
         // .NET 10+：复用动画对象，悬停移动不创建逐帧任务或闭包。
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
@@ -331,7 +333,11 @@ public sealed partial class HomeSongPreview : UserControl
         if (ViewModel is not null) ViewModel.AddToPlaylistCommand.PropertyChanged -= PlaylistCommandChanged;
         DismissMenus();
         CancelClosing();
-        ResetDetails();
+        ResetContent();
+        if (_coverClip is not null) ElementCompositionPreview.GetElementVisual(CoverHost).Clip = null;
+        _coverClip?.Dispose();
+        _coverClip = null;
+        _artworkVisual = null;
         _titleVisual = null;
         _detailsVisual = null;
         if (_visual is not null)
@@ -344,12 +350,10 @@ public sealed partial class HomeSongPreview : UserControl
         _surfaceVisual = null;
         if (_contentVisual is not null) _contentVisual.Clip = null;
         _contentVisual = null;
-        _scale?.Dispose();
-        _translation?.Dispose();
+        _transform?.Dispose();
         _reveal?.Dispose();
         _clip?.Dispose();
-        _scale = null;
-        _translation = null;
+        _transform = null;
         _reveal = null;
         _clip = null;
         _visual = null;

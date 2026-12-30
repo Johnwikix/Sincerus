@@ -474,9 +474,13 @@ public sealed partial class HomePage : Page, IBrowsePage
             DismissPreview();
             return;
         }
+        // 居中后可能落在半个物理像素上。Canvas 和合成动画共用同一个像素对齐的终点。
+        double scale = XamlRoot.RasterizationScale;
+        double Position(double value, double min, double max) =>
+            Math.Round(Math.Clamp(value, min, Math.Max(min, max)) * scale) / scale;
         var destination = new Point(
-            Math.Clamp(origin.X + (sourceSize.Width - SongPreview.ActualWidth) / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - SongPreview.ActualWidth)),
-            Math.Clamp(origin.Y - 20, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - SongPreview.ActualHeight)));
+            Position(origin.X + (sourceSize.Width - SongPreview.ActualWidth) / 2, bounds.Left, bounds.Right - SongPreview.ActualWidth),
+            Position(origin.Y - 20, bounds.Top, bounds.Bottom - SongPreview.ActualHeight));
         Canvas.SetLeft(SongPreview, destination.X);
         Canvas.SetTop(SongPreview, destination.Y);
         // 靠近视口边缘时原卡片会露在面板外，保留布局与封面，避免透明区域继续命中。

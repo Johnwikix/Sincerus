@@ -1,5 +1,4 @@
 using System.Reflection;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -28,6 +27,15 @@ internal sealed partial class RegressionApplication
         double top = source.TransformToVisual(scroll).TransformPoint(default).Y + scroll.VerticalOffset;
         scroll.ChangeView(null, top - 50, null, true);
         await Task.Delay(180);
+        var cover = (MusicCoverControl)source.FindName("ShelfCover");
+        var origin = cover.TransformToVisual(null).TransformPoint(default);
+        int left = (int)Math.Round(origin.X * scale);
+        int upper = (int)Math.Round(origin.Y * scale);
+        int size = (int)Math.Round(cover.ActualWidth * scale);
+        await Wait(() => ((Image)cover.FindName("CoverImage")).Source is WriteableBitmap);
+        await Task.Delay(320); // Let the thumbnail finish fading in before sampling its edges.
+        var originalEdges = PreviewFrames.CoverEdges(WindowCapture.ReadFrame(window), left, upper, size);
+        Check(originalEdges == (left, upper, left + size, upper + size), $"source cover edges {originalEdges}");
         void Call(string name, params object[] args) => typeof(HomePage)
             .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page, args);
 
@@ -51,16 +59,7 @@ internal sealed partial class RegressionApplication
 
         async Task CaptureFrames(string direction, float[] progress)
         {
-            var panel = ElementCompositionPreview.GetElementVisual(preview);
-            var surface = ElementCompositionPreview.GetElementVisual((Border)preview.FindName("PanelRoot"));
-            var clip = (InsetClip)ElementCompositionPreview.GetElementVisual((StackPanel)preview.FindName("PanelContent")).Clip;
-            var label = ElementCompositionPreview.GetElementVisual(title);
-            var body = ElementCompositionPreview.GetElementVisual(details);
-            var controllers = new[] { panel.TryGetAnimationController("Scale"), panel.TryGetAnimationController("Translation"),
-                surface.TryGetAnimationController("Scale"), clip.TryGetAnimationController("BottomInset"),
-                label.TryGetAnimationController("Scale"), label.TryGetAnimationController("Translation"),
-                body.Properties.TryGetVector3("Translation", out _) == CompositionGetValueStatus.Succeeded
-                    ? body.TryGetAnimationController("Translation") : null };
+            var controllers = PreviewFrames.Controllers(preview);
             try
             {
                 Check(controllers[0] is not null && controllers[1] is not null,
@@ -73,6 +72,11 @@ internal sealed partial class RegressionApplication
                     await Task.Delay(100);
                     // Read compositor output. XAML layout coordinates do not include animated translations or clips.
                     var frame = WindowCapture.ReadFrame(window);
+                    if (direction == "expand" ? position == 0 : position >= .999f)
+                    {
+                        var edges = PreviewFrames.CoverEdges(frame, left, upper, size);
+                        Check(edges == originalEdges, $"{direction} cover edges {edges} match {originalEdges}");
+                    }
                     int titleEnd = -1, firstLine = frame.Height;
                     for (int p = 0; p < frame.Pixels.Length; p += 4)
                     {
@@ -82,7 +86,7 @@ internal sealed partial class RegressionApplication
                         if (frame.Pixels[p] > 220 && frame.Pixels[p + 1] < 100)
                             firstLine = Math.Min(firstLine, p / 4 / frame.Width);
                     }
-                    Check(titleEnd >= 0 && titleEnd < firstLine && (position < .9f || firstLine < frame.Height),
+                    Check(titleEnd >= 0 && titleEnd < firstLine && (direction != "expand" || position < .9f || firstLine < frame.Height),
                         $"{direction} {position:P0} title ends at y={titleEnd}, first visible body line starts at y={firstLine}");
                 }
             }
@@ -102,7 +106,7 @@ internal sealed partial class RegressionApplication
         if (animated) await InspectFrames("expand", 0, .15f, .32f, .65f, .95f);
         await Task.Delay(300);
         Call("HandleScroll");
-        if (animated) await InspectFrames("collapse", .12f, .45f, .8f);
+        if (animated) await InspectFrames("collapse", .12f, .45f, .8f, .999f);
         await Wait(() => home.PreviewSong is null);
         Check(source.Opacity == 1 && source.IsHitTestVisible, "scroll restores the original shelf item");
 

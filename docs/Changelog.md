@@ -1,3 +1,8 @@
+## 2026-12-30 修复首页悬浮卡片收起时的封面跳变
+
+- `View/HomePage.xaml.cs`、`View/Controls/HomeSongPreview.xaml.cs` 按实际封面边缘对齐动画，矮窗口展开时居中裁切，收起时恢复原图比例和位置。
+- `_tools/HomeUiRegression/HoverFrameChecks.cs`、`PreviewLayoutChecks.cs` 在普通和矮视口下逐帧核对封面与原缩略图的四条边。
+
 ## 2026-12-29 发现页导航与首页卡片悬停
 
 - `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverViewModel.cs` 将来源、刷新和布局合并到共用页头，移除音质下拉框，沿用自动音质。仅输入有效关键词且有多个类别时显示分类。
