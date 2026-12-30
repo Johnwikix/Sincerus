@@ -343,6 +343,12 @@ internal sealed class PluginResolverQueryDto
     public string? IsrcHint { get; set; }
 }
 
+internal sealed class PluginActionResultDto
+{
+    [JsonPropertyName("ok")]
+    public bool Ok { get; set; }
+}
+
 internal sealed class PluginSessionDto
 {
     [JsonPropertyName("accountId")]
@@ -692,6 +698,7 @@ internal sealed class PluginOnDemandCollectionDto
 [JsonSerializable(typeof(PluginInvocationEnvelope))]
 [JsonSerializable(typeof(PluginResolverQueryDto))]
 [JsonSerializable(typeof(PluginSessionDto))]
+[JsonSerializable(typeof(PluginActionResultDto))]
 [JsonSerializable(typeof(PluginHttpRequestDto))]
 [JsonSerializable(typeof(PluginHttpResponseDto))]
 [JsonSerializable(typeof(PluginTreePageDto))]

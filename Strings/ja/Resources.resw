@@ -4144,4 +4144,18 @@ SHA-256: {5}
   <data name="SourcePluginSameAccount" xml:space="preserve"><value>新しい認証情報が同じアカウントのものであることを確認しました。別のアカウントを使う場合は、お気に入りやプレイリストの誤った関連付けを防ぐため、新しいソースを追加してください。</value></data>
   <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>このソースにはライブラリに保存した曲または固定したラジオ局があります。別のアカウントやサーバーを使うには、新しいソースを追加してください。</value></data>
   <data name="MusicActionVersionSaved" xml:space="preserve"><value>ライブラリ登録済み・変更保留 {0} 件</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>{0} のオンラインプレイリストに追加…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>オンラインプレイリストを開けませんでした。ログイン状態とローカルヘルパーを確認してください。</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>{0} のマイプレイリスト</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>追加</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>プレイリストに追加中…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>自分で作成したプレイリストがありません。音楽サービスで作成してください。</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>プレイリストを読み込めません。接続を確認して、もう一度お試しください。</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>選択したプレイリストに追加しました。</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>この曲は選択したプレイリストに追加済みです。</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>セッションの有効期限が切れました。プレイリストの選択画面を開き直してください。</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>音楽サービスがこの操作を一時的に制限しています。しばらくしてからお試しください。</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>プレイリストにアクセスできません。ログイン状態とプレイリストの権限を確認してください。</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>曲を追加できませんでした。しばらくしてからお試しください。</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>曲が追加されたか確認できません。再試行する前にオンラインのプレイリストを確認してください。</value></data>
 </root>

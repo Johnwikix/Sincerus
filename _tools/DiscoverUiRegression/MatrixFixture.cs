@@ -62,6 +62,14 @@ internal sealed partial class TestApp
             await File.WriteAllTextAsync(Path.Combine(directory, "ui.json"), layout.ToJsonString());
         }
         string script = MatrixScript.Replace("@flat@", Scenario == "matrix-flat" ? "true" : "false");
+        if (Scenario == "matrix-active")
+            script += """
+
+                export function openPlaylistPicker(ctx, input) {
+                  mark(ctx, "picker", input.trackId, input);
+                  return {ok:true};
+                }
+                """;
         await File.WriteAllTextAsync(Path.Combine(directory, "manifest.json"), package.ToJsonString());
         await File.WriteAllTextAsync(Path.Combine(directory, "source.js"), script);
     }

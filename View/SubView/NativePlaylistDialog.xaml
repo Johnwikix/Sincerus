@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentDialog
+    x:Class="WinUIMusicPlayer.View.SubView.NativePlaylistDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:utils="using:WinUIMusicPlayer.Utils"
+    xmlns:vm="using:WinUIMusicPlayer.ViewModel"
+    CornerRadius="10"
+    DefaultButton="None"
+    KeyDown="OnPickerKeyDown">
+    <StackPanel MinWidth="280" MaxWidth="400" Spacing="12">
+        <StackPanel Spacing="2">
+            <TextBlock x:Name="TrackTitle" Text="{x:Bind ViewModel.TrackTitle, Mode=OneWay}"
+                       FontWeight="SemiBold" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                       ToolTipService.ToolTip="{x:Bind ViewModel.TrackTitle, Mode=OneWay}" />
+            <TextBlock x:Name="TrackArtist" Text="{x:Bind ViewModel.TrackArtist, Mode=OneWay}"
+                       TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       ToolTipService.ToolTip="{x:Bind ViewModel.TrackArtist, Mode=OneWay}"
+                       Visibility="{x:Bind utils:BindUtils.StringToVisibilityConverter(ViewModel.TrackArtist), Mode=OneWay}" />
+        </StackPanel>
+        <ListView x:Name="PlaylistList" MaxHeight="260" SelectionMode="Single"
+                  ItemsSource="{x:Bind ViewModel.Playlists}"
+                  SelectedIndex="{x:Bind ViewModel.SelectedIndex, Mode=TwoWay}"
+                  IsEnabled="{x:Bind ViewModel.CanSelect, Mode=OneWay}"
+                  Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.HasPlaylists), Mode=OneWay}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:NativePlaylistItem">
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="PickerStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   Text="{x:Bind ViewModel.Status, Mode=OneWay}"
+                   Visibility="{x:Bind utils:BindUtils.StringToVisibilityConverter(ViewModel.Status), Mode=OneWay}" />
+        <Button x:Name="LoadMoreButton" HorizontalAlignment="Center"
+                Content="{x:Bind ViewModel.MoreLabel, Mode=OneWay}"
+                Command="{x:Bind ViewModel.LoadMoreCommand}"
+                Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.ShowMore), Mode=OneWay}" />
+        <Grid Margin="0,4,0,0" ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button x:Name="ConfirmButton" HorizontalAlignment="Stretch" Style="{StaticResource FluentAccentButtonStyle}"
+                    Content="{x:Bind utils:ToolUtils.GetString('NativePlaylistConfirm')}" Command="{x:Bind ViewModel.ConfirmCommand}" />
+            <Button x:Name="CancelButton" Grid.Column="1" HorizontalAlignment="Stretch"
+                    Content="{x:Bind ViewModel.CloseLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanClose, Mode=OneWay}"
+                    Click="CancelButton_Click" />
+        </Grid>
+    </StackPanel>
+</ContentDialog>

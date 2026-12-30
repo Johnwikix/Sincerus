@@ -25,6 +25,7 @@ internal sealed partial class TestApp
     {
         await DrainAsync();
         var shelf = TrackShelf();
+        CheckCardTextAlignment(shelf);
         var scroll = (ScrollView)shelf.FindName("ShelfScroll");
         var previous = (Button)shelf.FindName("PreviousButton");
         var next = (Button)shelf.FindName("NextButton");
@@ -40,6 +41,35 @@ internal sealed partial class TestApp
         InvokeNativeButton(previous);
         await UntilAsync(() => !previous.IsEnabled && next.IsEnabled, "D05 return to first shelf page");
         Check(scroll.HorizontalOffset < 1, "D05 previous reaches shelf start");
+    }
+
+    private void CheckCardTextAlignment(DiscoverShelf shelf)
+    {
+        var cards = Visible(shelf).OfType<StackPanel>().Where(panel => panel.Children.Count == 4 &&
+            panel.Children[0] is Button && panel.Children[1] is TextBlock && panel.Children[2] is TextBlock &&
+            panel.Children[3] is Grid && panel.ActualWidth > 0).Take(2).ToArray();
+        Check(cards.Length == 2, "D05 two realized track cards");
+        var title = (TextBlock)cards[0].Children[1];
+        var subtitle = (TextBlock)cards[0].Children[2];
+        var shortText = (TextBlock)cards[1].Children[2];
+        string original = title.Text, artist = subtitle.Text, other = shortText.Text;
+        try
+        {
+            title.Text = "A long song title that should be truncated on one line";
+            subtitle.Text = "第一位歌手 / 第二位歌手 / 第三位歌手 / A very long artist credit";
+            shortText.Text = "Solo";
+            Root.UpdateLayout();
+            double Top(int index) => cards[index].Children[3].TransformToVisual(shelf).TransformPoint(default).Y;
+            Check(title.IsTextTrimmed && subtitle.IsTextTrimmed && Math.Abs(Top(0) - Top(1)) < 1,
+                $"D05 one-line card action rows align at {Top(0)} and {Top(1)} DIP");
+        }
+        finally
+        {
+            title.Text = original;
+            subtitle.Text = artist;
+            shortText.Text = other;
+            Root.UpdateLayout();
+        }
     }
 
     private async Task CheckDiscoverRowsAsync()

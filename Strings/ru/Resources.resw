@@ -4144,4 +4144,18 @@ SHA-256: {5}
   <data name="SourcePluginSameAccount" xml:space="preserve"><value>Подтверждаю, что новые данные относятся к прежнему аккаунту. При смене аккаунта добавьте новый источник, чтобы не перепутать избранное и плейлисты.</value></data>
   <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>У источника есть сохранённые треки или закреплённые станции. Для смены аккаунта или сервера добавьте новый источник.</value></data>
   <data name="MusicActionVersionSaved" xml:space="preserve"><value>В медиатеке, изменение ещё не сохранено {0}</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>Добавить в онлайн-плейлист {0}…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>Не удалось открыть онлайн-плейлисты. Проверьте вход в аккаунт и локальное приложение-помощник.</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>Мои плейлисты в {0}</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>Добавить</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>Добавление в плейлист…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>У вас пока нет своих плейлистов. Сначала создайте плейлист в музыкальном сервисе.</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>Не удалось загрузить плейлисты. Проверьте подключение и повторите попытку.</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>Трек добавлен в выбранный плейлист.</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>Этот трек уже есть в выбранном плейлисте.</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>Время сеанса истекло. Откройте окно выбора плейлиста заново.</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>Музыкальный сервис временно ограничил эту операцию. Повторите попытку позже.</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>Нет доступа к плейлистам. Проверьте вход в аккаунт и права доступа.</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>Не удалось добавить трек. Повторите попытку позже.</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>Не удалось подтвердить добавление трека. Перед повторной попыткой проверьте плейлист в сервисе.</value></data>
 </root>

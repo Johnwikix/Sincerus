@@ -44,8 +44,10 @@
                     <controls:MusicCoverControl Width="{x:Bind Size}" Height="{x:Bind Size}"
                         CornerRadius="8" Music="{x:Bind Item.PreviewMusic}" />
                 </Button>
-                <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" ToolTipService.ToolTip="{x:Bind Item.Title}"
+                    MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock MinHeight="16" Text="{x:Bind Item.Subtitle}" ToolTipService.ToolTip="{x:Bind Item.Subtitle}"
+                    MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                     Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Grid x:Name="LayoutItemTools" ColumnDefinitions="32,32,32" HorizontalAlignment="Left">
                     <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"

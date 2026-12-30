@@ -72,12 +72,23 @@ export async function browse(ctx, input)              // ondemand 模式：{ tit
 export async function suggest(ctx, input)             // 可选：input.query、input.kind、input.limit → { items: ["候选词", ...] }
 export async function search(ctx, input)              // ondemand 模式：{ items: [...], nextCursor?, totalHint? }
 export async function getCollection(ctx, input)       // ondemand 模式：{ meta, tracks: [...], nextCursor? }
+export async function openPlaylistPicker(ctx, input)  // v3 可选，input.trackId，成功打开独立在线歌单选择器后返回 { ok: true }
 export async function getTrack(ctx, input)            // ondemand 模式：单个 OnDemandItem 或 null
 export async function resolveStream(ctx, input)       // 返回 { url, method?, headers?, canSeek?, length?, etag?, modified?, expiresAt?, expiresInSeconds?, followRedirects?, isLiveStream?, isHls?, quality? }（注：当前版本尚未实现 HLS/m3u8 播放，isHls: true 或 .m3u8 链接会被宿主明确拒绝并提示功能未就绪）
 export async function resolveByMetadata(ctx, input)   // resolver 模式：按 input.resolverQuery { title, artist, album?, durationMs?, preferredQuality? } 返回同 resolveStream 或 null
 export async function resolveCover(ctx, input)        // 可选：返回 { url, headers?, followRedirects? } 或 null（ondemand 也可直接把封面 URL 放在 coverId，仍经由 HostHttpProxy 白名单代理）
 export async function readLyrics(ctx, input)          // 可选：返回 { candidates: ["[00:00.00]..."] }
 ```
+
+### 在线歌单选择器
+
+v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源的歌曲时，「添加到歌单」弹窗会额外显示在线入口。播放器传入已核对的来源内歌曲 ID。来源只能在此步骤打开选择器，实际写入应在用户选择目标并明确确认后进行。返回成功只表示选择器已打开。播放器不会把此次操作提交到本地歌单，也不会自动重试。未提供该导出的来源沿用本地操作。
+
+#### 在播放器内选择歌单
+
+使用 Sincerus 本机助手协议 v1 的来源可同时导出 `export const nativePlaylistPicker = true;` 和原有的 `openPlaylistPicker`。扫描器只检查导出名，停用时请移除该导出。来源须声明文本字段 `userId`、密钥字段 `pairingKey`、私网权限和主机 `127.0.0.1`。此协议适用于正整数 ID 的来源。没有本机助手的普通点播插件无需声明。
+
+用户主动打开在线入口后，播放器通过名称为 `Sincerus.Playlist.v1.<插件 ID>` 的同用户 Windows 命名管道申请单曲票据，再向固定本机助手获取歌单。助手独立检查账户及歌单归属。取票和提交由播放器处理，脚本不接收票据或选择结果。支持该能力的播放器在连接失败时仍留在原生流程，不会转到浏览器。原有导出供旧宿主使用。
 
 ### 在线联想、搜索与详情
 

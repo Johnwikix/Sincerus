@@ -443,6 +443,23 @@ internal sealed class JintMusicSourceProvider(
         return dto is null || string.IsNullOrWhiteSpace(dto.Id) ? null : MapOnDemandItem(dto, fallbackKind: "track", fallbackId: trackId);
     }
 
+    public async Task OpenPlaylistPickerAsync(CatalogSession session, string trackId, CancellationToken token)
+    {
+        var pluginSession = RequirePluginSession(session);
+        if (!IsV3 || Descriptor.CatalogMode != SourceCatalogMode.OnDemand ||
+            !Descriptor.Capabilities.EffectiveOnDemand.HasPlaylistPickerExport ||
+            Descriptor.Capabilities.EffectiveOnDemand.HasNativePlaylistPickerExport || !ValidId(trackId))
+            throw new WebDavException("SourceUnavailable");
+
+        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+        envelope.TrackId = trackId;
+        var result = await runtimePool.InvokeAsync(payload, "openPlaylistPicker", envelope, pluginSession.ConnectionContext,
+            SourcePluginJsonContext.Default.PluginActionResultDto, token,
+            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
+            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
+        if (result?.Ok != true) throw new WebDavException("InvalidDirectoryResponse");
+    }
+
     public Task<ResolvedMediaStream> ResolveStreamAsync(
         CatalogSession session,
         string trackId,

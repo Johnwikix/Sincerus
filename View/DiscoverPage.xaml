@@ -32,9 +32,11 @@
                         </Border>
                     </Grid>
                 </Button>
-                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}"
+                    MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" />
+                    MinHeight="16" Text="{x:Bind Subtitle}" ToolTipService.ToolTip="{x:Bind Subtitle}"
+                    MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
 
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"

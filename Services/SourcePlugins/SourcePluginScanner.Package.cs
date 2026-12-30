@@ -120,7 +120,9 @@ internal sealed partial class SourcePluginScanner
             OnDemand = caps with
             {
                 SearchRadio = caps.LiveStreams && search,
-                HasCollectionExport = exports.Contains("getCollection")
+                HasCollectionExport = exports.Contains("getCollection"),
+                HasPlaylistPickerExport = exports.Contains("openPlaylistPicker"),
+                HasNativePlaylistPickerExport = exports.Contains("nativePlaylistPicker")
             }
         };
         return true;

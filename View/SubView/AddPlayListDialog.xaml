@@ -28,6 +28,13 @@
         </Button>
         <StackPanel x:Name="PickerPanel" Visibility="Collapsed" Spacing="12">
             <TextBlock x:Name="SelectionSummary" TextWrapping="Wrap" />
+            <Button x:Name="OnlinePlaylistButton" Visibility="Collapsed" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left" Click="OnlinePlaylistButton_Click">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <FontIcon Glyph="&#xE753;" FontSize="16" />
+                    <TextBlock x:Name="OnlinePlaylistText" Grid.Column="1" TextWrapping="Wrap" />
+                </Grid>
+            </Button>
             <ComboBox x:Name="PlaylistDestinationBox" HorizontalAlignment="Stretch" MaxDropDownHeight="300" />
         </StackPanel>
         <TextBox x:Name="NameTextBox" />

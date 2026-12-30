@@ -4144,4 +4144,18 @@ Server: {1}</value>
   <data name="SourcePluginSameAccount" xml:space="preserve"><value>I confirm these credentials belong to the same account. To switch accounts, add a new source to keep favorites and playlists separate.</value></data>
   <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>This source has saved tracks or pinned stations. Add a new source to change accounts or servers.</value></data>
   <data name="MusicActionVersionSaved" xml:space="preserve"><value>Added to library, change pending {0}</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>Add to a {0} online playlist…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>Couldn’t open online playlists. Check your sign-in and local helper.</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>My {0} playlists</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>Add to playlist</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>Adding to playlist…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>You haven’t created any playlists yet. Create one on the music service first.</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>Couldn’t load playlists. Check your connection and try again.</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>Added to the selected playlist.</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>This track is already in the selected playlist.</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>This session expired. Reopen the playlist picker.</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>The music service has temporarily restricted this action. Try again later.</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>Can’t access playlists. Check your sign-in and playlist permissions.</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>Couldn’t add the track. Try again later.</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>Couldn’t confirm whether the track was added. Check the online playlist before trying again.</value></data>
 </root>

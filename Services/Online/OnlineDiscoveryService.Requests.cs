@@ -2,11 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.RemoteSources;
+using WinUIMusicPlayer.Services.SourcePlugins;
 using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Services.Online;
@@ -54,6 +56,130 @@ public sealed partial class OnlineDiscoveryService
     {
         var current = await CurrentAsync(original.Source.Id, token).ConfigureAwait(false);
         if (original.Key != current.Key) throw new WebDavException("ResourceChanged");
+    }
+
+    private async Task<Snapshot?> PlaylistPickerSourceAsync(OnlineKey key, SourceStamp stamp, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        _stopping.ThrowIfCancellationRequested();
+        if (key.Kind != "track" || key.SourceId <= 0 || string.IsNullOrWhiteSpace(key.ExternalId) ||
+            key.ExternalId.Contains('\0') || key.ExternalId != key.ExternalId.Trim()) throw new WebDavException("SourceUnavailable");
+
+        var current = await CurrentAsync(key.SourceId, token).ConfigureAwait(false);
+        var descriptor = current.Provider.Descriptor;
+        var caps = descriptor.Capabilities.EffectiveOnDemand;
+        if (current.Key.Stamp != stamp || !string.Equals(current.Key.Provider, key.ProviderId, StringComparison.OrdinalIgnoreCase) ||
+            !descriptor.AcceptsApproval(current.Source.ApprovedPermissionsHash)) throw new WebDavException("ResourceChanged");
+        if (descriptor.SchemaVersion < 3 || (!caps.HasPlaylistPickerExport && !caps.HasNativePlaylistPickerExport)) return null;
+
+        // A native marker is a commitment to the host-controlled flow, even on a misconfigured source.
+        if (caps.HasNativePlaylistPickerExport && (!caps.HasPlaylistPickerExport ||
+            !descriptor.Permissions.AllowPrivateNetwork || !descriptor.Permissions.Hosts.Contains("127.0.0.1") ||
+            !descriptor.ConfigFields.Any(f => f is { Key: "userId", Type: SourceConfigFieldType.Text }) ||
+            !descriptor.ConfigFields.Any(f => f is { Key: "pairingKey", Type: SourceConfigFieldType.Secret })))
+            throw new WebDavException("SourceUnavailable");
+
+        // Only inspect saved non-secret configuration. Authentication belongs to the explicit action.
+        if (descriptor.ConfigFields.Any(f => f.Key == "userId"))
+        {
+            var config = SourceConfigJson.ParseStringMap(current.Source.ProviderConfigJson);
+            if (!config.TryGetValue("userId", out var userId) || string.IsNullOrWhiteSpace(userId))
+                throw new WebDavException("AuthenticationFailed");
+        }
+        return current;
+    }
+
+    internal async Task<INativePlaylistPicker?> CreateNativePlaylistPickerAsync(
+        OnlineKey key, SourceStamp stamp, CancellationToken token)
+    {
+        var current = await PlaylistPickerSourceAsync(key, stamp, token).ConfigureAwait(false);
+        if (current is null || !current.Provider.Descriptor.Capabilities.EffectiveOnDemand.HasNativePlaylistPickerExport)
+            return null;
+
+        return NativePlaylistPicker.Defer(ct => ConnectNativePlaylistPickerAsync(current, key.ExternalId, ct));
+    }
+
+    private async Task<INativePlaylistPicker> ConnectNativePlaylistPickerAsync(
+        Snapshot current, string trackId, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, _stopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        await VerifyCurrentAsync(current, deadline.Token).ConfigureAwait(false);
+        var session = await _library.ConnectPluginSessionAsync(current.Source, current.Provider, deadline.Token).ConfigureAwait(false);
+        await VerifyCurrentAsync(current, deadline.Token).ConfigureAwait(false);
+        if (session is not PluginCatalogSession plugin || plugin.ConnectionContext.IsDraft ||
+            !ReferenceEquals(plugin.Owner.Descriptor, current.Provider.Descriptor))
+            throw new WebDavException("SourceUnavailable");
+
+        var context = plugin.ConnectionContext;
+        if (context.Source.Id != current.Key.Id || SourceStamp.Capture(context.Source, plugin.Owner.Descriptor) != current.Key.Stamp ||
+            !string.Equals(context.Source.EffectiveProviderId, current.Key.Provider, StringComparison.OrdinalIgnoreCase))
+            throw new WebDavException("ResourceChanged");
+        if (!context.Config.TryGetValue("userId", out var userId) || string.IsNullOrWhiteSpace(userId) ||
+            !context.Secrets.TryGetValue("pairingKey", out var pairingKey) || string.IsNullOrWhiteSpace(pairingKey))
+            throw new WebDavException("AuthenticationFailed");
+
+        // The picker retains just the cancellation tokens and source snapshot, never the credential-bearing session.
+        var sessionRetired = context.Retirement;
+        var pluginRetired = plugin.Owner.Retirement;
+        async Task VerifyAsync(CancellationToken ct)
+        {
+            await VerifyCurrentAsync(current, ct).ConfigureAwait(false);
+            _stopping.ThrowIfCancellationRequested();
+            if (sessionRetired.IsCancellationRequested || pluginRetired.IsCancellationRequested)
+                throw new WebDavException("ResourceChanged");
+        }
+
+        return await NativePlaylistPicker.CreateAsync(current.Provider.Descriptor.Id, userId.Trim(), pairingKey,
+            trackId, VerifyAsync, deadline.Token).ConfigureAwait(false);
+    }
+
+    internal async Task<string?> GetPlaylistPickerLabelAsync(OnlineKey key, SourceStamp stamp, CancellationToken token)
+    {
+        var lookup = PlaylistPickerSourceAsync(key, stamp, token);
+        try
+        {
+            var current = await lookup.WaitAsync(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
+            return current?.Provider.Descriptor.ResolveLocalizedName(CultureInfo.CurrentUICulture.Name);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A failed or slow optional lookup must leave the local playlist dialog usable.
+            _ = ObserveCompletionAsync(lookup);
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
+    internal async Task OpenPlaylistPickerAsync(OnlineKey key, SourceStamp stamp, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, _stopping);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var work = OpenPlaylistPickerOnceAsync(key, stamp, deadline.Token);
+        try
+        {
+            await work.WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            _ = ObserveCompletionAsync(work);
+            if (token.IsCancellationRequested || _stopping.IsCancellationRequested) throw;
+            throw new WebDavException("PluginTimeout");
+        }
+    }
+
+    private async Task OpenPlaylistPickerOnceAsync(OnlineKey key, SourceStamp stamp, CancellationToken token)
+    {
+        var current = await PlaylistPickerSourceAsync(key, stamp, token).ConfigureAwait(false)
+            ?? throw new WebDavException("SourceUnavailable");
+        if (current.Provider.Descriptor.Capabilities.EffectiveOnDemand.HasNativePlaylistPickerExport)
+            throw new WebDavException("SourceUnavailable");
+        var session = await _library.ConnectPluginSessionAsync(current.Source, current.Provider, token).ConfigureAwait(false);
+        await VerifyCurrentAsync(current, token).ConfigureAwait(false);
+        // A failed response can still mean the external picker opened. Never repeat this action.
+        token.ThrowIfCancellationRequested();
+        await current.Provider.OpenPlaylistPickerAsync(session, key.ExternalId, token).ConfigureAwait(false);
+        await VerifyCurrentAsync(current, token).ConfigureAwait(false);
     }
 
     internal async Task<DiscoveryPage> ReadAsync(DiscoveryRequest request, DiscoveryPageCache? cache,

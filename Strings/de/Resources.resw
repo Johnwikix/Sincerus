@@ -4144,4 +4144,18 @@ Server: {1}</value>
   <data name="SourcePluginSameAccount" xml:space="preserve"><value>Ich bestätige, dass die neuen Zugangsdaten zum bisherigen Konto gehören. Für ein anderes Konto eine neue Quelle anlegen, damit Favoriten und Wiedergabelisten getrennt bleiben.</value></data>
   <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>Diese Quelle enthält gespeicherte Titel oder angeheftete Sender. Für ein anderes Konto oder einen anderen Server eine neue Quelle anlegen.</value></data>
   <data name="MusicActionVersionSaved" xml:space="preserve"><value>In Bibliothek, Änderung ausstehend {0}</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>Zur Online-Playlist bei {0} hinzufügen…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>Online-Playlists konnten nicht geöffnet werden. Prüfe die Anmeldung und den lokalen Assistenten.</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>Meine Playlists bei {0}</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>Hinzufügen</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>Wird zur Playlist hinzugefügt…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>Du hast noch keine eigenen Playlists. Erstelle zuerst eine beim Musikdienst.</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>Playlists konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>Zur ausgewählten Playlist hinzugefügt.</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>Dieser Titel ist bereits in der ausgewählten Playlist.</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>Die Sitzung ist abgelaufen. Öffne die Playlist-Auswahl erneut.</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>Der Musikdienst hat diese Aktion vorübergehend eingeschränkt. Versuche es später erneut.</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>Kein Zugriff auf Playlists. Prüfe die Anmeldung und die Playlist-Berechtigungen.</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>Der Titel konnte nicht hinzugefügt werden. Versuche es später erneut.</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>Unklar, ob der Titel hinzugefügt wurde. Prüfe die Online-Playlist, bevor du es erneut versuchst.</value></data>
 </root>

@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Online;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View.SubView;
 
@@ -42,6 +43,25 @@ internal sealed partial class TestApp
                 "M08 focus restored, Esc did not create a playlist or materialize a track");
         }
         finally { Root.Children.Remove(anchor); }
+    }
+
+    private async Task CheckOnlinePlaylistPickerAsync(Music track)
+    {
+        var service = (OnlineDiscoveryService)Host.GetService(typeof(OnlineDiscoveryService))!;
+        var picker = new PlaylistPicker(Database, service);
+        var target = MusicIdentityResolver.FromMusic(track, MusicIdentityResolver.CaptureStamp(SourceA));
+        var selection = new MusicIdentity[] { new(target, 0, 0, false, false) };
+        int before = await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic");
+        var opening = picker.PickAsync(selection, Root.XamlRoot, default);
+        var dialog = await AwaitPickerAsync(opening);
+        var online = PickerPart<Button>(dialog, "OnlinePlaylistButton");
+        Check(online.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(online)) &&
+            !Calls.Snapshot().Any(x => x.StartsWith("picker|")), "M08 online picker waits for an explicit action");
+        await SendPickerKeyAsync(online, 0x0D);
+        Check(await opening.WaitAsync(TimeSpan.FromSeconds(8)) is null &&
+            Calls.Snapshot().Count(x => x.StartsWith($"picker|{target.Online!.ExternalId}|")) == 1 &&
+            before == await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic"),
+            "M08 online picker gets one track and returns no local destination");
     }
 
     private async Task CheckPlaylistPickerAsync()

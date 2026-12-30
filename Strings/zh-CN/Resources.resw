@@ -4143,4 +4143,18 @@ SHA-256：{5}
   <data name="SourcePluginSameAccount" xml:space="preserve"><value>我确认新凭据属于原账号。切换账号请另建来源，以免收藏和歌单关联错误。</value></data>
   <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>此来源已有入库曲目或固定电台。切换账号或服务器请另建来源。</value></data>
   <data name="MusicActionVersionSaved" xml:space="preserve"><value>已入库 {0}，尚未保存目标关系</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>添加到{0}在线歌单…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>无法打开在线歌单。请检查来源登录状态和本机助手。</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>{0} · 我的歌单</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>添加到歌单</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>正在添加到歌单…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>还没有自建歌单。请先在音乐平台上创建一个。</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>歌单加载失败，请检查连接后重试。</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>已添加到所选歌单。</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>这首歌已在所选歌单中。</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>本次操作已过期，请重新打开歌单选择器。</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>音乐平台暂时限制了此操作，请稍后再试。</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>无法访问歌单，请检查登录状态和歌单权限。</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>未能添加到歌单，请稍后再试。</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>无法确认是否添加成功。请先查看在线歌单，避免重复添加。</value></data>
 </root>

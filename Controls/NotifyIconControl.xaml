@@ -23,14 +23,20 @@
                 LightDismissOverlayMode="On"
                 ShowMode="TransientWithDismissOnPointerMoveAway">
                 <MenuFlyoutItem
-                    Width="200"
+                    MinWidth="200"
+                    MaxWidth="{ThemeResource FlyoutThemeMaxWidth}"
+                    HorizontalAlignment="Stretch"
                     Command="{x:Bind ViewModel.ShowPlayingDetailCommand}"
                     Text="{x:Bind tools:BindUtils.MusicToTitleConverter(ViewModel.State.DisplayedPlaybackMusic), Mode=OneWay}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE8D6;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Command="{x:Bind ViewModel.ToggleFavoriteCommand}" Text="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.State.DisplayedPlaybackMusic, ViewModel.IsCurrentFavorite), Mode=OneWay}">
+                <MenuFlyoutItem
+                    MaxWidth="{ThemeResource FlyoutThemeMaxWidth}"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
+                    Text="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.State.DisplayedPlaybackMusic, ViewModel.IsCurrentFavorite), Mode=OneWay}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Foreground="Red" Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.State.DisplayedPlaybackMusic, ViewModel.IsCurrentFavorite), Mode=OneWay}" />
                     </MenuFlyoutItem.Icon>

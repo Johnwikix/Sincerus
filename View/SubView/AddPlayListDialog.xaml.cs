@@ -20,6 +20,7 @@ namespace WinUIMusicPlayer.View.SubView
         private bool _showing;
         private bool _confirmed;
         private bool _importRequested;
+        internal bool OpenOnlineRequested { get; private set; }
 
         public AddPlayListDialog()
         {
@@ -53,8 +54,14 @@ namespace WinUIMusicPlayer.View.SubView
 
         // Picker instances are short-lived. The cached import dialog never enters this mode.
         internal async Task<PlaylistDestination?> PickAsync(XamlRoot root, PlaylistChoices choices,
-            string? errorKey, CancellationToken token)
+            string? errorKey, CancellationToken token, string? provider = null)
         {
+            if (!string.IsNullOrWhiteSpace(provider))
+            {
+                OnlinePlaylistText.Text = string.Format(ToolUtils.GetString("PlaylistPickerOnline"), provider);
+                AutomationProperties.SetName(OnlinePlaylistButton, OnlinePlaylistText.Text);
+                OnlinePlaylistButton.Visibility = Visibility.Visible;
+            }
             ImportM3u8Button.Visibility = Visibility.Collapsed;
             PickerPanel.Visibility = Visibility.Visible;
             bool writable = !choices.ReadOnly && choices.Available > 0;
@@ -117,7 +124,8 @@ namespace WinUIMusicPlayer.View.SubView
 
         private void OnPickerKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (PlaylistDestinationBox.IsDropDownOpen) return;
+            if (PlaylistDestinationBox.IsDropDownOpen || OnlinePlaylistButton.FocusState != FocusState.Unfocused &&
+                e.Key == VirtualKey.Enter) return;
             if (e.Key is VirtualKey.Escape or VirtualKey.GoBack)
             {
                 e.Handled = true;
@@ -130,9 +138,16 @@ namespace WinUIMusicPlayer.View.SubView
             }
         }
 
+        private void OnlinePlaylistButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_confirmed || OpenOnlineRequested || OnlinePlaylistButton.Visibility != Visibility.Visible) return;
+            OpenOnlineRequested = true;
+            Hide();
+        }
+
         private void ConfirmButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_confirmed || !ConfirmButton.IsEnabled) return;
+            if (_confirmed || OpenOnlineRequested || !ConfirmButton.IsEnabled) return;
             _confirmed = true;
             Hide();
         }

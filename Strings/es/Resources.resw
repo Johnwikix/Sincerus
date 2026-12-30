@@ -4144,4 +4144,18 @@ Servidor: {1}</value>
   <data name="SourcePluginSameAccount" xml:space="preserve"><value>Confirmo que las credenciales nuevas son de la misma cuenta. Para cambiar de cuenta, crea otra fuente y mantén separados los favoritos y las listas.</value></data>
   <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>Esta fuente ya tiene pistas guardadas o emisoras fijadas. Para cambiar de cuenta o servidor, crea otra fuente.</value></data>
   <data name="MusicActionVersionSaved" xml:space="preserve"><value>En la biblioteca, cambio pendiente {0}</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>Añadir a una lista de {0} en línea…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>No se pudieron abrir las listas en línea. Comprueba tu sesión y el asistente local.</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>Mis listas de {0}</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>Añadir a la lista</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>Añadiendo a la lista…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>Aún no tienes listas propias. Crea una en el servicio de música.</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>No se pudieron cargar las listas. Comprueba tu conexión e inténtalo de nuevo.</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>Se añadió a la lista seleccionada.</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>Esta canción ya está en la lista seleccionada.</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>La sesión ha caducado. Vuelve a abrir el selector de listas.</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>El servicio de música ha restringido temporalmente esta acción. Inténtalo más tarde.</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>No se puede acceder a las listas. Comprueba tu sesión y los permisos de las listas.</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>No se pudo añadir la canción. Inténtalo más tarde.</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>No se pudo confirmar si se añadió la canción. Revisa la lista en línea antes de volver a intentarlo.</value></data>
 </root>

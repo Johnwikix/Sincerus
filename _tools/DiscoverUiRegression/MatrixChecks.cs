@@ -54,7 +54,12 @@ internal sealed partial class TestApp
         var other = MatrixAggregate ? Model.SearchGroups.Single(g => g.Source.Id == SourceB.Id).Items[0].PreviewMusic :
             OnlineTrackProjection.ToEphemeralMusic(SourceB, rows[0].Item);
         await CheckMatrixCommandsAsync(rows);
-        if (Scenario == "matrix-active") await CheckOverflowAsync(rows[3]);
+        if (Scenario == "matrix-active")
+        {
+            await CheckOverflowAsync(rows[3]);
+            await CheckOnlinePlaylistPickerAsync(rows[0].PreviewMusic);
+            await CheckNativePlaylistDialogAsync();
+        }
         int jsCalls = Calls.Total;
         await CheckActionsAsync(rows, other);
         Check(Calls.Total == jsCalls && !Calls.Snapshot().Any(c => c is "media" or "personal"),

@@ -138,6 +138,8 @@ public sealed record OnDemandCapabilities(
 {
     public bool SearchRadio { get; init; } = true;
     internal bool HasCollectionExport { get; init; }
+    internal bool HasPlaylistPickerExport { get; init; }
+    internal bool HasNativePlaylistPickerExport { get; init; }
     public static OnDemandCapabilities None { get; } = new();
     public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams || UrlResolver;
     public bool HasSearch => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists;

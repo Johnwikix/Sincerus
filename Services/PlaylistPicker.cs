@@ -12,12 +12,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.Online;
 using WinUIMusicPlayer.View.SubView;
 
 namespace WinUIMusicPlayer.Services;
 
 /// <summary>Obtains a destination only. Materialization and writes start after an explicit confirmation.</summary>
-public sealed class PlaylistPicker(MusicDatabaseService database) : IPlaylistPicker
+public sealed class PlaylistPicker(MusicDatabaseService database, OnlineDiscoveryService? online = null) : IPlaylistPicker
 {
     Action? IPlaylistPicker.CaptureReturnFocus()
     {
@@ -77,8 +78,32 @@ public sealed class PlaylistPicker(MusicDatabaseService database) : IPlaylistPic
                     choices = ReadChoices(tx, selection);
                 });
                 token.ThrowIfCancellationRequested();
+                var remote = choices!.Remote;
+                string? provider = online is not null && remote is { } candidate
+                    ? await online.GetPlaylistPickerLabelAsync(candidate.Key, candidate.Stamp, token) : null;
+                token.ThrowIfCancellationRequested();
                 var dialog = new AddPlayListDialog();
-                var destination = await dialog.PickAsync(root, choices!, error, token);
+                var destination = await dialog.PickAsync(root, choices, error, token, provider);
+                if (dialog.OpenOnlineRequested && provider is not null && online is not null && remote is { } target)
+                {
+                    // The source owns its separate confirmation. Never submit a local destination here.
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var picker = await online.CreateNativePlaylistPickerAsync(target.Key, target.Stamp, token);
+                        if (picker is null)
+                            await online.OpenPlaylistPickerAsync(target.Key, target.Stamp, token);
+                        else
+                            await new NativePlaylistDialog(picker, provider, choices.Title).PickAsync(root, token);
+                        return null;
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception)
+                    {
+                        error = "PlaylistPickerOnlineFailed";
+                        continue;
+                    }
+                }
                 if (destination is null) return null;
 
                 // A concurrent edit may have removed the target or taken the name.
@@ -100,6 +125,23 @@ public sealed class PlaylistPicker(MusicDatabaseService database) : IPlaylistPic
         }
     }
 
+    private static (OnlineKey Key, SourceStamp Stamp)? RemoteTrackForPicker(SQLiteConnection tx, MusicIdentity row)
+    {
+        if (row.Target is { Online: { Kind: "track" } key, Stamp: { } stamp }) return (key, stamp);
+        // A saved version has only a database ID. Use its exact source mapping, never song metadata.
+        if (row.Target.MusicId <= 0 || row.Target.MusicId != row.MusicId) return null;
+        var track = tx.FindWithQuery<RemoteTrack>("""
+            SELECT r.SourceId, r.Href, r.ResourcePath FROM RemoteTrack r JOIN Music m ON m.Id=r.MusicId AND m.SourceId=r.SourceId
+            WHERE r.MusicId=? AND r.SeenRun='ondemand' AND r.Missing=0 AND m.IsMissing=0 AND m.IsDetached=0
+            """, row.MusicId);
+        if (track is null || string.IsNullOrWhiteSpace(track.Href)) return null;
+        var source = tx.Find<WebDavSource>(track.SourceId);
+        if (source is not { Enabled: true, Kind: RemoteSourceKind.Plugin }) return null;
+        if (track.ResourcePath != $"online:{source.Id}:{source.EffectiveProviderId}:{track.Href}") return null;
+        return (new OnlineKey(source.Id, source.EffectiveProviderId, "track", track.Href),
+            MusicIdentityResolver.CaptureStamp(source));
+    }
+
     private static PlaylistChoices ReadChoices(SQLiteConnection tx, IReadOnlyList<MusicIdentity> selection)
     {
         var selected = selection.Where(row => MusicRelationWrite.IsCandidate(row)
@@ -110,6 +152,8 @@ public sealed class PlaylistPicker(MusicDatabaseService database) : IPlaylistPic
             ? tx.ExecuteScalar<string>("SELECT Title FROM Music WHERE Id=?", first.MusicId) : "") ?? "";
         bool readOnly = tx.ExecuteScalar<int>("PRAGMA query_only") != 0;
         var choices = new PlaylistChoices(title, selection.Count, selected.Length, readOnly);
+        if (selection.Count == 1 && selected.Length == 1)
+            choices.Remote = RemoteTrackForPicker(tx, selected[0]);
         if (readOnly || selected.Length == 0) return choices;
 
         choices.Lists.AddRange(tx.Query<PlayList>("""
@@ -146,6 +190,7 @@ public sealed class PlaylistPicker(MusicDatabaseService database) : IPlaylistPic
 
 internal sealed record PlaylistChoices(string Title, int Total, int Available, bool ReadOnly)
 {
+    internal (OnlineKey Key, SourceStamp Stamp)? Remote { get; set; }
     internal List<PlayList> Lists { get; } = [];
     private readonly Dictionary<int, HashSet<(int Id, bool Cue)>> _matches = [];
     internal int DistinctTargets { get; set; }

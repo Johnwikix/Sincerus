@@ -1,3 +1,16 @@
+## 2026-12-30 在播放器内选择在线歌单
+
+- `View/SubView/NativePlaylistDialog.xaml`、`ViewModel/NativePlaylistPickerViewModel.cs` 在播放器内显示当前歌曲和可添加的歌单，支持翻页、明确选择后确认以及结果反馈。
+- `Services/PlaylistPicker.cs`、`Services/Online/OnlineDiscoveryService.Requests.cs` 让支持原生选择的来源直接使用新窗口，旧来源继续使用自己的选择器。本地歌单、爱心与多选行为保持不变。
+- `Services/SourcePlugins/NativePlaylistPicker.cs` 通过同一 Windows 用户的命名管道向本机助手申请单曲票据。翻页和提交前重新核对来源，提交结果未知时不重试。
+
+## 2026-12-30 托盘菜单、发现页卡片和在线歌单
+
+- `Controls/NotifyIconControl.xaml` 让当前歌曲与收藏项共用左边距和最大宽度，长标题显示省略号。
+- `View/DiscoverPage.xaml`、`View/Controls/DiscoverLayoutView.xaml` 将卡片标题与歌手名各限制为一行，悬停显示全文，避免操作栏错位。
+- `Services/PlaylistPicker.cs`、`View/SubView/AddPlayListDialog.xaml` 为支持的点播单曲加入在线歌单入口，选择在线操作不会写入本地曲库。
+- `Services/SourcePlugins`、`Services/Online/OnlineDiscoveryService.Requests.cs` 支持 v3 的可选 `openPlaylistPicker` 导出，打开前复核来源和曲目身份。旧插件保留原有操作。
+
 ## 2026-12-30 发现页滚动续页与返回定位
 
 - `View/DiscoverPage.Paging.cs`、`View/DiscoverPage.xaml` 在单源搜索和详情接近底部时自动续页，短列表自动补满，失败保留已加载内容并显示重试。首页和聚合搜索仍保留“查看更多”。
