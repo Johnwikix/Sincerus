@@ -106,7 +106,7 @@ public sealed partial class App : Application
         var menu = (MenuFlyout)button.Flyout;
         toolbar.OverflowMask = PlaybackBarOverflow.Favourite;
         var first = new Music();
-        var next = new Music { IsFavorite = true };
+        var next = new Music { IsFavorite = true, IsDownloadable = true };
         app.DisplayedPlaybackMusic = first;
         await OpenMenuAsync(menu, button);
         var item = (MenuFlyoutItem)menu.Items[0];
@@ -114,8 +114,12 @@ public sealed partial class App : Application
             && ((FontIcon)item.Icon).Foreground is Microsoft.UI.Xaml.Media.SolidColorBrush brush
             && brush.Color == Microsoft.UI.Colors.Red,
             "Opening at 500 DIP targets the displayed track with a red favorite icon");
+        var download = menu.Items.OfType<MenuFlyoutItem>().Single(entry => entry.Name == "DownloadMusicItem");
+        Check(download.Visibility == Visibility.Collapsed, "Local tracks have no download action");
         var command = item.Command;
         app.DisplayedPlaybackMusic = next;
+        Check(download.Visibility == Visibility.Visible && download.CommandParameter == next && download.IsEnabled,
+            "An open menu offers download for the newly displayed remote track");
         Check(command == first.UpdateFavouriteCommand && command == next.UpdateFavouriteCommand
             && item.Command == command && item.CommandParameter == next
             && item.Text == ToolUtils.GetString("CancelFavorite") && ((FontIcon)item.Icon).Glyph == "Y",
@@ -133,6 +137,8 @@ public sealed partial class App : Application
         app.DisplayedPlaybackMusic = first;
         Check(item.IsEnabled && item.CommandParameter == first, "An open menu follows a new track after an empty state");
         app.DisplayedPlaybackMusic = null;
+        Check(download.Visibility == Visibility.Collapsed && download.CommandParameter is null,
+            "Clearing playback hides the download action and releases its target");
         Check(!item.IsEnabled && item.Command is null && item.CommandParameter is null, "Clearing playback clears the live command");
         await CloseMenuAsync(menu);
     }
@@ -308,7 +314,8 @@ public sealed partial class App : Application
 
     private static bool MenuPartsAreInOrder(MenuFlyout menu) =>
         menu.Items[0].Name == "ImportFavoritesItem" && menu.Items[1].Name == "ExportFavoritesItem" &&
-        menu.Items[2] is MenuFlyoutSeparator && menu.Items[3].Name == "EqualizerItem" &&
+        menu.Items[2].Name == "DownloadMusicItem" && menu.Items[3] is MenuFlyoutSeparator &&
+        menu.Items[4].Name == "EqualizerItem" &&
         menu.Items[^2] is MenuFlyoutSeparator && menu.Items[^1].Name == "OutputDeviceOptions";
 
     private static T? Find<T>(Page page, string name) where T : FrameworkElement =>

@@ -140,6 +140,11 @@ public sealed partial class WebDavLibraryService
         _ => "PluginInvalid"
     };
 
+    internal IMusicDownloadProvider? GetDownloadProvider(WebDavSource source) =>
+        source is { Enabled: true, Kind: RemoteSourceKind.Plugin } &&
+        ResolvePluginProvider(source) is IMusicDownloadProvider { Descriptor.Capabilities.Download: true } provider
+            ? provider : null;
+
     private IMusicSourceProvider ResolvePluginProvider(WebDavSource source)
     {
         var health = GetSourceHealth(source);

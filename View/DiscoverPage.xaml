@@ -31,6 +31,11 @@
                                 Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                 TextTrimming="CharacterEllipsis" Text="{x:Bind BadgeText}" />
                         </Border>
+                        <Border Margin="8" Padding="6,2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" CornerRadius="4"
+                            Visibility="{x:Bind tools:BindUtils.StringToVisibilityConverter(DurationText)}">
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind DurationText}" />
+                        </Border>
                     </Grid>
                 </Button>
                 <TextBlock FontWeight="SemiBold" Text="{x:Bind Title}" ToolTipService.ToolTip="{x:Bind Title}"
@@ -39,10 +44,7 @@
                     MinHeight="16" Text="{x:Bind Subtitle}" ToolTipService.ToolTip="{x:Bind Subtitle}"
                     MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
 
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                    <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind DurationText}" TextTrimming="CharacterEllipsis" />
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
                     <Button Grid.Column="1" Style="{StaticResource DiscoverActionButton}"
                         AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverPlayNext')}"
                         Command="{x:Bind PlayNextCommand}" CommandParameter="{x:Bind}"
@@ -71,12 +73,19 @@
                         Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanOpenAlbum)}">
                         <FontIcon FontSize="14" Glyph="&#xE93C;" />
                     </Button>
+                    <Button Grid.Column="5" Style="{StaticResource DiscoverActionButton}"
+                        AutomationProperties.Name="{x:Bind DownloadActionLabel}"
+                        ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DownloadMusic')}"
+                        Command="{x:Bind DownloadCommand}" CommandParameter="{x:Bind}"
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanDownload)}">
+                        <FontIcon FontSize="14" Glyph="&#xE896;" />
+                    </Button>
                 </Grid>
             </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="DiscoverRowTemplate" x:DataType="vm:DiscoverItemViewModel">
-            <Grid ColumnDefinitions="*,32,32,32,32">
+            <Grid ColumnDefinitions="*,32,32,32,32,Auto">
                 <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="10" Padding="6" Background="Transparent"
                     controls:DiscoverItemInput.IsSurface="True" ToolTipService.ToolTip="{x:Bind Title}">
                     <Button Padding="0" BorderThickness="0" Background="Transparent" FontSize="19"
@@ -129,6 +138,13 @@
                     Command="{x:Bind OpenAlbumCommand}" CommandParameter="{x:Bind}"
                     Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanOpenAlbum)}">
                     <FontIcon FontSize="14" Glyph="&#xE93C;" />
+                </Button>
+                <Button Grid.Column="5" Style="{StaticResource DiscoverActionButton}"
+                    AutomationProperties.Name="{x:Bind DownloadActionLabel}"
+                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('DownloadMusic')}"
+                    Command="{x:Bind DownloadCommand}" CommandParameter="{x:Bind}"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanDownload)}">
+                    <FontIcon FontSize="14" Glyph="&#xE896;" />
                 </Button>
             </Grid>
         </DataTemplate>

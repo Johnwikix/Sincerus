@@ -47,7 +47,7 @@ Plugins/Sources/
   - `hosts`：固定允许访问的域名白名单（支持精确域名与单级通配符 `*.example.com`）。
   - `allowCrossOriginMediaRedirects`：是否允许媒体流 302 跳转至其他域名（跨源重定向自动剥离 `Authorization` 与 `Cookie`）。
   - `allowedMediaHeaders`：允许附带到音频/封面直链请求的非认证请求头白名单（如 `Referer`、`User-Agent`）。
-- `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`onDemand`（`nativePlaylistPicker` / `suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
+- `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`download`、`onDemand`（`nativePlaylistPicker` / `suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
 - `configFields`：最多 16 项，支持 `url`、`text`、`secret`、`toggle`、`choice`、`number`，支持 `required`、`immutableAfterCreate` 与 `visibleWhen` 条件显隐。
 
 ### 点播来源的账号与队列
@@ -86,6 +86,15 @@ export async function resolveByMetadata(ctx, input)   // resolver 模式：按 i
 export async function resolveCover(ctx, input)        // 可选：返回 { url, headers?, followRedirects? } 或 null（ondemand 也可直接把封面 URL 放在 coverId，仍经由 HostHttpProxy 白名单代理）
 export async function readLyrics(ctx, input)          // 可选：返回 { candidates: ["[00:00.00]..."] }
 ```
+
+### 用户手动下载
+
+`tree`、`catalog`、`ondemand` 来源可在清单中声明 `capabilities.download: true`，并同时导出以下两个函数。默认关闭。纯 `resolver` 或缺少任一导出的插件声明下载会被拒绝。两次调用均通过后台通道传入当前会话、`input.trackId`、`input.path` 和 `input.reason === "download"`。
+
+- `getDownloadOptions(ctx, input)` 根据当前账号和单曲的下载权限，按从高到低返回可下载的档位，例如 `["lossless", "high", "standard"]`。最多 16 档，每档 1–24 个字符，无首尾空白或控制字符，忽略大小写去重。只有原文件时返回 `["original"]`，无权限时返回 `[]`。播放品质列表、试听和播放缓存均不能作为下载授权。
+- `resolveDownload(ctx, input)` 重新核实下载权限，按 `input.preferredQuality` 返回完整音频文件的 GET 下载信息。例如 `{ id: input.trackId, quality: input.preferredQuality, extension: "flac", url, length }`。前两项必须与请求完全相符，扩展名应来自实际文件。可使用媒体请求允许的请求头和重定向。禁止返回直播、HLS、试听或其他歌曲。
+- 仅当当前档不可用但仍允许尝试下一档时，显式返回 `null`。鉴权、授权、网络或数据错误必须抛出异常或调用 `ctx.fail(...)`，不能返回 `null`。宿主不会用播放接口或其他来源补全下载。
+- [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。仅下载自己有权保存的文件。
 
 ### 播放错误、探活和日志
 

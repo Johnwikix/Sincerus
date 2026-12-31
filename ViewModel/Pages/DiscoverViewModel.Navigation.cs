@@ -385,6 +385,11 @@ public sealed partial class DiscoverViewModel
     private Task ToggleFavoriteOrPinAsync(DiscoverItemViewModel? item) =>
         item is not null && IsCurrentItem(item) ? _actions.ToggleAsync(item) : Task.CompletedTask;
 
+    private Task DownloadAsync(DiscoverItemViewModel? item) =>
+        item is { CanDownload: true } && IsCurrentItem(item)
+            ? MusicCommands.DownloadAsync(item.PreviewMusic)
+            : Task.CompletedTask;
+
     private async Task AddToPlaylistAsync(DiscoverItemViewModel? item)
     {
         if (item is not { CanAddToPlaylist: true } || !IsCurrentItem(item)) return;

@@ -4170,4 +4170,16 @@ Servidor: {1}</value>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>No se pudo confirmar si se añadió la canción. Revisa la lista en línea antes de volver a intentarlo.</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Artistas similares</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>Información</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>Descargar canción</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>Buscando descargas disponibles…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>Calidad de audio</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>Archivo original</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>Si esta calidad no está disponible, se probarán niveles inferiores en orden descendente en la misma fuente.</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>Elegir carpeta</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>No se pudo seleccionar la carpeta. Vuelve a intentarlo.</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>Esta fuente no permite descargar esta canción.</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>Descargando · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>Descarga completada · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>No hay descargas disponibles con la calidad elegida ni con una inferior. Vuelve a intentarlo más tarde.</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>Error de descarga. Comprueba la conexión y los permisos de escritura de la carpeta y vuelve a intentarlo.</value></data>
 </root>

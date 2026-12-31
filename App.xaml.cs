@@ -80,6 +80,9 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<WinUIMusicPlayer.Services.WebDav.WebDavTransport>();
                  services.AddSingleton<WinUIMusicPlayer.Services.WebDav.RemoteAudioCache>();
                  services.AddSingleton<WebDavLibraryService>();
+                 services.AddSingleton<MusicDownloadBackend>();
+                 services.AddSingleton(sp => new MusicDownloadService(sp.GetRequiredService<MusicDownloadBackend>(),
+                     sp.GetRequiredService<AppLifecycle>(), sp.GetRequiredService<ShutdownCoordinator>()));
                  services.AddSingleton<WinUIMusicPlayer.Services.RemoteSources.IRemoteSyncApi, WinUIMusicPlayer.Services.RemoteSources.RemoteSyncApi>();
                  services.AddSingleton(sp => new RemoteSyncService(sp.GetRequiredService<MusicDatabaseService>(),
                      sp.GetRequiredService<WebDavLibraryService>(), sp.GetRequiredService<WinUIMusicPlayer.Services.RemoteSources.IRemoteSyncApi>(),

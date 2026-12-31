@@ -158,6 +158,8 @@ internal sealed partial class TestApp
         var bogus = (List<DiscoverItemViewModel>)Invoke(Model, "MapItems", SourceA, new[] { rows[0].Item })!;
         await RejectMatrixRowAsync(bogus.Single(), "same-key row outside the current response");
         Check(before == await Store.ExecuteScalarAsync<int>("SELECT total_changes()"), "D04 forged actions write nothing");
+        Check(!rows[1].CanDownload && !Model.DownloadCommand.CanExecute(rows[1]),
+            "D04 live stations have no download action");
         var radio = BoundButton(Model.ToggleFavoriteOrPinCommand, rows[1]);
         await ClickAsync(radio);
         await UntilAsync(() => Model.PinnedStations.Count == 1, "D04 pin by row");
@@ -181,7 +183,10 @@ internal sealed partial class TestApp
         {
             menu.ShowAt(more);
             await UntilAsync(() => menu.IsOpen && menu.Items.Count != 0, "D04 open overflow on second occurrence");
-            var next = menu.Items.OfType<MenuFlyoutItem>().Single();
+            var next = menu.Items.OfType<MenuFlyoutItem>().Single(item => item.Command == Model.PlayNextItemCommand);
+            var download = menu.Items.OfType<MenuFlyoutItem>().Single(item => item.Command == Model.DownloadCommand);
+            Check(menu.Items.Count == 2 && download.IsEnabled && ReferenceEquals(download.CommandParameter, row),
+                $"D04 overflow opening {attempt + 1} targets the current track for download");
             Check(ReferenceEquals(next.Command, Model.PlayNextItemCommand) &&
                 ReferenceEquals(next.CommandParameter, row) && next.IsEnabled,
                 $"D04 overflow opening {attempt + 1} binds one current next action");
@@ -203,6 +208,7 @@ internal sealed partial class TestApp
         Model.PlayNextItemCommand.Execute(row);
         await Model.ToggleFavoriteOrPinCommand.ExecuteAsync(row);
         await Model.AddToPlaylistCommand.ExecuteAsync(row).WaitAsync(TimeSpan.FromSeconds(2));
+        await Model.DownloadCommand.ExecuteAsync(row).WaitAsync(TimeSpan.FromSeconds(2));
         Check(State.Queue.CaptureOrderIds().SequenceEqual(queue) && Calls.Total == calls &&
             changes == await Store.ExecuteScalarAsync<int>("SELECT total_changes()"), "D04 rejects " + reason);
     }

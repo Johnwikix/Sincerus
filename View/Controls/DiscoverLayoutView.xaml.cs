@@ -331,6 +331,7 @@ public sealed partial class DiscoverLayoutView : UserControl
         "favorite" => item.FavoriteActionLabel(item.IsFavoriteOrPinned),
         "queueNext" => ToolUtils.GetString("DiscoverPlayNext") + " · " + item.Title,
         "openAlbum" => item.AlbumActionLabel,
+        "download" => item.DownloadActionLabel,
         _ => item.PlaylistActionLabel
     };
 
@@ -339,6 +340,7 @@ public sealed partial class DiscoverLayoutView : UserControl
         "favorite" => item.ToggleFavoriteOrPinCommand,
         "queueNext" => item.PlayNextCommand,
         "openAlbum" => item.OpenAlbumCommand,
+        "download" => item.DownloadCommand,
         _ => item.AddToPlaylistCommand
     };
 
@@ -352,7 +354,7 @@ public sealed partial class DiscoverLayoutView : UserControl
             menu.Items.Add(new MenuFlyoutItem
             {
                 Text = ActionText(row.Item, id),
-                Icon = id == "favorite" ? new FontIcon
+                Icon = id == "download" ? new FontIcon { Glyph = "\uE896" } : id == "favorite" ? new FontIcon
                 {
                     Glyph = row.Item.FavoriteGlyph(row.Item.IsFavoriteOrPinned),
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red)

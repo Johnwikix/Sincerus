@@ -146,7 +146,7 @@ namespace WinUIMusicPlayer.Utils
         /// </summary>
         public static void UpdateUsbSendMenu(ObservableCollection<MenuModel> options, System.Windows.Input.ICommand command)
         {
-            var usbFlyout = options.AsValueEnumerable().FirstOrDefault(m => (string)m.Tag == "SendToUsbDevice");
+            var usbFlyout = options.AsValueEnumerable().FirstOrDefault(m => m.Tag is "SendToUsbDevice");
             var devices = App.Services.GetRequiredService<UsbDeviceService>().Devices;
             if (devices.Count == 0)
             {

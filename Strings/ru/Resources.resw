@@ -4170,4 +4170,16 @@ SHA-256: {5}
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Не удалось подтвердить добавление трека. Перед повторной попыткой проверьте плейлист в сервисе.</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Похожие исполнители</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>Описание</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>Скачать трек</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>Проверяем доступные варианты загрузки…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>Качество звука</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>Исходный файл</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>Если выбранное качество недоступно, приложение поочерёдно проверит более низкие уровни качества у того же источника.</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>Выбрать папку</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>Не удалось выбрать папку. Повторите попытку.</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>Источник не разрешает скачивать этот трек.</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>Загрузка · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>Скачано · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>Загрузка недоступна ни в выбранном, ни в более низком качестве. Повторите попытку позже.</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>Не удалось скачать трек. Проверьте подключение к сети и права на запись в папку, затем повторите попытку.</value></data>
 </root>

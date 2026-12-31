@@ -10,6 +10,7 @@ namespace WinUIMusicPlayer.Model
 {
     public sealed class Music : ObservableObject
     {
+        public bool IsDownloadable { get; init; }
         public bool IsFavorite { get; set => SetProperty(ref field, value); }
         private static readonly RelayCommand<Music> ToggleFavourite = new(music => music!.IsFavorite = !music.IsFavorite);
         public RelayCommand<Music> UpdateFavouriteCommand => ToggleFavourite;
@@ -73,6 +74,17 @@ namespace WinUIMusicPlayer.ViewModel
 
 namespace WinUIMusicPlayer.Services
 {
+    public static class MusicDownloadService
+    {
+        public static bool IsCandidate(Music? music) => music?.IsDownloadable == true;
+    }
+
+    public static class MusicCommands
+    {
+        public static IAsyncRelayCommand<Music> DownloadCommand { get; } =
+            new AsyncRelayCommand<Music>(_ => Task.CompletedTask, MusicDownloadService.IsCandidate);
+    }
+
     internal static class FavoriteM3u8Transfer
     {
         internal sealed record Candidate;

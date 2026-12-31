@@ -351,6 +351,9 @@ internal sealed class JintPluginRuntimePool : IDisposable
             if (rejected)
                 throw MapRejectedReason(rejectedReason);
 
+            // Only an explicit JS null permits a lower download quality.
+            if (exportName == "resolveDownload" && settledValue.IsUndefined())
+                throw new WebDavException("InvalidDirectoryResponse");
             if (settledValue.IsUndefined() || settledValue.IsNull())
                 return null;
 
@@ -359,6 +362,8 @@ internal sealed class JintPluginRuntimePool : IDisposable
             {
                 var serializer = new Jint.Native.Json.JsonSerializer(engine);
                 var jsonVal = serializer.Serialize(settledValue);
+                if (exportName == "resolveDownload" && (!jsonVal.IsString() || jsonVal.AsString() == "null"))
+                    throw new WebDavException("InvalidDirectoryResponse");
                 return jsonVal.IsUndefined() || jsonVal.IsNull() ? null : jsonVal.AsString();
             }
             catch (JavaScriptException jsEx)

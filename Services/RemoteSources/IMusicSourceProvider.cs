@@ -41,6 +41,14 @@ internal interface IMusicSourceProvider
     }
 }
 
+/// <summary>显式授权的单曲下载。仅当解析返回 null 时允许尝试下一档。</summary>
+internal interface IMusicDownloadProvider : IMusicSourceProvider
+{
+    Task<IReadOnlyList<string>> GetDownloadOptionsAsync(CatalogSession session, string trackId, CancellationToken token);
+    Task<ResolvedMediaStream?> ResolveDownloadAsync(CatalogSession session, string trackId, string quality, CancellationToken token);
+    Task<WebDavResponse> OpenDownloadAsync(CatalogSession session, ResolvedMediaStream media, CancellationToken token);
+}
+
 /// <summary>媒体服务器型（全量结构化曲目枚举）。</summary>
 internal interface ICatalogSourceProvider : IMusicSourceProvider
 {

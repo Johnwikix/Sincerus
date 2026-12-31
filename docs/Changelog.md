@@ -1,3 +1,10 @@
+## 2026-12-31 在线音源手动下载与同源音质回退
+
+- `Services/SourcePlugins`、`Services/RemoteSources`、`docs/MusicSourcePluginGuide.md` 增加可选的单曲下载协议，独立校验来源、下载资格和音质，保留现有插件的播放接口。
+- `Services/MusicDownloadBackend.cs`、`MusicDownloadTransfer.cs` 按来源给出的顺序逐档回退，复核账号和曲目，验证传输完整性后保存。取消、失败均清理临时文件，不覆盖已有文件。
+- `Controls/PlaybackMoreButton`、`View/DiscoverPage`、`DiscoverLayoutView`、`Services/MusicCommands.cs` 增加单曲下载入口。`MusicDownloadDialog` 可选择音质和目录、查看进度、取消并查看实际保存的音质。
+- `docs/SourcePluginSamples/openlist` 支持有权限访问的原文件。`_tools/SourcePluginRegression`、`_tools/DiscoverUiRegression` 等补充下载授权、回退、文件保存和界面回归。
+
 ## 2026-12-31 恢复在线音源的实时频谱
 
 - `DesktopLyrics/DesktopLyricsWindow.xaml.cs`、`ViewModel/Pages/PlayingDetailViewModel.cs` 让任务栏与播放详情页订阅远程曲目的实时频谱。沿用播放器的 PCM 分析结果，无需音源插件额外请求。

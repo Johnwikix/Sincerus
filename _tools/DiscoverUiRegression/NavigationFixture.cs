@@ -28,7 +28,7 @@ internal sealed partial class TestApp
                   "name": {"default": "Fixture {{lane}}"},
                   "version": "1.0.0", "entry": "source.js", "catalogMode": "ondemand",
                   "permissions": {"usesUserBaseUri": false, "allowPrivateNetwork": false, "hosts": ["offline.invalid"]},
-                  "capabilities": {"onDemand": {
+                  "capabilities": {"download": {{(lane == "a" ? "true" : "false")}}, "onDemand": {
                     "searchTracks": true, "searchArtists": true, "searchAlbums": {{(lane == "a" ? "true" : "false")}},
                     "suggest": true, "browse": true
                   } }
@@ -101,6 +101,14 @@ internal sealed partial class TestApp
             { name: "Studio", id: "artist-1" }, { name: "Guest", id: "artist-2" },
             { name: "Ambiguous", id: "one" }, { name: "Ambiguous", id: "two" }
           ] };
+        }
+        export function getDownloadOptions(ctx, input) {
+          if (lane !== "a" || input.reason !== "download") ctx.fail("PluginInvalid");
+          return ["flac", "320k", "128k"];
+        }
+        export function resolveDownload(ctx, input) {
+          mark(ctx, "file", input.trackId);
+          return null;
         }
         export function resolveStream(ctx) { ctx.fail("ResourceMissing"); }
         export function suggest(ctx, input) {

@@ -22,7 +22,7 @@ internal static class SampleChecks
             "OpenList and LX are the only samples");
         var openlist = scan.Payloads["openlist"];
         Check(openlist.Descriptor is { SchemaVersion: 3, CatalogMode: SourceCatalogMode.Tree, Layout: null }, "OpenList uses native UI");
-        CheckSymbols(openlist, ["authenticate", "probe", "listDirectory", "resolveStream", "resolveCover"], null);
+        CheckSymbols(openlist, ["authenticate", "probe", "listDirectory", "resolveStream", "resolveCover", "getDownloadOptions", "resolveDownload"], null);
         var current = scan.Payloads[LxId];
         CheckGuide(repoRoot, current);
         Check(current.Descriptor is { SchemaVersion: 3, CatalogMode: SourceCatalogMode.OnDemand,

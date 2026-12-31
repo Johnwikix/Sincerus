@@ -159,7 +159,8 @@ public sealed record MusicSourceProviderCapabilities(
     bool SupportsSyncFavorites = false,
     bool SupportsSyncPlaylists = false,
     bool SupportsSyncPlayback = false,
-    bool SupportsSyncPlayHistory = false)
+    bool SupportsSyncPlayHistory = false,
+    bool Download = false)
 {
     public OnDemandCapabilities EffectiveOnDemand => OnDemand ?? OnDemandCapabilities.None;
     public bool HasAnySync => SupportsSyncFavorites || SupportsSyncPlaylists || SupportsSyncPlayback;

@@ -40,6 +40,12 @@ internal static class Program
         Directory.CreateDirectory(tempRoot);
         try
         {
+            if (args is [] or ["--downloads"] or ["--repo-root", _])
+            {
+                await DownloadChecks.RunAsync(tempRoot, repoRoot ?? FindRepoRoot());
+                await DownloadTransferChecks.RunAsync(tempRoot);
+                if (args is ["--downloads"]) return 0;
+            }
             if (args is ["--media-errors"])
             {
                 await TestHostHttpProxySecurityAsync(tempRoot);

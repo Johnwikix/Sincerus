@@ -189,6 +189,49 @@ export async function listDirectory(ctx, input) {
   };
 }
 
+// FsGet validates the user's path and directory password. Ask again at resolution
+// time so a revoked grant or a missing download URL cannot fall back to playback.
+async function downloadFile(ctx, input) {
+  const path = input.trackId;
+  if (!path || !/\.(mp3|flac|m4a|aac|wav|aiff?|ogg|oga|opus|ape|wv|dsf|dff|wma)$/i.test(path)) {
+    return null;
+  }
+  const res = await ctx.http.request({
+    method: "POST",
+    url: normalizeBaseUri(ctx.baseUri) + "/api/fs/get",
+    headers: buildAuthHeaders(input.session),
+    contentType: "application/json",
+    body: JSON.stringify({ path, password: folderPasswordPlaceholder(ctx) })
+  });
+  const data = parseOpenListJson(ctx, res);
+  if (data?.is_dir !== false || data.name !== path.slice(path.lastIndexOf("/") + 1) ||
+      !Number.isSafeInteger(data.size) || data.size <= 0 ||
+      typeof data.raw_url !== "string" || !data.raw_url.trim()) {
+    return null;
+  }
+  return data;
+}
+
+export async function getDownloadOptions(ctx, input) {
+  return await downloadFile(ctx, input) ? ["original"] : [];
+}
+
+export async function resolveDownload(ctx, input) {
+  if (input.preferredQuality !== "original") ctx.fail("TrackUnavailable");
+  const data = await downloadFile(ctx, input);
+  if (!data) ctx.fail("TrackUnavailable");
+  return {
+    id: input.trackId,
+    quality: "original",
+    extension: data.name.slice(data.name.lastIndexOf(".") + 1),
+    url: data.raw_url,
+    length: data.size,
+    etag: strongETag(data),
+    modified: data.modified,
+    followRedirects: true
+  };
+}
+
 export async function resolveStream(ctx, input) {
   const base = normalizeBaseUri(ctx.baseUri);
   const path = input.trackId || input.path || "";

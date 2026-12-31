@@ -30,6 +30,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private readonly ILogger<DiscoverViewModel> _logger;
     private readonly MusicActionUiService? _musicActions;
     private CancellationTokenSource? _picker;
+    public IAsyncRelayCommand<DiscoverItemViewModel> DownloadCommand { get; }
     public IAsyncRelayCommand<DiscoverItemViewModel> AddToPlaylistCommand { get; }
 
     private DispatcherQueue? _dispatcher;
@@ -224,6 +225,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         ToggleLayoutCommand = new RelayCommand(ToggleLayout, () => CanUseLayout);
         DisableLayoutsCommand = new RelayCommand(() => LayoutSettings.SetGlobal(false));
         _musicActions = musicActions;
+        DownloadCommand = new AsyncRelayCommand<DiscoverItemViewModel>(DownloadAsync, item => item?.CanDownload == true);
         AddToPlaylistCommand = new AsyncRelayCommand<DiscoverItemViewModel>(AddToPlaylistAsync, _ => _musicActions?.WritesEnabled == true);
         _discovery = discovery;
         _app = app;
@@ -249,7 +251,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             _ => _musicActions?.WritesEnabled == true, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         OpenAlbumCommand = new AsyncRelayCommand<DiscoverItemViewModel>(OpenAlbumAsync);
         _presenter = new DiscoverPresenter(PrimaryItemActionCommand, PlayNextItemCommand, ToggleFavoriteOrPinCommand,
-            AddToPlaylistCommand, OpenAlbumCommand, musicActions?.Projection);
+            DownloadCommand, AddToPlaylistCommand, OpenAlbumCommand, musicActions?.Projection);
     }
 
     public void Activate(DispatcherQueue dispatcher)

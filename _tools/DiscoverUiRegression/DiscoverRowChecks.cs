@@ -93,6 +93,27 @@ internal sealed partial class TestApp
         var otherTime = Visible(other.Parent).OfType<TextBlock>().Single(t => t.Text == second.DurationText);
         var heart = BoundButton(Model.ToggleFavoriteOrPinCommand, first);
         var otherHeart = BoundButton(Model.ToggleFavoriteOrPinCommand, second);
+        if (Model.IsLayoutActive)
+        {
+            foreach (var (button, row) in new[] { (heart, first), (otherHeart, second) })
+            {
+                var more = ((Grid)button.Parent).Children.OfType<Button>().Single(b => b.Flyout is MenuFlyout);
+                var menu = (MenuFlyout)more.Flyout;
+                menu.ShowAt(more);
+                await UntilAsync(() => menu.IsOpen && menu.Items.Count != 0, "D05 open detail row actions");
+                var download = menu.Items.OfType<MenuFlyoutItem>().Single(item => item.Command == Model.DownloadCommand);
+                Check(download.IsEnabled && ReferenceEquals(download.CommandParameter, row),
+                    "D05 custom album row offers download for this track");
+                menu.Hide();
+                await UntilAsync(() => !menu.IsOpen, "D05 close detail row actions");
+                await DrainAsync();
+            }
+        }
+        else
+        {
+            Check(BoundButton(Model.DownloadCommand, first).IsEnabled && BoundButton(Model.DownloadCommand, second).IsEnabled,
+                "D05 standard rows offer download with and without an album link");
+        }
         double X(FrameworkElement element) => element.TransformToVisual(Page).TransformPoint(default).X;
         Check(!first.CanOpenAlbum && second.CanOpenAlbum && Math.Abs(X(heart) - X(otherHeart)) < 1 &&
             Math.Abs(X(time) + time.ActualWidth - X(otherTime) - otherTime.ActualWidth) < 1,

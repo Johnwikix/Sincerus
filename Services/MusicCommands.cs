@@ -23,6 +23,14 @@ namespace WinUIMusicPlayer.Services
             music => CanEditFavorite(music) ? SetFavoritesAsync(new[] { music! }) : Task.CompletedTask,
             CanEditFavorite, AsyncRelayCommandOptions.AllowConcurrentExecutions);
 
+        public static IAsyncRelayCommand<Music> DownloadCommand { get; } = new AsyncRelayCommand<Music>(
+            DownloadAsync, MusicDownloadService.IsCandidate);
+
+        internal static Task DownloadAsync(Music? music) =>
+            music is not null && MusicDownloadService.IsCandidate(music)
+                ? App.Services.GetService<MusicDownloadService>()?.ShowAsync(music) ?? Task.CompletedTask
+                : Task.CompletedTask;
+
         // Kept for queue bindings. Persisting a playlist always goes through SaveToPlaylistAsync.
         public static IRelayCommand<Music> AddToPlayListCommand { get; } = new RelayCommand<Music>(AddToCurrentPlayList);
         /// <summary>按歌单关系身份播放，区分同曲多个位置。</summary>
@@ -181,7 +189,7 @@ namespace WinUIMusicPlayer.Services
                 : SetFavoritesAsync(songs, desired: !removeOnly);
         }
 
-        internal static void UpdateSaveOptions(IEnumerable<MenuModel> options, IReadOnlyList<Music> selection,
+        internal static void UpdateSaveOptions(IList<MenuModel> options, IReadOnlyList<Music> selection,
             Music? fallback, bool removeOnly = false, bool allLoaded = false)
         {
             var actions = Actions;
@@ -197,14 +205,37 @@ namespace WinUIMusicPlayer.Services
                 canSave |= actions.CanAddToPlaylist(song);
                 if (canFavorite && canSave) break;
             }
-            foreach (var option in options)
+            MenuModel? download = null;
+            int playlistIndex = -1;
+            for (int i = 0; i < options.Count; i++)
             {
-                if (option.Tag is "AddToPlayList") option.IsEnabled = canSave;
+                var option = options[i];
+                if (option.Command == DownloadCommand) download = option;
+                if (option.Tag is "AddToPlayList")
+                {
+                    option.IsEnabled = canSave;
+                    playlistIndex = i;
+                }
                 if (option.Tag is not "AddToFavour") continue;
                 option.IsEnabled = canFavorite;
                 if (!removeOnly && !allLoaded)
                     option.Title = ToolUtils.GetString(selection.Count > 1 ? "AddToFavourite" : "FlyoutFavoriteItem");
             }
+
+            // MenuFlyoutExtensions passes Tag as the command parameter. Capture the single
+            // occurrence at opening, even when another list subsequently changes selection.
+            var target = selection.Count switch { 0 => fallback, 1 => selection[0], _ => null };
+            if (allLoaded || target is null || !MusicDownloadService.IsCandidate(target))
+            {
+                if (download is not null) options.Remove(download);
+            }
+            else if (download is not null) download.Tag = target;
+            else options.Insert(playlistIndex + 1, new MenuModel
+            {
+                Title = ToolUtils.GetString("DownloadMusic"),
+                Tag = target,
+                Command = DownloadCommand
+            });
         }
 
         private static void AddToCurrentPlayList(Music? music)

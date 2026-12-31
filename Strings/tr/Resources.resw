@@ -4170,4 +4170,16 @@ Sunucu: {1}</value>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Parçanın eklenip eklenmediği doğrulanamadı. Yeniden denemeden önce çevrimiçi listeyi kontrol edin.</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Benzer sanatçılar</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>Hakkında</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>Parçayı indir</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>İndirilebilir seçenekler kontrol ediliyor…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>Ses kalitesi</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>Özgün dosya</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>Bu kalite kullanılamıyorsa aynı kaynakta sırayla daha düşük kalite düzeyleri denenir.</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>Klasör seç</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>Klasör seçilemedi. Tekrar deneyin.</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>Bu kaynak bu parçanın indirilmesine izin vermiyor.</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>İndiriliyor · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>İndirildi · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>Seçilen veya daha düşük bir kalitede indirme yapılamıyor. Daha sonra tekrar deneyin.</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>İndirme başarısız oldu. Bağlantınızı ve klasöre yazma izinlerini kontrol edip tekrar deneyin.</value></data>
 </root>

@@ -66,7 +66,9 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public bool IsLiveStream => Item.IsLiveStream || string.Equals(Item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
     public bool IsCollection => !IsPlayable || Item.Kind is "album" or "playlist" or "artist" or "category" or "node" or "chart";
     public bool CanFavoriteOrPin => IsPlayable && !string.IsNullOrWhiteSpace(Item.Id);
+    public bool CanDownload => CanFavoriteOrPin && !IsLiveStream && Item.Kind == "track" && !Track.RequiresMetadataResolution;
     public bool CanAddToPlaylist => CanFavoriteOrPin && !IsLiveStream && Item.Kind == "track";
+    public string DownloadActionLabel => $"{ToolUtils.GetString("DownloadMusic")} · {Title}";
     public bool CanOpenAlbum { get; }
     public string AlbumActionLabel => $"{ToolUtils.GetString("AlbumDetailTitle")} · {(string.IsNullOrWhiteSpace(Item.Album) ? Title : Item.Album)}";
     public IAsyncRelayCommand<DiscoverItemViewModel> OpenAlbumCommand { get; }
@@ -83,6 +85,7 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
         }
     }
 
+    public IAsyncRelayCommand<DiscoverItemViewModel> DownloadCommand { get; }
     public IAsyncRelayCommand<DiscoverItemViewModel> AddToPlaylistCommand { get; }
     public IAsyncRelayCommand<DiscoverItemViewModel> PrimaryActionCommand { get; }
     public IRelayCommand<DiscoverItemViewModel> PlayNextCommand { get; }
@@ -97,6 +100,7 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
         IAsyncRelayCommand<DiscoverItemViewModel> primaryActionCommand,
         IRelayCommand<DiscoverItemViewModel> playNextCommand,
         IAsyncRelayCommand<DiscoverItemViewModel> toggleFavoriteOrPinCommand,
+        IAsyncRelayCommand<DiscoverItemViewModel> downloadCommand,
         IAsyncRelayCommand<DiscoverItemViewModel> addToPlaylistCommand,
         IAsyncRelayCommand<DiscoverItemViewModel> openAlbumCommand, bool supportsAlbums)
     {
@@ -105,6 +109,7 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
         Track = track;
         _projection = projection;
         _pinned = isPinnedOrFav;
+        DownloadCommand = downloadCommand;
         AddToPlaylistCommand = addToPlaylistCommand;
         OpenAlbumCommand = openAlbumCommand;
         CanOpenAlbum = supportsAlbums && CanAddToPlaylist && !string.IsNullOrWhiteSpace(item.AlbumId);
@@ -186,6 +191,7 @@ internal sealed class DiscoverPresenter(
     IAsyncRelayCommand<DiscoverItemViewModel> primary,
     IRelayCommand<DiscoverItemViewModel> next,
     IAsyncRelayCommand<DiscoverItemViewModel> favorite,
+    IAsyncRelayCommand<DiscoverItemViewModel> download,
     IAsyncRelayCommand<DiscoverItemViewModel> playlist,
     IAsyncRelayCommand<DiscoverItemViewModel> album,
     MusicActionProjection? projection)
@@ -226,7 +232,7 @@ internal sealed class DiscoverPresenter(
             bool isPinned = (item.IsLiveStream || item.Kind == "radio") && pinned(source.Id, item.Id);
             var track = OnlineTrackProjection.CreatePayload(source, item, identity);
             result.Add(new DiscoverItemViewModel(source, item, track, projection, isPinned,
-                primary, next, favorite, playlist, album, supportsAlbums));
+                primary, next, favorite, download, playlist, album, supportsAlbums));
         }
         return result;
     }

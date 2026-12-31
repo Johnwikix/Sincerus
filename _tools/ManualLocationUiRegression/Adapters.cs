@@ -129,6 +129,13 @@ namespace WinUIMusicPlayer.Services
 {
     public sealed record SourceStamp(int ConfigurationRevision);
     // This host exercises navigation and favorite ordering. Persistence is tested by MusicActionRegression.
+    public sealed class MusicDownloadService
+    {
+        public static bool IsCandidate(Music? song) => song is { SourceId: > 0, IsMissing: false, IsCueContainer: false }
+            && song.OnlineTrack?.IsLiveStream != true;
+        public Task ShowAsync(Music music) => throw new NotSupportedException();
+    }
+
     public sealed class MusicActionUiService
     {
         public bool CanEdit(Music music) => music.Id > 0;

@@ -28,6 +28,7 @@ internal sealed partial class TestApp
               ReferenceEquals(queue[position], tracks[2].PreviewMusic),
             "D01 real response preserves exact duplicate playback position");
         await CheckPlaybackLinksAsync(queue[position]);
+        await CheckDownloadDialogAsync(tracks[2]);
         Model.PlayNextItemCommand.Execute(tracks[2]);
         Check(State.Queue.Playing.Single() == tracks[2].PreviewMusic && State.Queue.EntryIdAt(0) != 0,
             "D01 next item preserves real queue occurrence");

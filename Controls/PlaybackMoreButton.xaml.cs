@@ -51,6 +51,9 @@ public sealed partial class PlaybackMoreButton : UserControl
             item.GroupName = group;
     }
 
+    public static Visibility DownloadVisibility(Music? music) =>
+        BindUtils.BoolToVisibilityConverter(MusicDownloadService.IsCandidate(music));
+
     public static bool IsOptionSelected(int currentIndex, int itemIndex) => currentIndex == itemIndex;
 
     private async void OnMenuOpening(object sender, object args)

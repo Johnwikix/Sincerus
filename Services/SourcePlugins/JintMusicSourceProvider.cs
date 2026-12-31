@@ -28,13 +28,13 @@ internal sealed record PluginCatalogSession(
 
 /// <summary>
 /// 将 Jint JS 音乐来源插件适配为统一宿主能力接口：
-/// ICatalogSourceProvider / ITreeSourceProvider / IOnDemandSourceProvider / IStreamResolverProvider / IRemoteCoverProvider / IRemoteLyricsProvider。
+/// ICatalogSourceProvider / ITreeSourceProvider / IOnDemandSourceProvider / IStreamResolverProvider / IMusicDownloadProvider / IRemoteCoverProvider / IRemoteLyricsProvider。
 /// </summary>
 internal sealed class JintMusicSourceProvider(
     CompiledSourcePluginPayload payload,
     JintPluginRuntimePool runtimePool,
     HostHttpProxy httpProxy)
-    : ICatalogSourceProvider, ITreeSourceProvider, IOnDemandSourceProvider, IStreamResolverProvider, IRemoteCoverProvider, IRemoteLyricsProvider
+    : ICatalogSourceProvider, ITreeSourceProvider, IOnDemandSourceProvider, IStreamResolverProvider, IMusicDownloadProvider, IRemoteCoverProvider, IRemoteLyricsProvider
 {
     private const int MaxPagesPerEnumeration = 10_000;
     private const int MaxExtraMetaChars = 4096;
@@ -532,6 +532,84 @@ internal sealed class JintMusicSourceProvider(
     {
         var pluginSession = RequirePluginSession(session);
         return OpenCurrentMediaAsync(pluginSession, media, start, end, foreground, token);
+    }
+
+    // Only allow the exact media resolved for this session to enter the download path.
+    // Abandoned resolutions must not retain a session or its signed URLs.
+    private readonly ConditionalWeakTable<ResolvedMediaStream, PluginCatalogSession> _downloads = new();
+
+    private PluginCatalogSession RequireDownloadSession(CatalogSession session)
+    {
+        var plugin = RequirePluginSession(session);
+        if (!Descriptor.Capabilities.Download || Descriptor.CatalogMode == SourceCatalogMode.Resolver)
+            throw new WebDavException("SourceUnavailable");
+        return plugin;
+    }
+
+    private static PluginInvocationEnvelope DownloadEnvelope(PluginCatalogSession session, string trackId)
+    {
+        if (string.IsNullOrWhiteSpace(trackId) || trackId.Contains('\0'))
+            throw new WebDavException("ResourceMissing");
+        var envelope = CreateBaseEnvelope(session.ConnectionContext, session.SessionData);
+        envelope.TrackId = trackId;
+        envelope.Path = trackId;
+        envelope.Reason = "download";
+        return envelope;
+    }
+
+    private static bool ValidDownloadQuality(string? value)
+    {
+        if (value is not { Length: <= 24 } || !ValidId(value)) return false;
+        foreach (char c in value)
+            if (char.IsControl(c)) return false;
+        return true;
+    }
+
+    public async Task<IReadOnlyList<string>> GetDownloadOptionsAsync(
+        CatalogSession session, string trackId, CancellationToken token)
+    {
+        var plugin = RequireDownloadSession(session);
+        var options = await runtimePool.InvokeAsync(payload, "getDownloadOptions", DownloadEnvelope(plugin, trackId),
+            plugin.ConnectionContext, SourcePluginJsonContext.Default.ListString, token).ConfigureAwait(false);
+        if (options is null || options.Count > SourcePluginManifestValidator.MaxQualities)
+            throw new WebDavException("InvalidDirectoryResponse");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var quality in options)
+            if (!ValidDownloadQuality(quality) || !seen.Add(quality))
+                throw new WebDavException("InvalidDirectoryResponse");
+        return options;
+    }
+
+    public async Task<ResolvedMediaStream?> ResolveDownloadAsync(
+        CatalogSession session, string trackId, string quality, CancellationToken token)
+    {
+        var plugin = RequireDownloadSession(session);
+        if (!ValidDownloadQuality(quality)) throw new WebDavException("InvalidDirectoryResponse");
+        var envelope = DownloadEnvelope(plugin, trackId);
+        envelope.PreferredQuality = quality;
+        var dto = await runtimePool.InvokeAsync(payload, "resolveDownload", envelope, plugin.ConnectionContext,
+            SourcePluginJsonContext.Default.PluginDownloadDto, token).ConfigureAwait(false);
+        if (dto is null) return null;
+        if (dto.Id != trackId || dto.Quality != quality || string.IsNullOrWhiteSpace(dto.Extension) ||
+            dto.IsLiveStream || dto.IsHls)
+            throw new WebDavException("InvalidDirectoryResponse");
+
+        var media = MapMediaStream(dto, plugin.ConnectionContext.Source.BaseUri);
+        if (media.Method != "GET" || media.Extension is "" or "m3u" or "m3u8" ||
+            !dto.Extension.AsSpan(dto.Extension.StartsWith('.') ? 1 : 0).Equals(media.Extension, StringComparison.OrdinalIgnoreCase) ||
+            media.Extension.AsSpan().ContainsAnyExcept("abcdefghijklmnopqrstuvwxyz0123456789") ||
+            Uri.UnescapeDataString(media.Url.AbsolutePath).EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
+            throw new WebDavException("InvalidDirectoryResponse");
+        _downloads.Add(media, plugin);
+        return media;
+    }
+
+    public Task<WebDavResponse> OpenDownloadAsync(CatalogSession session, ResolvedMediaStream media, CancellationToken token)
+    {
+        var plugin = RequireDownloadSession(session);
+        if (!_downloads.TryGetValue(media, out var owner) || !ReferenceEquals(owner, plugin) || !_downloads.Remove(media))
+            throw new WebDavException("SourceUnavailable");
+        return OpenCurrentMediaAsync(plugin, media, start: null, end: null, foreground: false, token);
     }
 
     private async Task<ResolvedMediaStream> ResolveStreamInternalAsync(

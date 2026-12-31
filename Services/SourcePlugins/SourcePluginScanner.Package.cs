@@ -105,6 +105,8 @@ internal sealed partial class SourcePluginScanner
     {
         var caps = capabilities.EffectiveOnDemand;
         if (!exports.Contains("probe") || (caps.UrlResolver && !exports.Contains("resolveByMetadata"))) return false;
+        if (capabilities.Download && (!exports.Contains("getDownloadOptions") || !exports.Contains("resolveDownload")))
+            return false;
         if (mode == SourceCatalogMode.Resolver) return true;
         if (!exports.Contains("resolveStream")) return false;
         if (mode is SourceCatalogMode.Tree or SourceCatalogMode.Catalog)

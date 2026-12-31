@@ -79,6 +79,9 @@ public sealed class SourcePluginPermissionsManifest
 
 public sealed class SourcePluginCapabilitiesManifest
 {
+    [JsonPropertyName("download")]
+    public bool Download { get; set; }
+
     [JsonPropertyName("certificatePinning")]
     public bool CertificatePinning { get; set; }
 
@@ -514,7 +517,13 @@ internal sealed class PluginCatalogPageDto
     public string? NextCursor { get; set; }
 }
 
-internal sealed class PluginMediaStreamDto
+internal sealed class PluginDownloadDto : PluginMediaStreamDto
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+}
+
+internal class PluginMediaStreamDto
 {
     [JsonPropertyName("url")]
     public string? Url { get; set; }
@@ -703,6 +712,7 @@ internal sealed class PluginOnDemandCollectionDto
 [JsonSerializable(typeof(PluginTreePageDto))]
 [JsonSerializable(typeof(PluginCatalogPageDto))]
 [JsonSerializable(typeof(PluginMediaStreamDto))]
+[JsonSerializable(typeof(PluginDownloadDto))]
 [JsonSerializable(typeof(PluginLyricsResultDto))]
 [JsonSerializable(typeof(PluginOnDemandItemDto))]
 [JsonSerializable(typeof(PluginOnDemandSectionDto))]
@@ -891,7 +901,8 @@ public static partial class SourcePluginManifestValidator
             SupportsSyncFavorites: capManifest?.Sync?.Favorites ?? false,
             SupportsSyncPlaylists: capManifest?.Sync?.Playlists ?? false,
             SupportsSyncPlayback: capManifest?.Sync?.Playback ?? false,
-            SupportsSyncPlayHistory: capManifest?.Sync?.PlayHistory ?? false);
+            SupportsSyncPlayHistory: capManifest?.Sync?.PlayHistory ?? false,
+            Download: capManifest?.Download ?? false);
 
         if (!TryParseConfigFields(manifest.ConfigFields, out configFields, out errorMessage))
         {
@@ -907,6 +918,7 @@ public static partial class SourcePluginManifestValidator
         }
         if ((catalogMode != SourceCatalogMode.OnDemand && (onDemand.HasSearch || onDemand.Browse || onDemand.LiveStreams)) ||
             (onDemand.UrlResolver && catalogMode is SourceCatalogMode.Tree or SourceCatalogMode.Catalog) ||
+            (capabilities.Download && catalogMode == SourceCatalogMode.Resolver) ||
             (onDemand.Suggest && !onDemand.HasSearch))
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;

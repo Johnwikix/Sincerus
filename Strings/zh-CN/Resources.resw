@@ -4169,4 +4169,16 @@ SHA-256：{5}
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>无法确认是否添加成功。请先查看在线歌单，避免重复添加。</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>相似歌手</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>简介</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>下载歌曲</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>正在检查可下载的音质…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>音质</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>原始文件</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>若所选音质不可用，将在同一音源内逐档尝试更低音质。</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>选择保存文件夹</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>无法选择文件夹，请重试。</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>此音源未提供这首歌的下载权限。</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>正在下载 · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>已下载 · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>所选音质及更低音质均不可用，请稍后再试。</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>下载失败，请检查网络连接和文件夹写入权限后重试。</value></data>
 </root>
