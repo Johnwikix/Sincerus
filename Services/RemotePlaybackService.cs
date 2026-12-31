@@ -36,12 +36,13 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
     private ProgressSnapshot? _snapshot;
     private Music? _music;
     private int _activeSourceId;
+    private bool _activeOnDemand;
     public event Action? Ended;
     internal event Action<ProgressSnapshot>? PlaybackCompleted;
     internal event Action<long, long, long>? TransitionCommitted;
     internal event Func<bool>? ReconcileTransition;
     public event Action<Music, ProgressSnapshot, bool>? PlaybackStarted;
-    public event Action<Music, long, bool>? Failed;
+    public event Action<Music, long, bool, string>? Failed;
     internal bool IsResumingConfirmedOccurrence
     {
         get { lock (_gate) return _resumedOccurrence && _confirmedOccurrence == _playbackOccurrence; }
@@ -90,6 +91,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             long totalMs = _snapshot?.TotalMs ?? (long)music.Duration.TotalMilliseconds;
             _music = music;
             _activeSourceId = music.SourceId > 0 ? music.SourceId : 0;
+            _activeOnDemand = music.IsEphemeralOnline;
             _failedPositionMs = 0;
             _active = true;
             _needsRestart = false;
@@ -120,7 +122,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             }
             await StopSessionCoreAsync().ConfigureAwait(false);
             opening.Token.ThrowIfCancellationRequested();
-            opened = await OpenSessionAsync(music, speculative: false, opening.Token).ConfigureAwait(false);
+            opened = await OpenSessionAsync(music, generation, opening.Token).ConfigureAwait(false);
             long positionMs;
             StreamSession session;
             lock (_gate)
@@ -421,7 +423,10 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
         lock (_gate)
         {
             if (generation != _generation || _needsRestart) return;
-            advance = _intent;
+            // 点播只在来源明确拒绝该曲目时跳过。账号、网络和直播故障不能触发连续切歌。
+            advance = _intent && (!_activeOnDemand || (!music.IsLiveStream && code == "TrackUnavailable"));
+            // 临时直链及其 CDN 故障不能证明整个目录来源离线。
+            sourceUnavailable &= !_activeOnDemand;
             intentVersion = _intentVersion;
         }
         int reportSourceId = effectiveSourceId ?? music.SourceId;
@@ -447,7 +452,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
             state.State.Shell.InfoBarTitle = ToolUtils.GetString("Error");
             state.State.Shell.InfoBarMessage = WebDavText.Error(code);
             state.State.Shell.InfoBarIsOpen = true;
-            Failed?.Invoke(music, generation, shouldAdvance);
+            Failed?.Invoke(music, generation, shouldAdvance, code);
         });
     }
     internal async Task DisconnectPlayerAsync(bool preserveProgress)

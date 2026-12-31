@@ -3986,6 +3986,8 @@ SHA-256: {5}
   <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>Плагины онлайн-поиска и радио пока не поддерживаются в этой версии.</value></data>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Превышено время выполнения плагина источника.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Плагин источника превысил лимит памяти.</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>Полное воспроизведение этого трека недоступно для текущего аккаунта или региона.</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>Не удалось получить данные для воспроизведения. Проверьте сеть, вход в аккаунт и локальный помощник.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Запрос к неразрешённому домену или ограниченному сетевому адресу заблокирован.</value></data>
   <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Макет недоступен для выбранного источника.</value></data>
   <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Слишком много элементов. Выберите стандартный макет.</value></data>

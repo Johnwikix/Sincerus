@@ -25,6 +25,7 @@ public sealed partial class RemotePlaybackService
         public Task? Retirement;
         public long Generation;
         public int OwnsCandidateSlot;
+        public bool StoredOnDemand;
 
         public StreamSession(WebDavPlaybackBridge bridge, PlaybackSource source, int effectiveSourceId, bool speculative)
         {
@@ -51,8 +52,9 @@ public sealed partial class RemotePlaybackService
     internal Func<Music, bool, CancellationToken, Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
         Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener)>>? OpenEphemeralTargetAsync { get; set; }
 
-    private async Task<StreamSession> OpenSessionAsync(Music music, bool speculative, CancellationToken token)
+    private async Task<StreamSession> OpenSessionAsync(Music music, long? generation, CancellationToken token)
     {
+        bool speculative = generation is null;
         if (music.IsEphemeralOnline)
         {
             var ephemeralOpener = OpenEphemeralTargetAsync ?? throw new WebDavException("SourceUnavailable");
@@ -63,9 +65,20 @@ public sealed partial class RemotePlaybackService
         }
         var (source, track) = await library.ResolveAsync(music).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        bool storedOnDemand = track.SeenRun == "ondemand";
+        // 已收藏的点播在探测 Range 时就可能失败。候播在真正交接时才改变当前会话的失败策略。
+        if (storedOnDemand && !speculative)
+        {
+            lock (_gate)
+            {
+                if (generation == _generation) _activeOnDemand = true;
+            }
+        }
         var target = ToPlaybackTarget(source, track);
-        return await OpenTargetSessionAsync(source, target, WebDavLibraryService.ToEntry(track),
+        var session = await OpenTargetSessionAsync(source, target, WebDavLibraryService.ToEntry(track),
             library.CreateAudioOpener(source, track), track.Missing, speculative, token).ConfigureAwait(false);
+        session.StoredOnDemand = storedOnDemand;
+        return session;
     }
 
     internal async Task<StreamSession> OpenTargetSessionAsync(
@@ -146,7 +159,7 @@ public sealed partial class RemotePlaybackService
             bool handedOff = false;
             try
             {
-                var session = await OpenSessionAsync(music, speculative: true, opening.Token).ConfigureAwait(false);
+                var session = await OpenSessionAsync(music, generation: null, opening.Token).ConfigureAwait(false);
                 handedOff = true;
                 lock (_gate)
                 {
@@ -193,6 +206,7 @@ public sealed partial class RemotePlaybackService
             _active = incoming is not null;
             _music = next;
             _activeSourceId = incoming?.EffectiveSourceId ?? 0;
+            _activeOnDemand = next?.IsEphemeralOnline == true || incoming?.StoredOnDemand == true;
             _intent = playing;
             _needsRestart = _holdFailedProgress = _resumedOccurrence = false;
             _canResumeOccurrence = incoming is not null;

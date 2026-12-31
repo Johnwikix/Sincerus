@@ -20,7 +20,7 @@
                     </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Item.Subtitle}" TextTrimming="CharacterEllipsis"
+                        <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
                             Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
@@ -47,7 +47,7 @@
                 </Button>
                 <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" ToolTipService.ToolTip="{x:Bind Item.Title}"
                     MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                <TextBlock MinHeight="16" Text="{x:Bind Item.Subtitle}" ToolTipService.ToolTip="{x:Bind Item.Subtitle}"
+                <TextBlock MinHeight="16" Text="{x:Bind Caption}" ToolTipService.ToolTip="{x:Bind Caption}"
                     MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                     Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Grid x:Name="LayoutItemTools" ColumnDefinitions="32,32,32" HorizontalAlignment="Left">

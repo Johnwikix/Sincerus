@@ -88,7 +88,7 @@ internal sealed partial class TestApp
           return { id, kind, title:names[i%8] + (i >= 8 ? " · " + (i+1) : ""),
                    artist:authors[i%4], subtitle:authors[i%4], coverId:"image" + (i%8),
                    durationMs:102000, isPlayable:kind==="track" || kind==="radio",
-                   isLiveStream:kind==="radio" };
+                   badges:kind==="track" && i===4 ? ["VIP"] : [], isLiveStream:kind==="radio" };
         }
         export function probe(ctx) { ctx.log.info("route|account.probe"); return true; }
         export function resolveStream(ctx) { ctx.log.info("route|media"); ctx.fail("ResourceMissing"); }

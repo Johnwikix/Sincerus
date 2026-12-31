@@ -45,13 +45,20 @@ internal sealed partial class TestApp
 
     private void CheckCardTextAlignment(DiscoverShelf shelf)
     {
-        var cards = Visible(shelf).OfType<StackPanel>().Where(panel => panel.Children.Count == 4 &&
+        // Recycled children are not necessarily in source order in the visual tree.
+        var cards = Enumerable.Range(0, 2).Select(i => shelf.Rows?.TryGetElement(i))
+            .OfType<FrameworkElement>().SelectMany(Visible).OfType<StackPanel>()
+            .Where(panel => panel.Children.Count == 4 &&
             panel.Children[0] is Button && panel.Children[1] is TextBlock && panel.Children[2] is TextBlock &&
-            panel.Children[3] is Grid && panel.ActualWidth > 0).Take(2).ToArray();
+            panel.Children[3] is Grid && panel.ActualWidth > 0).ToArray();
         Check(cards.Length == 2, "D05 two realized track cards");
         var title = (TextBlock)cards[0].Children[1];
         var subtitle = (TextBlock)cards[0].Children[2];
         var shortText = (TextBlock)cards[1].Children[2];
+        Check(Visible(cards[0]).OfType<TextBlock>().Count(t => t.Text == "VIP" ||
+              t.Text.StartsWith("VIP · ", StringComparison.Ordinal)) == 1 &&
+              !Visible(cards[1]).OfType<TextBlock>().Any(t => t.Text.StartsWith("VIP", StringComparison.Ordinal)),
+              "D16 single VIP marker on the paid item in " + Scenario);
         string original = title.Text, artist = subtitle.Text, other = shortText.Text;
         try
         {

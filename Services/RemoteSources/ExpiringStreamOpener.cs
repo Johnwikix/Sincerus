@@ -48,7 +48,8 @@ internal sealed class ExpiringStreamOpener(
         }
         catch (WebDavException ex) when (IsLikelyExpired(ex))
         {
-            if (ex.Code == "AuthenticationFailed" || ex.Status == HttpStatusCode.Unauthorized)
+            // A rejected anonymous CDN URL needs refreshing, but does not invalidate the account.
+            if (ex.Code == "AuthenticationFailed")
                 onAuthenticationFailed?.Invoke();
 
             var refreshed = await GetOrRefreshAsync(previous: descriptor, reason: "expired", token).ConfigureAwait(false);

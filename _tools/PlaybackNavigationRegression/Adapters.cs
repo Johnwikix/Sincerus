@@ -419,7 +419,7 @@ namespace WinUIMusicPlayer.Services
         }
         public List<Music> Played { get; } = [];
         public Task StopSourceAsync(int sourceId) => Task.CompletedTask;
-        public event Action<Music, long, bool>? Failed;
+        public event Action<Music, long, bool, string>? Failed;
         public event Action<Music, BassPlayerIpc.Shared.ProgressSnapshot, bool>? PlaybackStarted;
         internal event Action<long, long, long>? TransitionCommitted { add { } remove { } }
         internal event Func<bool>? ReconcileTransition { add { } remove { } }
@@ -448,7 +448,7 @@ namespace WinUIMusicPlayer.Services
             WantsPlay = true;
             return ++_generation;
         }
-        public void Fail(Music music, bool advance = true) => Failed?.Invoke(music, _generation, advance);
+        public void Fail(Music music, bool advance = true) => Failed?.Invoke(music, _generation, advance, "PlaybackFailed");
         public Task StopAsync() => StopReply?.Invoke() ?? Task.Run(() => Thread.Sleep(StopDelayMs));
         public Task StopAsync(bool preserveFailedProgress)
         {

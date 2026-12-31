@@ -3985,6 +3985,8 @@ SHA-256：{5}
   <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>当前版本暂不支持在线搜索或电台类插件。</value></data>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>来源插件执行超时。</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>来源插件超出内存限额。</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>当前账号或地区暂时无法完整播放这首歌。</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>无法获取播放信息，请检查网络、登录状态和本机助手。</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>已拦截插件访问未授权域名或受限网络地址。</value></data>
   <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>此来源暂时无法显示此布局。</value></data>
   <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>此页内容较多，请使用默认布局。</value></data>

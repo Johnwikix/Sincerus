@@ -161,6 +161,10 @@ public sealed class DiscoverPreviewRow(DiscoverItemViewModel item, int size, Imm
 {
     public DiscoverItemViewModel Item { get; } = item;
     public double Size { get; } = size;
+    // Custom cards and rows have one caption line. Keep the original metadata intact.
+    public string Caption { get; } = item.Item.Badges is [var badge, ..] && !string.IsNullOrWhiteSpace(badge)
+        ? string.IsNullOrWhiteSpace(item.Subtitle) ? badge : $"{badge} · {item.Subtitle}"
+        : item.Subtitle;
     internal DiscoverPreviewRow WithItem(DiscoverItemViewModel next) => new(next, (int)Size, actions);
     public bool HasPrimary => CanPlay(Item) || (!Item.IsPlayable &&
         Item.Item.Kind is "artist" or "album" or "playlist" or "node" or "category" or "video" && Item.Item.Id.Length != 0);

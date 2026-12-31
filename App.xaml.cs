@@ -6,7 +6,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.Globalization;
 using Serilog;
-using Serilog.Events;
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -41,42 +40,14 @@ namespace WinUIMusicPlayer
 
         internal static readonly CueValidationLog CueWarnings = new(Path.Combine(LogDirectory, "CueWarnings.cache"));
 
-        private static bool IsAnalysisFailure(LogEvent entry) =>
-            entry.Properties.TryGetValue("SourceContext", out var context) &&
-            context is ScalarValue { Value: string category } &&
-            category == typeof(Services.AudioAnalysis.AudioAnalysisFailureLog).FullName;
-
-        internal static Serilog.Core.Logger CreateFileLogger(string logDirectory)
-        {
-            Directory.CreateDirectory(logDirectory);
-            return new LoggerConfiguration()
-                .MinimumLevel.Information()
-                .WriteTo.Logger(config => config.Filter.ByExcluding(IsAnalysisFailure).WriteTo.File(
-                    Path.Combine(logDirectory, "WinUIMusicPlayer-.log"),
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 30,
-                    outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}"))
-                .WriteTo.Logger(config => config.Filter.ByIncludingOnly(IsAnalysisFailure).WriteTo.File(
-                    Path.Combine(logDirectory, "AudioAnalysisFailures-.log"),
-                    rollingInterval: RollingInterval.Day,
-                    fileSizeLimitBytes: 2 * 1024 * 1024,
-                    rollOnFileSizeLimit: true,
-                    retainedFileCountLimit: 14,
-                    outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}"))
-                .CreateLogger();
-        }
+        internal static Serilog.Core.Logger CreateFileLogger(string logDirectory) =>
+            ApplicationLogging.CreateFileLogger(logDirectory, typeof(Services.AudioAnalysis.AudioAnalysisFailureLog).FullName!);
 
         internal static IHost Build(AudioProcessService audio) => Host.CreateDefaultBuilder()
             .ConfigureLogging((context, logging) =>
             {
-                logging.ClearProviders();
                 Serilog.Log.Logger = CreateFileLogger(LogDirectory);
-                logging.AddSerilog(Serilog.Log.Logger);
-                // 设置日志级别
-                logging.SetMinimumLevel(LogLevel.Information);
-                logging.AddFilter("Microsoft", LogLevel.Warning);
-                logging.AddFilter("System", LogLevel.Warning);
-                logging.AddFilter("WinUIMusicPlayer", LogLevel.Information);
+                ApplicationLogging.Configure(logging, Serilog.Log.Logger);
             })
              .ConfigureServices((context, services) =>
              {

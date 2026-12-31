@@ -1,3 +1,11 @@
+## 2026-12-31 在线歌曲权限、封面与分级日志
+
+- `Services/RemotePlaybackService*.cs` 和 `Services/PlaybackCoordinator.cs` 在点播插件确认单曲不可用时跳过该项，已收藏的在线歌曲也适用。网络或账号错误不会连续跳过队列，单次媒体请求失败不会把整源标为离线。
+- `Services/SourcePlugins/HostHttpProxy.cs` 和 `Services/RemoteSources/ExpiringStreamOpener.cs` 区分匿名媒体链接失效和账号认证失败，避免撤销其他歌曲和封面正在使用的会话。
+- `Services/SourcePlugins/JintMusicSourceProvider.cs` 和 `Services/WebDavLibraryService.Providers.cs` 为可用性探测传递独立原因，保留手动测试时的账号验证。
+- `View/Controls/DiscoverLayoutView.xaml` 在单行副标题中显示插件提供的标记，默认布局保留原有角标。
+- `Services/ApplicationLogging.cs` 为主日志增加来源类别、大小滚动和分级配置，`JintPluginRuntimePool.cs` 新增调试与错误日志，限制条数和输出内容。
+
 ## 2026-12-31 修复起播暂停、播放回执和多版本搜索
 
 - `Services/PlaybackCoordinator.cs`、`Services/PlaybackCommands.cs` 保留首帧前暂停的曲目，连续播放与暂停按实际回执处理，取消未发出的暂停不会阻塞起播确认，暂停回执丢失后仍可恢复原曲并记录播放。CUE 失败重试保留采样区间并更新播放编号。

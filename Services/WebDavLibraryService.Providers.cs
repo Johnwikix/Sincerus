@@ -623,7 +623,7 @@ public sealed partial class WebDavLibraryService
         {
             var pluginProvider = ResolvePluginProvider(source);
             var pluginSession = await ConnectPluginAsync(source, pluginProvider, token).ConfigureAwait(false);
-            try { await pluginProvider.ProbeAsync(pluginSession, token).ConfigureAwait(false); }
+            try { await pluginProvider.ProbeAvailabilityAsync(pluginSession, token).ConfigureAwait(false); }
             catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
             {
                 _catalog.Forget(source);

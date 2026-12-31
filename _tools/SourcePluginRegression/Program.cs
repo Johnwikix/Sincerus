@@ -40,6 +40,12 @@ internal static class Program
         Directory.CreateDirectory(tempRoot);
         try
         {
+            if (args is ["--media-errors"])
+            {
+                await TestHostHttpProxySecurityAsync(tempRoot);
+                await TestExpiringStreamOpenerAsync();
+                return 0;
+            }
             if (args.Contains("--service-lifetime"))
             {
                 await ServiceLifetimeChecks.RunAsync(tempRoot);
@@ -59,6 +65,11 @@ internal static class Program
             {
                 await MatrixChecks.RunAsync(tempRoot);
                 return 0;
+            }
+            if (args is [] or ["--logging"])
+            {
+                await LoggingChecks.RunAsync(tempRoot);
+                if (args.Length != 0) return 0;
             }
             await DiscoverDataChecks.RunAsync();
             if (args is ["--discover-data"]) return 0;
@@ -416,6 +427,7 @@ internal static class Program
             capturedBodyA = await reader.ReadToEndAsync();
             return Results.Content("{\"ok\":true}", "application/json");
         });
+        appA.MapGet("/reject/{status:int}", (int status) => Results.StatusCode(status));
         appA.MapGet("/redir", () => Results.Redirect(urlB + "/media"));
         await appA.StartAsync();
         string urlA = appA.Urls.First();
@@ -495,6 +507,22 @@ internal static class Program
             Assert(string.IsNullOrEmpty(capturedCookieB), $"Cookie must be stripped on cross-origin redirect, got '{capturedCookieB}'.");
         }
 
+        foreach (int status in new[] { 401, 403 })
+        {
+            var authenticated = media with { Url = new Uri(urlA + "/reject/" + status) };
+            await AssertThrowsCodeAsync(() => proxy.OpenMediaAsync(authenticated, permsPrivate, ctxA, false,
+                null, null, true, default), "AuthenticationFailed", "credential-bearing rejection");
+            var anonymous = authenticated with { Headers = new Dictionary<string, string>() };
+            int refreshes = 0, invalidations = 0;
+            var opener = new ExpiringStreamOpener(
+                (reason, token) => { refreshes++; return Task.FromResult(anonymous); },
+                (stream, start, end, fg, token) => proxy.OpenMediaAsync(stream, permsPrivate, ctxA, false, start, end, fg, token),
+                () => invalidations++, initialStream: anonymous);
+            await AssertThrowsCodeAsync(() => opener.OpenAsync(null, null, true, default),
+                "RequestFailed", "anonymous rejection");
+            Assert(refreshes == 1 && invalidations == 0, "Only refresh the rejected anonymous media URL.");
+        }
+        Console.WriteLine("PASS anonymous 401 and 403 refresh the link without retiring the account");
         Console.WriteLine("PASS HostHttpProxy security (JSON secret escaping, host allowlist, private SSRF, cloud metadata, cross-origin redirect stripping)");
     }
 

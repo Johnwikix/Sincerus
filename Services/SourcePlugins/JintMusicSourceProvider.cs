@@ -89,10 +89,16 @@ internal sealed class JintMusicSourceProvider(
         };
     }
 
-    public async Task ProbeAsync(CatalogSession session, CancellationToken token)
+    public Task ProbeAsync(CatalogSession session, CancellationToken token) => ProbeCoreAsync(session, null, token);
+
+    public Task ProbeAvailabilityAsync(CatalogSession session, CancellationToken token) =>
+        ProbeCoreAsync(session, "availability", token);
+
+    private async Task ProbeCoreAsync(CatalogSession session, string? reason, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
+        envelope.Reason = reason;
         var lane = Descriptor.CatalogMode is SourceCatalogMode.OnDemand or SourceCatalogMode.Resolver
             ? PluginExecutionLane.Interactive
             : PluginExecutionLane.Background;

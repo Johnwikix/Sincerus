@@ -507,11 +507,20 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         SelectionChanged?.Invoke();
     }
 
-    private void OnRemoteFailed(Music music, long generation, bool advance)
+    private void OnRemoteFailed(Music music, long generation, bool advance, string code = "")
     {
         // 已有新选曲时，只保留来源状态更新；旧失败不得取消新等待或夺回选中行。
         if (_disposed || !state.CanStartPlayback || !advance || generation != _playingGeneration ||
             !ReferenceEquals(state.CurrentPlayingMusic, music)) return;
+        if (code == "TrackUnavailable")
+        {
+            // 来源明确拒绝该曲目时，直接选曲和全部播放也可跳过，
+            // 但暂停、切曲、清队后不再为旧曲目补做跳过。
+            if (_activeSelectionVersion != _selectionVersion || IsStopped || _presentation?.IsCancellationRequested == true ||
+                _activeIntent is not { Entry: > 0 } active || active.Entry != state.State.Queue.CurrentEntryId) return;
+            AdvanceAfterEntryFailure();
+            return;
+        }
         if (_playingVersion != _selectionVersion)
         {
             _deferredFailure = (music, generation, advance);
@@ -562,6 +571,11 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     private void AdvanceAfterVersionFailure()
     {
         if (!_intentMayAdvance) { ShowVersionFailure(); return; }
+        AdvanceAfterEntryFailure();
+    }
+
+    private void AdvanceAfterEntryFailure()
+    {
         _failedEntries.Add(state.State.Queue.CurrentEntryId);
         int count = state.CurrentPlayingList.Count;
         if (count == 0) { player.MusicEnd(); return; }
@@ -574,8 +588,12 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             if (current < 0 || current + 1 >= count) { player.MusicEnd(preserveInterruptedProgress: true); return; }
             index = current + 1;
         }
-        _ = RunSelectionAsync(token => PlayQueueCoreAsync(index, 1, true, token, preserveInterruptedProgress: true, wrapAround: wrapAround),
-            state.CurrentPlayingList[index], state.State.Queue.EntryIdAt(index));
+        // RunSelectionAsync 会先发布待播项再让出 UI 线程。队列已替换时不能沿用旧下标。
+        var queue = state.State.Queue;
+        long entryId = queue.EntryIdAt(index);
+        _ = RunSelectionAsync(token => queue.EntryIdAt(index) == entryId
+            ? PlayQueueCoreAsync(index, 1, true, token, preserveInterruptedProgress: true, wrapAround: wrapAround)
+            : Task.CompletedTask, state.CurrentPlayingList[index], entryId);
     }
 
     private async Task PlayQueueCoreAsync(int index, int direction, bool stopWhenUnavailable, CancellationToken token,

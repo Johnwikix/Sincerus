@@ -321,6 +321,7 @@ internal sealed class HostHttpProxy : IDisposable
             var allowedMediaHeaders = new HashSet<string>(permissions.AllowedMediaHeaders, StringComparer.OrdinalIgnoreCase);
             var target = origin;
             bool sendAuthHeaders = originAuthorized;
+            bool sentCredentials;
             int redirects = 0;
 
             while (true)
@@ -331,6 +332,7 @@ internal sealed class HostHttpProxy : IDisposable
                 request.Headers.AcceptEncoding.ParseAdd("identity");
                 if (start.HasValue) request.Headers.Range = new RangeHeaderValue(start, end);
 
+                sentCredentials = false;
                 if (media.Headers is { Count: > 0 })
                 {
                     foreach (var pair in media.Headers)
@@ -341,11 +343,13 @@ internal sealed class HostHttpProxy : IDisposable
                         if (isAuth && !sendAuthHeaders) continue;
                         if (!isAuth && !allowedMediaHeaders.Contains(key)) continue;
                         string rawVal = pair.Value ?? string.Empty;
-                        if (HostCryptoHost.ContainsSecretPlaceholder(rawVal) && !sendAuthHeaders) continue;
+                        bool hasSecret = HostCryptoHost.ContainsSecretPlaceholder(rawVal);
+                        if (hasSecret && !sendAuthHeaders) continue;
                         string val = sendAuthHeaders
                             ? HostCryptoHost.ExpandSecretPlaceholders(rawVal, connectionContext.Secrets)
                             : rawVal;
-                        request.Headers.TryAddWithoutValidation(key, val);
+                        if (request.Headers.TryAddWithoutValidation(key, val) && (isAuth || hasSecret))
+                            sentCredentials = true;
                     }
                 }
 
@@ -400,7 +404,7 @@ internal sealed class HostHttpProxy : IDisposable
                 var status = response.StatusCode;
                 throw new WebDavException(status switch
                 {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden when sendAuthHeaders => "AuthenticationFailed",
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden when sentCredentials => "AuthenticationFailed",
                     HttpStatusCode.NotFound => "ResourceMissing",
                     >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest => "InvalidRedirect",
                     _ => "RequestFailed"

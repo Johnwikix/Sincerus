@@ -82,6 +82,14 @@ export async function resolveCover(ctx, input)        // 可选：返回 { url, 
 export async function readLyrics(ctx, input)          // 可选：返回 { candidates: ["[00:00.00]..."] }
 ```
 
+### 播放错误、探活和日志
+
+- `ctx.supportsPlaybackErrors === true` 时，`resolveStream` 可用 `ctx.fail("TrackUnavailable")` 表示已核实当前曲目没有完整播放权限或不可用。播放器在队列内跳过该曲目。不能只凭 VIP 标签推断权限。
+- 登录、网络、服务和响应格式问题可用 `ctx.fail("PlaybackRequestFailed")` 停止本次点播，不跳过后续曲目，也不尝试其他解析器。旧宿主未声明该能力时，请沿用原有错误码。
+- 宿主检查来源可用性时，`probe` 的 `input.reason` 为 `"availability"`。同时支持公开和账号内容的来源可只检查公共服务。添加或编辑来源时的连接测试仍应校验所填账号。
+- `ctx.log` 提供 `info`、`warn` 和新版的 `debug`、`error`。每次调用插件至多记录 16 条，每条至多 256 字符。仅使用固定的事件名称和错误类别，禁止记录凭据、请求或响应正文、媒体 URL 等敏感数据。
+- 日志文件位于系统文档目录的 `OriginalSoundPlayer\Logs`，按日期及大小滚动，主日志保留最近 30 个文件。每条记录包含时间、级别、来源类型和消息。默认级别为 Information。在启动播放器前可设置环境变量 `Logging__LogLevel__WinUIMusicPlayer.Services.SourcePlugins` 为 `Debug`，仅调整来源插件日志的详细程度。支持 Trace、Debug、Information、Warning、Error、Critical 和 None。
+
 ### 在线歌单选择器
 
 v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源的歌曲时，「添加到歌单」弹窗会额外显示在线入口。播放器传入已核对的来源内歌曲 ID。来源只能在此步骤打开选择器，实际写入应在用户选择目标并明确确认后进行。返回成功只表示选择器已打开。播放器不会把此次操作提交到本地歌单，也不会自动重试。未提供该导出的来源沿用本地操作。

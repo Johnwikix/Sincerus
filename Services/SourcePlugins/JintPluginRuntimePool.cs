@@ -405,6 +405,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
         var ctx = new JsObject(engine);
 
         string configJson = SourceConfigJson.SerializeStringMap(connectionContext.Config);
+        ctx.FastSetDataProperty("supportsPlaybackErrors", JsBoolean.True);
         ctx.FastSetDataProperty("config", new JsonParser(engine).Parse(configJson));
         ctx.FastSetDataProperty("baseUri", new JsString(connectionContext.Source.BaseUri ?? string.Empty));
         ctx.FastSetDataProperty("deviceId", new JsString(connectionContext.DeviceId));
@@ -487,21 +488,23 @@ internal sealed class JintPluginRuntimePool : IDisposable
         var cryptoGetter = new ClrFunction(engine, "get crypto", (_, _) => crypto ??= CreateCrypto(engine, connectionContext));
         ctx.DefineOwnProperty("crypto", new GetSetPropertyDescriptor(cryptoGetter, JsValue.Undefined, true, true));
 
-        // ctx.log (secret-scrubbed, rate-limited)
+        // One budget per invocation across all enabled levels.
         int logCount = 0;
+        JsValue WriteLog(LogLevel level, JsValue[] args)
+        {
+            if (_logger.IsEnabled(level) && Interlocked.Increment(ref logCount) <= 16)
+            {
+                string message = ScrubLog(ArgText(args, 0), connectionContext.Secrets);
+                _logger.Log(level, "SourcePlugin[{PluginId}]: {Message}", payload.Descriptor.Id, message);
+            }
+            return JsValue.Undefined;
+        }
+
         var logObj = new JsObject(engine);
-        logObj.FastSetDataProperty("info", new ClrFunction(engine, "info", (_, args) =>
-        {
-            if (Interlocked.Increment(ref logCount) <= 16)
-                _logger.LogInformation("SourcePlugin[{PluginId}]: {Message}", payload.Descriptor.Id, ScrubLog(ArgText(args, 0), connectionContext.Secrets));
-            return JsValue.Undefined;
-        }));
-        logObj.FastSetDataProperty("warn", new ClrFunction(engine, "warn", (_, args) =>
-        {
-            if (Interlocked.Increment(ref logCount) <= 16)
-                _logger.LogWarning("SourcePlugin[{PluginId}]: {Message}", payload.Descriptor.Id, ScrubLog(ArgText(args, 0), connectionContext.Secrets));
-            return JsValue.Undefined;
-        }));
+        logObj.FastSetDataProperty("debug", new ClrFunction(engine, "debug", (_, args) => WriteLog(LogLevel.Debug, args)));
+        logObj.FastSetDataProperty("info", new ClrFunction(engine, "info", (_, args) => WriteLog(LogLevel.Information, args)));
+        logObj.FastSetDataProperty("warn", new ClrFunction(engine, "warn", (_, args) => WriteLog(LogLevel.Warning, args)));
+        logObj.FastSetDataProperty("error", new ClrFunction(engine, "error", (_, args) => WriteLog(LogLevel.Error, args)));
         ctx.FastSetDataProperty("log", logObj);
 
         // ctx.fail(code)
@@ -602,6 +605,8 @@ internal sealed class JintPluginRuntimePool : IDisposable
         "InvalidAddress" => "InvalidAddress",
         "InvalidDirectoryResponse" => "InvalidDirectoryResponse",
         "InvalidRedirect" => "InvalidRedirect",
+        "TrackUnavailable" => "TrackUnavailable",
+        "PlaybackRequestFailed" => "PlaybackRequestFailed",
         "PluginHostBlocked" => "PluginHostBlocked",
         "PluginInvalid" => "PluginInvalid",
         "PluginTimeout" => "PluginTimeout",
@@ -616,16 +621,23 @@ internal sealed class JintPluginRuntimePool : IDisposable
             ? args[index].ToString()
             : string.Empty;
 
+    private static readonly System.Buffers.SearchValues<string> SensitiveLogMarkers = System.Buffers.SearchValues.Create(
+        ["http://", "https://", "authorization", "bearer ", "cookie", "token", "password", "secret"],
+        StringComparison.OrdinalIgnoreCase);
+
     private static string ScrubLog(string message, IReadOnlyDictionary<string, string> secrets)
     {
         if (string.IsNullOrEmpty(message)) return string.Empty;
-        string trimmed = message.Length > 256 ? message[..256] : message;
+        // Bound work on untrusted data. Redact before truncation so a secret spanning the cut cannot leak.
+        if (message.Length > 4096 || message.AsSpan().ContainsAny(SensitiveLogMarkers))
+            return "[plugin log omitted]";
         foreach (var secret in secrets.Values)
         {
-            if (!string.IsNullOrEmpty(secret) && secret.Length >= 4)
-                trimmed = trimmed.Replace(secret, "***", StringComparison.Ordinal);
+            if (!string.IsNullOrEmpty(secret))
+                message = message.Replace(secret, secret.Length < 3 ? "*" : "***", StringComparison.Ordinal);
         }
-        return trimmed;
+        message = message.ReplaceLineEndings(" ");
+        return message.Length > 256 ? message[..256] : message;
     }
 
     private void RecordFatal(string pluginId, string contentHash, string probeKey, string reason, bool immediate)

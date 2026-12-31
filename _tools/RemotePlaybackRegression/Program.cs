@@ -5,6 +5,7 @@ using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.ViewModel;
+using static WinUIMusicPlayer.Utils.ToolUtils;
 
 Environment.SetEnvironmentVariable("ORIGINALSOUND_IPC_SCOPE", "dav-recovery-" + Guid.NewGuid().ToString("N"));
 using var ui = new UiContext();
@@ -18,6 +19,7 @@ await run;
 
 static async Task RunAsync()
 {
+    await OnlineFailureChecksAsync();
     await using var peer = new PlaybackPeer();
     var origin = new Fixture();
     using var transport = new WebDavTransport();
@@ -57,7 +59,7 @@ static async Task RunAsync()
             "Last.fm WebDAV confirmation uses actual streaming state and UI dispatcher");
         confirmedStarts++;
     };
-    remote.Failed += (_, _, _) => failures++;
+    remote.Failed += (_, _, _, _) => failures++;
     state.CurrentPlayingMusic = network;
     state.State.Queue.SelectEntry(state.State.Queue.EntryIdAt(0), network);
     Check(peer.Prepares == 0, "restoring a WebDAV selection does not open its stream before Play");
@@ -325,6 +327,120 @@ static async Task RunAsync()
     cache.Clear();
     Console.WriteLine("PASS: remote recovery integration completed");
     await PlaybackAutomationChecks.RunAsync(peer, recoveredOrigin.Root, directory);
+}
+
+static async Task OnlineFailureChecksAsync()
+{
+    using var transport = new WebDavTransport();
+    var cache = new RemoteAudioCache();
+    var state = new AppViewModel();
+    await using var library = new WebDavLibraryService(new(), transport, cache, NullLogger<WebDavLibraryService>.Instance);
+    library.Attach(state);
+    var statistics = new PlaybackStatsService();
+    var remote = new RemotePlaybackService(library, cache, state, statistics, NullLogger<RemotePlaybackService>.Instance);
+    var player = new BassPlayerCommandService();
+    var lifecycle = new AppLifecycle();
+    using var coordinator = new PlaybackCoordinator(state, player, statistics, new(lifecycle),
+        new(lifecycle, NullLogger<ShutdownCoordinator>.Instance), NullLogger<PlaybackCoordinator>.Instance, remote, library, new IpcService());
+    var restricted = new Music(0, 11) { Path = "online://11/1", OnlineTrack = new("online://11/1") };
+    var playable = new Music(1);
+    var other = new Music(2);
+    string failure = "TrackUnavailable";
+    int attempts = 0;
+    TaskCompletionSource? release = null;
+    remote.OpenEphemeralTargetAsync = async (_, _, _) =>
+    {
+        Interlocked.Increment(ref attempts);
+        // Let an old resolution complete even after cancellation.
+        if (release != null) await release.Task.ConfigureAwait(false);
+        throw new WebDavException(failure);
+    };
+
+    state.CurrentPlayMode = PlayMode.SingleLoop;
+    state.CurrentPlayingList = [restricted, restricted, playable];
+    await coordinator.PlayAsync(restricted, state.State.Queue.SequentialEntryIdAt(0));
+    await WaitAsync(() => state.CurrentPlayingMusic == playable && state.State.Playback.PendingSelection == null);
+    Check(attempts == 2 && player.Played.SequenceEqual([playable]) && state.CurrentPlayMode == PlayMode.SingleLoop,
+        "direct online selection skips consecutive unavailable occurrences and preserves repeat-one");
+
+    state.CurrentPlayMode = PlayMode.ListLoop;
+    state.CurrentPlayingList = [restricted, restricted, restricted];
+    attempts = 0;
+    await coordinator.PlayAtAsync(1);
+    await WaitAsync(() => player.Ends == 1 && state.State.Playback.PendingSelection == null);
+    Check(attempts == 3 && !library.IsSourceOffline(11), "all unavailable entries stop after one pass without taking the source offline");
+
+    state.CurrentPlayMode = PlayMode.NoRepeat;
+    state.CurrentPlayingList = [playable, restricted];
+    await coordinator.PlayAtAsync(1);
+    await WaitAsync(() => player.Ends == 2);
+    Check(player.Played.Count == 1, "an unavailable last online track does not wrap with repeat off");
+
+    state.CurrentPlayMode = PlayMode.ListLoop;
+    state.CurrentPlayingList = [restricted, playable, other];
+    foreach (var code in new[] { "ConnectionFailed", "AuthenticationFailed", "ResourceMissing", "SourceUnavailable" })
+    {
+        failure = code;
+        attempts = 0;
+        await coordinator.PlayAtAsync(0);
+        Check(remote.NeedsStart && attempts == 1 && !library.IsSourceOffline(11) && state.CurrentPlayingMusic == restricted &&
+            state.State.Playback.PendingSelection == null && state.State.Shell.InfoBarMessage == code,
+            $"online {code} keeps the source available and does not skip the queue");
+    }
+
+    failure = "TrackUnavailable";
+    release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    attempts = 0;
+    var paused = coordinator.PlayAtAsync(0);
+    await WaitAsync(() => Volatile.Read(ref attempts) == 1);
+    await remote.SetIntentAsync(false);
+    release.SetResult();
+    await paused;
+    Check(state.CurrentPlayingMusic == restricted && state.State.Playback.PendingSelection == null && player.Played.Count == 1,
+        "a delayed track rejection honors pause");
+
+    release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    attempts = 0;
+    var superseded = coordinator.PlayAsync(restricted);
+    await WaitAsync(() => Volatile.Read(ref attempts) == 1);
+    var replacement = coordinator.PlayAsync(other);
+    release.SetResult();
+    await Task.WhenAll(superseded, replacement);
+    Check(state.CurrentPlayingMusic == other && player.Played.SequenceEqual([playable, other]),
+        "a delayed track rejection cannot override a newer selection");
+
+    // Replace the queue between publication of the next pending selection and its deferred work.
+    release = null;
+    void ReplaceQueue()
+    {
+        if (state.State.Playback.PendingSelection?.Music == playable) state.CurrentPlayingList = [other, other];
+    }
+    coordinator.SelectionChanged += ReplaceQueue;
+    await coordinator.PlayAsync(restricted);
+    await WaitAsync(() => state.State.Playback.PendingSelection == null);
+    coordinator.SelectionChanged -= ReplaceQueue;
+    Check(state.CurrentPlayingList[0] == other && state.CurrentPlayingMusic == restricted && player.Played.Count == 2,
+        "a replacement queue cannot inherit a deferred skip by index");
+
+    // A favorite is a real library version. Its first Range probe can fail before a stream session exists.
+    var saved = new Music(4, 12) { Path = "online://12/provider/4", SongId = 4 };
+    var row = WebDavLibraryService.CreateTrack(12, library.Entry, false, "mp3", saved.Path);
+    row.SeenRun = "ondemand";
+    library.LiveSources[12] = new(RemoteSourceKind.Plugin, row, _ => Task.CompletedTask,
+        (_, _, _, _) => Task.FromException<WebDavResponse>(new WebDavException(failure)));
+    state.CurrentPlayingList = [saved, playable];
+    await coordinator.PlayAsync(saved);
+    await WaitAsync(() => state.CurrentPlayingMusic == playable && state.State.Playback.PendingSelection == null);
+    Check(player.Played.SequenceEqual([playable, other, playable]), "saved on-demand tracks skip on explicit unavailability");
+    foreach (var code in new[] { "ConnectionFailed", "AuthenticationFailed" })
+    {
+        failure = code;
+        await coordinator.PlayAtAsync(0);
+        Check(remote.NeedsStart && !library.IsSourceOffline(12) && state.CurrentPlayingMusic == saved &&
+            state.State.Playback.PendingSelection == null && state.State.Shell.InfoBarMessage == code,
+            $"saved on-demand {code} does not mark the source offline or advance");
+    }
+    await remote.StopForShutdownAsync();
 }
 
 static async Task CheckCancelledAsync(Task task)

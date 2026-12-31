@@ -50,6 +50,8 @@ public static class WebDavText
         "PluginFeatureDeferred" => "SourcePluginErrorFeatureDeferred",
         "PluginTimeout" => "SourcePluginErrorTimeout",
         "PluginMemoryLimit" => "SourcePluginErrorMemoryLimit",
+        "TrackUnavailable" => "OnlineTrackUnavailable",
+        "PlaybackRequestFailed" => "OnlinePlaybackRequestFailed",
         "PluginHostBlocked" => "SourcePluginErrorHostBlocked",
         _ => "WebDavErrorConnectionFailed"
     });

@@ -3986,6 +3986,8 @@ Sunucu: {1}</value>
   <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>Çevrimiçi arama ve radyo eklentileri bu sürümde henüz desteklenmiyor.</value></data>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Kaynak eklentisi zaman aşımına uğradı.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Kaynak eklentisi bellek sınırını aştı.</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>Geçerli hesap veya bölgeyle bu parçanın tamamı çalınamıyor.</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>Çalma bilgileri alınamadı. Ağı, oturum durumunu ve yerel yardımcıyı kontrol edin.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Yetkisiz bir alan adına veya kısıtlı ağ adresine yapılan istek engellendi.</value></data>
   <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Bu düzen seçilen kaynak için kullanılamıyor.</value></data>
   <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Çok fazla öğe var. Varsayılan düzeni kullanın.</value></data>

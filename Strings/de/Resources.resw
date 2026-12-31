@@ -3986,6 +3986,8 @@ Server: {1}</value>
   <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>On-Demand-Such- und Radio-Plugins werden in dieser Version noch nicht unterstützt.</value></data>
   <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Zeitüberschreitung bei der Ausführung des Quellen-Plugins.</value></data>
   <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Das Quellen-Plugin hat sein Speicherlimit überschritten.</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>Dieser Titel ist mit dem aktuellen Konto oder in dieser Region nicht vollständig verfügbar.</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>Wiedergabeinformationen fehlen. Prüfe Netzwerk, Anmeldung und lokalen Assistenten.</value></data>
   <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Anfrage an einen nicht autorisierten Host oder eine eingeschränkte Netzwerkadresse wurde blockiert.</value></data>
   <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Das Layout ist für diese Quelle nicht verfügbar.</value></data>
   <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Zu viele Einträge. Bitte das Standardlayout verwenden.</value></data>

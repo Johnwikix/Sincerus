@@ -14,6 +14,7 @@ internal interface IMusicSourceProvider
 
     Task<CatalogSession> AuthenticateAsync(SourceConnectionContext context, CancellationToken token);
     Task ProbeAsync(CatalogSession session, CancellationToken token);
+    Task ProbeAvailabilityAsync(CatalogSession session, CancellationToken token) => ProbeAsync(session, token);
 
     /// <summary>打开指定曲目的音频流（支持 Range）；可选自动刷新过期直链。</summary>
     Task<WebDavResponse> OpenAudioAsync(CatalogSession session, string trackId, long? start, long? end, bool foreground, CancellationToken token);
