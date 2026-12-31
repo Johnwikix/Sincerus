@@ -10,7 +10,7 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
    - [LX · 酷我音乐（杰翔）](./SourcePluginSamples/lx-online/)（`ondemand`，包 v3）：四个首页分区、四类检索与联想、分页和三类集合详情。布局由 [ui.json](./SourcePluginSamples/lx-online/ui.json) 声明。普通 LX 脚本单独导入时没有这些目录和布局能力。
 
-旧目录 `文档\OriginalSoundPlayer\SourcePlugins` 仍会被扫描和监听。新旧目录中出现同一插件 ID 且两者均可用时，`Plugins\Sources` 优先，删除新版后会重新选用旧副本。应用同时检查新旧目录的隔离记录和上次中断的探针，无需移动文件。已隔离的新包不会自动切换到同 ID 旧包。新的探针与隔离记录存放在 `Plugins\Sources\.state`。
+从旧版升级时，请把 `文档\OriginalSoundPlayer\SourcePlugins` 中需要的插件文件夹直接复制到 `文档\OriginalSoundPlayer\Plugins\Sources`。播放器只扫描和监听新目录，仅读写 `Plugins\Sources\.state` 中的探针与隔离记录。旧目录不会自动迁移，移除新目录中的插件后也不会加载旧位置的同 ID 副本。详见[升级说明](PluginGuide.md#从旧版升级)。
 
 ## 2. 目录结构与限额
 
@@ -21,7 +21,7 @@ Plugins/Sources/
     source.js       # ES Module 入口脚本（每个 .js/.mjs <= 512 KiB）
 ```
 
-- 新旧目录合计最多加载 64 个插件目录；单插件最多 32 个文件、16 个子目录、总大小不超过 4 MiB。
+- `Plugins\Sources` 最多加载 64 个插件目录。单个插件最多包含 32 个文件和 16 个子目录，总大小不超过 4 MiB。
 - 禁止符号链接 / Junction 与目录穿越；仅允许插件内部相对路径 `import`（如 `import { helper } from "./util.js"`）。
 
 ## 3. `manifest.json`（Schema v1 / v2 / v3）

@@ -27,10 +27,10 @@ internal static class PackageChecks
         "\"entry\":\"source.js\",\"name\":{\"default\":\"Fixture\"},\"catalogMode\":\"ondemand\"," +
         "\"capabilities\":{\"onDemand\":{" + caps + "}}" + (ui == null ? "" : ",\"ui\":" + ui) + "}";
 
-    private sealed class Package(string temp, string key)
+    private sealed class Package(string temp, string key, string folderName = Id)
     {
         internal readonly string Root = Path.Combine(temp, key);
-        internal string Folder => Path.Combine(Root, Id);
+        internal string Folder => Path.Combine(Root, folderName);
         internal string UiPath => Path.Combine(Folder, "ui.json");
         internal string ScriptPath => Path.Combine(Folder, "source.js");
         internal string ManifestPath => Path.Combine(Folder, "manifest.json");
@@ -50,8 +50,8 @@ internal static class PackageChecks
         Quarantine(new(temp, "quarantine-packages"));
         await AcrossLayoutsAsync(new(temp, "package-versions"));
         await WatchAsync(new(temp, "package-watcher"));
-        await WatchBothRootsAsync(Path.Combine(temp, "legacy-watch"));
-        await VerifyCacheReuseAsync(Path.Combine(temp, "dual-cache"));
+        await WatchOnlyCurrentRootAsync(Path.Combine(temp, "OriginalSoundPlayer"));
+        await VerifyCacheReuseAsync(Path.Combine(temp, "watch-cache"));
     }
 
     private static void Check(bool pass, string label)
@@ -265,117 +265,151 @@ internal static class PackageChecks
         while (!condition()) await Task.Delay(25, limit.Token);
     }
 
+    // Windows can briefly deny a directory rename immediately after a write, even for an unwatched fixture.
+    private static async Task MoveFixtureAsync(string from, string to)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (IOException ex) when (attempt < 10 && (ex.HResult & 0xffff) is 5 or 32)
+            {
+                await Task.Delay(50);
+            }
+        }
+    }
+
     private static async Task VerifyCacheReuseAsync(string temp)
     {
-        var old = new Package(temp, "SourcePlugins");
-        var current = new Package(temp, Path.Combine("Plugins", "Sources"));
-        old.Write();
-        current.Write(Manifest().Replace(Id, "package.current"));
-        var scanner = new SourcePluginScanner(Host) { LegacyRootDirectory = old.Root };
-        var baseline = scanner.Scan(current.Root);
+        var edited = new Package(temp, Path.Combine("Plugins", "Sources"));
+        var untouched = new Package(temp, Path.Combine("Plugins", "Sources"), "package.untouched");
+        edited.Write();
+        untouched.Write(Manifest().Replace(Id, "package.untouched"));
+        var scanner = new SourcePluginScanner(Host);
+        var baseline = scanner.Scan(edited.Root);
         int changes = 0;
-        using var watchers = new PluginDirectoryWatchers(new(current.Root, old.Root), NullLogger.Instance,
+        using var watchers = new PluginDirectoryWatchers(edited.Root, NullLogger.Instance,
             SourcePluginScanner.MaxPluginFolders, _ => Interlocked.Increment(ref changes));
         watchers.EnsureActive();
         for (int i = 0; i < 24; i++)
-            ReplaceAtSameTime(old.UiPath, Layout.Replace("\"q\"", i % 2 == 0 ? "\"a\"" : "\"b\""));
+            ReplaceAtSameTime(edited.UiPath, Layout.Replace("\"q\"", i % 2 == 0 ? "\"a\"" : "\"b\""));
         await UntilAsync(() => Volatile.Read(ref changes) > 0);
         await Task.Delay(300);
         var dirty = watchers.TakeChanges(false, out _);
-        Check(dirty is not null && dirty.SetEquals([old.Folder]), "D03 24 writes coalesced into one dirty package across two roots");
-        var scan = scanner.Scan(current.Root, baseline.SnapshotByFolder, dirtyFolders: dirty);
-        Check(ReferenceEquals(baseline.Payloads["package.current"], scan.Payloads["package.current"]) &&
+        Check(dirty is not null && dirty.SetEquals([edited.Folder]), "D03 24 writes coalesced into one dirty package");
+        var scan = scanner.Scan(edited.Root, baseline.SnapshotByFolder, dirtyFolders: dirty);
+        Check(ReferenceEquals(baseline.Payloads["package.untouched"], scan.Payloads["package.untouched"]) &&
             !ReferenceEquals(baseline.Payloads[Id], scan.Payloads[Id]), "D03 only the changed package was re-parsed");
         watchers.Dispose();
         int stopped = Volatile.Read(ref changes);
-        File.AppendAllText(current.ScriptPath, "\n");
-        File.AppendAllText(old.ScriptPath, "\n");
-        Directory.Move(old.Root, Path.Combine(temp, "moved"));
+        File.AppendAllText(edited.ScriptPath, "\n");
+        await MoveFixtureAsync(edited.Root, Path.Combine(temp, "moved"));
         await Task.Delay(350);
-        Check(Volatile.Read(ref changes) == stopped, "D03 both roots and parents detach after shutdown");
+        Check(Volatile.Read(ref changes) == stopped, "D03 source and parent watchers detach after shutdown");
     }
 
-    private static async Task WatchBothRootsAsync(string temp)
+    private static async Task WatchOnlyCurrentRootAsync(string temp)
     {
-        var legacy = new Package(temp, "SourcePlugins");
+        string plugins = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OriginalSoundPlayer", "Plugins");
+        Check(MusicSourcePluginService.GetDefaultRootDirectory() == Path.Combine(plugins, "Sources") &&
+            PluginDirectories.Shaders == Path.Combine(plugins, "Shaders") &&
+            PluginDirectories.Lyrics == Path.Combine(plugins, "Lyrics") &&
+            PluginDirectories.Audio == Path.Combine(plugins, "Audio"), "D03 all four categories use the unified plugin root");
+
+        var old = new Package(temp, "SourcePlugins");
         var current = new Package(temp, Path.Combine("Plugins", "Sources"));
         var registry = new MusicSourceProviderRegistry();
         var logger = NullLogger<MusicSourcePluginService>.Instance;
-        using var service = new MusicSourcePluginService(registry, logger, current.Root, Host, Directory.GetDirectories, legacy.Root);
+        int scans = 0;
+        using var service = new MusicSourcePluginService(registry, logger, current.Root, Host, path =>
+        {
+            Interlocked.Increment(ref scans);
+            return Directory.GetDirectories(path);
+        });
         await service.StartAsync();
         try
         {
             await service.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            Check(Directory.Exists(current.Root) && !Directory.Exists(legacy.Root),
-                "D03 startup creates only the current source directory");
-            legacy.Write();
+            Check(Directory.Exists(current.Root) && !Directory.Exists(old.Root),
+                "D03 startup creates only Plugins/Sources");
+            int initialScans = Volatile.Read(ref scans);
+            old.Write();
+            ReplaceAtSameTime(old.UiPath, Layout.Replace("\"q\"", "\"a\""));
+            await Task.Delay(700);
+            Check(Volatile.Read(ref scans) == initialScans, "D03 old source installs and edits do not trigger a scan");
+            await service.RefreshAsync();
+            Check(registry.GetPluginDescriptors().Count == 0 && !Directory.Exists(current.Folder) &&
+                !Directory.Exists(Path.Combine(old.Root, ".state")), "D03 refresh ignores old packages without copying or writing state");
+
+            current.Write();
+            await UntilAsync(() => registry.TryGetPluginProvider(Id) is not null);
+            Check(registry.GetPluginDescriptors().Single().PluginDirectory == current.Folder,
+                "D03 only the current package is registered, without a duplicate diagnostic");
+            string hidden = Path.Combine(temp, "hidden");
+            await MoveFixtureAsync(current.Root, hidden);
+            await UntilAsync(() => registry.TryGetDescriptor(Id) is null);
+            // A watcher can follow the moved directory handle. Install a different directory at the same path.
+            var replacement = new Package(temp, "replacement");
+            replacement.Write();
+            await MoveFixtureAsync(replacement.Root, current.Root);
             await UntilAsync(() => registry.TryGetPluginProvider(Id) is not null);
             var before = registry.TryGetDescriptor(Id)!;
-            ReplaceAtSameTime(legacy.UiPath, Layout.Replace("\"q\"", "\"a\""));
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.ContentHash != before.ContentHash);
-            var updated = registry.TryGetDescriptor(Id)!;
-            Check(updated.PluginDirectory == legacy.Folder && updated.ExecutionHash == before.ExecutionHash,
-                "D03 late legacy install and same-time edit reach the correct watcher");
+            ReplaceAtSameTime(current.UiPath, Layout.Replace("\"q\"", "\"b\""));
+            await UntilAsync(() => registry.TryGetDescriptor(Id) is { } updated && updated.ContentHash != before.ContentHash);
+            Check(registry.TryGetDescriptor(Id)?.ExecutionHash == before.ExecutionHash,
+                "D03 root reattachment observes a same-size, same-time layout edit");
 
-            string hidden = Path.Combine(temp, "old-hidden");
-            Directory.Move(legacy.Root, hidden);
-            await UntilAsync(() => registry.TryGetPluginProvider(Id) is null);
-            Directory.Move(hidden, legacy.Root);
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
-            Check(registry.TryGetDescriptor(Id)?.ContentHash == updated.ContentHash, "D03 root rename detaches and reattaches the legacy watcher");
-
-            var staged = new Package(temp, "staged");
-            staged.Write(Manifest().Replace("Fixture", "Z current"));
-            string renamed = Path.Combine(current.Root, "wrapper");
-            Directory.Move(staged.Folder, renamed);
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == renamed);
-            Check(registry.GetPluginDescriptors().Single(d => d.PluginDirectory == legacy.Folder).Status ==
-                MusicSourceProviderStatus.DuplicateId, "D03 current root wins over an exact legacy folder name");
-            string broken = Path.Combine(renamed, "source.js");
-            File.WriteAllText(broken, "export function broken(");
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
-            Check(registry.TryGetPluginProvider(Id) is not null, "D03 an incomplete copy cannot hide the working legacy package");
-            File.WriteAllText(broken, Script);
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == renamed);
-            Directory.Move(renamed, staged.Folder);
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
-            Check(registry.TryGetDescriptor(Id)?.ContentHash == updated.ContentHash,
-                "D03 removal promotes the intact legacy copy");
+            File.WriteAllText(current.ScriptPath, "export function broken(");
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.Status == MusicSourceProviderStatus.ManifestInvalid);
+            Check(registry.TryGetPluginProvider(Id) is null, "D03 broken current code cannot fall back to an old copy");
+            File.WriteAllText(current.ScriptPath, Script);
+            await UntilAsync(() => registry.TryGetPluginProvider(Id) is not null);
+            await MoveFixtureAsync(current.Folder, Path.Combine(temp, "removed"));
+            await UntilAsync(() => registry.TryGetDescriptor(Id) is null);
+            Check(registry.TryGetPluginProvider(Id) is null && File.Exists(old.ScriptPath),
+                "D03 uninstall does not activate or move an old copy");
         }
         finally { await service.ShutdownAsync(); }
 
-        string oldState = Path.Combine(legacy.Root, ".state");
-        var execution = new SourcePluginScanner(Host).Scan(legacy.Root).Payloads[Id].Descriptor.ExecutionHash!;
-        new SourcePluginQuarantineStore(oldState).Quarantine(Id, execution, "legacy crash");
-        current.Write(Manifest().Replace("Fixture", "Z current"));
-        using var restart = new MusicSourcePluginService(registry, logger, current.Root, Host, Directory.GetDirectories, legacy.Root);
+        current.Write();
+        string execution = new SourcePluginScanner(Host).Scan(current.Root).Payloads[Id].Descriptor.ExecutionHash!;
+        string oldState = Path.Combine(old.Root, ".state");
+        var oldStore = new SourcePluginQuarantineStore(oldState);
+        oldStore.Quarantine(Id, execution, "old crash");
+        oldStore.BeginProbe(Id, execution);
+        var previous = SnapshotOldState();
+        Check(previous.Length == 2, "D03 old quarantine and pending probe fixtures exist");
+        using var restart = new MusicSourcePluginService(registry, logger, current.Root, Host);
         await restart.StartAsync();
         try
         {
             await restart.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            Check(registry.TryGetDescriptor(Id) is { Status: MusicSourceProviderStatus.Quarantined } blocked &&
-                blocked.PluginDirectory == current.Folder && registry.TryGetPluginProvider(Id) is null,
-                "D03 a current copy of quarantined code retains legacy isolation");
+            Check(restart.StartupQuarantinedEntry is null && registry.TryGetPluginProvider(Id) is not null &&
+                registry.GetPluginDescriptors().Single().PluginDirectory == current.Folder,
+                "D03 old quarantine and crash probes cannot block the same execution in Plugins/Sources");
         }
         finally { await restart.ShutdownAsync(); }
 
-        current.Write(script: Script + "\n// different execution");
-        string currentState = Path.Combine(current.Root, ".state");
-        string changed = new SourcePluginScanner(Host).Scan(current.Root).Payloads[Id].Descriptor.ExecutionHash!;
-        new SourcePluginQuarantineStore(currentState).BeginProbe(Id, changed);
-        using var both = new MusicSourcePluginService(registry, logger, current.Root, Host, Directory.GetDirectories, legacy.Root);
-        await both.StartAsync();
+        string state = Path.Combine(current.Root, ".state");
+        new SourcePluginQuarantineStore(state).BeginProbe(Id, execution);
+        using var blocked = new MusicSourcePluginService(registry, logger, current.Root, Host);
+        await blocked.StartAsync();
         try
         {
-            await both.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
-            Check(both.StartupQuarantinedEntry?.ContentHash == changed && registry.TryGetPluginProvider(Id) is null,
-                "D03 a legacy state folder does not mask a current crash probe");
-            Directory.Move(current.Folder, Path.Combine(temp, "removed"));
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
-            Check(registry.TryGetDescriptor(Id)?.Status == MusicSourceProviderStatus.Quarantined,
-                "D03 removing current package does not bypass legacy quarantine");
+            await blocked.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(blocked.StartupQuarantinedEntry?.ContentHash == execution && registry.TryGetPluginProvider(Id) is null &&
+                registry.TryGetDescriptor(Id)?.Status == MusicSourceProviderStatus.Quarantined,
+                "D03 only the current crash probe quarantines the package, without activating another copy");
         }
-        finally { await both.ShutdownAsync(); }
+        finally { await blocked.ShutdownAsync(); }
+        Check(previous.SequenceEqual(SnapshotOldState()), "D03 old state files and probe timestamps remain untouched");
+
+        (string Path, DateTime Stamp, string Text)[] SnapshotOldState() =>
+            Directory.GetFiles(oldState, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                .Select(file => (file, File.GetLastWriteTimeUtc(file), File.ReadAllText(file))).ToArray();
     }
 
     private static async Task WatchAsync(Package p)

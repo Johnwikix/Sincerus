@@ -14,15 +14,6 @@ namespace WinUIMusicPlayer.Services.SourcePlugins;
 /// </summary>
 public sealed class SourcePluginQuarantineStore(string stateDirectory)
 {
-    // New probes are always written to the primary directory. Honor both histories,
-    // including an old installation restored after the current one was first used.
-    private readonly SourcePluginQuarantineStore? _legacy;
-    internal SourcePluginQuarantineStore(PluginSearchRoots roots) : this(roots.StateDirectory)
-    {
-        if (roots.LegacyStateDirectory is { } legacy)
-            _legacy = new(legacy);
-    }
-
     private readonly object _gate = new();
     private SourcePluginQuarantineState? _cachedState;
     private long _cachedStateWriteTicks = -1;
@@ -39,13 +30,6 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
     private string QuarantinePath => Path.Combine(stateDirectory, "quarantine.json");
 
     public SourcePluginQuarantineEntry? CheckPreviousCrashOnStartup()
-    {
-        var current = RecoverHere();
-        var legacy = _legacy?.RecoverHere();
-        return current ?? legacy;
-    }
-
-    private SourcePluginQuarantineEntry? RecoverHere()
     {
         lock (_gate)
         {
@@ -144,11 +128,7 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
         }
     }
 
-    public bool IsQuarantined(string pluginId, string contentHash, out string? reason) =>
-        IsQuarantinedHere(pluginId, contentHash, out reason) ||
-        (_legacy is not null && _legacy.IsQuarantinedHere(pluginId, contentHash, out reason));
-
-    private bool IsQuarantinedHere(string pluginId, string contentHash, out string? reason)
+    public bool IsQuarantined(string pluginId, string contentHash, out string? reason)
     {
         lock (_gate)
         {
@@ -176,7 +156,6 @@ public sealed class SourcePluginQuarantineStore(string stateDirectory)
     // Only a verified v1/v2 snapshot can establish the execution identity behind an old content hash.
     internal void RecognizeLegacy(string id, string hash, string executionHash)
     {
-        _legacy?.RecognizeLegacy(id, hash, executionHash);
         lock (_gate)
         {
             var prior = ReadStateUnsafe().Entries.FirstOrDefault(e => e.PluginId == id && e.ContentHash == hash);

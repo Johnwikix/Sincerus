@@ -1,3 +1,8 @@
+## 2026-12-31 停止读取旧插件目录
+
+- `Services/SourcePlugins`、`Services/Shaders`、`Services/Automation/SavedShaders.cs` 仅从 `Plugins\Sources` 和 `Plugins\Shaders` 加载音乐来源、背景着色器及各自的隔离记录。
+- 旧 `SourcePlugins`、`ShaderBackgrounds` 目录及其内容原样保留，不自动迁移。要继续使用旧目录中的插件，请将所需插件文件夹放入对应的新目录。
+
 ## 2026-12-31 修复插件兼容性、歌词重试与音效预设同步
 
 - `Services/PluginDirectoryWatchers.cs`、`Services/SourcePlugins`、`Services/Shaders` 在目录改名或文件保留时间戳时仍能热加载。未装完的同 ID 插件不再遮住可用旧版，播放器和命令行均检查新旧两份隔离记录。

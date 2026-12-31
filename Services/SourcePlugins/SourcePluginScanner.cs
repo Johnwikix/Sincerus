@@ -69,8 +69,6 @@ internal sealed partial class SourcePluginScanner(
     SourcePluginQuarantineStore? quarantineStore = null,
     Func<string, string[]>? enumerateRoot = null)
 {
-    internal string? LegacyRootDirectory { get; init; }
-
     public const int MaxPluginFolders = 64;
     public const int MaxFilesPerPlugin = 32;
     public const int MaxDirsPerPlugin = 16;
@@ -87,31 +85,26 @@ internal sealed partial class SourcePluginScanner(
     {
         var nextSnapshot = new Dictionary<string, ScannedSourcePluginEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
-        bool hasRetryableIo = false;
 
         if (quarantineStore is not null && previousSnapshot is not null)
             foreach (var previous in previousSnapshot.Values)
                 if (previous.LegacyExecutionHash is not null && previous.Descriptor.ContentHash is { } legacy)
                     quarantineStore.RecognizeLegacy(previous.Descriptor.Id, legacy, previous.LegacyExecutionHash);
 
-        var roots = new PluginSearchRoots(rootDirectory, LegacyRootDirectory);
-        int scanned = 0;
-
-        void RetainBusyRoot(string root)
+        string[] folders = PluginDirectories.ReadFolders(rootDirectory, out bool hasRetryableIo, enumerateRoot);
+        if (hasRetryableIo && previousSnapshot is not null)
         {
-            hasRetryableIo = true;
-            if (previousSnapshot is null) return;
             foreach (var prev in previousSnapshot.Values)
             {
-                if (scanned >= MaxPluginFolders) break;
-                if (!PluginSearchRoots.Contains(root, prev.FolderPath)) continue;
+                if (candidates.Count >= MaxPluginFolders) break;
+                if (!PluginDirectories.Contains(rootDirectory, prev.FolderPath)) continue;
                 candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
                 nextSnapshot[prev.FolderPath] = prev;
-                scanned++;
             }
         }
 
-        foreach (string topDir in roots.Enumerate(enumerateRoot ?? Directory.GetDirectories, RetainBusyRoot))
+        int scanned = 0;
+        foreach (string topDir in folders)
         {
             token.ThrowIfCancellationRequested();
             if (scanned >= MaxPluginFolders) break;
@@ -294,7 +287,6 @@ internal sealed partial class SourcePluginScanner(
                 // An incomplete copy must not hide a usable installation. A quarantined
                 // package still owns its ID so a duplicate cannot sidestep quarantine.
                 .OrderByDescending(c => c.Entry.Descriptor.Status is MusicSourceProviderStatus.Ready or MusicSourceProviderStatus.Quarantined)
-                .ThenBy(c => LegacyRootDirectory is { } legacy && PluginSearchRoots.Contains(legacy, c.Entry.FolderPath))
                 .ThenByDescending(c => string.Equals(Path.GetFileName(c.Entry.FolderPath), c.Entry.Descriptor.Id, StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(c => c.Entry.Descriptor.Status == MusicSourceProviderStatus.Ready)
                 .ThenByDescending(c => c.NewestWriteUtc)

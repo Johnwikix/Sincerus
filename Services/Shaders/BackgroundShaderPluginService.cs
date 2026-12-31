@@ -66,8 +66,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
             logger,
             GetDefaultRootDirectory(),
             GetDefaultCacheDirectory(),
-            GetCurrentHostVersion(),
-            PluginDirectories.LegacyShaders)
+            GetCurrentHostVersion())
     {
     }
 
@@ -77,33 +76,18 @@ public sealed class BackgroundShaderPluginService : IDisposable
         string rootDirectory,
         string cacheDirectory,
         Version hostVersion)
-        : this(registry, logger, rootDirectory, cacheDirectory, hostVersion, null)
-    {
-    }
-
-    internal BackgroundShaderPluginService(
-        BackgroundShaderRegistry registry,
-        ILogger<BackgroundShaderPluginService> logger,
-        string rootDirectory,
-        string cacheDirectory,
-        Version hostVersion,
-        string? legacyRootDirectory)
     {
         _registry = registry;
         _logger = logger;
         _rootDirectory = rootDirectory;
         _cacheDirectory = cacheDirectory;
         _hostVersion = hostVersion;
-        var roots = new PluginSearchRoots(rootDirectory, legacyRootDirectory);
-        _watchers = new PluginDirectoryWatchers(roots, logger, ShaderDirectoryScanner.MaxPluginFolders, OnPluginChanged);
-        _quarantineStore = new ShaderQuarantineStore(roots);
+        _watchers = new PluginDirectoryWatchers(rootDirectory, logger, ShaderDirectoryScanner.MaxPluginFolders, OnPluginChanged);
+        _quarantineStore = new ShaderQuarantineStore(PluginDirectories.StateAt(rootDirectory));
         _scanner = new ShaderDirectoryScanner(
             _hostVersion,
             string.IsNullOrWhiteSpace(_cacheDirectory) ? null : new ShaderBytecodeCache(_cacheDirectory),
-            _quarantineStore)
-        {
-            LegacyRootDirectory = legacyRootDirectory
-        };
+            _quarantineStore);
     }
 
     public static string GetDefaultRootDirectory() => PluginDirectories.Shaders;

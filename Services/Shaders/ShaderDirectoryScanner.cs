@@ -40,8 +40,6 @@ public sealed record ShaderDirectoryScanResult(
 /// </summary>
 public sealed class ShaderDirectoryScanner
 {
-    internal string? LegacyRootDirectory { get; init; }
-
     public const int MaxPluginFolders = 128;
     public const int MaxFilesPerPlugin = 32;
     public const int MaxDirsPerPlugin = 64;
@@ -79,26 +77,21 @@ public sealed class ShaderDirectoryScanner
     {
         var nextSnapshot = new Dictionary<string, ScannedShaderEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
-        bool hasRetryableIo = false;
 
-        var roots = new PluginSearchRoots(rootDirectory, LegacyRootDirectory);
-        int scanned = 0;
-
-        void RetainBusyRoot(string root)
+        string[] folders = PluginDirectories.ReadFolders(rootDirectory, out bool hasRetryableIo);
+        if (hasRetryableIo && previousSnapshot is not null)
         {
-            hasRetryableIo = true;
-            if (previousSnapshot is null) return;
             foreach (var prev in previousSnapshot.Values)
             {
-                if (scanned >= MaxPluginFolders) break;
-                if (!PluginSearchRoots.Contains(root, prev.FolderPath)) continue;
+                if (candidates.Count >= MaxPluginFolders) break;
+                if (!PluginDirectories.Contains(rootDirectory, prev.FolderPath)) continue;
                 candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
                 nextSnapshot[prev.FolderPath] = prev;
-                scanned++;
             }
         }
 
-        foreach (string topDir in roots.Enumerate(Directory.GetDirectories, RetainBusyRoot))
+        int scanned = 0;
+        foreach (string topDir in folders)
         {
             token.ThrowIfCancellationRequested();
             if (scanned >= MaxPluginFolders)
@@ -274,7 +267,6 @@ public sealed class ShaderDirectoryScanner
                 // An incomplete copy must not hide a usable installation. A quarantined
                 // package still owns its ID so a duplicate cannot sidestep quarantine.
                 .OrderByDescending(c => c.Entry.Descriptor.Status is BackgroundShaderStatus.Ready or BackgroundShaderStatus.Quarantined)
-                .ThenBy(c => LegacyRootDirectory is { } legacy && PluginSearchRoots.Contains(legacy, c.Entry.FolderPath))
                 .ThenByDescending(c => string.Equals(Path.GetFileName(c.Entry.FolderPath), c.Entry.Descriptor.Id, StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(c => c.Entry.Descriptor.Status == BackgroundShaderStatus.Ready)
                 .ThenByDescending(c => c.NewestWriteUtc)

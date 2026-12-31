@@ -47,22 +47,13 @@ internal static class SavedShaders
         var descriptors = new List<BackgroundShaderDescriptor>(BackgroundShaderCatalog.BuiltIns());
         if (LibraryLocation.ForUser(local).Documents is { } library)
         {
-            string playerDirectory = Path.GetDirectoryName(library)!;
-            var roots = new PluginSearchRoots(PluginDirectories.ShadersAt(playerDirectory),
-                PluginDirectories.LegacyShadersAt(playerDirectory));
-            void ValidateState(string directory)
-            {
-                string quarantine = Path.Combine(directory, "quarantine.json");
-                if (LibraryLocation.IsLocalFile(quarantine, local) && new FileInfo(quarantine).Length > 2 * 1024 * 1024)
-                    throw new InvalidDataException("payload_too_large");
-            }
-            ValidateState(roots.StateDirectory);
-            if (roots.LegacyStateDirectory is { } legacyState) ValidateState(legacyState);
-            var scanner = new ShaderDirectoryScanner(HostVersion(), quarantineStore: new ShaderQuarantineStore(roots), staticOnly: true)
-            {
-                LegacyRootDirectory = roots.Legacy
-            };
-            var result = scanner.Scan(roots.Primary, token: token);
+            string root = PluginDirectories.ShadersAt(Path.GetDirectoryName(library)!);
+            string state = PluginDirectories.StateAt(root);
+            string quarantine = Path.Combine(state, "quarantine.json");
+            if (LibraryLocation.IsLocalFile(quarantine, local) && new FileInfo(quarantine).Length > 2 * 1024 * 1024)
+                throw new InvalidDataException("payload_too_large");
+            var scanner = new ShaderDirectoryScanner(HostVersion(), quarantineStore: new ShaderQuarantineStore(state), staticOnly: true);
+            var result = scanner.Scan(root, token: token);
             if (result.HasRetryableIoErrors) throw new IOException("shader_directory_busy");
             descriptors.AddRange(result.Descriptors);
         }

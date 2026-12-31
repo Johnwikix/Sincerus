@@ -13,15 +13,6 @@ namespace WinUIMusicPlayer.Services.Shaders;
 /// </summary>
 public sealed class ShaderQuarantineStore(string stateDirectory)
 {
-    // New probes are always written to the primary directory. Honor both histories,
-    // including an old installation restored after the current one was first used.
-    private readonly ShaderQuarantineStore? _legacy;
-    internal ShaderQuarantineStore(PluginSearchRoots roots) : this(roots.StateDirectory)
-    {
-        if (roots.LegacyStateDirectory is { } legacy)
-            _legacy = new(legacy);
-    }
-
     private readonly object _gate = new();
     private ShaderQuarantineState? _cachedState;
     private long _cachedStateWriteTicks = -1;
@@ -30,13 +21,6 @@ public sealed class ShaderQuarantineStore(string stateDirectory)
     private string QuarantinePath => Path.Combine(stateDirectory, "quarantine.json");
 
     public ShaderQuarantineEntry? CheckPreviousCrashOnStartup()
-    {
-        var current = RecoverHere();
-        var legacy = _legacy?.RecoverHere();
-        return current ?? legacy;
-    }
-
-    private ShaderQuarantineEntry? RecoverHere()
     {
         lock (_gate)
         {
@@ -116,11 +100,7 @@ public sealed class ShaderQuarantineStore(string stateDirectory)
         }
     }
 
-    public bool IsQuarantined(string pluginId, string contentHash, out string? reason) =>
-        IsQuarantinedHere(pluginId, contentHash, out reason) ||
-        (_legacy is not null && _legacy.IsQuarantinedHere(pluginId, contentHash, out reason));
-
-    private bool IsQuarantinedHere(string pluginId, string contentHash, out string? reason)
+    public bool IsQuarantined(string pluginId, string contentHash, out string? reason)
     {
         lock (_gate)
         {

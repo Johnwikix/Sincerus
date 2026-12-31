@@ -65,8 +65,7 @@ public sealed class MusicSourcePluginService : IDisposable
     public MusicSourcePluginService(
         MusicSourceProviderRegistry registry,
         ILogger<MusicSourcePluginService> logger)
-        : this(registry, logger, GetDefaultRootDirectory(), GetCurrentHostVersion(),
-            Directory.GetDirectories, PluginDirectories.LegacySources)
+        : this(registry, logger, GetDefaultRootDirectory(), GetCurrentHostVersion())
     {
     }
 
@@ -80,19 +79,15 @@ public sealed class MusicSourcePluginService : IDisposable
     }
 
     internal MusicSourcePluginService(MusicSourceProviderRegistry registry, ILogger<MusicSourcePluginService> logger,
-        string rootDirectory, Version hostVersion, Func<string, string[]> enumerateRoot, string? legacyRootDirectory = null)
+        string rootDirectory, Version hostVersion, Func<string, string[]> enumerateRoot)
     {
         _registry = registry;
         _logger = logger;
         _rootDirectory = rootDirectory;
         _hostVersion = hostVersion;
-        var roots = new PluginSearchRoots(rootDirectory, legacyRootDirectory);
-        _watchers = new PluginDirectoryWatchers(roots, logger, SourcePluginScanner.MaxPluginFolders, OnPluginChanged);
-        _quarantineStore = new SourcePluginQuarantineStore(roots);
-        _scanner = new SourcePluginScanner(_hostVersion, _quarantineStore, enumerateRoot)
-        {
-            LegacyRootDirectory = legacyRootDirectory
-        };
+        _watchers = new PluginDirectoryWatchers(rootDirectory, logger, SourcePluginScanner.MaxPluginFolders, OnPluginChanged);
+        _quarantineStore = new SourcePluginQuarantineStore(PluginDirectories.StateAt(rootDirectory));
+        _scanner = new SourcePluginScanner(_hostVersion, _quarantineStore, enumerateRoot);
         _httpProxy = new HostHttpProxy();
         _runtimePool = new JintPluginRuntimePool(
             _httpProxy,

@@ -404,7 +404,7 @@ Add-AppxPackage -Register "$layout\AppxManifest.xml"
 - 用户数据：`%userprofile%\documents\OriginalSoundPlayer`
 - 所有[插件](docs/PluginGuide.md)统一放在 `%userprofile%\Documents\OriginalSoundPlayer\Plugins` 下。按类型选择 `Lyrics`（自动歌词）、[`Audio`（音效）](docs/AudioPluginGuide.md)、[`Sources`（音乐来源）](docs/MusicSourcePluginGuide.md) 或 [`Shaders`（背景着色器）](docs/ShaderBackgroundPluginGuide.md)。
   - [音效示例](docs/AudioPluginSamples/) 包括四个独立插件（耳机测量、目标曲线、个人均衡器、快速音效）和 [Studio 综合插件](docs/AudioPluginSamples/studio/)。将所需示例的整个文件夹复制到 `Plugins\Audio` 下并重启播放器，五个示例可以同时使用。
-- 播放器仍会读取并监听 `OriginalSoundPlayer` 下的 `SourcePlugins` 和 `ShaderBackgrounds`，无需手动迁移。同类型插件 ID 重复时，优先使用新目录中的副本。
+- 从旧版升级时，请将 `OriginalSoundPlayer\SourcePlugins` 中需要的插件文件夹复制到 `OriginalSoundPlayer\Plugins\Sources`，将 `OriginalSoundPlayer\ShaderBackgrounds` 中需要的插件文件夹复制到 `OriginalSoundPlayer\Plugins\Shaders`。播放器只读取新目录，不会自动迁移文件。详见[升级说明](docs/PluginGuide.md#从旧版升级)。
 - 响度分析缓存：`%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache`（Store 打包安装时经 MSIX 虚拟化重定向至 `%LOCALAPPDATA%\Packages\<包家族名>\LocalCache\Local\` 下的同名目录）
 
 ### 曲库迁移备份与恢复

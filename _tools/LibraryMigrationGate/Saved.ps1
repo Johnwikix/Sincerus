@@ -5,8 +5,8 @@ if ($cli -notmatch '^sincerus-query-[0-9a-f]{12}\.exe$' -or $cli -ne "sincerus-q
 $settingDir = "$testDocuments\OriginalSoundPlayer\Settings"
 $file = "$settingDir\Settings.json"
 $audio = "$settingDir\AudioSettings.json"
-$plugins = "$testDocuments\OriginalSoundPlayer\ShaderBackgrounds"
-$newShaders = "$testDocuments\OriginalSoundPlayer\Plugins\Shaders"
+$plugins = "$testDocuments\OriginalSoundPlayer\Plugins\Shaders"
+$ignoredShaders = "$testDocuments\OriginalSoundPlayer\ShaderBackgrounds"
 $readSaved = @('settings','get','--keys','general.defaultEntry,general.defaultPlayList,general.language,audio.latency,dsp.enabled','--view','saved')
 $check = @('shaders','diagnostics','--static')
 function Assert-ShaderPrivacy($data) {
@@ -23,7 +23,7 @@ Assert-ShaderPrivacy (Invoke-Query 'online' @('shaders','diagnostics')).shaders
 $missing = (Invoke-Query 'online' $readSaved).settings
 Assert-Fixture ($missing.items[0].unavailableReason -eq 'not_saved' -and !(Test-Path -LiteralPath $settingDir)) 'Read created settings'
 $null = Invoke-Query 'online' $check
-Assert-Fixture (!(Test-Path -LiteralPath $plugins) -and !(Test-Path -LiteralPath $newShaders)) 'Static diagnostics created a plugin directory'
+Assert-Fixture (!(Test-Path -LiteralPath $plugins) -and !(Test-Path -LiteralPath $ignoredShaders)) 'Static diagnostics created a plugin directory'
 Set-PlayerState '2' '2'
 $raw = Invoke-Query 'online' @('shaders','diagnostics')
 Assert-Fixture ($raw.shaders.diagnostics[0].errorMessage -match 'private-error') 'Fixture lacks a path-bearing error'
@@ -42,6 +42,13 @@ $defaults.BackgroundShaderParams=@{'test.example'=@{speed=0.75}}
 [IO.File]::WriteAllText($file,($defaults | ConvertTo-Json -Depth 64))
 [IO.File]::WriteAllText($audio,'{"SchemaVersion":1,"Revision":2,"Preferences":{"Latency":450,"Dsp":{"IsEnabled":false}}}')
 $shaderManifest = '{"schemaVersion":1,"version":"1.0","minHostVersion":"1.0.0","id":"test.example","name":{"default":"Example","zh-CN":"样例"},"entry":"shader.hlsl","parameters":[{"key":"speed","type":"slider","min":0,"max":1,"default":0.5,"step":0.01}]}'
+$null = [IO.Directory]::CreateDirectory("$ignoredShaders\Old")
+[IO.File]::WriteAllText("$ignoredShaders\Old\manifest.json",$shaderManifest.Replace('shader.hlsl','missing.hlsl'))
+[IO.File]::WriteAllText("$ignoredShaders\Old\shader.hlsl",'deliberately not a shader')
+$oldOnly = (Invoke-Query 'online' $check).shaders
+Assert-Fixture ($oldOnly.diagnostics.Count -eq 0 -and !(Test-Path -LiteralPath $plugins) -and
+    !(Test-Path -LiteralPath "$ignoredShaders\.state")) 'Static inspection reported or migrated an old invalid shader'
+[IO.File]::WriteAllText("$ignoredShaders\Old\manifest.json",$shaderManifest)
 foreach ($leaf in 'Valid','Invalid') { $null = [IO.Directory]::CreateDirectory("$plugins\$leaf") }
 [IO.File]::WriteAllText("$plugins\Valid\manifest.json",$shaderManifest)
 [IO.File]::WriteAllText("$plugins\Valid\shader.hlsl",'deliberately not a shader')
@@ -70,31 +77,28 @@ $list = (Invoke-Query 'offline' @('shaders','list')).shaders
 Assert-Fixture ($list.shaders.Count -eq 7 -and $list.activeShaderId -eq 'test.example' -and
     $list.runtimeStatus -eq 'unknown' -and $list.shaders.status -notcontains 'Ready') 'Saved shader list claimed runtime status'
 $plugin = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
-Assert-Fixture ($plugin.status -eq 'ManifestValid' -and $plugin.parameters[0].currentValue -eq 0.75 -and
+Assert-Fixture ($plugin.status -eq 'ManifestValid' -and $plugin.folderName -eq 'Valid' -and $plugin.parameters[0].currentValue -eq 0.75 -and
     !(Test-Path -LiteralPath "$plugins\.state")) 'Static inspector wrote state, compiled or lost saved params'
+$null = [IO.Directory]::CreateDirectory("$ignoredShaders\.state")
+$oldQuarantine = "$ignoredShaders\.state\quarantine.json"
+[IO.File]::WriteAllText($oldQuarantine,(@{entries=@(@{pluginId='test.example';contentHash=$plugin.contentHash;reason=$file})} | ConvertTo-Json -Depth 8))
+$oldHash = (Get-FileHash -LiteralPath $oldQuarantine).Hash
+$current = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
+Assert-Fixture ($current.status -eq 'ManifestValid' -and $current.folderName -eq 'Valid' -and
+    !(Test-Path -LiteralPath "$plugins\.state")) 'Old shader quarantine affected or migrated into Plugins/Shaders'
 $null = [IO.Directory]::CreateDirectory("$plugins\.state")
 [IO.File]::WriteAllText("$plugins\.state\quarantine.json",(@{entries=@(@{pluginId='test.example';contentHash=$plugin.contentHash;reason=$file})} | ConvertTo-Json -Depth 8))
 $diagnostics = (Invoke-Query 'offline' $check).shaders
 Assert-Fixture ($diagnostics.diagnostics.status -contains 'Quarantined' -and
     ($diagnostics | ConvertTo-Json -Depth 8) -notmatch 'Settings.json') 'Incorrect quarantine result'
-$null = [IO.Directory]::CreateDirectory("$newShaders\New")
-[IO.File]::WriteAllText("$newShaders\New\manifest.json",$shaderManifest)
-[IO.File]::WriteAllText("$newShaders\New\shader.hlsl",'deliberately not a shader')
-$copied = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
-Assert-Fixture ($copied.folderName -eq 'New' -and $copied.status -eq 'Quarantined') 'Copy bypassed legacy quarantine'
-[IO.File]::WriteAllText("$newShaders\New\manifest.json",$shaderManifest.Replace('Example','Z new').Replace('样例','新版本'))
-$newPlugin = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
-$both = (Invoke-Query 'offline' $check).shaders.diagnostics
-Assert-Fixture ($newPlugin.status -eq 'ManifestValid' -and $newPlugin.folderName -eq 'New' -and
-    $both.status -contains 'DuplicateId' -and $both.status -contains 'ManifestInvalid' -and
-    !(Test-Path -LiteralPath "$newShaders\.state")) 'Expected read-only inspection of both roots and new copy priority'
-$null = [IO.Directory]::CreateDirectory("$newShaders\.state")
-[IO.File]::WriteAllText("$newShaders\.state\quarantine.json",(@{entries=@(@{pluginId='test.example';contentHash=$newPlugin.contentHash;reason=$file})} | ConvertTo-Json -Depth 8))
-$blockedCopy = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
-Assert-Fixture ($blockedCopy.status -eq 'Quarantined' -and $blockedCopy.folderName -eq 'New') 'Legacy state hid a current quarantine'
-[IO.File]::WriteAllText("$newShaders\New\manifest.json",$shaderManifest.Replace('shader.hlsl','missing.hlsl'))
-$legacyCopy = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
-Assert-Fixture ($legacyCopy.status -eq 'Quarantined' -and $legacyCopy.folderName -eq 'Valid') 'An incomplete package hid a legacy quarantine'
+[IO.File]::WriteAllText("$plugins\Valid\manifest.json",$shaderManifest.Replace('shader.hlsl','missing.hlsl'))
+$broken = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
+Assert-Fixture ($broken.status -eq 'ManifestInvalid' -and $broken.folderName -eq 'Valid') 'A broken shader fell back to the old directory'
+[IO.Directory]::Move("$plugins\Valid","$testDocuments\removed-shader")
+$null = Invoke-Query 'offline' @('shaders','get','test.example') 'not_found'
+$remaining = (Invoke-Query 'offline' @('shaders','list')).shaders
+Assert-Fixture ($remaining.shaders.id -notcontains 'test.example' -and (Test-Path -LiteralPath "$ignoredShaders\Old\manifest.json") -and
+    (Get-FileHash -LiteralPath $oldQuarantine).Hash -eq $oldHash) 'Static shader inspection used or changed the old installation'
 $null = Invoke-Query 'offline' @('settings','set','general.defaultEntry','invalid') 'invalid_arguments'
 $null = Invoke-Query 'offline' @('settings','set','general.defaultEntry','Stats','--dry-run')
 $blocked = Invoke-Query 'offline' @('settings','reset','--category','general') 'online_required'

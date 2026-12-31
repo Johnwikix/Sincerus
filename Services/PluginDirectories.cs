@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.IO;
 
@@ -13,12 +14,36 @@ internal static class PluginDirectories
     internal static string Shaders => ShadersAt(PlayerDirectory);
     internal static string Lyrics => Path.Combine(Root, "Lyrics");
     internal static string Audio => AudioAt(PlayerDirectory);
-    internal static string LegacySources => Path.Combine(PlayerDirectory, "SourcePlugins");
-    internal static string LegacyShaders => LegacyShadersAt(PlayerDirectory);
 
     internal static string ShadersAt(string playerDirectory) => Path.Combine(playerDirectory, "Plugins", "Shaders");
     internal static string AudioAt(string playerDirectory) => Path.Combine(playerDirectory, "Plugins", "Audio");
-    internal static string LegacyShadersAt(string playerDirectory) => Path.Combine(playerDirectory, "ShaderBackgrounds");
+    internal static string StateAt(string root) => Path.Combine(root, ".state");
+
+    // Busy directories can reuse their last snapshot. Missing or denied directories must retire it.
+    internal static string[] ReadFolders(string root, out bool busy, Func<string, string[]>? enumerate = null)
+    {
+        busy = false;
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return [];
+        try
+        {
+            if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return [];
+            string[] folders = enumerate is null ? Directory.GetDirectories(root) : enumerate(root);
+            Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
+            return folders;
+        }
+        catch (DirectoryNotFoundException) { return []; }
+        catch (UnauthorizedAccessException) { return []; }
+        catch (IOException)
+        {
+            busy = true;
+            return [];
+        }
+    }
+
+    internal static bool Contains(string root, string folder) =>
+        folder.Length > root.Length &&
+        folder.StartsWith(root, StringComparison.OrdinalIgnoreCase) &&
+        (Path.EndsInDirectorySeparator(root) || folder[root.Length] is '\\' or '/');
 
     internal static void EnsureCreated()
     {

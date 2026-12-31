@@ -6,18 +6,16 @@ using Microsoft.Extensions.Logging;
 
 namespace WinUIMusicPlayer.Services;
 
-/// <summary>每个根目录独立重建监听。旧目录不存在时只监听父目录中的同名目录，不创建旧目录。</summary>
+/// <summary>监听插件内容及父目录中的同名目录项，在插件根目录被替换后重新连接。</summary>
 internal sealed class PluginDirectoryWatchers(
-    PluginSearchRoots roots,
+    string rootDirectory,
     ILogger logger,
     int maxDirtyFolders,
     Action<bool> changed) : IDisposable
 {
     private readonly object _gate = new();
-    private FileSystemWatcher? _primary;
-    private FileSystemWatcher? _legacy;
-    private FileSystemWatcher? _primaryParent;
-    private FileSystemWatcher? _legacyParent;
+    private FileSystemWatcher? _contents;
+    private FileSystemWatcher? _parent;
     private readonly HashSet<string> _dirty = new(StringComparer.OrdinalIgnoreCase);
     private bool _rescanAll;
     private long _sequence;
@@ -46,7 +44,7 @@ internal sealed class PluginDirectoryWatchers(
         }
     }
 
-    private void MarkDirty(string root, string? relative)
+    private void MarkDirty(string? relative)
     {
         if (_rescanAll) return;
         if (relative is not null && _dirty.Count < maxDirtyFolders)
@@ -54,7 +52,7 @@ internal sealed class PluginDirectoryWatchers(
             int slash = relative.AsSpan().IndexOfAny(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             if (relative.Length > 0 && !Path.IsPathRooted(relative) && !relative.StartsWith("..", StringComparison.Ordinal))
             {
-                _dirty.Add(Path.Combine(root, slash < 0 ? relative : relative[..slash]));
+                _dirty.Add(Path.Combine(rootDirectory, slash < 0 ? relative : relative[..slash]));
                 return;
             }
         }
@@ -66,20 +64,15 @@ internal sealed class PluginDirectoryWatchers(
         lock (_gate)
         {
             if (_disposed) return;
-            Ensure(ref _primaryParent, roots.Primary, parent: true);
-            Ensure(ref _primary, roots.Primary);
-            if (roots.Legacy is { } legacy)
-            {
-                Ensure(ref _legacyParent, legacy, parent: true);
-                Ensure(ref _legacy, legacy);
-            }
+            Ensure(ref _parent, parent: true);
+            Ensure(ref _contents, parent: false);
         }
     }
 
-    private void Ensure(ref FileSystemWatcher? active, string root, bool parent = false)
+    private void Ensure(ref FileSystemWatcher? active, bool parent)
     {
         if (active is not null) return;
-        string? directory = parent ? Path.GetDirectoryName(root) : root;
+        string? directory = parent ? Path.GetDirectoryName(rootDirectory) : rootDirectory;
         if (directory is null || !Directory.Exists(directory)) return;
         try
         {
@@ -92,7 +85,7 @@ internal sealed class PluginDirectoryWatchers(
             }
             else
             {
-                active.Filter = Path.GetFileName(root);
+                active.Filter = Path.GetFileName(rootDirectory);
                 active.NotifyFilter = NotifyFilters.DirectoryName;
             }
             active.Changed += OnEvent;
@@ -105,7 +98,7 @@ internal sealed class PluginDirectoryWatchers(
         catch (Exception ex)
         {
             Stop(ref active);
-            logger.LogWarning(ex, "启动插件目录监听失败: {Path}", root);
+            logger.LogWarning(ex, "启动插件目录监听失败: {Path}", directory);
         }
     }
 
@@ -118,33 +111,35 @@ internal sealed class PluginDirectoryWatchers(
             if (_disposed) return;
             // A renamed directory handle follows the old object, even if another
             // directory immediately replaces it at the same path.
-            if (ReferenceEquals(sender, _primaryParent)) Stop(ref _primary);
-            else if (ReferenceEquals(sender, _legacyParent)) Stop(ref _legacy);
-            else if (!ReferenceEquals(sender, _primary) && !ReferenceEquals(sender, _legacy)) return;
+            if (ReferenceEquals(sender, _parent))
+            {
+                Stop(ref _contents);
+                _rescanAll = true;
+            }
+            else if (ReferenceEquals(sender, _contents))
+            {
+                if (previous is not null) MarkDirty(previous);
+                MarkDirty(e.Name);
+            }
+            else return;
             _sequence++;
-            var watcher = (FileSystemWatcher)sender;
-            if (!watcher.IncludeSubdirectories) _rescanAll = true;
-            var root = watcher.Path;
-            if (previous is not null) MarkDirty(root, previous);
-            MarkDirty(root, e.Name);
         }
         changed(false);
     }
 
     private static bool IsState(string? name) =>
         name is not null && (name.Equals(".state", StringComparison.OrdinalIgnoreCase) ||
-            PluginSearchRoots.Contains(".state", name));
+            PluginDirectories.Contains(".state", name));
 
     private void OnError(object sender, ErrorEventArgs e)
     {
         string path = ((FileSystemWatcher)sender).Path;
         lock (_gate)
         {
-            if (ReferenceEquals(sender, _primary)) Stop(ref _primary);
-            else if (ReferenceEquals(sender, _legacy)) Stop(ref _legacy);
-            else if (ReferenceEquals(sender, _primaryParent)) Stop(ref _primaryParent);
-            else if (ReferenceEquals(sender, _legacyParent)) Stop(ref _legacyParent);
-            else return;
+            if (ReferenceEquals(sender, _parent)) Stop(ref _parent);
+            else if (!ReferenceEquals(sender, _contents)) return;
+            // An overflow in the parent can hide a replacement of the watched directory.
+            Stop(ref _contents);
             _sequence++;
             _rescanAll = true;
         }
@@ -171,10 +166,8 @@ internal sealed class PluginDirectoryWatchers(
         lock (_gate)
         {
             _disposed = true;
-            Stop(ref _primaryParent);
-            Stop(ref _legacyParent);
-            Stop(ref _primary);
-            Stop(ref _legacy);
+            Stop(ref _parent);
+            Stop(ref _contents);
         }
     }
 }

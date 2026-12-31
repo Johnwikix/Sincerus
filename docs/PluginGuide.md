@@ -9,7 +9,20 @@
 | `Lyrics` | 自动匹配和手动搜索的在线歌词来源 | [清单示例](LyricsPluginSamples/lrclib-get/manifest.json) |
 | `Audio` | 耳机型号、目标曲线、均衡器和快速音效预设 | [音效开发指南与验证方法](AudioPluginGuide.md) · [全部音效示例](AudioPluginSamples/) |
 
-旧的 `OriginalSoundPlayer\SourcePlugins`、`OriginalSoundPlayer\ShaderBackgrounds` 仍可使用。应用同时扫描新旧目录，优先采用新目录的有效同 ID 插件，保留旧目录及已有隔离记录。音乐来源和背景着色器仍支持热加载。歌词和音效插件按需读取，增删或修改文件后请重启应用。
+音乐来源和背景着色器支持热加载。歌词和音效插件按需读取，增删或修改文件后请重启应用。
+
+## 从旧版升级
+
+播放器和命令行只从上述分类目录读取插件。旧目录不再参与扫描、监听或同 ID 回退，原有文件不会自动迁移或删除。
+
+在「文档」下的 `OriginalSoundPlayer` 中，将仍需使用的插件文件夹逐个复制到对应的新位置。保留插件文件夹内的清单、脚本和资源，不要把旧根目录整体套在新目录里。
+
+| 插件类型 | 原位置 | 新位置示例 |
+| --- | --- | --- |
+| 音乐来源 | `SourcePlugins\openlist` | `Plugins\Sources\openlist` |
+| 背景着色器 | `ShaderBackgrounds\aurora-palette` | `Plugins\Shaders\aurora-palette` |
+
+`Sources` 和 `Shaders` 下的 `.state` 由播放器管理。旧目录中的隔离记录和运行探针不会生效，请勿将 `.state` 当成插件复制。曾被隔离的插件请先确认故障已修复。
 
 ## 安装音效示例
 
