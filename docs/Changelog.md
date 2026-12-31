@@ -1,3 +1,7 @@
+## 2026-12-31 恢复在线音源的实时频谱
+
+- `DesktopLyrics/DesktopLyricsWindow.xaml.cs`、`ViewModel/Pages/PlayingDetailViewModel.cs` 让任务栏与播放详情页订阅远程曲目的实时频谱。沿用播放器的 PCM 分析结果，无需音源插件额外请求。
+
 ## 2026-12-31 修复点播队列恢复、底栏导航和在线歌单选择
 
 - `Services/RemotePlaybackService.cs` 区分恢复队列与活动会话。重启、断流和无缝切回本地后，首次播放可重新开流。

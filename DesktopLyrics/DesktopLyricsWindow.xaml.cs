@@ -332,12 +332,9 @@ namespace WinUIMusicPlayer.DesktopLyrics
         private void UpdateTaskbarSpectrumState()
         {
             if (_disposed || _mode != DesktopLyricsMode.Taskbar) return;
-            // Keep the request armed while a local track is selected. The
-            // command service replays it after an audio-process reconnect, and
-            // AudioPlayer emits frames only while a playable PCM stream is
-            // rendering, so paused/non-PCM sources do not produce FFT frames.
-            bool enabled = _isOverlayVisible &&
-                AppViewModel.CurrentPlayingMusic is { IsRemote: false };
+            // Local and remote sessions share the PCM render path. The engine decides
+            // whether the current output format can supply FFT frames.
+            bool enabled = _isOverlayVisible && AppViewModel.CurrentPlayingMusic is not null;
             if (_taskbarFftRequested == enabled) return;
             _taskbarFftRequested = enabled;
             PlayerService.SetFftEnabled(FftConsumer.Taskbar, enabled);
