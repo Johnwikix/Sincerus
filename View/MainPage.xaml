@@ -274,7 +274,7 @@
                                 x:Name="MusicInfoRow"
                                 Margin="12,0,0,0"
                                 HorizontalAlignment="Left"
-                                ColumnDefinitions="*,Auto,Auto">
+                                ColumnDefinitions="*,Auto,Auto,Auto">
                                 <TextBlock
                                     x:Name="MusicInfoTextBlock"
                                     Grid.Column="0"
@@ -290,6 +290,7 @@
                                     FontSize="7"
                                     IsTextScaleFactorEnabled="False"
                                     Music="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}" />
+                                <trackControls:DownloadBadge Grid.Column="3" Margin="6,0,0,0" Music="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                                 <FontIcon
                                     x:Name="RemoteSourceIcon"
                                     Grid.Column="2"
@@ -579,11 +580,11 @@
                         ItemsSource="{x:Bind ViewModel.AppViewModel.CurrentPlayingList, Mode=OneWay}">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="model:Music">
-                                <TextBlock
-                                    Margin="5"
-                                    VerticalAlignment="Center"
-                                    Text="{x:Bind Title, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis" />
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <trackControls:DownloadBadge x:Name="QueueDownloadBadge" x:Load="{x:Bind IsRemote, Mode=OneWay}" Margin="5,0,0,0" Music="{x:Bind Mode=OneWay}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                    <TextBlock Grid.Column="1" Margin="5" VerticalAlignment="Center"
+                                        Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>

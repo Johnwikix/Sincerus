@@ -14,7 +14,7 @@ namespace WinUIMusicPlayer.Services;
 // Keep only the selection and its identity while the user chooses a destination.
 // No session, credentials or expiring URLs are retained across the dialog.
 internal sealed record MusicDownloadPlan(int MusicId, int SourceId, string TrackId, SourceStamp Stamp,
-    string ProviderId, string FileName, IReadOnlyList<string> Qualities);
+    string ProviderId, string FileName, IReadOnlyList<string> Qualities, PluginDownloadStore? Store);
 
 internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDavLibraryService library)
 {
@@ -45,7 +45,7 @@ internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDav
         if (string.IsNullOrWhiteSpace(trackId)) return null;
 
         var plan = new MusicDownloadPlan(musicId, sourceId, trackId, SourceStamp.Capture(source, descriptor),
-            source.EffectiveProviderId, title, []);
+            source.EffectiveProviderId, title, [], PluginDownloadStore.For(source, descriptor, trackId));
         var session = await library.ConnectPluginSessionAsync(source, provider, ct).ConfigureAwait(false);
         await VerifyAsync(plan, ct).ConfigureAwait(false);
         var qualities = await provider.GetDownloadOptionsAsync(session, trackId, ct).ConfigureAwait(false);
@@ -90,10 +90,16 @@ internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDav
             : CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            return await MusicDownloadTransfer.SaveAsync(plan.Qualities, quality, folder, plan.FileName,
+            var saved = await MusicDownloadTransfer.SaveAsync(plan.Qualities, quality, folder, plan.FileName,
                 (q, ct) => provider.ResolveDownloadAsync(session, plan.TrackId, q, ct),
                 (media, ct) => provider.OpenDownloadAsync(session, media, ct),
                 ct => VerifyAsync(plan, ct), progress, linked.Token).ConfigureAwait(false);
+            if (plan.Store is { } store)
+            {
+                store.Remember(saved.FilePath);
+                library.NotifyDownloadSaved(store.ResourceId);
+            }
+            return saved;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && linked.IsCancellationRequested)
         {

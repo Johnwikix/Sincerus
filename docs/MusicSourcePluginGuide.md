@@ -96,6 +96,10 @@ export async function readLyrics(ctx, input)          // 可选：返回 { candi
 - 仅当当前档不可用但仍允许尝试下一档时，显式返回 `null`。鉴权、授权、网络或数据错误必须抛出异常或调用 `ctx.fail(...)`，不能返回 `null`。宿主不会用播放接口或其他来源补全下载。
 - [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。仅下载自己有权保存的文件。
 
+宿主在 `Plugins/Sources/.state/downloads/plugin-<插件 ID>-v1/` 下保存该插件上次选择的目录和下载记录。下载记录按来源配置及曲目标识隔离，同一首歌多次下载时使用最近一次成功保存的文件。路径不会传给脚本，下载操作也不会写入播放器曲库。更新脚本时请保留 `.state`。清除这些记录不会删除已下载的音频文件。
+
+播放时优先读取记录中的文件。文件丢失、大小或最后修改时间改变、账号配置不匹配时，回到原有的播放流程。没有记录的历史文件不会按名称推断。
+
 ### 播放错误、探活和日志
 
 - `resolveStream` 可用 `ctx.fail("TrackUnavailable")` 表示已核实当前曲目没有完整播放权限或不可用。播放器在队列内跳过该曲目。不能只凭 VIP 标签推断权限。

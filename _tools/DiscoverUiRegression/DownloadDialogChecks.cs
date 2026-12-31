@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WinUIMusicPlayer.View.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.View.SubView;
@@ -15,16 +17,8 @@ internal sealed partial class TestApp
         var shutdown = new ShutdownCoordinator(State.Lifecycle, NullLogger<ShutdownCoordinator>.Instance);
         Host.Add((MusicDownloadService)type.GetConstructors(InstanceMembers).Single().Invoke([backend, State.Lifecycle, shutdown]));
         int before = Calls.Total;
-        var operation = Model.DownloadCommand.ExecuteAsync(row);
-        MusicDownloadDialog? dialog = null;
-        await UntilAsync(() =>
-        {
-            dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)
-                .Where(p => p.Child is not null).SelectMany(p => Visible(p.Child)).OfType<MusicDownloadDialog>()
-                .FirstOrDefault(d => d.IsLoaded && d.ActualHeight > 0);
-            return dialog is { ViewModel.CanEdit: true } || operation.IsCompleted;
-        }, "download quality dialog");
-        if (dialog is null) throw new InvalidOperationException("Missing download dialog.");
+        string folder = Directory.CreateDirectory(Path.Combine(LibraryRoot, "已选路径 1")).FullName;
+        var (dialog, operation) = await OpenDownloadDialogAsync(row);
         try
         {
             var quality = Visible(dialog).OfType<ComboBox>().Single();
@@ -37,9 +31,105 @@ internal sealed partial class TestApp
             quality.SelectedIndex = 2;
             await DrainAsync();
             Check(dialog.ViewModel.FallbackHint.Length == 0, "lowest download quality has no fallback");
+            await ChooseAsync(folder);
+            Check(dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder == folder, "folder selection enables download");
         }
         finally { dialog.Hide(); }
         await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        (dialog, operation) = await OpenDownloadDialogAsync(GroupA.Items[1]);
+        try
+        {
+            Check(dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder == folder &&
+                Visible(dialog).OfType<TextBlock>().Any(t => t.Text == folder),
+                "another track restores the plugin folder and displays it");
+            await ChooseAsync(null);
+            Check(dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder == folder,
+                "cancelling folder picker keeps previous choice");
+            await ChooseAsync(Directory.CreateDirectory(Path.Combine(LibraryRoot, "removed")).FullName);
+        }
+        finally { dialog.Hide(); }
+        await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        Directory.Delete(Path.Combine(LibraryRoot, "removed"));
+        (dialog, operation) = await OpenDownloadDialogAsync(row);
+        try
+        {
+            Check(!dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder.Length == 0,
+                "missing replacement folder requires a new choice");
+        }
+        finally { dialog.Hide(); }
+        await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        await CheckDownloadBadgesAsync(folder, row);
         Check(Calls.Total == before, "closing the picker never resolves or downloads audio");
+
+        async Task ChooseAsync(string? path)
+        {
+            Func<CancellationToken, Task<string?>> pick = _ => Task.FromResult(path);
+            Invoke(dialog.ViewModel, "PickFolder", pick);
+            await UntilAsync(() => dialog.ViewModel.CanEdit, "folder picker finished");
+            await DrainAsync();
+        }
+    }
+
+    private async Task CheckDownloadBadgesAsync(string folder, DiscoverItemViewModel row)
+    {
+        static IEnumerable<DownloadBadge> Badges(DependencyObject root)
+        {
+            if (root is DownloadBadge badge) yield return badge;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                foreach (var child in Badges(VisualTreeHelper.GetChild(root, i))) yield return child;
+        }
+
+        var all = Badges(Page).Where(b => b.IsLoaded).ToArray();
+        var matches = all.Where(b => b.Music?.OnlineTrack is { } online &&
+            online.SourceId == SourceA.Id && online.ExternalId == row.Item.Id).ToArray();
+        Check(matches.Length == 2 && all.All(b => b.Visibility == Visibility.Collapsed),
+            "download badges start hidden on both occurrences");
+        var field = typeof(DownloadBadge).GetField("_store", InstanceMembers)!;
+        await UntilAsync(() => matches.All(b => field.GetValue(b) != null), "badges read plugin records");
+        var store = field.GetValue(matches[0])!;
+        var library = Host.GetService(typeof(WebDavLibraryService))!;
+        var id = store.GetType().GetProperty("ResourceId", InstanceMembers)!.GetValue(store)!;
+        string file = Path.Combine(folder, "isolated-test.wav");
+        await File.WriteAllBytesAsync(file, "RIFF1234WAVEtest"u8.ToArray());
+        Invoke(store, "Remember", file);
+        Invoke(library, "NotifyDownloadSaved", id);
+        await UntilAsync(() => matches.All(b => b.Visibility == Visibility.Visible && b.ActualWidth > 0),
+            "download badges appear after saving");
+        Check(matches.All(b => b.Content is FontIcon { Glyph: "\uE930" } &&
+                ToolTipService.GetToolTip(b) is string text && text.Length > 0 && text != "MusicDownloaded") &&
+            all.Except(matches).All(b => b.Visibility == Visibility.Collapsed),
+            "downloaded icons identify only the saved song across duplicate rows");
+        var probe = new DownloadBadge { Music = row.PreviewMusic };
+        Root.Children.Add(probe);
+        try
+        {
+            await UntilAsync(() => probe.Visibility == Visibility.Visible, "fresh badge reads the saved file");
+            probe.Music = GroupA.Items[1].PreviewMusic;
+            Check(probe.Visibility == Visibility.Collapsed, "recycling hides the previous download immediately");
+            probe.Music = row.PreviewMusic;
+            await UntilAsync(() => probe.Visibility == Visibility.Visible, "rebound badge reads the original song");
+            File.Delete(file);
+            Invoke(library, "NotifyDownloadSaved", id);
+            await UntilAsync(() => matches.Append(probe).All(b => b.Visibility == Visibility.Collapsed),
+                "missing download clears badges");
+            Check(true, "missing file removes downloaded icons on all occurrences");
+        }
+        finally { Root.Children.Remove(probe); }
+    }
+
+    private async Task<(MusicDownloadDialog Dialog, Task Operation)> OpenDownloadDialogAsync(DiscoverItemViewModel row)
+    {
+        var operation = Model.DownloadCommand.ExecuteAsync(row);
+        MusicDownloadDialog? dialog = null;
+        await UntilAsync(() =>
+        {
+            dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)
+                .Where(p => p.Child is not null).SelectMany(p => Visible(p.Child)).OfType<MusicDownloadDialog>()
+                .FirstOrDefault(d => d.IsLoaded && d.ActualHeight > 0);
+            return dialog is { ViewModel.CanEdit: true } || operation.IsCompleted;
+        }, "download quality dialog");
+        if (dialog is null) throw new InvalidOperationException("Missing download dialog.");
+        await DrainAsync();
+        return (dialog, operation);
     }
 }

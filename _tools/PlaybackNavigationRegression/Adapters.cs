@@ -92,6 +92,7 @@ namespace WinUIMusicPlayer.Model
         public int SourceId => source;
         public bool IsRemote => source != 0;
         public bool IsLiveStream { get; set; }
+        public string ImageHash { get; set; } = "";
         public bool IsEphemeralOnline => OnlineTrack is not null;
         public OnlineTrackPayload? OnlineTrack { get; set; }
         public bool IsRemoteOffline
@@ -107,7 +108,7 @@ namespace WinUIMusicPlayer.Model
         public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
     }
     public sealed record OnlineTrackPayload(string IdentityKey, bool RequiresMetadataResolution = false,
-        int SourceId = 0, string ProviderId = "", string? SourceIdentity = null, bool IsLiveStream = false);
+        int SourceId = 0, string ProviderId = "", string? SourceIdentity = null, bool IsLiveStream = false, string ExternalId = "", string CoverId = "");
     #if !REAL_WINUI
     public sealed class BulkObservableCollection<T> : System.Collections.ObjectModel.ObservableCollection<T>
     {

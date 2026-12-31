@@ -57,6 +57,9 @@ public sealed partial class RemotePlaybackService
         bool speculative = generation is null;
         if (music.IsEphemeralOnline)
         {
+            if (await library.FindOnlineDownloadAsync(music, token).ConfigureAwait(false) is { } match &&
+                await TryOpenDownloadAsync(match.Source, match.Store, speculative, token).ConfigureAwait(false) is { } local)
+                return local;
             var ephemeralOpener = OpenEphemeralTargetAsync ?? throw new WebDavException("SourceUnavailable");
             var (ephemeralSource, ephemeralTarget, ephemeralEntry, opener) = await ephemeralOpener(music, speculative, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -75,20 +78,33 @@ public sealed partial class RemotePlaybackService
             }
         }
         var target = ToPlaybackTarget(source, track);
-        var session = await OpenTargetSessionAsync(source, target, WebDavLibraryService.ToEntry(track),
+        var session = await TryOpenDownloadAsync(source, library.StoredDownload(source, track), speculative, token)
+            .ConfigureAwait(false) ?? await OpenTargetSessionAsync(source, target, WebDavLibraryService.ToEntry(track),
             library.CreateAudioOpener(source, track), track.Missing, speculative, token).ConfigureAwait(false);
         session.StoredOnDemand = storedOnDemand;
         return session;
     }
 
-    internal async Task<StreamSession> OpenTargetSessionAsync(
+    private async Task<StreamSession?> TryOpenDownloadAsync(WebDavSource source, PluginDownloadStore? store,
+        bool speculative, CancellationToken token)
+    {
+        if (store == null || await Task.Run(store.TryOpen, token).ConfigureAwait(false) is not { } file) return null;
+        // Keep the online queue identity and the same gapless transport. All bytes come from the open local handle.
+        var target = new RemotePlaybackTarget(source.Id, source.EffectiveProviderId, store.ResourceId,
+            store.ResourceId, System.IO.Path.GetExtension(file.Name), file.Length, "", null, IsEphemeral: true);
+        var entry = new WebDavEntry(store.ResourceId, "", false, target.Length, "", null);
+        return await OpenTargetSessionAsync(source, target, entry, null, false, speculative, token, file).ConfigureAwait(false);
+    }
+
+    private async Task<StreamSession> OpenTargetSessionAsync(
         WebDavSource source,
         RemotePlaybackTarget target,
         WebDavEntry entry,
-        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> opener,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>>? opener,
         bool trackMissing,
         bool speculative,
-        CancellationToken token)
+        CancellationToken token,
+        System.IO.FileStream? download = null)
     {
         bool leased = false, handedOff = false;
         WebDavPlaybackBridge? bridge = null;
@@ -104,10 +120,13 @@ public sealed partial class RemotePlaybackService
                 (entry.ETag.Length == 0 || entry.HasMediaVersion))
                 bindMediaVersion = (version, ct) => library.TryBindPluginAudioVersionAsync(source, entry, version, ct);
 
-            var session = await RemoteReadSession.CreateAsync(opener, entry, cache, target.ResourceIdentity, probeRange, token,
-                speculative, cacheOnly: cacheOnly, allowCache: !target.IsEphemeral,
-                bindMediaVersion: bindMediaVersion, configurationRevision: source.ConfigurationRevision).ConfigureAwait(false);
+            var session = download != null
+                ? RemoteReadSession.FromDownload(download, entry, cache, target.ResourceIdentity, speculative)
+                : await RemoteReadSession.CreateAsync(opener!, entry, cache, target.ResourceIdentity, probeRange, token,
+                    speculative, cacheOnly: cacheOnly, allowCache: !target.IsEphemeral,
+                    bindMediaVersion: bindMediaVersion, configurationRevision: source.ConfigurationRevision).ConfigureAwait(false);
             bridge = new WebDavPlaybackBridge(session, speculative);
+            download = null; // Bridge owns the session and its file from here.
             if (!speculative && !session.HasCompleteCache && library.IsSourceOffline(source.Id) &&
                 !await library.EnsureAvailableAsync(source, token).ConfigureAwait(false))
                 throw new WebDavException("SourceUnavailable");
@@ -130,7 +149,11 @@ public sealed partial class RemotePlaybackService
         {
             if (!handedOff)
             {
-                try { if (bridge is not null) await bridge.DisposeAsync().ConfigureAwait(false); }
+                try
+                {
+                    if (download != null) await download.DisposeAsync().ConfigureAwait(false);
+                    if (bridge is not null) await bridge.DisposeAsync().ConfigureAwait(false);
+                }
                 finally
                 {
                     if (leased) _sessionSlots.Release();

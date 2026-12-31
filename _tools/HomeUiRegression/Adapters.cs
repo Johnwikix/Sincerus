@@ -11,6 +11,11 @@ using System.Xml.Linq;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.State;
 
+namespace WinUIMusicPlayer.View.Controls
+{
+    public sealed class DownloadBadge : Microsoft.UI.Xaml.Controls.UserControl { public Music? Music { get; set; } }
+}
+
 namespace AnimatedWin2dControls.Messages { }
 namespace Microsoft.Xaml.Interactivity { }
 namespace WinUIMusicPlayer.Behaviors { }

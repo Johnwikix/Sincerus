@@ -89,6 +89,12 @@ public sealed class MusicDownloadViewModel : ObservableObject
                 SetPhase(Phase.Finished, ToolUtils.GetString("DownloadUnsupported"));
                 return;
             }
+            if (_plan.Store is { } store)
+            {
+                string previous = await store.GetFolderAsync(_token);
+                if (_token.IsCancellationRequested) return;
+                Folder = previous;
+            }
             Qualities = _plan.Qualities.Select(QualityLabel).ToArray();
             OnPropertyChanged(nameof(HasChoices));
             OnPropertyChanged(nameof(SingleQuality));
@@ -105,7 +111,12 @@ public sealed class MusicDownloadViewModel : ObservableObject
         {
             var path = await pick(_token);
             if (_token.IsCancellationRequested) return;
-            if (!string.IsNullOrWhiteSpace(path)) Folder = path;
+            if (!string.IsNullOrWhiteSpace(path) && path != Folder)
+            {
+                Folder = path;
+                if (_plan?.Store is { } store) await store.SaveFolderAsync(path);
+                if (_token.IsCancellationRequested) return;
+            }
             SetPhase(Phase.Ready, "");
         }
         catch (Exception)
@@ -127,6 +138,12 @@ public sealed class MusicDownloadViewModel : ObservableObject
             if (!_token.IsCancellationRequested)
                 SetPhase(Phase.Finished, string.Format(ToolUtils.GetString("DownloadSaved"),
                     QualityLabel(result.Quality), Path.GetFileName(result.FilePath)));
+        }
+        catch (Exception ex) when (ex is DirectoryNotFoundException or UnauthorizedAccessException)
+        {
+            if (_token.IsCancellationRequested) return;
+            Folder = "";
+            SetPhase(Phase.Ready, ToolUtils.GetString("DownloadFolderError"));
         }
         catch (Exception ex) { ReportError(ex, Phase.Ready); }
     }

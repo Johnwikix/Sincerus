@@ -24,6 +24,7 @@
                     <Grid>
                         <controls:MusicCoverControl Width="160" Height="160" CornerRadius="8"
                             EnableFadeTransition="True" Music="{x:Bind PreviewMusic}" />
+                        <controls:DownloadBadge Margin="8" VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="{ThemeResource ControlSolidFillColorDefaultBrush}" CornerRadius="9" Padding="2" Music="{x:Bind DownloadMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                         <Border Margin="8" Padding="6,2" MaxWidth="144" HorizontalAlignment="Right" VerticalAlignment="Top"
                             Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="4"
                             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(HasBadge)}">
@@ -108,8 +109,11 @@
                                 TextTrimming="CharacterEllipsis" Visibility="{x:Bind tools:BindUtils.StringToVisibilityConverter(Subtitle)}" />
                         </Grid>
                     </StackPanel>
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind DurationText}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <controls:DownloadBadge Margin="0,0,6,0" Music="{x:Bind DownloadMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind DurationText}" />
+                    </StackPanel>
                 </Grid>
                 <Button Grid.Column="1" Style="{StaticResource DiscoverActionButton}"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverPlayNext')}"

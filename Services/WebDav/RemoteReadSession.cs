@@ -18,6 +18,7 @@ public sealed class RemoteReadSession : IAsyncDisposable
     private readonly Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> _open;
     private readonly RemoteAudioCache _cache;
     private volatile RemoteAudioCache.CacheFile? _file;
+    private FileStream? _download;
     private readonly string _resource;
     private readonly RemoteResourceVersion _version;
     private readonly CancellationTokenSource _stop = new();
@@ -30,7 +31,13 @@ public sealed class RemoteReadSession : IAsyncDisposable
     public WebDavEntry Entry { get; }
     public bool CanSeek => _rangeSupported;
     public long NetworkBytes;
-    public bool HasCompleteCache => _file?.IsComplete == true;
+    public bool HasCompleteCache => _download != null || _file?.IsComplete == true;
+
+    // User-owned downloads are seekable but must never participate in cache fill or eviction.
+    internal static RemoteReadSession FromDownload(FileStream file, WebDavEntry entry, RemoteAudioCache cache,
+        string resource, bool speculative) =>
+        new(static (_, _, _, _) => throw new InvalidOperationException(), entry, cache, resource, true,
+            speculative: speculative, allowCache: false) { _download = file };
     private WebDavReadFailure? _failure;
     public WebDavReadFailure? Failure => Volatile.Read(ref _failure);
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -153,6 +160,8 @@ public sealed class RemoteReadSession : IAsyncDisposable
     {
         if (position >= Entry.Length) return 0;
         int requested = (int)Math.Min(output.Length, Entry.Length - position);
+        if (_download is { } local)
+            return await RandomAccess.ReadAsync(local.SafeFileHandle, output[..requested], position, token).ConfigureAwait(false);
         if (_file is not null && _file.Contains(position, requested))
             return await _file.ReadAsync(output[..requested], position, token).ConfigureAwait(false);
         var window = await AcquireAsync(position, Volatile.Read(ref _windowSize), token).ConfigureAwait(false);
@@ -405,7 +414,11 @@ public sealed class RemoteReadSession : IAsyncDisposable
             }
             finally
             {
-                try { if (_file is not null) await _file.DisposeAsync().ConfigureAwait(false); }
+                try
+                {
+                    if (_download != null) await _download.DisposeAsync().ConfigureAwait(false);
+                    if (_file is not null) await _file.DisposeAsync().ConfigureAwait(false);
+                }
                 finally { _stop.Dispose(); }
             }
         }

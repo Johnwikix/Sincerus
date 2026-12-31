@@ -4170,6 +4170,7 @@ SHA-256: {5}
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>曲が追加されたか確認できません。再試行する前にオンラインのプレイリストを確認してください。</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>似ているアーティスト</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>概要</value></data>
+  <data name="MusicDownloaded" xml:space="preserve"><value>ダウンロード済み</value></data>
   <data name="DownloadMusic" xml:space="preserve"><value>曲をダウンロード</value></data>
   <data name="DownloadChecking" xml:space="preserve"><value>ダウンロード可能な音質を確認しています…</value></data>
   <data name="DownloadQuality" xml:space="preserve"><value>音質</value></data>

@@ -4170,6 +4170,7 @@ Server: {1}</value>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Unklar, ob der Titel hinzugefügt wurde. Prüfe die Online-Playlist, bevor du es erneut versuchst.</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Ähnliche Künstler</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>Info</value></data>
+  <data name="MusicDownloaded" xml:space="preserve"><value>Heruntergeladen</value></data>
   <data name="DownloadMusic" xml:space="preserve"><value>Titel herunterladen</value></data>
   <data name="DownloadChecking" xml:space="preserve"><value>Verfügbare Downloads werden geprüft…</value></data>
   <data name="DownloadQuality" xml:space="preserve"><value>Audioqualität</value></data>

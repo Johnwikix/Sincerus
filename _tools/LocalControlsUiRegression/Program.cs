@@ -138,6 +138,9 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         info.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
         info.SetAttributeValue(XNamespace.Xmlns + "localControls", "using:WinUIMusicPlayer.Controls");
         info.Descendants().Where(e => e.Name.LocalName == "Interaction.Behaviors").Remove();
+        info.Descendants().Single(e => e.Name.LocalName == "DownloadBadge").ReplaceWith(
+            new XElement(info.Name.Namespace + "FontIcon", new XAttribute("Grid.Column", "3"),
+                new XAttribute("FontSize", 14), new XAttribute("Glyph", "\uE930"), new XAttribute("Margin", "6,0,0,0")));
         var badge = info.Descendants().Single(e => e.Name.LocalName == "TrackBadges");
         var control = XElement.Load(Path.Combine(AppContext.BaseDirectory, "TrackBadges.source.xml"));
         control.Attribute(x + "Class")!.Remove();

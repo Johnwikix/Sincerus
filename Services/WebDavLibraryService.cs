@@ -875,6 +875,7 @@ public sealed partial class WebDavLibraryService
         StatusChanged = null;
         SourceAvailabilityChanged = null;
         PlaybackSourceChanged = null;
+        DownloadSaved = null;
         SourcesChanged = null;
     }
 }

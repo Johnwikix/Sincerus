@@ -5,6 +5,7 @@ using WinUIMusicPlayer;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.WebDav;
+using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.ViewModel;
 using static WinUIMusicPlayer.Utils.ToolUtils;
 
@@ -331,7 +332,77 @@ static async Task RunAsync()
     Console.WriteLine("PASS: remote recovery integration completed");
     await RestoredPluginToggleAsync(peer, recoveredOrigin, ephemeral: true);
     await RestoredPluginToggleAsync(peer, recoveredOrigin, ephemeral: false);
+    await DownloadPlaybackAsync(peer, directory);
     await PlaybackAutomationChecks.RunAsync(peer, recoveredOrigin.Root, directory);
+}
+
+static async Task DownloadPlaybackAsync(PlaybackPeer peer, string root)
+{
+    string plugin = Directory.CreateDirectory(Path.Combine(root, "sources", "fixture")).FullName;
+    var descriptor = new MusicSourceProviderDescriptor("fixture", false, MusicSourceProviderStatus.Ready, "1", "", "",
+        SourceCatalogMode.OnDemand, new Dictionary<string, string>(), new Dictionary<string, string>(),
+        MusicSourcePermissions.UserServerDefault, new(Download: true), [], plugin);
+    var source = new WebDavSource { Id = 17, Kind = RemoteSourceKind.Plugin, ProviderId = descriptor.Id,
+        ApprovedPermissionsHash = descriptor.PermissionsHash };
+    var store = PluginDownloadStore.For(source, descriptor, "123")!;
+    string path = Path.Combine(root, "歌曲 (2).flac");
+    var bytes = new byte[128 * 1024];
+    new Random(15).NextBytes(bytes);
+    "fLaC"u8.CopyTo(bytes);
+    await File.WriteAllBytesAsync(path, bytes);
+    await store.SaveFolderAsync(root);
+    store.Remember(path);
+
+    using var transport = new WebDavTransport();
+    var cache = new RemoteAudioCache();
+    var state = new AppViewModel();
+    var db = new MusicDatabaseService { DownloadSource = source };
+    await using var library = new WebDavLibraryService(db, transport, cache, NullLogger<WebDavLibraryService>.Instance)
+        { Descriptor = descriptor with { Version = "2" }, RejectCredentials = true };
+    library.Attach(state);
+    var remote = new RemotePlaybackService(library, cache, state, new(), NullLogger<RemotePlaybackService>.Instance);
+    var track = new RemoteTrack { SourceId = source.Id, SeenRun = "ondemand", Href = "123", ResourcePath = "online:17:fixture:123" };
+    var row = new Music(0, 17) { OnlineTrack = new(track.ResourcePath, SourceId: 17, ProviderId: "fixture",
+        SourceIdentity: OnlineCoverIdentity.CaptureSource(source), ExternalId: "123") };
+    var saved = new Music(99, 17);
+    library.LiveSources[17] = new(source.Kind, track, _ => throw new InvalidOperationException("probe"),
+        (_, _, _, _) => throw new InvalidOperationException("stream"));
+    int resolutions = 0;
+    remote.OpenEphemeralTargetAsync = (_, _, _) =>
+    {
+        resolutions++;
+        throw new WebDavException("ResourceMissing");
+    };
+    try
+    {
+        Check(await library.CanPlayAsync(saved, false, default) && library.Connects == 0,
+            "downloaded library entry requires no plugin probe");
+        await remote.PlayAsync(row, remote.BeginSelection(row), default);
+        Check(resolutions == 0 && (await peer.ReadAsync(4096, 5119)).AsSpan().SequenceEqual(bytes.AsSpan(4096, 1024)),
+            "downloaded online occurrence serves a local seek after plugin update, without resolving playback");
+        var next = await remote.OpenTransitionCandidateAsync(saved, default);
+        try
+        {
+            using var client = new HttpClient();
+            Check(next.StoredOnDemand && next.Source.CanSeek && next.Source.FileExtension == ".flac" &&
+                (await client.GetByteArrayAsync(next.Source.Location)).AsSpan().SequenceEqual(bytes),
+                "saved occurrence and gapless candidate share the downloaded file");
+        }
+        finally { await remote.ReleaseTransitionCandidateAsync(next); }
+        await remote.StopAsync();
+        source.ConfigurationRevision++;
+        Check(await library.FindOnlineDownloadAsync(row, default) == null &&
+            library.StoredDownload(source, track)!.TryOpen() == null, "account change isolates download records");
+        source.ConfigurationRevision--;
+        Check(PluginDownloadStore.For(source, descriptor, "124")!.TryOpen() == null,
+            "other same-title song cannot reuse another ID");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-1));
+        Check(store.TryOpen() == null, "replaced file rejected even at the same length");
+        File.Delete(path);
+        await remote.PlayAsync(row, remote.BeginSelection(row), default);
+        Check(resolutions == 1, "deleted download falls back to normal online resolution");
+    }
+    finally { await remote.StopForShutdownAsync(); }
 }
 
 static async Task RestoredPluginToggleAsync(PlaybackPeer peer, Fixture origin, bool ephemeral)

@@ -23,8 +23,11 @@
                         <TextBlock Text="{x:Bind Caption}" TextTrimming="CharacterEllipsis"
                             Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Item.DurationText}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <controls:DownloadBadge Margin="0,0,6,0" Music="{x:Bind Item.DownloadMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Item.DurationText}" />
+                    </StackPanel>
                 </Grid>
                 <Grid x:Name="LayoutItemTools" Grid.Column="1" ColumnDefinitions="32,32,32" VerticalAlignment="Center">
                     <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
@@ -50,13 +53,16 @@
                 <TextBlock MinHeight="16" Text="{x:Bind Caption}" ToolTipService.ToolTip="{x:Bind Caption}"
                     MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                     Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Grid x:Name="LayoutItemTools" ColumnDefinitions="32,32,32" HorizontalAlignment="Left">
-                    <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
-                        Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
-                        AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
-                        <FontIcon FontSize="14" Foreground="Red" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
-                    </Button>
+                <Grid>
+                    <controls:DownloadBadge HorizontalAlignment="Right" Music="{x:Bind Item.DownloadMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                    <Grid x:Name="LayoutItemTools" ColumnDefinitions="32,32,32" HorizontalAlignment="Left">
+                        <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
+                            Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"
+                            AutomationProperties.Name="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind Item.FavoriteActionLabel(Item.PreviewMusic.IsFavorite), Mode=OneWay}">
+                            <FontIcon FontSize="14" Foreground="Red" Glyph="{x:Bind Item.FavoriteGlyph(Item.PreviewMusic.IsFavorite), Mode=OneWay}" />
+                        </Button>
+                    </Grid>
                 </Grid>
             </StackPanel>
         </DataTemplate>

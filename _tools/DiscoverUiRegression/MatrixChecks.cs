@@ -60,6 +60,7 @@ internal sealed partial class TestApp
             !rows[2].IsPlayable, "D04 response contains two occurrences of one track, a radio and an artist");
         var other = MatrixAggregate ? Model.SearchGroups.Single(g => g.Source.Id == SourceB.Id).Items[0].PreviewMusic :
             OnlineTrackProjection.ToEphemeralMusic(SourceB, rows[0].Item);
+        if (Scenario is "matrix-active" or "matrix-off") await CheckDownloadBadgesAsync(LibraryRoot, rows[0]);
         await CheckMatrixCommandsAsync(rows);
         if (Scenario == "matrix-active")
         {

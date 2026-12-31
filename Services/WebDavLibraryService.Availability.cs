@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.WebDav;
+using WinUIMusicPlayer.Services.RemoteSources;
 
 namespace WinUIMusicPlayer.Services;
 
@@ -22,12 +23,42 @@ public sealed partial class WebDavLibraryService
         PublishAvailability(sourceId);
     }
 
+    internal async Task<(WebDavSource Source, PluginDownloadStore Store)?> FindOnlineDownloadAsync(
+        Music music, CancellationToken token)
+    {
+        if (music.OnlineTrack is not { IsLiveStream: false, RequiresMetadataResolution: false } item ||
+            GetProviderDescriptor(item.ProviderId)?.Capabilities.Download != true) return null;
+        var source = await database.GetRemoteSourceAsync(item.SourceId).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (source == null || GetSourceHealth(source) != SourcePluginHealthState.Ready) return null;
+        var descriptor = GetProviderDescriptor(source);
+        if (!OnlineTrackAuthorization.Matches(music, source, descriptor) ||
+            PluginDownloadStore.For(source, descriptor, item.ExternalId) is not { } store) return null;
+        return (source, store);
+    }
+
+    internal PluginDownloadStore? StoredDownload(WebDavSource source, RemoteTrack track)
+    {
+        if (source.Kind != RemoteSourceKind.Plugin || track.SourceId != source.Id ||
+            GetSourceHealth(source) != SourcePluginHealthState.Ready) return null;
+        var descriptor = GetProviderDescriptor(source);
+        bool online = track.SeenRun == "ondemand";
+        if (online != (descriptor?.CatalogMode == SourceCatalogMode.OnDemand) ||
+            online && track.ResourcePath != $"online:{source.Id}:{source.EffectiveProviderId}:{track.Href}") return null;
+        return PluginDownloadStore.For(source, descriptor, track.Href);
+    }
+
     /// <summary>磁盘缓存优先；绑定的缓存图标只是快照，选曲时核对当前版本的实际完整文件。</summary>
     public async Task<bool> CanPlayAsync(Music music, bool retryImmediately, CancellationToken token)
     {
         var (source, track) = await ResolveAsync(music).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        bool cached = await Task.Run(() => cache.HasCompleteFile(GetResourceIdentity(track), ToEntry(track)), token).ConfigureAwait(false);
+        var download = StoredDownload(source, track);
+        bool cached = await Task.Run(() =>
+        {
+            using var file = download?.TryOpen();
+            return file != null || cache.HasCompleteFile(GetResourceIdentity(track), ToEntry(track));
+        }, token).ConfigureAwait(false);
         await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
         {
             if (!token.IsCancellationRequested && !_stop.IsCancellationRequested)

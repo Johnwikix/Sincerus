@@ -1,3 +1,14 @@
+## 2026-12-31 标记已下载的在线歌曲
+
+- `DownloadBadge.cs`、`DiscoverPage.xaml`、`DiscoverLayoutView.xaml`、`MusicListRowControl.xaml`、`MainPage.xaml` 在发现页、歌曲行、当前队列和播放栏显示已下载对勾，支持七种语言提示。
+- `WebDavLibraryService.Downloads.cs`、`MusicDownloadBackend.cs` 复用插件的本地下载记录。保存后通知同曲条目，切回窗口时复查已显示的图标，普通缓存不计作下载。
+
+## 2026-12-31 插件记忆下载目录并优先播放已下载文件
+
+- `PluginDownloadStore.cs`、`MusicDownloadBackend.cs`、`MusicDownloadViewModel.cs` 按插件记住上次选择的文件夹，在插件的 `.state` 下按来源和曲目记录下载结果，不写入曲库数据库。
+- `WebDavLibraryService.Availability.cs`、`RemotePlaybackService.Gapless.cs`、`RemoteReadSession.cs` 在点播、收藏和无缝候播时优先读取对应的本地文件，文件失效时沿用原有播放流程。
+- `DiscoverUiRegression`、`RemotePlaybackRegression` 覆盖跨歌曲恢复目录、取消选择、失效目录、账号隔离、离线读取及文件失效回退。
+
 ## 2026-12-31 在线音源手动下载与同源音质回退
 
 - `Services/SourcePlugins`、`Services/RemoteSources`、`docs/MusicSourcePluginGuide.md` 增加可选的单曲下载协议，独立校验来源、下载资格和音质，保留现有插件的播放接口。

@@ -13,6 +13,7 @@ using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.View.Controls
 {
+    public sealed class DownloadBadge : UserControl { public Music? Music { get; set; } }
     public sealed class EmptyLibraryControl : ContentControl { }
     public sealed class TrackBadges : ContentControl
     {

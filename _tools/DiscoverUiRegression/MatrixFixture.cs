@@ -12,6 +12,7 @@ internal sealed partial class TestApp
         var package = JsonNode.Parse(manifest)!.AsObject();
         var capabilities = package["capabilities"]!["onDemand"]!;
         capabilities["liveStreams"] = true;
+        if (Scenario is "matrix-active" or "matrix-off") package["capabilities"]!["download"] = true;
         if (Scenario is "matrix-active" or "matrix-restore-recovery")
         {
             package["capabilities"]!["lyrics"] = true;
@@ -57,6 +58,8 @@ internal sealed partial class TestApp
             await File.WriteAllTextAsync(Path.Combine(directory, "ui.json"), layout.ToJsonString());
         }
         string script = MatrixScript.Replace("@flat@", Scenario == "matrix-flat" ? "true" : "false");
+        if (Scenario is "matrix-active" or "matrix-off")
+            script += "\nexport function getDownloadOptions() { return ['original']; }\nexport function resolveDownload() { return null; }\n";
         await File.WriteAllTextAsync(Path.Combine(directory, "manifest.json"), package.ToJsonString());
         await File.WriteAllTextAsync(Path.Combine(directory, "source.js"), script);
     }

@@ -9,6 +9,9 @@ namespace WinUIMusicPlayer.Services
     // loopback, IPC monitoring, recovery and UI dispatch all run production implementations.
     public sealed class MusicDatabaseService
     {
+        internal WebDavSource? DownloadSource;
+        public Task<WebDavSource?> GetRemoteSourceAsync(int id) =>
+            Task.FromResult(DownloadSource?.Id == id ? DownloadSource : null);
         public List<PlayListMusicItem> GetMusicByPlayListIdFromMem(int playlistId, int sourceScope) => throw new NotSupportedException();
         public Task<List<WebDavSource>> GetRemoteSourcesAsync() => Task.FromResult<List<WebDavSource>>([new() { Id = 10 }]);
     }
@@ -42,6 +45,11 @@ namespace WinUIMusicPlayer.Services
             RemoteSources.SourcePluginHealthState.Ready;
         internal Task<bool> TryBindPluginAudioVersionAsync(WebDavSource source, WebDavEntry entry, string etag, CancellationToken token)
             => Task.FromResult(false);
+        internal RemoteSources.MusicSourceProviderDescriptor? Descriptor;
+        internal RemoteSources.MusicSourceProviderDescriptor? GetProviderDescriptor(WebDavSource source) =>
+            GetProviderDescriptor(source.EffectiveProviderId);
+        internal RemoteSources.MusicSourceProviderDescriptor? GetProviderDescriptor(string id) =>
+            Descriptor?.Id == id ? Descriptor : null;
         public int Connects;
         public event Action<int, bool>? SourceAvailabilityChanged;
         internal event Action<int, bool>? PlaybackSourceChanged;
@@ -58,7 +66,7 @@ namespace WinUIMusicPlayer.Services
             if (music.Id == MissingTrack)
                 return Task.FromException<(WebDavSource, RemoteTrack)>(new WebDavException("ResourceMissing"));
             if (LiveSources.TryGetValue(music.SourceId, out var configured))
-                return Task.FromResult((new WebDavSource { Id = music.SourceId, Kind = configured.Kind }, configured.Row));
+                return Task.FromResult((database.DownloadSource ?? new WebDavSource { Id = music.SourceId, Kind = configured.Kind }, configured.Row));
             return Task.FromResult((new WebDavSource { Id = music.SourceId, Kind = SourceKind },
                 CreateTrack(music.SourceId, Entry, music.Id == MissingAtOrigin, Extension, music.Path)));
         }

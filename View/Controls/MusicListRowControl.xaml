@@ -42,6 +42,7 @@
                         <behaviors:AlbumCoverBehavior Music="{x:Bind Music, Mode=OneWay}" />
                     </interactivity:Interaction.Behaviors>
                 </Image>
+                <local:DownloadBadge x:Name="RowDownloadBadge" x:Load="{x:Bind Music.IsRemote, Mode=OneWay}" Margin="2" VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="{ThemeResource ControlSolidFillColorDefaultBrush}" CornerRadius="9" Padding="2" Music="{x:Bind Music, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                 <Border
                     x:Name="DevicePresenceBadge"
                     Width="14"
