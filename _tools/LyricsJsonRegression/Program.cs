@@ -20,10 +20,13 @@ partial class Program
     static void Run()
     {
         CheckModels();
+        CheckArtistSearch();
         CheckCustomContracts();
         CheckParsers();
         Equal(File.ReadAllText(Path.Combine(FixtureDirectory, "request.json")), LyricsJson.Serialize(RequestScenarios.Create()), "nested request payload");
-        Equal(File.ReadAllText(Path.Combine(FixtureDirectory, "request-indented.json")), LyricsJson.Serialize(RequestScenarios.Create(), true), "indented request payload");
+        // Git may check out the fixture with LF. The serializer must still emit the platform newline.
+        string indented = File.ReadAllText(Path.Combine(FixtureDirectory, "request-indented.json"));
+        Equal(indented.ReplaceLineEndings(Environment.NewLine), LyricsJson.Serialize(RequestScenarios.Create(), true), "indented request payload");
         var parserResults = ParserScenarios.Run().ToArray();
         var parserBaseline = File.ReadAllLines(Path.Combine(FixtureDirectory, "parsers.txt"));
         Equal(parserBaseline.Length.ToString(), parserResults.Length.ToString(), "parser case count");
@@ -40,6 +43,30 @@ partial class Program
         Equal("歌词", LyricsJson.Deserialize<Lyricify.Lyrics.Parsers.Models.Spotify.SpotifyLyricsLine>("/*comment*/{\"WORDS\":\"歌词\",\"unknown\":42,}")!.Words, "case insensitive names, comments, trailing comma");
         Console.WriteLine($"PASS: {checks} compatibility checks; reflection serialization enabled: {System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault}");
         Measure();
+    }
+
+    static void CheckArtistSearch()
+    {
+        const string netease = """{"result":{"artists":[{"id":42,"name":"Example","picUrl":"cover.jpg"}],"artistCount":1}}""";
+        var artists = LyricsJson.Deserialize<Lyricify.Lyrics.Providers.Web.Netease.SearchResult>(netease);
+        var restored = LyricsJson.Deserialize<Lyricify.Lyrics.Providers.Web.Netease.SearchResult>(LyricsJson.Serialize(artists));
+        Equal("Example", restored?.Result?.Artists?.Single().Name, "Netease artist name round-trip");
+        Equal("cover.jpg", restored?.Result?.Artists?.Single().PicUrl, "Netease artist cover round-trip");
+        Equal("1", restored?.Result?.ArtistCount?.ToString(), "Netease artist count round-trip");
+
+        const string empty = """{"artists":[],"artistCount":0}""";
+        var noMatches = LyricsJson.Deserialize<Lyricify.Lyrics.Providers.Web.Netease.EapiSearchResultData>(empty);
+        var emptyResult = LyricsJson.Deserialize<Lyricify.Lyrics.Providers.Web.Netease.EapiSearchResultData>(LyricsJson.Serialize(noMatches));
+        Equal("0", emptyResult?.Artists?.Length.ToString(), "Netease empty artist array is retained");
+        Equal("0", emptyResult?.ArtistCount?.ToString(), "Netease zero count is distinct from absent count");
+
+        const string qq = """{"req_1":{"data":{"body":{"singer":{"list":[{"singerName":"Example","singerMid":"abc","singerPic":"cover.jpg"}]}}}}}""";
+        var response = LyricsJson.Deserialize<Lyricify.Lyrics.Providers.Web.QQMusic.MusicFcgApiResult>(qq);
+        var singer = LyricsJson.Deserialize<Lyricify.Lyrics.Providers.Web.QQMusic.MusicFcgApiResult>(
+            LyricsJson.Serialize(response))?.Req_1?.Data?.Body?.Singer?.List?.Single();
+        Equal("Example", singer?.SingerName, "QQ Music artist name round-trip");
+        Equal("abc", singer?.SingerMid, "QQ Music artist ID round-trip");
+        Equal("cover.jpg", singer?.SingerPic, "QQ Music artist cover round-trip");
     }
 
     static void CheckModel<T>(int id)

@@ -88,8 +88,19 @@ internal static unsafe partial class Program
         var first = (Session)typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)!;
         Require(!engine.IsPlaying && first.TotalMs == firstInput.SampleRange!.Value.DurationMs, "Startup prepared the full image");
 
+        Set(engine, "_output", new CorrectionOutput("cue-resume"));
+        for (int i = 0; i < 2; i++)
+        {
+            var resumed = ipc.HandleCommand(CommandId.Resume, []);
+            Require(resumed.Type == MessageTypeId.PlayState && BinarySerializer.ReadPlayStateResponse(resumed.Payload.Span).IsPlaying
+                && engine.IsPlaying && ReferenceEquals(first, typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)),
+                "Repeated Resume must keep the same local session playing");
+        }
+        var pausedByToggle = ipc.HandleCommand(CommandId.PlayButton, []);
+        Require(pausedByToggle.Type == MessageTypeId.PlayState && !BinarySerializer.ReadPlayStateResponse(pausedByToggle.Payload.Span).IsPlaying,
+            "PlayButton must still toggle a playing session");
+        Require(ipc.HandleCommand(CommandId.Resume, []).Type == MessageTypeId.PlayState && engine.IsPlaying, "Resume after toggle failed");
         var source = (GaplessSource)Invoke(engine, "OutputSource", first)!;
-        engine.IsPlaying = true;
         var request = new GaplessRequest(first.TimelineEpoch, 321, nextInput.Path, true, nextInput.SampleRange);
         Require(GaplessRequest.ReadRanged(request.WriteRanged()) == request, "Range plan changed in IPC");
         Require(ipc.HandleCommand(CommandId.QueueNextAudioInput, request.WriteRanged()).Type == MessageTypeId.Success, "Range preload rejected");

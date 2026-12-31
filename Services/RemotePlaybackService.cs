@@ -224,6 +224,8 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
                     : await _client.PauseAsync(session.Id, session.Token).ConfigureAwait(false);
                 if (!response.Accepted) return false;
                 session.Bridge.SetPlaying(intent && response.Phase == StreamPhase.Playing);
+                // Accepted 表示命令已接收，解码或输出可能已在同一回执中失败。
+                if (response.Phase == StreamPhase.Failed) return false;
                 lock (_gate) { if (version == _intentVersion) return true; }
             }
         }

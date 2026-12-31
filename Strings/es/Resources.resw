@@ -1511,13 +1511,13 @@
   <data name="ScrollEasingType.Text" xml:space="preserve">
     <value>Curva de desplazamiento</value>
   </data>
-  <data name="EasingTypeDescription" xml:space="preserve">
+  <data name="EasingTypeDescription.Text" xml:space="preserve">
     <value>Forma de la curva de animación entre líneas de letras</value>
   </data>
   <data name="ScrollEasingMode.Text" xml:space="preserve">
     <value>Dirección de desplazamiento</value>
   </data>
-  <data name="EaseModeDescription" xml:space="preserve">
+  <data name="EaseModeDescription.Text" xml:space="preserve">
     <value>Si la aceleración se aplica al inicio, al final o en ambos lados</value>
   </data>
   <data name="EasingTypeLinear.Content" xml:space="preserve">

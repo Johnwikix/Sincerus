@@ -178,6 +178,10 @@ public class PlayerIpcService : IDisposable
                     _engine!.PlayMusic(input, playbackId);
                     break;
                 }
+                case CommandId.Resume:
+                    _engine!.Resume();
+                    WritePlayStateResponsePayload(_engine.IsPlaying);
+                    break;
                 case CommandId.PlayButton:
                     _engine!.PlayButton();
                     WritePlayStateResponsePayload(_engine.IsPlaying);

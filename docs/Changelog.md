@@ -1,3 +1,13 @@
+## 2026-12-31 修复起播暂停、播放回执和多版本搜索
+
+- `Services/PlaybackCoordinator.cs`、`Services/PlaybackCommands.cs` 保留首帧前暂停的曲目，连续播放与暂停按实际回执处理，取消未发出的暂停不会阻塞起播确认，暂停回执丢失后仍可恢复原曲并记录播放。CUE 失败重试保留采样区间并更新播放编号。
+- `External/AudioPlayer`、`Services/IpcService.cs`、`Player/AudioPlayer.exe` 增加独立的恢复命令，重复 Play 不会反向暂停。播放器与主程序需同步更新。
+- `Services/AutomationHost/PlaybackAutomationService.cs`、`Services/RemotePlaybackService.cs` 据实际控制回执报告失败或冲突，单一候选为当前曲目时禁用手动切歌。
+- `Services/StartupCoordinator.cs`、`Services/ShutdownCoordinator.cs` 在来源插件启动前登记停机回调，消费者停止后再排空来源服务。
+- `Services/LibraryProjectionService.cs` 统一歌曲、专辑、艺人和自动选版歌单的多版本搜索，保留来源限制，减少单版本搜索分配。
+- `External/Lyricify.Lyrics.Helper` 省略缺失的可选歌手字段，兼容已有歌词 JSON。
+- `Strings`、`Style/ComboBoxNMenuFlyoutStyle.xaml` 修正七种语言的歌词缓动说明和菜单快捷键列宽绑定。
+
 ## 2026-12-31 停止读取旧插件目录
 
 - `Services/SourcePlugins`、`Services/Shaders`、`Services/Automation/SavedShaders.cs` 仅从 `Plugins\Sources` 和 `Plugins\Shaders` 加载音乐来源、背景着色器及各自的隔离记录。

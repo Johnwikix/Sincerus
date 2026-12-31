@@ -204,7 +204,9 @@ internal sealed partial class TestApp : Application, IXamlMetadataProvider
         ];
         foreach (string style in styles)
         {
-            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri($"ms-appx:///Style/{style}.xaml") });
+            Resources.MergedDictionaries.Add(style == nameof(WinUIMusicPlayer.ComboBoxNMenuFlyoutStyle)
+                ? new WinUIMusicPlayer.ComboBoxNMenuFlyoutStyle()
+                : new ResourceDictionary { Source = new Uri($"ms-appx:///Style/{style}.xaml") });
         }
         Resources["UntamedFontFamily"] = new FontFamily("ms-appx:///Assets/Fonts/UntamedFluentIcons.ttf#Untamed Fluent Icons");
         Resources["PlayModeFontFamily"] = new FontFamily("ms-appx:///Assets/Fonts/PlayModeIcons.ttf#PlayMode Icons");

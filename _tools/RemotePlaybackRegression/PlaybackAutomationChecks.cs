@@ -42,10 +42,53 @@ internal static class PlaybackAutomationChecks
         state.CurrentPlayingMusic = local;
         try
         {
+            state.CurrentPlayingList = [local];
+            state.IsPlaying = false;
+            player.ControlSucceeded = false;
+            foreach (string control in new[] { "play", "pause", "toggle" })
+            {
+                var failed = await host.ExecuteAsync(new(control), default);
+                Check(failed.Code == "device_failed", $"{control} without an acknowledgement cannot report success");
+            }
+            player.ControlSucceeded = true;
+            bool enginePlaying = true;
+            player.OnPlayButton = pauseOnly =>
+            {
+                enginePlaying = !pauseOnly && (player.LastPlayOnly || !enginePlaying);
+                state.IsPlaying = enginePlaying;
+                return Task.CompletedTask;
+            };
+            await ExecuteAsync(new("play"));
+            Check(player.LastPlayOnly && enginePlaying, "Play sent before the UI receives the selection state cannot toggle off");
+            await ExecuteAsync(new("play"));
+            Check(enginePlaying, "An explicit Play is idempotent when already playing");
+            await ExecuteAsync(new("toggle"));
+            Check(!enginePlaying && !player.LastPlayOnly, "Toggle retains its pause behavior");
+
+            var releaseControl = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            player.OnPlayButton = async pauseOnly =>
+            {
+                if (!pauseOnly) await releaseControl.Task;
+                else player.ControlSucceeded = false;
+            };
+            var inFlight = commands.PlayCommand.ExecuteAsync(null);
+            long previousIntent = commands.IntentVersion;
+            var pendingPause = host.ExecuteAsync(new("pause"), default);
+            using (var controlTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                while (commands.IntentVersion == previousIntent) await Task.Delay(5, controlTimeout.Token);
+            Check(!pendingPause.IsCompleted, "Queued CLI pause waits for its own acknowledgement");
+            releaseControl.SetResult();
+            await inFlight;
+            Check((await pendingPause).Code == "device_failed", "A queued command reports its own failure");
+            player.ControlSucceeded = true;
+            player.OnPlayButton = null;
+
             foreach (var mode in new[] { PlayMode.ListLoop, PlayMode.RandomLoop })
             {
                 state.CurrentPlayMode = mode;
                 state.CurrentPlayingList = [local];
+                Check(!commands.CanSwitch && !commands.NextCommand.CanExecute(null) && !commands.PreviousCommand.CanExecute(null),
+                    "A sole current entry disables manual switching without changing natural repeat behavior");
                 await ExpectConflictAsync("next");
                 await ExpectConflictAsync("previous");
                 Check(player.Played.Count == 0, $"{mode} manual navigation rejects a single entry without replay");
@@ -192,6 +235,8 @@ internal static class PlaybackAutomationChecks
             while (!state.IsPlaying) await Task.Delay(10, timeout.Token);
             Check(remote.WantsPlay && !coordinator.IsStopped, "explicit Play restores normal EOF handling for the retained stream");
             peer.RejectPause = true;
+            Check((await host.ExecuteAsync(new("pause"), default)).Code == "device_failed",
+                "An unconfirmed remote pause must not report success");
             state.CurrentPlayingList = [stream];
             var rejected = await host.ExecuteAsync(new("queue-clear"), default);
             Check(rejected is { Code: "queue_cleared_pause_unconfirmed", Playback.RemovedCount: 1 } &&
@@ -320,6 +365,23 @@ internal static class PlaybackAutomationChecks
             Check(!starting.IsCompleted, "remote buffering does not confirm playback");
             peer.CompleteBuffering();
             Check((await starting.WaitAsync(limit.Token)).Code == "ok", "remote PlaybackStarted confirms the requested occurrence");
+
+            // IPC accepted the request, but the decoder or output failed before the next status poll.
+            try
+            {
+                foreach (string control in new[] { "pause", "toggle", "play" })
+                {
+                    peer.ControlFailure = control == "pause" ? "ReadFailed" : "OutputFailed";
+                    var failed = await host.ExecuteAsync(new(control), limit.Token);
+                    Check(failed.Code == "device_failed",
+                        $"remote {control} cannot acknowledge an accepted command in the Failed phase");
+                }
+            }
+            finally { peer.ControlFailure = null; }
+            await ExecuteAsync(new("pause"));
+            await ExecuteAsync(new("play"));
+            while (!state.IsPlaying) await Task.Delay(10, limit.Token);
+            Check(remote.WantsPlay, "healthy controls after a failed remote acknowledgement still resume playback");
 
             static async Task RequireCancelledAsync(Task task)
             {

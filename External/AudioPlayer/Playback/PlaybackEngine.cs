@@ -746,6 +746,16 @@ public sealed partial class PlaybackEngine : IDisposable
         return IsPlaying && _output != null && !_output.IsFailed;
     }
 
+    // SMTC 和命令行的显式播放可能紧跟选曲到达，必须在控制锁内按引擎实际状态判断。
+    public void Resume()
+    {
+        lock (_streamLock)
+        {
+            if (IsPlaying || (_session is null && _requestedInput is null)) return;
+            ResumeCore();
+        }
+    }
+
     public void PlayButton()
     {
         lock (_streamLock)

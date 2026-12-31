@@ -142,7 +142,7 @@ While restricted, your existing settings are never modified or erased — comple
 - 📝 **Music Info & Lyrics**
   - Track details show title, artist, album, duration, sample rate, bitrate, and file type. Quality badges appear in the library and playback bar. General settings show the active output device, mode, and format
   - Automatic album art and lyrics matching
-  - Song/album property tag editing: album artist, genre, composer, lyricist, conductor, and catalog number — editable, searchable, and sortable; album properties save in batch (writing only changed fields)
+  - Edit and search song and album tags for album artist, genre, composer, lyricist, conductor, and catalog number. Sort by album artist or genre. Batch saves for albums write only changed fields.
   - Spectrogram view in song details: full-track spectrum with zoom, panning, hover readouts, and double-click seeking; the cursor follows playback
 
 - 📊 **Playback Statistics & Listening Reports**

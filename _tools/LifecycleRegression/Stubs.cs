@@ -45,6 +45,7 @@ namespace WinUIMusicPlayer.ViewModel
         }
         public Music? DisplayedPlaybackMusic => TransitionMusic ?? CurrentPlayingMusic;
         public System.Collections.ObjectModel.ObservableCollection<Music> CurrentPlayingList { get; set => SetProperty(ref field, value); } = [];
+        public int GetSelectedPlaybackIndex() => GetCurrentIndex();
         public int GetCurrentIndex() => CurrentPlayingList.ToList().FindIndex(music => music.Id == CurrentPlayingMusic?.Id);
         public bool IsPlaying { get; set; }
         public bool CanSeekDisplayedPlayback { get; set => SetProperty(ref field, value); } = true;
@@ -92,6 +93,8 @@ namespace WinUIMusicPlayer.Services
         public long SelectionVersion => 0;
         public long StopIntentVersion => 0;
         public void ResumeAfterStop(long stop) { }
+        public void SetLocalStartPaused(bool paused) { }
+        public void CompleteLocalPause(long selection, bool acknowledged, bool sent = true) { }
         public Task<bool> OutputPause => Task.FromResult(true);
         public Task<bool> PauseOutputAsync() => Task.FromResult(true);
         public async Task<bool> TrySwitchAsync(int direction)
@@ -133,11 +136,13 @@ namespace WinUIMusicPlayer.Services
         public int Toggles, NextCalls;
         public long Position;
         public TaskCompletionSource? Pending;
-        public async Task PlayButton(bool pauseOnly = false, CancellationToken request = default)
+        public async Task<bool> PlayButton(bool pauseOnly = false, CancellationToken request = default, bool playOnly = false)
         {
-            if (!pauseOnly || state.IsPlaying) Toggles++;
+            bool playing = !pauseOnly && (playOnly || !state.IsPlaying);
+            if (state.IsPlaying != playing) Toggles++;
             if (Pending is not null) await Pending.Task;
-            state.IsPlaying = !pauseOnly && !state.IsPlaying;
+            state.IsPlaying = playing;
+            return true;
         }
         public void PlayNextTrack() => NextCalls++;
         public void ChangeWaveChannelTime(long position) => Position = position;

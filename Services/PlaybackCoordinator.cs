@@ -39,6 +39,29 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     private int _intentScope = -1;
     private bool _intentExact, _intentMayAdvance, _versionConfirmed;
     private long _versionDeadline;
+    private const int LocalStartTimeoutMs = 10_000;
+    private LocalStartConfirmation? _localStart;
+
+    // 只在 UI 线程读写。一首曲目可能在第一帧进度到达前多次暂停、恢复。
+    private sealed class LocalStartConfirmation(long playbackId, long deadline)
+    {
+        public long PlaybackId { get; } = playbackId;
+        public long Deadline = deadline;
+        public long PausedAt;
+        public TaskCompletionSource? Resume;
+        public bool ResumeRequested;
+        public bool PauseConfirmed;
+        public bool PauseUncertain;
+
+        public void Suspend()
+        {
+            if (Resume is not null) return;
+            // 回执丢失后的观察期也属于这次暂停，保留最初的时间戳。
+            if (!PauseUncertain) PausedAt = Environment.TickCount64;
+            Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
     /// <summary>Committed selection and its starting position, including audio already consumed during a handoff.</summary>
     internal event Action? PlaybackSelecting;
     internal event Action<BassPlayerIpc.Shared.PlaybackEnded>? LocalPlaybackEnded;
@@ -115,7 +138,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     {
         long failedId = _failedLocalPlaybackId;
         if (failedId <= 0 || failedId != _activeLocalPlaybackId
-            || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: false } music) return true;
+            || state.CurrentPlayingMusic is not { IsRemote: false } music) return true;
         if (_disposed || !state.CanStartPlayback || state.State.Playback.LocalPlaybackId != failedId
             || state.State.Playback.PendingSelection != null || state.State.Playback.TransitionPresentation != null) return false;
         long version = _selectionVersion;
@@ -235,9 +258,57 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
 
     internal long StopIntentVersion => _stopIntentVersion;
 
+    internal void SetLocalStartPaused(bool paused)
+    {
+        if (_localStart is not { } start || start.PlaybackId != _activeLocalPlaybackId ||
+            _activeSelectionVersion != _selectionVersion || _disposed) return;
+
+        if (paused) start.Suspend();
+        start.ResumeRequested = !paused;
+    }
+
+    internal void CompleteLocalPause(long selection, bool acknowledged, bool sent = true)
+    {
+        if (selection != _selectionVersion || _activeSelectionVersion != selection ||
+            _localStart is not { Resume: { } resume } start || start.PlaybackId != _activeLocalPlaybackId) return;
+        if (acknowledged)
+        {
+            start.PauseConfirmed = true;
+            start.PauseUncertain = false;
+            return;
+        }
+
+        // 首次暂停没有回执时继续接收同一首歌的播放帧。重复暂停失败不能解除已确认的暂停。
+        if (start.PauseConfirmed) return;
+        if (sent) start.PauseUncertain = true;
+        start.Resume = null;
+        resume.TrySetResult();
+    }
+
     internal void ResumeAfterStop(long observedStopIntent)
     {
-        if (observedStopIntent == _stopIntentVersion) _resumeStopIntentVersion = observedStopIntent;
+        if (observedStopIntent != _stopIntentVersion) return;
+        _resumeStopIntentVersion = observedStopIntent;
+
+        // 播放回执使上一次已确认的暂停失效。若后面还有暂停请求，仍须等它自己的回执。
+        if (_localStart is not { } start ||
+            start.PlaybackId != _activeLocalPlaybackId || _activeSelectionVersion != _selectionVersion ||
+            _disposed || IsFailedLocalOccurrence(start.PlaybackId)) return;
+        var resume = start.Resume;
+        if (resume is null && !start.PauseUncertain) return;
+        start.PauseUncertain = false;
+        start.PauseConfirmed = false;
+        // 同一首歌的多个版本共用尝试期限。暂停时间不计入该期限，重复暂停不能重置它。
+        long now = Environment.TickCount64;
+        _versionDeadline += now - start.PausedAt;
+        start.Deadline = Math.Min(now + LocalStartTimeoutMs, _versionDeadline);
+        if (!start.ResumeRequested)
+        {
+            start.PausedAt = now;
+            return;
+        }
+        start.Resume = null;
+        resume?.TrySetResult();
     }
 
     internal void StopPendingSelection()
@@ -408,6 +479,14 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     public void CancelPendingSelection()
     {
         _deferredNaturalEnd = false;
+        // 已发出本地播放、但选曲任务尚未退出时，暂停只结束待播展示，保留恢复所需的确认。
+        if (!IsStopped && _activeSelectionVersion == _selectionVersion &&
+            _localStart is { Resume: not null, ResumeRequested: false } && state.State.Playback.PendingSelection != null)
+        {
+            FinishManualNext(_selectionVersion);
+            SetPending(null);
+            return;
+        }
         if (CancelManualNext()) return;
         CancelGaplessPlan();
         _playingVersion = ++_selectionVersion;
@@ -458,6 +537,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             || state.State.Playback.LocalPlaybackId != playbackId || _failedLocalPlaybackId == playbackId
             || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: false }) return false;
         Volatile.Write(ref _failedLocalPlaybackId, playbackId);
+        _localStart?.Resume?.TrySetResult();
         if (state.State.Playback.TransitionPresentation is { IsCommitted: true, Token: 0 })
             state.State.Playback.TransitionPresentation = null;
         state.IsPlaying = false;
@@ -470,11 +550,13 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         if (!CanAdvanceAfterEnd || playbackId != _activeLocalPlaybackId
             || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: true } music) return;
         Volatile.Write(ref _failedLocalPlaybackId, playbackId);
+        _localStart?.Resume?.TrySetResult();
         if (state.State.Playback.TransitionPresentation is { IsCommitted: true, Token: 0 })
             state.State.Playback.TransitionPresentation = null;
         state.IsPlaying = false;
         state.StopProgressTimer();
-        OnRemoteFailed(music, _playingGeneration, advance: true);
+        if (_localStart?.Resume is null && _localStart?.PauseUncertain != true)
+            OnRemoteFailed(music, _playingGeneration, advance: true);
     }
 
     private void AdvanceAfterVersionFailure()
@@ -688,6 +770,11 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
                 player.PlayMusic(music, localPlaybackId);
                 _activeLocalPlaybackId = localPlaybackId;
                 _lastEndedEpoch = 0;
+                var start = new LocalStartConfirmation(localPlaybackId,
+                    Math.Min(Environment.TickCount64 + LocalStartTimeoutMs, _versionDeadline));
+                _localStart = start;
+                // ApplicationTasks 会先让出 UI 线程；在此登记保证后续确认与控制命令共用调度器。
+                _ = tasks.RunAsync(stopping => ConfirmLocalStartAsync(music, start, previousEpoch, token, stopping));
             }
             // 普通切歌进入播放队列前，新的选曲仍可取消，已听到的过渡必须能够恢复。
             DiscardSupersededHandoff();
@@ -726,57 +813,62 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         // 远程准备包含 PasswordVault 和缓存文件前置工作；只有展示发布回 UI 线程。
         if (music.IsRemote && remoteGeneration != 0)
             await Task.Run(() => remote.PlayAsync(music, remoteGeneration, token), token);
-        else if (!music.IsRemote && localPlaybackId > 0)
-            _ = tasks.RunAsync(stopping => ConfirmLocalStartAsync(music, localPlaybackId, previousEpoch, token, stopping));
     }
 
-    private async Task ConfirmLocalStartAsync(Music music, long playbackId, long previousEpoch, CancellationToken selection, CancellationToken stopping)
+    private async Task ConfirmLocalStartAsync(Music music, LocalStartConfirmation start, long previousEpoch,
+        CancellationToken selection, CancellationToken stopping)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(selection, stopping);
         var token = linked.Token;
+        long playbackId = start.PlaybackId;
         try
         {
-            // Enqueueing a command alone does not prove the decoder started. Seek and
-            // lyric reload never enter this path. Keep confirmation outside selection arbitration.
-            long deadline = Math.Min(Environment.TickCount64 + 10000, _versionDeadline);
-            while (Environment.TickCount64 < deadline)
+            while (!_disposed && !token.IsCancellationRequested && state.CanPublishState &&
+                _activeLocalPlaybackId == playbackId && _failedLocalPlaybackId != playbackId &&
+                ReferenceEquals(state.CurrentPlayingMusic, music))
             {
-                token.ThrowIfCancellationRequested();
-                if (_disposed || Volatile.Read(ref _failedLocalPlaybackId) == playbackId
-                    || !ReferenceEquals(state.CurrentPlayingMusic, music)) return;
+                // 暂停不属于起播失败。不要轮询已暂停的播放器，也不要在等待期间自动换版本或切歌。
+                if (start.Resume is { } resume)
+                {
+                    await resume.Task.WaitAsync(token);
+                    continue;
+                }
                 if (ipc.TryGetProgressSnapshot(out var progress) && IsLocalStartProgress(playbackId, previousEpoch, progress))
                 {
-                    await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
-                    {
-                        if (!_disposed && state.CanPublishState && !token.IsCancellationRequested
-                            && _activeLocalPlaybackId == playbackId && _failedLocalPlaybackId != playbackId
-                            && ReferenceEquals(state.CurrentPlayingMusic, music))
-                        {
-                            ClearConfirmedPresentation(progress);
-                            ConfirmVersion(music);
-                            PlaybackConfirmed?.Invoke(music, progress);
-                        }
-                    });
+                    ClearConfirmedPresentation(progress);
+                    ConfirmVersion(music);
+                    _localStart = null;
+                    PlaybackConfirmed?.Invoke(music, progress);
                     await statistics.RecordPlaybackStartAsync(music);
                     return;
                 }
-                await Task.Delay(50, token);
-            }
-            await App.MainWindow.DispatcherQueue.EnqueueAsync(() =>
-            {
-                if (_disposed || token.IsCancellationRequested || _activeLocalPlaybackId != playbackId
-                    || _failedLocalPlaybackId == playbackId || !ReferenceEquals(state.CurrentPlayingMusic, music)) return;
+                if (Environment.TickCount64 < start.Deadline)
+                {
+                    await Task.Delay(50, token);
+                    continue;
+                }
                 if (state.State.Playback.TransitionPresentation is { IsCommitted: true, Token: 0 })
                     state.State.Playback.TransitionPresentation = null;
+                // 回执丢失时引擎可能已暂停。观察期结束后停止轮询，保留当前编号等待恢复或取消。
+                if (start.PauseUncertain)
+                {
+                    start.Suspend();
+                    continue;
+                }
                 if (_intentExact || _intentMusic?.SongId <= 0) { ShowVersionFailure(); return; }
                 _ = RunSelectionAsync(async retry =>
                 {
                     if (!await PlayVersionIntentAsync(retry)) AdvanceAfterVersionFailure();
                 }, _intentMusic!, _intentEntry);
-            });
+                return;
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { logger.LogError(ex, "确认播放开始失败"); }
+        finally
+        {
+            if (ReferenceEquals(_localStart, start)) _localStart = null;
+        }
     }
 
     public void Dispose()

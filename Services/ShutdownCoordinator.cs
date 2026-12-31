@@ -13,6 +13,7 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
 {
     private readonly List<(string Name, Func<Task> Action)> _save = [];
     private readonly List<(string Name, Func<Task> Action)> _stop = [];
+    private readonly Stack<(string Name, Func<Task> Action)> _providers = [];
     private readonly Stack<(string Name, Func<Task> Action)> _cleanup = [];
     private readonly Lock _gate = new();
     private bool _finished;
@@ -24,6 +25,9 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
     public void RegisterSave(Func<Task> save, [CallerArgumentExpression(nameof(save))] string name = "save") => _save.Add((name, save));
     /// <summary>停止生产者、等待在途工作后才构建最终保存快照。</summary>
     public void RegisterStop(Func<Task> stop, [CallerArgumentExpression(nameof(stop))] string name = "stop") => _stop.Add((name, stop));
+    /// <summary>在启动前登记底层提供者。所有消费者停止后，按依赖的逆序排空，再保存快照。</summary>
+    internal void RegisterProviderStop(Func<Task> stop, [CallerArgumentExpression(nameof(stop))] string name = "provider") =>
+        _providers.Push((name, stop));
     public void RegisterCleanup(Action cleanup, [CallerArgumentExpression(nameof(cleanup))] string name = "cleanup") => RegisterCleanup(() => { cleanup(); return Task.CompletedTask; }, name);
     public void RegisterCleanup(Func<Task> cleanup, [CallerArgumentExpression(nameof(cleanup))] string name = "cleanup")
     {
@@ -51,6 +55,8 @@ public sealed class ShutdownCoordinator(AppLifecycle lifecycle, ILogger<Shutdown
         }
         for (int i = 0; i < _stop.Count; i++)
             await RunStepAsync(_stop[i].Name, _stop[i].Action);
+        while (_providers.TryPop(out var provider))
+            await RunStepAsync(provider.Name, provider.Action);
         if (wasReady)
             for (int i = 0; i < _save.Count; i++)
                 await RunStepAsync(_save[i].Name, _save[i].Action);

@@ -160,7 +160,11 @@ function Run-PublishedMigration {
                 AlbumDetailsViewModel = @('MembersCurrent')
                 LibraryAutomationHost = @('ConfigureAsync','StopAsync','ServeAsync','RunBatchAsync','RunCompactAsync','RunSettingsAsync','RunPlaylistsAsync','RunPlaybackAsync','RunSnapshotAsync','RunCollectionAsync','RunExtensionAsync','RunSmartRulesAsync','PublishSmartAsync','RunShadersAsync','RunMaintenanceAsync')
                 PlaylistAutomationService = @('ExecuteAsync')
-                PlaybackAutomationService = @('ExecuteAsync')
+                PlaybackAutomationService = @('ExecuteAsync','ExecuteControlAsync')
+                PlaybackCommands = @('TryControlAsync')
+                PlaybackCoordinator = @('CompleteLocalPause','ResumeAfterStop')
+                IpcService = @('ResumeAsync')
+                ComboBoxNMenuFlyoutStyle = @('InitializeComponent','AcceleratorTextLoaded')
                 StatsQueries = @('Execute')
                 AutomationCollectionQueries = @('Execute')
                 AutomationCommands = @('Describe','Discover')
@@ -286,6 +290,7 @@ try {
     }
 
     if ($Check -in 'All', 'Source') {
+        & (Join-Path $PSScriptRoot 'UiResources.ps1') -Repo $repo
         $projects = @(Get-RegressionProjects)
         if ($projects.Count -eq 0) { throw 'No migration regression projects discovered.' }
         # FolderScanRegression seeks these checked-in native test inputs relative to its isolated working directory.

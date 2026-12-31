@@ -18,6 +18,7 @@ internal sealed partial class TestApp
     // or the 10,000 songs in the discovery page's lifetime measurements.
     private async Task CheckMainWindowAsync()
     {
+        await CheckFlyoutTemplatesAsync();
         await PopulateLibraryAsync();
         var shutdown = Host.Add(new ShutdownCoordinator(new AppLifecycle(), NullLogger<ShutdownCoordinator>.Instance));
         Host.Add(new DesktopLyricsViewModel(State, Database, shutdown));
@@ -61,6 +62,78 @@ internal sealed partial class TestApp
         {
             Root.Children.Remove(surface);
             await shutdown.ShutdownAsync();
+        }
+    }
+
+    private async Task CheckFlyoutTemplatesAsync()
+    {
+        // Exercise the published implicit styles inside their real flyout presenter.
+        MenuFlyoutItem[] items = [new MenuFlyoutItem(), new ToggleMenuFlyoutItem(), new RadioMenuFlyoutItem()];
+        var flyout = new MenuFlyout();
+        foreach (var item in items)
+        {
+            item.Text = "Playback";
+            item.KeyboardAccelerators.Add(new Microsoft.UI.Xaml.Input.KeyboardAccelerator
+            {
+                Key = item == items[0] ? Windows.System.VirtualKey.P : Windows.System.VirtualKey.S,
+                Modifiers = item == items[0] ? Windows.System.VirtualKeyModifiers.None :
+                    Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift
+            });
+            item.KeyboardAcceleratorTextOverride = item == items[0] ? "P" : "Ctrl+Shift+S";
+            flyout.Items.Add(item);
+        }
+        for (int pass = 0; pass < 2; pass++)
+        {
+            bool closed = false;
+            void OnClosed(object? sender, object args) => closed = true;
+            flyout.Closed += OnClosed;
+            flyout.ShowAt(Root);
+            try
+            {
+                await UntilAsync(() => items.All(item => item.IsLoaded &&
+                    FindAccelerator(item) is { ActualWidth: > 0 }), "flyout items measured");
+                await Task.Delay(250);
+                double? rightInset = null;
+                foreach (var item in items)
+                {
+                    var label = FindAccelerator(item);
+                    var settings = item.TemplateSettings;
+                    Log($"{item.GetType().Name} accelerator minimum {label?.MinWidth}, template {settings?.KeyboardAcceleratorTextMinWidth}");
+                    // The presenter can leave TemplateSettings null. In that case verify the visible
+                    // alignment and the default minimum, including short and long accelerators.
+                    Check(label is { IsLoaded: true, Visibility: Visibility.Visible, ActualWidth: > 0 } &&
+                        label.Text == item.KeyboardAcceleratorTextOverride &&
+                        label.MinWidth == (settings?.KeyboardAcceleratorTextMinWidth ?? 0),
+                        $"compiled accelerator binding on {item.GetType().Name} load {pass + 1}");
+                    double left = label!.TransformToVisual(item).TransformPoint(new(0, 0)).X;
+                    // TextBlock.ActualWidth reports the text's natural width even when MinWidth
+                    // reserves the full column. Use the arranged bounds of this right-aligned label.
+                    double inset = item.ActualWidth - left - label.RenderSize.Width;
+                    Log($"Accelerator width {label.ActualWidth:F2}, arranged {label.RenderSize.Width:F2}, left {left:F2}, item {item.ActualWidth:F2}");
+                    rightInset ??= inset;
+                    Check(label.TextAlignment == TextAlignment.Right && inset >= 0 && Math.Abs(inset - rightInset.Value) <= 1,
+                        $"{item.GetType().Name} accelerator right inset {inset:F2} on load {pass + 1}");
+                }
+            }
+            finally
+            {
+                flyout.Hide();
+                await UntilAsync(() => closed, "flyout closed");
+                flyout.Closed -= OnClosed;
+            }
+            await Task.Delay(100);
+        }
+
+        static TextBlock? FindAccelerator(DependencyObject root)
+        {
+            if (root is TextBlock { Name: "KeyboardAcceleratorTextBlock" } label) return label;
+            int count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+                if (FindAccelerator(child) is { } result) return result;
+            }
+            return null;
         }
     }
 

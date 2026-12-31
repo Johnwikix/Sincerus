@@ -8,7 +8,13 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-if (args.Length < 1) throw new ArgumentException("Pass an AudioPlayer.exe directory containing FFmpeg DLLs.");
+if (args is ["--check-playback-status"])
+{
+    CheckPlaybackStatusHandling();
+    return;
+}
+if (args is not ([_] or [_, "--play"]))
+    throw new ArgumentException("Pass the path to AudioPlayer.exe, optionally followed by --play to require physical output.");
 var ring = new AudioPlayer.Playback.PcmRing(1, 16, 4, -1, resumeFrames: 8);
 double[] samples = Enumerable.Repeat(0.1, 8).ToArray();
 double[] rendered = new double[8];
@@ -117,31 +123,33 @@ try
     {
         Guid audible = Guid.NewGuid();
         await PrepareWhenAvailable(source, audible);
-        await WaitFor(audible, x => x.Phase is StreamPhase.Ready or StreamPhase.Failed);
-        await client.SeekAsync(audible, 2000, 1);
-        Check((await client.PlayAsync(audible)).Accepted, "real device playback requested");
+        var prepared = await WaitFor(audible, x => x.Phase is StreamPhase.Ready or StreamPhase.Failed);
+        RequireOutput(prepared, "prepare");
+        RequireOutput(await client.SeekAsync(audible, 2000, 1), "seek");
+        RequireOutput(await client.PlayAsync(audible), "play");
         // No status polling between Seek and Play: committing must not rely on a poll changing the phase.
         await Task.Delay(500);
         var playing = await WaitFor(audible, x => x.PositionMs > 2100 || x.Phase == StreamPhase.Failed);
-        if (playing.Phase == StreamPhase.Failed)
-            Console.WriteLine("SKIP physical output: device could not be opened; failure is reported instead of permanent buffering.");
-        else
-        {
-            Check(playing.PositionMs > 2100, "prepared seek followed immediately by play advances rendered position");
-            await client.PauseAsync(audible);
-            var paused = await client.StatusAsync(audible);
-            await Task.Delay(250);
-            Check((await client.StatusAsync(audible)).PositionMs == paused.PositionMs, "pause freezes rendered position");
-            Check((await client.RefreshSourceAsync(audible, replacement)).Accepted, "paused playback URL refresh accepted");
-            var refreshed = await WaitFor(audible, x => x.Phase is StreamPhase.Ready or StreamPhase.Failed);
-            Check(refreshed.Phase == StreamPhase.Ready && !refreshed.WantsPlay && Math.Abs(refreshed.PositionMs - paused.PositionMs) < 10,
-                "URL refresh retains pause intent and rendered position");
-            await client.SeekAsync(audible, 7500, 2);
-            await client.PlayAsync(audible);
-            Check((await WaitFor(audible, x => x.Phase is StreamPhase.Ended or StreamPhase.Failed)).Phase == StreamPhase.Ended,
-                "HTTP playback drains to natural end");
-            Check(!(await client.PlayAsync(audible)).Accepted, "ended playback requires explicit seek or prepare");
-        }
+        RequireOutput(playing, "playback progress");
+        Check(playing.PositionMs > 2100, "prepared seek followed immediately by play advances rendered position");
+        RequireOutput(await client.PauseAsync(audible), "pause");
+        var paused = await client.StatusAsync(audible);
+        RequireOutput(paused, "paused status");
+        await Task.Delay(250);
+        var stillPaused = await client.StatusAsync(audible);
+        RequireOutput(stillPaused, "pause stability");
+        Check(stillPaused.Phase == StreamPhase.Paused && stillPaused.PositionMs == paused.PositionMs, "pause freezes rendered position");
+        RequireOutput(await client.RefreshSourceAsync(audible, replacement), "refresh");
+        var refreshed = await WaitFor(audible, x => x.Phase is StreamPhase.Ready or StreamPhase.Failed);
+        RequireOutput(refreshed, "refreshed status");
+        Check(refreshed.Phase == StreamPhase.Ready && !refreshed.WantsPlay && Math.Abs(refreshed.PositionMs - paused.PositionMs) < 10,
+            "URL refresh retains pause intent and rendered position");
+        RequireOutput(await client.SeekAsync(audible, 7500, 2), "seek near end");
+        RequireOutput(await client.PlayAsync(audible), "resume");
+        var ended = await WaitFor(audible, x => x.Phase is StreamPhase.Ended or StreamPhase.Failed);
+        RequireOutput(ended, "drain");
+        Check(ended.Phase == StreamPhase.Ended, "HTTP playback drains to natural end");
+        Check(!(await client.PlayAsync(audible)).Accepted, "ended playback requires explicit seek or prepare");
         await client.StopAsync(audible);
     }
     using (var dsfServer = new DsfHttpFixture())
@@ -177,7 +185,9 @@ try
     alive.Dispose();
     await player.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
     Check(player.HasExited, "process exits with native open in flight");
-    Console.WriteLine("All streaming integration checks passed.");
+    Console.WriteLine(args.Contains("--play")
+        ? "PASS streaming integration including physical output"
+        : "PASS streaming integration without physical output (use --play to require a device)");
 }
 finally
 {
@@ -208,6 +218,35 @@ async Task<StreamReply> WaitFor(Guid id, Func<StreamReply, bool> condition)
     throw new TimeoutException("Streaming state timeout.");
 }
 static void Check(bool condition, string name) { if (!condition) throw new Exception(name); Console.WriteLine("PASS " + name); }
+
+// --play is an explicit device test. A successful command may still report a failed decoder or output.
+static void RequireOutput(StreamReply reply, string operation)
+{
+    if (!reply.Accepted || reply.Phase == StreamPhase.Failed)
+        throw new InvalidOperationException($"Physical playback {operation} failed ({reply.Phase}, {reply.Error ?? "unknown error"}).");
+}
+
+static void CheckPlaybackStatusHandling()
+{
+    RequireOutput(new() { Accepted = true, Phase = StreamPhase.Playing }, "play");
+    foreach (var error in new[] { "ReadFailed", "OutputFailed", "OpenOrReadFailed", null })
+    {
+        var reply = new StreamReply { Accepted = true, Phase = StreamPhase.Failed, PositionMs = 2300, Error = error };
+        ExpectFailure(reply);
+    }
+    ExpectFailure(new() { Accepted = false, Phase = StreamPhase.Playing, Error = "Rejected" });
+    Console.WriteLine("PASS playback status handling for rejected commands, decoder and output failures");
+
+    static void ExpectFailure(StreamReply reply)
+    {
+        try { RequireOutput(reply, "playback progress"); }
+        catch (InvalidOperationException error) when (error.Message.Contains(reply.Error ?? "unknown error", StringComparison.Ordinal))
+        {
+            return;
+        }
+        throw new Exception($"Invalid playback status passed: {reply}");
+    }
+}
 
 sealed class HttpFixture : IDisposable
 {

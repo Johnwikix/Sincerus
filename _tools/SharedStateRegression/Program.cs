@@ -611,6 +611,8 @@ static async Task RunAsync()
     Check(list.FillCount == fillsBeforeStop, "Stopping must suppress delayed list publication.");
     Check(!library.LibraryViews.IsSongListPreparing, "Stopping must leave song preparation idle.");
     Console.WriteLine("PASS: library cache, version invalidation, shared refresh barrier, latest search and stop suppression.");
+    await CheckVersionSearchAsync();
+
     var groupedState = new WinUIMusicPlayer.State.AppState();
     groupedState.Library.Replace([
         new(701, "a.flac") { SongId = 71, EncodingKind = 1, Album = "Versions", Genre = "Jazz" },
@@ -634,6 +636,12 @@ static async Task RunAsync()
         new(701, 25, 3) { Id = 81, SongId = 71 }, new(701, 25, 2) { Id = 82, SongId = 71, RequestedMusicId = 701 },
         new(702, 25, 1) { Id = 83, SongId = 71, RequestedMusicId = 702 }
     ]);
+    var matchingItems = groupedProjection.GetPlaylistItems(25, "Rock", -1);
+    Check(matchingItems.Select(item => item.EntryId).SequenceEqual([81, 83]) &&
+        matchingItems[0].Music.Id == 701 && matchingItems[1].Music.Id == 702,
+        "Automatic playlist rows search other versions while pinned rows only match their own file.");
+    Check(groupedProjection.GetPlaylistItems(25, "Rock", 0).Count == 0,
+        "An out-of-scope alternate cannot match a local playlist search.");
     var scopedItems = groupedProjection.GetPlaylistItems(25, null, 9);
     Check(scopedItems.Select(item => item.EntryId).SequenceEqual([81, 83]) && scopedItems.All(item => item.Music.Id == 702),
         "a filtered playlist resolves ordinary occurrences in scope and hides out-of-scope fixed files");
@@ -793,6 +801,60 @@ static async Task RunAsync()
     await nameProjections.UpdateSongCollectionsAsync(nameList, SongViewType.All);
     Check(nameList.Count == 0, "Directory segments must not match as file names.");
     Console.WriteLine("PASS: original file name search covers case, remote encoding and directory boundaries.");
+}
+
+static async Task CheckVersionSearchAsync()
+{
+    var state = new AppState();
+    var primary = new Music(101, "primary.flac") { SongId = 10, Album = "Versions", LastLevelFolderPath = "BoxSet" };
+    var alternate = new Music(102, "webdav://server/bonus%20mix.mp3")
+        { SongId = 10, SourceId = 9, Album = "Versions", Genre = "Rock" };
+    var missing = new Music(103, "removed.flac") { SongId = 10, Album = "Versions", IsMissing = true };
+    var container = new Music(104, "container.flac") { SongId = 10, Album = "Versions", IsCueContainer = true };
+    var single = new Music(105, "single.flac") { SongId = 11, Album = "Solo", Author = "Soloist" };
+    state.Browse.SelectedSortOption = new SortOption();
+    state.Library.Replace([primary, alternate, missing, container, single]);
+    var queries = new LibraryQueries(state.Library);
+    var projection = new LibraryProjectionService(state, queries,
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<LibraryProjectionService>.Instance);
+    var views = state.LibraryViews;
+    views.IsSongListActive = true;
+    views.IsAlbumPageActive = true;
+    views.IsArtistPageActive = true;
+
+    async Task CheckViewsAsync(string search, int scope, Music? expected)
+    {
+        state.Browse.SearchText = search;
+        state.Browse.SourceFilterId = scope;
+        queries.SetSourceFilter(scope);
+        await projection.UpdateSongCollectionsAsync(views.ListSongs, SongViewType.All);
+        projection.UpdateGroupedByFirstLetter(m => m.Album, m => GetFirstLetterAdvanced(m.Album), views.AlbumPageSource);
+        projection.UpdateArtistGroupedByFirstLetter(views.ArtistPageSource);
+        await Task.Yield();
+        var albums = (IEnumerable<MusicGroup>)views.AlbumPageSource.Source!;
+        var artists = (IEnumerable<MusicGroup>)views.ArtistPageSource.Source!;
+        Check(ReferenceEquals(views.ListSongs.SingleOrDefault(), expected), $"Song search '{search}' in scope {scope}.");
+        Check(ReferenceEquals(albums.SelectMany(g => g).SingleOrDefault(), expected), $"Album search '{search}' in scope {scope}.");
+        Check(ReferenceEquals(artists.SelectMany(g => g).SingleOrDefault()?.ArtistTileSource, expected),
+            $"Artist search '{search}' in scope {scope}.");
+    }
+
+    await CheckViewsAsync("Bonus Mix.mp3", -1, primary);
+    await CheckViewsAsync("rock", -1, primary);
+    await CheckViewsAsync("rock", 0, null);
+    await CheckViewsAsync("rock", 9, alternate);
+    await CheckViewsAsync("primary.flac", -2, null);
+    await CheckViewsAsync("removed.flac", -1, null);
+    var favorites = new BulkObservableCollection<Music>();
+    await projection.UpdateSongCollectionsAsync(favorites, SongViewType.Favorite);
+    Check(ReferenceEquals(favorites.Single(), primary), "Favorites retain the missing alternate version as a search target.");
+    await CheckViewsAsync("container.flac", -1, null);
+    await CheckViewsAsync("single.flac", -1, single);
+    await CheckViewsAsync("Rock", -1, primary);
+    await projection.UpdateSongCollectionsAsync(views.FolderSongs, SongViewType.Folder);
+    Check(ReferenceEquals(views.FolderSongs.Single(), alternate), "A folder search returns only the matching file.");
+    await projection.StopAsync();
+    Console.WriteLine("PASS: scoped version search across songs, albums, artists, favorites and concrete folder files.");
 }
 
 sealed class TestContext : SynchronizationContext, IDisposable

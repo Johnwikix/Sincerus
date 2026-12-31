@@ -96,6 +96,7 @@ namespace Lyricify.Lyrics.Providers.Web.QQMusic
                     /// </summary>
                     public MusicFcgReq1DataBodyPlayList Songlist { get; set; }
 
+                    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
                     public ArtistResults Singer { get; set; }
 
                     public class ArtistResults

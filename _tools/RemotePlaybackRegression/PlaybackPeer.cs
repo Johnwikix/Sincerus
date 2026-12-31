@@ -10,6 +10,7 @@ internal sealed class PlaybackPeer : IAsyncDisposable
     private StreamPhase _phase = StreamPhase.Playing;
     public volatile bool BufferOnPlay;
     public volatile bool RejectPause;
+    public volatile string? ControlFailure;
     public volatile bool RejectPrepare;
     public StreamPhase CompleteBuffering()
     {
@@ -71,12 +72,18 @@ internal sealed class PlaybackPeer : IAsyncDisposable
                 LastPreparePositionMs = command.PositionMs;
             }
             bool accepted = (command.Method != "pause" || !RejectPause) && (command.Method != "prepare" || !RejectPrepare);
-            if (command.Method == "pause" && accepted) _phase = StreamPhase.Paused;
-            if (command.Method == "play") _phase = BufferOnPlay ? StreamPhase.Buffering : StreamPhase.Playing;
+            // Keep the status pipe at its previous sample so a poll cannot mask a failed command reply.
+            string? error = command.Method is "pause" or "play" ? ControlFailure : null;
+            if (error is null && accepted)
+            {
+                if (command.Method == "pause") _phase = StreamPhase.Paused;
+                if (command.Method == "play") _phase = BufferOnPlay ? StreamPhase.Buffering : StreamPhase.Playing;
+            }
             reply = new StreamReply
             {
                 RequestId = command.RequestId, SessionId = command.SessionId, Accepted = accepted,
-                Phase = _phase, WantsPlay = _phase is StreamPhase.Playing or StreamPhase.Buffering, DurationMs = 60000,
+                Phase = error is null ? _phase : StreamPhase.Failed, Error = error,
+                WantsPlay = _phase is StreamPhase.Playing or StreamPhase.Buffering, DurationMs = 60000,
                 CanSeek = LastSource?.CanSeek == true,
                 PositionMs = command.Method == "prepare" ? command.PositionMs : Interlocked.Read(ref _positionMs)
             };

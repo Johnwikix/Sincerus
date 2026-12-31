@@ -106,7 +106,8 @@ namespace WinUIMusicPlayer.Model
         }
         public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
     }
-    public sealed record OnlineTrackPayload(string IdentityKey, bool RequiresMetadataResolution = false);
+    public sealed record OnlineTrackPayload(string IdentityKey, bool RequiresMetadataResolution = false,
+        int SourceId = 0, string ProviderId = "", string? SourceIdentity = null, bool IsLiveStream = false);
     #if !REAL_WINUI
     public sealed class BulkObservableCollection<T> : System.Collections.ObjectModel.ObservableCollection<T>
     {
@@ -286,7 +287,14 @@ namespace WinUIMusicPlayer.Services
         }
         public void PlayNextTrack() { if (Coordinator is { } coordinator) _ = coordinator.PlayNextAsync(); }
         public Func<bool, Task>? OnPlayButton;
-        public Task PlayButton(bool pauseOnly = false, CancellationToken request = default) => OnPlayButton?.Invoke(pauseOnly) ?? Task.CompletedTask;
+        public bool ControlSucceeded { get; set; } = true;
+        public bool LastPlayOnly { get; private set; }
+        public async Task<bool> PlayButton(bool pauseOnly = false, CancellationToken request = default, bool playOnly = false)
+        {
+            LastPlayOnly = playOnly;
+            if (OnPlayButton is { } apply) await apply(pauseOnly);
+            return ControlSucceeded;
+        }
         public void ChangeWaveChannelTime(long ms) { }
     }
     public sealed class IpcService

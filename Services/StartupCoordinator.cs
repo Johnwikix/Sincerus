@@ -86,7 +86,8 @@ namespace WinUIMusicPlayer.Services
             };
             _ = shaderPlugins.StartAsync();
             var sourcePlugins = App.Services.GetRequiredService<SourcePlugins.MusicSourcePluginService>();
-            _ = sourcePlugins.StartAsync();
+            shutdown.RegisterProviderStop(sourcePlugins.ShutdownAsync);
+            await sourcePlugins.StartAsync();
             var lyricsPresentation = App.Services.GetRequiredService<LyricsPresentationService>();
             lyricsPresentation.Start();
             shutdown.RegisterStop(() => { lyricsPresentation.Dispose(); return Task.CompletedTask; });
@@ -145,13 +146,19 @@ namespace WinUIMusicPlayer.Services
             var remotePlayback = App.Services.GetRequiredService<RemotePlaybackService>();
             _ = App.Services.GetRequiredService<Online.OnlinePlaybackResolver>();
             var onlineDiscovery = App.Services.GetRequiredService<Online.OnlineDiscoveryService>();
-            var discoverVm = App.Services.GetRequiredService<ViewModel.Pages.DiscoverViewModel>();
-            var mainVm = App.Services.GetRequiredService<ViewModel.Pages.MainViewModel>();
             Action onSourcePluginsInitialScanFinished = () => _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
+            shutdown.RegisterProviderStop(() =>
+            {
+                sourcePlugins.InitialScanFinished -= onSourcePluginsInitialScanFinished;
+                onlineDiscovery.Dispose();
+                return Task.CompletedTask;
+            });
             sourcePlugins.InitialScanFinished += onSourcePluginsInitialScanFinished;
-            // 先停止 DiscoverViewModel、HomeViewModel、RemotePlayback 和 RemoteLibrary 等所有上层消费者，
-            // 最后再释放 onlineDiscovery 与 sourcePlugins（JintPluginRuntimePool / HostHttpProxy）。
-            shutdown.RegisterStop(() => { discoverVm.Stop(); mainVm.Dispose(); return Task.CompletedTask; });
+            var discoverVm = App.Services.GetRequiredService<ViewModel.Pages.DiscoverViewModel>();
+            // 每个消费者在解析后独立登记，部分启动失败或单项停止异常不影响其他清理。
+            shutdown.RegisterStop(() => { discoverVm.Stop(); return Task.CompletedTask; });
+            var mainVm = App.Services.GetRequiredService<ViewModel.Pages.MainViewModel>();
+            shutdown.RegisterStop(() => { mainVm.Dispose(); return Task.CompletedTask; });
             _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
             ipcService.AttachRemoteProgress(remotePlayback.GetProgress);
             var lastFm = App.Services.GetRequiredService<LastFm.LastFmService>();
@@ -221,12 +228,6 @@ namespace WinUIMusicPlayer.Services
             var home = App.Services.GetRequiredService<HomeViewModel>();
             home.Start(App.MainWindow.DispatcherQueue);
             shutdown.RegisterStop(home.StopAsync);
-            shutdown.RegisterStop(async () =>
-            {
-                sourcePlugins.InitialScanFinished -= onSourcePluginsInitialScanFinished;
-                onlineDiscovery.Dispose();
-                await sourcePlugins.ShutdownAsync();
-            });
             App.MainWindow.InitializeTray();
             shutdown.RegisterCleanup(App.Services.GetRequiredService<PlaybackCommands>().Dispose);
             shutdown.RegisterCleanup(App.Services.GetRequiredService<OneShotPlaybackService>().Dispose);

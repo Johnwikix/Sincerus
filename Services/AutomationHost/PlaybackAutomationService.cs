@@ -45,14 +45,7 @@ public sealed class PlaybackAutomationService(
             {
                 "status" => new Reply("ok", Playback: new("status", Status: BuildStatus())),
                 "queue-list" => BuildQueueList(command),
-                "play" when command.Launch => new Reply(await playbackCommands.TryPlayRequestedAsync(token)
-                    ? "ok" : "state_conflict", Playback: new("play", Status: BuildStatus())),
-                "play" => await ExecuteControlAsync(playbackCommands.PlayCommand.CanExecute(null),
-                    () => playbackCommands.PlayCommand.ExecuteAsync(null), "play").ConfigureAwait(true),
-                "pause" => await ExecuteControlAsync(playbackCommands.PauseCommand.CanExecute(null),
-                    () => playbackCommands.PauseCommand.ExecuteAsync(null), "pause").ConfigureAwait(true),
-                "toggle" => await ExecuteControlAsync(playbackCommands.ToggleCommand.CanExecute(null),
-                    () => playbackCommands.ToggleCommand.ExecuteAsync(null), "toggle").ConfigureAwait(true),
+                "play" or "pause" or "toggle" => await ExecuteControlAsync(command.Action, token),
                 "next" => await ExecuteSwitchAsync(1, "next").ConfigureAwait(true),
                 "previous" => await ExecuteSwitchAsync(-1, "previous").ConfigureAwait(true),
                 "seek" => ExecuteSeek(command),
@@ -107,16 +100,21 @@ public sealed class PlaybackAutomationService(
         }).ConfigureAwait(false);
     }
 
-    private async Task<Reply> ExecuteControlAsync(bool canExecute, Func<Task> action, string name)
+    private async Task<Reply> ExecuteControlAsync(string name, CancellationToken token)
     {
-        if (!canExecute) throw new InvalidDataException("not_ready");
-        await action().ConfigureAwait(true);
-        return new Reply("ok", Playback: new(name, Status: BuildStatus()));
+        if (!playbackCommands.ToggleCommand.CanExecute(null)) throw new InvalidDataException("not_ready");
+        long intent = playbackCommands.IntentVersion + 1;
+        bool? playing = name switch { "play" => true, "pause" => false, _ => null };
+        bool applied = await playbackCommands.TryControlAsync(playing, token);
+        token.ThrowIfCancellationRequested();
+        string code = playbackCommands.IntentVersion != intent ? "state_conflict" : applied ? "ok" : "device_failed";
+        return new Reply(code, Playback: new(name, Status: BuildStatus()));
     }
 
     private async Task<Reply> ExecuteSwitchAsync(int delta, string name)
     {
-        if (!playbackCommands.CanSwitch) throw new InvalidDataException("not_ready");
+        if (!playbackCommands.NavigationReady) throw new InvalidDataException("not_ready");
+        if (!playbackCommands.CanSwitch) throw new InvalidDataException("state_conflict");
         if (!await coordinator.TrySwitchAsync(delta).ConfigureAwait(true))
             throw new InvalidDataException("state_conflict");
         return new Reply("ok", Playback: new(name, Status: BuildStatus()));

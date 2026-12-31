@@ -276,17 +276,16 @@ namespace WinUIMusicPlayer.Services
             return reply == MessageTypeId.Success ? false : null;
         }
 
-        /// <summary>
-        /// Toggles play/pause. The response carries the authoritative playback state
-        /// (the server echoes it after the state change completes); returns null when
-        /// the round-trip fails, in which case the UI is corrected by notifications.
-        /// </summary>
-        public async Task<bool?> PlayButton()
+        // PlayButton 只用于切换，显式播放由引擎判定是否需要恢复。
+        public Task<bool?> PlayButton() => RequestPlayStateAsync(CommandId.PlayButton);
+        internal Task<bool?> ResumeAsync() => RequestPlayStateAsync(CommandId.Resume);
+
+        private async Task<bool?> RequestPlayStateAsync(CommandId command)
         {
             var buffer = ArrayPool<byte>.Shared.Rent(BinarySerializer.PlayStateResponseSize);
             try
             {
-                var (type, length) = await SendWithResponseAsync(CommandId.PlayButton, ReadOnlyMemory<byte>.Empty, buffer);
+                var (type, length) = await SendWithResponseAsync(command, ReadOnlyMemory<byte>.Empty, buffer);
                 return type == MessageTypeId.PlayState && length == BinarySerializer.PlayStateResponseSize
                     ? BinarySerializer.ReadPlayStateResponse(buffer).IsPlaying : null;
             }

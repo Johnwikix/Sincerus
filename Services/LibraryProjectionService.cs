@@ -220,10 +220,13 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
                         HashSet<int> includedSongs = [];
                         // 在 UI 线程复制字段；后台比较器绝不读取可变 Music 属性或 UI 集合。
                         bool browse = request.Kind != SongViewType.Favorite;
+                        bool hasSearch = !string.IsNullOrWhiteSpace(key.Search);
                         foreach (var music in SongsSource)
                         {
                             if (!LibraryQueries.MatchesSource(music, key.Source) || browse && !LibraryQueries.IsBrowsable(music)) continue;
-                            if (request.Kind == SongViewType.Folder || music.SongId <= 0)
+                            // 单版本直接进入后台快照匹配，文件夹始终按具体文件展示。
+                            if (request.Kind == SongViewType.Folder || music.SongId <= 0 ||
+                                queries.GetMultipleVersions(music.SongId) is not { } versions)
                             {
                                 if (request.Filter is not null && !request.Filter(music)) continue;
                                 rows[count++] = new SongRow(music);
@@ -232,12 +235,10 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
                             if (!includedSongs.Add(music.SongId)) continue;
                             var display = queries.FindDisplayVersion(music.SongId, key.Source, browse) ?? music;
                             if (request.Filter is not null && !request.Filter(display)) continue;
-                            bool matchedOtherVersion = false;
-                            if (!string.IsNullOrWhiteSpace(key.Search))
-                                foreach (var version in queries.GetVersions(music.SongId))
-                                    if ((!browse || LibraryQueries.IsBrowsable(version)) && LibraryQueries.MatchesSource(version, key.Source) && MusicMatchesSearch(version, key.Search))
-                                    { matchedOtherVersion = true; break; }
-                            rows[count++] = new SongRow(display) { MatchedOtherVersion = matchedOtherVersion };
+                            rows[count++] = new SongRow(display)
+                            {
+                                MatchedOtherVersion = hasSearch && MatchesAlternateVersion(versions, display, key.Search, key.Source, browse)
+                            };
                         }
                         int written = await Task.Run(() =>
                         {
@@ -354,11 +355,8 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
             var distinctMap = new Dictionary<string, Music>(srcSpan.Length / 4 + 1);
             for (int i = 0; i < srcSpan.Length; i++)
             {
-                var original = srcSpan[i];
-                if (!LibraryQueries.IsBrowsable(original) || !LibraryQueries.MatchesSource(original, state.Browse.SourceFilterId)) continue;
-                var m = original.SongId > 0 ? queries.FindDisplayVersion(original.SongId, state.Browse.SourceFilterId, browse: true) ?? original : original;
-                if (hasSearch && !MatchesSearchShape(m, search))
-                    continue;
+                var m = FindGroupedVersion(srcSpan[i], hasSearch ? search : null);
+                if (m is null) continue;
 
                 var key = distinctSelector(m);
                 if (string.IsNullOrWhiteSpace(key)) continue;
@@ -402,12 +400,8 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
             var distinctMap = new Dictionary<string, Music>(srcSpan.Length / 4 + 1);
             for (int i = 0; i < srcSpan.Length; i++)
             {
-                var original = srcSpan[i];
-                if (!LibraryQueries.IsBrowsable(original) || !LibraryQueries.MatchesSource(original, state.Browse.SourceFilterId)) continue;
-                var m = original.SongId > 0 ? queries.FindDisplayVersion(original.SongId, state.Browse.SourceFilterId, browse: true) ?? original : original;
-                if (string.IsNullOrWhiteSpace(m.Author)) continue;
-                if (hasSearch && !MatchesSearchShape(m, search))
-                    continue;
+                var m = FindGroupedVersion(srcSpan[i], hasSearch ? search : null);
+                if (m is null || string.IsNullOrWhiteSpace(m.Author)) continue;
 
                 var names = ArtistHelper.GetArtistNames(m.Author);
                 for (int n = 0; n < names.Length; n++)
@@ -429,10 +423,27 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
         }
     }
 
-    private static bool MatchesSearchShape(Music m, string search)
+    private Music? FindGroupedVersion(Music original, string? search)
     {
-        return MusicMatchesSearch(m, search) ||
-               (m.LastLevelFolderPath?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
+        int sourceId = state.Browse.SourceFilterId;
+        if (!LibraryQueries.IsBrowsable(original) || !LibraryQueries.MatchesSource(original, sourceId)) return null;
+        var display = original.SongId > 0 ? queries.FindDisplayVersion(original.SongId, sourceId, browse: true) ?? original : original;
+        // 分组已逐文件遍历全库。每个版本只匹配一次，卡片和目录名仍用范围内的代表版本。
+        if (search is null || MusicMatchesSearch(original, search) ||
+            display.LastLevelFolderPath?.Contains(search, StringComparison.OrdinalIgnoreCase) == true) return display;
+        return null;
+    }
+
+    private static bool MatchesAlternateVersion(IReadOnlyList<Music> versions, Music display, string search, int sourceId, bool browse)
+    {
+        for (int i = 0; i < versions.Count; i++)
+        {
+            var version = versions[i];
+            if (ReferenceEquals(version, display) || !LibraryQueries.MatchesSource(version, sourceId)) continue;
+            if (browse && !LibraryQueries.IsBrowsable(version)) continue;
+            if (MusicMatchesSearch(version, search)) return true;
+        }
+        return false;
     }
 
     private void PublishGroupedSource(Dictionary<string, Music> distinctMap, Func<Music, string> distinctSelector, Func<Music, string> groupSelector, CollectionViewSource source)
@@ -543,7 +554,8 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
                 unavailable = music is null && relation.RemoteTrackGuid is { Length: > 0 } &&
                     relation.RequestedMusicId is null && (scope is -1 or -2 || scope == relation.RemoteSourceId) && !hasSearch;
                 if (unavailable) music = s_unavailablePlaylistTrack;
-                else if (music is null || !LibraryQueries.MatchesSource(music, scope) || hasSearch && !MusicMatchesSearch(music, search!)) continue;
+                else if (music is null || !LibraryQueries.MatchesSource(music, scope) ||
+                    hasSearch && !MatchesPlaylistSearch(relation, music, search!, scope)) continue;
             }
             items.Add(new PlayListMusicItem
             {
@@ -554,6 +566,14 @@ public sealed class LibraryProjectionService(AppState state, LibraryQueries quer
         }
         items.Sort(_byPlayListOrderDesc);
         return items;
+    }
+
+    private bool MatchesPlaylistSearch(PlayListMusic relation, Music display, string search, int scope)
+    {
+        if (MusicMatchesSearch(display, search)) return true;
+        return relation.RequestedMusicId is null && relation.SongId > 0 &&
+            queries.GetMultipleVersions(relation.SongId) is { } versions &&
+            MatchesAlternateVersion(versions, display, search, scope, browse: false);
     }
 
     private static bool SamePlaylistOccurrence(PlayListMusicItem current, PlayListMusicItem desired) =>
