@@ -1,3 +1,7 @@
+## 2026-12-31 托盘收藏菜单不再重复显示歌名
+
+- `Controls/NotifyIconControl.xaml`、`Utils/BindUtils.cs` 让托盘收藏项只显示操作文案，保留电台固定和收藏状态未知时的提示。其他入口文案不变。
+
 ## 2026-12-31 发现页详情页头与封面动效
 
 - `View/Controls/DiscoverDetailBar.xaml` 统一艺术家与专辑页头。封面旁显示标题、资料和播放操作，歌手名可直接打开作品页，窄窗口下操作栏移到封面下方。

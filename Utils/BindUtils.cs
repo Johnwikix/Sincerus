@@ -91,12 +91,19 @@ namespace WinUIMusicPlayer.Utils
                     : new FontFamily("Segoe Fluent Icons,Segoe MDL2 Assets");
         }
 
-        public static string FavoriteActionName(Music? music, bool active)
+        public static string FavoriteActionText(Music? music, bool active)
         {
-            string action = music?.IsFavoriteUnknown == true ? GetString("MusicActionStateUnknown") :
-                music?.IsLiveStream == true
+            if (music?.IsFavoriteUnknown == true)
+                return GetString("MusicActionStateUnknown");
+
+            return music?.IsLiveStream == true
                 ? GetString(active ? "MusicActionUnpinRadio" : "MusicActionPinRadio")
                 : FavouriteStatusToTextConverter(active);
+        }
+
+        public static string FavoriteActionName(Music? music, bool active)
+        {
+            string action = FavoriteActionText(music, active);
             return string.IsNullOrWhiteSpace(music?.Title) ? action : action + " · " + music.Title;
         }
 

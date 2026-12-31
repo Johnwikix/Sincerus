@@ -36,7 +36,7 @@
                     MaxWidth="{ThemeResource FlyoutThemeMaxWidth}"
                     HorizontalAlignment="Stretch"
                     Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
-                    Text="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.State.DisplayedPlaybackMusic, ViewModel.IsCurrentFavorite), Mode=OneWay}">
+                    Text="{x:Bind tools:BindUtils.FavoriteActionText(ViewModel.State.DisplayedPlaybackMusic, ViewModel.IsCurrentFavorite), Mode=OneWay}">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Foreground="Red" Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.State.DisplayedPlaybackMusic, ViewModel.IsCurrentFavorite), Mode=OneWay}" />
                     </MenuFlyoutItem.Icon>
