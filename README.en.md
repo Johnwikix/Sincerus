@@ -8,9 +8,11 @@
   <p><strong>OriginalSound HQ Player is now Sincerus.</strong></p>
 
   <h4>
-    Hi-fi playback on Windows with WASAPI exclusive mode, ASIO, and DSD output<br>
-    Play music from your PC, NAS, and self-hosted music servers in one library
+    Bit-perfect hi-fi music player for Windows 10/11 — WASAPI Exclusive, ASIO, DSD &amp; MQA<br>
+    Built-in 4,796 AutoEQ headphone profiles, FIR convolution, and unified local, CUE, WebDAV, Jellyfin &amp; Navidrome library
   </h4>
+
+  <p><sub>Free full-feature trial · One-time purchase on Microsoft Store, no subscription ($5.99 US / ¥24 CN reference)</sub></p>
 
   <div>
     <img src="https://img.shields.io/badge/Language-C%23-purple" alt="C#">
@@ -28,7 +30,7 @@
 
 <div align="center">
 
-[**🏠 Product Page/User Guide**](https://johnwikix.github.io/sincerus-lightrhymes) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
+[**🏠 Official Site & User Guide**](https://johnwikix.github.io/sincerus-lightrhymes/en/) | [**✨ Companion DXR Wallpaper: LightRhymes**](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 
@@ -46,14 +48,17 @@
 
 ## 🔒 Free Trial & Full Version
 
-The Microsoft Store edition offers a free trial with all features enabled. See the Store listing for the trial length. A one-time purchase lets you continue using the app after the trial. GitHub Release and self-built versions continue to play local music for free and include the 10-band equalizer, loudness normalization, unified preamp, and channel and headphone effects. The following features require the full version.
+The Microsoft Store edition offers a free trial with all features enabled. See the Store listing for the trial length. A **one-time purchase** unlocks the full version with automatic Store updates and no subscription (reference price: $5.99 US / ¥700 JP / ¥24 CN — see the Store page for local pricing). GitHub Release and self-built versions continue to play local music for free and include the 1–16 point equalizer, MQA detection & quality badges, loudness normalization, unified preamp, and channel/headphone effects. The following **5 advanced features** require the full version:
 
 - **Convolution correction**: curve editor, WAV impulse response (IR) import, per-output-device binding, and preset management
 - **DSD bitstream output**: DoP and DSD Native
+- **MQA Core software first unfold (experimental)**: local 24-bit stereo MQA FLAC/WAV (44.1 / 48 kHz, excluding CUE), unfolded to 88.2 / 96 kHz PCM
 - **5.1 multichannel PCM output**
 - **Atmos (E-AC-3/JOC) HDMI bitstream passthrough** (requires a compatible receiver)
 
 While restricted, your existing settings are never modified or erased — complete the purchase from the DSP/general-settings banner or the About page and your original settings take effect again automatically. Builds obtained outside the Microsoft Store (including compiling from source) cannot verify a Store license and are treated as unlicensed in the same way; use the Microsoft Store version to access the full-version features.
+
+> **Companion App**: Pair Sincerus with **[LightRhymes](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct)**, a Windows live wallpaper app combining native DXR real-time path tracing, synchronized lyrics, and audio-reactive visuals. Both apps work independently or share lyric settings.
 
 ## 🌟 Features
 
@@ -84,6 +89,10 @@ While restricted, your existing settings are never modified or erased — comple
   - Sync favorites, manage playlists, and report plays per account. Import server playlists, pair existing local and remote playlists, or keep local copies of read-only lists
   - Mix local and remote tracks in one queue, with gapless playback and crossfades on compatible sources and output modes
 
+- **Online Discovery & Music Source Plugins**
+  - Optional per-source custom home, search, and detail layouts (standard player layout by default). Enable from the Discover page's four-tile layout button; right-click to disable all source layouts.
+  - [Setup, layout protocol & compatibility guide](docs/MusicSourcePluginGuide.md) · [LX · Kuwo custom discovery sample](docs/SourcePluginSamples/lx-online/) · [OpenList library sample](docs/SourcePluginSamples/openlist/)
+
 - 💿 **CUE Albums**
   - Import local albums with CUE sheets as separate tracks in their original order, with per-track playback, seeking, tags, and lyrics. Read cover art from the same folder
   - Supports FLAC, WAV, PCM AIFF/AIFC, ALAC in M4A, seekable APE, and lossless PCM WavPack album images. Conversion, spectrograms, and USB exports use the same track ranges as playback
@@ -99,7 +108,7 @@ While restricted, your existing settings are never modified or erased — comple
   - Versions whose files are missing are greyed out and can be removed, while the song's favorites, playlist entries, and shared lyrics stay intact
 
 - 🎛️ **Full Playback Control**
-  - Play, pause, skip, shuffle, sequential, single-loop
+  - Play, pause, skip, shuffle, sequential, single-loop, and No Repeat
   - Normal, gapless, fixed crossfade, and smart transitions. Set the crossfade from 300 to 3,000 ms and use it when manually skipping to the next track
   - Reorder the current queue by dragging tracks. The Windows taskbar icon shows playback progress
   - 0.25×–5× playback speed with pitch preserved
@@ -108,9 +117,10 @@ While restricted, your existing settings are never modified or erased — comple
 - 🔊 **Professional Audio Processing**
   - Supports 12+ audio formats including DSD, FLAC, WAV, MP3
   - Audio conversion: WAV, FLAC, ALAC, MP3, AAC, OGG, OPUS with selectable lossy bitrate
-  - Built-in 10-band equalizer (per-band gain and Q) with multiple presets. Quick sound presets include Concert Hall reverb, clear vocals, and warm bass
-  - Open Equalizer and correction from the playback bar to switch between the 10-band EQ and curve editing on one graph. The playback bar also offers sound presets, upsampling and speed controls
-  - Click the curve to add points, or choose a matching pair from [734 headphone measurements and six targets](Libraries/AutoEq/README.md). Preview and apply the correction, then fine-tune it
+  - Built-in editable equalizer (1–16 frequency points with adjustable gain and Q) and multiple presets. Quick sound presets include Concert Hall reverb, clear vocals, and warm bass
+  - Open Equalizer and correction from the playback bar to switch between the EQ and curve editing on one graph. The playback bar also offers sound presets, upsampling and speed controls
+  - Click the curve to add points, or choose a matching pair from [4,796 offline headphone measurements across 22 sources and 40 target curves (36,849 combinations)](Libraries/AutoEq/README.md). Preview and apply the correction, then fine-tune it
+  - MQA detection and quality badges (free) plus optional software MQA Core first unfold (full version, experimental): unfolds local 24-bit stereo MQA FLAC/WAV (44.1 / 48 kHz, excluding CUE) to 88.2 / 96 kHz PCM with live pipeline readout
   - Convolution correction: draw a correction curve (2–32 draggable control points with named presets that can be updated or deleted in place) or import a headphone/room-correction WAV impulse response (IR); rendered into a minimum-phase FIR for real-time convolution, resampled to the output rate automatically; correction curves can be bound per output device and are applied automatically when devices are plugged, removed, or switched; edits take effect instantly with auto-save, and offline editing is supported when no audio output is active; live combined EQ/convolution response preview in the editor
   - Unified preamp: applied to EQ and convolution together — set manually or auto-compensated from the combined response peak (1 dB headroom, normalized to −1 dB) to prevent clipping from correction boosts
   - Loudness normalization: background EBU R128 analysis per track, smooth fixed gain applied once complete and cached — files untouched, dynamics uncompressed (target −24 to −12 LUFS, default −18)
@@ -126,7 +136,7 @@ While restricted, your existing settings are never modified or erased — comple
   - HDR shader backgrounds, titles, and synced lyrics with adjustable reference white and peak levels. The view follows the current display's SDR or HDR mode and supports parallax and spectrum glow
   - Now-playing word-by-word lyrics: per-word highlighting, character float/scale animation, and eased per-line scrolling (FlowWave spring / per-line stagger easing options) with customizable font size, colors and opacity
   - Standalone desktop lyrics window: word/line modes, dual-line display (original + translation), glow and outline, fog/snow/rain effects, custom colors, lockable and click-through
-  - Lyrics translation & romanization: bilingual original + translation display, TTML dual-language support, and a built-in local romanization engine
+  - Lyrics translation & romanization: bilingual original + translation display, TTML dual-language support, a built-in local romanization engine, and custom LLM lyric translation (OpenAI-compatible APIs, Anthropic, or keyless local vLLM) with thinking-model support and mixed-lyric auto-split
   - Taskbar lyrics and media controls show lyrics and a live spectrum, with playback, volume, and output selection. The lyrics area can be locked or resized
 
 - 📝 **Music Info & Lyrics**
@@ -153,7 +163,7 @@ While restricted, your existing settings are never modified or erased — comple
   - Scan and import music from connected USB devices
 
 - 🪟 **Modern UI Experience**
-  - Clean and intuitive interface built with WinUI 3
+  - Clean and intuitive interface built with WinUI 3, responsive down to a 500×540 narrow window
   - Seven interface languages (Simplified Chinese, English, German, Spanish, Japanese, Russian, and Turkish). Follow the system language or choose one in General settings, then restart
   - 3 application styles: Mica, Acrylic, and more
   - 3 themes: System Default, Dark, Light
@@ -237,6 +247,50 @@ Professional audio output options to match different quality needs:
 <img src="doc/img/en/library-versions.png" width="49%" alt="Multiple versions of a song"><img src="doc/img/en/lyrics-sources.png" width="49%" alt="Lyrics source priority">
 
 <img src="doc/img/en/listening-report-preview.png" width="49%" alt="Yearly listening report preview"><img src="doc/img/en/audio-convert.png" width="49%" alt="Audio conversion formats">
+
+## ❓ Frequently Asked Questions (FAQ)
+
+<details>
+<summary><b>What is the relationship between Sincerus and OriginalSound HQ Player?</b></summary>
+
+OriginalSound HQ Player has been renamed to **Sincerus**. Existing user data and the `originalsoundhqplayer://` protocol remain compatible. Both Sincerus and LightRhymes are developed by Sennpai Studio.
+</details>
+
+<details>
+<summary><b>Does Sincerus support true bit-perfect playback on Windows?</b></summary>
+
+Yes. Using **WASAPI Exclusive** (push/event) or native **ASIO**, Sincerus bypasses the Windows mixer and system resampler, and supports **DSD DoP / ASIO Native** bitstream output. The internal pipeline runs in float64 with bit-transparent handling of 24-bit sources when DSP is bypassed, and shows the active output device, mode, and format.
+</details>
+
+<details>
+<summary><b>What is free vs. what requires the Microsoft Store full version?</b></summary>
+
+The Microsoft Store build includes a full-feature free trial followed by a **one-time purchase** with no subscription and automatic updates. GitHub Release and self-built versions remain free for local playback, the equalizer, MQA detection badges, loudness normalization, unified preamp, and channel/headphone effects. The full version unlocks **5 features**: convolution correction (4,796 AutoEQ profiles & WAV IR binding), DSD DoP/Native bitstream output, MQA Core software first unfold, 5.1 multichannel PCM, and Atmos HDMI passthrough.
+</details>
+
+<details>
+<summary><b>Can Sincerus stream from a NAS, Jellyfin, Navidrome, or WebDAV server?</b></summary>
+
+Yes. Local folders, CUE albums, **WebDAV** (NAS, Alist/OpenList), **Jellyfin**, **Navidrome**, and **FeiNiu Music** live in one unified library with source filters, HTTP Range resume, playback caching for offline listening, cross-source album merging, and favorites/playlist/scrobble sync.
+</details>
+
+<details>
+<summary><b>How does AutoEQ and convolution headphone correction work?</b></summary>
+
+With the full version, open Equalizer & Correction from the playback bar, pick your headphone from 4,796 offline AutoEQ measurements (22 sources, 40 target curves), preview the combined response, and apply — or import a custom WAV impulse response (IR) and bind it per output device so switching DACs or headphones loads the matching profile automatically.
+</details>
+
+<details>
+<summary><b>Does Sincerus work with AI agents and MCP?</b></summary>
+
+Yes. The package ships `sincerus-cli.exe`, an official Skill, and an optional local MCP server (70 / 79 / 151 tools across three persistent permission tiers) for library audits, missing tags, lyric translations, playlist management, playback control, and batch undo.
+</details>
+
+<details>
+<summary><b>Are my music files or listening history uploaded anywhere?</b></summary>
+
+No. Sincerus requires no developer account and has no ads. Your library, audio files, and listening history stay on your PC. See the [Privacy Policy](policy.md) for details.
+</details>
 
 ## ✍️ Contributing & Building
 
