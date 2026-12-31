@@ -36,6 +36,16 @@ public sealed partial class NativePlaylistDialog : ContentDialog
             else lifetime.Cancel();
         }
 
+        void ResizeBody(XamlRoot sender, XamlRootChangedEventArgs? args)
+        {
+            // Reserve window margins, dialog padding and the title. Only the list grows with the viewport.
+            DialogBody.Width = Math.Clamp(sender.Size.Width - 82, 1, 400);
+            DialogBody.Height = Math.Clamp(sender.Size.Height - 160, 220, 400);
+        }
+
+        ResizeBody(root, null);
+        root.Changed += ResizeBody;
+        ViewModel.Added += Hide;
         Closing += OnClosing;
         try
         {
@@ -49,6 +59,8 @@ public sealed partial class NativePlaylistDialog : ContentDialog
         finally
         {
             Closing -= OnClosing;
+            ViewModel.Added -= Hide;
+            root.Changed -= ResizeBody;
             lifetime.Cancel();
             // The caller owns the picker and disposes it as soon as this returns.
             await ViewModel.DrainAsync();

@@ -17,6 +17,7 @@ using Windows.Storage;
 using Windows.UI;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Services.LastFm;
+using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Model.Stats;
 using WinUIMusicPlayer.Utils;
@@ -362,22 +363,22 @@ namespace WinUIMusicPlayer.Services
             foreach (var music in library) byId.TryAdd(music.Id, music);
 
             Dictionary<long, SavedOnlineQueueItem>? onlineByEntry = null;
-            HashSet<int>? enabledOnlineSources = null;
+            Dictionary<int, WebDavSource>? enabledOnlineSources = null;
             bool hasEnabledPluginSource = false;
             if (state.QueueOnlineItems is { Length: > 0 } savedOnline &&
                 state.QueueEntryIds is { Length: > 0 } entryIds && entryIds.Length == musicIds.Count)
             {
                 var remoteSources = await GetRemoteSourcesAsync().ConfigureAwait(false);
-                enabledOnlineSources = new HashSet<int>();
+                enabledOnlineSources = new Dictionary<int, WebDavSource>();
                 foreach (var src in remoteSources)
                 {
                     if (!src.Enabled) continue;
-                    enabledOnlineSources.Add(src.Id);
+                    enabledOnlineSources.Add(src.Id, src);
                     if (src.IsPlugin) hasEnabledPluginSource = true;
                 }
                 onlineByEntry = new Dictionary<long, SavedOnlineQueueItem>(savedOnline.Length);
                 foreach (var item in savedOnline)
-                    if (item.EntryId > 0 && ((item.RequiresMetadataResolution && hasEnabledPluginSource) || enabledOnlineSources.Contains(item.SourceId)))
+                    if (item.EntryId > 0 && ((item.RequiresMetadataResolution && hasEnabledPluginSource) || enabledOnlineSources.ContainsKey(item.SourceId)))
                         onlineByEntry[item.EntryId] = item;
             }
 
@@ -405,7 +406,7 @@ namespace WinUIMusicPlayer.Services
                         : string.IsNullOrEmpty(onlineItem.ExternalId)
                             ? $"online://{onlineItem.SourceId}/{onlineItem.ProviderId}/meta/{onlineItem.EntryId}"
                             : $"online://{onlineItem.SourceId}/{onlineItem.ProviderId}/{onlineItem.ExternalId}";
-                    musicList.Add(new Music
+                    var restored = new Music
                     {
                         Id = 0,
                         SongId = 0,
@@ -421,7 +422,12 @@ namespace WinUIMusicPlayer.Services
                         ImageHash = string.IsNullOrEmpty(onlineItem.ImageHash)
                             ? ComputeOnlineCoverHash(onlineItem.ProviderId, onlineItem.CoverId)
                             : onlineItem.ImageHash
-                    });
+                    };
+                    if (!payload.RequiresMetadataResolution && !string.IsNullOrWhiteSpace(payload.CoverId) &&
+                        enabledOnlineSources!.TryGetValue(payload.SourceId, out var source))
+                        OnlineTrackAuthorization.RestoreCoverKey(restored, source,
+                            MusicSourceProviderRegistry.Default.TryGetDescriptor(source.EffectiveProviderId));
+                    musicList.Add(restored);
                     retainedOnlineEntries.Add(onlineItem.EntryId);
                 }
             }

@@ -7,6 +7,16 @@ namespace WinUIMusicPlayer.Services.RemoteSources;
 /// <summary>Proof belongs to the original queue occurrence, never the account found during restore.</summary>
 internal static class OnlineTrackAuthorization
 {
+    // A plugin upgrade changes od2_ but not the saved account proof. Never replace that proof
+    // or reinterpret an unbound legacy entry as belonging to the current account.
+    internal static void RestoreCoverKey(Music music, WebDavSource source, MusicSourceProviderDescriptor? descriptor)
+    {
+        if (music.Id > 0 || music.OnlineTrack is not { SourceIdentity: not null } track ||
+            descriptor?.Capabilities.Covers != true || !Matches(music, source, descriptor)) return;
+        string key = OnlineCoverIdentity.Capture(source, descriptor, track.CoverId);
+        if (key.Length != 0) music.ImageHash = key;
+    }
+
     internal static bool Matches(Music music, WebDavSource source, MusicSourceProviderDescriptor? descriptor)
     {
         if (music.OnlineTrack is not { RequiresMetadataResolution: false } track ||

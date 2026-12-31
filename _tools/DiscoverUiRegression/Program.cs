@@ -98,6 +98,7 @@ internal sealed partial class TestApp : Application, IXamlMetadataProvider
             if (Scenario == "routes")
             {
                 Check(Model.SourceOptions.Count == 0, "D01 source list is still loading");
+                SubmitEntity(SourceA, "album", "superseded", "Superseded");
                 Model.SubmitExternalSearch("orchard");
             }
             StartBrowseHost();

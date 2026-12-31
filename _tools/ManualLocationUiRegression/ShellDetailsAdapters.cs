@@ -74,6 +74,8 @@ public sealed class DiscoverPage : Page
 public sealed class FixtureDiscoverState
 {
     public bool CanGoBack { get; set; }
+    public void SubmitExternalEntity(int sourceId, WinUIMusicPlayer.Services.SourceStamp stamp, string kind, string id, string name) =>
+        throw new NotSupportedException();
     public void SubmitExternalSearch(string query) => throw new NotSupportedException();
 }
 public sealed class HomePage : Page { public void SetExternalDetailsVisible(bool value) { } }

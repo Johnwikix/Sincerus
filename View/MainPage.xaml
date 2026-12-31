@@ -227,7 +227,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Command="{x:Bind ViewModel.MusicBrowseVM.AlbumButtonCommand, Mode=OneWay}"
-                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Album, Mode=OneWay}"
+                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                                 IsEnabled="{x:Bind tools:BindUtils.IsCurrentMusicExist(ViewModel.AppViewModel.DisplayedPlaybackMusic), Mode=OneWay}">
                                 <Button.Content>
                                     <localControls:AutoScrollView
@@ -253,7 +253,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Command="{x:Bind ViewModel.MusicBrowseVM.ArtistButtonCommand, Mode=OneWay}"
-                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Author, Mode=OneWay}"
+                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                                 IsEnabled="{x:Bind tools:BindUtils.IsCurrentMusicExist(ViewModel.AppViewModel.DisplayedPlaybackMusic), Mode=OneWay}">
                                 <Button.Content>
                                     <localControls:AutoScrollView

@@ -1,3 +1,11 @@
+## 2026-12-31 修复点播队列恢复、底栏导航和在线歌单选择
+
+- `Services/RemotePlaybackService.cs` 区分恢复队列与活动会话。重启、断流和无缝切回本地后，首次播放可重新开流。
+- `Services/StartupCoordinator.cs`、`MusicDatabaseService.cs` 等待音源注册后再加载点播封面。临时队列校验来源身份和授权后按当前插件版本更新封面键。
+- `View/MainPage.xaml`、`LibraryNavigationService.cs`、`Services/Online` 和 `DiscoverViewModel` 按当前曲目和来源打开专辑或歌手。支持已入库的点播曲目，保留本地和目录曲库导航。
+- `Services/SourcePlugins`、`docs/SourcePluginSamples/lx-online` 支持从单曲详情读取歌手 ID 和专辑 ID，缺少 ID 时按原来源检索。
+- `View/SubView/NativePlaylistDialog`、`NativePlaylistPickerViewModel.cs` 固定歌单弹窗内容尺寸并适配小窗口，自动读取后续歌单，添加成功自动关闭，结果不明时禁止重复提交。
+
 ## 2026-12-31 统一音源插件清单，扩展 LX 发现页
 
 - `Services/SourcePlugins` 只接收当前 schema 3，分别检查目录曲库、媒体曲库、点播及电台、直链解析器的导出。统一执行隔离与权限批准，移除旧版清单、浏览器选歌单和错误兼容分支。

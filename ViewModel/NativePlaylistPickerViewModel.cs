@@ -20,17 +20,18 @@ public sealed class NativePlaylistPickerViewModel : ObservableObject
     private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
     private CancellationToken _lifetime;
     private Phase _phase;
-    private int? _nextOffset = 0;
+    private int _offset;
+    internal event Action? Added;
 
     internal NativePlaylistPickerViewModel(INativePlaylistPicker picker, string title)
     {
         _picker = picker;
         TrackTitle = title;
-        LoadMoreCommand = new AsyncRelayCommand(LoadAsync, CanLoad);
+        LoadCommand = new AsyncRelayCommand(LoadAsync, CanLoad);
         ConfirmCommand = new AsyncRelayCommand(AddAsync, CanAdd);
     }
 
-    public IAsyncRelayCommand LoadMoreCommand { get; }
+    public IAsyncRelayCommand LoadCommand { get; }
     public IAsyncRelayCommand ConfirmCommand { get; }
     public ObservableCollection<NativePlaylistItem> Playlists { get; } = [];
     public string TrackTitle { get; private set => SetProperty(ref field, value); }
@@ -46,63 +47,75 @@ public sealed class NativePlaylistPickerViewModel : ObservableObject
     } = -1;
 
     public bool CanClose => _phase != Phase.Saving;
-    public bool CanSelect => _phase is Phase.Ready or Phase.Retry;
-    public bool HasPlaylists => Playlists.Count > 0;
-    public bool ShowMore => _nextOffset.HasValue && _phase is not (Phase.Saving or Phase.Finished);
-    public string MoreLabel => _phase == Phase.Retry ? ToolUtils.GetString("DiscoverRetry") : ToolUtils.GetString("DiscoverViewMore");
+    public bool CanSelect => _phase == Phase.Ready && Playlists.Count > 0;
+    public bool CanRetry => _phase == Phase.Retry;
     public string CloseLabel => _phase == Phase.Finished ? ToolUtils.GetString("DialogClose") : ToolUtils.GetString("CloseButton");
 
     internal void Start(CancellationToken lifetime)
     {
         _lifetime = lifetime;
-        LoadMoreCommand.Execute(null);
+        LoadCommand.Execute(null);
     }
 
     internal async Task DrainAsync()
     {
-        if (LoadMoreCommand.ExecutionTask is { } load) await load;
+        if (LoadCommand.ExecutionTask is { } load) await load;
         if (ConfirmCommand.ExecutionTask is { } add) await add;
     }
 
-    private bool CanLoad() => CanSelect && ShowMore && !_lifetime.IsCancellationRequested;
+    private bool CanLoad() => (CanRetry || (_phase == Phase.Ready && Playlists.Count == 0)) && !_lifetime.IsCancellationRequested;
     private bool CanAdd() => CanSelect && (uint)SelectedIndex < (uint)Playlists.Count && !_lifetime.IsCancellationRequested;
 
     private async Task LoadAsync()
     {
-        if (!CanLoad() || _nextOffset is not int offset) return;
+        if (!CanLoad()) return;
         SetPhase(Phase.Loading, ToolUtils.GetString("DiscoverLoading"));
-        NativePlaylistPage page;
-        try
+        if (_offset == 0)
         {
-            page = await _picker.LoadAsync(offset, _lifetime);
+            SelectedIndex = -1;
+            Playlists.Clear();
+            _ids.Clear();
         }
-        catch (Exception)
+        while (!_lifetime.IsCancellationRequested)
         {
-            if (!_lifetime.IsCancellationRequested) SetPhase(Phase.Retry, ToolUtils.GetString("NativePlaylistLoadFailed"));
-            return;
-        }
+            NativePlaylistPage page;
+            try
+            {
+                page = await _picker.LoadAsync(_offset, _lifetime);
+            }
+            catch (Exception)
+            {
+                if (!_lifetime.IsCancellationRequested) SetPhase(Phase.Retry, ToolUtils.GetString("NativePlaylistLoadFailed"));
+                return;
+            }
+            if (_lifetime.IsCancellationRequested) return;
+            if (page.State == "failed")
+            {
+                SetPhase(Phase.Retry, ToolUtils.GetString("NativePlaylistLoadFailed"));
+                return;
+            }
+            if (page.State != "ready")
+            {
+                Finish(page.State);
+                return;
+            }
 
+            if (!string.IsNullOrWhiteSpace(page.Title)) TrackTitle = page.Title;
+            if (!string.IsNullOrWhiteSpace(page.Artist)) TrackArtist = page.Artist;
+            foreach (var choice in page.Playlists)
+                if (_ids.Add(choice.Id)) Playlists.Add(new(choice.Id, choice.Name));
+            if (page.NextOffset is not int next) break;
+            // Writable pages may be empty. Follow only a bounded, strictly advancing cursor.
+            if (next <= _offset || next > 100000)
+            {
+                SetPhase(Phase.Finished, ToolUtils.GetString("NativePlaylistLoadFailed"));
+                return;
+            }
+            _offset = next;
+        }
         if (_lifetime.IsCancellationRequested) return;
-        if (!string.IsNullOrWhiteSpace(page.Title)) TrackTitle = page.Title;
-        if (!string.IsNullOrWhiteSpace(page.Artist)) TrackArtist = page.Artist;
-        if (page.State == "failed")
-        {
-            SetPhase(Phase.Retry, ToolUtils.GetString("NativePlaylistLoadFailed"));
-            return;
-        }
-        if (page.State != "ready")
-        {
-            Finish(page.State);
-            return;
-        }
-
-        foreach (var choice in page.Playlists)
-            if (_ids.Add(choice.Id)) Playlists.Add(new(choice.Id, choice.Name));
-        _nextOffset = page.NextOffset > offset ? page.NextOffset : null;
-        if (!HasPlaylists && !_nextOffset.HasValue)
-            SetPhase(Phase.Finished, ToolUtils.GetString("NativePlaylistEmpty"));
-        else
-            SetPhase(Phase.Ready, "");
+        if (Playlists.Count == 0) SetPhase(Phase.Finished, ToolUtils.GetString("NativePlaylistEmpty"));
+        else SetPhase(Phase.Ready, "");
     }
 
     private async Task AddAsync()
@@ -120,10 +133,13 @@ public sealed class NativePlaylistPickerViewModel : ObservableObject
             // The server may have committed the write before the response was lost.
             state = "unknown";
         }
-        if (!_lifetime.IsCancellationRequested) Finish(state);
+        if (_lifetime.IsCancellationRequested) return;
+        _offset = 0;
+        Finish(state, canRetry: state is "failed" or "blocked" or "expired" or "denied");
+        if (state == "added") Added?.Invoke();
     }
 
-    private void Finish(string state) => SetPhase(Phase.Finished, state switch
+    private void Finish(string state, bool canRetry = false) => SetPhase(canRetry ? Phase.Retry : Phase.Finished, state switch
     {
         "added" => ToolUtils.GetString("NativePlaylistAdded"),
         "duplicate" => ToolUtils.GetString("NativePlaylistDuplicate"),
@@ -140,11 +156,9 @@ public sealed class NativePlaylistPickerViewModel : ObservableObject
         Status = message;
         OnPropertyChanged(nameof(CanClose));
         OnPropertyChanged(nameof(CanSelect));
-        OnPropertyChanged(nameof(HasPlaylists));
-        OnPropertyChanged(nameof(ShowMore));
-        OnPropertyChanged(nameof(MoreLabel));
+        OnPropertyChanged(nameof(CanRetry));
         OnPropertyChanged(nameof(CloseLabel));
-        LoadMoreCommand.NotifyCanExecuteChanged();
+        LoadCommand.NotifyCanExecuteChanged();
         ConfirmCommand.NotifyCanExecuteChanged();
     }
 }

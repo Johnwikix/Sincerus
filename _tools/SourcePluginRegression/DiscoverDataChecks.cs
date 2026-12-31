@@ -68,6 +68,7 @@ internal static class DiscoverDataChecks
         await ConcurrentAsync();
         await PaginationAsync();
         await CacheAsync();
+        await BoundEntityAsync();
         await RevocationAsync();
         await ExitAsync();
     }
@@ -358,6 +359,36 @@ internal static class DiscoverDataChecks
         await f.Service.BrowseAsync(2);
         await f.Service.BrowseAsync(1);
         Check(f.Provider.Calls.Count == count + 1, "shared browse cache evicts only the changed instance");
+    }
+
+    private static async Task BoundEntityAsync()
+    {
+        using var f = new Fixture();
+        var stamp = SourceStamp.Capture(f.Database.Sources[1], f.Provider.Descriptor);
+        var held = new TaskCompletionSource<OnDemandPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Provider.Reply = (_, _) => held.Task;
+        var busy = f.Session.BrowseAsync(1);
+        var artist = f.Session.SearchSingleSourceAsync(1, "private name", "artist", expectedStamp: stamp);
+        Check(!artist.IsCompleted && f.Provider.Calls.Count == 1, "entity search waits for its source slot");
+        f.Configure(1, user: "replacement");
+        held.SetResult(Page("stale"));
+        await RejectAsync(busy, "ResourceChanged", "account change retires preceding browse");
+        await RejectAsync(artist, "ResourceChanged", "queued artist name cannot cross accounts");
+
+        f.Configure(1);
+        f.Provider.Reply = (_, _) => Task.FromResult(Page("track", "next"));
+        await f.Session.GetCollectionAsync(1, "album", "album:17", expectedStamp: stamp);
+        f.Session.StartVisit(1);
+        await f.Session.GetCollectionAsync(1, "album", "album:17", expectedStamp: stamp);
+        f.Configure(1, revision: 2);
+        await RejectAsync(f.Session.GetCollectionAsync(1, "album", "album:17", expectedStamp: stamp),
+            "ResourceChanged", "return to an album revalidates its original account before cache access");
+        await RejectAsync(f.Session.GetCollectionAsync(1, "album", "album:17", "next", expectedStamp: stamp),
+            "ResourceChanged", "evicted album continuation still binds its original account");
+        f.Configure(1, enabled: false);
+        await RejectAsync(f.Session.SearchSingleSourceAsync(1, "disabled", "artist", expectedStamp: stamp),
+            "SourceUnavailable", "disabled entity source cannot run a search");
+        Check(f.Provider.Calls.Count == 2, "only the original browse and authorized album reached the provider");
     }
 
     private static async Task RevocationAsync()

@@ -263,6 +263,8 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 来源返回的 `id` 须非空、无首尾空白或空字符，至多 512 个 UTF-16 代码单元。保留大小写和平台原值。单曲与电台可播，实体与节点不可播。打开专辑要求合法的 `albumId` 和集合导出，宿主不会从显示名猜测 ID。不合法的条目会被过滤。
 
+底部播放栏按原来源实例调用可选的 `getTrack(ctx, { trackId })`。单曲可返回 `albumId` 和 `artistLinks: [{ name: "歌手名", id: "歌手 ID" }]`（至多 32 人），ID 须可直接用于该来源的 `getCollection`。多人合作时按所选歌手名称匹配，缺失或同名歧义时优先在原来源按对应类型搜索。该查询不需要返回播放地址。
+
 ### 6.4 排查与运维
 
 | 表现 | 检查 |

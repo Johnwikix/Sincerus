@@ -15,7 +15,7 @@ internal readonly record struct DiscoverySourceKey(
 internal enum DiscoveryOperation { Browse, Search, Collection }
 
 internal readonly record struct DiscoveryRequest(int SourceId, DiscoveryOperation Operation, string? Value,
-    string Kind, string? Cursor, int PageSize, bool Global = false);
+    string Kind, string? Cursor, int PageSize, bool Global = false, SourceStamp? ExpectedStamp = null);
 
 internal sealed record DiscoveryPage(OnDemandPage Data, OnDemandItem? Meta = null)
 {

@@ -459,7 +459,24 @@ internal sealed class JintMusicSourceProvider(
             maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
         if (dto is not null && (!IsValidItem(dto) || dto.Kind != "track" || dto.Id != trackId))
             throw new WebDavException("PluginInvalid");
-        return dto is null ? null : MapOnDemandItem(dto);
+        if (dto is null) return null;
+        var item = MapOnDemandItem(dto);
+        if (dto.ArtistLinks.ValueKind != JsonValueKind.Array || dto.ArtistLinks.GetArrayLength() > 32 ||
+            !runtimePool.HasExport(payload, "getCollection")) return item;
+
+        var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var link in dto.ArtistLinks.EnumerateArray())
+        {
+            if (link.ValueKind != JsonValueKind.Object ||
+                !link.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+                !link.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String) continue;
+            string label = name.GetString()!.Trim();
+            string value = id.GetString()!;
+            if (label.Length == 0 || label.Length > MaxFieldChars || !ValidId(value)) continue;
+            // Ambiguous credits must use the source's artist search instead of guessing.
+            if (!links.TryAdd(label, value) && links[label] != value) links[label] = "";
+        }
+        return item with { ArtistLinks = links };
     }
 
     public Task<ResolvedMediaStream> ResolveStreamAsync(

@@ -126,7 +126,8 @@ internal sealed partial class TestWindow : Window
 #if LIBRARY_COVER_CHECK
         services.AddSingleton<WebDavSourcesViewModel>();
 #endif
-        services.AddSingleton(provider => new LibraryNavigationService(() => _shell, NullLogger<LibraryNavigationService>.Instance));
+        services.AddSingleton(provider => new LibraryNavigationService(() => _shell, NullLogger<LibraryNavigationService>.Instance,
+            new WinUIMusicPlayer.Services.Online.OnlineDiscoveryService()));
         App.Services = services.BuildServiceProvider();
         App.MainWindow = this;
         var actions = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 120, ItemHeight = 32, MaximumRowsOrColumns = 8 };
@@ -478,8 +479,8 @@ internal sealed partial class TestWindow : Window
             "returning from folders reuses the browser and restores the current tab's navigation state");
         _shell.NavigateToFoldersPage();
         Check(_shell.ShellFrame.Content is FolderBrowsePage, "playbar cross-link starts outside the cached library");
-        vm.AlbumButtonCommand.Execute(_all[0].Album);
-        vm.AlbumButtonCommand.Execute(_all[0].Album);
+        vm.AlbumButtonCommand.Execute(_all[0]);
+        vm.AlbumButtonCommand.Execute(_all[0]);
         await Task.Delay(150);
         Check(ReferenceEquals(browser, _shell.CurrentLibraryPage), "cross-link reuses the cached outer browser");
         Check(_shell.ShellFrame.HasPendingPage, "short returns retain at most the last inactive view");

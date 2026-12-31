@@ -127,6 +127,7 @@ namespace WinUIMusicPlayer.Utils
 namespace WinUIMusicPlayer.DesktopLyrics { public sealed class DesktopLyricsViewModel { } }
 namespace WinUIMusicPlayer.Services
 {
+    public sealed record SourceStamp(int ConfigurationRevision);
     // This host exercises navigation and favorite ordering. Persistence is tested by MusicActionRegression.
     public sealed class MusicActionUiService
     {
@@ -383,6 +384,8 @@ namespace WinUIMusicPlayer.Services.Online
 {
     public sealed class OnlineDiscoveryService
     {
+        public Task<(SourceStamp Stamp, string Id)> GetPlaybackEntityAsync(Music music, string kind, string name, CancellationToken token) =>
+            throw new NotSupportedException();
         public bool HasEnabledOnDemandSources => false;
         public Task<bool> ToggleTrackFavoriteAsync(WebDavSource source, Music music, bool addOnly) => throw new NotSupportedException();
         public event Action? SourcesAvailabilityChanged { add { } remove { } }

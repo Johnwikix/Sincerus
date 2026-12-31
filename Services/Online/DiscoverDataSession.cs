@@ -96,17 +96,21 @@ public sealed class DiscoverDataSession(OnlineDiscoveryService discovery) : IDis
             bypassCache, token).ConfigureAwait(false)).Data;
 
     public async Task<OnDemandPage> SearchSingleSourceAsync(int sourceId, string query, string kind = "track",
-        string? cursor = null, int pageSize = 30, CancellationToken token = default)
+        string? cursor = null, int pageSize = 30, CancellationToken token = default, SourceStamp? expectedStamp = null)
     {
         if (string.IsNullOrWhiteSpace(query)) return new OnDemandPage([]);
-        return (await ReadAsync(new(sourceId, DiscoveryOperation.Search, query.Trim(), kind, cursor, pageSize),
-            false, token).ConfigureAwait(false)).Data;
+        var request = new DiscoveryRequest(sourceId, DiscoveryOperation.Search, query.Trim(), kind, cursor, pageSize,
+            ExpectedStamp: expectedStamp);
+        return (await ReadAsync(request, false, token).ConfigureAwait(false)).Data;
     }
 
     public async Task<OnDemandCollectionResult> GetCollectionAsync(int sourceId, string kind, string collectionId,
-        string? cursor = null, int pageSize = 50, CancellationToken token = default) =>
-        (await ReadAsync(new(sourceId, DiscoveryOperation.Collection, collectionId, kind, cursor, pageSize),
-            false, token).ConfigureAwait(false)).Collection;
+        string? cursor = null, int pageSize = 50, CancellationToken token = default, SourceStamp? expectedStamp = null)
+    {
+        var request = new DiscoveryRequest(sourceId, DiscoveryOperation.Collection, collectionId, kind, cursor, pageSize,
+            ExpectedStamp: expectedStamp);
+        return (await ReadAsync(request, false, token).ConfigureAwait(false)).Collection;
+    }
 
     public async Task<List<OnlineSearchGroupResult>> SearchFederatedAsync(string query, string kind = "track",
         int perSourceLimit = 8, CancellationToken token = default)

@@ -233,7 +233,7 @@ public sealed partial class DiscoverViewModel
             foreach (var section in sections) BrowseSections.Add(section);
             SetCursor(null);
         }
-        else if (frame.Route == DiscoverRoute.Search && SelectedSource?.Source is null)
+        else if (frame.Route == DiscoverRoute.Search && frame.SourceId == -1 && SelectedSource?.Source is null)
         {
             var groups = await _session.SearchFederatedAsync(frame.Query, frame.Scope, 8, token);
             if (!Accept(frame, ticket, token)) return false;
@@ -251,7 +251,7 @@ public sealed partial class DiscoverViewModel
             }
             SetCursor(null);
         }
-        else if (SelectedSource?.Source is { } source)
+        else if (SelectedSource?.Source is { } source && source.Id == frame.SourceId)
         {
             var page = await ReadSingleAsync(frame, cursor, bypassCache, token);
             if (!Accept(frame, ticket, token)) return false;
@@ -286,7 +286,8 @@ public sealed partial class DiscoverViewModel
     {
         if (frame.Route == DiscoverRoute.Collection)
         {
-            var collection = await _session.GetCollectionAsync(frame.SourceId, frame.Kind, frame.EntityId, cursor, 50, token);
+            var collection = await _session.GetCollectionAsync(frame.SourceId, frame.Kind, frame.EntityId, cursor, 50,
+                token, frame.ExpectedStamp ?? SelectedSource?.Stamp);
             return (collection.Tracks, collection.NextCursor, collection.Meta);
         }
         if (frame.Route == DiscoverRoute.Node)
@@ -297,7 +298,8 @@ public sealed partial class DiscoverViewModel
             var rows = node.Items.Count > 0 ? node.Items : node.Sections?.SelectMany(static s => s.Items).ToList() ?? [];
             return (rows, node.NextCursor, null);
         }
-        var results = await _session.SearchSingleSourceAsync(frame.SourceId, frame.Query, frame.Scope, cursor, 30, token);
+        var results = await _session.SearchSingleSourceAsync(frame.SourceId, frame.Query, frame.Scope, cursor, 30,
+            token, frame.ExpectedStamp ?? SelectedSource?.Stamp);
         return (results.Items, results.NextCursor, null);
     }
 

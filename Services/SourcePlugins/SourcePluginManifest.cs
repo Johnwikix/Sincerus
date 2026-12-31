@@ -567,6 +567,9 @@ internal sealed class PluginLyricsResultDto
 
 internal sealed class PluginOnDemandItemDto
 {
+    [JsonPropertyName("artistLinks")]
+    public System.Text.Json.JsonElement ArtistLinks { get; set; }
+
     [JsonPropertyName("details")]
     public System.Text.Json.JsonElement Details { get; set; }
 

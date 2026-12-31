@@ -20,8 +20,36 @@ internal sealed partial class Fixture
             new Dictionary<string, IMusicSourceProvider>(), new HashSet<string> { "fixture" });
     }
 
+    private void VerifyRestoredCoverKey()
+    {
+        var old = IdentityDescriptor with { Capabilities = new(Covers: true), ExecutionHash = "old" };
+        var updated = old with { ExecutionHash = "new" };
+        var saved = new Music
+        {
+            SourceId = a.Id,
+            OnlineTrack = new(a.Id, old.Id, "track", "art", SourceIdentity: OnlineCoverIdentity.CaptureSource(a)),
+            ImageHash = OnlineCoverIdentity.Capture(a, old, "art")
+        };
+        var original = saved.ImageHash;
+        OnlineTrackAuthorization.RestoreCoverKey(saved, a, null);
+        OnlineTrackAuthorization.RestoreCoverKey(saved, b, updated);
+        OnlineTrackAuthorization.RestoreCoverKey(saved, a, updated with { Capabilities = new() });
+        OnlineTrackAuthorization.RestoreCoverKey(saved, a, updated with
+        {
+            Permissions = updated.Permissions with { AllowPrivateNetwork = true }
+        });
+        a.ConfigurationRevision++;
+        OnlineTrackAuthorization.RestoreCoverKey(saved, a, updated);
+        a.ConfigurationRevision--;
+        Check(saved.ImageHash == original, "M02 missing plugin, disabled covers, new permissions or changed source cannot rebind saved art");
+        OnlineTrackAuthorization.RestoreCoverKey(saved, a, updated);
+        Check(saved.ImageHash != original && saved.ImageHash == OnlineCoverIdentity.Capture(a, updated, "art") &&
+            !OnlineCoverIdentity.Matches(original, saved.ImageHash), "M02 restored cover uses approved replacement execution and saved cover ID");
+    }
+
     private async Task IdentityChecksAsync()
     {
+        VerifyRestoredCoverKey();
         var root = Directory.CreateTempSubdirectory("identity-stage-");
         try
         {

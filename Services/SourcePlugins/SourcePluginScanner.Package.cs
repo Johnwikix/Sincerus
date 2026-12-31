@@ -122,6 +122,7 @@ internal sealed partial class SourcePluginScanner
             OnDemand = caps with
             {
                 SearchRadio = caps.LiveStreams && search,
+                HasTrackExport = exports.Contains("getTrack"),
                 HasCollectionExport = exports.Contains("getCollection")
             }
         };

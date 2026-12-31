@@ -181,6 +181,9 @@ public sealed partial class OnlineDiscoveryService
             await slot.Semaphore.WaitAsync(token).ConfigureAwait(false);
             acquired = true;
             var current = await CurrentAsync(request.SourceId, token).ConfigureAwait(false);
+            // The source slot may have waited behind a request from a previous account.
+            if (request.ExpectedStamp is { } expected && expected != current.Key.Stamp)
+                throw new WebDavException("ResourceChanged");
             var caps = current.Provider.Descriptor.Capabilities.EffectiveOnDemand;
             if ((request.Global && !current.Source.IncludeInGlobalSearch) ||
                 (request.Operation == DiscoveryOperation.Search && !SupportsSearchKind(caps, request.Kind)) ||

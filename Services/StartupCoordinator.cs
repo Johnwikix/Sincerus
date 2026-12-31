@@ -299,8 +299,9 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterSave(() => { player.MusicEnd(); App.MainWindow.Hide(); return Task.CompletedTask; });
             var licenseInitialization = App.Services.GetRequiredService<LicenseService>().InitializeAsync();
             AppViewModel.Progress.Begin(ProgressCenter.Keys.LibraryLoading, ToolUtils.GetString("ProgressLoadingLibrary"));
+            var initialSourceScan = sourcePlugins.WaitForInitialScanAsync(cancellationToken);
             var playbackRestoration = Task.Run(
-                () => LoadCachedLibraryAsync(MusicDatabaseService, cancellationToken), cancellationToken);
+                () => LoadCachedLibraryAsync(MusicDatabaseService, initialSourceScan, cancellationToken), cancellationToken);
             var libraryInitialization = Task.Run(async () =>
             {
                 await playbackRestoration.ConfigureAwait(false);
@@ -314,6 +315,10 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterCleanup(() => _engineInitialization ?? Task.CompletedTask);
             await Task.WhenAll(licenseInitialization, libraryInitialization).WaitAsync(cancellationToken);
             AppViewModel.Progress.Complete(ProgressCenter.Keys.LibraryLoading);
+            // 入库点播沿用 Music + RemoteTrack 的持久化封面键，首次读取仍需要已注册的插件。
+            if (AppViewModel.CurrentPlayingMusic is { Id: > 0, IsRemote: true } current &&
+                current.Path?.StartsWith("online://", StringComparison.OrdinalIgnoreCase) == true)
+                await initialSourceScan;
             await musicBrowseViewModel.LoadPlayStateToMusicBrowsePage();
             // 缓存和播放状态恢复完成后才允许监视器发布音乐库变化。
             var watcher = App.Services.GetRequiredService<LibraryWatcherService>();
@@ -333,7 +338,7 @@ namespace WinUIMusicPlayer.Services
             enrichment.Start();
             remoteSyncPlayback.Start(App.MainWindow.DispatcherQueue);
             await remoteSync.StartAsync();
-            await sourcePlugins.WaitForInitialScanAsync(cancellationToken);
+            await initialSourceScan;
             await remoteLibrary.StartConfiguredScansAsync();
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogInformation("协议确认后核心启动完成：{ElapsedMs} ms", startup.ElapsedMilliseconds);
@@ -544,8 +549,12 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        private static async Task LoadCachedLibraryAsync(MusicDatabaseService db, CancellationToken ct)
+        private static async Task LoadCachedLibraryAsync(MusicDatabaseService db, Task initialSourceScan, CancellationToken ct)
         {
+            // 在占用曲库门之前等首扫，按当前插件版本恢复临时点播封面，避免先发布过期键。
+            if (!initialSourceScan.IsCompletedSuccessfully && db.CurrentPlayState?.QueueOnlineItems is { } items &&
+                Array.Exists(items, static item => !item.RequiresMetadataResolution && !string.IsNullOrWhiteSpace(item.CoverId)))
+                await initialSourceScan;
             using var lease = await LibraryOperationGate.EnterAsync(ct);
             await db.LoadStartupLibraryAsync(ct);
         }

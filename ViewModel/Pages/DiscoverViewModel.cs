@@ -42,7 +42,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private bool _suppressSelectionReload;
     private long _ticket;
     private long _catalogSequence;
-    private string? _pendingSearch;
+    private (string? Search, EntityNavigation? Entity) _pendingNavigation;
     private string? _nextCursor;
     private bool _pinsDirty;
     private bool _interrupted;
@@ -277,6 +277,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
         if (_active) CaptureViewport();
         _interrupted |= IsLoading || IsLoadingMore && _navigator.Current is { RestorePages: > 0 };
         _active = false;
+        _pendingNavigation = default;
         _catalogSequence++;
         Interlocked.Increment(ref _pinsReloadSeq);
         _picker?.Cancel();
@@ -469,6 +470,11 @@ public sealed partial class DiscoverViewModel : ObservableObject
             _sourcesDirty = true;
             _failedLayouts.Clear();
             _session.Clear();
+            if (_navigator.Current?.ExpectedStamp is not null)
+            {
+                IsInSearchMode = false;
+                SearchQuery = "";
+            }
             _navigator.Clear();
             UpdateLayoutPlan();
             ClearSuggestions();

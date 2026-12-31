@@ -13,37 +13,61 @@ internal sealed partial class TestApp
         var type = typeof(NativePlaylistDialog);
         var ctor = type.GetConstructors(InstanceMembers).Single(c => c.GetParameters().Length == 3);
         var pick = type.GetMethod("PickAsync", InstanceMembers)!;
-        foreach (bool confirm in new[] { false, true })
+        foreach (string result in new[] { "cancel", "added", "failed", "unknown" })
         {
             var fixture = (PickerFixture)DispatchProxy.Create(ctor.GetParameters()[0].ParameterType, typeof(PickerFixture));
             var dialog = (NativePlaylistDialog)ctor.Invoke([fixture, "Gallery", "Original title"]);
             var operation = (Task)pick.Invoke(dialog, [Root.XamlRoot, CancellationToken.None])!;
-            await UntilAsync(() => dialog.IsLoaded && dialog.ActualWidth > 0, "native playlist dialog");
+            var body = (Grid)dialog.FindName("DialogBody");
             var list = (ListView)dialog.FindName("PlaylistList");
             var add = (Button)dialog.FindName("ConfirmButton");
-            var more = (Button)dialog.FindName("LoadMoreButton");
+            var retry = (Button)dialog.FindName("RetryButton");
             var cancel = (Button)dialog.FindName("CancelButton");
-            await UntilAsync(() => list.Items.Count == 1 && more.IsEnabled, "native first page");
-            Check(list.SelectedIndex == -1 && !add.IsEnabled && fixture.Writes == 0 &&
-                ((TextBlock)dialog.FindName("TrackTitle")).Text == "Confirmed title",
-                "M08 native picker requires explicit selection");
-            if (confirm)
+            var status = (TextBlock)dialog.FindName("PickerStatus");
+            await UntilAsync(() => body.IsLoaded && body.ActualWidth > 0 && body.ActualHeight > 0, "native playlist dialog");
+            var size = body.ActualSize;
+            if (result == "cancel")
             {
-                await ClickAsync(more);
-                await UntilAsync(() => list.Items.Count == 2 && more.Visibility == Visibility.Collapsed,
-                    "native playlist pagination");
-                list.SelectedIndex = 1;
-                await UntilAsync(() => add.IsEnabled, "selected playlist");
-                Check(fixture.Writes == 0, "M08 selection alone does not submit");
-                await ClickAsync(add);
-                await UntilAsync(() => !add.IsEnabled && cancel.IsEnabled, "finished confirmation");
-                Check(fixture.Writes == 1 && fixture.Destination == "101" &&
-                    ((TextBlock)dialog.FindName("PickerStatus")).Text == ToolUtils.GetString("NativePlaylistAdded"),
-                    "M08 native picker uses the selected ID even when two names match");
+                InvokeNativeButton(cancel);
+                await operation.WaitAsync(TimeSpan.FromSeconds(5));
+                Check(fixture.Writes == 0 && fixture.Offsets.SequenceEqual([0]), "M08 closing cancels pagination without writing");
+                continue;
             }
-            InvokeNativeButton(cancel);
+
+            fixture.Load.SetResult();
+            await UntilAsync(() => list.Items.Count == 2 && list.IsEnabled, "native automatic pagination");
+            await DrainAsync();
+            Check(fixture.Offsets.SequenceEqual([0, 1, 2]) && dialog.FindName("LoadMoreButton") is null &&
+                list.SelectedIndex == -1 && !add.IsEnabled && fixture.Writes == 0 && size == body.ActualSize &&
+                ((TextBlock)dialog.FindName("TrackTitle")).Text == PickerFixture.Title,
+                "M08 native picker reads through empty pages, deduplicates IDs and keeps its size for a long title");
+            list.SelectedIndex = 1;
+            await UntilAsync(() => add.IsEnabled, "selected playlist");
+            Check(fixture.Writes == 0, "M08 selection alone does not submit");
+            var submit = ClickAsync(add);
+            await UntilAsync(() => !add.IsEnabled && !cancel.IsEnabled, "pending confirmation");
+            await DrainAsync();
+            Check(size == body.ActualSize && fixture.Writes == 1 && fixture.Destination == "101",
+                "M08 submission keeps size and uses the selected ID even when two names match");
+            fixture.Write.SetResult(result);
+            await submit;
+            if (result != "added")
+            {
+                await UntilAsync(() => cancel.IsEnabled, "failed confirmation");
+                await DrainAsync();
+                Check(!operation.IsCompleted && size == body.ActualSize && status.Text == ToolUtils.GetString(
+                    result == "failed" ? "NativePlaylistFailed" : "NativePlaylistUnknown"), "M08 write error remains visible");
+                if (result == "failed")
+                {
+                    await ClickAsync(retry);
+                    Check(fixture.Offsets.SequenceEqual([0, 1, 2, 0, 1, 2]) && list.SelectedIndex == -1 && !add.IsEnabled,
+                        "M08 retry reloads choices and requires a new selection");
+                }
+                else Check(retry.Visibility == Visibility.Collapsed, "M08 uncertain outcome cannot replay the confirmation");
+                InvokeNativeButton(cancel);
+            }
             await operation.WaitAsync(TimeSpan.FromSeconds(5));
-            Check(fixture.Writes == (confirm ? 1 : 0), "M08 closing cannot submit or repeat the action");
+            Check(fixture.Writes == 1, "M08 success closes automatically and no result repeats a write");
         }
     }
 }
@@ -55,6 +79,11 @@ public class PickerFixture : DispatchProxy
     internal int Writes;
     internal string? Destination;
 
+    internal static readonly string Title = new('T', 512);
+    internal readonly List<int> Offsets = [];
+    internal readonly TaskCompletionSource Load = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal readonly TaskCompletionSource<string> Write = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
         if (method!.Name == "Dispose") return null;
@@ -62,17 +91,24 @@ public class PickerFixture : DispatchProxy
         {
             ++Writes;
             Destination = (string)args![0]!;
-            return Task.FromResult("added");
+            return Write.Task;
         }
         if (method.Name != "LoadAsync") throw new NotSupportedException(method.Name);
-        int offset = (int)args![0]!;
-        if (offset is not (0 or 1)) throw new InvalidOperationException("Unexpected offset");
         var pageType = method.ReturnType.GenericTypeArguments[0];
-        var pageCtor = pageType.GetConstructors().Single();
+        return typeof(PickerFixture).GetMethod(nameof(LoadPageAsync), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .MakeGenericMethod(pageType).Invoke(this, args);
+    }
+
+    private async Task<T> LoadPageAsync<T>(int offset, CancellationToken token)
+    {
+        Offsets.Add(offset);
+        await Load.Task.WaitAsync(token);
+        if (offset is < 0 or > 2) throw new InvalidOperationException("Unexpected offset");
+        var pageCtor = typeof(T).GetConstructors().Single();
         var itemType = pageCtor.GetParameters()[3].ParameterType.GenericTypeArguments[0];
-        var choices = Array.CreateInstance(itemType, 1);
-        choices.SetValue(Activator.CreateInstance(itemType, [(100 + offset).ToString(), "My playlist"]), 0);
-        var page = pageCtor.Invoke(["ready", "Confirmed title", "Test artist", choices, offset == 0 ? 1 : null]);
-        return typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(pageType).Invoke(null, [page]);
+        var choices = Array.CreateInstance(itemType, offset switch { 0 => 1, 1 => 0, _ => 2 });
+        for (int i = 0; i < choices.Length; i++)
+            choices.SetValue(Activator.CreateInstance(itemType, [(100 + i).ToString(), "My playlist"]), i);
+        return (T)pageCtor.Invoke(["ready", Title, "Test artist", choices, offset < 2 ? offset + 1 : null]);
     }
 }

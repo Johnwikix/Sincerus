@@ -68,11 +68,11 @@ internal sealed class NativePlaylistPicker : INativePlaylistPicker
         private readonly CancellationTokenSource _closed = new();
         private INativePlaylistPicker? _active;
         private bool _disposed;
-        private int _loading;
+        private int _busy;
 
         public async Task<NativePlaylistPage> LoadAsync(int offset, CancellationToken token)
         {
-            if (Interlocked.Exchange(ref _loading, 1) != 0) return EmptyPage("blocked");
+            if (Interlocked.Exchange(ref _busy, 1) != 0) return EmptyPage("blocked");
             try
             {
                 INativePlaylistPicker? picker;
@@ -102,14 +102,25 @@ internal sealed class NativePlaylistPicker : INativePlaylistPicker
                 }
                 return await picker.LoadAsync(offset, linked.Token).ConfigureAwait(false);
             }
-            finally { Volatile.Write(ref _loading, 0); }
+            finally { Volatile.Write(ref _busy, 0); }
         }
 
-        public Task<string> AddAsync(string playlistId, CancellationToken token)
+        public async Task<string> AddAsync(string playlistId, CancellationToken token)
         {
-            INativePlaylistPicker? picker;
-            lock (_gate) picker = _active;
-            return picker?.AddAsync(playlistId, token) ?? Task.FromResult("denied");
+            // A write consumes its ticket. A manual retry must list the destinations again with a fresh one.
+            if (Interlocked.Exchange(ref _busy, 1) != 0) return "denied";
+            try
+            {
+                INativePlaylistPicker? picker;
+                lock (_gate)
+                {
+                    picker = _active;
+                    _active = null;
+                }
+                if (picker is null) return "denied";
+                using (picker) return await picker.AddAsync(playlistId, token).ConfigureAwait(false);
+            }
+            finally { Volatile.Write(ref _busy, 0); }
         }
 
         public void Dispose()

@@ -23,8 +23,8 @@ internal sealed partial class TestWindow
                 _shell.ShowMusicDetails(new MusicDetailsRequest(_all[0], typeof(SongListPage)));
                 await Wait(() => _shell.HasMusicDetails && ((ContentControl)browser.FindName("MusicDetailsOverlay")).IsLoaded);
                 await Task.Delay(100);
-                if (artist) browser.ViewModel.ArtistButtonCommand.Execute(_all[0].Author);
-                else browser.ViewModel.AlbumButtonCommand.Execute(_all[0].Album);
+                if (artist) browser.ViewModel.ArtistButtonCommand.Execute(_all[0]);
+                else browser.ViewModel.AlbumButtonCommand.Execute(_all[0]);
                 await Wait(() => artist ? ActiveTab is ArtistPage { IsLoaded: true } : ActiveTab is AlbumPage { IsLoaded: true });
                 Check(!_shell.HasMusicDetails && ((ContentControl)browser.FindName("MusicDetailsOverlay")).Content is null,
                     "real footer command closes details before library tab switching to " + (artist ? "artist" : "album"));
@@ -39,14 +39,14 @@ internal sealed partial class TestWindow
             _shell.ShowMusicDetails(new MusicDetailsRequest(_all[0], typeof(SongListPage)));
             await Task.Delay(150);
             _shell.CloseMusicDetails();
-            browser.ViewModel.AlbumButtonCommand.Execute(_all[0].Album);
+            browser.ViewModel.AlbumButtonCommand.Execute(_all[0]);
             await Wait(() => ActiveTab is AlbumPage { IsLoaded: true });
             await Task.Delay(300);
             Check(!_shell.HasMusicDetails && _app.IsBackBtnEnable,
                 "a close callback queued before a cross-link cannot restore the old back snapshot over the new group");
             _shell.BeginPlayingTransitionForFixture();
             _shell.ShowMusicDetails(new MusicDetailsRequest(_all[0], typeof(SongListPage)));
-            browser.ViewModel.ArtistButtonCommand.Execute(_all[0].Author);
+            browser.ViewModel.ArtistButtonCommand.Execute(_all[0]);
             _shell.FinishPlayingTransitionForFixture();
             await Task.Delay(200);
             Check(!_shell.HasMusicDetails && _app.IsBackBtnEnable,

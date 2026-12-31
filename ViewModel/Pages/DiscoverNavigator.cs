@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer.ViewModel.Pages;
 
@@ -14,6 +15,7 @@ internal sealed class DiscoverFrame(long id, DiscoverRoute route, int sourceId, 
     public long Id { get; } = id;
     public DiscoverRoute Route { get; } = route;
     public int SourceId { get; } = sourceId;
+    public SourceStamp? ExpectedStamp { get; set; }
     public string Scope { get; set; } = scope;
     public string Query { get; } = query;
     public string Draft { get; set; } = query;
@@ -76,10 +78,16 @@ internal sealed class DiscoverNavigator
         return Push(new(++_serial, DiscoverRoute.Search, sourceId, scope, query));
     }
 
-    public DiscoverFrame Open(int sourceId, string scope, string kind, string entityId, string title, string subtitle)
+    public DiscoverFrame Open(int sourceId, string scope, string kind, string entityId, string title, string subtitle,
+        SourceStamp? expectedStamp = null)
     {
         var route = kind is "node" or "category" ? DiscoverRoute.Node : DiscoverRoute.Collection;
-        return Push(new(++_serial, route, sourceId, scope, Current?.Query ?? "", kind, entityId, title, subtitle));
+        // An external entity starts without the preceding page's query, even on the same source.
+        string query = expectedStamp is null ? Current?.Query ?? "" : "";
+        return Push(new(++_serial, route, sourceId, scope, query, kind, entityId, title, subtitle)
+        {
+            ExpectedStamp = expectedStamp ?? (Current?.SourceId == sourceId ? Current.ExpectedStamp : null)
+        });
     }
 
     public DiscoverFrame ExpandRoot(int sourceId, string scope, string title) =>

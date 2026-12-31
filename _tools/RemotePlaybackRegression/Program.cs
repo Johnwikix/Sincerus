@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using WinUIMusicPlayer;
 using WinUIMusicPlayer.Model;
@@ -178,6 +179,8 @@ static async Task RunAsync()
     await WaitAsync(() => !state.IsPlaying);
     peer.FailDecoder();
     await WaitAsync(() => failures == 7);
+    await remote.SetIntentAsync(true);
+    Check(remote.NeedsStart && !remote.WantsPlay, "a late Play intent cannot mask a failed stream that needs a retry");
     await coordinator.ResumeCurrentAsync();
     await WaitAsync(() => state.IsPlaying && remote.GetProgress() is { CurrentMs: 0, PlaybackId: > 0 });
     Check(remote.GetProgress()!.Value.PlaybackId == zeroOccurrence, "zero-position remote stream recreation preserves playback occurrence");
@@ -326,7 +329,77 @@ static async Task RunAsync()
     Check(true, "shutdown closes a prepared candidate and shares concurrent retirement");
     cache.Clear();
     Console.WriteLine("PASS: remote recovery integration completed");
+    await RestoredPluginToggleAsync(peer, recoveredOrigin, ephemeral: true);
+    await RestoredPluginToggleAsync(peer, recoveredOrigin, ephemeral: false);
     await PlaybackAutomationChecks.RunAsync(peer, recoveredOrigin.Root, directory);
+}
+
+static async Task RestoredPluginToggleAsync(PlaybackPeer peer, Fixture origin, bool ephemeral)
+{
+    using var transport = new WebDavTransport();
+    var cache = new RemoteAudioCache();
+    var state = new AppViewModel();
+    await using var library = new WebDavLibraryService(new(), transport, cache, NullLogger<WebDavLibraryService>.Instance);
+    library.Attach(state);
+    var statistics = new PlaybackStatsService();
+    var remote = new RemotePlaybackService(library, cache, state, statistics, NullLogger<RemotePlaybackService>.Instance);
+    var lifecycle = new AppLifecycle();
+    lifecycle.TransitionTo(AppPhase.Initializing);
+    lifecycle.TransitionTo(AppPhase.Ready);
+    using var coordinator = new PlaybackCoordinator(state, new(), statistics, new(lifecycle),
+        new(lifecycle, NullLogger<ShutdownCoordinator>.Instance), NullLogger<PlaybackCoordinator>.Instance, remote, library, new IpcService());
+    using var services = new ServiceCollection().AddSingleton(remote).AddSingleton(coordinator).BuildServiceProvider();
+    using var commands = new PlaybackCommands(lifecycle, state, services);
+    var source = new WebDavSource { Id = 11, Kind = RemoteSourceKind.Plugin, ProviderId = "fixture" };
+    const string path = "online://11/fixture/4";
+    var music = ephemeral
+        ? new Music(0, source.Id) { Path = path, OnlineTrack = new(path, SourceId: source.Id, ProviderId: source.ProviderId) }
+        : new Music(4, source.Id) { Path = path, SongId = 4 };
+    var track = WebDavLibraryService.CreateTrack(source.Id, library.Entry, false, "flac", path);
+    track.SeenRun = "ondemand";
+    var connection = new WebDavConnection(new Uri(origin.Root), "", "");
+    Task<WebDavResponse> Open(long? start, long? end, bool foreground, CancellationToken token) =>
+        transport.OpenAsync(connection, track.Href, start, end, foreground, token);
+    if (ephemeral)
+    {
+        var target = RemotePlaybackService.ToPlaybackTarget(source, track) with { IsEphemeral = true };
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> opener = Open;
+        remote.OpenEphemeralTargetAsync = (_, _, _) => Task.FromResult((source, target, library.Entry, opener));
+    }
+    else library.LiveSources[source.Id] = new(source.Kind, track, _ => Task.CompletedTask, Open);
+
+    var queue = state.State.Queue;
+    state.CurrentPlayingList = [music];
+    queue.RestoreEntries([42], [42], [music.Id], 42);
+    state.CurrentPlayingMusic = queue.Playing[0];
+    int prepares = peer.Prepares;
+    string kind = ephemeral ? "ephemeral" : "saved";
+    try
+    {
+        Check(commands.ToggleCommand.CanExecute(null) && !state.IsPlaying && !remote.IsActive,
+            $"restored {kind} plugin item awaits a click without opening a stream");
+        await commands.ToggleCommand.ExecuteAsync(null);
+        Check(peer.Prepares == prepares + 1 && peer.LastPreparePositionMs == 0 && queue.CurrentEntryId == 42,
+            $"first toggle starts the restored {kind} plugin occurrence");
+        await WaitAsync(() => state.IsPlaying);
+        Check((await peer.ReadAsync(0, 1023)).AsSpan().SequenceEqual(origin.Bytes.AsSpan(0, 1024)),
+            $"restored {kind} plugin stream delivers fixture bytes");
+        peer.SetPosition(12000);
+        await WaitAsync(() => remote.GetProgress()?.CurrentMs == 12000);
+        await commands.ToggleCommand.ExecuteAsync(null);
+        await WaitAsync(() => !state.IsPlaying && !remote.WantsPlay && remote.GetProgress() is { Playing: false });
+        await commands.ToggleCommand.ExecuteAsync(null);
+        await WaitAsync(() => state.IsPlaying);
+        Check(peer.Prepares == prepares + 1 && statistics.Starts == 1 && remote.GetProgress()?.CurrentMs == 12000,
+            $"pause and resume retain the restored {kind} plugin session and position");
+        remote.CommitTransition(null, null, remote.GetProgress()!.Value);
+        Check(remote.NeedsStart && !remote.WantsPlay, $"a gapless handoff from {kind} to local clears remote play intent");
+    }
+    finally
+    {
+        await remote.StopForShutdownAsync();
+        peer.SetPosition(0);
+    }
 }
 
 static async Task OnlineFailureChecksAsync()
@@ -393,6 +466,7 @@ static async Task OnlineFailureChecksAsync()
     attempts = 0;
     var paused = coordinator.PlayAtAsync(0);
     await WaitAsync(() => Volatile.Read(ref attempts) == 1);
+    Check(remote.WantsPlay && !remote.NeedsStart, "an opening plugin stream can still be paused");
     await remote.SetIntentAsync(false);
     release.SetResult();
     await paused;

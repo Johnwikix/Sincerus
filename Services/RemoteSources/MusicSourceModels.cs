@@ -137,6 +137,7 @@ public sealed record OnDemandCapabilities(
     bool Suggest = false)
 {
     public bool SearchRadio { get; init; } = true;
+    internal bool HasTrackExport { get; init; }
     internal bool HasCollectionExport { get; init; }
     internal bool NativePlaylistPicker { get; init; }
     public static OnDemandCapabilities None { get; } = new();
@@ -262,6 +263,7 @@ public sealed record OnDemandItem(
     string ExtraMetaJson = "",
     int TrackCount = 0)
 {
+    public IReadOnlyDictionary<string, string>? ArtistLinks { get; init; }
     public CollectionDetails? Details { get; init; }
 }
 

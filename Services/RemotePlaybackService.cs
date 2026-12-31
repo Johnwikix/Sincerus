@@ -31,7 +31,7 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
     private long _generation, _intentVersion, _seekId, _engineEpoch;
     private long _playbackOccurrence, _confirmedOccurrence;
     private long _failedPositionMs, _startPositionMs;
-    private bool _intent = true, _active, _needsRestart, _holdFailedProgress;
+    private bool _intent, _active, _needsRestart, _holdFailedProgress;
     private bool _canResumeOccurrence, _resumedOccurrence;
     private ProgressSnapshot? _snapshot;
     private Music? _music;
@@ -49,7 +49,8 @@ public sealed partial class RemotePlaybackService(WebDavLibraryService library, 
     }
 
     public bool IsActive { get { lock (_gate) return _active; } }
-    public bool WantsPlay { get { lock (_gate) return _intent; } }
+    // 首次恢复、断流待重试或已交接给本地时，切换按钮应发起播放。正在打开的远程会话仍可暂停。
+    public bool WantsPlay { get { lock (_gate) return _active && !_needsRestart && _intent; } }
     public bool NeedsStart { get { lock (_gate) return !_active || _needsRestart; } }
     public ProgressSnapshot? GetProgress() => GetProgress(default);
 

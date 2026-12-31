@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.Online;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Utils;
@@ -41,20 +42,78 @@ public sealed partial class DiscoverViewModel
         if (trimmed.Length == 0 || _stopped) return;
         if (!_active || _sourcesDirty || !_sourcesLoaded)
         {
-            _pendingSearch = trimmed;
+            _pendingNavigation = (trimmed, null);
             return;
         }
         _ = SubmitAsync(trimmed);
     }
 
+    private sealed record EntityNavigation(int SourceId, SourceStamp Stamp, string Kind, string Id, string Name);
+
+    internal void SubmitExternalEntity(int sourceId, SourceStamp stamp, string kind, string id, string name)
+    {
+        if (_stopped || sourceId <= 0 || stamp is null || kind is not ("album" or "artist")) return;
+        var entity = new EntityNavigation(sourceId, stamp, kind, id, name.Trim());
+        if (!_active || _sourcesDirty || !_sourcesLoaded || _loadedCatalogRevision != _discovery.CatalogRevision)
+        {
+            _pendingNavigation = (null, entity);
+            return;
+        }
+        _pendingNavigation = default;
+        _ = VisitEntityAsync(entity);
+    }
+
+    private Task VisitEntityAsync(EntityNavigation entity)
+    {
+        var target = SourceOptions.FirstOrDefault(option => option.SourceId == entity.SourceId);
+        if (target?.Source is not { Enabled: true } source || source.Id != entity.SourceId ||
+            target.Stamp != entity.Stamp || MusicIdentityResolver.CaptureStamp(source) != entity.Stamp ||
+            _loadedCatalogRevision != _discovery.CatalogRevision)
+        {
+            ErrorMessage = WebDavText.Error("SourceUnavailable");
+            return Task.CompletedTask;
+        }
+
+        bool detail = target.Capabilities.HasCollectionExport && !string.IsNullOrWhiteSpace(entity.Id);
+        if (!detail && (entity.Name.Length == 0 || !OnlineDiscoveryService.SupportsSearchKind(target.Capabilities, entity.Kind)))
+            return VisitAsync(_navigator.Home(source.Id, entity.Kind), entry: DiscoverEntry.Replace);
+
+        var current = _navigator.Current;
+        if (current != null && current.SourceId == source.Id &&
+            (detail ? current.Route == DiscoverRoute.Collection && current.Kind == entity.Kind && current.EntityId == entity.Id
+                    : current.Route == DiscoverRoute.Search && current.Scope == entity.Kind && current.Query == entity.Name))
+        {
+            ClearSuggestions();
+            current.ExpectedStamp = entity.Stamp;
+            current.Viewport = default;
+            if (!detail) current.Draft = SearchQuery = entity.Name;
+            if (!_session.IsCurrent(_ticket) || (!IsLoading && (!current.Loaded || ErrorMessage.Length > 0)))
+                return VisitAsync(current);
+            if (!IsLoading) RestoreRequested?.Invoke(current);
+            return Task.CompletedTask;
+        }
+
+        // Do not select the source through its setter. That would replay the previous query
+        // against a different provider before visiting the requested album or artist.
+        if (_session.IsCurrent(_ticket)) CaptureViewport();
+        if (current is null) _navigator.Home(source.Id, entity.Kind);
+        if (detail)
+            return VisitAsync(_navigator.Open(source.Id, entity.Kind, entity.Kind, entity.Id, entity.Name, "", entity.Stamp),
+                entry: DiscoverEntry.Forward);
+        var frame = _navigator.Search(source.Id, entity.Kind, entity.Name, drillDown: true);
+        frame.ExpectedStamp = entity.Stamp;
+        return VisitAsync(frame, entry: DiscoverEntry.Forward);
+    }
+
     private Task SubmitAsync(string query, DiscoverEntry entry = DiscoverEntry.Replace)
     {
+        _pendingNavigation = default;
         ClearSuggestions();
         if (!_active || _stopped) return Task.CompletedTask;
         if (query.Length == 0) return IsInSearchMode ? ShowHomeAsync("", DiscoverEntry.Back) : Task.CompletedTask;
         if (!_sourcesLoaded || _sourcesDirty)
         {
-            _pendingSearch = query;
+            _pendingNavigation = (query, null);
             return Task.CompletedTask;
         }
         if (SelectedSource is not { } source || SelectedScope is not { } scope)
@@ -77,6 +136,7 @@ public sealed partial class DiscoverViewModel
         string draft = current?.Query == query && current.Scope != scope.Kind ? SearchQuery : query;
         var frame = _navigator.Search(source.SourceId, scope.Kind, query, drillDown: false);
         frame.Draft = draft;
+        if (current?.Query == query && current.SourceId == source.SourceId) frame.ExpectedStamp = current.ExpectedStamp;
         return VisitAsync(frame, entry: entry);
     }
 
@@ -89,9 +149,10 @@ public sealed partial class DiscoverViewModel
         try { RebuildScopeOptions(); }
         finally { _suppressSelectionReload = false; }
         _session.Clear();
-        var home = _navigator.Home(source.SourceId, SelectedScope?.Kind ?? "", SearchQuery);
+        _pendingNavigation = default;
+        var home = _navigator.Home(source.SourceId, SelectedScope?.Kind ?? "", previous?.ExpectedStamp is null ? SearchQuery : "");
         if (!_active || _stopped) return;
-        if (previous?.Route == DiscoverRoute.Search && SelectedScope is { } scope)
+        if (previous is { Route: DiscoverRoute.Search, ExpectedStamp: null } && SelectedScope is { } scope)
         {
             var search = _navigator.Search(source.SourceId, scope.Kind, previous.Query, drillDown: false);
             search.Draft = SearchQuery;
@@ -137,11 +198,18 @@ public sealed partial class DiscoverViewModel
             await ReloadSourcesAndPinsAsync();
             if (sequence != _catalogSequence || _sourcesDirty) return;
         }
-        if (!_active || _stopped || SelectedSource is not { } source) return;
+        if (!_active || _stopped) return;
         if (!dirty && _pinsDirty) _ = ReloadPinsAsync();
-        if (_pendingSearch is { } pending)
+        if (_pendingNavigation.Entity is { } entity)
         {
-            _pendingSearch = null;
+            _pendingNavigation = default;
+            await VisitEntityAsync(entity);
+            return;
+        }
+        if (SelectedSource is not { } source) return;
+        if (_pendingNavigation.Search is { } pending)
+        {
+            _pendingNavigation = default;
             if (_navigator.Current is null) _navigator.Home(source.SourceId, SelectedScope?.Kind ?? "");
             await SubmitAsync(pending, DiscoverEntry.None);
             return;

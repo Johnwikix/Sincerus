@@ -29,7 +29,8 @@ internal sealed partial class TestApp
                   "version": "1.0.0", "entry": "source.js", "catalogMode": "ondemand",
                   "permissions": {"usesUserBaseUri": false, "allowPrivateNetwork": false, "hosts": ["offline.invalid"]},
                   "capabilities": {"onDemand": {
-                    "searchTracks": true, "searchArtists": true, "searchAlbums": true, "suggest": true, "browse": true
+                    "searchTracks": true, "searchArtists": true, "searchAlbums": {{(lane == "a" ? "true" : "false")}},
+                    "suggest": true, "browse": true
                   } }
                 }
                 """;
@@ -95,6 +96,12 @@ internal sealed partial class TestApp
                    album: "Night", albumId: "album-1", durationMs: 81000, isPlayable: true };
         }
         export function probe() { return true; }
+        export function getTrack(ctx, input) {
+          return { ...track(input.trackId), artistLinks: [
+            { name: "Studio", id: "artist-1" }, { name: "Guest", id: "artist-2" },
+            { name: "Ambiguous", id: "one" }, { name: "Ambiguous", id: "two" }
+          ] };
+        }
         export function resolveStream(ctx) { ctx.fail("ResourceMissing"); }
         export function suggest(ctx, input) {
           mark(ctx, "suggest:" + input.kind, input.query);
@@ -102,6 +109,8 @@ internal sealed partial class TestApp
         }
         export function search(ctx, input) {
           mark(ctx, "search:" + input.kind, input.query, input.cursor);
+          if (input.query === "Studio B")
+            return { items: [{ id: "artist-b", kind: "artist", title: "Studio B" }] };
           if (input.query === "edition") {
             const rows = Array.from({length: 24}, (_, i) => track(i === 7 || i === 10 ? "dup" : String(i)));
             if (++edition > 1) rows.unshift(track("new"));

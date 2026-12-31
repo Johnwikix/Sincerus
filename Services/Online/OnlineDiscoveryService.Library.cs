@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.ViewModel;
 
@@ -17,6 +19,59 @@ public sealed record OnlineOutOfLibraryDiscoveryItem(
 
 public sealed partial class OnlineDiscoveryService
 {
+    // Resolve links on demand. Never persist an expiring media URL or infer the account from a song title.
+    internal async Task<(SourceStamp Stamp, string Id)> GetPlaybackEntityAsync(
+        Music music, string kind, string name, CancellationToken token)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, _stopping);
+        var current = await CurrentAsync(music.SourceId, lifetime.Token).ConfigureAwait(false);
+        var descriptor = current.Provider.Descriptor;
+        string trackId;
+        if (music.OnlineTrack is { } track)
+        {
+            if (track.IsLiveStream || !OnlineTrackAuthorization.Matches(music, current.Source, descriptor))
+                throw new WebDavException("ResourceChanged");
+            trackId = track.ExternalId;
+        }
+        else
+        {
+            var stored = await _database.GetRemoteTrackAsync(music.Id).ConfigureAwait(false);
+            if (music.IsMissing || music.IsDetached || stored is not { SeenRun: "ondemand", Missing: false } ||
+                stored.SourceId != current.Source.Id ||
+                stored.ResourcePath != $"online:{current.Source.Id}:{current.Key.Provider}:{stored.Href}" ||
+                !descriptor.AcceptsApproval(current.Source.ApprovedPermissionsHash))
+                throw new WebDavException("ResourceChanged");
+            trackId = stored.Href;
+        }
+        if (string.IsNullOrWhiteSpace(trackId)) throw new WebDavException("ResourceMissing");
+
+        var caps = descriptor.Capabilities.EffectiveOnDemand;
+        string id = "";
+        if (caps.HasTrackExport && caps.HasCollectionExport)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                var session = await _library.ConnectPluginSessionAsync(current.Source, current.Provider, deadline.Token).ConfigureAwait(false);
+                await VerifyCurrentAsync(current, deadline.Token).ConfigureAwait(false);
+                var item = await current.Provider.GetTrackAsync(session, trackId, deadline.Token).ConfigureAwait(false);
+                if (item is { Kind: "track" } && item.Id == trackId)
+                {
+                    if (kind == "album") id = item.AlbumId;
+                    else if (item.ArtistLinks?.TryGetValue(name, out var artistId) == true) id = artistId;
+                }
+            }
+            catch (Exception ex) when (!lifetime.IsCancellationRequested &&
+                ex is not WebDavException { Code: "ResourceChanged" or "AuthenticationFailed" or "SourceUnavailable" })
+            {
+                _logger.LogDebug("点播曲目详情不可用，将在原来源查找 {Kind}: {Type}", kind, ex.GetType().Name);
+            }
+        }
+        await VerifyCurrentAsync(current, lifetime.Token).ConfigureAwait(false);
+        return (current.Key.Stamp, id);
+    }
+
     /// <summary>
     /// 双轨推荐（Lane B）：消费 Last.fm 已缓存的相似曲目信号，筛出本地曲库未收录的候选，
     /// 构造成零额外网络请求的延迟解析发现卡片（仅点击播放时实时解析直链）。

@@ -127,7 +127,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<AudioConversionViewModel>();
                  services.AddHostedService<MetadataWriteService>();
                  services.AddSingleton(sp => new LibraryNavigationService(
-                     () => sp.GetRequiredService<MainPage>(), sp.GetRequiredService<ILogger<LibraryNavigationService>>()));
+                     () => sp.GetRequiredService<MainPage>(), sp.GetRequiredService<ILogger<LibraryNavigationService>>(),
+                     sp.GetRequiredService<WinUIMusicPlayer.Services.Online.OnlineDiscoveryService>()));
                  services.AddSingleton<MainWindow>();
                  services.AddSingleton<MainPage>();
                  services.AddSingleton<MainViewModel>();

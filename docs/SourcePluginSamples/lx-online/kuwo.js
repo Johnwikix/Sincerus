@@ -312,6 +312,11 @@ export async function collection(ctx, input) {
 export async function lookup(ctx, trackId) {
   const match = /^kw:([1-9]\d{0,15})$/.exec(trackId);
   if (!match) return null;
-  const item = track(await details(ctx, "music/musicInfo?mid=" + match[1]));
-  return item?.id === trackId ? item : null;
+  const raw = await details(ctx, "music/musicInfo?mid=" + match[1]);
+  const item = track(raw);
+  if (item?.id !== trackId) return null;
+  const id = numberId(raw.artistid || raw.artistId || raw.ARTISTID);
+  const name = item.artist.split("&")[0].trim();
+  if (id && name) item.artistLinks = [{ id, name }];
+  return item;
 }

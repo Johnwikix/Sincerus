@@ -1,6 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Online;
+using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel.Pages;
 
 internal sealed partial class TestApp
@@ -10,7 +14,8 @@ internal sealed partial class TestApp
     private async Task CheckDiscoveryRoutesAsync()
     {
         await ResultsAsync(2);
-        Check(Model.SearchQuery == "orchard" && Model.SelectedSource?.Source is null &&
+        Check(Calls.Count("a|collection:album|superseded|-") == 0 &&
+              Model.SearchQuery == "orchard" && Model.SelectedSource?.Source is null &&
               Calls.Count("a|search:track|orchard|-") == 1 && Calls.Count("b|search:track|orchard|-") == 1,
             "D01 external search before activation fans out once after providers become available");
         int initial = Calls.Total;
@@ -22,6 +27,7 @@ internal sealed partial class TestApp
         Check(queue.Count == 3 && position == 2 && tracks[0].Item.Id == tracks[2].Item.Id &&
               ReferenceEquals(queue[position], tracks[2].PreviewMusic),
             "D01 real response preserves exact duplicate playback position");
+        await CheckPlaybackLinksAsync(queue[position]);
         Model.PlayNextItemCommand.Execute(tracks[2]);
         Check(State.Queue.Playing.Single() == tracks[2].PreviewMusic && State.Queue.EntryIdAt(0) != 0,
             "D01 next item preserves real queue occurrence");
@@ -54,6 +60,7 @@ internal sealed partial class TestApp
         await DetailPathAsync();
         await BrowsePathAsync();
         await DuplicateAnchorAsync();
+        await ExternalEntitiesAsync();
         await RecoverAndExitAsync();
     }
 
@@ -203,6 +210,85 @@ internal sealed partial class TestApp
         Check(Calls.Count("a|search:track|edition|-") == 2 && ReferenceEquals(restored, FocusManager.GetFocusedElement(Root.XamlRoot)) &&
               Math.Abs(top - newTop) <= 2 && scroll.VerticalOffset > offset,
             "D01 same occurrence and relative offset restored after a leading insertion");
+    }
+
+    private static async Task CheckPlaybackLinksAsync(Music music)
+    {
+        var service = Host.GetService(typeof(OnlineDiscoveryService))!;
+        Task<(SourceStamp Stamp, string Id)> Resolve(Music song, string kind, string name) =>
+            (Task<(SourceStamp, string)>)Invoke(service, "GetPlaybackEntityAsync", song, kind, name, CancellationToken.None)!;
+
+        var album = await Resolve(music, "album", "Night");
+        Check(album.Id == "album-1" && album.Stamp == MusicIdentityResolver.CaptureStamp(SourceA) &&
+            (await Resolve(music, "artist", "Guest")).Id == "artist-2" &&
+            (await Resolve(music, "artist", "Ambiguous")).Id == "" &&
+            (await Resolve(music, "artist", "Unknown")).Id == "",
+            "D01 playback album and individual artist IDs come from the exact plugin track");
+        var saved = new Music { Id = 823145, SourceId = SourceA.Id, Path = music.Path };
+        string trackId = music.OnlineTrack!.ExternalId;
+        var row = new RemoteTrack { MusicId = saved.Id, SourceId = SourceA.Id, Href = trackId, SeenRun = "ondemand",
+            ResourcePath = $"online:{SourceA.Id}:{SourceA.ProviderId}:{trackId}" };
+        await Store.InsertAsync(row);
+        try
+        {
+            Check((await Resolve(saved, "album", "Night")) == album, "D01 saved and temporary playback links agree");
+        }
+        finally { await Store.DeleteAsync(row); }
+    }
+
+    private void SubmitEntity(WebDavSource source, string kind, string id, string name, SourceStamp? stamp = null) =>
+        Invoke(Model, "SubmitExternalEntity", source.Id, stamp ?? MusicIdentityResolver.CaptureStamp(source), kind, id, name);
+
+    private async Task ExternalEntitiesAsync()
+    {
+        Navigate(typeof(Page));
+        Root.UpdateLayout();
+        Model.SubmitExternalSearch("superseded");
+        SubmitEntity(SourceB, "artist", "", "Studio B");
+        Navigate(typeof(DiscoverPage));
+        Page = (DiscoverPage)_host.Content;
+        Root.UpdateLayout();
+        await ResultsAsync(1);
+        Check(Model.SearchGroups.Single().Source.Id == SourceB.Id && Model.SearchQuery == "Studio B" &&
+            Model.SelectedScope?.Kind == "artist" && Calls.Count("b|search:artist|Studio B|-") == 1 &&
+            !Calls.Snapshot().Any(call => call.Contains("|superseded|") || call.Contains("b|search:track|edition|")),
+            "D01 inactive page takes only the last intent and searches the selected artist source");
+
+        SubmitEntity(SourceB, "artist", "late", "Delayed");
+        await UntilAsync(() => Calls.Count("b|collection:artist|late|-") == 1, "D01 pending artist detail");
+        SubmitEntity(SourceA, "album", "player-album", "Night");
+        SubmitEntity(SourceA, "album", "player-album", "Night");
+        await UntilAsync(() => !Model.IsLoading && Model.DetailTitle == "player-album", "D01 playback album");
+        await DrainAsync();
+        Check(Model.SelectedSource?.SourceId == SourceA.Id && Model.IsInDetailMode && !Model.IsArtistDetail &&
+            Model.DetailTitle == "player-album" && Calls.Count("a|collection:album|player-album|-") == 1 &&
+            !Calls.Snapshot().Any(call => call.Contains("a|search:artist|Studio B|")),
+            "D01 repeated album click shares one visit and the slow artist cannot replace it");
+
+        Check(Model.TryGoBack(), "D01 album did not duplicate the history entry");
+        await UntilAsync(() => !Model.IsLoading && Model.IsArtistDetail && Model.DetailTitle == "late",
+            "D01 replay the interrupted artist");
+        Check(Model.TryGoBack(), "D01 artist back to bound search");
+        await ResultsAsync(1);
+        Check(Model.SelectedSource?.SourceId == SourceB.Id && Model.SelectedScope?.Kind == "artist" &&
+            Calls.Count("b|search:artist|Studio B|-") == 1, "D01 bound search is restored from the original source");
+        int before = Calls.Total;
+        SubmitEntity(SourceB, "album", "revoked", "Private", new SourceStamp(-1));
+        Check(Calls.Total == before && !Model.IsLoading && Model.ErrorMessage.Length > 0,
+            "D01 stale source identity cannot open a collection");
+        Model.SelectedSource = Model.SourceOptions.Single(option => option.SourceId == SourceA.Id);
+        await UntilAsync(() => !Model.IsLoading && Model.BrowseSections.Count == 1, "D01 switch to source home");
+        Check(Model.SearchQuery.Length == 0 && !Calls.Snapshot().Any(call => call.Contains("a|search:artist|Studio B|")),
+            "D01 switching source never resubmits a playback query");
+
+        SubmitEntity(SourceB, "album", "", "Missing category");
+        await UntilAsync(() => !Model.IsLoading && Model.IsInBrowseMode && Model.SelectedSource?.SourceId == SourceB.Id,
+            "D01 category unavailable");
+        Check(Model.BrowseSections.Single().Source.Id == SourceB.Id && Model.SearchQuery.Length == 0 &&
+            !Calls.Snapshot().Any(call => call.Contains("|Missing category|")),
+            "D01 missing album search stays on that source's home without submitting another category");
+        Model.SelectedSource = Model.SourceOptions.Single(option => option.SourceId == SourceA.Id);
+        await UntilAsync(() => !Model.IsLoading && Model.BrowseSections.Count == 1, "D01 return to source A");
     }
 
     private async Task RecoverAndExitAsync()
