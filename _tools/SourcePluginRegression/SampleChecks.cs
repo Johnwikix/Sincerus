@@ -21,7 +21,7 @@ internal static class SampleChecks
         Check(scan.Payloads.Count == 2 && scan.Descriptors.All(x => x.Status == MusicSourceProviderStatus.Ready),
             "OpenList and LX are the only samples");
         var openlist = scan.Payloads["openlist"];
-        Check(openlist.Descriptor is { CatalogMode: SourceCatalogMode.Tree, Layout: null }, "OpenList uses native UI");
+        Check(openlist.Descriptor is { SchemaVersion: 3, CatalogMode: SourceCatalogMode.Tree, Layout: null }, "OpenList uses native UI");
         CheckSymbols(openlist, ["authenticate", "probe", "listDirectory", "resolveStream", "resolveCover"], null);
         var current = scan.Payloads[LxId];
         CheckGuide(repoRoot, current);
@@ -31,11 +31,11 @@ internal static class SampleChecks
         Check(layout.Diagnostics.IsEmpty && layout.Pages.Keys.ToHashSet().SetEquals(
             ["home", "search", "node", "artist", "album", "playlist"]), "all six LX routes compile");
         var sections = layout.Pages["home"].Blocks.OfType<DiscoverLayoutItems>().Single();
-        Check(sections.Overrides.Select(x => x.SectionId).SequenceEqual(["mixes", "quiet", "cinema", "voices"]) &&
+        Check(sections.Overrides.Select(x => x.SectionId).SequenceEqual(["mixes", "fresh", "voices", "charts", "cinema", "quiet"]) &&
             layout.Pages["search"].SearchOrder.SequenceEqual(["track", "playlist", "album", "artist"]),
             "home sections and inherited search order");
         CheckSymbols(current, ["probe", "browse", "suggest", "search", "getCollection", "getTrack", "resolveStream"], Kuwo);
-        VerifyUpgrade(root, scratch);
+        VerifySchema(root, scratch);
     }
 
     // Explicit opt-in. Exercise the actual provider, transport and DTOs without opening media.
@@ -56,9 +56,15 @@ internal static class SampleChecks
             new Dictionary<string, string>(), new Dictionary<string, string>(), "test", "zh-CN"), token);
         await provider.ProbeAsync(session, token);
         var home = await provider.BrowseAsync(session, null, null, 20, token);
-        Check(home.Sections?.Count == 4, "live home has four sections");
+        Check(home.Sections?.Count == 6, "live home has six sections");
         foreach (var section in home.Sections!)
         {
+            if (section.Id == "charts")
+            {
+                var chart = await provider.BrowseAsync(session, section.Items[0].Id, null, 20, token);
+                Check(chart.Items.Count > 0 && chart.Items[0].Kind == "track", "live chart tracks");
+                continue;
+            }
             var page = await provider.BrowseAsync(session, section.MoreNodeId, null, 20, token);
             Check(page.Items.Count > 0 && page.NextCursor != null, "live directory " + section.Id);
             var more = await provider.BrowseAsync(session, section.MoreNodeId, page.NextCursor, 10, token);
@@ -78,6 +84,17 @@ internal static class SampleChecks
             }
             var detail = await provider.GetCollectionAsync(session, kind, first.Id, null, 20, token);
             Check(detail.Meta.Id == first.Id && detail.Tracks.Count > 0, "live collection " + kind);
+            if (kind == "artist")
+            {
+                var info = detail.Meta.Details;
+                Check(info is { AlbumsNode.Length: > 0, Facts.Length: > 0 }, "live artist summary and releases link");
+                var releases = await provider.BrowseAsync(session, info!.AlbumsNode, null, 20, token);
+                Check(releases.Items.Count > 0 && releases.Items.All(item => item.Kind == "album") &&
+                    releases.Items.Any(item => item.CoverId.StartsWith("https://")), "live releases include album artwork");
+                var album = await provider.GetCollectionAsync(session, "album", releases.Items[0].Id, null, 20, token);
+                Check(album.Meta.Details is { ArtistId.Length: > 0, ArtistName.Length: > 0, Facts.Length: > 0 },
+                    "live release includes artist navigation and metadata");
+            }
         }
     }
 
@@ -135,7 +152,7 @@ internal static class SampleChecks
         finally { constraint.EndInvocation(); }
     }
 
-    private static void VerifyUpgrade(string samples, string scratch)
+    private static void VerifySchema(string samples, string scratch)
     {
         const string folder = "lx-online";
         const string id = LxId;
@@ -146,37 +163,28 @@ internal static class SampleChecks
             File.Copy(script, Path.Combine(package, Path.GetFileName(script)));
         string file = Path.Combine(package, "manifest.json");
         var modern = File.ReadAllText(Path.Combine(samples, folder, "manifest.json"));
-        var legacy = JsonNode.Parse(modern)!.AsObject();
-        legacy["schemaVersion"] = 2;
-        legacy.Remove("minHostVersion");
-        legacy.Remove("ui");
-        var caps = legacy["capabilities"]!["onDemand"]!.AsObject();
-        caps.Remove("browse");
-        caps.Remove("searchPlaylists");
-        string previous = legacy.ToJsonString();
-        File.WriteAllText(file, previous);
-        var v2 = scanner.Scan(root);
-        var expected = v2.Payloads[id].Descriptor;
         File.WriteAllText(file, modern);
         File.Copy(Path.Combine(samples, folder, "ui.json"), Path.Combine(package, "ui.json"));
-        var v3 = scanner.Scan(root, v2.SnapshotByFolder);
+        var v3 = scanner.Scan(root);
         var descriptor = v3.Payloads[id].Descriptor;
-        Check(expected is { SchemaVersion: 2, Layout: null } &&
-            descriptor.Layout is DiscoverLayout { IsValid: true } && descriptor.AcceptsApproval(expected.PermissionsHash) &&
-            !descriptor.AcceptsApproval("") && descriptor.ContentHash != expected.ContentHash &&
+        Check(!descriptor.AcceptsApproval("") &&
             new SourcePluginScanner(new Version(1, 4, 99)).Scan(root).Descriptors.Single().Status ==
-                MusicSourceProviderStatus.UnsupportedHostVersion,
-            folder + " same-ID update honors the host floor and prior approval");
+                MusicSourceProviderStatus.UnsupportedHostVersion, folder + " requires approval and current host");
+        foreach (int schema in new[] { 1, 2 })
+        {
+            var obsolete = JsonNode.Parse(modern)!.AsObject();
+            obsolete["schemaVersion"] = schema;
+            File.WriteAllText(file, obsolete.ToJsonString());
+            var rejected = scanner.Scan(root, v3.SnapshotByFolder);
+            Check(rejected.Payloads.Count == 0 && rejected.Descriptors.Single().Status == MusicSourceProviderStatus.ManifestInvalid,
+                $"{folder} refuses schema {schema} with a cached v3 snapshot");
+        }
+        File.WriteAllText(file, modern);
         File.WriteAllText(Path.Combine(package, "ui.json"), "{");
         var damaged = scanner.Scan(root, v3.SnapshotByFolder);
         var invalid = damaged.Payloads[id].Descriptor;
         Check(invalid.Layout is DiscoverLayout { IsValid: false } && invalid.ExecutionHash == descriptor.ExecutionHash &&
             invalid.Status == MusicSourceProviderStatus.Ready, folder + " invalid layout leaves native mode available");
-        File.WriteAllText(file, previous);
-        File.Delete(Path.Combine(package, "ui.json"));
-        var rollback = scanner.Scan(root, damaged.SnapshotByFolder).Payloads[id].Descriptor;
-        Check(rollback is { SchemaVersion: 2, Layout: null } && rollback.ContentHash == expected.ContentHash &&
-            rollback.PermissionsHash == expected.PermissionsHash, folder + " rollback restores v2 identity and permissions");
     }
 
     private static void Check(bool value, string message)
@@ -186,60 +194,161 @@ internal static class SampleChecks
     }
 
     private const string Kuwo = """
-        const song = {musicrid:"MUSIC_42",name:"Rain",artist:"Forest",albumid:7};
-        const artist = {id:3,name:"Forest",musicNum:25};
-        const album = {albumid:7,name:"Sky",musicList:[song]};
+        const assert = (condition, message) => { if (!condition) throw Error(message); };
+        const rejects = async (invoke, code) => {
+          try { await invoke(); }
+          catch (e) {
+            assert(e.code === code, "expected " + code + ", got " + e.message);
+            return;
+          }
+          throw Error("expected rejection " + code);
+        };
+        const logs = [];
+        const log = message => logs.push(String(message));
+        const song = {musicrid:"MUSIC_42",name:"Rain",artist:"Forest",albumid:7,web_albumpic_short:"120/sky.jpg",
+          isListenFee:true,payInfo:{feeType:{vip:"1"}}};
+        const artist = {id:3,name:"Forest",musicNum:25,albumNum:11,country:"CN",pic300:"300/forest.jpg",info:"<b>Biography</b>"};
+        const album = {albumid:7,name:"Sky",artist:"Forest",artistid:3,pic:"500/sky.jpg",
+          albuminfo:"<b>Notes</b>",releaseDate:"2023-01-01",musicList:[song],total:50};
         const mix = {playlistid:9,name:"Rain",pic:"http://img1.kuwo.cn/mix.jpg"};
+        const tracks = [
+          {...song,isListenFee:undefined,payInfo:{feeType:{vip:"1"},listen_fragment:"1"}},
+          {...song,musicrid:"MUSIC_43",isListenFee:false,web_albumpic_short:"https://img.kuwo.cn.invalid/cover.jpg"},
+          {...song,musicrid:"MUSIC_44",isListenFee:undefined,web_albumpic_short:"500/../cover.jpg"},
+          {...song,musicrid:"MUSIC_45",payInfo:{feeType:{vip:"0"}}},
+          {...song,musicrid:"MUSIC_46",payInfo:{feeType:{vip:"1"},limitfree:1}}
+        ];
         let failing = "", lastUrl;
-        const ctx = {locale:"zh-CN",fail:code=>{throw Error(code)},http:{request: async ({url}) => {
-          lastUrl = url;
-          if (failing && url.includes(failing)) throw Error("offline");
-          let data;
-          if (url.includes("ft=music")) data = {abslist:[song],TOTAL:50};
-          else if (url.includes("ft=album")) data = {albumlist:[album],total:50};
-          else if (url.includes("ft=artist")) data = {abslist:[artist]};
-          else if (url.includes("ft=playlist")) data = {abslist:[mix]};
-          else if (url.includes("getRcmPlayList")) data = {data:{data:[mix],total:50}};
-          else if (url.includes("artistInfo")) data = {data:{artistList:[artist],total:50}};
-          else if (url.includes("artist?artistid=3")) data = {data:artist};
-          else if (url.includes("artistMusic")) data = {data:{list:[song]}};
-          else if (url.includes("albumInfo")) data = {data:album};
-          else if (url.includes("playListInfo?pid=9")) data = {data:{id:9,name:"Rain",musicList:[song],total:50}};
-          else if (url.includes("musicInfo?mid=42")) data = {data:song};
-          else if (url.includes("rid=42&br=320kmp3")) data = {code:200,data:{url:"http://test.kuwo.cn/song.mp3"}};
-          else throw Error("unexpected " + url);
-          return {ok:true,text:JSON.stringify(data)};
-        }}};
+        const ctx = {
+          locale:"zh-CN",
+          log:{debug:log,info:log,warn:log,error:log},
+          fail:code => { throw Object.assign(Error(code), {code}); },
+          http:{request: async ({url}) => {
+            lastUrl = url;
+            if (failing && url.includes(failing)) throw Error("offline");
+            let data;
+            if (url.includes("ft=music")) data = {abslist:tracks,TOTAL:50};
+            else if (url.includes("bangMenu?bangId=0")) data = {data:[
+              {name:"Top",list:[{sourceid:16,id:489927,name:"Hits",pic:mix.pic}]},
+              {name:"Other",list:[{sourceid:16,name:"Duplicate"},{sourceid:17,name:"New"}]}
+            ]};
+            else if (/musicList\?bangId=1[67]&/.test(url)) data = {data:{musicList:[song],num:50}};
+            else if (url.includes("ft=album")) data = {albumlist:[album],total:50};
+            else if (url.includes("ft=artist")) data = {abslist:[artist],total:50};
+            else if (url.includes("ft=playlist")) data = {abslist:[mix],total:50};
+            else if (url.includes("getRcmPlayList")) data = {data:{data:[mix],total:50}};
+            else if (url.includes("artistInfo")) data = {data:{artistList:[artist],total:50}};
+            else if (url.includes("artist?artistid=3")) data = {data:artist};
+            else if (url.includes("artistMusic?artistid=3")) data = {data:{list:[song],total:25}};
+            else if (url.includes("artistAlbum?artistid=3")) data = {data:{albumList:[album],total:11}};
+            else if (url.includes("albumInfo?albumId=")) data = {data:album};
+            else if (url.includes("playListInfo?pid=9")) data = {data:{id:9,name:"Rain",musicList:[song],total:50}};
+            else if (url.includes("musicInfo?mid=42")) data = {data:song};
+            else throw Error("unexpected " + url);
+            return {ok:true,text:JSON.stringify(data)};
+          }}
+        };
         await plugin.probe(ctx);
         const home = await plugin.browse(ctx,{});
-        if (home.sections.map(s=>s.id).join() !== "mixes,quiet,cinema,voices") throw Error("home");
+        assert(home.sections.map(s=>s.id).join() === "mixes,fresh,voices,charts,cinema,quiet", "home");
         for (const section of home.sections) {
+          if (section.id === "charts") {
+            const chart = section.items[0];
+            assert(chart.kind === "node" && chart.id === "chart:16" && !chart.isPlayable, "chart identity");
+            const menu = await plugin.browse(ctx,{nodeId:"charts",pageSize:1});
+            const next = await plugin.browse(ctx,{nodeId:"charts",pageSize:20,cursor:menu.nextCursor});
+            assert(menu.totalHint === 2 && next.items[0].id === "chart:17" && !next.nextCursor, "chart pagination");
+            const ranking = await plugin.browse(ctx,{nodeId:chart.id,pageSize:10});
+            assert(lastUrl.includes("bangId=16&pn=1&rn=10") && ranking.items[0].id === "kw:42", "chart tracks");
+            continue;
+          }
           const nodeId = section.moreNodeId;
           const page = await plugin.browse(ctx,{nodeId,pageSize:10});
-          if (page.items[0].id !== section.items[0].id) throw Error(nodeId);
+          assert(page.items[0].id === section.items[0].id, nodeId);
           await plugin.browse(ctx,{nodeId,pageSize:20,cursor:page.nextCursor});
-          const second = ["mixes","voices"].includes(section.id) ? 2 : 1;
-          if (!lastUrl.includes("pn="+second+"&rn=10")) throw Error("cursor "+nodeId);
+          const second = ["mixes","voices","fresh"].includes(section.id) ? 2 : 1;
+          assert(lastUrl.includes("pn="+second+"&rn=10"), "cursor "+nodeId);
         }
+        assert(home.sections.find(s=>s.id==="voices").items[0].subtitle === "25 首作品", "artist subtitle");
+        const details = {};
         for (const kind of ["artist","album","playlist"]) {
-          const hit = (await plugin.search(ctx,{kind,query:"Rain",pageSize:20})).items[0];
-          const group = await plugin.getCollection(ctx,{kind,collectionId:hit.id,pageSize:10});
-          if (group.meta.id !== hit.id || group.tracks[0].id !== "kw:42") throw Error(kind);
+          const result = await plugin.search(ctx,{kind,query:"Rain",pageSize:20});
+          const hit = result.items[0];
+          assert(result.totalHint === 50 && hit.kind === kind, "search " + kind);
+          const input = {kind,collectionId:hit.id,pageSize:10};
+          const group = await plugin.getCollection(ctx,input);
+          assert(group.meta.id === hit.id && group.tracks[0].id === "kw:42", kind);
+          assert(group.tracks[0].badges?.includes("VIP") && group.tracks[0].isPlayable, "collection VIP " + kind);
+          details[kind] = group.meta.details;
+          await plugin.getCollection(ctx,{...input,pageSize:20,cursor:group.nextCursor});
+          assert(lastUrl.includes("pn=2&rn=10"), "collection cursor " + kind);
         }
-        if (home.sections[3].items[0].subtitle !== "25 首作品") throw Error("artist subtitle");
-        const invalid = async (input, code) => {
-          try { await plugin.browse(ctx,input); } catch (e) { return e.message === code; }
-          return false;
-        };
-        if (!await invalid({nodeId:"unknown"},"ResourceMissing") ||
-            !await invalid({nodeId:"top-artists",cursor:"3:0"},"InvalidAddress")) throw Error("invalid node or cursor");
+        assert(details.artist.description === "Biography" && details.artist.facts.includes("11") &&
+          details.artist.albumsNode === "releases:3", "artist biography and albums");
+        assert(details.album.description === "Notes" && details.album.facts.includes("2023") &&
+          details.album.artistId === "3" && details.album.artistName === "Forest", "album notes and artist link");
+        const nodeId = details.artist.albumsNode;
+        const releases = await plugin.browse(ctx,{nodeId,pageSize:10});
+        assert(releases.items[0].kind === "album" && releases.items[0].id === "7", "artist releases");
+        const more = await plugin.browse(ctx,{nodeId,pageSize:20,cursor:releases.nextCursor});
+        assert(lastUrl.includes("pn=2&rn=10") && !more.nextCursor, "last releases page");
+        await rejects(() => plugin.getCollection(ctx,{kind:"album",collectionId:"8",pageSize:10}), "ResourceMissing");
+        await rejects(() => plugin.browse(ctx,{nodeId:"unknown"}), "ResourceMissing");
+        await rejects(() => plugin.browse(ctx,{nodeId:"top-artists",cursor:"3:0"}), "InvalidAddress");
+        await rejects(() => plugin.browse(ctx,{nodeId,cursor:"1:31"}), "InvalidAddress");
         const terms = await plugin.suggest(ctx,{kind:"playlist",query:"Rain",limit:5});
+        assert(terms.items[0] === "Rain", "playlist suggestion");
         const found = await plugin.getTrack(ctx,{trackId:"kw:42"});
-        const stream = await plugin.resolveStream(ctx,{trackId:found.id,preferredQuality:"320k"});
+        const search = {kind:"track",query:"Rain",pageSize:50};
+        const hits = await plugin.search(ctx,search);
+        assert(hits.totalHint === 50 && hits.nextCursor === "1:30" && hits.items.length === 5, "track search");
+        await plugin.search(ctx,{...search,pageSize:10,cursor:hits.nextCursor});
+        assert(lastUrl.includes("pn=1&rn=30"), "search cursor");
+        assert(found.badges?.includes("VIP") && found.isPlayable && hits.items[0].badges?.includes("VIP") &&
+          hits.items.slice(1).every(item=>!item.badges?.includes("VIP")), "VIP requires listening restrictions");
+        assert(found.coverId === "https://img1.kuwo.cn/star/albumcover/500/sky.jpg" &&
+          !hits.items[1].coverId && !hits.items[2].coverId, "validated album covers");
+        assert(home.sections[0].items[0].coverId === "https://img1.kuwo.cn/mix.jpg" &&
+          home.sections[2].items[0].coverId === "https://img1.kuwo.cn/star/starheads/300/forest.jpg", "shelf covers");
         failing = "artistInfo";
-        if ((await plugin.browse(ctx,{})).sections.length !== 3) throw Error("partial");
+        logs.length = 0;
+        assert((await plugin.browse(ctx,{})).sections.length === 5 &&
+          logs.includes("kuwo.shelf.voices.failed"), "partial home");
         failing = "kuwo.cn";
         try { await plugin.browse(ctx,{}); return false; } catch (e) { if (e.message !== "offline") throw e; }
-        return stream.url === "https://test.kuwo.cn/song.mp3" && terms.items[0] === "Rain";
+        failing = "";
+
+        const media = "http://test.kuwo.cn/song.mp3";
+        const playback = async (reply, code, event) => {
+          const calls = [];
+          const http = {request:async ({url}) => {
+            calls.push(url);
+            if (reply instanceof Error) throw reply;
+            return {ok:true, text:JSON.stringify(reply)};
+          }};
+          logs.length = 0;
+          const resolve = () => plugin.resolveStream({...ctx, http}, {trackId:found.id, preferredQuality:"320k"});
+          if (code) {
+            await rejects(resolve, code);
+          } else {
+            const stream = await resolve();
+            assert(stream.url === "https://test.kuwo.cn/song.mp3" && stream.quality === "320k", "playback identity");
+          }
+          assert(calls.length === 1 && calls[0].startsWith("https://nmobi.kuwo.cn/mobi.s?") &&
+            calls[0].includes("rid=42&br=320kmp3"), "single LX request");
+          if (event) assert(logs.some(line => line.startsWith("playback." + event)), "missing log " + event);
+          assert(!logs.some(line => /https?:|kuwo\.cn|\.invalid\/|private-marker/i.test(line)), "playback log privacy");
+        };
+        await playback({code:200,data:{url:media}}, null, "ready");
+        await playback({code:200,data:{rid:42,surl:media,isListenFee:1}}, null, "ready");
+        await playback({code:200,data:{rid:43,url:media}}, "PlaybackRequestFailed", "request_failed");
+        await playback({code:200,data:{url:null,surl:""}}, "TrackUnavailable", "track_unavailable");
+        await playback({code:200,data:{url:media,isListenFee:1,isTrial:true}}, "TrackUnavailable", "track_unavailable");
+        await playback({code:403,data:{},message:"private-marker"}, "PlaybackRequestFailed", "request_failed");
+        await playback({code:200,data:{}}, "PlaybackRequestFailed", "request_failed");
+        await playback(Error("private-marker"), "PlaybackRequestFailed", "request_failed");
+        await playback({code:200,data:{url:"https://kuwo.cn.invalid/file"}}, "PluginHostBlocked", "rejected_address");
+        await playback(Object.assign(Error("Cancelled"), {code:"Cancelled"}), "Cancelled");
+        return true;
         """;
 }

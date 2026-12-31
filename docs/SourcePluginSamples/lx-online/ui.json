@@ -4,16 +4,18 @@
       "id": "home", "data": "browse",
       "blocks": [
         { "id": "welcome", "type": "heading",
-          "text": { "default": "What sounds good today?", "zh": "今天想听点什么？", "zh-TW": "今天想聽點什麼？" } },
+          "text": { "default": "What sounds good today?", "zh": "今天想听点什么？", "zh-TW": "今天想聽點什麼？", "zh-HK": "今天想聽點什麼？", "zh-Hant": "今天想聽點什麼？" } },
         { "id": "find", "type": "searchBox", "variant": "inline",
           "order": ["track", "playlist", "album", "artist"] },
         { "id": "picks", "type": "sections", "bind": "sections",
           "view": "shelf", "size": "medium", "onItem": "primary", "onMore": "openNode",
           "overrides": [
             { "sectionId": "mixes", "view": "shelf", "size": "large" },
-            { "sectionId": "quiet", "view": "list" },
-            { "sectionId": "cinema", "view": "grid", "size": "medium" },
-            { "sectionId": "voices", "view": "shelf", "size": "small" }
+            { "sectionId": "fresh", "view": "list" },
+            { "sectionId": "voices", "view": "shelf", "size": "small" },
+            { "sectionId": "charts", "view": "shelf", "size": "small" },
+            { "sectionId": "cinema", "view": "shelf", "size": "medium" },
+            { "sectionId": "quiet", "view": "list" }
           ],
           "actions": ["favorite", "queueNext", "addToPlaylist", "openAlbum"] }
       ]
@@ -21,7 +23,7 @@
     {
       "id": "node", "data": "browse",
       "blocks": [
-        { "id": "more", "type": "items", "bind": "items", "view": "grid", "size": "medium",
+        { "id": "more", "type": "items", "bind": "items", "view": "list", "size": "medium",
           "onItem": "primary", "actions": ["favorite", "queueNext", "addToPlaylist", "openAlbum"] }
       ]
     },

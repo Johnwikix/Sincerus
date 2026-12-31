@@ -23,7 +23,7 @@ internal sealed partial class TestApp
             string folder = Directory.CreateDirectory(Path.Combine(root, source.ProviderId)).FullName;
             var manifest = $$"""
                 {
-                  "schemaVersion": 2,
+                  "schemaVersion": 3, "minHostVersion": "1.5.0",
                   "id": "{{source.ProviderId}}",
                   "name": {"default": "Fixture {{lane}}"},
                   "version": "1.0.0", "entry": "source.js", "catalogMode": "ondemand",
@@ -38,7 +38,7 @@ internal sealed partial class TestApp
         }
 
         var registry = MusicSourceProviderRegistry.Default;
-        _plugins = new MusicSourcePluginService(registry, Calls, root, typeof(WebDavSource).Assembly.GetName().Version!);
+        _plugins = new MusicSourcePluginService(registry, Calls, root, new Version(1, 5, 0, 0));
         await _plugins.StartAsync();
         await _plugins.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(15));
         foreach (var source in sources)
@@ -50,7 +50,7 @@ internal sealed partial class TestApp
             await Store.InsertAsync(source);
         }
         Check(sources.All(s => s.Id > 0 && !string.IsNullOrWhiteSpace(s.ApprovedPermissionsHash)),
-            "D01 two enabled v2 plugin instances scanned in the private catalog");
+            "D01 two enabled plugin instances scanned in the private catalog");
     }
 
     private sealed class RouteTrace : ILogger<MusicSourcePluginService>

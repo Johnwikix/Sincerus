@@ -38,7 +38,7 @@ internal static class MatrixChecks
                 using var session = new DiscoverDataSession(service);
                 session.StartVisit(1);
                 var layout = test.Provider.Descriptor.Layout as DiscoverLayout;
-                bool absent = name is "legacy" or "no-ui";
+                bool absent = name == "no-ui";
                 Check(absent ? layout is null : layout is { IsValid: true } &&
                     layout.Pages.ContainsKey("home") && layout.Pages.ContainsKey("search") == (name != "bad"),
                     $"D06 {name} admitted correct pages without changing data access");

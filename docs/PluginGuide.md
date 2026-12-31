@@ -15,7 +15,7 @@
 
 播放器和命令行只从上述分类目录读取插件。旧目录不再参与扫描、监听或同 ID 回退，原有文件不会自动迁移或删除。
 
-在「文档」下的 `OriginalSoundPlayer` 中，将仍需使用的插件文件夹逐个复制到对应的新位置。保留插件文件夹内的清单、脚本和资源，不要把旧根目录整体套在新目录里。
+音乐来源只接受当前 schema 3。使用 [OpenList 曲库包](SourcePluginSamples/openlist/) 或 [LX 点播包](SourcePluginSamples/lx-online/) 的当前版本，其他来源按[音乐来源指南](MusicSourcePluginGuide.md)核对其模式和接口。将插件文件夹安装到「文档」下 `OriginalSoundPlayer` 的对应位置。保留插件文件夹内的清单、脚本和资源，不要把旧根目录整体套在新目录里。
 
 | 插件类型 | 原位置 | 新位置示例 |
 | --- | --- | --- |

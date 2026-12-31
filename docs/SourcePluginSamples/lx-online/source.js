@@ -65,12 +65,41 @@ export async function getTrack(ctx, input) {
 
 export async function resolveStream(ctx, input) {
   const match = /^kw:([1-9]\d{0,15})$/.exec(input.trackId);
-  if (!match) ctx.fail("ResourceMissing");
+  if (!match) ctx.fail("InvalidAddress");
   const type = input.preferredQuality === "320k" ? "320k" : "128k";
   const musicInfo = { source: "kw", songmid: match[1], id: match[1], rid: match[1] };
-  const raw = await initialize(ctx)({ action: "musicUrl", source: "kw", info: { musicInfo, type } });
-  if (typeof raw !== "string" || !/^https?:\/\/[a-z0-9-]+\.(?:kwcdn\.)?kuwo\.cn\//i.test(raw))
-    ctx.fail("ResourceMissing");
+  const handler = initialize(ctx);
+  let offer;
+  try {
+    offer = await handler({ action: "musicUrl", source: "kw", info: { musicInfo, type } });
+  } catch (error) {
+    if (error?.code === "Cancelled") throw error;
+    ctx.log.warn("playback.request_failed transport");
+    ctx.fail("PlaybackRequestFailed");
+  }
+  const data = offer?.data;
+  if (offer?.code !== 200 || !data || typeof data !== "object" ||
+      (data.rid != null && String(data.rid) !== match[1])) {
+    ctx.log.warn("playback.request_failed response");
+    ctx.fail("PlaybackRequestFailed");
+  }
+  const raw = data.url || data.surl;
+  const trial = [true, 1, "1"].includes(data.isTrial);
+  const missing = ("url" in data || "surl" in data) &&
+    [data.url, data.surl].every(value => value == null || value === "");
+  if (trial || missing) {
+    ctx.log.info(trial ? "playback.track_unavailable trial" : "playback.track_unavailable unavailable");
+    ctx.fail("TrackUnavailable");
+  }
+  if (typeof raw !== "string") {
+    ctx.log.warn("playback.request_failed malformed");
+    ctx.fail("PlaybackRequestFailed");
+  }
+  if (!/^https?:\/\/[a-z0-9-]+\.(?:kwcdn\.)?kuwo\.cn\/[^\s\\]+$/i.test(raw)) {
+    ctx.log.warn("playback.rejected_address");
+    ctx.fail("PluginHostBlocked");
+  }
+  ctx.log.debug("playback.ready " + type);
   // JieXiang normalizes Kuwo media links to HTTPS. The host also checks every redirect.
   return {
     url: raw.replace(/^http:/i, "https:"), quality: type, extension: "mp3",

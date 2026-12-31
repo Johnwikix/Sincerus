@@ -75,10 +75,13 @@ internal static class LoggingChecks
         string parent = Path.Combine(root, "logging-plugins");
         string dir = Directory.CreateDirectory(Path.Combine(parent, "fixture.logs")).FullName;
         File.WriteAllText(Path.Combine(dir, "manifest.json"), """
-            {"schemaVersion":1,"id":"fixture.logs","version":"1.0.0","entry":"source.js",
+            {"schemaVersion":3,"minHostVersion":"1.5.0","id":"fixture.logs","version":"1.0.0","entry":"source.js",
              "name":{"default":"Logs"},"catalogMode":"catalog","permissions":{"usesUserBaseUri":true}}
             """);
         File.WriteAllText(Path.Combine(dir, "source.js"), """
+            export function authenticate() {}
+            export function resolveStream() {}
+            export function enumerateCatalog() { return { tracks: [] }; }
             export function probe(ctx) {
               ctx.log.debug("details");
               ctx.log.info("route|browse");

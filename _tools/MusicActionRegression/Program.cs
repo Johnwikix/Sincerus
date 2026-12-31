@@ -63,6 +63,7 @@ internal sealed partial class Fixture
 
     internal Fixture(SQLiteAsyncConnection database, LastFmApiClient api, string directory)
     {
+        a.ApprovedPermissionsHash = b.ApprovedPermissionsHash = IdentityDescriptor.PermissionsHash;
         db = database;
         library = new(db);
         this.api = api;

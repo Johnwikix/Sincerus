@@ -88,8 +88,8 @@ internal sealed partial class TestApp
                 {
                     Check(Model.ToggleFavoriteOrPinCommand.CanExecute(row) && Model.AddToPlaylistCommand.CanExecute(row) &&
                         Actions.CanEdit(row.PreviewMusic), "R02 writes restored separately from layout preferences");
-                    if (Scenario == "matrix-restore-v2")
-                        Check(!Model.CanUseLayout && !Model.ShowLayoutWarning, "R02 old package remains usable without a layout");
+                    if (Scenario == "matrix-restore-no-ui")
+                        Check(!Model.CanUseLayout && !Model.ShowLayoutWarning, "R02 source remains usable after removing its layout");
                 }
             }
             var saved = (SavePlayState)Invoke(CheckpointStore(), "Read", (object?)null)!;

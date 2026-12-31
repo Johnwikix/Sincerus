@@ -338,9 +338,7 @@ public sealed class MusicSourcePluginService : IDisposable
                         continue;
                     }
                     // Activation and scan lifetimes differ: a duplicate loser can later be promoted again.
-                    var descriptor = scanned.Descriptor;
-                    if (descriptor.SchemaVersion >= 3)
-                        descriptor = descriptor with { ActivationGeneration = Interlocked.Increment(ref _nextActivation) };
+                    var descriptor = scanned.Descriptor with { ActivationGeneration = Interlocked.Increment(ref _nextActivation) };
                     var activation = new CompiledSourcePluginPayload(descriptor, scanned.EntryModuleKey,
                         scanned.ModuleSources, scanned.PreparedModules, scanned.EffectiveExportedNames);
                     _published[id] = activation;

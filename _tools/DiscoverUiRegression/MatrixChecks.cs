@@ -101,7 +101,7 @@ internal sealed partial class TestApp
             return;
         }
         await SelectMatrixSourceAsync(SourceA.Id);
-        bool hasUi = Scenario is not ("matrix-no-ui" or "matrix-legacy");
+        bool hasUi = Scenario != "matrix-no-ui";
         Check(Model.CanUseLayout == hasUi && !Model.IsLayoutActive, "D06 source defaults to native discovery");
         if (!hasUi) return;
         int prior = Calls.Total;

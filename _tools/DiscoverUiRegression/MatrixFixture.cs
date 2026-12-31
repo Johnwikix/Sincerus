@@ -23,12 +23,7 @@ internal sealed partial class TestApp
                 ]
                 """);
         }
-        if (Scenario is "matrix-legacy" or "matrix-restore-v2")
-        {
-            package["schemaVersion"] = 2;
-            package.Remove("minHostVersion");
-        }
-        if (Scenario is "matrix-legacy" or "matrix-no-ui" or "matrix-restore-v2")
+        if (Scenario is "matrix-no-ui" or "matrix-restore-no-ui")
         {
             package.Remove("ui");
         }
@@ -62,14 +57,6 @@ internal sealed partial class TestApp
             await File.WriteAllTextAsync(Path.Combine(directory, "ui.json"), layout.ToJsonString());
         }
         string script = MatrixScript.Replace("@flat@", Scenario == "matrix-flat" ? "true" : "false");
-        if (Scenario == "matrix-active")
-            script += """
-
-                export function openPlaylistPicker(ctx, input) {
-                  mark(ctx, "picker", input.trackId, input);
-                  return {ok:true};
-                }
-                """;
         await File.WriteAllTextAsync(Path.Combine(directory, "manifest.json"), package.ToJsonString());
         await File.WriteAllTextAsync(Path.Combine(directory, "source.js"), script);
     }

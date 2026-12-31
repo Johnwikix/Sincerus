@@ -7,12 +7,15 @@ internal sealed partial class Fixture
 {
     private static void RegisterIdentityFixture() => SetIdentityPlugin("", MusicSourceProviderStatus.Ready);
 
-    private static void SetIdentityPlugin(string content, MusicSourceProviderStatus status)
-    {
-        var descriptor = new MusicSourceProviderDescriptor("fixture", false, status, "1.0", "", "",
+    private static readonly MusicSourceProviderDescriptor IdentityDescriptor = new("fixture", false,
+            MusicSourceProviderStatus.Ready, "1.0", "", "",
             SourceCatalogMode.OnDemand, new Dictionary<string, string>(), new Dictionary<string, string>(),
             new(false, false, [], false, []), new(OnDemand: new(SearchTracks: true, LiveStreams: true)), [],
-            ContentHash: content);
+            ContentHash: "") { SchemaVersion = 3 };
+
+    private static void SetIdentityPlugin(string content, MusicSourceProviderStatus status)
+    {
+        var descriptor = IdentityDescriptor with { ContentHash = content, Status = status };
         MusicSourceProviderRegistry.Default.ReplacePlugins([descriptor],
             new Dictionary<string, IMusicSourceProvider>(), new HashSet<string> { "fixture" });
     }
@@ -216,9 +219,9 @@ internal sealed partial class Fixture
         await db.ExecuteAsync("UPDATE WebDavSource SET UserName='another-account' WHERE Id=?", a.Id);
         Check((await materializer.EnsureAsync(candidate)).Status == MusicActionStatus.Stale, "M01 account changed");
         await db.ExecuteAsync("UPDATE WebDavSource SET UserName='', ApprovedPermissionsHash='review' WHERE Id=?", a.Id);
-        Check((await materializer.EnsureAsync(candidate with { Stamp = new(0, "review") })).Status == MusicActionStatus.Denied,
+        Check((await materializer.EnsureAsync(candidate with { Stamp = candidate.Stamp! with { ApprovedPermissionsHash = "review" } })).Status == MusicActionStatus.Denied,
             "M01 permissions pending review");
-        await db.ExecuteAsync("UPDATE WebDavSource SET ApprovedPermissionsHash='' WHERE Id=?", a.Id);
+        await db.ExecuteAsync("UPDATE WebDavSource SET ApprovedPermissionsHash=? WHERE Id=?", a.ApprovedPermissionsHash, a.Id);
         Check(await db.Table<Music>().CountAsync() == 3 &&
             (await resolver.ResolveManyAsync([mapped with { MusicId = version + 1 }]))[0].Status == MusicActionStatus.Stale,
             "M01 stale targets made zero writes and cannot claim a different version");

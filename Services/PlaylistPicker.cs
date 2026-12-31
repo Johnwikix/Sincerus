@@ -91,10 +91,7 @@ public sealed class PlaylistPicker(MusicDatabaseService database, OnlineDiscover
                     try
                     {
                         using var picker = await online.CreateNativePlaylistPickerAsync(target.Key, target.Stamp, token);
-                        if (picker is null)
-                            await online.OpenPlaylistPickerAsync(target.Key, target.Stamp, token);
-                        else
-                            await new NativePlaylistDialog(picker, provider, choices.Title).PickAsync(root, token);
+                        await new NativePlaylistDialog(picker, provider, choices.Title).PickAsync(root, token);
                         return null;
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

@@ -1,11 +1,11 @@
-// Kuwo public catalog calls only. Keep these independent of the LX playback resolver.
+// Public catalog calls only. Keep metadata independent of the LX playback resolver.
 const searchUrl = "https://www.kuwo.cn/search/searchMusicBykeyWord";
 const detailsUrl = "https://wapi.kuwo.cn/api/www/";
 
 export async function api(ctx, url, timeoutMs = 7000) {
   const result = await ctx.http.request({
     method: "GET", url, timeoutMs, followRedirects: false,
-    headers: { "User-Agent": "Sincerus-LX/2.0 (https://github.com/Johnwikix/Sincerus)", Accept: "application/json" }
+    headers: { "User-Agent": "Sincerus-LX/2.1 (https://github.com/Johnwikix/Sincerus)", Accept: "application/json" }
   });
   if (!result.ok) ctx.fail("RequestFailed", "Kuwo HTTP " + result.status);
   let data;
@@ -16,82 +16,135 @@ export async function api(ctx, url, timeoutMs = 7000) {
 }
 
 function numberId(value) {
-  const id = String(value || "").replace(/^MUSIC_/, "");
-  return /^[1-9]\d{0,15}$/.test(id) ? id : "";
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
+  return typeof value === "string" && /^[1-9]\d{0,15}$/.test(value) ? value : "";
 }
 
-function text(value) {
-  return String(value || "").replace(/<[^>]*>/g, "").replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim();
+function count(value) {
+  if (typeof value !== "number" && !(typeof value === "string" && /^\d+$/.test(value))) return undefined;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= 2147483647 ? n : undefined;
+}
+
+function text(value, limit = 512) {
+  if (typeof value !== "string") return "";
+  return value.replace(/<br\s*\/?>/gi, " ").replace(/<[^<>]*>/g, "").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ")
+    .replace(/[\x00-\x20\x7f-\x9f]+/g, " ").trim().slice(0, limit);
+}
+
+function label(ctx, zh, traditional, en) {
+  if (!/^zh(?:[-_]|$)/i.test(ctx.locale)) return en;
+  return /^zh[-_](?:TW|HK|MO|Hant)(?:[-_]|$)/i.test(ctx.locale) ? traditional : zh;
+}
+
+function trackCount(ctx, n) {
+  return n ? label(ctx, n + " 首作品", n + " 首作品", n === 1 ? "1 track" : n + " tracks") : "";
 }
 
 function cover(path, artist = false) {
-  if (typeof path !== "string") return "";
-  if (/^https?:\/\/[a-z0-9-]+\.kuwo\.cn\//i.test(path)) return path.replace(/^http:/i, "https:");
-  if (!/^\d+\/[a-zA-Z0-9_./-]+$/.test(path) || path.includes("..")) return "";
-  return "https://img1.kuwo.cn/star/" + (artist ? "starheads/" : "albumcover/") + path;
+  if (typeof path !== "string" || path.length > 2048 || path.includes("..")) return "";
+  if (/^https?:\/\/[a-z0-9-]+\.(?:kwcdn\.)?kuwo\.cn\/[a-z0-9_.%/+=~-]+$/i.test(path))
+    return path.replace(/^http:/i, "https:");
+  if (!/^\d+\/[a-zA-Z0-9_./-]+$/.test(path)) return "";
+  const folder = artist ? "starheads/" : "albumcover/";
+  return "https://img1.kuwo.cn/star/" + folder + (artist ? path : path.replace(/^120\//, "500/"));
+}
+
+function enabled(value) {
+  return value === true || value === 1 || value === "1";
+}
+
+function hasVip(t) {
+  const pay = t.payInfo;
+  // Some free-to-listen tracks also list VIP as a fee type. Search omits
+  // isListenFee, but explicitly marks songs restricted to a preview.
+  return enabled(pay?.feeType?.vip) && !enabled(pay.limitfree) &&
+    enabled(t.isListenFee ?? pay.listen_fragment);
 }
 
 function track(t) {
-  const id = numberId(t.musicrid || t.MUSICRID || t.rid || t.id);
-  const title = text(t.name || t.SONGNAME || t.songname || t.NAME);
-  if (!id || !title || String(t.ONLINE ?? t.online) === "0") return null;
+  const raw = t?.musicrid || t?.MUSICRID || t?.rid || t?.id;
+  const id = numberId(typeof raw === "string" ? raw.replace(/^MUSIC_/, "") : raw);
+  const title = text(t?.name || t?.SONGNAME || t?.songname || t?.NAME);
+  const online = t?.ONLINE ?? t?.online;
+  if (!id || !title || online === false || online === 0 || online === "0") return null;
   const artist = text(t.artist || t.ARTIST);
+  const seconds = count(t.duration ?? t.DURATION) || 0;
   return {
     id: "kw:" + id, kind: "track", title, artist, subtitle: artist,
     album: text(t.album || t.ALBUM || t.falbum || t.FALBUM),
     albumId: numberId(t.albumid || t.ALBUMID || t.albumId),
-    durationMs: Math.round((Number(t.duration || t.DURATION) || 0) * 1000),
-    coverId: cover(t.pic || t.pic120 || t.web_albumpic_short || t.albumpic),
+    durationMs: seconds * 1000,
+    coverId: cover(t.pic) || cover(t.albumpic) || cover(t.web_albumpic_short) || cover(t.pic120),
+    badges: hasVip(t) ? ["VIP"] : undefined,
     isPlayable: true, qualities: ["128k", "320k"], codec: "mp3",
     extraMeta: JSON.stringify({ lx: { source: "kw", id } })
   };
 }
 
 function album(a) {
-  const id = numberId(a.albumid || a.id || a.albumId);
-  const title = text(a.album || a.name || a.title);
+  const id = numberId(a?.albumid || a?.id || a?.albumId);
+  const title = text(a?.album || a?.name || a?.title);
   if (!id || !title) return null;
   const artist = text(a.artist);
-  return { id, kind: "album", title, artist, subtitle: artist, isPlayable: false,
-    coverId: cover(a.hts_img || a.pic || a.img || a.artistpic) };
+  return {
+    id, kind: "album", title, artist, subtitle: artist, isPlayable: false,
+    trackCount: count(a.total ?? a.musiccnt) || 0,
+    coverId: cover(a.hts_img) || cover(a.pic) || cover(a.img)
+  };
 }
 
-function artist(a, locale) {
-  const id = numberId(a.id || a.ARTISTID || a.artistid);
-  const title = text(a.name || a.ARTIST || a.artist);
+function release(a) {
+  const item = album(a);
+  if (item) item.subtitle = [text(a.releaseDate), text(a.lang)].filter(Boolean).join(" · ") || item.artist;
+  return item;
+}
+
+function artist(ctx, a) {
+  const id = numberId(a?.id || a?.ARTISTID || a?.artistid);
+  const title = text(a?.name || a?.ARTIST || a?.artist);
   if (!id || !title) return null;
-  const count = Number(a.musicNum ?? a.SONGNUM);
-  const subtitle = count > 0 ? (/^zh/i.test(locale) ? count + " 首作品" : count + (count === 1 ? " track" : " tracks")) : "";
+  const n = count(a.musicNum ?? a.SONGNUM) || 0;
   return {
-    id, kind: "artist", title, subtitle, isPlayable: false,
-    coverId: cover(a.pic300 || a.hts_PICPATH || a.pic || a.PICPATH, true)
+    id, kind: "artist", title, subtitle: trackCount(ctx, n), trackCount: n, isPlayable: false,
+    coverId: cover(a.pic300, true) || cover(a.hts_PICPATH, true) || cover(a.pic, true) || cover(a.PICPATH, true)
   };
 }
 
 function playlist(p) {
-  const id = numberId(p.playlistid || p.id);
-  const title = text(p.name);
+  const id = numberId(p?.playlistid || p?.id);
+  const title = text(p?.name);
   if (!id || !title) return null;
   return {
     id, kind: "playlist", title, isPlayable: false,
     subtitle: text(p.userName || p.uname || p.nickname),
-    coverId: cover(p.img500 || p.img300 || p.img || p.pic || p.hts_pic),
-    trackCount: Number(p.total || p.songnum) || 0
+    coverId: cover(p.img500) || cover(p.img300) || cover(p.hts_pic) || cover(p.img) || cover(p.pic),
+    trackCount: count(p.total ?? p.songnum) || 0
   };
 }
 
 // Pin the upstream page size across "more" requests even when the host changes its limit.
 export function pageOf(ctx, input) {
-  if (!input.cursor) return { page: 0, size: Math.min(input.pageSize, 30) };
-  const match = /^([1-9]\d{0,5}):([1-9]|[12]\d|30)$/.exec(input.cursor);
+  if (input.cursor == null) return { page: 0, size: Math.min(count(input.pageSize) || 30, 30) };
+  const match = typeof input.cursor === "string" && /^([1-9]\d{0,5}):([1-9]|[12]\d|30)$/.exec(input.cursor);
   if (!match) ctx.fail("InvalidAddress");
   return { page: Number(match[1]), size: Number(match[2]) };
 }
 
-function next(page, size, count, total) {
-  return count && (Number.isFinite(total) ? page * size + count < total : count === size)
-    ? (page + 1) + ":" + size : null;
+function result(ctx, rows, convert, page, size, rawTotal) {
+  const totalHint = count(rawTotal);
+  if (!Array.isArray(rows)) {
+    if (rows == null && totalHint === 0) return { items: [], totalHint };
+    ctx.fail("InvalidDirectoryResponse");
+  }
+  // A malformed or offline row still occupies its position in the upstream page.
+  const batch = rows.slice(0, size);
+  const more = totalHint == null ? batch.length === size : page * size + batch.length < totalHint;
+  return {
+    items: batch.map(convert).filter(Boolean), totalHint,
+    nextCursor: batch.length && more && page < 999999 ? (page + 1) + ":" + size : undefined
+  };
 }
 
 export async function searchPage(ctx, kind, query, page, size) {
@@ -100,13 +153,8 @@ export async function searchPage(ctx, kind, query, page, size) {
     "&cluster=0&strategy=2012&encoding=utf8&rformat=json&mobi=1&issubtitle=1" +
     "&pn=" + page + "&rn=" + size + "&all=" + encodeURIComponent(query));
   const rows = kind === "album" ? data.albumlist || data.abslist : data.abslist;
-  const total = Number(data.TOTAL ?? data.total);
-  if (!Array.isArray(rows)) {
-    if (total === 0) return { items: [] };
-    ctx.fail("RequestFailed", "Unknown Kuwo search response");
-  }
-  const convert = kind === "artist" ? row => artist(row, ctx.locale) : { track, album, playlist }[kind];
-  return { items: rows.map(convert).filter(Boolean), nextCursor: next(page, size, rows.length, total) };
+  const convert = kind === "artist" ? row => artist(ctx, row) : { track, album, playlist }[kind];
+  return result(ctx, rows, convert, page, size, data.TOTAL ?? data.total);
 }
 
 async function details(ctx, path) {
@@ -115,83 +163,150 @@ async function details(ctx, path) {
     const n = Math.floor(Math.random() * 16);
     return (c === "x" ? n : (n & 3) | 8).toString(16);
   });
-  const result = await api(ctx, detailsUrl + path + "&reqId=" + reqId + "&httpsStatus=1&plat=web_www&from=");
-  if (!result.data) ctx.fail("ResourceMissing");
-  return result.data;
+  const response = await api(ctx, detailsUrl + path + "&reqId=" + reqId + "&httpsStatus=1&plat=web_www&from=");
+  if (!response.data) ctx.fail("ResourceMissing");
+  return response.data;
 }
 
-// Stable IDs let the layout reorder sections without changing navigation or pagination.
+// Stable IDs keep the layout, navigation and paging independent of the displayed titles.
 const shelves = [
-  { id: "mixes", node: "hot-playlists", zh: "热门歌单", en: "Popular playlists", size: 8 },
-  { id: "quiet", node: "nature-sounds", zh: "听见自然", en: "Nature sounds", size: 4, kind: "track", query: "白噪音" },
-  { id: "cinema", node: "soundtracks", zh: "银幕原声", en: "Movie soundtracks", size: 10, kind: "album", query: "电影原声" },
-  { id: "voices", node: "top-artists", zh: "人气歌手", en: "Popular artists", size: 10 }
+  { id: "mixes", node: "hot-playlists", title: ["热门歌单", "熱門歌單", "Popular playlists"], size: 8 },
+  { id: "fresh", node: "new-songs", title: ["酷我新歌榜", "酷我新歌榜", "Kuwo new songs"], size: 6, kind: "track" },
+  { id: "voices", node: "top-artists", title: ["人气歌手", "人氣歌手", "Popular artists"], size: 10 },
+  { id: "charts", node: "charts", title: ["排行榜", "排行榜", "Charts"], size: 8 },
+  { id: "cinema", node: "soundtracks", title: ["银幕原声", "銀幕原聲", "Movie soundtracks"], size: 8, kind: "album", query: "电影原声" },
+  { id: "quiet", node: "nature-sounds", title: ["听见自然", "聽見自然", "Nature sounds"], size: 4, kind: "track", query: "白噪音" }
 ];
+
+function paging(page, size) {
+  return "&pn=" + (page + 1) + "&rn=" + size;
+}
+
+async function chartPage(ctx, id, page, size) {
+  const data = await details(ctx, "bang/bang/musicList?bangId=" + id + paging(page, size));
+  return result(ctx, data.musicList, track, page, size, data.num);
+}
+
+async function charts(ctx, page, size) {
+  // The menu is a grouped snapshot. The music list needs sourceid, not the menu row id.
+  const groups = await details(ctx, "bang/bang/bangMenu?bangId=0");
+  if (!Array.isArray(groups)) ctx.fail("InvalidDirectoryResponse");
+  const seen = new Set();
+  const rows = [];
+  for (const group of groups) {
+    if (!Array.isArray(group?.list)) continue;
+    for (const row of group.list) {
+      const id = numberId(row?.sourceid);
+      const title = text(row?.name);
+      if (!id || !title || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({ id: "chart:" + id, kind: "node", title, subtitle: text(group.name),
+        coverId: cover(row.pic), isPlayable: false });
+    }
+  }
+  return result(ctx, rows.slice(page * size, (page + 1) * size), item => item, page, size, rows.length);
+}
 
 async function shelfPage(ctx, shelf, page, size) {
   if (shelf.query) return searchPage(ctx, shelf.kind, shelf.query, page, size);
+  if (shelf.id === "fresh") return chartPage(ctx, "17", page, size);
+  if (shelf.id === "charts") return charts(ctx, page, size);
   const isArtist = shelf.id === "voices";
   const path = isArtist ? "artist/artistInfo?category=0&prefix=" : "classify/playlist/getRcmPlayList?order=hot";
-  const data = await details(ctx, path + "&pn=" + (page + 1) + "&rn=" + size);
-  const rows = isArtist ? data.artistList : data.data;
-  if (!Array.isArray(rows)) ctx.fail("RequestFailed", "Unknown Kuwo directory response");
-  const items = rows.map(isArtist ? row => artist(row, ctx.locale) : playlist).filter(Boolean);
-  return { items, nextCursor: next(page, size, rows.length, Number(data.total)) };
+  const data = await details(ctx, path + paging(page, size));
+  return isArtist ? result(ctx, data.artistList, row => artist(ctx, row), page, size, data.total)
+    : result(ctx, data.data, playlist, page, size, data.total);
 }
 
 export async function browsePage(ctx, input) {
-  const title = shelf => /^zh/i.test(ctx.locale) ? shelf.zh : shelf.en;
   if (input.nodeId != null) {
+    const { page, size } = pageOf(ctx, input);
+    const route = /^(chart|releases):([1-9]\d{0,15})$/.exec(input.nodeId);
+    if (route) {
+      if (route[1] === "chart") return chartPage(ctx, route[2], page, size);
+      const data = await details(ctx, "artist/artistAlbum?artistid=" + route[2] + paging(page, size));
+      return { title: label(ctx, "专辑", "專輯", "Albums"), ...result(ctx, data.albumList, release, page, size, data.total) };
+    }
     const shelf = shelves.find(s => s.node === input.nodeId);
     if (!shelf) ctx.fail("ResourceMissing");
-    const { page, size } = pageOf(ctx, input);
-    return { title: title(shelf), ...await shelfPage(ctx, shelf, page, size) };
+    return { title: label(ctx, ...shelf.title), ...await shelfPage(ctx, shelf, page, size) };
   }
 
-  // One bounded request per section. Keep healthy sections if a single endpoint fails.
+  // One concurrent request per section. Keep healthy sections when one endpoint fails.
   const results = await Promise.allSettled(shelves.map(s => shelfPage(ctx, s, 0, s.size)));
   const sections = [];
   for (const [i, result] of results.entries()) {
-    if (result.status !== "fulfilled" || !result.value.items.length) continue;
     const shelf = shelves[i];
+    if (result.status === "rejected") {
+      ctx.log?.warn?.("kuwo.shelf." + shelf.id + ".failed");
+      continue;
+    }
+    if (!result.value.items.length) continue;
     sections.push({
-      id: shelf.id, title: title(shelf), style: shelf.kind === "track" ? "list" : "shelf",
-      items: result.value.items, moreNodeId: result.value.nextCursor ? shelf.node : null
+      id: shelf.id, title: label(ctx, ...shelf.title), style: shelf.kind === "track" ? "list" : "shelf",
+      items: result.value.items, moreNodeId: result.value.nextCursor ? shelf.node : undefined
     });
   }
   const failure = results.find(r => r.status === "rejected");
   if (!sections.length && failure) throw failure.reason;
-  return { sections };
+  return { title: label(ctx, "酷我音乐", "酷我音樂", "Kuwo Music"), sections };
+}
+
+function artistDetails(ctx, raw, id) {
+  const albums = count(raw.albumNum);
+  const albumCount = albums == null ? "" : label(ctx, albums + " 张专辑", albums + " 張專輯",
+    albums === 1 ? "1 album" : albums + " albums");
+  return {
+    description: text(raw.info, 4096),
+    facts: [text(raw.country), albumCount].filter(Boolean).join(" · "),
+    albumsNode: albums === 0 ? "" : "releases:" + id
+  };
+}
+
+function albumDetails(ctx, raw, meta) {
+  // Kuwo gives one artist ID even when several names are joined with '&'.
+  const artistId = numberId(raw.artistid || raw.artistId);
+  const artistName = artistId ? meta.artist.split("&")[0].trim() : "";
+  if (artistName) meta.subtitle = meta.artist.split("&").map(name => name.trim()).join(" / ");
+  const n = meta.trackCount;
+  const tracks = n ? label(ctx, n + " 首", n + " 首", n === 1 ? "1 track" : n + " tracks") : "";
+  return {
+    description: text(raw.albuminfo, 4096), artistId, artistName,
+    facts: [text(raw.releaseDate), text(raw.lang), text(raw.company), tracks].filter(Boolean).join(" · ")
+  };
 }
 
 export async function collection(ctx, input) {
   const id = numberId(input.collectionId);
   if (!id || !["artist", "album", "playlist"].includes(input.kind)) ctx.fail("ResourceMissing");
   const { page, size } = pageOf(ctx, input);
-  const paging = "&pn=" + (page + 1) + "&rn=" + size;
-  let meta, rows, total;
+  const params = paging(page, size);
+  let meta, data, rows;
   if (input.kind === "artist") {
-    // artistInfo returns the directory and ignores the requested artist ID.
-    meta = artist(await details(ctx, "artist/artist?artistid=" + id), ctx.locale);
+    // artistInfo is the whole directory. Only artist returns a single profile by ID.
+    const [raw, songs] = await Promise.all([
+      details(ctx, "artist/artist?artistid=" + id),
+      details(ctx, "artist/artistMusic?artistid=" + id + params)
+    ]);
+    meta = artist(ctx, raw);
     if (meta?.id !== id) ctx.fail("ResourceMissing");
-    const data = await details(ctx, "artist/artistMusic?artistid=" + id + paging);
+    meta.details = artistDetails(ctx, raw, id);
+    data = songs;
     rows = data.list;
-    total = Number(data.total);
   } else if (input.kind === "playlist") {
-    const data = await details(ctx, "playlist/playListInfo?pid=" + id + paging);
+    data = await details(ctx, "playlist/playListInfo?pid=" + id + params);
     meta = playlist(data);
     if (meta?.id !== id) ctx.fail("ResourceMissing");
     rows = data.musicList;
-    total = Number(data.total);
   } else {
-    const data = await details(ctx, "album/albumInfo?albumId=" + id + paging);
-    meta = album({ ...data, albumid: data.albumid || data.albumId || data.id || id });
+    data = await details(ctx, "album/albumInfo?albumId=" + id + params);
+    meta = album(data);
     if (meta?.id !== id) ctx.fail("ResourceMissing");
+    meta.details = albumDetails(ctx, data, meta);
     rows = data.musicList;
-    total = Number(data.total);
   }
-  if (!Array.isArray(rows)) ctx.fail("RequestFailed", "Unknown Kuwo collection response");
-  return { meta, tracks: rows.map(track).filter(Boolean), nextCursor: next(page, size, rows.length, total) };
+  const { items, nextCursor } = result(ctx, rows, track, page, size, data.total);
+  return { meta, tracks: items, nextCursor };
 }
 
 export async function lookup(ctx, trackId) {

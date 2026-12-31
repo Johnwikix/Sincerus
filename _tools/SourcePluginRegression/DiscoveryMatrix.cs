@@ -10,7 +10,7 @@ namespace SourcePluginRegression;
 // Only the host supplies a loopback origin, after reopening the saved playlist.
 internal sealed class DiscoveryMatrix : IDisposable
 {
-    internal static readonly string[] Cases = ["legacy", "aggregate", "flat", "active", "bad", "no-ui", "off"];
+    internal static readonly string[] Cases = ["aggregate", "flat", "active", "bad", "no-ui", "off"];
     internal const string Id = "fixture.gallery";
     internal readonly JintMusicSourceProvider Provider;
     internal readonly string Scenario;
@@ -76,10 +76,10 @@ internal sealed class DiscoveryMatrix : IDisposable
         Scenario = scenario;
         string parent = Path.Combine(root, "matrix-" + scenario);
         string dir = Directory.CreateDirectory(Path.Combine(parent, Id)).FullName;
-        bool hasUi = scenario is not ("legacy" or "no-ui");
+        bool hasUi = scenario != "no-ui";
         string declaration = hasUi ? ""","ui":{"version":1,"entry":"ui.json"}""" : "";
         string manifest = $$$"""
-            {"id":"fixture.gallery","schemaVersion":{{{(scenario == "legacy" ? 2 : 3)}}},"minHostVersion":"1.5.0",
+            {"id":"fixture.gallery","schemaVersion":3,"minHostVersion":"1.5.0",
              "name":{"default":"Discovery fixture"},"entry":"source.js","catalogMode":"ondemand",
              "permissions":{"hosts":["127.0.0.1"],"allowPrivateNetwork":true},
              "capabilities":{"onDemand":{"searchTracks":true,"searchArtists":true,"liveStreams":true,"browse":true}}{{{declaration}}}}

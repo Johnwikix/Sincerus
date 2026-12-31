@@ -338,12 +338,10 @@ public sealed partial class DiscoverViewModel
         }
         else if (page.Items.Count > 0)
         {
-            bool legacy = SourceOptions.FirstOrDefault(o => o.SourceId == source.Id)?.SchemaVersion < 3;
-            string? more = legacy && !string.IsNullOrWhiteSpace(page.NextCursor) ? "root" : null;
             sections.Add(new("root", string.IsNullOrWhiteSpace(page.Title) ? source.Name : page.Title,
-                "shelf", source, more, MapItems(source, page.Items), OpenSectionMoreCommand)
+                "shelf", source, null, MapItems(source, page.Items), OpenSectionMoreCommand)
             {
-                FlatRootCursor = legacy ? null : page.NextCursor
+                FlatRootCursor = page.NextCursor
             });
         }
     }

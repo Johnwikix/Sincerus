@@ -17,12 +17,12 @@ internal static class RuntimeLifecycleChecks
     {
         var directory = Directory.CreateDirectory(Path.Combine(root, "module-lifecycle", "fixture")).FullName;
         File.WriteAllText(Path.Combine(directory, "manifest.json"), """
-            {"schemaVersion":1,"id":"fixture.module","name":{"default":"Fixture"},"entry":"source.js","catalogMode":"catalog"}
+            {"schemaVersion":3,"minHostVersion":"1.5.0","id":"fixture.module","name":{"default":"Fixture"},"entry":"source.js","catalogMode":"catalog"}
             """);
         var scanner = new SourcePluginScanner(new Version(2, 0));
         CompiledSourcePluginPayload Prepare(string text)
         {
-            File.WriteAllText(Path.Combine(directory, "source.js"), text);
+            File.WriteAllText(Path.Combine(directory, "source.js"), text + Program.CatalogExports);
             return scanner.Scan(Path.GetDirectoryName(directory)!).Payloads["fixture.module"];
         }
 

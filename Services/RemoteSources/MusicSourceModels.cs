@@ -138,8 +138,7 @@ public sealed record OnDemandCapabilities(
 {
     public bool SearchRadio { get; init; } = true;
     internal bool HasCollectionExport { get; init; }
-    internal bool HasPlaylistPickerExport { get; init; }
-    internal bool HasNativePlaylistPickerExport { get; init; }
+    internal bool NativePlaylistPicker { get; init; }
     public static OnDemandCapabilities None { get; } = new();
     public bool HasAny => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists || Browse || LiveStreams || UrlResolver;
     public bool HasSearch => SearchTracks || SearchAlbums || SearchArtists || SearchPlaylists;
@@ -185,14 +184,13 @@ public sealed record MusicSourceProviderDescriptor(
     string? ContentHash = null,
     string? ErrorMessage = null)
 {
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; }
     public string? ExecutionHash { get; init; }
     public IDiscoverLayout? Layout { get; init; }
     internal long ActivationGeneration { get; init; }
     public string PermissionsHash => Permissions.ComputePermissionsHash(Capabilities.SyncDescriptor);
-    internal bool AcceptsApproval(string? approved) => string.IsNullOrWhiteSpace(approved)
-        ? SchemaVersion < 3
-        : string.Equals(approved, PermissionsHash, StringComparison.OrdinalIgnoreCase);
+    internal bool AcceptsApproval(string? approved) => !string.IsNullOrWhiteSpace(approved) &&
+        string.Equals(approved, PermissionsHash, StringComparison.OrdinalIgnoreCase);
     public string ResolveLocalizedName(string? culture) => MusicSourceLocalization.Resolve(LocalizedNames, culture, Id);
     public string ResolveLocalizedDescription(string? culture) => MusicSourceLocalization.Resolve(LocalizedDescriptions, culture, "");
 }

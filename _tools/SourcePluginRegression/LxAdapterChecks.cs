@@ -14,8 +14,9 @@ namespace SourcePluginRegression;
 
 internal static class LxAdapterChecks
 {
-    private static SourceConnectionContext Context(string id, string baseUri = "") =>
-        new(new WebDavSource { Id = 1, ProviderId = id, Kind = RemoteSourceKind.Plugin, BaseUri = baseUri },
+    private static SourceConnectionContext Context(MusicSourceProviderDescriptor descriptor, string baseUri = "") =>
+        new(new WebDavSource { Id = 1, ProviderId = descriptor.Id, Kind = RemoteSourceKind.Plugin, BaseUri = baseUri,
+            ApprovedPermissionsHash = descriptor.PermissionsHash },
             new Dictionary<string, string>(), new Dictionary<string, string>(), "fixture", "en");
 
     // Explicit developer diagnostic for reviewed packages. No destination, secrets,
@@ -39,7 +40,7 @@ internal static class LxAdapterChecks
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try
             {
-                var session = await provider.AuthenticateAsync(Context(descriptor.Id), timeout.Token);
+                var session = await provider.AuthenticateAsync(Context(provider.Descriptor), timeout.Token);
                 await provider.ProbeAsync(session, timeout.Token);
                 Console.WriteLine($"{descriptor.Id}: offline initialization passed");
                 passed++;
@@ -99,7 +100,7 @@ internal static class LxAdapterChecks
             foreach (var (id, payload) in scan.Payloads)
             {
                 var provider = new JintMusicSourceProvider(payload, pool, http);
-                var session = await provider.AuthenticateAsync(Context(id, url), ct);
+                var session = await provider.AuthenticateAsync(Context(provider.Descriptor, url), ct);
                 int before = requests;
                 await provider.ProbeAsync(session, ct);
                 if (requests != before) throw new Exception("LX probe must be offline.");

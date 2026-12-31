@@ -8,9 +8,9 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
 2. 将插件文件夹直接放入该目录（支持直接解压出的一层嵌套目录），无需重启应用，300ms 防抖后自动扫描加载。
 3. 官方参考示例见：
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
-   - [LX · 酷我音乐（杰翔）](./SourcePluginSamples/lx-online/)（`ondemand`，包 v3）：四个首页分区、四类检索与联想、分页和三类集合详情。布局由 [ui.json](./SourcePluginSamples/lx-online/ui.json) 声明。普通 LX 脚本单独导入时没有这些目录和布局能力。
+   - [LX · 酷我音乐（杰翔）](./SourcePluginSamples/lx-online/)（`ondemand`，包 v3）：六个首页分区、排行榜、四类检索与联想、分页和三类集合详情。布局由 [ui.json](./SourcePluginSamples/lx-online/ui.json) 声明。普通 LX 脚本单独导入时没有这些目录和布局能力。
 
-从旧版升级时，请把 `文档\OriginalSoundPlayer\SourcePlugins` 中需要的插件文件夹直接复制到 `文档\OriginalSoundPlayer\Plugins\Sources`。播放器只扫描和监听新目录，仅读写 `Plugins\Sources\.state` 中的探针与隔离记录。旧目录不会自动迁移，移除新目录中的插件后也不会加载旧位置的同 ID 副本。详见[升级说明](PluginGuide.md#从旧版升级)。
+升级时请在 `文档\OriginalSoundPlayer\Plugins\Sources` 安装当前清单格式的完整插件。播放器只监听这个目录。旧清单需按来源类型重新核对必需导出、权限和最低宿主版本。
 
 ## 2. 目录结构与限额
 
@@ -24,24 +24,30 @@ Plugins/Sources/
 - `Plugins\Sources` 最多加载 64 个插件目录。单个插件最多包含 32 个文件和 16 个子目录，总大小不超过 4 MiB。
 - 禁止符号链接 / Junction 与目录穿越；仅允许插件内部相对路径 `import`（如 `import { helper } from "./util.js"`）。
 
-## 3. `manifest.json`（Schema v1 / v2 / v3）
+## 3. `manifest.json`（Schema 3）
 
 关键字段：
 
-- `schemaVersion` 支持 `1`、`2`、`3`。自定义发现页使用 [v3 点播包和 UI v1](#6-点播来源自定义发现页包-v3布局-v1)。直链解析器仍使用 v2。
+- `schemaVersion` 固定为 `3`，`minHostVersion` 至少为 `1.5.0`。v1、v2 和未声明版本的包在加载脚本前被拒绝。可选的 [UI v1](#6-点播来源自定义发现页包-v3布局-v1) 是独立的布局格式。
 - `id`：全局唯一标识，匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，不得以 `builtin:` 开头。
-- `catalogMode`：
-  - `"catalog"`：媒体服务器型，导出 `enumerateCatalog` 分页返回结构化曲目。
-  - `"tree"`：目录树/网盘型，导出 `listDirectory` 分页返回目录项，支持目录树勾选、Range 元数据探测与同目录侧车歌词（`.lrc`/`.ttml`）。
-  - `"ondemand"`：非全量入库在线搜索/浏览/电台源。支持在独立「发现」页、全局联邦搜索和首页异步在线货架中试听，不强制写入曲库表（仅主动收藏/加歌单时按需单曲物化；电台独立收藏于 `PinnedRadioStation`）。
-  - `"resolver"`：独立音频直链解析器（仅导出 `resolveByMetadata`），接收曲目元数据与期望音质返回可播音频流，用于配合元数据搜索源或首页 Last.fm 库外发现卡片实时换链播放，并支持按优先级多解析器自动回退。
+所有来源都须导出 `probe`。按 `catalogMode` 选择其余接口。
+
+| 来源类型 | 必需导出（另加 `probe`） | 行为 |
+| --- | --- | --- |
+| `tree` 目录曲库 | `authenticate`、`listDirectory`、`resolveStream` | OpenList 等网盘逐目录分页，勾选目录后扫描入库。可按需探测标签、读取同目录歌词 |
+| `catalog` 媒体曲库 | `authenticate`、`enumerateCatalog`、`resolveStream` | 按游标分页返回结构化曲目并扫描入库 |
+| `ondemand` 点播或电台 | `resolveStream`，以及按能力声明的 `browse` 或 `search` | 在发现页浏览。单曲只在收藏或加入歌单时按需入库。电台须声明 `liveStreams`，返回 `kind: "radio"`，单独收藏和播放 |
+| `resolver` 直链解析 | `resolveByMetadata` | 只解析元数据请求，不注册曲库或发现页 |
+
+只有 `ondemand` 能声明自定义发现页。声明 `urlResolver` 还须导出 `resolveByMetadata`。插件执行前会检查权限批准记录，空批准值不能用于激活。
+
 - `permissions`：
   - `usesUserBaseUri`：是否允许访问用户配置的服务器地址。
   - `allowPrivateNetwork`：是否允许访问局域网 / `127.0.0.1`（自建服务设为 `true`，纯公网服务必须设为 `false`）。
   - `hosts`：固定允许访问的域名白名单（支持精确域名与单级通配符 `*.example.com`）。
   - `allowCrossOriginMediaRedirects`：是否允许媒体流 302 跳转至其他域名（跨源重定向自动剥离 `Authorization` 与 `Cookie`）。
   - `allowedMediaHeaders`：允许附带到音频/封面直链请求的非认证请求头白名单（如 `Referer`、`User-Agent`）。
-- `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`onDemand`（`suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
+- `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`onDemand`（`nativePlaylistPicker` / `suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
 - `configFields`：最多 16 项，支持 `url`、`text`、`secret`、`toggle`、`choice`、`number`，支持 `required`、`immutableAfterCreate` 与 `visibleWhen` 条件显隐。
 
 ### 点播来源的账号与队列
@@ -61,7 +67,7 @@ Plugins/Sources/
   - 后台通道限额：最多 500,000 条语句、累计纯 JS CPU 时间 5 秒（不含 HTTP 网络等待）、单次托管分配 32 MiB。
   - 前台交互通道限额（`suggest` / `search` / `browse` / `getCollection` / `getTrack` / `resolveCover` / `resolveStream` / `resolveByMetadata`）：最多 250,000 条语句、累计纯 JS CPU 时间 8 秒（直链解析为 10 秒）、单次托管分配 24 MiB。
   - 公共约束：递归深度 64、正则超时 250ms、最多 10 次 HTTP 子请求；单次响应最多保留 24 个货架分区、200 条条目。单源搜索和详情在接近列表底部时通过 `nextCursor` 自动续页，累计条数不受单次响应上限限制。末页请省略游标，同一列表不得重复返回旧游标。
-- 连续 3 次超时/超内存或进程级崩溃探针触发时，自动写入 `.state/quarantine.json` 隔离；v1/v2 按内容哈希判断隔离，v3 单独计算执行哈希。只修改 `ui.json` 不会让同一份故障脚本重新执行。
+- 连续 3 次超时/超内存或进程级崩溃探针触发时，按脚本执行摘要写入 `.state/execution-v3/quarantine.json`。只修改 `ui.json` 不会让同一份故障脚本重新执行。
 
 ### 导出函数签名
 
@@ -70,11 +76,10 @@ export async function authenticate(ctx, input)        // 返回 { accountId, tok
 export async function probe(ctx, input)               // 轻量探活，失败可调用 ctx.fail("AuthenticationFailed")
 export async function listDirectory(ctx, input)       // tree 模式：{ entries: [...], nextCursor }
 export async function enumerateCatalog(ctx, input)    // catalog 模式：{ tracks: [...], nextCursor }
-export async function browse(ctx, input)              // ondemand 模式：{ title?, sections?: [...], items?: [...], nextCursor? }（平铺根续页 v1/v2 兼容 nodeId: "root"，v3 使用原空节点、游标和页长）
+export async function browse(ctx, input)              // ondemand 模式：{ title?, sections?: [...], items?: [...], nextCursor? }（平铺根续页沿用原空节点、游标和页长）
 export async function suggest(ctx, input)             // 可选：input.query、input.kind、input.limit → { items: ["候选词", ...] }
 export async function search(ctx, input)              // ondemand 模式：{ items: [...], nextCursor?, totalHint? }
 export async function getCollection(ctx, input)       // ondemand 模式：{ meta, tracks: [...], nextCursor? }
-export async function openPlaylistPicker(ctx, input)  // v3 可选，input.trackId，成功打开独立在线歌单选择器后返回 { ok: true }
 export async function getTrack(ctx, input)            // ondemand 模式：单个 OnDemandItem 或 null
 export async function resolveStream(ctx, input)       // 返回 { url, method?, headers?, canSeek?, length?, etag?, modified?, expiresAt?, expiresInSeconds?, followRedirects?, isLiveStream?, isHls?, quality? }（注：当前版本尚未实现 HLS/m3u8 播放，isHls: true 或 .m3u8 链接会被宿主明确拒绝并提示功能未就绪）
 export async function resolveByMetadata(ctx, input)   // resolver 模式：按 input.resolverQuery { title, artist, album?, durationMs?, preferredQuality? } 返回同 resolveStream 或 null
@@ -84,7 +89,7 @@ export async function readLyrics(ctx, input)          // 可选：返回 { candi
 
 ### 播放错误、探活和日志
 
-- `ctx.supportsPlaybackErrors === true` 时，`resolveStream` 可用 `ctx.fail("TrackUnavailable")` 表示已核实当前曲目没有完整播放权限或不可用。播放器在队列内跳过该曲目。不能只凭 VIP 标签推断权限。
+- `resolveStream` 可用 `ctx.fail("TrackUnavailable")` 表示已核实当前曲目没有完整播放权限或不可用。播放器在队列内跳过该曲目。不能只凭 VIP 标签推断权限。
 - 登录、网络、服务和响应格式问题可用 `ctx.fail("PlaybackRequestFailed")` 停止本次点播，不跳过后续曲目，也不尝试其他解析器。旧宿主未声明该能力时，请沿用原有错误码。
 - 宿主检查来源可用性时，`probe` 的 `input.reason` 为 `"availability"`。同时支持公开和账号内容的来源可只检查公共服务。添加或编辑来源时的连接测试仍应校验所填账号。
 - `ctx.log` 提供 `info`、`warn` 和新版的 `debug`、`error`。每次调用插件至多记录 16 条，每条至多 256 字符。仅使用固定的事件名称和错误类别，禁止记录凭据、请求或响应正文、媒体 URL 等敏感数据。
@@ -92,13 +97,9 @@ export async function readLyrics(ctx, input)          // 可选：返回 { candi
 
 ### 在线歌单选择器
 
-v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源的歌曲时，「添加到歌单」弹窗会额外显示在线入口。播放器传入已核对的来源内歌曲 ID。来源只能在此步骤打开选择器，实际写入应在用户选择目标并明确确认后进行。返回成功只表示选择器已打开。播放器不会把此次操作提交到本地歌单，也不会自动重试。未提供该导出的来源沿用本地操作。
+需要在线歌单的点播来源在清单中声明 `capabilities.onDemand.nativePlaylistPicker: true`，并提供文本字段 `userId`、密钥字段 `pairingKey`、私网权限和主机 `127.0.0.1`。该协议使用正整数 ID。只有已配置账号的单曲操作提供在线入口。未声明时沿用本地歌单。
 
-#### 在播放器内选择歌单
-
-使用 Sincerus 本机助手协议 v1 的来源可同时导出 `export const nativePlaylistPicker = true;` 和原有的 `openPlaylistPicker`。扫描器只检查导出名，停用时请移除该导出。来源须声明文本字段 `userId`、密钥字段 `pairingKey`、私网权限和主机 `127.0.0.1`。此协议适用于正整数 ID 的来源。没有本机助手的普通点播插件无需声明。
-
-用户主动打开在线入口后，播放器通过名称为 `Sincerus.Playlist.v1.<插件 ID>` 的同用户 Windows 命名管道申请单曲票据，再向固定本机助手获取歌单。助手独立检查账户及歌单归属。取票和提交由播放器处理，脚本不接收票据或选择结果。支持该能力的播放器在连接失败时仍留在原生流程，不会转到浏览器。原有导出供旧宿主使用。
+用户主动打开在线入口后，播放器通过名称为 `Sincerus.Playlist.v1.<插件 ID>` 的同用户 Windows 命名管道申请单曲票据，再向固定本机助手获取歌单。助手独立检查账户及歌单归属。取票和提交由播放器处理，脚本不接收票据或选择结果。用户在播放器内确认后才提交。连接失败可重试加载，写入不自动重试。
 
 ### 在线联想、搜索与详情
 
@@ -106,7 +107,7 @@ v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源�
 - schema 3 的 `getCollection` 可在艺术家、专辑的 `meta.details` 中提供纯文本 `facts`（最多 512 个 UTF-16 代码单元）和 `description`（最多 4096 个）。专辑可提供 `artistId` 和 `artistName` 以打开歌手详情。歌手可提供 `albumsNode`、`videosNode`、`similarNode`，点击后由宿主将相应节点 ID 传给同来源的 `browse`，支持原有分页和返回操作。未提供的字段不产生入口。
 - MV 目录用 `kind: "video", isPlayable: false` 返回资料。点击只显示封面、标题、副标题和时长。不要把视频放进 `tracks`，也无需提供媒体地址。
 
-- `catalogMode: "ondemand"` 的插件可在 `capabilities.onDemand` 中设置 `suggest: true`，同时声明至少一种搜索能力并导出 `suggest`。旧插件默认关闭，不会用常规搜索模拟输入联想。
+- `catalogMode: "ondemand"` 的插件可在 `capabilities.onDemand` 中设置 `suggest: true`，同时声明至少一种搜索能力并导出 `suggest`。未声明时默认关闭，不会用常规搜索模拟输入联想。
 - 在「发现」页的搜索框或此页的主导航搜索框输入，停顿 250 毫秒后向选定且启用的来源请求联想。选择「全部来源」时，只向允许参与全局搜索且支持当前类别与联想的来源发送关键词。其他页面的主导航框保留手动在线搜索入口，输入时不发送联想请求。
 - `query` 去掉首尾空格后须为 1 至 256 个 UTF-16 代码单元。`kind` 是当前搜索类别，如 `track`、`artist` 或 `album`。按 `limit` 返回字符串数组，宿主会去重并过滤空词、控制字符、过长候选和输入原词，最多展示 8 个候选。单源联想超时为 4 秒，失败不影响手动搜索。
 - 用上下键选词后按 Enter，或单击候选词，按当前类别调用 `search`。歌手、专辑结果使用对应的 `kind`、来源内稳定的 `id` 和 `isPlayable: false`。点击右侧箭头时，宿主将 `kind` 和 `collectionId` 传给 `getCollection`。搜索和详情均通过 `cursor`、`pageSize` 和结果里的 `nextCursor` 翻页。点击单曲时，`resolveStream` 收到的 `trackId` 来自该单曲的 `id`。
@@ -124,7 +125,7 @@ v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源�
 
 ## 5. 通过本地工具导入 LX 脚本
 
-本节适用于使用 LX 事件接口的脚本。播放器不自动运行裸 `.js`。先阅读代码，确认服务和媒体均已获得使用授权，再从仓库根目录用 PowerShell 7 运行 [Import-LxSource.ps1](../_tools/LxSource/Import-LxSource.ps1)。转换在本机完成，不联网、不执行输入脚本。工具生成标准 v2 插件目录，保留原有沙箱和网络限制。
+本节适用于使用 LX 事件接口的脚本。播放器不自动运行裸 `.js`。先阅读代码，确认服务和媒体均已获得使用授权，再从仓库根目录用 PowerShell 7 运行 [Import-LxSource.ps1](../_tools/LxSource/Import-LxSource.ps1)。转换在本机完成，不联网、不执行输入脚本。工具生成统一的 schema 3 插件目录，保留原有沙箱和网络限制。
 
 ### 5.1 用示例目录搜索并播放本机测试音调
 
@@ -175,7 +176,7 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 ### 6.1 启用、切回和升级
 
-最低要求是 **1.5.0 且包含 schema 3 支持的构建**。早期同版本号的宿主仍会拒收 v3。原有 v1/v2 来源使用默认页，无需改包或迁移曲库。已有来源和新添加的来源均默认使用原生页。不同插件可以调整首页、搜索分类和详情操作的顺序。为保留你习惯的入口，只有你主动为某个来源选择定制布局后，该来源才会使用它。
+最低要求是 **1.5.0 且包含当前清单协议的构建**。已有来源和新添加的来源均默认使用原生页。不同插件可以调整首页、搜索分类和详情操作的顺序。为保留你习惯的入口，只有你主动为某个来源选择定制布局后，该来源才会使用它。
 
 1. 复制完整的 [lx-online](./SourcePluginSamples/lx-online/) 目录。已有旧版时，先将原目录备份到扫描目录外再替换。两版共用插件 ID 和曲目标识，不要并存。
 2. 按第 1 节安装后，在“添加来源”中选中该插件，核对权限、测试并保存。打开“发现”，从“全部在线源”切到刚保存的单一来源。选择标题栏的四格图标“使用来源布局”。详情页同样有这个入口。来源需要处于启用、可用和已授权状态。
@@ -185,7 +186,7 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 全源搜索使用统一布局。可在聚合结果中打开具体来源的详情，随后返回原搜索。定制页和默认页共享收藏、固定电台、下一首和歌单命令。加入歌单要在宿主选择或创建个人歌单，已有的独立同步设置继续生效。查看来源歌单不会自动导入，也不会修改来源上的歌单。
 
-需要兼容旧宿主时，请单独分发不含布局的 v2 包。开发者若为同一插件发布同 ID 的兼容旧包，降级前退出宿主，把原包备份到扫描目录外，再用已核对配置和权限的旧包整体替换。不要同时安装两个同 ID 的目录。没有兼容包时停用该来源，保留原配置。
+同一插件只保留一个安装目录。更新前将要保留的副本备份到扫描目录外。
 
 ### 6.2 文件和入口
 
@@ -200,7 +201,7 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 }
 ```
 
-- v3 要求 `probe`、`resolveStream` 和至少一种浏览或搜索能力。声明的浏览、搜索、联想分别需要 `browse`、`search`、`suggest` 导出。搜索艺术家、专辑或歌单还需 `getCollection`。电台搜索需要 `liveStreams` 和 `search`。纯直链解析器不适用。
+- 点播来源要求 `probe`、`resolveStream` 和至少一种浏览或搜索能力。声明的浏览、搜索、联想分别需要 `browse`、`search`、`suggest` 导出。搜索艺术家、专辑或歌单还需 `getCollection`。电台搜索需要 `liveStreams` 和 `search`。纯直链解析器不适用。
 - 布局文件仅允许包根目录的 `ui.json`，UTF-8、最多 64 KiB、JSON 最大深度 12。与 `manifest.json` 的入口脚本分开。省略 `ui` 继续用默认页。布局不执行脚本，不支持远程界面、XAML、表达式、任意属性路径或按名字调用 JS 函数。
 - 文件内容只含 `pages` 数组，1 至 6 页，页面 `id` 唯一，`blocks` 每页 1 至 12 个。组件 `id` 在页内唯一，匹配 `^[a-z][a-z0-9_-]{0,31}$`。严格区分字段和枚举的大小写，禁止重复键和未列出的字段。
 
@@ -266,7 +267,7 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 | 表现 | 检查 |
 |---|---|
-| 看不到布局入口 | 先确认支持 v3 的宿主、启用且通过权限审核的单一来源、清单中的 `ui`。旧包、聚合和未声明布局的来源使用默认页 |
+| 看不到布局入口 | 先确认支持 v3 的宿主、启用且通过权限审核的单一来源、清单中的 `ui`。聚合和未声明布局的来源使用默认页 |
 | 某一页回到默认布局 | 检查该页路由、数据块顺序、绑定、枚举和能力。修正后重新加载插件或重新启用布局 |
 | 整套布局不可用 | 检查 UTF-8、重复页面 ID、文件大小及结构预算。缺文件或不支持的 UI 版本可使用默认页。非法入口路径、缺少必需导出和脚本语法错误会阻止加载插件 |
 | 权限变更或已隔离 | 回到来源管理核对权限和脚本。默认页不会绕过停用、授权或隔离。只改布局不会解除相同 v3 脚本的执行隔离 |

@@ -55,13 +55,11 @@ internal sealed partial class TestApp
         var opening = picker.PickAsync(selection, Root.XamlRoot, default);
         var dialog = await AwaitPickerAsync(opening);
         var online = PickerPart<Button>(dialog, "OnlinePlaylistButton");
-        Check(online.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(online)) &&
-            !Calls.Snapshot().Any(x => x.StartsWith("picker|")), "M08 online picker waits for an explicit action");
-        await SendPickerKeyAsync(online, 0x0D);
+        Check(online.Visibility == Visibility.Collapsed, "M08 unpaired source only offers local playlists");
+        await SendPickerKeyAsync(PickerPart<ComboBox>(dialog, "PlaylistDestinationBox"), 0x1B);
         Check(await opening.WaitAsync(TimeSpan.FromSeconds(8)) is null &&
-            Calls.Snapshot().Count(x => x.StartsWith($"picker|{target.Online!.ExternalId}|")) == 1 &&
             before == await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM PlayListMusic"),
-            "M08 online picker gets one track and returns no local destination");
+            "M08 cancel without online capability does not write");
     }
 
     private async Task CheckPlaylistPickerAsync()

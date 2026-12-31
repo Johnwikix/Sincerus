@@ -53,7 +53,7 @@ internal sealed class JintMusicSourceProvider(
     {
         payload.ThrowIfRetired();
         context.Retirement.ThrowIfCancellationRequested();
-        if (Descriptor.SchemaVersion >= 3 && !Descriptor.AcceptsApproval(context.Source.ApprovedPermissionsHash))
+        if (!Descriptor.AcceptsApproval(context.Source.ApprovedPermissionsHash))
             throw new WebDavException("PluginPermissionChanged");
         // A re-authentication always owns a new slot identity, even when a caller reuses its input.
         context = context with { };
@@ -398,7 +398,7 @@ internal sealed class JintMusicSourceProvider(
     public async Task<OnDemandPage> BrowseAsync(CatalogSession session, string? nodeId, string? cursor, int pageSize, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
-        if (IsV3 && nodeId is not null && !ValidId(nodeId)) throw new WebDavException("PluginInvalid");
+        if (nodeId is not null && !ValidId(nodeId)) throw new WebDavException("PluginInvalid");
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
         envelope.NodeId = nodeId;
         envelope.Cursor = cursor;
@@ -415,9 +415,9 @@ internal sealed class JintMusicSourceProvider(
     {
         var pluginSession = RequirePluginSession(session);
         var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
-        envelope.Kind = string.IsNullOrWhiteSpace(kind) ? "playlist" : kind.Trim().ToLowerInvariant();
-        if (IsV3 && (kind is not ("album" or "artist" or "playlist") || !ValidId(collectionId) ||
-            !runtimePool.HasExport(payload, "getCollection"))) throw new WebDavException("PluginInvalid");
+        if (kind is not ("album" or "artist" or "playlist") || !ValidId(collectionId) ||
+            !runtimePool.HasExport(payload, "getCollection")) throw new WebDavException("PluginInvalid");
+        envelope.Kind = kind;
         envelope.CollectionId = collectionId;
         envelope.Cursor = cursor;
         envelope.PageSize = Math.Clamp(pageSize, 1, 200);
@@ -426,13 +426,13 @@ internal sealed class JintMusicSourceProvider(
             maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
             maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
 
-        if (IsV3 && dto?.Meta is { } identity &&
+        if (dto?.Meta is { } identity &&
             (!IsValidItem(identity) || identity.Kind != kind || identity.Id != collectionId))
             throw new WebDavException("PluginInvalid");
         var meta = dto?.Meta is { } m
-            ? MapOnDemandItem(m, fallbackKind: envelope.Kind, fallbackId: collectionId)
+            ? MapOnDemandItem(m)
             : new OnDemandItem(collectionId, envelope.Kind, collectionId, "", "", IsPlayable: false);
-        if (IsV3 && kind is "artist" or "album" && dto?.Meta?.Details is { ValueKind: JsonValueKind.Object } info)
+        if (kind is "artist" or "album" && dto?.Meta?.Details is { ValueKind: JsonValueKind.Object } info)
         {
             // Links are opaque identifiers, never URLs or commands. Ignore unknown or malformed options.
             string Read(string name) => info.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
@@ -457,26 +457,9 @@ internal sealed class JintMusicSourceProvider(
             SourcePluginJsonContext.Default.PluginOnDemandItemDto, token,
             maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
             maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
-        if (IsV3 && dto is not null && (!IsValidItem(dto) || dto.Kind != "track" || dto.Id != trackId))
+        if (dto is not null && (!IsValidItem(dto) || dto.Kind != "track" || dto.Id != trackId))
             throw new WebDavException("PluginInvalid");
-        return dto is null || string.IsNullOrWhiteSpace(dto.Id) ? null : MapOnDemandItem(dto, fallbackKind: "track", fallbackId: trackId);
-    }
-
-    public async Task OpenPlaylistPickerAsync(CatalogSession session, string trackId, CancellationToken token)
-    {
-        var pluginSession = RequirePluginSession(session);
-        if (!IsV3 || Descriptor.CatalogMode != SourceCatalogMode.OnDemand ||
-            !Descriptor.Capabilities.EffectiveOnDemand.HasPlaylistPickerExport ||
-            Descriptor.Capabilities.EffectiveOnDemand.HasNativePlaylistPickerExport || !ValidId(trackId))
-            throw new WebDavException("SourceUnavailable");
-
-        var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
-        envelope.TrackId = trackId;
-        var result = await runtimePool.InvokeAsync(payload, "openPlaylistPicker", envelope, pluginSession.ConnectionContext,
-            SourcePluginJsonContext.Default.PluginActionResultDto, token,
-            maxStatements: InteractiveMaxStatements, maxCpuTime: InteractiveCpuTimeout,
-            maxAllocatedBytes: InteractiveMaxAllocatedBytes, lane: PluginExecutionLane.Interactive).ConfigureAwait(false);
-        if (result?.Ok != true) throw new WebDavException("InvalidDirectoryResponse");
+        return dto is null ? null : MapOnDemandItem(dto);
     }
 
     public Task<ResolvedMediaStream> ResolveStreamAsync(
@@ -676,8 +659,6 @@ internal sealed class JintMusicSourceProvider(
         ETag: dto.ETag ?? string.Empty,
         ModifiedUtc: dto.ModifiedUtc ?? string.Empty);
 
-    private bool IsV3 => Descriptor.SchemaVersion >= 3;
-
     // An identifier is opaque. Never project a shortened ID or turn a disabled
     // track / non-playable entity into something the host can play or save.
     private static bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) &&
@@ -711,7 +692,7 @@ internal sealed class JintMusicSourceProvider(
             foreach (var section in dto.Sections)
             {
                 if (sections.Count >= MaxSectionsPerPage) break;
-                if (section is null || IsV3 && section.Id is not null && !ValidId(section.Id)) continue;
+                if (section is null || section.Id is not null && !ValidId(section.Id)) continue;
                 var secItems = MapOnDemandItems(section.Items);
                 if (secItems.Count == 0) continue;
                 sections.Add(new OnDemandBrowseSection(
@@ -719,8 +700,7 @@ internal sealed class JintMusicSourceProvider(
                     Title: ClampText(section.Title, MaxFieldChars),
                     Style: string.IsNullOrWhiteSpace(section.Style) ? "shelf" : ClampText(section.Style, 32).ToLowerInvariant(),
                     Items: secItems,
-                    MoreNodeId: string.IsNullOrWhiteSpace(section.MoreNodeId) || IsV3 && !ValidId(section.MoreNodeId)
-                        ? null : ClampText(section.MoreNodeId, MaxFieldChars)));
+                    MoreNodeId: ValidId(section.MoreNodeId) ? section.MoreNodeId : null));
                 idx++;
             }
         }
@@ -736,22 +716,21 @@ internal sealed class JintMusicSourceProvider(
         foreach (var item in raw)
         {
             if (items.Count >= MaxItemsPerCollection) break;
-            if (item is null || string.IsNullOrWhiteSpace(item.Id) ||
-                IsV3 && (!IsValidItem(item) || tracksOnly && item.Kind != "track"))
+            if (item is null || !IsValidItem(item) || tracksOnly && item.Kind != "track")
             {
                 invalid++;
                 continue;
             }
             items.Add(MapOnDemandItem(item));
         }
-        if (IsV3 && invalid > 0) runtimePool.ReportInvalidItems(Descriptor.Id, invalid);
+        if (invalid > 0) runtimePool.ReportInvalidItems(Descriptor.Id, invalid);
         return items;
     }
 
-    private OnDemandItem MapOnDemandItem(PluginOnDemandItemDto item, string fallbackKind = "track", string? fallbackId = null)
+    private OnDemandItem MapOnDemandItem(PluginOnDemandItemDto item)
     {
-        string id = ClampText(string.IsNullOrWhiteSpace(item.Id) ? fallbackId : item.Id, MaxFieldChars);
-        string kind = string.IsNullOrWhiteSpace(item.Kind) ? fallbackKind : ClampText(item.Kind, 32).ToLowerInvariant();
+        string id = item.Id!;
+        string kind = item.Kind!;
         string artist = ClampText(item.Artist, MaxFieldChars);
         if (artist.Length == 0 && item.Artists is { Count: > 0 })
             artist = ClampText(string.Join(" / ", item.Artists.FindAll(static a => !string.IsNullOrWhiteSpace(a))), MaxFieldChars);
@@ -776,10 +755,9 @@ internal sealed class JintMusicSourceProvider(
             IsLiveStream: isLive,
             Artist: artist,
             Album: ClampText(item.Album, MaxFieldChars),
-            AlbumId: IsV3 && (!ValidId(item.AlbumId) || !runtimePool.HasExport(payload, "getCollection"))
-                ? "" : ClampText(item.AlbumId, MaxFieldChars),
+            AlbumId: ValidId(item.AlbumId) && runtimePool.HasExport(payload, "getCollection") ? item.AlbumId! : "",
             DurationMs: item.DurationMs > 0 && double.IsFinite(item.DurationMs) &&
-                (!IsV3 || item.DurationMs < TimeSpan.MaxValue.TotalMilliseconds) ? item.DurationMs : 0,
+                item.DurationMs < TimeSpan.MaxValue.TotalMilliseconds ? item.DurationMs : 0,
             Qualities: CleanStringList(item.Qualities, 16, 24),
             Badges: CleanStringList(item.Badges, 8, 24),
             Tags: CleanStringList(item.Tags, 12, 48),

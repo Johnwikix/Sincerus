@@ -115,7 +115,7 @@ function Invoke-WindowCheck([string] $directory, [string] $mode) {
 if ($Phase -eq 'Internal') {
     $cost = [IO.Directory]::CreateDirectory((Join-Path $out 'cost')).FullName
     Invoke-WindowCheck $cost 'matrix-cost'
-    foreach ($startup in 'setup','blocked','removed','v2','recovery') {
+    foreach ($startup in 'setup','blocked','removed','no-ui','recovery') {
         $directory = [IO.Directory]::CreateDirectory((Join-Path $out "restart-$startup")).FullName
         Invoke-WindowCheck $directory "matrix-restore-$startup"
     }
@@ -127,7 +127,7 @@ $routes = [IO.Directory]::CreateDirectory((Join-Path $out 'routes')).FullName
 Invoke-WindowCheck $routes 'routes'
 $layout = [IO.Directory]::CreateDirectory((Join-Path $out 'layout')).FullName
 Invoke-WindowCheck $layout 'layout'
-foreach ($variant in 'legacy', 'aggregate', 'flat', 'active', 'bad', 'no-ui', 'off', 'search-only', 'lazy') {
+foreach ($variant in 'aggregate', 'flat', 'active', 'bad', 'no-ui', 'off', 'search-only', 'lazy') {
     $directory = [IO.Directory]::CreateDirectory((Join-Path $out $variant)).FullName
     Invoke-WindowCheck $directory "matrix-$variant"
 }

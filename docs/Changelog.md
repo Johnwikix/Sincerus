@@ -1,3 +1,9 @@
+## 2026-12-31 统一音源插件清单，扩展 LX 发现页
+
+- `Services/SourcePlugins` 只接收当前 schema 3，分别检查目录曲库、媒体曲库、点播及电台、直链解析器的导出。统一执行隔离与权限批准，移除旧版清单、浏览器选歌单和错误兼容分支。
+- `Services/Online` 和 `ViewModel/Pages/Discover*` 统一根节点续页和搜索能力。在线歌单改由清单声明，账号来源使用播放器原生确认。
+- `docs/SourcePluginSamples/lx-online` 增加新歌榜、排行榜、歌手专辑、简介和专辑回跳，完善 VIP、封面、分区容错与播放日志。OpenList 保持目录曲库，`_tools/LxSource` 生成同一版本的清单。
+
 ## 2026-12-31 在线歌曲权限、封面与分级日志
 
 - `Services/RemotePlaybackService*.cs` 和 `Services/PlaybackCoordinator.cs` 在点播插件确认单曲不可用时跳过该项，已收藏的在线歌曲也适用。网络或账号错误不会连续跳过队列，单次媒体请求失败不会把整源标为离线。

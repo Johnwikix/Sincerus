@@ -112,6 +112,9 @@ public sealed class SourcePluginCapabilitiesManifest
 
 public sealed class SourcePluginOnDemandManifest
 {
+    [JsonPropertyName("nativePlaylistPicker")]
+    public bool NativePlaylistPicker { get; set; }
+
     [JsonPropertyName("suggest")]
     public bool Suggest { get; set; }
 
@@ -238,9 +241,6 @@ public sealed class SourcePluginQuarantineEntry
     [JsonPropertyName("reason")]
     public string Reason { get; set; } = string.Empty;
 
-    [JsonPropertyName("legacyContentHash")]
-    public string? LegacyContentHash { get; set; }
-
     [JsonPropertyName("quarantinedAtUtc")]
     public DateTimeOffset QuarantinedAtUtc { get; set; }
 }
@@ -341,12 +341,6 @@ internal sealed class PluginResolverQueryDto
 
     [JsonPropertyName("isrcHint")]
     public string? IsrcHint { get; set; }
-}
-
-internal sealed class PluginActionResultDto
-{
-    [JsonPropertyName("ok")]
-    public bool Ok { get; set; }
 }
 
 internal sealed class PluginSessionDto
@@ -701,7 +695,6 @@ internal sealed class PluginOnDemandCollectionDto
 [JsonSerializable(typeof(PluginInvocationEnvelope))]
 [JsonSerializable(typeof(PluginResolverQueryDto))]
 [JsonSerializable(typeof(PluginSessionDto))]
-[JsonSerializable(typeof(PluginActionResultDto))]
 [JsonSerializable(typeof(PluginHttpRequestDto))]
 [JsonSerializable(typeof(PluginHttpResponseDto))]
 [JsonSerializable(typeof(PluginTreePageDto))]
@@ -718,10 +711,8 @@ internal partial class SourcePluginJsonContext : JsonSerializerContext;
 
 public static partial class SourcePluginManifestValidator
 {
-    public const int MinSupportedSchemaVersion = 1;
-    public const int MaxSupportedSchemaVersion = 3;
-    public static Version FirstV3Host { get; } = new(1, 5, 0, 0);
-    public const int SupportedSchemaVersion = MaxSupportedSchemaVersion;
+    public const int SupportedSchemaVersion = 3;
+    private static readonly Version MinimumHost = new(1, 5, 0, 0);
     public const int MaxConfigFields = 16;
     public const int MaxAllowedHosts = 32;
     public const int MaxAllowedMediaHeaders = 16;
@@ -767,10 +758,10 @@ public static partial class SourcePluginManifestValidator
         capabilities = new MusicSourceProviderCapabilities();
         configFields = [];
 
-        if (manifest.SchemaVersion < MinSupportedSchemaVersion || manifest.SchemaVersion > MaxSupportedSchemaVersion)
+        if (manifest.SchemaVersion != SupportedSchemaVersion)
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = $"Unsupported schemaVersion '{manifest.SchemaVersion}'. Expected {MinSupportedSchemaVersion}..{MaxSupportedSchemaVersion}.";
+            errorMessage = $"Unsupported schemaVersion '{manifest.SchemaVersion}'. Expected {SupportedSchemaVersion}.";
             return false;
         }
 
@@ -786,29 +777,18 @@ public static partial class SourcePluginManifestValidator
             return false;
         }
 
-        if (manifest.SchemaVersion == 3 &&
-            (string.IsNullOrWhiteSpace(manifest.MinHostVersion) ||
-             !TryParseVersion(manifest.MinHostVersion, out var declaredMinimum) || declaredMinimum < FirstV3Host))
+        if (string.IsNullOrWhiteSpace(manifest.MinHostVersion) ||
+            !TryParseVersion(manifest.MinHostVersion, out var minVersion) || minVersion < MinimumHost)
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = "Schema 3 requires minHostVersion >= 1.5.0.";
+            errorMessage = "minHostVersion must be at least 1.5.0.";
             return false;
         }
-
-        if (!string.IsNullOrWhiteSpace(manifest.MinHostVersion))
+        if (NormalizeVersion(hostVersion) < minVersion)
         {
-            if (!TryParseVersion(manifest.MinHostVersion, out var minVersion))
-            {
-                failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-                errorMessage = $"Invalid minHostVersion '{manifest.MinHostVersion}'.";
-                return false;
-            }
-            if (NormalizeVersion(hostVersion) < minVersion)
-            {
-                failureStatus = MusicSourceProviderStatus.UnsupportedHostVersion;
-                errorMessage = $"Requires host version >= {minVersion} (current: {NormalizeVersion(hostVersion)}).";
-                return false;
-            }
+            failureStatus = MusicSourceProviderStatus.UnsupportedHostVersion;
+            errorMessage = $"Requires host version >= {minVersion} (current: {NormalizeVersion(hostVersion)}).";
+            return false;
         }
 
         string entry = (manifest.Entry ?? string.Empty).Trim();
@@ -891,6 +871,7 @@ public static partial class SourcePluginManifestValidator
         bool effectiveUrlResolver = (capManifest?.OnDemand?.UrlResolver ?? false) || catalogMode == SourceCatalogMode.Resolver;
         var onDemand = capManifest?.OnDemand is { } od
             ? new OnDemandCapabilities(od.SearchTracks, od.SearchAlbums, od.SearchArtists, od.SearchPlaylists, od.Browse, od.LiveStreams, effectiveUrlResolver, qualities, od.Suggest)
+                { NativePlaylistPicker = od.NativePlaylistPicker }
             : catalogMode == SourceCatalogMode.Resolver
                 ? new OnDemandCapabilities(UrlResolver: true, Qualities: qualities)
                 : OnDemandCapabilities.None;
@@ -915,25 +896,28 @@ public static partial class SourcePluginManifestValidator
             return false;
         }
 
-        if (manifest.SchemaVersion == 3 &&
-            (catalogMode != SourceCatalogMode.OnDemand || !(onDemand.Browse || onDemand.HasSearch || onDemand.LiveStreams)))
+        if (catalogMode == SourceCatalogMode.OnDemand && !onDemand.Browse && !onDemand.HasSearch && !onDemand.LiveStreams)
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = "Schema 3 requires on-demand browse or search.";
+            errorMessage = "On-demand sources require browsing, search or live streams.";
             return false;
         }
-
-        if (onDemand.Suggest && (catalogMode != SourceCatalogMode.OnDemand || !onDemand.HasSearch))
+        if ((catalogMode != SourceCatalogMode.OnDemand && (onDemand.HasSearch || onDemand.Browse || onDemand.LiveStreams)) ||
+            (onDemand.UrlResolver && catalogMode is SourceCatalogMode.Tree or SourceCatalogMode.Catalog) ||
+            (onDemand.Suggest && !onDemand.HasSearch))
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = "Suggestions require an ondemand plugin with a search capability.";
+            errorMessage = "Capabilities conflict with catalogMode or search declarations.";
             return false;
         }
-
-        if (catalogMode == SourceCatalogMode.OnDemand && !onDemand.HasAny)
+        if (onDemand.NativePlaylistPicker &&
+            (catalogMode != SourceCatalogMode.OnDemand || !permissions.AllowPrivateNetwork ||
+             !permissions.Hosts.Contains("127.0.0.1") ||
+             !configFields.Any(f => f is { Key: "userId", Type: SourceConfigFieldType.Text }) ||
+             !configFields.Any(f => f is { Key: "pairingKey", Type: SourceConfigFieldType.Secret })))
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = "An ondemand plugin must declare at least one capability in capabilities.onDemand.";
+            errorMessage = "Native playlist selection requires loopback permission and account pairing fields.";
             return false;
         }
 

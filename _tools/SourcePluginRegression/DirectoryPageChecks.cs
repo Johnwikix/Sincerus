@@ -21,7 +21,7 @@ internal static class DirectoryPageChecks
         string root = Path.Combine(tempRoot, "pagechecks");
         var fixture = Directory.CreateDirectory(Path.Combine(root, "mock.pages"));
         File.WriteAllText(Path.Combine(fixture.FullName, "manifest.json"), """
-            {"schemaVersion":1,"id":"mock.pages","version":"1.0.0","name":{"default":"Mock pages"},
+            {"schemaVersion":3,"minHostVersion":"1.5.0","id":"mock.pages","version":"1.0.0","name":{"default":"Mock pages"},
              "entry":"source.js","catalogMode":"catalog","permissions":{"usesUserBaseUri":true},
              "capabilities":{"covers":false}}
             """);
@@ -39,7 +39,8 @@ internal static class DirectoryPageChecks
             }
             """);
         var mock = new JintMusicSourceProvider(scanner.Scan(root).Payloads["mock.pages"], pool, proxy);
-        var source = new WebDavSource { Id = 21, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.pages", BaseUri = "http://127.0.0.1/" };
+        var source = new WebDavSource { Id = 21, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.pages", BaseUri = "http://127.0.0.1/",
+            ApprovedPermissionsHash = mock.Descriptor.PermissionsHash };
         foreach (string last in new[] { "null", "{}", """{"entries":[null],"tracks":[null]}""",
             """{"entries":[{"name":" "}],"tracks":[{"id":""}]}""", """{"entries":[],"tracks":[],"nextCursor":"two"}""" })
         {
@@ -72,7 +73,8 @@ internal static class DirectoryPageChecks
         {
             var payload = scanner.Scan(Path.Combine(repoRoot, "docs", "SourcePluginSamples")).Payloads["openlist"];
             var openList = new JintMusicSourceProvider(payload, pool, proxy);
-            source = new WebDavSource { Id = 22, Kind = RemoteSourceKind.Plugin, ProviderId = "openlist", BaseUri = app.Urls.First() + "/" };
+            source = new WebDavSource { Id = 22, Kind = RemoteSourceKind.Plugin, ProviderId = "openlist", BaseUri = app.Urls.First() + "/",
+                ApprovedPermissionsHash = openList.Descriptor.PermissionsHash };
             var session = await openList.AuthenticateAsync(Context(source), default);
             foreach (var invalid in new[] { "{}", """{"code":200}""", """{"code":200,"data":{"total":1,"content":null}}""",
                 """{"code":200,"data":{"total":2,"content":[{"name":"a.wav","is_dir":false}]}}""",

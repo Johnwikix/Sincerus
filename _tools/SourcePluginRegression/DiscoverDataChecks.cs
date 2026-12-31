@@ -26,7 +26,7 @@ internal static class DiscoverDataChecks
             Provider = new(new("fixture", false, MusicSourceProviderStatus.Ready, "2.0", "", "",
                 SourceCatalogMode.OnDemand, new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new(false, false, [], false, []), new(OnDemand: new(SearchTracks: true, SearchArtists: true,
-                    Browse: true, Suggest: true)), [], ContentHash: "first"));
+                    Browse: true, Suggest: true)), [], ContentHash: "first") { ExecutionHash = "v3:first" });
             Install(Provider.Descriptor);
             Configure(1);
             Configure(2);
@@ -135,20 +135,19 @@ internal static class DiscoverDataChecks
         Check((await session.SuggestAsync(2, "word", "track", default)).SequenceEqual(["common", "s2"]),
             "explicit selection can suggest from a source excluded from federation");
         f.Install(f.Provider.Descriptor with { Capabilities = new(OnDemand: new(Browse: true)) });
-        Check((await session.SearchFederatedAsync("legacy")).Count == 0 &&
-            (await session.SearchSingleSourceAsync(2, "legacy")).Items.Count == 1 &&
-            f.Provider.Calls.Single() == new Request(2, "search", "legacy", "track", null, 30),
-            "legacy browse source without scopes keeps only explicit single-source track fallback");
-        await RejectAsync(session.SearchSingleSourceAsync(2, "legacy", "artist"), "SourceUnavailable",
-            "legacy fallback does not invent a category");
+        Check((await session.SearchFederatedAsync("browse")).Count == 0 && f.Provider.Calls.IsEmpty,
+            "browse-only source is excluded from federation");
+        await RejectAsync(session.SearchSingleSourceAsync(2, "browse"), "SourceUnavailable",
+            "browse-only source has no track search");
+        await RejectAsync(session.SearchSingleSourceAsync(2, "browse", "artist"), "SourceUnavailable",
+            "browse-only source has no artist search");
         f.Install(f.Provider.Descriptor with { Capabilities = new(OnDemand: new(UrlResolver: true)) });
-        await RejectAsync(session.SearchSingleSourceAsync(2, "legacy"), "SourceUnavailable",
-            "resolver-only source cannot inherit the legacy browse fallback");
-        f.Install(f.Provider.Descriptor with { SchemaVersion = 3, Capabilities = new(OnDemand: new(Browse: true)) });
-        await RejectAsync(session.SearchSingleSourceAsync(2, "legacy"), "SourceUnavailable",
-            "v3 explicit browse-only source does not inherit the v1/v2 track fallback");
-        f.Install(f.Provider.Descriptor with { SchemaVersion = 2,
-            Capabilities = new(OnDemand: new(SearchTracks: true, SearchArtists: true, Suggest: true)) });
+        await RejectAsync(session.SearchSingleSourceAsync(2, "resolver"), "SourceUnavailable",
+            "resolver-only source has no track search");
+        f.Install(f.Provider.Descriptor with
+        {
+            Capabilities = new(OnDemand: new(SearchTracks: true, SearchArtists: true, Suggest: true))
+        });
         f.Configure(2);
         var suggestions = await session.SuggestAsync(null, "word", "artist", default);
         Check(suggestions.SequenceEqual(["common", "s1", "s2"]) && f.Provider.Calls.All(c => c.Kind == "artist" && c.Size == 8),
@@ -232,7 +231,7 @@ internal static class DiscoverDataChecks
         await session.BrowseAsync(1, "root", "a", 40);
         Check(f.Provider.Calls.ElementAt(1) == new Request(1, "browse", null, "", "a", 20) &&
             f.Provider.Calls.Last() == new Request(1, "browse", "root", "", "a", 40),
-            "legacy synthetic root and null-root continuation keep their original node, cursor and page size");
+            "explicit root and null-root continuation keep their original node, cursor and page size");
         await RejectAsync(session.BrowseAsync(1, "root", "b", 40), "PluginInvalid", "A to B to A cursor cycle stopped");
         f.Provider.Reply = (_, _) => Task.FromResult(Page("final"));
         Check((await session.BrowseAsync(1, "root", "b", 40)).Items.Single().Id == "final",
@@ -315,7 +314,7 @@ internal static class DiscoverDataChecks
         }
         finally { CultureInfo.CurrentUICulture = culture; }
         Check(f.Provider.Calls.Count == count + 3, "account, configuration and language each partition cache");
-        f.Install(f.Provider.Descriptor with { ContentHash = "replacement" });
+        f.Install(f.Provider.Descriptor with { ContentHash = "replacement", ExecutionHash = "v3:replacement" });
         await session.BrowseAsync(1);
         Check(f.Provider.Calls.Count == 1, "replacement provider cannot use old content");
         int reads = f.Database.Reads;

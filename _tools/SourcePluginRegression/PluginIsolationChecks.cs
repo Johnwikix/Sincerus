@@ -17,16 +17,18 @@ internal static class PluginIsolationChecks
         {
             string dir = Directory.CreateDirectory(Path.Combine(root, "fixture")).FullName;
             File.WriteAllText(Path.Combine(dir, "manifest.json"), """
-                {"schemaVersion":1,"id":"fixture.slot","name":{"default":"Fixture"},"entry":"source.js","catalogMode":"catalog"}
+                {"schemaVersion":3,"minHostVersion":"1.5.0","id":"fixture.slot","name":{"default":"Fixture"},"entry":"source.js","catalogMode":"catalog"}
                 """);
             File.WriteAllText(Path.Combine(dir, "source.js"), """
                 let calls = 0;
+                export function authenticate() {}
+                export function resolveStream() {}
+                export function enumerateCatalog() { return { tracks: [] }; }
                 export function probe() { return ++calls; }
                 export async function hold(ctx) { await ctx.delay(5000); return ++calls; }
                 """);
-            var module = new SourcePluginScanner(new Version(2, 0)).Scan(root).Payloads["fixture.slot"];
-            var descriptor = module.Descriptor with { SchemaVersion = 3, ExecutionHash = "v3:fixture-slot" };
-            var payload = module with { Descriptor = descriptor };
+            var payload = new SourcePluginScanner(new Version(2, 0)).Scan(root).Payloads["fixture.slot"];
+            var descriptor = payload.Descriptor;
             SourceConnectionContext Account(int id, string user = "fixture") => new(
                 new WebDavSource
                 {

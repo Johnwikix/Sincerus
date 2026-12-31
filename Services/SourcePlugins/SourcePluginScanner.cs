@@ -49,8 +49,7 @@ internal sealed record ScannedSourcePluginEntry(
     CompiledSourcePluginPayload? Payload,
     bool WasDuplicateLoser = false,
     bool IsDiagnostic = false,
-    DateTime NewestWriteUtc = default,
-    string? LegacyExecutionHash = null);
+    DateTime NewestWriteUtc = default);
 
 internal sealed record SourcePluginScanResult(
     IReadOnlyList<MusicSourceProviderDescriptor> Descriptors,
@@ -85,11 +84,6 @@ internal sealed partial class SourcePluginScanner(
     {
         var nextSnapshot = new Dictionary<string, ScannedSourcePluginEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
-
-        if (quarantineStore is not null && previousSnapshot is not null)
-            foreach (var previous in previousSnapshot.Values)
-                if (previous.LegacyExecutionHash is not null && previous.Descriptor.ContentHash is { } legacy)
-                    quarantineStore.RecognizeLegacy(previous.Descriptor.Id, legacy, previous.LegacyExecutionHash);
 
         string[] folders = PluginDirectories.ReadFolders(rootDirectory, out bool hasRetryableIo, enumerateRoot);
         if (hasRetryableIo && previousSnapshot is not null)
@@ -344,7 +338,7 @@ internal sealed partial class SourcePluginScanner(
     {
         if (entry.Descriptor.Status != MusicSourceProviderStatus.Ready || quarantineStore is null)
             return entry;
-        if (quarantineStore.IsQuarantined(entry.Descriptor.Id, entry.Descriptor.ExecutionHash ?? entry.Descriptor.ContentHash ?? string.Empty, out string? reason))
+        if (quarantineStore.IsQuarantined(entry.Descriptor.Id, entry.Descriptor.ExecutionHash!, out string? reason))
         {
             return entry with
             {
@@ -391,7 +385,7 @@ internal sealed partial class SourcePluginScanner(
                 manifest,
                 hostVersion,
                 out var failStatus,
-                out string? validationError,
+                out _,
                 out var catalogMode,
                 out string iconGlyph,
                 out var permissions,
@@ -420,7 +414,7 @@ internal sealed partial class SourcePluginScanner(
                 ConfigFields: configFields,
                 PluginDirectory: pluginDir,
                 ContentHash: null,
-                ErrorMessage: manifest.SchemaVersion == 3 ? failStatus.ToString() : validationError) { SchemaVersion = manifest.SchemaVersion };
+                ErrorMessage: failStatus.ToString()) { SchemaVersion = manifest.SchemaVersion };
             return new ScannedSourcePluginEntry(pluginDir, fingerprint, desc, null);
         }
 
@@ -431,11 +425,11 @@ internal sealed partial class SourcePluginScanner(
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         string entryRel = manifest.Entry!.Trim();
-        if (!TryResolveContainedFile(rootFull, rootPrefix, entryRel, out string entryPath, out string? pathError))
+        if (!TryResolveContainedFile(rootFull, rootPrefix, entryRel, out string entryPath, out _))
         {
             return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
                 localizedNames, localizedDescs, permissions, capabilities, configFields,
-                MusicSourceProviderStatus.ManifestInvalid, null, manifest.SchemaVersion == 3 ? "InvalidEntry" : pathError);
+                MusicSourceProviderStatus.ManifestInvalid, null, "InvalidEntry");
         }
 
         // Load all .js/.mjs files inside the plugin folder into memory and pre-parse them as ES Modules.
@@ -450,11 +444,11 @@ internal sealed partial class SourcePluginScanner(
             {
                 preparedModules[relKey] = Engine.PrepareModule(sourceText, relKey);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
                     localizedNames, localizedDescs, permissions, capabilities, configFields,
-                    MusicSourceProviderStatus.ManifestInvalid, null, manifest.SchemaVersion == 3 ? "InvalidScript" : $"Syntax error in '{relKey}': {ex.Message}");
+                    MusicSourceProviderStatus.ManifestInvalid, null, "InvalidScript");
             }
         }
 
@@ -466,18 +460,20 @@ internal sealed partial class SourcePluginScanner(
                 MusicSourceProviderStatus.ManifestInvalid, null, $"Entry script '{entryRel}' was not found.");
         }
 
-        bool schema3 = manifest.SchemaVersion == 3;
-        var (contentHash, executionHash) = ComputeHashes(package, pluginId, entryKey, schema3, !ui.IsEmpty);
+        var (contentHash, executionHash) = ComputeHashes(package, pluginId, entryKey, !ui.IsEmpty);
         var exportedNames = CollectModuleExports(entryKey, preparedModules);
-        if ((capabilities.EffectiveOnDemand.Suggest && !exportedNames.Contains("suggest")) ||
-            (schema3 && (!CheckExports(exportedNames, ref capabilities) || !ReferencesExist(preparedModules))))
+        if (!CheckExports(catalogMode, exportedNames, ref capabilities) || !ReferencesExist(preparedModules))
         {
             return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
                 localizedNames, localizedDescs, permissions, capabilities, configFields,
                 MusicSourceProviderStatus.ManifestInvalid, contentHash, "Missing required export.");
         }
         DiscoverLayout? layout;
-        try { layout = schema3 ? CompileUi(ui, package, capabilities.EffectiveOnDemand, exportedNames) : null; }
+        try
+        {
+            if (!ui.IsEmpty && catalogMode != SourceCatalogMode.OnDemand) throw new InvalidDataException();
+            layout = CompileUi(ui, package, capabilities.EffectiveOnDemand, exportedNames);
+        }
         catch (InvalidDataException)
         {
             return BuildEntryWithMeta(pluginDir, fingerprint, pluginId, manifest, iconGlyph, catalogMode,
@@ -506,15 +502,13 @@ internal sealed partial class SourcePluginScanner(
             ErrorMessage: null)
         {
             SchemaVersion = manifest.SchemaVersion,
-            ExecutionHash = schema3 ? executionHash : null,
+            ExecutionHash = executionHash,
             Layout = layout
         };
 
-        if (!schema3) quarantineStore?.RecognizeLegacy(pluginId, contentHash, executionHash);
         var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources.ToFrozenDictionary(),
             preparedModules.ToFrozenDictionary(), exportedNames.ToFrozenSet());
-        return ApplyQuarantineCheck(new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload,
-            LegacyExecutionHash: schema3 ? null : executionHash));
+        return ApplyQuarantineCheck(new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload));
     }
 
     // Resolve static imports and re-exports against exactly the modules captured in this scan.

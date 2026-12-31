@@ -21,7 +21,7 @@ public sealed partial class DiscoverViewModel
     public DiscoverLayoutSettings LayoutSettings { get; }
     public IRelayCommand ToggleLayoutCommand { get; }
     public IRelayCommand DisableLayoutsCommand { get; }
-    public bool CanUseLayout => !_sourcesDirty && SelectedSource is { Source: not null, SchemaVersion: 3, Layout: not null };
+    public bool CanUseLayout => !_sourcesDirty && SelectedSource is { Source: not null, Layout: not null };
     public bool UsesSourceLayout => CanUseLayout && LayoutSettings.IsEnabled(SelectedSource!.Source!);
     public bool IsLayoutActive => _activeLayout != null;
     public bool ShowDefaultResults => HasSources && !IsLayoutActive;

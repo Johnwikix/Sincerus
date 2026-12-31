@@ -20,10 +20,7 @@ public sealed record SourceStamp(int ConfigurationRevision, string ApprovedPermi
     {
         // 保存来源（包括刷新凭据）会增加 ConfigurationRevision。运行时另区分同代中被替换的配置。
         // 进程内摘要不落库，重启后必须从当前实例重新取得 stamp。
-        long generation = descriptor is not { SchemaVersion: >= 3 } &&
-            string.IsNullOrEmpty(source.UserName) && string.IsNullOrEmpty(source.ProviderConfigJson)
-            && string.IsNullOrEmpty(source.BaseUri) && string.IsNullOrEmpty(source.Roots)
-            ? 0 : HashCode.Combine(source.UserName, source.CredentialKey, source.ProviderConfigJson, source.BaseUri, source.Roots);
+        long generation = HashCode.Combine(source.UserName, source.CredentialKey, source.ProviderConfigJson, source.BaseUri, source.Roots);
         return new(source.ConfigurationRevision, source.ApprovedPermissionsHash,
             descriptor?.ContentHash ?? "", generation) { ActivationGeneration = descriptor?.ActivationGeneration ?? 0 };
     }

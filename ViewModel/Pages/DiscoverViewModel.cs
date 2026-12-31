@@ -367,9 +367,6 @@ public sealed partial class DiscoverViewModel : ObservableObject
         if (caps.SearchAlbums) ScopeOptions.Add(new("album", ToolUtils.GetString("DiscoverScopeAlbums")));
         if (caps.SearchPlaylists) ScopeOptions.Add(new("playlist", ToolUtils.GetString("DiscoverScopePlaylists")));
         if (caps.LiveStreams && caps.SearchRadio) ScopeOptions.Add(new("radio", ToolUtils.GetString("DiscoverScopeRadio")));
-        // 保留旧版单源的默认单曲入口，不为没有参与者的全局搜索虚构分类。
-        if (ScopeOptions.Count == 0 && SelectedSource is { Source: not null, SchemaVersion: < 3 })
-            ScopeOptions.Add(new("track", ToolUtils.GetString("DiscoverScopeTracks")));
         SelectedScope = ScopeOptions.FirstOrDefault(s => s.Kind == prev) ?? ScopeOptions.FirstOrDefault();
         OnPropertyChanged(nameof(NeedsSearchSource));
         OnPropertyChanged(nameof(SearchSourceHint));

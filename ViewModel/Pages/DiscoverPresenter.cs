@@ -17,7 +17,6 @@ namespace WinUIMusicPlayer.ViewModel.Pages;
 
 public sealed record DiscoverSourceOption(int SourceId, string DisplayName, OnDemandCapabilities Capabilities, WebDavSource? Source)
 {
-    public int SchemaVersion { get; init; } = 1;
     internal DiscoverLayout? Layout { get; init; }
     internal Services.SourceStamp? Stamp { get; init; }
 }
@@ -208,7 +207,7 @@ internal sealed class DiscoverPresenter(
         DiscoverLayoutSettings settings, out bool failed)
     {
         failed = false;
-        if (option is not { Source: { } source, SchemaVersion: 3, Layout: { } layout } ||
+        if (option is not { Source: { } source, Layout: { } layout } ||
             frame == null || frame.SourceId != source.Id || !settings.IsEnabled(source) ||
             RouteName(frame) is not { } route) return null;
         if (layout.Pages.TryGetValue(route, out var page)) return page;

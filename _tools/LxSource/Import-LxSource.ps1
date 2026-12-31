@@ -64,7 +64,7 @@ $canonical = $wrapped + [char]0 + $adapter + [char]0 + $metadata
 $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes($canonical))).ToLowerInvariant()
 $id = 'lx.' + $Name.ToLowerInvariant() + '.' + $digest.Substring(0,20)
 $manifest = [ordered]@{
-    schemaVersion=2; id=$id; version='1.0.0'; name=@{default="LX · $Name"}
+    schemaVersion=3; minHostVersion='1.5.0'; id=$id; version='1.0.0'; name=@{default="LX · $Name"}
     entry='adapter.js'; catalogMode=$(if ($Catalog) {'ondemand'} else {'resolver'})
     permissions=@{usesUserBaseUri=[bool]$UseOwnServer; allowPrivateNetwork=[bool]$UseOwnServer; hosts=$hosts}
     capabilities=@{onDemand=@{searchTracks=[bool]$Catalog; urlResolver=!$Catalog}}

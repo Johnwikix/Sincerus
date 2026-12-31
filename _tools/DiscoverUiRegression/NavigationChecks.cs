@@ -6,7 +6,7 @@ using WinUIMusicPlayer.ViewModel.Pages;
 internal sealed partial class TestApp
 {
     // Dedicated process, with no fixture rows inserted into the presenter. Page state here is populated
-    // solely by actual v2 Jint requests via OnlineDiscoveryService and DiscoverDataSession.
+    // solely by actual Jint requests via OnlineDiscoveryService and DiscoverDataSession.
     private async Task CheckDiscoveryRoutesAsync()
     {
         await ResultsAsync(2);
@@ -152,13 +152,13 @@ internal sealed partial class TestApp
         await Model.SearchCommand.ExecuteAsync(null);
         await DrainAsync();
         Check(Model.IsInBrowseMode && Calls.Count("a|browse|empty|-") == 1,
-            "D01 clearing results requests the legacy empty root");
+            "D01 clearing results requests the empty root");
         var shelf = Model.BrowseSections.Single(s => s.Source.Id == SourceA.Id);
         await ClickAsync(BoundButton(Model.OpenSectionMoreCommand, shelf));
         await UntilAsync(() => Model.DetailTracks.Count == 2 && !Model.IsLoadingMore, "D01 auto-fill root");
         Check(Model.IsInDetailMode && Model.DetailTracks.Count == 2 &&
-            Calls.Count("a|browse|root|-") == 1 && Calls.Count("a|browse|root|browse-more") == 1,
-            "D01 legacy flat more sends synthetic root and its cursor unchanged");
+            Calls.Count("a|browse|empty|-") == 1 && Calls.Count("a|browse|empty|browse-more") == 1,
+            "D01 flat more reuses the first page and continues with the empty node");
         Check(Model.TryGoBack(), "D01 browse back");
         await UntilAsync(() => !Model.IsLoading && Model.IsInBrowseMode, "D01 browse restored");
         Model.SelectedSource = Model.SourceOptions.Single(s => s.SourceId == SourceA.Id);

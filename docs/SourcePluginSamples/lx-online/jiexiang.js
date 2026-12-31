@@ -22,10 +22,8 @@ export function register(lx) {
     const res = await httpFetch("https://nmobi.kuwo.cn/mobi.s?f=web&user=0&source=kwplayerhd_ar_4.3.0.8_tianbao_T1A_qirui.apk&type=convert_url_with_sign&rid=" + songmid + "&br=" + br, {
       method: "GET", timeout: 6000
     });
-    const d = res.body;
-    if (d && d.code === 200 && d.data && d.data.url) return d.data.url;
-    if (d && d.code === 200 && d.data && d.data.surl) return d.data.surl;
-    return null;
+    // Keep the status and preview flag until the host-facing adapter classifies the response.
+    return res.body;
   };
 
   on(EVENT_NAMES.request, ({ action, source, info }) => {

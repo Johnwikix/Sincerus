@@ -111,7 +111,7 @@ internal sealed class JintPluginRuntimePool : IDisposable
         using var scope = CancellationTokenSource.CreateLinkedTokenSource(
             token, connectionContext.Retirement, payload.Retirement, _stopping);
         token = scope.Token;
-        string executionHash = payload.Descriptor.ExecutionHash ?? payload.Descriptor.ContentHash ?? string.Empty;
+        string executionHash = payload.Descriptor.ExecutionHash ?? throw new WebDavException("PluginInvalid");
         string probeKey = $"{pluginId}|{executionHash}";
         string bucketKey = lane == PluginExecutionLane.Interactive ? pluginId + "#interactive" : pluginId + "#background";
 
@@ -244,9 +244,9 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 var ctxObj = BuildContextObject(engine, payload, connectionContext, pendingOps, () => Interlocked.Increment(ref subRequestCount), invocationCts.Token);
                 string inputJson = System.Text.Json.JsonSerializer.Serialize(envelope, SourcePluginJsonContext.Default.PluginInvocationEnvelope);
                 JsValue inputJs = new JsonParser(engine).Parse(inputJson);
-                if (payload.Descriptor.SchemaVersion >= 3 && exportName == "browse")
+                if (exportName == "browse")
                 {
-                    // V3 distinguishes the root and first page from real opaque identifiers.
+                    // Distinguish the root and first page from real opaque identifiers.
                     if (envelope.NodeId is null) inputJs.AsObject().Set("nodeId", JsValue.Null, true);
                     if (envelope.Cursor is null) inputJs.AsObject().Set("cursor", JsValue.Null, true);
                 }
@@ -405,7 +405,6 @@ internal sealed class JintPluginRuntimePool : IDisposable
         var ctx = new JsObject(engine);
 
         string configJson = SourceConfigJson.SerializeStringMap(connectionContext.Config);
-        ctx.FastSetDataProperty("supportsPlaybackErrors", JsBoolean.True);
         ctx.FastSetDataProperty("config", new JsonParser(engine).Parse(configJson));
         ctx.FastSetDataProperty("baseUri", new JsString(connectionContext.Source.BaseUri ?? string.Empty));
         ctx.FastSetDataProperty("deviceId", new JsString(connectionContext.DeviceId));

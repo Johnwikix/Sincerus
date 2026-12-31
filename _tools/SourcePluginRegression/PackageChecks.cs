@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -76,14 +75,8 @@ internal static class PackageChecks
             Check(Scan(manifest, script).Status == MusicSourceProviderStatus.ManifestInvalid, "D02 rejects " + label);
 
         foreach (int schema in new[] { 1, 2 })
-        {
-            var text = Manifest(schema: schema);
-            var legacy = Scan(text, "export function probe() {}");
-            string expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-                text + "/source.js\nexport function probe() {}")));
-            Check(legacy.Status == MusicSourceProviderStatus.Ready && legacy.Layout == null &&
-                legacy.ExecutionHash == null && legacy.ContentHash == expected, $"D02 v{schema} original hash and optional exports");
-        }
+            Reject($"schema {schema}", Manifest(null, schema: schema));
+        Reject("missing schema", Manifest().Replace("\"schemaVersion\":3,", ""));
 
         var descriptor = Scan();
         Check(descriptor is { SchemaVersion: 3, Layout: DiscoverLayout { IsValid: true },
@@ -97,7 +90,38 @@ internal static class PackageChecks
         Reject("premature minimum", Manifest().Replace("1.5.0", "1.4.9"));
         Reject("case-colliding manifest fields", Manifest().Replace("{\"schemaVersion\"", "{\"ID\":\"other\",\"schemaVersion\""));
         Reject("duplicate schema downgrade", Manifest().Replace("Version\":3", "Version\":3,\"SchemaVersion\":2"));
-        Reject("non-demand schema", Manifest().Replace("ondemand", "catalog"));
+        foreach (string mode in new[] { "tree", "catalog" })
+        {
+            string manifest = Manifest(null, "").Replace("ondemand", mode);
+            string enumerate = mode == "tree" ? "listDirectory" : "enumerateCatalog";
+            string script = "export function probe() {}" + (mode == "tree" ? Program.TreeExports : Program.CatalogExports);
+            Check(Scan(manifest, script) is { Status: MusicSourceProviderStatus.Ready, ExecutionHash: not null, Layout: null },
+                "D02 native " + mode);
+            foreach (string required in new[] { "authenticate", "probe", enumerate, "resolveStream" })
+                Reject(mode + " missing " + required, manifest, script.Replace(required, "other"));
+            Reject(mode + " with custom UI", Manifest(caps: "").Replace("ondemand", mode), script);
+        }
+        string resolver = Manifest(null, "").Replace("ondemand", "resolver");
+        const string resolve = "export function probe() {} export function resolveByMetadata() {}";
+        Check(Scan(resolver, resolve).Status == MusicSourceProviderStatus.Ready, "D02 standalone resolver");
+        Reject("resolver missing probe", resolver, resolve.Replace("probe", "other"));
+        Reject("resolver missing metadata export", resolver, Script);
+        Reject("declared resolver without metadata export", Manifest(caps: "\"searchTracks\":true,\"urlResolver\":true"));
+        const string picker = """
+            {"schemaVersion":3,"minHostVersion":"1.5.0","id":"package.fixture","entry":"source.js",
+             "name":{"default":"Picker"},"catalogMode":"ondemand",
+             "permissions":{"hosts":["127.0.0.1"],"allowPrivateNetwork":true},
+             "configFields":[{"key":"userId","type":"text","label":{"default":"User"}},
+                             {"key":"pairingKey","type":"secret","label":{"default":"Pairing"}}],
+             "capabilities":{"onDemand":{"searchTracks":true,"nativePlaylistPicker":true}}}
+            """;
+        Check(Scan(picker) is { Status: MusicSourceProviderStatus.Ready, Capabilities.EffectiveOnDemand.NativePlaylistPicker: true },
+            "D02 native playlist picker is declared in the manifest");
+        Reject("picker without private networking", picker.Replace("\"allowPrivateNetwork\":true", "\"allowPrivateNetwork\":false"));
+        Reject("picker without loopback", picker.Replace("127.0.0.1", "example.test"));
+        Reject("picker without user identity", picker.Replace("userId", "other"));
+        Reject("picker with plain pairing field", picker.Replace("secret", "text"));
+        Reject("picker in resolver", picker.Replace("ondemand", "resolver").Replace("\"searchTracks\":true,", ""), resolve);
         Reject("resolver-only", Manifest(caps: "\"urlResolver\":true"));
         Reject("missing probe", Manifest(), Script.Replace("probe", "noProbe"));
         Reject("missing search", Manifest(), Script.Replace("search", "noSearch"));
@@ -195,18 +219,11 @@ internal static class PackageChecks
         p.Write(script: Script + "\nexport const fixed=1;");
         Check(scanner.Scan(p.Root).Payloads.Count == 1, "D03 new execution hash permits fixed script");
         p.Write(Manifest(schema: 2));
-        string legacy = scanner.Scan(p.Root).Payloads[Id].Descriptor.ContentHash!;
-        Check(state.IsQuarantined(Id, hash, out _), "D03 downgrade does not erase v3 quarantine");
-        state.Quarantine(Id, legacy, "legacy crash");
-        p.Write(script: Script + "\nexport const fixed=2;");
+        Check(scanner.Scan(p.Root).Descriptors.Single().Status == MusicSourceProviderStatus.ManifestInvalid &&
+            state.IsQuarantined(Id, hash, out _), "D03 rejected downgrade preserves execution quarantine");
+        p.Write();
         Check(scanner.Scan(p.Root).Descriptors.Single().Status == MusicSourceProviderStatus.Quarantined,
-            "D03 unresolved legacy quarantine blocks blind upgrade");
-        p.Write(Manifest(schema: 2));
-        Check(scanner.Scan(p.Root).Descriptors.Single().Status == MusicSourceProviderStatus.Quarantined,
-            "D03 matching old package remains blocked and identifies its original script");
-        p.Write(script: Script + "\nexport const fixed=2;");
-        Check(scanner.Scan(p.Root).Payloads.Count == 1 && state.IsQuarantined(Id, legacy, out _),
-            "D03 verified migration only releases different code and retains legacy record");
+            "D03 reinstalling unchanged code cannot clear its quarantine");
     }
 
     private static async Task AcrossLayoutsAsync(Package p)
@@ -498,10 +515,9 @@ internal static class PackageChecks
             await ExpectFailureAsync(unapproved.AuthenticateAsync(context, default), "PluginPermissionChanged");
             Check(changed.Count > 1, "D03 permission expansion blocks execution before session creation");
             p.Write(Manifest(schema: 2));
-            await UntilAsync(() => registry.TryGetDescriptor(Id)?.SchemaVersion == 2);
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.Status == MusicSourceProviderStatus.ManifestInvalid);
             source.ApprovedPermissionsHash = "";
-            Check(registry.GetSourceHealth(source) == SourcePluginHealthState.Ready &&
-                registry.TryGetDescriptor(Id)!.Layout is null, "D03 v2 reinstall restores old approval rules without custom UI");
+            Check(registry.TryGetPluginProvider(Id) is null, "D03 rejected downgrade removes the previous activation");
             p.Write(script: deferred);
             await UntilAsync(() => registry.TryGetDescriptor(Id)?.ContentHash == installed.ContentHash);
             var restored = registry.TryGetDescriptor(Id)!;

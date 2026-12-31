@@ -63,8 +63,8 @@ public sealed partial class DiscoverViewModel
 
         var source = new WebDavSource { Id = 42 };
         SelectedSource = (source, new(SearchArtists: true));
-        UpdateSearchSuggestions("legacy");
-        if (_suggestionCts is not null) throw new Exception("Legacy source started a suggestion request.");
+        UpdateSearchSuggestions("unavailable");
+        if (_suggestionCts is not null) throw new Exception("Source without suggestion support started a request.");
 
         SelectedSource = (source, new(SearchArtists: true, Suggest: true));
         UpdateSearchSuggestions("d");

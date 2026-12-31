@@ -185,7 +185,6 @@ public sealed partial class DiscoverViewModel
                 foreach (var entry in entries)
                     SourceOptions.Add(new(entry.Source.Id, entry.Source.Name, entry.Descriptor.Capabilities.EffectiveOnDemand, entry.Source)
                     {
-                        SchemaVersion = entry.Descriptor.SchemaVersion,
                         Layout = entry.Descriptor.Layout as Services.SourcePlugins.DiscoverLayout,
                         Stamp = Services.SourceStamp.Capture(entry.Source, entry.Descriptor)
                     });
@@ -357,8 +356,7 @@ public sealed partial class DiscoverViewModel
     {
         var option = SourceOptions.FirstOrDefault(o => o.SourceId == source.Id);
         // Browsing can return a real album even when the plugin has no album search.
-        bool albums = option is not null && (option.SchemaVersion >= 3
-            ? option.Capabilities.HasCollectionExport : option.Capabilities.SearchAlbums);
+        bool albums = option?.Capabilities.HasCollectionExport == true;
         var rows = _presenter.Map(source, items, albums, IsPinned);
         // Layout fallback may remap old data while a catalog refresh waits for the dispatcher.
         // Its authority can never be newer than the original source list.

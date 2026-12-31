@@ -80,49 +80,49 @@ internal sealed partial class SourcePluginScanner
         }
     }
 
-    // Inspect the envelope before case-insensitive legacy binding, including schemaVersion downgrade collisions.
+    // Reject duplicate keys before binding, including case variants of the same name.
     private static SourcePluginManifest? ParseManifest(byte[] bytes, out ReadOnlyMemory<byte> ui)
     {
         ui = default;
         ReadOnlySpan<byte> json = StripUtf8Bom(bytes);
         var reader = new Utf8JsonReader(json);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool duplicate = false, version3 = false;
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) throw new JsonException();
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             string name = reader.GetString()!;
-            duplicate |= !names.Add(name);
-            if (!reader.Read()) throw new JsonException();
-            if (name.Equals("schemaVersion", StringComparison.OrdinalIgnoreCase) &&
-                reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int version) && version == 3)
-                version3 = true;
+            if (!names.Add(name) || !reader.Read()) throw new JsonException();
             int start = (int)reader.TokenStartIndex;
             reader.Skip();
             if (name.Equals("ui", StringComparison.OrdinalIgnoreCase))
                 ui = bytes.AsMemory(bytes.Length - json.Length + start, (int)reader.BytesConsumed - start);
         }
-        if (version3 && duplicate) throw new JsonException();
         return JsonSerializer.Deserialize(json, SourcePluginJsonContext.Default.SourcePluginManifest);
     }
 
-    private static bool CheckExports(IReadOnlySet<string> exports, ref MusicSourceProviderCapabilities capabilities)
+    private static bool CheckExports(SourceCatalogMode mode, IReadOnlySet<string> exports,
+        ref MusicSourceProviderCapabilities capabilities)
     {
         var caps = capabilities.EffectiveOnDemand;
+        if (!exports.Contains("probe") || (caps.UrlResolver && !exports.Contains("resolveByMetadata"))) return false;
+        if (mode == SourceCatalogMode.Resolver) return true;
+        if (!exports.Contains("resolveStream")) return false;
+        if (mode is SourceCatalogMode.Tree or SourceCatalogMode.Catalog)
+            return exports.Contains("authenticate") &&
+                exports.Contains(mode == SourceCatalogMode.Tree ? "listDirectory" : "enumerateCatalog");
+
         bool search = exports.Contains("search");
-        if (!exports.Contains("probe") || !exports.Contains("resolveStream") ||
-            (caps.Browse && !exports.Contains("browse")) ||
-            (caps.HasSearch && !search) ||
-            ((caps.SearchArtists || caps.SearchAlbums || caps.SearchPlaylists) && !exports.Contains("getCollection")) ||
-            (!caps.Browse && !search)) return false;
+        if ((caps.Browse && !exports.Contains("browse")) ||
+            (caps.Suggest && !exports.Contains("suggest")) ||
+            ((caps.HasSearch || !caps.Browse) && !search) ||
+            ((caps.SearchArtists || caps.SearchAlbums || caps.SearchPlaylists) && !exports.Contains("getCollection")))
+            return false;
         capabilities = capabilities with
         {
             OnDemand = caps with
             {
                 SearchRadio = caps.LiveStreams && search,
-                HasCollectionExport = exports.Contains("getCollection"),
-                HasPlaylistPickerExport = exports.Contains("openPlaylistPicker"),
-                HasNativePlaylistPickerExport = exports.Contains("nativePlaylistPicker")
+                HasCollectionExport = exports.Contains("getCollection")
             }
         };
         return true;
@@ -144,7 +144,7 @@ internal sealed partial class SourcePluginScanner
     }
 
     private static (string Content, string Execution) ComputeHashes(Package package, string id, string entry,
-        bool schema3, bool hasUi)
+        bool hasUi)
     {
         using var content = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var execution = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -152,24 +152,14 @@ internal sealed partial class SourcePluginScanner
         Append(execution, "plugin", id, []);
         Append(execution, "entry", entry, []);
         byte[] manifest = NormalizeSourceTextBytes(package.Manifest);
-        if (schema3)
-        {
-            content.AppendData("source-package-v3\0"u8);
-            Append(content, "manifest", ManifestName, manifest);
-        }
-        else content.AppendData(manifest);
+        content.AppendData("source-package-v3\0"u8);
+        Append(content, "manifest", ManifestName, manifest);
         foreach (var (key, bytes) in package.Scripts)
         {
             Append(execution, "script", key, bytes);
-            if (schema3) Append(content, "script", key, bytes);
-            else
-            {
-                // Preserve the v1/v2 byte stream, including the leading slash and newline separator.
-                content.AppendData(Encoding.UTF8.GetBytes(key + "\n"));
-                content.AppendData(bytes);
-            }
+            Append(content, "script", key, bytes);
         }
-        if (schema3 && hasUi)
+        if (hasUi)
         {
             if (package.Layout is { } layout) Append(content, "ui", UiName, NormalizeSourceTextBytes(layout));
             else Append(content, package.LayoutTooLarge ? "oversize" : "missing", UiName, []);

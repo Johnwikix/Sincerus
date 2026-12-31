@@ -66,8 +66,6 @@ internal interface IOnDemandSourceProvider : IMusicSourceProvider
     Task<OnDemandCollectionResult> GetCollectionAsync(
         CatalogSession session, string kind, string collectionId, string? cursor, int pageSize, CancellationToken token);
     Task<OnDemandItem?> GetTrackAsync(CatalogSession session, string trackId, CancellationToken token);
-    Task OpenPlaylistPickerAsync(CatalogSession session, string trackId, CancellationToken token)
-        => throw new WebDavException("SourceUnavailable");
     Task<ResolvedMediaStream> ResolveStreamAsync(
         CatalogSession session,
         string trackId,

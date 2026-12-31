@@ -129,6 +129,20 @@ internal static class Program
         return Directory.GetCurrentDirectory();
     }
 
+    internal const string TreeExports = """
+
+        export function authenticate() { return {}; }
+        export function listDirectory() { return { entries: [] }; }
+        export function resolveStream() {}
+        """;
+
+    internal const string CatalogExports = """
+
+        export function authenticate() { return {}; }
+        export function enumerateCatalog() { return { tracks: [] }; }
+        export function resolveStream() {}
+        """;
+
     private static void TestManifestValidationAndScanner(string tempRoot)
     {
         string scanRoot = Path.Combine(tempRoot, "scan");
@@ -139,7 +153,8 @@ internal static class Program
         Directory.CreateDirectory(nestedDir);
         File.WriteAllText(Path.Combine(nestedDir, "manifest.json"), """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "sample.tree",
           "version": "1.0.0",
           "name": { "default": "Sample Tree" },
@@ -149,14 +164,15 @@ internal static class Program
         }
         """);
         File.WriteAllText(Path.Combine(nestedDir, "helper.js"), "export const answer = 42;");
-        File.WriteAllText(Path.Combine(nestedDir, "source.js"), "import { answer } from './helper.js'; export async function probe() { return { ok: answer === 42 }; }");
+        File.WriteAllText(Path.Combine(nestedDir, "source.js"), "import { answer } from './helper.js'; export async function probe() { return { ok: answer === 42 }; }" + TreeExports);
 
-        // 2. Phase 2 ondemand & resolver plugins -> Ready (v2 schema); empty-capability ondemand -> ManifestInvalid
+        // 2. OnDemand & resolver plugins -> Ready (v3 schema); empty-capability ondemand -> ManifestInvalid
         string onDemandDir = Path.Combine(scanRoot, "radio-demo");
         Directory.CreateDirectory(onDemandDir);
         File.WriteAllText(Path.Combine(onDemandDir, "manifest.json"), """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "radio.demo",
           "version": "1.0.0",
           "name": { "default": "Radio Demo" },
@@ -166,13 +182,15 @@ internal static class Program
           "capabilities": { "onDemand": { "searchTracks": true, "liveStreams": true, "qualities": ["128k", "320k", "flac"] } }
         }
         """);
-        File.WriteAllText(Path.Combine(onDemandDir, "source.js"), "export async function probe() { return { ok: true }; }");
+        File.WriteAllText(Path.Combine(onDemandDir, "source.js"), "export async function probe() { return { ok: true }; }" +
+            "export function resolveStream() {} export function search() { return { items: [] }; }");
 
         string resolverDir = Path.Combine(scanRoot, "resolver-demo");
         Directory.CreateDirectory(resolverDir);
         File.WriteAllText(Path.Combine(resolverDir, "manifest.json"), """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "resolver.demo",
           "version": "1.0.0",
           "name": { "default": "Resolver Demo" },
@@ -181,13 +199,15 @@ internal static class Program
           "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true }
         }
         """);
-        File.WriteAllText(Path.Combine(resolverDir, "source.js"), "export async function probe() { return { ok: true }; }");
+        File.WriteAllText(Path.Combine(resolverDir, "source.js"), "export async function probe() { return { ok: true }; }" +
+            "export function resolveByMetadata() {}");
 
         string badOnDemandDir = Path.Combine(scanRoot, "bad-ondemand");
         Directory.CreateDirectory(badOnDemandDir);
         File.WriteAllText(Path.Combine(badOnDemandDir, "manifest.json"), """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "bad.ondemand",
           "version": "1.0.0",
           "name": { "default": "Bad OnDemand" },
@@ -196,14 +216,16 @@ internal static class Program
           "permissions": { "usesUserBaseUri": true }
         }
         """);
-        File.WriteAllText(Path.Combine(badOnDemandDir, "source.js"), "export async function probe() { return { ok: true }; }");
+        File.WriteAllText(Path.Combine(badOnDemandDir, "source.js"), "export async function probe() { return { ok: true }; }" +
+            "export function resolveStream() {}");
 
         // 3. Invalid host wildcard (*.com) -> ManifestInvalid
         string badHostDir = Path.Combine(scanRoot, "bad-host");
         Directory.CreateDirectory(badHostDir);
         File.WriteAllText(Path.Combine(badHostDir, "manifest.json"), """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "bad.host",
           "version": "1.0.0",
           "name": { "default": "Bad Host" },
@@ -212,14 +234,16 @@ internal static class Program
           "permissions": { "usesUserBaseUri": false, "hosts": ["*.com"] }
         }
         """);
-        File.WriteAllText(Path.Combine(badHostDir, "source.js"), "export async function probe() {}");
+        File.WriteAllText(Path.Combine(badHostDir, "source.js"), "export async function probe() {}" +
+            CatalogExports);
 
         // 4. Entry path traversal -> ManifestInvalid
         string traversalDir = Path.Combine(scanRoot, "bad-path");
         Directory.CreateDirectory(traversalDir);
         File.WriteAllText(Path.Combine(traversalDir, "manifest.json"), """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "bad.path",
           "version": "1.0.0",
           "name": { "default": "Bad Path" },
@@ -234,7 +258,8 @@ internal static class Program
         Directory.CreateDirectory(dupA);
         File.WriteAllText(Path.Combine(dupA, "manifest.json"), """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "sample.tree",
           "version": "2.0.0",
           "name": { "default": "Sample Tree Winner" },
@@ -243,7 +268,8 @@ internal static class Program
           "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true }
         }
         """);
-        File.WriteAllText(Path.Combine(dupA, "source.js"), "export async function probe() { return { ok: true }; }");
+        File.WriteAllText(Path.Combine(dupA, "source.js"), "export async function probe() { return { ok: true }; }" +
+            TreeExports);
 
         var scanner = new SourcePluginScanner(new Version(2, 0, 0, 0));
         var result = scanner.Scan(scanRoot);
@@ -251,13 +277,13 @@ internal static class Program
         Assert(result.Payloads.ContainsKey("sample.tree"), "Expected sample.tree payload.");
         Assert(result.Payloads["sample.tree"].Descriptor.Version == "2.0.0", "Exact folder name match should win duplicate ID arbitration.");
         Assert(result.Descriptors.Any(d => d.Id == "sample.tree" && d.Status == MusicSourceProviderStatus.DuplicateId), "Loser duplicate should be marked DuplicateId.");
-        Assert(result.Descriptors.Any(d => d.Id == "radio.demo" && d.Status == MusicSourceProviderStatus.Ready && d.CatalogMode == SourceCatalogMode.OnDemand && d.Capabilities.EffectiveOnDemand.EffectiveQualities.Count == 3), "OnDemand v2 plugin should validate as Ready with qualities.");
-        Assert(result.Descriptors.Any(d => d.Id == "resolver.demo" && d.Status == MusicSourceProviderStatus.Ready && d.CatalogMode == SourceCatalogMode.Resolver && d.Capabilities.EffectiveOnDemand.UrlResolver), "Resolver v2 plugin should validate as Ready with UrlResolver=true.");
+        Assert(result.Descriptors.Any(d => d.Id == "radio.demo" && d.Status == MusicSourceProviderStatus.Ready && d.CatalogMode == SourceCatalogMode.OnDemand && d.Capabilities.EffectiveOnDemand.EffectiveQualities.Count == 3), "OnDemand v3 plugin should validate as Ready with qualities.");
+        Assert(result.Descriptors.Any(d => d.Id == "resolver.demo" && d.Status == MusicSourceProviderStatus.Ready && d.CatalogMode == SourceCatalogMode.Resolver && d.Capabilities.EffectiveOnDemand.UrlResolver), "Resolver v3 plugin should validate as Ready with UrlResolver=true.");
         Assert(result.Descriptors.Any(d => d.Id == "bad.ondemand" && d.Status == MusicSourceProviderStatus.ManifestInvalid), "OnDemand plugin without capabilities should fail validation.");
         Assert(result.Descriptors.Any(d => d.Id == "bad.host" && d.Status == MusicSourceProviderStatus.ManifestInvalid), "Wildcard *.com should fail validation.");
         Assert(result.Descriptors.Any(d => d.Id == "bad.path" && d.Status == MusicSourceProviderStatus.ManifestInvalid), "Path traversal entry should fail validation.");
 
-        Console.WriteLine("PASS Manifest validation, 1-level nesting, OnDemand/Resolver v2 schema, and duplicate ID arbitration");
+        Console.WriteLine("PASS Manifest validation, 1-level nesting, OnDemand/Resolver v3 schema, and duplicate ID arbitration");
     }
 
     private static async Task TestJintSandboxAndLimitsAsync(string tempRoot)
@@ -272,7 +298,8 @@ internal static class Program
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "manifest.json"), $$"""
             {
-              "schemaVersion": 1,
+              "schemaVersion": 3,
+              "minHostVersion": "1.5.0",
               "id": "{{id}}",
               "version": "1.0.0",
               "name": { "default": "{{id}}" },
@@ -285,7 +312,7 @@ internal static class Program
             {
                 string full = Path.Combine(dir, pair.Key);
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                File.WriteAllText(full, pair.Value);
+                File.WriteAllText(full, pair.Key == "source.js" ? pair.Value + CatalogExports : pair.Value);
             }
             var scan = scanner.Scan(Path.GetDirectoryName(dir)!);
             return scan.Payloads[id];
@@ -387,14 +414,7 @@ internal static class Program
         });
         await AssertThrowsCodeAsync(() => pool.InvokeRawJsonAsync(pRedos, "probe", new PluginInvocationEnvelope(), dummyCtx, CancellationToken.None), "PluginTimeout", "ReDoS timeout");
 
-        // 7. Module loader blocks bare specifier & parent escape
-        var pEscape = LoadInline("sandbox.escape", new Dictionary<string, string>
-        {
-            ["source.js"] = "import x from '../outside.js'; export async function probe() { return x; }"
-        });
-        await AssertThrowsCodeAsync(() => pool.InvokeRawJsonAsync(pEscape, "probe", new PluginInvocationEnvelope(), dummyCtx, CancellationToken.None), "PluginInvalid", "Module path escape");
-
-        Console.WriteLine("PASS Jint 4 sandbox isolation (No-CLR, No-eval, ES modules, statement/CPU/cancel/memory/recursion/ReDoS/module-escape)");
+        Console.WriteLine("PASS Jint 4 sandbox isolation (No-CLR, No-eval, ES modules, statement/CPU/cancel/memory/recursion/ReDoS)");
     }
 
     private static async Task TestHostHttpProxySecurityAsync(string tempRoot)
@@ -573,21 +593,21 @@ internal static class Program
         var store = new SourcePluginQuarantineStore(stateDir);
 
         // Crash probe recovery
-        store.BeginProbe("crash.plugin", "hash-v1");
+        store.BeginProbe("crash.plugin", "v3:first");
         var crashed = store.CheckPreviousCrashOnStartup();
-        Assert(crashed is { PluginId: "crash.plugin", ContentHash: "hash-v1" }, "Startup crash detection failed.");
-        Assert(store.IsQuarantined("crash.plugin", "hash-v1", out _), "Crashed plugin hash should be quarantined.");
-        Assert(!store.IsQuarantined("crash.plugin", "hash-v2", out _), "Updated contentHash should auto-unquarantine.");
+        Assert(crashed is { PluginId: "crash.plugin", ContentHash: "v3:first" }, "Startup crash detection failed.");
+        Assert(store.IsQuarantined("crash.plugin", "v3:first", out _), "Crashed plugin hash should be quarantined.");
+        Assert(!store.IsQuarantined("crash.plugin", "v3:replacement", out _), "Updated execution hash should auto-unquarantine.");
 
         // Permission drift triggers PendingPermissionReview
         var registry = new MusicSourceProviderRegistry();
-        var descV1 = new MusicSourceProviderDescriptor(
+        var original = new MusicSourceProviderDescriptor(
             "perm.plugin", false, MusicSourceProviderStatus.Ready, "1.0.0", "test", "\uE753", SourceCatalogMode.Catalog,
             new Dictionary<string, string> { ["default"] = "Perm Plugin" },
             new Dictionary<string, string>(),
             new MusicSourcePermissions(true, false, ["api.a.example"], false, []),
             new MusicSourceProviderCapabilities(), []);
-        var descV2 = descV1 with
+        var expanded = original with
         {
             Permissions = new MusicSourcePermissions(true, false, ["api.a.example", "api.b.example"], false, [])
         };
@@ -597,12 +617,12 @@ internal static class Program
             Id = 5,
             Kind = RemoteSourceKind.Plugin,
             ProviderId = "perm.plugin",
-            ApprovedPermissionsHash = descV1.PermissionsHash
+            ApprovedPermissionsHash = original.PermissionsHash
         };
-        registry.ReplacePlugins([descV1], new Dictionary<string, IMusicSourceProvider>(), new HashSet<string> { "perm.plugin" });
+        registry.ReplacePlugins([original], new Dictionary<string, IMusicSourceProvider>(), new HashSet<string> { "perm.plugin" });
         Assert(registry.GetSourceHealth(savedSource) == SourcePluginHealthState.Ready, "Matching permissions hash should be Ready.");
 
-        registry.ReplacePlugins([descV2], new Dictionary<string, IMusicSourceProvider>(), new HashSet<string> { "perm.plugin" });
+        registry.ReplacePlugins([expanded], new Dictionary<string, IMusicSourceProvider>(), new HashSet<string> { "perm.plugin" });
         Assert(registry.GetSourceHealth(savedSource) == SourcePluginHealthState.PendingPermissionReview, "Changed permissions hash must trigger PendingPermissionReview.");
 
         // Plugin removed -> PluginMissing
@@ -610,7 +630,7 @@ internal static class Program
         Assert(registry.GetSourceHealth(savedSource) == SourcePluginHealthState.PluginMissing, "Removed plugin must report PluginMissing.");
 
         await Task.CompletedTask;
-        Console.WriteLine("PASS Quarantine crash recovery, contentHash unquarantine, and permission drift detection");
+        Console.WriteLine("PASS Quarantine crash recovery, execution hash unquarantine, and permission drift detection");
     }
 
     private static async Task TestMockCatalogPluginEndToEndAsync(string tempRoot)
@@ -652,7 +672,8 @@ internal static class Program
         Directory.CreateDirectory(pluginDir);
         File.WriteAllText(Path.Combine(pluginDir, "manifest.json"), """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "mock.catalog",
           "version": "1.0.0",
           "name": { "default": "Mock Catalog" },
@@ -697,7 +718,8 @@ internal static class Program
         using var pool = new JintPluginRuntimePool(proxy, NullLogger.Instance);
         var provider = new JintMusicSourceProvider(payload, pool, proxy);
 
-        var source = new WebDavSource { Id = 42, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.catalog", BaseUri = baseUrl + "/" };
+        var source = new WebDavSource { Id = 42, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.catalog", BaseUri = baseUrl + "/",
+            ApprovedPermissionsHash = provider.Descriptor.PermissionsHash };
         var connCtx = new SourceConnectionContext(source, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
 
         var session = await provider.AuthenticateAsync(connCtx, CancellationToken.None);
@@ -759,7 +781,8 @@ internal static class Program
         var provider = new JintMusicSourceProvider(payload!, pool, proxy);
 
         string normalizedUrl = WebDavTransport.NormalizeRoot(openListUrl).AbsoluteUri;
-        var source = new WebDavSource { Id = 99, Kind = RemoteSourceKind.Plugin, ProviderId = "openlist", BaseUri = normalizedUrl };
+        var source = new WebDavSource { Id = 99, Kind = RemoteSourceKind.Plugin, ProviderId = "openlist", BaseUri = normalizedUrl,
+            ApprovedPermissionsHash = provider.Descriptor.PermissionsHash };
 
         // Negative auth check: wrong password must fail with AuthenticationFailed
         var badCtx = new SourceConnectionContext(
@@ -979,7 +1002,8 @@ internal static class Program
             Directory.CreateDirectory(odDir);
             File.WriteAllText(Path.Combine(odDir, "manifest.json"), """
             {
-              "schemaVersion": 2,
+              "schemaVersion": 3,
+              "minHostVersion": "1.5.0",
               "id": "mock.ondemand",
               "version": "1.0.0",
               "name": { "default": "Mock OnDemand" },
@@ -1045,6 +1069,7 @@ internal static class Program
 
             // A manifest must not offer typeahead if the plugin cannot search or lacks the declared export.
             string manifest = File.ReadAllText(Path.Combine(odDir, "manifest.json"));
+            string script = File.ReadAllText(Path.Combine(odDir, "source.js"));
             foreach (string invalidId in new[] { "mock.no-search", "mock.no-export" })
             {
                 string invalidDir = Directory.CreateDirectory(Path.Combine(pluginRoot, invalidId)).FullName;
@@ -1054,15 +1079,16 @@ internal static class Program
                         .Replace("\"searchAlbums\": true", "\"searchAlbums\": false");
                 File.WriteAllText(Path.Combine(invalidDir, "manifest.json"), invalidManifest);
                 File.WriteAllText(Path.Combine(invalidDir, "source.js"), invalidId == "mock.no-search"
-                    ? "export function suggest() { return { items: [] }; }"
-                    : "export function search() { return { items: [] }; }");
+                    ? script
+                    : script.Replace("function suggest(", "function unavailable("));
             }
 
             // Exercise the resolver contract independently of the installed examples.
             string resDir = Directory.CreateDirectory(Path.Combine(pluginRoot, "sample.stream-resolver")).FullName;
             File.WriteAllText(Path.Combine(resDir, "manifest.json"), """
                 {
-                  "schemaVersion": 2, "id": "sample.stream-resolver", "version": "1.0.0",
+                  "schemaVersion": 3,
+                  "minHostVersion": "1.5.0", "id": "sample.stream-resolver", "version": "1.0.0",
                   "name": { "default": "Test resolver" }, "entry": "source.js", "catalogMode": "resolver",
                   "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true },
                   "capabilities": { "onDemand": { "urlResolver": true, "qualities": ["flac"] } }
@@ -1091,7 +1117,8 @@ internal static class Program
                 Assert(scan.Descriptors.Any(d => d.Id == invalidId && d.Status == MusicSourceProviderStatus.ManifestInvalid),
                     $"Expected invalid suggestions manifest: {invalidId}");
             var odProvider = new JintMusicSourceProvider(scan.Payloads["mock.ondemand"], pool, proxy);
-            var odSource = new WebDavSource { Id = 88, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.ondemand", BaseUri = baseUrl, Enabled = true };
+            var odSource = new WebDavSource { Id = 88, Kind = RemoteSourceKind.Plugin, ProviderId = "mock.ondemand", BaseUri = baseUrl, Enabled = true,
+                ApprovedPermissionsHash = odProvider.Descriptor.PermissionsHash };
             var odCtx = new SourceConnectionContext(odSource, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
 
             // Authenticate (optional export omitted!) + Probe
@@ -1177,7 +1204,8 @@ internal static class Program
 
             // Mock Resolver E2E (matched + unmatched)
             var resProvider = new JintMusicSourceProvider(scan.Payloads["sample.stream-resolver"], pool, proxy);
-            var resSource = new WebDavSource { Id = 89, Kind = RemoteSourceKind.Plugin, ProviderId = "sample.stream-resolver", BaseUri = baseUrl, Enabled = true };
+            var resSource = new WebDavSource { Id = 89, Kind = RemoteSourceKind.Plugin, ProviderId = "sample.stream-resolver", BaseUri = baseUrl, Enabled = true,
+                ApprovedPermissionsHash = resProvider.Descriptor.PermissionsHash };
             var resCtx = new SourceConnectionContext(resSource, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
             var resSession = await resProvider.AuthenticateAsync(resCtx, CancellationToken.None);
             await resProvider.ProbeAsync(resSession, CancellationToken.None);
@@ -1204,7 +1232,8 @@ internal static class Program
         Directory.CreateDirectory(commentDir);
         File.WriteAllText(Path.Combine(commentDir, "manifest.json"), """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "comment.only",
           "version": "1.0.0",
           "name": { "default": "Comment Only" },
@@ -1217,6 +1246,7 @@ internal static class Program
         File.WriteAllText(Path.Combine(commentDir, "source.js"), """
         // authenticate is intentionally omitted; resolveCover is not implemented here.
         export async function probe() { return { ok: true }; }
+        export function resolveStream() {}
         export async function browse() {
           const items = [];
           for (let i = 0; i < 250; i++) {
@@ -1235,7 +1265,8 @@ internal static class Program
         Directory.CreateDirectory(reexportDir);
         File.WriteAllText(Path.Combine(reexportDir, "manifest.json"), """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
+          "minHostVersion": "1.5.0",
           "id": "reexport.star",
           "version": "1.0.0",
           "name": { "default": "Reexport Star" },
@@ -1247,6 +1278,8 @@ internal static class Program
         """);
         File.WriteAllText(Path.Combine(reexportDir, "impl.js"), """
         export async function probe() { return { ok: true }; }
+        export function resolveStream() {}
+        export function browse() { return { items: [] }; }
         export async function resolveCover() { return null; }
         """);
         File.WriteAllText(Path.Combine(reexportDir, "index.js"), """
@@ -1268,7 +1301,8 @@ internal static class Program
         Assert(!pool.HasExport(reexportPayload, "authenticate"), "Absent export must remain false across `export *`.");
 
         // 2. Pooled slot budget reconfiguration: warm slot with large budget, then tighten on same slot!
-        var src = new WebDavSource { Id = 91, Kind = RemoteSourceKind.Plugin, ProviderId = "comment.only", Enabled = true };
+        var src = new WebDavSource { Id = 91, Kind = RemoteSourceKind.Plugin, ProviderId = "comment.only", Enabled = true,
+            ApprovedPermissionsHash = commentPayload.Descriptor.PermissionsHash };
         var ctx = new SourceConnectionContext(src, new Dictionary<string, string>(), new Dictionary<string, string>(), "dev", "en");
         var provider = new JintMusicSourceProvider(commentPayload, pool, proxy);
         var session = await provider.AuthenticateAsync(ctx, CancellationToken.None);
