@@ -12,7 +12,7 @@
     Built-in 4,796 AutoEQ headphone profiles, FIR convolution, and unified local, CUE, WebDAV, Jellyfin &amp; Navidrome library
   </h4>
 
-  <p><sub>Free full-feature trial · One-time purchase on Microsoft Store, no subscription ($5.99 US / ¥24 CN reference)</sub></p>
+  <p><sub>Free full-feature trial · One-time purchase on Microsoft Store, no subscription</sub></p>
 
   <div>
     <img src="https://img.shields.io/badge/Language-C%23-purple" alt="C#">
@@ -30,7 +30,7 @@
 
 <div align="center">
 
-[**🏠 Official Site & User Guide**](https://johnwikix.github.io/sincerus-lightrhymes/en/) | [**✨ Companion DXR Wallpaper: LightRhymes**](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
+[**🏠 Official Site & User Guide**](https://johnwikix.github.io/sincerus-lightrhymes/en/) | [**✨ Companion Live Wallpaper: LightRhymes**](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct) | [**🎬 Promo Video**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 Report Issue**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 
@@ -48,7 +48,7 @@
 
 ## 🔒 Free Trial & Full Version
 
-The Microsoft Store edition offers a free trial with all features enabled. See the Store listing for the trial length. A **one-time purchase** unlocks the full version with automatic Store updates and no subscription (reference price: $5.99 US / ¥700 JP / ¥24 CN — see the Store page for local pricing). GitHub Release and self-built versions continue to play local music for free and include the 1–16 point equalizer, MQA detection & quality badges, loudness normalization, unified preamp, and channel/headphone effects. The following **5 advanced features** require the full version:
+The Microsoft Store edition offers a free trial with all features enabled. See the Store listing for trial length and pricing. A **one-time purchase** unlocks the full version with automatic Store updates and no subscription. GitHub Release and self-built versions continue to play local music for free and include the 1–16 point equalizer, MQA detection & quality badges, loudness normalization, unified preamp, and channel/headphone effects. The following **5 advanced features** require the full version:
 
 - **Convolution correction**: curve editor, WAV impulse response (IR) import, per-output-device binding, and preset management
 - **DSD bitstream output**: DoP and DSD Native
@@ -58,7 +58,7 @@ The Microsoft Store edition offers a free trial with all features enabled. See t
 
 While restricted, your existing settings are never modified or erased — complete the purchase from the DSP/general-settings banner or the About page and your original settings take effect again automatically. Builds obtained outside the Microsoft Store (including compiling from source) cannot verify a Store license and are treated as unlicensed in the same way; use the Microsoft Store version to access the full-version features.
 
-> **Companion App**: Pair Sincerus with **[LightRhymes](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct)**, a Windows live wallpaper app combining native DXR real-time path tracing, synchronized lyrics, and audio-reactive visuals. Both apps work independently or share lyric settings.
+> **Companion App**: Pair Sincerus with **[LightRhymes](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct)**, a Windows live wallpaper app combining real-time ray-traced 3D scenes, synchronized lyrics, and audio-reactive visuals. Both apps work independently or share lyric settings.
 
 ## 🌟 Features
 

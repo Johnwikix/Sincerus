@@ -12,7 +12,7 @@
     内置 4,796 份 AutoEQ 耳机校正与 FIR 卷积，统一管理本地、CUE、WebDAV、Jellyfin、Navidrome 与飞牛音乐
   </h4>
 
-  <p><sub>全功能免费试用 · Microsoft Store 一次性买断无订阅（国区参考价 ¥24 / 美区 $5.99，国区 4.7★ · 59 个评级）</sub></p>
+  <p><sub>全功能免费试用 · Microsoft Store 一次性买断无订阅 · 国区 4.7★（59 个评级）</sub></p>
 
   <div>
     <img src="https://img.shields.io/badge/语言-C%23-purple" alt="C#">
@@ -30,7 +30,7 @@
 
 <div align="center">
 
-[**🏠 官网与使用指南**](https://johnwikix.github.io/sincerus-lightrhymes/) | [**✨ 配套 DXR 动态壁纸 LightRhymes 映律**](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct) | [**🎬 宣传视频**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 反馈问题**](https://github.com/Johnwikix/Sincerus/issues)
+[**🏠 官网与使用指南**](https://johnwikix.github.io/sincerus-lightrhymes/) | [**✨ 配套动态壁纸 LightRhymes 映律**](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct) | [**🎬 宣传视频**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 反馈问题**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 
@@ -48,7 +48,7 @@
 
 ## 🔒 免费试用与完整版
 
-Microsoft Store 版提供全功能免费试用，时长以商店页面为准。试用结束后可**一次性买断完整版**（无订阅；国区参考价 ¥24，美区参考价 $5.99，具体价格与优惠以商店页面为准），自动获取后续更新。GitHub Release 版（含自行构建的版本）可继续免费播放本地音乐，基础播放、1–16 频段均衡器、MQA 识别与音质徽标、响度归一化、统一前级增益、声道和耳机效果等 DSP 功能保持免费。以下 5 项高级功能需完整版：
+Microsoft Store 版提供全功能免费试用，时长与价格以商店页面为准。试用结束后可**一次性买断完整版**（无订阅），自动获取后续更新。GitHub Release 版（含自行构建的版本）可继续免费播放本地音乐，基础播放、1–16 频段均衡器、MQA 识别与音质徽标、响度归一化、统一前级增益、声道和耳机效果等 DSP 功能保持免费。以下 5 项高级功能需完整版：
 
 - **卷积校正**：曲线编辑器、WAV 脉冲响应（IR）导入、按输出设备绑定与预设管理
 - **DSD 位流输出**：DoP 与 DSD Native
@@ -58,7 +58,7 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 受限期间你的原有设置不会被修改或清除；在音效页/通用设置页提示条或「设置 → 关于」页完成购买后，原设置自动恢复生效。非 Microsoft Store 渠道的版本（含自行从源码构建）无法通过商店确认许可，同样按未授权处理；如需使用完整版功能，请通过 Microsoft Store 获取。
 
-> **搭配推荐**：如果你还想把实时路径追踪（DXR）3D 场景、同步歌词和音频可视化搬到桌面壁纸，可以搭配同一工作室的 **[LightRhymes 映律](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct)**，两款应用可独立使用，也能共享歌词设置。
+> **搭配推荐**：如果你还想把实时光追 3D 场景、同步歌词和音频可视化搬到桌面壁纸，可以搭配同一工作室的 **[LightRhymes 映律](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct)**，两款应用可独立使用，也能共享歌词设置。
 
 ## 🌟 核心功能
 
