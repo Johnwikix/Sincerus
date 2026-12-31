@@ -168,9 +168,17 @@ namespace WinUIMusicPlayer.ViewModel.Controls
     public sealed class DspSettingsViewModel(WinUIMusicPlayer.ViewModel.AppViewModel app) : ObservableObject
     {
         public WinUIMusicPlayer.ViewModel.AppViewModel AppViewModel => app;
-        public bool ClubPresetEditable => true;
+        public event Action? QuickPresetOptionsChanged;
+        public int QuickPresetCount { get; private set; } = 9;
+        public void AddAudioPlugin()
+        {
+            QuickPresetCount = 10;
+            QuickPresetIndex = 8;
+            QuickPresetOptionsChanged?.Invoke();
+        }
+        public string QuickPresetName(int index) => index.ToString();
+        public bool CanApplyQuickPreset(int index) => index < QuickPresetCount - 1;
         public bool EffectsActive => true;
-        public bool GraphicEqPresetEditable => true;
         public bool HasCustomPlaybackRate => false;
         public bool MasterEnabled => true;
         public bool PlaybackRateEditable => true;
@@ -178,7 +186,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public string PlaybackRateText => "1x";
         public bool QuickPresetEditable => true;
         public int QuickPresetIndex { get; set; }
-        public bool StereoImagePresetEditable => true;
         public IRelayCommand ToggleMasterCommand { get; } = new RelayCommand(static () => { });
         public static string GetPlaybackRateOptionText(int index) => index.ToString();
         public Task OnViewLoadedAsync(bool trackCorrectionDevices) => Task.CompletedTask;

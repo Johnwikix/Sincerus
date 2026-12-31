@@ -175,6 +175,11 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                 AppSettings.LyricsSourceOrder = state.Preferences.LyricsSourceOrder;
                 if (state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
                 break;
+            case nameof(state.Preferences.Lyrics.OnlineLyricsProviders):
+                AppSettings.OnlineLyricsProviders = state.Preferences.Lyrics.OnlineLyricsProviders;
+                onlineLyrics.CancelAutomaticSearch();
+                if (state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
+                break;
             case nameof(state.Preferences.IsAutoLyricsEnabled):
                 AppSettings.IsAutoLyricsEnabled = state.Preferences.IsAutoLyricsEnabled;
                 if (!state.Preferences.IsAutoLyricsEnabled) onlineLyrics.CancelAutomaticSearch();

@@ -114,7 +114,8 @@ public sealed class BackgroundShaderRegistry
                 continue;
 
             combined.Add(descriptor);
-            if (!map.ContainsKey(descriptor.Id) || descriptor.Status == BackgroundShaderStatus.Ready)
+            // A duplicate may sort before the selected plugin, even when the selected copy is quarantined.
+            if (descriptor.Status != BackgroundShaderStatus.DuplicateId)
                 map[descriptor.Id] = descriptor;
         }
 

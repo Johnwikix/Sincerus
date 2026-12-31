@@ -48,49 +48,6 @@
                     <MenuFlyoutSubItem.Icon>
                         <SymbolIcon Symbol="Audio" />
                     </MenuFlyoutSubItem.Icon>
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 0), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetOriginal')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.StereoImagePresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 1), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetWide')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 2), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetConcertHall')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 3), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetClearVocals')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 4), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetWarmBass')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 5), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetRadio')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.ClubPresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 6), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetClub')}" />
-                    <RadioMenuFlyoutItem
-                        Click="ApplyPreset_Click"
-                        IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 7), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetBright')}" />
-                    <RadioMenuFlyoutItem
-                        IsEnabled="False"
-                        IsChecked="{x:Bind local:PlaybackMoreButton.IsOptionSelected(ViewModel.QuickPresetIndex, 8), Mode=OneWay}"
-                        Text="{x:Bind tools:ToolUtils.GetString('DspQuickPresetCustom')}" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSubItem
                     x:Name="UpsamplingOptions"

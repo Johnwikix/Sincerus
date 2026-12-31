@@ -21,6 +21,9 @@ public sealed partial class ControlAutomationService(AppViewModel app, IpcServic
         var control = query.Control!;
         return window.DispatcherQueue.EnqueueAsync(async () =>
         {
+            var audio = control.Command is "dsp presets" or "dsp preset-apply"
+                ? await AudioPluginCatalog.GetAsync().WaitAsync(token)
+                : AudioPluginCatalog.BuiltIns;
             token.ThrowIfCancellationRequested();
             if (!app.IsInitialized || _quitAccepted) throw new InvalidDataException("not_ready");
             bool engine = app.IsPlaybackEngineReady && ipc.IsConnected;
@@ -37,7 +40,7 @@ public sealed partial class ControlAutomationService(AppViewModel app, IpcServic
                     Program.Session?.Stopping();
                     return new Reply("ok", App: new("stopping", Accepted: true));
                 case "dsp presets":
-                    return new Reply("ok", Dsp: new("live", ControlActions.Presets(AppSettings.Dsp,
+                    return new Reply("ok", Dsp: new("live", ControlActions.Presets(audio, AppSettings.Dsp,
                         AppSettings.SceneEqualizer, PresetRestricted), UserBypass: !AppSettings.Dsp.IsEnabled,
                         ActualBypass: engine && ipc.CurrentDspState is { } dsp ? Bypassed(dsp.State) : null));
                 case "dsp correction-list":
@@ -54,7 +57,7 @@ public sealed partial class ControlAutomationService(AppViewModel app, IpcServic
             {
                 "output current" or "output diagnostics" => new Reply("ok", Output: Present(evidence, control.Command == "output diagnostics")),
                 "output select" => await SelectAsync(control, grant, evidence, token),
-                "dsp preset-apply" or "dsp bypass" or "dsp correction-apply" => await ApplyDspAsync(control, grant, evidence, token),
+                "dsp preset-apply" or "dsp bypass" or "dsp correction-apply" => await ApplyDspAsync(control, grant, evidence, audio, token),
                 _ => throw new InvalidDataException("invalid_arguments")
             };
         });

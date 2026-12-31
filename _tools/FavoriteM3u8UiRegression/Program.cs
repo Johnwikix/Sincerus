@@ -156,6 +156,12 @@ public sealed partial class App : Application
         await OpenMenuAsync(menu, button);
         await WaitUntil(() => db.FavoriteCountReads == 1);
         Check(import.IsEnabled && !export.IsEnabled, "the home-page menu enables import and disables export for empty favorites");
+        var presets = menu.Items.OfType<MenuFlyoutSubItem>().Single(item => item.Name == "QuickPresets");
+        Check(presets.Items.Count == 9 && !presets.Items[^1].IsEnabled, "Custom initially follows the stock quick presets");
+        toolbar.ViewModel.AddAudioPlugin();
+        var options = presets.Items.Cast<RadioMenuFlyoutItem>().ToArray();
+        Check(options.Length == 10 && options[8].IsEnabled && options[8].IsChecked && options.Count(x => x.IsChecked) == 1
+            && !options[^1].IsEnabled, "The open menu reflects a late audio plugin and keeps Custom disabled");
         Check(output.Text == ToolUtils.GetString("OutputDeviceLabel") && !output.IsEnabled && output.Items.Count == 0,
             "the localized output submenu is disabled while its first enumeration is pending");
         var system = new BassOutputDevice { Tag = "Default device [WASAPI Shared]" };

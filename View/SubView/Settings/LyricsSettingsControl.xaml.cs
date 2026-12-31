@@ -27,11 +27,12 @@ namespace WinUIMusicPlayer.View.SubView.Settings
             Unloaded += OnUnloaded;
         }
 
-        private void OnLoaded(object sender, RoutedEventArgs e)
+        private async void OnLoaded(object sender, RoutedEventArgs e)
         {
             _llm.SettingsChanged -= OnLlmSettingsChanged;
             _llm.SettingsChanged += OnLlmSettingsChanged;
             LlmCard.Activate();
+            await ViewModel.LoadLyricsProvidersAsync();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)

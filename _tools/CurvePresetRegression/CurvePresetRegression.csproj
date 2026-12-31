@@ -11,6 +11,9 @@
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../../ViewModel/ConvolutionCurveViewModel*.cs" />
     <Compile Include="../../Model/HeadphoneCatalog.cs" />
+    <Compile Include="../../Model/DspQuickPreset.cs" />
+    <Compile Include="../../Services/AudioPlugins/*.cs" />
+    <None Include="../../docs/AudioPluginSamples/studio/manifest.json" Link="sample-audio.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Model/CurvePreset.cs" />
     <Compile Include="../../Services/CurvePresetFile.cs" />
     <EmbeddedResource Include="../../Libraries/AutoEq/Headphones.tsv" LogicalName="AutoEq.Headphones.tsv" />
@@ -23,6 +26,6 @@
     <Compile Include="../../Utils/EqualizerHelper.cs" />
     <Compile Include="../PlaybackSwitchRegression/EqPresetJsonContext.cs" />
     <Compile Include="../../Model/BassOutputDevice.cs" />
-    <Compile Include="../../ViewModel/Controls/DspSettingsViewModel.DeviceCorrections.cs" />
+    <Compile Include="../../ViewModel/Controls/DspSettingsViewModel*.cs" />
   </ItemGroup>
 </Project>

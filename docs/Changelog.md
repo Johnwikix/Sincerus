@@ -1,3 +1,18 @@
+## 2026-12-31 修复插件兼容性、歌词重试与音效预设同步
+
+- `Services/PluginDirectoryWatchers.cs`、`Services/SourcePlugins`、`Services/Shaders` 在目录改名或文件保留时间戳时仍能热加载。未装完的同 ID 插件不再遮住可用旧版，播放器和命令行均检查新旧两份隔离记录。
+- `Services/Lyrics/LyricsPlugin*.cs`、`LyricsOnlineSearch.cs` 按歌曲身份隔离临时曲目的无结果缓存，避免限流等待触发误熔断，支持日期格式的 Retry-After、UTF-8 BOM 和半秒进位，拒绝本地及单标签主机名。
+- `Model/DspQuickPreset.cs`、`DspSettingsViewModel`、`ControlActions.cs` 同步设置页与播放栏的预设，保留小数宽度，混响限制为单声道或双声道，离线识别旧 Radio 参数。
+- `Model/HeadphoneCatalog.cs` 按有序频率网格单次遍历重采样。
+
+## 2026-12-31 统一插件目录，支持自动歌词来源排序与音效数据包
+
+- `Services/PluginDirectories.cs`、`GeneralSettingsControl.xaml` 在「常规 → 高级」打开统一插件目录，按 Sources、Shaders、Lyrics、Audio 分类。
+- `Services/SourcePlugins`、`Services/Shaders`、`Services/Automation/SavedShaders.cs` 同时扫描新旧目录，保留热加载、原隔离记录及 CLI 只读兼容。
+- `Services/Lyrics`、`LyricsSettingsControl.xaml` 让自动匹配与手动检索共用可排序、可停用的在线来源。声明式插件需用户启用，旧配置保留原顺序，已有自动歌词缓存继续复用。
+- `Services/AudioPlugins`、`Model/HeadphoneCatalog.cs`、`DspSettingsViewModel` 等加载耳机型号、目标曲线、均衡器和快速音效预设，保留内置选项。
+- `docs/PluginGuide.md`、`docs/AudioPluginGuide.md` 说明安装、兼容性和示例。歌词与音效插件文件变更后需重启应用。
+
 ## 2026-12-31 托盘收藏菜单不再重复显示歌名
 
 - `Controls/NotifyIconControl.xaml`、`Utils/BindUtils.cs` 让托盘收藏项只显示操作文案，保留电台固定和收藏状态未知时的提示。其他入口文案不变。

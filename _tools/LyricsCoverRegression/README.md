@@ -9,4 +9,6 @@ HTTP 使用内存响应，不访问真实歌词服务；Music/AppData 和取色�
 加载入口还检查 500 ms 防抖只保留最后一首、立即取消在途请求、忽略迟到缓存／最终结果，以及退出取消待执行的防抖。生产 `LyricsLoader` 在可排队的 UI 同步上下文中运行；实际 Win2D 原生资源生命周期由独立的 `_tools/LyricsRenderRegression` 检查。
 缓存测试验证四种主题/算法组合只加载一次，并测量预热后 1000 次命中的托管分配。
 
+`LyricsPluginChecks` 通过真实 `LyricsOnlineSearch` 与 SQLite 加载[文档中的 LRCLIB 单曲示例](../../docs/LyricsPluginSamples/lrclib-get/manifest.json)和临时插件清单。模拟 HTTP 响应和限流窗口，验证查询参数、限流后恢复、自动搜索顺序、失败回退、中文译文选择、不同在线曲目的无结果缓存隔离、插件更新后重新启用，以及手动搜索期间重排与撤销授权。
+
 这些测试不启动 WinUI，也不执行图像解码。实际页面切换、动画和着色器显示仍需在应用中验证。

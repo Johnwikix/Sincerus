@@ -1,4 +1,4 @@
-<UserControl x:Class="LyricsUiRegression.TestPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:tool="using:WinUIMusicPlayer.Utils" xmlns:controls="using:CommunityToolkit.WinUI.Controls"><StackPanel Padding="20" Spacing="8"><controls:SettingsExpander xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:controls="using:CommunityToolkit.WinUI.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="LyricsFilePriorityExpander" Header="歌词文件优先级" Description="按顺序使用第一个有效的同名歌词文件；翻译优先读取 _Translated.lrc。">
+<UserControl x:Class="LyricsUiRegression.TestPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:tool="using:WinUIMusicPlayer.Utils" xmlns:vm="using:WinUIMusicPlayer.ViewModel" xmlns:controls="using:CommunityToolkit.WinUI.Controls"><StackPanel Padding="20" Spacing="8"><controls:SettingsExpander xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:controls="using:CommunityToolkit.WinUI.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="LyricsFilePriorityExpander" Header="歌词文件优先级" Description="按顺序使用第一个有效的同名歌词文件；翻译优先读取 _Translated.lrc。">
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard Header="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}">
                             <ComboBox x:Name="FirstLyricsFormat" MinWidth="140" MaxWidth="220" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('LyricsPriorityFirst')}" DropDownClosed="OnPriorityDropDownClosed" DropDownOpened="OnPriorityDropDownOpened" ItemsSource="{x:Bind ViewModel.LyricsFormatOptions}" SelectedIndex="{x:Bind ViewModel.FirstLyricsFormatIndex, Mode=TwoWay}" />
@@ -32,24 +32,42 @@
                     </controls:SettingsExpander.Items>
                 </controls:SettingsExpander>
 
-                <Pivot xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Height="300" Padding="0">
-                            <PivotItem>
-                                <PivotItem.Header>
-                                    <TextBlock FontSize="14" Text="歌词" />
-                                </PivotItem.Header>
-                                <TextBox MinHeight="120" Margin="0,4,0,0" AcceptsReturn="True" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto" Text="{x:Bind LyricsEditor.OriginalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AutomationProperties.AutomationId="OriginalInput" />
+                <controls:SettingsExpander xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:controls="using:CommunityToolkit.WinUI.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="OnlineLyricsPriorityExpander" ItemsSource="{x:Bind ViewModel.OnlineLyricsProviders}" Header="在线歌词来源顺序" Description="自动匹配和手动搜索按此顺序查询，优先选用带中文译文的歌词。启用插件后，可能向所示域名发送歌名、歌手、专辑和时长。">
+                    <controls:SettingsExpander.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OnlineLyricsProviderItem">
+                            <controls:SettingsCard Description="{x:Bind Host}" Header="{x:Bind Name}">
+                                <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                                    <Button Width="32" Height="32" Padding="0" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlayListMoveUp')}" Command="{x:Bind MoveUpCommand}" ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('PlayListMoveUp')}">
+                                        <FontIcon FontSize="14" Glyph="" />
+                                    </Button>
+                                    <Button Width="32" Height="32" Padding="0" AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlayListMoveDown')}" Command="{x:Bind MoveDownCommand}" ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('PlayListMoveDown')}">
+                                        <FontIcon FontSize="14" Glyph="" />
+                                    </Button>
+                                    <ToggleSwitch MinWidth="0" AutomationProperties.Name="{x:Bind Name}" IsOn="{x:Bind Enabled, Mode=TwoWay}" OffContent="" OnContent="" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+                        </DataTemplate>
+                    </controls:SettingsExpander.ItemTemplate>
+                </controls:SettingsExpander>
+
+                <Pivot xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="LyricsTabs" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Height="300">
+                            <PivotItem Margin="0">
+                                <PivotItem.Header><TextBlock FontSize="13" Text="歌词" /></PivotItem.Header>
+                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                    <TextBox x:Name="OriginalLyricsInput" Grid.Row="1" VerticalAlignment="Stretch" AcceptsReturn="True" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Text="{x:Bind LyricsEditor.OriginalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="OriginalInput" />
+                                </Grid>
                             </PivotItem>
-                            <PivotItem>
-                                <PivotItem.Header>
-                                    <TextBlock FontSize="14" Text="翻译" />
-                                </PivotItem.Header>
-                                <TextBox MinHeight="120" Margin="0,4,0,0" AcceptsReturn="True" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto" Text="{x:Bind LyricsEditor.TranslationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AutomationProperties.AutomationId="TranslationInput" />
+                            <PivotItem Margin="0">
+                                <PivotItem.Header><TextBlock FontSize="13" Text="翻译" /></PivotItem.Header>
+                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                    <TextBox x:Name="TranslationLyricsInput" Grid.Row="1" VerticalAlignment="Stretch" AcceptsReturn="True" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Text="{x:Bind LyricsEditor.TranslationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="TranslationInput" />
+                                </Grid>
                             </PivotItem>
-                            <PivotItem>
-                                <PivotItem.Header>
-                                    <TextBlock FontSize="14" Text="发音" />
-                                </PivotItem.Header>
-                                <TextBox MinHeight="120" Margin="0,4,0,0" AcceptsReturn="True" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto" Text="{x:Bind LyricsEditor.PronunciationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AutomationProperties.AutomationId="PronunciationInput" />
+                            <PivotItem Margin="0">
+                                <PivotItem.Header><TextBlock FontSize="13" Text="发音" /></PivotItem.Header>
+                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                    <TextBox x:Name="PronunciationLyricsInput" Grid.Row="1" VerticalAlignment="Stretch" AcceptsReturn="True" ScrollViewer.VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Text="{x:Bind LyricsEditor.PronunciationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="PronunciationInput" />
+                                </Grid>
                             </PivotItem>
                         </Pivot>
                         <Button Content="Save test draft" AutomationProperties.AutomationId="SaveDraft" Click="Save_Click"/><TextBlock x:Name="Status" AutomationProperties.AutomationId="Status"/><TextBlock Text="{x:Bind LyricsEditor.Error, Mode=OneWay}"/></StackPanel></UserControl>

@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.SourcePlugins;
 using WinUIMusicPlayer.Services.WebDav;
@@ -49,6 +50,8 @@ internal static class PackageChecks
         Quarantine(new(temp, "quarantine-packages"));
         await AcrossLayoutsAsync(new(temp, "package-versions"));
         await WatchAsync(new(temp, "package-watcher"));
+        await WatchBothRootsAsync(Path.Combine(temp, "legacy-watch"));
+        await VerifyCacheReuseAsync(Path.Combine(temp, "dual-cache"));
     }
 
     private static void Check(bool pass, string label)
@@ -256,6 +259,125 @@ internal static class PackageChecks
         finally { await startup.ShutdownAsync(); }
     }
 
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(7));
+        while (!condition()) await Task.Delay(25, limit.Token);
+    }
+
+    private static async Task VerifyCacheReuseAsync(string temp)
+    {
+        var old = new Package(temp, "SourcePlugins");
+        var current = new Package(temp, Path.Combine("Plugins", "Sources"));
+        old.Write();
+        current.Write(Manifest().Replace(Id, "package.current"));
+        var scanner = new SourcePluginScanner(Host) { LegacyRootDirectory = old.Root };
+        var baseline = scanner.Scan(current.Root);
+        int changes = 0;
+        using var watchers = new PluginDirectoryWatchers(new(current.Root, old.Root), NullLogger.Instance,
+            SourcePluginScanner.MaxPluginFolders, _ => Interlocked.Increment(ref changes));
+        watchers.EnsureActive();
+        for (int i = 0; i < 24; i++)
+            ReplaceAtSameTime(old.UiPath, Layout.Replace("\"q\"", i % 2 == 0 ? "\"a\"" : "\"b\""));
+        await UntilAsync(() => Volatile.Read(ref changes) > 0);
+        await Task.Delay(300);
+        var dirty = watchers.TakeChanges(false, out _);
+        Check(dirty is not null && dirty.SetEquals([old.Folder]), "D03 24 writes coalesced into one dirty package across two roots");
+        var scan = scanner.Scan(current.Root, baseline.SnapshotByFolder, dirtyFolders: dirty);
+        Check(ReferenceEquals(baseline.Payloads["package.current"], scan.Payloads["package.current"]) &&
+            !ReferenceEquals(baseline.Payloads[Id], scan.Payloads[Id]), "D03 only the changed package was re-parsed");
+        watchers.Dispose();
+        int stopped = Volatile.Read(ref changes);
+        File.AppendAllText(current.ScriptPath, "\n");
+        File.AppendAllText(old.ScriptPath, "\n");
+        Directory.Move(old.Root, Path.Combine(temp, "moved"));
+        await Task.Delay(350);
+        Check(Volatile.Read(ref changes) == stopped, "D03 both roots and parents detach after shutdown");
+    }
+
+    private static async Task WatchBothRootsAsync(string temp)
+    {
+        var legacy = new Package(temp, "SourcePlugins");
+        var current = new Package(temp, Path.Combine("Plugins", "Sources"));
+        var registry = new MusicSourceProviderRegistry();
+        var logger = NullLogger<MusicSourcePluginService>.Instance;
+        using var service = new MusicSourcePluginService(registry, logger, current.Root, Host, Directory.GetDirectories, legacy.Root);
+        await service.StartAsync();
+        try
+        {
+            await service.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(Directory.Exists(current.Root) && !Directory.Exists(legacy.Root),
+                "D03 startup creates only the current source directory");
+            legacy.Write();
+            await UntilAsync(() => registry.TryGetPluginProvider(Id) is not null);
+            var before = registry.TryGetDescriptor(Id)!;
+            ReplaceAtSameTime(legacy.UiPath, Layout.Replace("\"q\"", "\"a\""));
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.ContentHash != before.ContentHash);
+            var updated = registry.TryGetDescriptor(Id)!;
+            Check(updated.PluginDirectory == legacy.Folder && updated.ExecutionHash == before.ExecutionHash,
+                "D03 late legacy install and same-time edit reach the correct watcher");
+
+            string hidden = Path.Combine(temp, "old-hidden");
+            Directory.Move(legacy.Root, hidden);
+            await UntilAsync(() => registry.TryGetPluginProvider(Id) is null);
+            Directory.Move(hidden, legacy.Root);
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
+            Check(registry.TryGetDescriptor(Id)?.ContentHash == updated.ContentHash, "D03 root rename detaches and reattaches the legacy watcher");
+
+            var staged = new Package(temp, "staged");
+            staged.Write(Manifest().Replace("Fixture", "Z current"));
+            string renamed = Path.Combine(current.Root, "wrapper");
+            Directory.Move(staged.Folder, renamed);
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == renamed);
+            Check(registry.GetPluginDescriptors().Single(d => d.PluginDirectory == legacy.Folder).Status ==
+                MusicSourceProviderStatus.DuplicateId, "D03 current root wins over an exact legacy folder name");
+            string broken = Path.Combine(renamed, "source.js");
+            File.WriteAllText(broken, "export function broken(");
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
+            Check(registry.TryGetPluginProvider(Id) is not null, "D03 an incomplete copy cannot hide the working legacy package");
+            File.WriteAllText(broken, Script);
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == renamed);
+            Directory.Move(renamed, staged.Folder);
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
+            Check(registry.TryGetDescriptor(Id)?.ContentHash == updated.ContentHash,
+                "D03 removal promotes the intact legacy copy");
+        }
+        finally { await service.ShutdownAsync(); }
+
+        string oldState = Path.Combine(legacy.Root, ".state");
+        var execution = new SourcePluginScanner(Host).Scan(legacy.Root).Payloads[Id].Descriptor.ExecutionHash!;
+        new SourcePluginQuarantineStore(oldState).Quarantine(Id, execution, "legacy crash");
+        current.Write(Manifest().Replace("Fixture", "Z current"));
+        using var restart = new MusicSourcePluginService(registry, logger, current.Root, Host, Directory.GetDirectories, legacy.Root);
+        await restart.StartAsync();
+        try
+        {
+            await restart.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(registry.TryGetDescriptor(Id) is { Status: MusicSourceProviderStatus.Quarantined } blocked &&
+                blocked.PluginDirectory == current.Folder && registry.TryGetPluginProvider(Id) is null,
+                "D03 a current copy of quarantined code retains legacy isolation");
+        }
+        finally { await restart.ShutdownAsync(); }
+
+        current.Write(script: Script + "\n// different execution");
+        string currentState = Path.Combine(current.Root, ".state");
+        string changed = new SourcePluginScanner(Host).Scan(current.Root).Payloads[Id].Descriptor.ExecutionHash!;
+        new SourcePluginQuarantineStore(currentState).BeginProbe(Id, changed);
+        using var both = new MusicSourcePluginService(registry, logger, current.Root, Host, Directory.GetDirectories, legacy.Root);
+        await both.StartAsync();
+        try
+        {
+            await both.WaitForInitialScanAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(both.StartupQuarantinedEntry?.ContentHash == changed && registry.TryGetPluginProvider(Id) is null,
+                "D03 a legacy state folder does not mask a current crash probe");
+            Directory.Move(current.Folder, Path.Combine(temp, "removed"));
+            await UntilAsync(() => registry.TryGetDescriptor(Id)?.PluginDirectory == legacy.Folder);
+            Check(registry.TryGetDescriptor(Id)?.Status == MusicSourceProviderStatus.Quarantined,
+                "D03 removing current package does not bypass legacy quarantine");
+        }
+        finally { await both.ShutdownAsync(); }
+    }
+
     private static async Task WatchAsync(Package p)
     {
         const string deferred = """
@@ -381,12 +503,6 @@ internal static class PackageChecks
             Check(registry.GetSourceHealth(source) == SourcePluginHealthState.PluginMissing, "D03 uninstall retires provider");
         }
         finally { await service.ShutdownAsync(); }
-
-        static async Task UntilAsync(Func<bool> condition)
-        {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(7));
-            while (!condition()) await Task.Delay(25, limit.Token);
-        }
 
         static async Task ExpectFailureAsync(Task task, string code)
         {

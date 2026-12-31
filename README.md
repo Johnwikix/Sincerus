@@ -132,7 +132,7 @@ Microsoft Store 版提供全功能免费试用，时长与价格以商店页面�
 
 - 🌈 **动态着色器背景与逐字歌词**
   - 5 种内置动态着色器背景（流体、PS3 XMB、旋转网格、液态流、波动），按封面取色实时渲染，支持背景光波、雾化等氛围效果，也可使用自定义图片背景
-  - 支持目录式社区 HLSL 背景着色器插件热加载：放入 `Documents\OriginalSoundPlayer\ShaderBackgrounds\` 即可自动识别并在保存后约 300ms 热重载（无缝继承动画时间），支持声明式参数（滑块/开关/选项）、静态纹理、封面与音频响应、预编译 `.cso` 免编译秒开、`auto-sdr` / `native` HDR 映射及异常/GPU TDR 自动隔离；详见[插件编写指南](docs/ShaderBackgroundPluginGuide.md)与[官方示例包](docs/ShaderPluginSamples/)（原「渐变流动」「色彩共振」已迁出为预编译示例插件）
+  - 支持目录式社区 HLSL 背景着色器插件热加载：放入 `Documents\OriginalSoundPlayer\Plugins\Shaders\` 即可自动识别并在保存后约 300ms 热重载（无缝继承动画时间），支持声明式参数（滑块/开关/选项）、静态纹理、封面与音频响应、预编译 `.cso` 免编译秒开、`auto-sdr` / `native` HDR 映射及异常/GPU TDR 自动隔离；详见[插件编写指南](docs/ShaderBackgroundPluginGuide.md)与[官方示例包](docs/ShaderPluginSamples/)（原「渐变流动」「色彩共振」已迁出为预编译示例插件）
   - 播放页支持 HDR 着色器背景、标题和逐字歌词，参考白点与峰值可调，并随显示器的 SDR/HDR 状态切换。支持视差和频谱辉光
   - 播放页逐字歌词动效：逐字点亮、字符浮动与缩放，换行采用流波弹簧、逐行错峰等缓动曲线（可调），歌词字号、颜色与透明度均可自定义
   - 独立桌面歌词窗口：逐字/逐行模式、双行显示（原文+翻译）、描边发光、雾化/飘雪/雨滴特效与自定义配色，锁定不挡操作
@@ -402,7 +402,8 @@ Add-AppxPackage -Register "$layout\AppxManifest.xml"
 应用程序数据存储位置：
 
 - 用户数据：`%userprofile%\documents\OriginalSoundPlayer`
-- 社区着色器插件：`%userprofile%\Documents\OriginalSoundPlayer\ShaderBackgrounds`
+- 所有[插件](docs/PluginGuide.md)统一放在 `%userprofile%\Documents\OriginalSoundPlayer\Plugins` 下。按类型选择 `Lyrics`（自动歌词）、[`Audio`（音效）](docs/AudioPluginGuide.md)、[`Sources`（音乐来源）](docs/MusicSourcePluginGuide.md) 或 [`Shaders`（背景着色器）](docs/ShaderBackgroundPluginGuide.md)。
+- 播放器仍会读取并监听 `OriginalSoundPlayer` 下的 `SourcePlugins` 和 `ShaderBackgrounds`，无需手动迁移。同类型插件 ID 重复时，优先使用新目录中的副本。
 - 响度分析缓存：`%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache`（Store 打包安装时经 MSIX 虚拟化重定向至 `%LOCALAPPDATA%\Packages\<包家族名>\LocalCache\Local\` 下的同名目录）
 
 ### 曲库迁移备份与恢复

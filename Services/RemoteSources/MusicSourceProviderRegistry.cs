@@ -99,7 +99,8 @@ public sealed class MusicSourceProviderRegistry
             if (descriptor.IsBuiltIn || BuiltInSourceProviderIds.IsBuiltIn(descriptor.Id))
                 continue;
             combined.Add(descriptor);
-            if (!map.ContainsKey(descriptor.Id) || descriptor.Status == MusicSourceProviderStatus.Ready)
+            // A duplicate may sort before the selected plugin, even when the selected copy is quarantined.
+            if (descriptor.Status != MusicSourceProviderStatus.DuplicateId)
                 map[descriptor.Id] = descriptor;
         }
 

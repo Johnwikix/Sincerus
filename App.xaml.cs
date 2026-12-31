@@ -21,6 +21,7 @@ using WinUIMusicPlayer.DesktopLyrics;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel;
@@ -223,7 +224,14 @@ namespace WinUIMusicPlayer
                  });
                  services.AddSingleton<WinUIMusicPlayer.Services.Lyrics.LyricsParser>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Lyrics.LyricsRomanizer>(_ => new());
-                 services.AddSingleton<WinUIMusicPlayer.Services.Lyrics.LyricsOnlineSearch>();
+                 services.AddSingleton<LyricsPluginTransport>();
+                 services.AddSingleton(sp =>
+                 {
+                     var transport = sp.GetRequiredService<LyricsPluginTransport>();
+                     return new LyricsProviderCatalog(sp.GetRequiredService<LrcService>(), PluginDirectories.Lyrics,
+                         transport.GetAsync, sp.GetRequiredService<ILogger<LyricsProviderCatalog>>(), transport.IsThrottled);
+                 });
+                 services.AddSingleton<LyricsOnlineSearch>();
                  services.AddSingleton<LyricsRefreshService>();
                  services.AddSingleton<IpcService>();
                  services.AddSingleton<LicenseService>();

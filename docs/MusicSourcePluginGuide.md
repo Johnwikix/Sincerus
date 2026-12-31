@@ -4,22 +4,24 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
 
 ## 1. 安装与热重载
 
-1. 打开播放器的「音乐来源」页，点击右上角「添加来源」→「打开来源插件目录」（默认路径为 `%USERPROFILE%\Documents\OriginalSoundPlayer\SourcePlugins\`）。
+1. 打开播放器的「音乐来源」页，点击右上角「添加来源」→「打开来源插件目录」（默认路径为 `%USERPROFILE%\Documents\OriginalSoundPlayer\Plugins\Sources\`）。
 2. 将插件文件夹直接放入该目录（支持直接解压出的一层嵌套目录），无需重启应用，300ms 防抖后自动扫描加载。
 3. 官方参考示例见：
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
    - [LX · 酷我音乐（杰翔）](./SourcePluginSamples/lx-online/)（`ondemand`，包 v3）：四个首页分区、四类检索与联想、分页和三类集合详情。布局由 [ui.json](./SourcePluginSamples/lx-online/ui.json) 声明。普通 LX 脚本单独导入时没有这些目录和布局能力。
 
+旧目录 `文档\OriginalSoundPlayer\SourcePlugins` 仍会被扫描和监听。新旧目录中出现同一插件 ID 且两者均可用时，`Plugins\Sources` 优先，删除新版后会重新选用旧副本。应用同时检查新旧目录的隔离记录和上次中断的探针，无需移动文件。已隔离的新包不会自动切换到同 ID 旧包。新的探针与隔离记录存放在 `Plugins\Sources\.state`。
+
 ## 2. 目录结构与限额
 
 ```text
-SourcePlugins/
+Plugins/Sources/
   openlist/
     manifest.json   # 清单文件（<= 128 KiB）
     source.js       # ES Module 入口脚本（每个 .js/.mjs <= 512 KiB）
 ```
 
-- 最多加载 64 个插件目录；单插件最多 32 个文件、16 个子目录、总大小不超过 4 MiB。
+- 新旧目录合计最多加载 64 个插件目录；单插件最多 32 个文件、16 个子目录、总大小不超过 4 MiB。
 - 禁止符号链接 / Junction 与目录穿越；仅允许插件内部相对路径 `import`（如 `import { helper } from "./util.js"`）。
 
 ## 3. `manifest.json`（Schema v1 / v2 / v3）
@@ -127,7 +129,7 @@ v3 点播来源可以导出 `openPlaylistPicker`。选择一首来自该来源�
 2. 在第二个窗口运行以下命令。请先核对 [示例脚本](../_tools/LxSource/example/test-source.js) 和 [本地目录](../_tools/LxSource/example/tracks.json)。`-Reviewed` 表示你已经审阅输入。输出目录可按需改到“音乐来源 → 添加来源 → 打开来源插件目录”显示的位置。
 
 ```powershell
-$root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPlayer/SourcePlugins'
+$root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPlayer/Plugins/Sources'
 ./_tools/LxSource/Import-LxSource.ps1 -Name local -ScriptPath './_tools/LxSource/example/test-source.js' -Catalog './_tools/LxSource/example/tracks.json' -UseOwnServer -OutputRoot $root -Reviewed
 ```
 
@@ -139,7 +141,7 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 对于已审核的公网脚本，把以下路径和示例域名换成实际获准使用的脚本、接口和媒体域名。公网模式仅接受精确主机名，最多 32 个。请勿为解决公网连接问题启用私网权限。`-UseOwnServer` 供自建服务使用，只授权在界面填写的同源服务，不能和 `-AllowedHost` 同时使用。
 
 ```powershell
-$root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPlayer/SourcePlugins'
+$root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPlayer/Plugins/Sources'
 ./_tools/LxSource/Import-LxSource.ps1 -Name approved -ScriptPath './reviewed/latest.js' -AllowedHost @('api.example.org','media.example.org') -OutputRoot $root -Reviewed
 ```
 

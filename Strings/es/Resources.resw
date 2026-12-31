@@ -2466,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Archivos de letras guardados:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Orden de las fuentes de letras en línea</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Las búsquedas automáticas y manuales siguen este orden. Los complementos activados pueden enviar el título, artista, álbum y duración al dominio indicado.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (por palabra)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (por palabra)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (por línea)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Carpeta de complementos</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Gestiona fuentes de música, sombreadores de fondo, letras y efectos de sonido. Reinicia la aplicación si cambias archivos de complementos de letras o sonido.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Abrir carpeta</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Prioridad de fuentes de letras</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Archivos de letras</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>Base de datos</value></data>

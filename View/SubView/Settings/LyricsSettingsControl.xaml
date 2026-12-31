@@ -12,6 +12,7 @@
     xmlns:tool="using:WinUIMusicPlayer.Utils"
     xmlns:tools="using:WinUIMusicPlayer.Utils"
     xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:vm="using:WinUIMusicPlayer.ViewModel"
     mc:Ignorable="d">
 
     <UserControl.Resources>
@@ -125,6 +126,44 @@
                                 SelectedIndex="{x:Bind ViewModel.FourthLyricsSourceIndex, Mode=TwoWay}" />
                         </controls:SettingsCard>
                     </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
+
+                <controls:SettingsExpander
+                    x:Name="OnlineLyricsPriorityExpander"
+                    x:Uid="OnlineLyricsPriority"
+                    ItemsSource="{x:Bind ViewModel.OnlineLyricsProviders}">
+                    <controls:SettingsExpander.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OnlineLyricsProviderItem">
+                            <controls:SettingsCard Description="{x:Bind Host}" Header="{x:Bind Name}">
+                                <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                                    <Button
+                                        Width="32"
+                                        Height="32"
+                                        Padding="0"
+                                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlayListMoveUp')}"
+                                        Command="{x:Bind MoveUpCommand}"
+                                        ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('PlayListMoveUp')}">
+                                        <FontIcon FontSize="14" Glyph="&#xE74A;" />
+                                    </Button>
+                                    <Button
+                                        Width="32"
+                                        Height="32"
+                                        Padding="0"
+                                        AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('PlayListMoveDown')}"
+                                        Command="{x:Bind MoveDownCommand}"
+                                        ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('PlayListMoveDown')}">
+                                        <FontIcon FontSize="14" Glyph="&#xE74B;" />
+                                    </Button>
+                                    <ToggleSwitch
+                                        MinWidth="0"
+                                        AutomationProperties.Name="{x:Bind Name}"
+                                        IsOn="{x:Bind Enabled, Mode=TwoWay}"
+                                        OffContent=""
+                                        OnContent="" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+                        </DataTemplate>
+                    </controls:SettingsExpander.ItemTemplate>
                 </controls:SettingsExpander>
 
                 <controls:SettingsCard>

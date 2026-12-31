@@ -1,10 +1,19 @@
 using BassPlayerIpc.Shared;
 
+namespace WinUIMusicPlayer.Services
+{
+    internal static class PluginDirectories
+    {
+        internal static string Audio => Path.Combine(AppContext.BaseDirectory, "isolated-audio");
+    }
+}
+
 namespace Microsoft.UI.Dispatching
 {
     public class DispatcherQueue
     {
         public static DispatcherQueue GetForCurrentThread() => new();
+        public bool HasThreadAccess => true;
         public DispatcherQueueTimer CreateTimer() => new();
         public static bool DeferCallbacks { get; set; }
         private static readonly Queue<Action> Pending = new();
@@ -26,7 +35,7 @@ namespace Microsoft.UI.Dispatching
         private static readonly List<DispatcherQueueTimer> Timers = [];
         private bool _pending;
         public DispatcherQueueTimer() => Timers.Add(this);
-        public event Action<object, object>? Tick;
+        public event Action<DispatcherQueueTimer, object>? Tick;
         public void Start() => _pending = true;
         public void Stop() => _pending = false;
         public static void FirePending()
@@ -44,7 +53,17 @@ namespace WinUIMusicPlayer.Model
         public static EqBand[] EqualizerBands { get; set; } = [new() { FrequencyHz = 1000 }];
         public static bool IsEffectiveEqualizerEnabled => IsEqualizerEnabled;
         public static EqBand[] EffectiveEqualizerBands => EqualizerBands;
-        public static event EventHandler? SceneEqualizerChanged { add { } remove { } }
+        internal static SceneEqualizer SceneEqualizer
+        {
+            get => field;
+            set
+            {
+                if (field == value) return;
+                field = value;
+                SceneEqualizerChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+        public static event EventHandler? SceneEqualizerChanged;
         public static event EventHandler? EqUpdated;
         public static void OnEqUpdated() => EqUpdated?.Invoke(null, EventArgs.Empty);
     }
@@ -80,6 +99,7 @@ namespace WinUIMusicPlayer.Services
     using WinUIMusicPlayer.Model;
     public sealed class LicenseService
     {
+        public int? TrialRemainingDays => null;
         public LicenseFeature RestrictedFeatures { get; private set; }
         public bool IsFeatureRestricted(LicenseFeature feature) => LicensePolicy.Contains(RestrictedFeatures, feature);
         public event Action? StateChanged;
@@ -138,12 +158,13 @@ namespace WinUIMusicPlayer.Services
     {
         public event Action? DspStateChanged;
         public DspStateSnapshot? CurrentDspState { get; private set; }
-        public void ChangeOutput(string id, long? generation = null)
+        public void ChangeOutput(string id, long? generation = null, int channels = 2)
         {
             var previous = CurrentDspState?.State;
             long next = generation ?? ((CurrentDspState?.State.OutputGeneration ?? 0) + (CurrentDspState?.State.OutputDeviceId == id ? 0 : 1));
             if (CurrentDspState?.State.OutputDeviceId != id || CurrentDspState?.State.OutputGeneration != next) LastPreview = null;
-            CurrentDspState = new(1, new(0, true, 2, default, 0, 0, SampleRate: 48000, OutputDeviceId: id, OutputGeneration: next));
+            CurrentDspState = new((CurrentDspState?.Revision ?? 0) + 1,
+                new(0, true, channels, default, 0, 0, SampleRate: 48000, OutputDeviceId: id, OutputGeneration: next));
             SynchronizeCorrectionOutput(previous, CurrentDspState.State);
             DspStateChanged?.Invoke();
         }
@@ -175,29 +196,28 @@ namespace WinUIMusicPlayer.Services
         private readonly object _logger = new();
     }
 }
-namespace WinUIMusicPlayer.ViewModel.Controls
+namespace WinUIMusicPlayer.ViewModel
 {
-    using Microsoft.UI.Dispatching;
-    using WinUIMusicPlayer.Services;
-    public partial class DspSettingsViewModel : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+    public sealed class AppViewModel
     {
-        private readonly IpcService _ipc;
-        private readonly MusicDatabaseService _database;
-        private readonly DispatcherQueue _queue = DispatcherQueue.GetForCurrentThread();
-        private bool _loaded = true, _dirty;
-        public bool ConvolutionRestricted { get; set; }
-        public DspSettingsViewModel(IpcService ipc, MusicDatabaseService database)
-        {
-            _ipc = ipc; _database = database;
-            _actualCorrectionDeviceId = ipc.CurrentDspState?.State.OutputDeviceId;
-            ipc.DspStateChanged += () => { _actualCorrectionDeviceId = ipc.CurrentDspState?.State.OutputDeviceId; RefreshCorrectionState(); };
-            ipc.CorrectionSyncChanged += OnCorrectionSyncChanged;
-        }
-        private void LoadValues() { }
-        private Task CommitAsync()
-        {
-            if (!_dirty) return Task.CompletedTask;
-            _dirty = false; _ipc.UpdateDsp(); return _database.SaveSettingAsync();
-        }
+        public CommunityToolkit.Mvvm.Input.IAsyncRelayCommand PurchaseLicenseCommand { get; } =
+            new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => Task.CompletedTask);
+        public int SpectralEnhancement { get; set; }
+        public bool CanPurchaseLicense => false;
+    }
+}
+
+namespace Microsoft.UI.Xaml.Controls
+{
+    public enum InfoBarSeverity { Informational, Warning }
+}
+
+namespace Windows.Storage
+{
+    public sealed class ApplicationData
+    {
+        public static ApplicationData Current => throw new NotSupportedException();
+        public DirectoryInfoStub LocalFolder => throw new NotSupportedException();
+        public sealed record DirectoryInfoStub(string Path);
     }
 }

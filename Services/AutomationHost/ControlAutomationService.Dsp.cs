@@ -16,7 +16,8 @@ public sealed partial class ControlAutomationService
         value.StereoWidth, value.Crossfeed, value.ConcertHallEnabled, value.CompressorEnabled,
         value.CompressorThresholdDb, value.CompressorRatio, value.CompressorMakeupDb);
 
-    private async Task<Reply> ApplyDspAsync(ControlCommand control, Registration grant, OutputEvidence evidence, CancellationToken token)
+    private async Task<Reply> ApplyDspAsync(ControlCommand control, Registration grant, OutputEvidence evidence,
+        AudioPluginCatalog audio, CancellationToken token)
     {
         var state = evidence.State;
         var previous = AppSettings.Dsp;
@@ -34,14 +35,14 @@ public sealed partial class ControlAutomationService
         {
             case "dsp preset-apply":
                 if (PresetRestricted) throw new InvalidDataException("license_required");
-                int index = ControlActions.FindPreset(control);
+                var preset = ControlActions.FindPreset(audio, control);
                 if (Bypassed(state) || !previous.IsEnabled ||
-                    DspQuickPreset.RequiresStereo(index) && (state.Channels != 2 || previous.Mono) ||
-                    DspQuickPreset.RequiresGraphicEq(index) && state.Channels > 2)
+                    preset.Settings.RequiresStereoImage && (state.Channels != 2 || previous.Mono) ||
+                    preset.Settings.RequiresMonoOrStereo && state.Channels > 2)
                     throw new InvalidDataException("state_conflict");
-                candidate = DspQuickPreset.Apply(previous, index);
-                nextScene = DspQuickPreset.GetEqualizer(index);
-                request = ControlActions.Presets(previous, scene, false)[index].Id;
+                candidate = preset.Settings.Apply(previous);
+                nextScene = preset.Settings.Equalizer;
+                request = preset.Id;
                 break;
 
             case "dsp bypass":

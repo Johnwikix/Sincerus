@@ -6,6 +6,7 @@ $settingDir = "$testDocuments\OriginalSoundPlayer\Settings"
 $file = "$settingDir\Settings.json"
 $audio = "$settingDir\AudioSettings.json"
 $plugins = "$testDocuments\OriginalSoundPlayer\ShaderBackgrounds"
+$newShaders = "$testDocuments\OriginalSoundPlayer\Plugins\Shaders"
 $readSaved = @('settings','get','--keys','general.defaultEntry,general.defaultPlayList,general.language,audio.latency,dsp.enabled','--view','saved')
 $check = @('shaders','diagnostics','--static')
 function Assert-ShaderPrivacy($data) {
@@ -22,7 +23,7 @@ Assert-ShaderPrivacy (Invoke-Query 'online' @('shaders','diagnostics')).shaders
 $missing = (Invoke-Query 'online' $readSaved).settings
 Assert-Fixture ($missing.items[0].unavailableReason -eq 'not_saved' -and !(Test-Path -LiteralPath $settingDir)) 'Read created settings'
 $null = Invoke-Query 'online' $check
-Assert-Fixture (!(Test-Path -LiteralPath $plugins)) 'Static diagnostics created a plugin directory'
+Assert-Fixture (!(Test-Path -LiteralPath $plugins) -and !(Test-Path -LiteralPath $newShaders)) 'Static diagnostics created a plugin directory'
 Set-PlayerState '2' '2'
 $raw = Invoke-Query 'online' @('shaders','diagnostics')
 Assert-Fixture ($raw.shaders.diagnostics[0].errorMessage -match 'private-error') 'Fixture lacks a path-bearing error'
@@ -76,6 +77,24 @@ $null = [IO.Directory]::CreateDirectory("$plugins\.state")
 $diagnostics = (Invoke-Query 'offline' $check).shaders
 Assert-Fixture ($diagnostics.diagnostics.status -contains 'Quarantined' -and
     ($diagnostics | ConvertTo-Json -Depth 8) -notmatch 'Settings.json') 'Incorrect quarantine result'
+$null = [IO.Directory]::CreateDirectory("$newShaders\New")
+[IO.File]::WriteAllText("$newShaders\New\manifest.json",$shaderManifest)
+[IO.File]::WriteAllText("$newShaders\New\shader.hlsl",'deliberately not a shader')
+$copied = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
+Assert-Fixture ($copied.folderName -eq 'New' -and $copied.status -eq 'Quarantined') 'Copy bypassed legacy quarantine'
+[IO.File]::WriteAllText("$newShaders\New\manifest.json",$shaderManifest.Replace('Example','Z new').Replace('样例','新版本'))
+$newPlugin = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
+$both = (Invoke-Query 'offline' $check).shaders.diagnostics
+Assert-Fixture ($newPlugin.status -eq 'ManifestValid' -and $newPlugin.folderName -eq 'New' -and
+    $both.status -contains 'DuplicateId' -and $both.status -contains 'ManifestInvalid' -and
+    !(Test-Path -LiteralPath "$newShaders\.state")) 'Expected read-only inspection of both roots and new copy priority'
+$null = [IO.Directory]::CreateDirectory("$newShaders\.state")
+[IO.File]::WriteAllText("$newShaders\.state\quarantine.json",(@{entries=@(@{pluginId='test.example';contentHash=$newPlugin.contentHash;reason=$file})} | ConvertTo-Json -Depth 8))
+$blockedCopy = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
+Assert-Fixture ($blockedCopy.status -eq 'Quarantined' -and $blockedCopy.folderName -eq 'New') 'Legacy state hid a current quarantine'
+[IO.File]::WriteAllText("$newShaders\New\manifest.json",$shaderManifest.Replace('shader.hlsl','missing.hlsl'))
+$legacyCopy = (Invoke-Query 'offline' @('shaders','get','test.example')).shaders.shader
+Assert-Fixture ($legacyCopy.status -eq 'Quarantined' -and $legacyCopy.folderName -eq 'Valid') 'An incomplete package hid a legacy quarantine'
 $null = Invoke-Query 'offline' @('settings','set','general.defaultEntry','invalid') 'invalid_arguments'
 $null = Invoke-Query 'offline' @('settings','set','general.defaultEntry','Stats','--dry-run')
 $blocked = Invoke-Query 'offline' @('settings','reset','--category','general') 'online_required'

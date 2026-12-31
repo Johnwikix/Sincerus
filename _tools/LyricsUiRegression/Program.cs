@@ -55,6 +55,22 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
             await db.InsertAsync(music);
             var parser = new LyricsParser(); var database = new MusicDatabaseService(db, parser);
             await database.Lyrics.InitializeAsync();
+            if (Environment.GetCommandLineArgs().Contains("--editor-recovery"))
+            {
+                try
+                {
+                    await EditorRecoveryChecks.RunAsync(db, database, parser, tasks);
+                    File.WriteAllText(file, "PASS: standalone editor recovery checks");
+                }
+                finally
+                {
+                    lifecycle.TryBeginExit(out _);
+                    await tasks.DrainAsync();
+                    await db.CloseAsync();
+                }
+                Exit();
+                return;
+            }
             var old = await database.Lyrics.GetAsync(1);
             await database.Lyrics.SaveAsync(1, parser.Import("[00:01.000]Original", "[00:01.000]翻译"), old.Revision, "User");
             var online = new LyricsOnlineSearch();
@@ -123,7 +139,10 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
             settings.FirstLyricsSourceIndex = -1;
             settings.SecondLyricsSourceIndex = LyricsSourcePriority.Count;
             Check(settings.State.Preferences.LyricsSourceOrder == validSourceOrder, "invalid source indices are ignored");
+            await CheckProviderOrderAsync(panel, settings);
             await CheckPriorityLayoutAsync(window, panel, formatCombos, sourceCombos);
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "priorities.txt"),
+                "PASS: real WinUI provider activation, visual reordering and persisted state, source and format priorities.");
             var pending = new TaskCompletionSource<LyricsDocument?>(TaskCreationOptions.RunContinuationsAsynchronously);
             online.Handler = (_, _, _) => pending.Task;
             var refresh = editor.RefreshCommand.ExecuteAsync(null);
@@ -156,7 +175,7 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
             }
             Check(await editor.SaveAsync(), "retained draft saves against updated revision");
             await EditorRecoveryChecks.RunAsync(db, database, parser, tasks);
-            File.WriteAllText(file, "PASS: real WinUI compiled binding, 3 tabs, 4 format/4 source dropdowns, 24 format permutations, 16 format swaps, 16 source swaps, invalid selection guards, late restoration, stale network draft, SQLite edit conflict and edits during save; unknown-lyrics metadata save, raw legacy recovery, external clear/manual refresh and late-download clear persistence; manual LLM draft save and late-result conflict protection.\nREADY for UI Automation");
+            File.WriteAllText(file, "PASS: real WinUI compiled binding, 3 tabs, online provider enable/reorder, 4 format/4 source dropdowns, 24 format permutations, 16 format swaps, 16 source swaps, invalid selection guards, late restoration, stale network draft, SQLite edit conflict and edits during save; unknown-lyrics metadata save, raw legacy recovery, external clear/manual refresh and late-download clear persistence; manual LLM draft save and late-result conflict protection.\nREADY for UI Automation");
             if (Environment.GetCommandLineArgs().Contains("--uia")) await Task.Delay(TimeSpan.FromSeconds(90));
             editor.Dispose();
             lifecycle.TryBeginExit(out _);
@@ -165,6 +184,34 @@ internal sealed partial class TestApplication : Application, IXamlMetadataProvid
         }
         catch (Exception ex) { File.WriteAllText(file, "FAIL: " + ex); }
         window.Close(); Exit();
+    }
+
+    private static async Task CheckProviderOrderAsync(TestPanel panel, SettingsViewModel settings)
+    {
+        var expander = (CommunityToolkit.WinUI.Controls.SettingsExpander)panel.FindName("OnlineLyricsPriorityExpander");
+        settings.AddLyricsProvider(new("qq-word", true), "QQ Music", null);
+        settings.AddLyricsProvider(new("plugin.test", false, "hash"), "Test provider", "lyrics.example.org");
+        expander.IsExpanded = true;
+        expander.Width = 390;
+        await Task.Delay(450);
+        var switches = Descendants(expander).OfType<ToggleSwitch>().ToArray();
+        Check(switches.Length == 2 && switches[0].IsOn && !switches[1].IsOn, "provider defaults bind in saved order");
+        switches[1].IsOn = true;
+        var item = settings.OnlineLyricsProviders[1];
+        Check(item.Enabled, "toggle enables plugin through two-way binding");
+        var button = Descendants(expander).OfType<Button>().Single(b => b.Command == item.MoveUpCommand);
+        Check(button.IsEnabled && !item.MoveDownCommand.CanExecute(null), "last provider can move only up");
+        button.Command.Execute(null);
+        await Task.Delay(250);
+        var first = settings.State.Preferences.Lyrics.OnlineLyricsProviders[0];
+        Check(first == new OnlineLyricsPreference("plugin.test", true, "hash") && !item.MoveUpCommand.CanExecute(null),
+            "move saves identity and approval, then disables up at first position");
+        var visualOrder = Descendants(expander).OfType<ToggleSwitch>()
+            .OrderBy(control => control.TransformToVisual(expander).TransformPoint(default).Y).ToArray();
+        Check(visualOrder.Length == 2 && visualOrder[0].IsOn && AutomationProperties.GetName(visualOrder[0]) == "Test provider",
+            "compiled template follows reordered items " + string.Join(", ", visualOrder.Select(control =>
+                $"{AutomationProperties.GetName(control)} at {control.TransformToVisual(expander).TransformPoint(default).Y}")));
+        expander.IsExpanded = false;
     }
 
     private static async Task CheckPriorityLayoutAsync(Window window, TestPanel panel, ComboBox[] formatCombos, ComboBox[] sourceCombos)

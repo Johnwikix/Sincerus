@@ -493,6 +493,10 @@
 
                 <TextBlock x:Uid="Advanced" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
+                <controls:SettingsCard x:Uid="PluginDirectory">
+                    <Button x:Uid="OpenPluginDirectory" Command="{x:Bind ViewModel.OpenPluginsFolderCommand}" />
+                </controls:SettingsCard>
+
                 <settings:AudioAnalysisSettingsControl />
 
                 <controls:SettingsCard>

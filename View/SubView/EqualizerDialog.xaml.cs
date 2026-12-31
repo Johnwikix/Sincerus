@@ -36,6 +36,7 @@ namespace WinUIMusicPlayer.View.SubView
         };
 
         private readonly IReadOnlyDictionary<string, EqPreset> _builtIns = EqualizerHelper.CreateBuiltInPresets();
+        private IReadOnlyDictionary<string, EqPreset> _pluginPresets = AudioPluginCatalog.BuiltIns.Equalizers;
         private readonly DispatcherQueueTimer _commitTimer;
         private readonly DispatcherQueueTimer _stateTimer;
         private bool _dialogOpen, _refreshingState, _eqCommitInFlight;
@@ -217,6 +218,7 @@ namespace WinUIMusicPlayer.View.SubView
             {
                 _customPresets = new List<SaveEqualizerPreset>();
             }
+            _pluginPresets = (await AudioPluginCatalog.GetAsync()).Equalizers;
             if (!_dialogOpen) return;
             DisplayEqualizerBands();
             RebuildPresetItems();
@@ -285,11 +287,21 @@ namespace WinUIMusicPlayer.View.SubView
                 {
                     ComboBoxPresets.Items.Add(MakeComboItem(key, ToolUtils.GetString(BuiltInResourceKeys[key])));
                 }
+                foreach (var entry in _pluginPresets)
+                    ComboBoxPresets.Items.Add(MakeComboItem(entry.Key, entry.Value.Name));
                 foreach (SaveEqualizerPreset row in _customPresets)
                 {
                     ComboBoxPresets.Items.Add(MakeComboItem(IdTag(row.Id), row.Name));
                 }
-                SelectTag(selectTag ?? ResolveTagFromStateName());
+                string tag = selectTag ?? ResolveTagFromStateName();
+                if (tag.StartsWith("audio:", StringComparison.Ordinal) && !_pluginPresets.ContainsKey(tag))
+                {
+                    // Removing a plugin leaves its last edited snapshot intact. Do not label it as Flat.
+                    var snapshot = MakeComboItem(tag, ToolUtils.GetString("EqPresetCustom"));
+                    snapshot.IsEnabled = false;
+                    ComboBoxPresets.Items.Add(snapshot);
+                }
+                SelectTag(tag);
             }
             finally
             {
@@ -324,6 +336,9 @@ namespace WinUIMusicPlayer.View.SubView
         {
             string name = AppSettings.EqualizerPreset;
             if (string.IsNullOrEmpty(name)) return "Flat";
+            // Plugin snapshots store a display name in JSON, personal presets store their exact database name.
+            if (name.StartsWith("audio:", StringComparison.Ordinal)
+                && EqualizerHelper.Parse(AppSettings.EqualizerStr)?.Name != name) return name;
             foreach (SaveEqualizerPreset row in _customPresets)
             {
                 if (row.Name == name) return IdTag(row.Id);
@@ -338,7 +353,7 @@ namespace WinUIMusicPlayer.View.SubView
         private string ResolveStateName(string tag)
         {
             if (TryParseIdTag(tag, out int id) && FindCustom(id) is { } row) return row.Name;
-            return BuiltInResourceKeys.ContainsKey(tag) ? tag : "Flat";
+            return BuiltInResourceKeys.ContainsKey(tag) || _pluginPresets.ContainsKey(tag) ? tag : "Flat";
         }
 
         private static string IdTag(int id) => $"{TagIdPrefix}{id}";
@@ -377,10 +392,9 @@ namespace WinUIMusicPlayer.View.SubView
                     if (FindCustom(presetId) is not { } row) return;
                     preset = EqualizerHelper.Parse(row.EqualizerStr, row.Name) ?? EqualizerHelper.Normalize(null);
                 }
-                else
-                {
-                    preset = _builtIns.TryGetValue(tag, out EqPreset? builtIn) ? builtIn : EqualizerHelper.Normalize(null);
-                }
+                else if (_pluginPresets.TryGetValue(tag, out var plugin)) preset = plugin;
+                else if (_builtIns.TryGetValue(tag, out var builtIn)) preset = builtIn;
+                else return;
                 ApplyPreset(preset);
                 AppSettings.EqualizerPreset = ResolveStateName(tag);
                 CommitChanges();
@@ -430,10 +444,18 @@ namespace WinUIMusicPlayer.View.SubView
             AppSettings.OnEqUpdated();
         }
 
+        private string CurrentPresetName()
+        {
+            string tag = GetSelectedTag();
+            if (_pluginPresets.TryGetValue(tag, out var plugin)) return plugin.Name;
+            if (tag.StartsWith("audio:", StringComparison.Ordinal)) return ToolUtils.GetString("EqPresetCustom");
+            return AppSettings.EqualizerPreset;
+        }
+
         /// <summary>持久化：状态行（SaveEqualizer）+ 挂起的自定义预设行自动写回。</summary>
         private void PersistAll()
         {
-            AppSettings.EqualizerStr = SerializeCurrent(AppSettings.EqualizerPreset);
+            AppSettings.EqualizerStr = SerializeCurrent(CurrentPresetName());
             _ = App.Services.GetRequiredService<MusicDatabaseService>().SaveEqualizerSettingAsync();
             FlushPendingCustomEdit();
         }
@@ -643,7 +665,7 @@ namespace WinUIMusicPlayer.View.SubView
             if (!_isLoaded) return;
             try
             {
-                string name = AppSettings.EqualizerPreset;
+                string name = CurrentPresetName();
                 if (string.IsNullOrEmpty(name)) name = ToolUtils.GetString("EqPresetCustom");
                 var picker = new FileSavePicker(App.MainWindow.AppWindow.Id)
                 {

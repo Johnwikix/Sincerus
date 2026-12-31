@@ -2466,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Файлы текста песни сохранены:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Порядок источников текстов песен в сети</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Этот порядок используется при автоматическом и ручном поиске. Включённые плагины могут отправлять название песни, исполнителя, альбом и длительность на указанный домен.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (по словам)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (по словам)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (по строкам)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Папка плагинов</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Управление источниками музыки, фоновыми шейдерами, текстами песен и звуковыми эффектами. После изменения файлов плагинов текстов или эффектов перезапустите приложение.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Открыть папку</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Приоритет источников текста</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Файлы текста</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>База данных</value></data>

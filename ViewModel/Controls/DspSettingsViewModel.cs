@@ -141,9 +141,8 @@ public partial class DspSettingsViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref field, value)) return;
-            OnPropertyChanged(nameof(StereoImagePresetEditable));
-            OnPropertyChanged(nameof(ClubPresetEditable));
             SettingChanged(LicenseFeature.Mono);
+            if (!_syncing) RefreshQuickPresets();
         }
     }
 
@@ -295,7 +294,8 @@ public partial class DspSettingsViewModel : ObservableObject
         _license.StateChanged += OnLicenseStateChanged;
         LoadValues();
         ApplyLatestState();
-        return trackCorrectionDevices ? StartTrackingCorrectionDevicesAsync() : Task.CompletedTask;
+        _quickLoadTask = LoadQuickPresetsAsync();
+        return trackCorrectionDevices ? Task.WhenAll(_quickLoadTask, StartTrackingCorrectionDevicesAsync()) : _quickLoadTask;
     }
 
     internal Task StartTrackingCorrectionDevicesAsync()
@@ -395,7 +395,7 @@ public partial class DspSettingsViewModel : ObservableObject
         ReleaseCommitTimer();
         try
         {
-        await Task.WhenAll(_importTask, _loadTask,
+            await Task.WhenAll(_importTask, _loadTask, _quickLoadTask,
                 RefreshCorrectionDevicesCommand.ExecutionTask ?? Task.CompletedTask,
                 BindCorrectionCommand.ExecutionTask ?? Task.CompletedTask,
                 LoadCorrectionCommand.ExecutionTask ?? Task.CompletedTask,
@@ -447,7 +447,7 @@ public partial class DspSettingsViewModel : ObservableObject
         Mono = effectsActive && settings.Mono;
         OnPropertyChanged(nameof(CrossfeedIndex));
         StereoWidth = settings.StereoWidth * 100;
-        OnPropertyChanged(nameof(QuickPresetIndex));
+        RefreshQuickPresets();
         _syncing = false;
     }
 
@@ -495,9 +495,7 @@ public partial class DspSettingsViewModel : ObservableObject
         }
         StereoSupported = available && state!.Value.Channels is 0 or 2;
         OnPropertyChanged(nameof(QuickPresetEditable));
-        OnPropertyChanged(nameof(StereoImagePresetEditable));
-        OnPropertyChanged(nameof(GraphicEqPresetEditable));
-        OnPropertyChanged(nameof(ClubPresetEditable));
+        RefreshQuickPresets();
         RefreshPcmAvailability();
         bool unsupported = available && state!.Value.Channels != 0 && state.Value.Channels != 2;
         InfoMessage = ToolUtils.GetString(state == null ? "DspStateUnavailable"
@@ -571,11 +569,12 @@ public partial class DspSettingsViewModel : ObservableObject
             HeadroomDb = double.IsFinite(HeadroomDb) ? HeadroomDb : AppSettings.Dsp.HeadroomDb,
             Balance = Balance / 100, SwapChannels = SwapChannels, Mono = Mono,
             Crossfeed = CrossfeedAmount / 100,
-            StereoWidth = StereoWidth / 100
+            // Width is saved as a ratio. Round-tripping an unchanged percent can change the last bit
+            // and lose the exact preset match when the user edits another control.
+            StereoWidth = feature == LicenseFeature.StereoWidth ? StereoWidth / 100 : saved.StereoWidth
         }).Sanitize();
         AppSettings.Dsp = LicensePolicy.PreserveRestrictedPreferences(candidate, saved, _license.RestrictedFeatures);
-        if (DspQuickPreset.GetIndex(saved, AppSettings.SceneEqualizer) != QuickPresetIndex)
-            OnPropertyChanged(nameof(QuickPresetIndex));
+        RefreshQuickPresets();
         ScheduleCommit();
     }
 

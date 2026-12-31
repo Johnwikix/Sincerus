@@ -2465,6 +2465,14 @@ SHA-256：{5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>歌词文件已保存：</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>在线歌词来源顺序</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>自动匹配和手动搜索按此顺序查询，优先选用带中文译文的歌词。启用插件后，可能向所示域名发送歌名、歌手、专辑和时长。</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ 音乐（逐字）</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>酷狗音乐（逐字）</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>网易云音乐（逐行）</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>插件目录</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>管理音乐来源、背景着色器、歌词和音效插件。更改歌词或音效插件文件后，请重启应用。</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>打开插件目录</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>歌词来源优先级</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>歌词文件</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>数据库</value></data>

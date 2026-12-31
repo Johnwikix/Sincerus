@@ -26,6 +26,7 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         newSettings.IsRunningBackend = state.Preferences.IsRunningBackend;
         newSettings.LocalLyricsFormatOrder = state.Preferences.LocalLyricsFormatOrder;
         newSettings.LyricsSourceOrder = state.Preferences.LyricsSourceOrder;
+        newSettings.OnlineLyricsProviders = state.Preferences.Lyrics.OnlineLyricsProviders;
         newSettings.PreferDatabaseLyrics = newSettings.LyricsSourceOrder.IndexOf("database", System.StringComparison.Ordinal)
             < newSettings.LyricsSourceOrder.IndexOf("file", System.StringComparison.Ordinal);
         newSettings.IsAutoLyricsEnabled = state.Preferences.IsAutoLyricsEnabled;

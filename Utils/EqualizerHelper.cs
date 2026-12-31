@@ -14,8 +14,8 @@ namespace WinUIMusicPlayer.Utils
     public static class EqualizerHelper
     {
         // Keep distinct points independently movable after JSON round trips.
-        internal const double PointSpacingHz = 0.05;
-        internal static bool SameFrequency(double a, double b) => Math.Abs(a - b) < PointSpacingHz - 1e-9;
+        internal const double PointSpacingHz = EqBand.PointSpacingHz;
+        internal static bool SameFrequency(double a, double b) => EqBand.SameFrequency(a, b);
 
         /// <summary>旧预设及场景使用的标准中心频率。</summary>
         public static readonly double[] StandardFrequencies =

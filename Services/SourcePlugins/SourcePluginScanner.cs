@@ -69,6 +69,8 @@ internal sealed partial class SourcePluginScanner(
     SourcePluginQuarantineStore? quarantineStore = null,
     Func<string, string[]>? enumerateRoot = null)
 {
+    internal string? LegacyRootDirectory { get; init; }
+
     public const int MaxPluginFolders = 64;
     public const int MaxFilesPerPlugin = 32;
     public const int MaxDirsPerPlugin = 16;
@@ -92,45 +94,24 @@ internal sealed partial class SourcePluginScanner(
                 if (previous.LegacyExecutionHash is not null && previous.Descriptor.ContentHash is { } legacy)
                     quarantineStore.RecognizeLegacy(previous.Descriptor.Id, legacy, previous.LegacyExecutionHash);
 
-        SourcePluginScanResult RevokeAll()
-        {
-            var removedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (previousSnapshot is not null)
-                foreach (var prev in previousSnapshot.Values) removedIds.Add(prev.Descriptor.Id);
-            return new SourcePluginScanResult([], new Dictionary<string, CompiledSourcePluginPayload>(), nextSnapshot, removedIds, false);
-        }
-
-        if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory) || IsReparsePoint(rootDirectory))
-            return RevokeAll();
-
-        string[] topDirs;
-        try
-        {
-            topDirs = (enumerateRoot ?? Directory.GetDirectories)(rootDirectory);
-        }
-        catch (IOException)
-        {
-            if (previousSnapshot is { Count: > 0 })
-            {
-                foreach (var prev in previousSnapshot.Values)
-                {
-                    candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
-                    nextSnapshot[prev.FolderPath] = prev;
-                }
-                return ResolveConflictsAndBuildResult(candidates, nextSnapshot, previousSnapshot, hasRetryableIo: true);
-            }
-            return new SourcePluginScanResult([], new Dictionary<string, CompiledSourcePluginPayload>(), nextSnapshot, new HashSet<string>(), true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Losing list access retires every active package just like removing the directory.
-            return RevokeAll();
-        }
-
-        Array.Sort(topDirs, StringComparer.OrdinalIgnoreCase);
+        var roots = new PluginSearchRoots(rootDirectory, LegacyRootDirectory);
         int scanned = 0;
 
-        foreach (string topDir in topDirs)
+        void RetainBusyRoot(string root)
+        {
+            hasRetryableIo = true;
+            if (previousSnapshot is null) return;
+            foreach (var prev in previousSnapshot.Values)
+            {
+                if (scanned >= MaxPluginFolders) break;
+                if (!PluginSearchRoots.Contains(root, prev.FolderPath)) continue;
+                candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
+                nextSnapshot[prev.FolderPath] = prev;
+                scanned++;
+            }
+        }
+
+        foreach (string topDir in roots.Enumerate(enumerateRoot ?? Directory.GetDirectories, RetainBusyRoot))
         {
             token.ThrowIfCancellationRequested();
             if (scanned >= MaxPluginFolders) break;
@@ -310,7 +291,11 @@ internal sealed partial class SourcePluginScanner(
             }
 
             var ordered = list
-                .OrderByDescending(c => string.Equals(Path.GetFileName(c.Entry.FolderPath), c.Entry.Descriptor.Id, StringComparison.OrdinalIgnoreCase))
+                // An incomplete copy must not hide a usable installation. A quarantined
+                // package still owns its ID so a duplicate cannot sidestep quarantine.
+                .OrderByDescending(c => c.Entry.Descriptor.Status is MusicSourceProviderStatus.Ready or MusicSourceProviderStatus.Quarantined)
+                .ThenBy(c => LegacyRootDirectory is { } legacy && PluginSearchRoots.Contains(legacy, c.Entry.FolderPath))
+                .ThenByDescending(c => string.Equals(Path.GetFileName(c.Entry.FolderPath), c.Entry.Descriptor.Id, StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(c => c.Entry.Descriptor.Status == MusicSourceProviderStatus.Ready)
                 .ThenByDescending(c => c.NewestWriteUtc)
                 .ThenBy(c => c.Entry.FolderPath, StringComparer.OrdinalIgnoreCase)

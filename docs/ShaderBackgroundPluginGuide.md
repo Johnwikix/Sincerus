@@ -7,17 +7,19 @@ Sincerus 支持以「文件夹即插件」的方式热加载社区 HLSL 播放�
 默认插件目录：
 
 ```text
-文档\OriginalSoundPlayer\ShaderBackgrounds\
+文档\OriginalSoundPlayer\Plugins\Shaders\
 ```
 
 也可在「设置 → 封面与背景 → 背景着色器」右侧点击**打开着色器目录**按钮直达。
 
+旧目录 `文档\OriginalSoundPlayer\ShaderBackgrounds` 仍会被扫描和监听。新旧目录中出现同一插件 ID 且两者均可用时，`Plugins\Shaders` 优先，移除新版后可再次使用旧副本。新旧目录的隔离记录和上次中断的探针均会检查。已隔离的新包不会自动切换到同 ID 旧包。新的隔离记录写入 `Plugins\Shaders\.state`。命令行静态检查按相同规则读取两个目录，不会迁移文件或创建目录。
+
 支持的文件夹布局：
 
-- 标准一级目录：`ShaderBackgrounds\aurora-palette\manifest.json`
-- 兼容单层解压套娃：`ShaderBackgrounds\aurora-palette\aurora-palette\manifest.json`（最多向下自动识别 1 层）
+- 标准一级目录：`Plugins\Shaders\aurora-palette\manifest.json`
+- 兼容单层解压套娃：`Plugins\Shaders\aurora-palette\aurora-palette\manifest.json`（最多向下自动识别 1 层）
 
-隐藏目录（如 `.state`、`.git`）、`__MACOSX`、`node_modules` 会被自动忽略。删除插件文件夹时不会出现文件占用报错（宿主读取后立即关闭句柄），若当前正在使用该插件，会自动回退至内置「流体」背景。
+隐藏目录（如 `.state`、`.git`）、`__MACOSX`、`node_modules` 会被自动忽略。删除插件文件夹时不会出现文件占用报错（宿主读取后立即关闭句柄），若当前正在使用该插件且没有同 ID 的可用副本，会自动回退至内置「流体」背景。
 
 ## 2. 目录结构
 
@@ -31,7 +33,7 @@ my-shader/
 
 安全与体积限制：
 
-- 最多扫描 128 个插件目录；
+- 新旧目录合计最多扫描 128 个插件目录；
 - 单插件目录最多 32 个文件、总大小 ≤ 16 MB；
 - 单 `.hlsl` / `.hlsli` 文件 ≤ 256 KB，`#include` 嵌套深度 ≤ 4，仅允许相对路径且不可逃逸出插件目录；
 - 单张纹理 ≤ 4 MB，解码宽高 ≤ 2048 × 2048；

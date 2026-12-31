@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "studio",
+  "measurements": [
+    {
+      "id": "demo-01",
+      "name": "Studio Demo 01",
+      "group": "over-ear",
+      "source": "Synthetic example",
+      "samples": [[20, 3], [80, 2], [500, -1], [1000, 0], [2500, 6], [8000, 1], [20000, -12]]
+    }
+  ],
+  "targets": [
+    {
+      "id": "soft",
+      "name": "Soft Reference",
+      "group": "over-ear",
+      "source": "Synthetic example",
+      "samples": [[20, 2], [120, 1], [1000, 0], [3000, 5], [10000, -3], [20000, -12]]
+    }
+  ],
+  "equalizers": [
+    {
+      "id": "focus",
+      "name": "Studio Focus",
+      "bands": [
+        { "frequencyHz": 90, "gainDb": -1.5, "q": 0.8 },
+        { "frequencyHz": 1800, "gainDb": 1.2, "q": 1.1 },
+        { "frequencyHz": 7200, "gainDb": -0.8, "q": 0.65 }
+      ]
+    }
+  ],
+  "quickPresets": [
+    {
+      "id": "evening",
+      "name": "Evening",
+      "stereoWidth": 1.1,
+      "equalizer": "ClearVocals",
+      "compressor": { "thresholdDb": -20, "ratio": 2, "makeupDb": 1 }
+    }
+  ]
+}

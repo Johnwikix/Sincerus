@@ -2466,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Lyrics files saved:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Online lyrics provider order</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Automatic and manual searches use this order. Enabled plugins may send the song title, artist, album and duration to the domain shown.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (word timing)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (word timing)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (line timing)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Plugins folder</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Manage music sources, background shaders, lyrics and audio plugins. Restart the app after changing lyrics or audio plugin files.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Open plugins folder</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Lyrics source priority</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Lyrics files</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>Database</value></data>

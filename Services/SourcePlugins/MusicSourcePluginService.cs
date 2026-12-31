@@ -13,7 +13,7 @@ using WinUIMusicPlayer.Services.RemoteSources;
 namespace WinUIMusicPlayer.Services.SourcePlugins;
 
 /// <summary>
-/// 管理社区 JS 音乐来源插件目录（Documents\OriginalSoundPlayer\SourcePlugins\）：
+/// 管理社区 JS 音乐来源插件目录（Documents\OriginalSoundPlayer\Plugins\Sources\）：
 /// 启动首扫、FileSystemWatcher 防抖热重载、半成品解压退避重试、异常熔断隔离及一键打开目录。
 /// </summary>
 public sealed class MusicSourcePluginService : IDisposable
@@ -36,11 +36,7 @@ public sealed class MusicSourcePluginService : IDisposable
     private readonly Channel<Action> _stateOps = Channel.CreateUnbounded<Action>(
         new UnboundedChannelOptions { SingleReader = true });
     private readonly SemaphoreSlim _scanGate = new(1, 1);
-    private readonly object _watcherLock = new();
-    private readonly object _dirtyLock = new();
-    private readonly HashSet<string> _dirty = new(StringComparer.OrdinalIgnoreCase);
-    private bool _rescanAll;
-    private long _changeSequence;
+    private readonly PluginDirectoryWatchers _watchers;
     private readonly Dictionary<string, CompiledSourcePluginPayload> _published = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _refreshLock = new();
     private readonly object _stateLock = new();
@@ -50,7 +46,6 @@ public sealed class MusicSourcePluginService : IDisposable
     private CancellationTokenSource? _lifetimeCts;
     private Task? _workerTask;
     private Task? _stateWorkerTask;
-    private FileSystemWatcher? _watcher;
     private IReadOnlyDictionary<string, ScannedSourcePluginEntry>? _lastSnapshot;
     private bool _started;
     private bool _stateCompleted;
@@ -70,7 +65,8 @@ public sealed class MusicSourcePluginService : IDisposable
     public MusicSourcePluginService(
         MusicSourceProviderRegistry registry,
         ILogger<MusicSourcePluginService> logger)
-        : this(registry, logger, GetDefaultRootDirectory(), GetCurrentHostVersion())
+        : this(registry, logger, GetDefaultRootDirectory(), GetCurrentHostVersion(),
+            Directory.GetDirectories, PluginDirectories.LegacySources)
     {
     }
 
@@ -84,14 +80,19 @@ public sealed class MusicSourcePluginService : IDisposable
     }
 
     internal MusicSourcePluginService(MusicSourceProviderRegistry registry, ILogger<MusicSourcePluginService> logger,
-        string rootDirectory, Version hostVersion, Func<string, string[]> enumerateRoot)
+        string rootDirectory, Version hostVersion, Func<string, string[]> enumerateRoot, string? legacyRootDirectory = null)
     {
         _registry = registry;
         _logger = logger;
         _rootDirectory = rootDirectory;
         _hostVersion = hostVersion;
-        _quarantineStore = new SourcePluginQuarantineStore(Path.Combine(_rootDirectory, ".state"));
-        _scanner = new SourcePluginScanner(_hostVersion, _quarantineStore, enumerateRoot);
+        var roots = new PluginSearchRoots(rootDirectory, legacyRootDirectory);
+        _watchers = new PluginDirectoryWatchers(roots, logger, SourcePluginScanner.MaxPluginFolders, OnPluginChanged);
+        _quarantineStore = new SourcePluginQuarantineStore(roots);
+        _scanner = new SourcePluginScanner(_hostVersion, _quarantineStore, enumerateRoot)
+        {
+            LegacyRootDirectory = legacyRootDirectory
+        };
         _httpProxy = new HostHttpProxy();
         _runtimePool = new JintPluginRuntimePool(
             _httpProxy,
@@ -101,11 +102,7 @@ public sealed class MusicSourcePluginService : IDisposable
             onFatalFailure: ReportPluginFatalFailure);
     }
 
-    public static string GetDefaultRootDirectory() =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "OriginalSoundPlayer",
-            "SourcePlugins");
+    public static string GetDefaultRootDirectory() => PluginDirectories.Sources;
 
     private static Version GetCurrentHostVersion()
     {
@@ -157,7 +154,7 @@ public sealed class MusicSourcePluginService : IDisposable
             {
                 if (_disposed || token.IsCancellationRequested) return;
                 EnsureRootDirectoryExists();
-                EnsureWatcherActive();
+                _watchers.EnsureActive();
                 Interlocked.Exchange(ref _retryAttempt, 0);
                 try
                 {
@@ -256,7 +253,7 @@ public sealed class MusicSourcePluginService : IDisposable
     {
         try
         {
-            EnsureWatcherActive();
+            _watchers.EnsureActive();
             // Startup consumers must not observe an uninitialized registry after an overlapping copy.
             for (int retry = 0; ; retry++)
             {
@@ -290,7 +287,7 @@ public sealed class MusicSourcePluginService : IDisposable
                 await Task.Delay(delayMs, token).ConfigureAwait(false);
                 while (_reconcileSignals.Reader.TryRead(out _)) { }
 
-                EnsureWatcherActive();
+                _watchers.EnsureActive();
                 bool retryNeeded = await RunScanCoreAsync(token, forcePublish: false, bypassCache: false).ConfigureAwait(false);
                 if (retryNeeded)
                 {
@@ -318,21 +315,9 @@ public sealed class MusicSourcePluginService : IDisposable
         try
         {
             var previous = _lastSnapshot;
-            HashSet<string>? dirty;
-            long sequence;
-            lock (_dirtyLock)
-            {
-                dirty = bypassCache || _rescanAll || previous is null ? null : new(_dirty, StringComparer.OrdinalIgnoreCase);
-                _dirty.Clear();
-                _rescanAll = false;
-                sequence = _changeSequence;
-            }
+            var dirty = _watchers.TakeChanges(bypassCache || previous is null, out long sequence);
             var result = _scanner.Scan(_rootDirectory, previous, bypassCache, token, dirty);
-            lock (_dirtyLock)
-            {
-                if (sequence != _changeSequence || result.HasRetryableIoErrors) _rescanAll = true;
-                if (sequence != _changeSequence) return true; // Never publish a mixture from overlapping writes.
-            }
+            if (!_watchers.IsStable(sequence, result.HasRetryableIoErrors)) return true;
             if (token.IsCancellationRequested || _disposed) return false;
             _lastSnapshot = result.SnapshotByFolder;
 
@@ -389,97 +374,10 @@ public sealed class MusicSourcePluginService : IDisposable
         catch (Exception ex) { _logger.LogDebug(ex, "创建音乐来源插件目录失败: {Path}", _rootDirectory); }
     }
 
-    private void EnsureWatcherActive()
+    private void OnPluginChanged(bool watcherError)
     {
-        lock (_watcherLock)
-        {
-            if (_disposed || _watcher is not null || !Directory.Exists(_rootDirectory)) return;
-            try
-            {
-                var watcher = new FileSystemWatcher(_rootDirectory)
-                {
-                    IncludeSubdirectories = true,
-                    InternalBufferSize = 65536,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size
-                };
-                watcher.Changed += OnWatcherEvent;
-                watcher.Created += OnWatcherEvent;
-                watcher.Deleted += OnWatcherEvent;
-                watcher.Renamed += OnWatcherRenamed;
-                watcher.Error += OnWatcherError;
-                watcher.EnableRaisingEvents = true;
-                _watcher = watcher;
-            }
-            catch (Exception ex) { _logger.LogWarning(ex, "启动音乐来源插件目录监听失败: {Path}", _rootDirectory); }
-        }
-    }
-
-    private void MarkDirty(string? path)
-    {
-        lock (_dirtyLock)
-        {
-            _changeSequence++;
-            if (_rescanAll) return;
-            if (path is not null && _dirty.Count < SourcePluginScanner.MaxPluginFolders)
-            {
-                string relative = Path.GetRelativePath(_rootDirectory, path);
-                int slash = relative.AsSpan().IndexOfAny(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (slash > 0 && !Path.IsPathRooted(relative) && !relative.StartsWith("..", StringComparison.Ordinal))
-                {
-                    _dirty.Add(Path.Combine(_rootDirectory, relative[..slash]));
-                    return;
-                }
-            }
-            _rescanAll = true;
-        }
-    }
-
-    private void OnWatcherEvent(object sender, FileSystemEventArgs e)
-    {
-        if (IsStatePath(e.FullPath)) return;
-        MarkDirty(e.FullPath);
-        Interlocked.Exchange(ref _retryAttempt, 0);
+        Interlocked.Exchange(ref _retryAttempt, watcherError ? 1 : 0);
         _reconcileSignals.Writer.TryWrite(true);
-    }
-
-    private void OnWatcherRenamed(object sender, RenamedEventArgs e)
-    {
-        if (IsStatePath(e.FullPath) && IsStatePath(e.OldFullPath)) return;
-        MarkDirty(e.OldFullPath);
-        MarkDirty(e.FullPath);
-        Interlocked.Exchange(ref _retryAttempt, 0);
-        _reconcileSignals.Writer.TryWrite(true);
-    }
-
-    private void OnWatcherError(object sender, ErrorEventArgs e)
-    {
-        _logger.LogWarning(e.GetException(), "音乐来源插件目录监听出现错误，将重建监听器");
-        DisposeWatcher();
-        MarkDirty(null);
-        Interlocked.Exchange(ref _retryAttempt, 1);
-        _reconcileSignals.Writer.TryWrite(true);
-    }
-
-    private bool IsStatePath(string path)
-    {
-        string stateDir = Path.Combine(_rootDirectory, ".state");
-        string statePrefix = stateDir.EndsWith(Path.DirectorySeparatorChar) ? stateDir : stateDir + Path.DirectorySeparatorChar;
-        return string.Equals(path, stateDir, StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith(statePrefix, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void DisposeWatcher()
-    {
-        FileSystemWatcher? watcher;
-        lock (_watcherLock) { watcher = _watcher; _watcher = null; }
-        if (watcher is null) return;
-        watcher.EnableRaisingEvents = false;
-        watcher.Changed -= OnWatcherEvent;
-        watcher.Created -= OnWatcherEvent;
-        watcher.Deleted -= OnWatcherEvent;
-        watcher.Renamed -= OnWatcherRenamed;
-        watcher.Error -= OnWatcherError;
-        watcher.Dispose();
     }
 
     public async Task ShutdownAsync()
@@ -493,7 +391,7 @@ public sealed class MusicSourcePluginService : IDisposable
             pendingRefreshes = [.. _activeRefreshes];
             _activeRefreshes.Clear();
         }
-        DisposeWatcher();
+        _watchers.Dispose();
         _reconcileSignals.Writer.TryComplete();
         var cts = _lifetimeCts;
         _lifetimeCts = null;
@@ -527,7 +425,7 @@ public sealed class MusicSourcePluginService : IDisposable
             if (_disposed) return;
             _disposed = true;
         }
-        DisposeWatcher();
+        _watchers.Dispose();
         _reconcileSignals.Writer.TryComplete();
         lock (_stateLock)
         {

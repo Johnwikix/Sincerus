@@ -7,9 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <None Include="../../docs/LyricsPluginSamples/lrclib-get/manifest.json" Link="LyricsPluginSamples/lrclib-get/manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <Compile Include="../../Model/LyricsDocument.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs" />
-    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsOnlineSearch.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs" />
+    <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsOnlineSearch.cs;../../Services/Lyrics/LyricsPlugin.cs;../../Services/Lyrics/LyricsProviderCatalog.cs;../../Model/OnlineLyricsPreference.cs;../../Services/Lyrics/LyricsLanguagePolicy.cs" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
     <Compile Include="../../WebService/LrcService*.cs" />
     <Compile Include="../../Services/ArtistImageService.cs;../../Utils/ArtistImageSource.cs" />

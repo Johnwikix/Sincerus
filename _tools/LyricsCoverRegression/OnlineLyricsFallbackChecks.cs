@@ -225,7 +225,7 @@ internal static class OnlineLyricsFallbackChecks
         using var provider = new LrcService(NullLogger<LrcService>.Instance);
         var parser = new LyricsParser();
         var database = new MusicDatabaseService(new SQLiteAsyncConnection(":memory:"), parser);
-        using var search = new LyricsOnlineSearch(database, provider, parser, NullLogger<LyricsOnlineSearch>.Instance);
+        using var search = new LyricsOnlineSearch(database, UnifiedSearchChecks.BuiltIns(provider), parser, NullLogger<LyricsOnlineSearch>.Instance);
         string previous = AppData.SystemLanguage;
         if (language is not null) AppData.SystemLanguage = language;
         try { return await search.SearchAsync(music, true, token); }

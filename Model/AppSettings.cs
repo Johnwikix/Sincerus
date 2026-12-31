@@ -43,6 +43,7 @@ namespace WinUIMusicPlayer.Model
         //public static bool IsDarkMode { get; set; } = false;
         public static string LocalLyricsFormatOrder { get; set; } = "krc,qrc,lrc,ttml";
         public static string LyricsSourceOrder { get; set; } = LyricsSourcePriority.DefaultOrder;
+        public static volatile OnlineLyricsPreference[] OnlineLyricsProviders = [];
         public static bool IsAutoLyricsEnabled { get; set; } = true;
         public static bool AutoSeparateLyricTranslation { get; set; } = true;
         public static bool IsLyricsTranslationEnabled { get; set; } = true;

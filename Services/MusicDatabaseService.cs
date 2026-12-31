@@ -1219,6 +1219,7 @@ namespace WinUIMusicPlayer.Services
                 AppSettings.DesktopLyricsFontWeight = settings.DesktopLyricsFontWeight;
                 AppSettings.LyricsFontWeight = settings.LyricsFontWeight;
                 AppViewModel.IsAutoLyricsEnabled = settings.IsAutoLyricsEnabled;
+                AppViewModel.State.Preferences.Lyrics.OnlineLyricsProviders = settings.OnlineLyricsProviders ?? [];
                 AppSettings.AutoSeparateLyricTranslation = settings.AutoSeparateLyricTranslation;
                 AppSettings.IsLyricsTranslationEnabled = settings.IsLyricsTranslationEnabled;
                 AppSettings.IsLyricsPronunciationEnabled = settings.IsLyricsPronunciationEnabled;

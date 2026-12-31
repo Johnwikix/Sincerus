@@ -47,13 +47,22 @@ internal static class SavedShaders
         var descriptors = new List<BackgroundShaderDescriptor>(BackgroundShaderCatalog.BuiltIns());
         if (LibraryLocation.ForUser(local).Documents is { } library)
         {
-            string root = Path.Combine(Path.GetDirectoryName(library)!, "ShaderBackgrounds");
-            string state = Path.Combine(root, ".state");
-            string quarantine = Path.Combine(state, "quarantine.json");
-            if (LibraryLocation.IsLocalFile(quarantine, local) && new FileInfo(quarantine).Length > 2 * 1024 * 1024)
-                throw new InvalidDataException("payload_too_large");
-            var scanner = new ShaderDirectoryScanner(HostVersion(), quarantineStore: new ShaderQuarantineStore(state), staticOnly: true);
-            var result = scanner.Scan(root, token: token);
+            string playerDirectory = Path.GetDirectoryName(library)!;
+            var roots = new PluginSearchRoots(PluginDirectories.ShadersAt(playerDirectory),
+                PluginDirectories.LegacyShadersAt(playerDirectory));
+            void ValidateState(string directory)
+            {
+                string quarantine = Path.Combine(directory, "quarantine.json");
+                if (LibraryLocation.IsLocalFile(quarantine, local) && new FileInfo(quarantine).Length > 2 * 1024 * 1024)
+                    throw new InvalidDataException("payload_too_large");
+            }
+            ValidateState(roots.StateDirectory);
+            if (roots.LegacyStateDirectory is { } legacyState) ValidateState(legacyState);
+            var scanner = new ShaderDirectoryScanner(HostVersion(), quarantineStore: new ShaderQuarantineStore(roots), staticOnly: true)
+            {
+                LegacyRootDirectory = roots.Legacy
+            };
+            var result = scanner.Scan(roots.Primary, token: token);
             if (result.HasRetryableIoErrors) throw new IOException("shader_directory_busy");
             descriptors.AddRange(result.Descriptors);
         }
@@ -72,7 +81,8 @@ internal static class SavedShaders
             return new("ok", Shaders: new("list", activeId, Shaders: summaries, RuntimeStatus: "unknown"));
         }
         if (command.Action != "get") throw new InvalidDataException("online_required");
-        var shader = descriptors.FirstOrDefault(d => d.Id.Equals(command.ShaderId, StringComparison.OrdinalIgnoreCase))
+        var shader = descriptors.FirstOrDefault(d => d.Status != BackgroundShaderStatus.DuplicateId &&
+            d.Id.Equals(command.ShaderId, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException("not_found");
         var values = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         if (settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty("BackgroundShaderParams", out var all)
@@ -102,7 +112,7 @@ internal static class SavedShaders
         NeedsArtwork: d.Capabilities.NeedsArtwork,
         NeedsAudio: d.Capabilities.NeedsAudio,
         ParameterCount: d.Parameters.Count,
-        IsActive: string.Equals(d.Id, activeId, StringComparison.OrdinalIgnoreCase),
+        IsActive: d.Status != BackgroundShaderStatus.DuplicateId && string.Equals(d.Id, activeId, StringComparison.OrdinalIgnoreCase),
         FolderName: ExtractFolderName(d.PluginDirectory),
         ErrorMessage: d.Status == BackgroundShaderStatus.Ready ? null : inspect ? Status(d, true) : d.ErrorMessage);
 

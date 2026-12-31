@@ -132,7 +132,7 @@ While restricted, your existing settings are never modified or erased — comple
 
 - 🌈 **Shader Backgrounds & Word-by-word Lyrics**
   - 5 built-in dynamic shader backgrounds (Fluid, PS3 XMB, Rotating Mesh, Liquid Flow, Wavy) rendered live with cover-based color extraction, plus light-wave and fog ambience effects; custom image backgrounds are also supported
-  - Hot-reloadable community HLSL background shader plugins: drop plugin folders into `Documents\OriginalSoundPlayer\ShaderBackgrounds\` for automatic discovery and ~300 ms hot reload (preserving animation time), with declarative parameters (slider/toggle/choice), static textures, cover and audio reactivity, precompiled `.cso` fast startup, `auto-sdr` / `native` HDR mapping, and automatic fault/GPU TDR quarantine; see the [plugin authoring guide](docs/ShaderBackgroundPluginGuide.md) and [official sample plugins](docs/ShaderPluginSamples/) (Gradient Flow and Chromatic Resonance are now shipped as precompiled sample plugins)
+  - Hot-reloadable community HLSL background shader plugins: drop plugin folders into `Documents\OriginalSoundPlayer\Plugins\Shaders\` for automatic discovery and ~300 ms hot reload (preserving animation time), with declarative parameters (slider/toggle/choice), static textures, cover and audio reactivity, precompiled `.cso` fast startup, `auto-sdr` / `native` HDR mapping, and automatic fault/GPU TDR quarantine; see the [plugin authoring guide](docs/ShaderBackgroundPluginGuide.md) and [official sample plugins](docs/ShaderPluginSamples/) (Gradient Flow and Chromatic Resonance are now shipped as precompiled sample plugins)
   - HDR shader backgrounds, titles, and synced lyrics with adjustable reference white and peak levels. The view follows the current display's SDR or HDR mode and supports parallax and spectrum glow
   - Now-playing word-by-word lyrics: per-word highlighting, character float/scale animation, and eased per-line scrolling (FlowWave spring / per-line stagger easing options) with customizable font size, colors and opacity
   - Standalone desktop lyrics window: word/line modes, dual-line display (original + translation), glow and outline, fog/snow/rain effects, custom colors, lockable and click-through
@@ -406,7 +406,8 @@ This project is licensed under the [GNU AGPL-3.0 License](LICENSE).
 Application data is stored at:
 
 - User data: `%userprofile%\documents\OriginalSoundPlayer`
-- Community shader plugins: `%userprofile%\Documents\OriginalSoundPlayer\ShaderBackgrounds`
+- Install [plugins](docs/PluginGuide.md) under `%userprofile%\Documents\OriginalSoundPlayer\Plugins`. Use `Lyrics` for automatic lyrics providers, [`Audio` for sound presets and headphone correction](docs/AudioPluginGuide.md), [`Sources` for music sources](docs/MusicSourcePluginGuide.md), and [`Shaders` for background shaders](docs/ShaderBackgroundPluginGuide.md).
+- The player still reads and watches `SourcePlugins` and `ShaderBackgrounds` under `OriginalSoundPlayer`. No migration is needed. If two plugins of the same type share an ID, the copy in the new location takes priority.
 - Loudness analysis cache: `%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache` (redirected by MSIX filesystem virtualization to the same folder under `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\` when installed from the Store)
 
 ### Library migration backups

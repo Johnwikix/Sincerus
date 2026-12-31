@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer.Model;
 
@@ -17,7 +18,7 @@ internal sealed class HeadphoneCatalog
     private readonly Dictionary<string, Response> _targets = new(StringComparer.Ordinal);
     private readonly List<(string Key, string Name)> _search = [];
 
-    internal static HeadphoneCatalog Load()
+    internal static HeadphoneCatalog Load(AudioPluginCatalog? plugins = null)
     {
         using var stream = typeof(HeadphoneCatalog).Assembly.GetManifestResourceStream("AutoEq.Headphones.tsv")
             ?? throw new InvalidDataException("Missing headphone data.");
@@ -52,6 +53,27 @@ internal sealed class HeadphoneCatalog
                 catalog._search.Add((SearchKey(response.Name), response.Name));
             }
             else throw new InvalidDataException("Unknown response type.");
+        }
+        if (plugins != null)
+        {
+            foreach (var entry in plugins.Responses)
+            {
+                // Compare uses matching sample indices. Align sparse plugin points to the embedded grid once.
+                var samples = new CurvePoint[frequencies.Length];
+                int left = 0;
+                for (int i = 0; i < frequencies.Length; i++)
+                {
+                    double hz = frequencies[i];
+                    // Both grids are sorted and share endpoints. Advance through the source only once.
+                    while (entry.Samples[left + 1].Frequency < hz) left++;
+                    samples[i] = new(hz, CorrectionCurve.Evaluate(entry.Samples.AsSpan(left, 2), hz));
+                }
+                string form = entry.Group.EndsWith("in-ear", StringComparison.Ordinal) ? "in-ear" : "over-ear";
+                var response = new Response(entry.Name, entry.Group, entry.Source, form, samples);
+                if (entry.IsTarget) catalog._targets.TryAdd(entry.Name, response);
+                else if (catalog._measurements.TryAdd(entry.Name, response))
+                    catalog._search.Add((SearchKey(entry.Name), entry.Name));
+            }
         }
         catalog._search.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
         return catalog;

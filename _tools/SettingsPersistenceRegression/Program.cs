@@ -29,6 +29,12 @@ try
     var defaults = JsonSerializer.Deserialize("{}", SettingsJsonContext.Default.SaveSettings)!;
     Check(!defaults.PlaybackHdrEnabled && defaults.PlaybackHdrReferenceWhiteNits == 300 && defaults.PlaybackHdrPeakNits == 600,
         "Missing HDR keys must preserve SDR and the default brightness values.");
+    Check(defaults.OnlineLyricsProviders.Length == 0, "Legacy settings keep built-in provider defaults.");
+    var onlineOrder = new SaveSettings { OnlineLyricsProviders = [new("plugin.a", true, "manifest"), new("qq-word", false)] };
+    var restoredOrder = JsonSerializer.Deserialize(JsonSerializer.Serialize(onlineOrder, SettingsJsonContext.Default.SaveSettings),
+        SettingsJsonContext.Default.SaveSettings)!;
+    Check(onlineOrder.OnlineLyricsProviders.SequenceEqual(restoredOrder.OnlineLyricsProviders),
+        "Online lyrics provider order, opt-in and disabled providers survive settings serialization.");
     var legacyHdr = JsonSerializer.Deserialize("""{"PlaybackHdrEnabled":true,"PlaybackHdrPeakNits":420}""", SettingsJsonContext.Default.SaveSettings)!;
     Check(legacyHdr.PlaybackHdrEnabled && legacyHdr.PlaybackHdrPeakNits == 420 && legacyHdr.PlaybackHdrReferenceWhiteNits == 300, "Legacy peak was lost.");
     var previousPlaybackSettings = JsonSerializer.Deserialize(

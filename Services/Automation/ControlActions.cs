@@ -16,30 +16,25 @@ internal sealed record CorrectionOption(DspCorrectionInfo Info, CorrectionSettin
 
 internal static partial class ControlActions
 {
-    private static readonly string[] PresetIds =
-        ["original", "wide", "concert-hall", "clear-vocals", "warm-bass", "radio", "club", "bright"];
-    private static readonly string[] PresetNames =
-        ["Original", "Wide", "Concert Hall", "Clear Vocals", "Warm Bass", "Radio", "Club", "Bright"];
-
-    internal static List<DspPresetInfo> Presets(DspSettings settings, SceneEqualizer scene, bool restricted)
+    internal static List<DspPresetInfo> Presets(AudioPluginCatalog catalog, DspSettings settings, SceneEqualizer scene, bool restricted)
     {
-        var selected = DspQuickPreset.GetIndex(settings, scene);
+        int selected = catalog.GetQuickPresetIndex(settings, scene);
         List<DspPresetInfo> items = [];
-        for (int i = 0; i < DspQuickPreset.CustomIndex; i++)
+        foreach (var definition in catalog.QuickPresets)
         {
-            items.Add(new(PresetIds[i], PresetNames[i], DspQuickPreset.GetEqualizer(i).ToString(),
-                DspQuickPreset.RequiresStereo(i) ? "stereo" : DspQuickPreset.RequiresGraphicEq(i) ? "mono-or-stereo" : "any",
-                DspQuickPreset.RequiresGraphicEq(i) ? ["pcm", "dsp", "graphic-eq"] : ["pcm", "dsp"], restricted, i == selected));
+            var preset = definition.Settings;
+            bool graphic = preset.Equalizer != SceneEqualizer.Personal;
+            items.Add(new(definition.Id, definition.Name, preset.Equalizer.ToString(),
+                preset.RequiresStereoImage ? "stereo" : preset.RequiresMonoOrStereo ? "mono-or-stereo" : "any",
+                graphic ? ["pcm", "dsp", "graphic-eq"] : ["pcm", "dsp"], restricted, items.Count == selected));
         }
         return items;
     }
 
-    internal static int FindPreset(ControlCommand command)
-    {
-        int index = command.Id != null ? Array.IndexOf(PresetIds, command.Id)
-            : Array.FindIndex(PresetNames, name => string.Equals(name, command.Name, StringComparison.OrdinalIgnoreCase));
-        return index < 0 ? throw new InvalidDataException("not_found") : index;
-    }
+    internal static QuickPresetDefinition FindPreset(AudioPluginCatalog catalog, ControlCommand command) =>
+        catalog.QuickPresets.FirstOrDefault(preset => command.Id != null ? preset.Id == command.Id
+            : string.Equals(preset.Name, command.Name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException("not_found");
 
     // Temporary keys work across CLI processes. Re-resolution always compares the actual endpoint, never its name or index.
     internal static long Epoch => DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 300;
@@ -60,8 +55,17 @@ internal static partial class ControlActions
             throw new InvalidDataException("invalid_data");
         var preferences = settings?.Preferences.Sanitize() ?? new AudioPreferences();
         if (command.Command == "dsp presets")
-            return new("ok", Dsp: new("saved", Presets(preferences.Dsp, preferences.SceneEqualizer, false),
+        {
+            var catalog = AudioPluginCatalog.BuiltIns;
+            if (LibraryLocation.ForUser(local).Documents is { } library)
+            {
+                string root = PluginDirectories.AudioAt(Path.GetDirectoryName(library)!);
+                if (LibraryLocation.IsLocalFile(root, local)) catalog = AudioPluginCatalog.Scan(root);
+            }
+            var dsp = DspQuickPreset.UpgradeRadioPreset(preferences.Dsp, preferences.SceneEqualizer);
+            return new("ok", Dsp: new("saved", Presets(catalog, dsp, preferences.SceneEqualizer, false),
                 UserBypass: !preferences.Dsp.IsEnabled));
+        }
         if (command.Command != "dsp correction-list") throw new InvalidDataException("online_required");
         using var saved = SavedSettings.Read(local, "AudioCorrections.json");
         var corrections = saved?.RootElement.Deserialize(ControlSettingsJson.Default.AudioCorrectionDocument);

@@ -19,6 +19,7 @@ public sealed partial class DspSettingsControl : UserControl
     {
         InitializeComponent();
         ViewModel = App.Services.GetRequiredService<DspSettingsViewModel>();
+        UpdateQuickPresets();
         DataContext = this;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -27,15 +28,29 @@ public sealed partial class DspSettingsControl : UserControl
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         _session ??= App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
+        ViewModel.QuickPresetOptionsChanged += UpdateQuickPresets;
         await ViewModel.OnViewLoadedAsync();
     }
 
     private async void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        ViewModel.QuickPresetOptionsChanged -= UpdateQuickPresets;
         var session = _session;
         _session = null;
         try { await ViewModel.OnViewUnloadedAsync(); }
         finally { session?.Dispose(); }
+    }
+
+    private void UpdateQuickPresets()
+    {
+        if (QuickPresets.Items.Count != ViewModel.QuickPresetCount)
+        {
+            QuickPresets.Items.Clear();
+            for (int i = 0; i < ViewModel.QuickPresetCount; i++)
+                QuickPresets.Items.Add(new ComboBoxItem { Content = ViewModel.QuickPresetName(i) });
+        }
+        for (int i = 0; i < QuickPresets.Items.Count; i++)
+            ((ComboBoxItem)QuickPresets.Items[i]).IsEnabled = ViewModel.CanApplyQuickPreset(i);
     }
 
     private async void ManageDeviceBindings_Click(object sender, RoutedEventArgs args)

@@ -41,6 +41,13 @@ $savedCurves = (Invoke-Query 'offline' @('dsp','correction-list')).dsp
 Assert-Fixture (($curves | ConvertTo-Json -Depth 10) -ceq ($savedCurves | ConvertTo-Json -Depth 10)) 'Saved curve differs'
 $offline = (Invoke-Query 'offline' @('dsp','presets')).dsp
 Assert-Fixture (($online | ConvertTo-Json -Depth 10) -ceq ($offline | ConvertTo-Json -Depth 10)) 'Saved DSP differs'
+$audioRoot = "$testDocuments\OriginalSoundPlayer\Plugins\Audio"
+Assert-Fixture (!(Test-Path -LiteralPath $audioRoot)) 'Saved audio inspection created a plugin directory'
+$null = [IO.Directory]::CreateDirectory("$audioRoot\solo")
+[IO.File]::WriteAllText("$audioRoot\solo\manifest.json",'{"schemaVersion":1,"id":"solo","quickPresets":[{"id":"stage","name":"Stage","concertHallEnabled":true}]}')
+$withAudio = (Invoke-Query 'offline' @('dsp','presets')).dsp
+Assert-Fixture ($withAudio.presets.Count -eq 9 -and $withAudio.presets[0].selected -and
+    $withAudio.presets[8].id -ceq 'audio:solo/stage' -and $withAudio.presets[8].channels -ceq 'mono-or-stereo') 'Wrong saved reverb-only preset'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $catalog = Initialize-McpSession

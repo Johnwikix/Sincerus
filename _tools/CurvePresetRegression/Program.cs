@@ -20,6 +20,7 @@ WinUIMusicPlayer.App.Services = new Dictionary<Type, object>
     [typeof(IpcService)] = ipc,
     [typeof(LicenseService)] = responseLicense
 };
+await AudioPluginChecks.RunAsync();
 CheckPersonalEq();
 await CheckHeadphonesAndInsertion();
 
@@ -101,6 +102,12 @@ async Task CheckHeadphonesAndInsertion()
     var wave = AppSettings.Dsp;
     await editor.LoadHeadphonesAsync();
     Check(!editor.CanSelectTarget && editor.Targets.Length == 0, "Targets enabled with no model");
+    editor.SearchHeadphones("Studio Demo 01");
+    Check(editor.Suggestions.Contains("Studio Demo 01 [studio]"), "Plugin headphone missing from suggestions");
+    editor.SelectHeadphone("Studio Demo 01 [studio]");
+    editor.Target = "Soft Reference [studio]";
+    Check(editor.CanApplyHeadphones && editor.Comparison!.Correction[0].GainDb == -1 && AppSettings.Dsp == wave,
+        "Selecting plugin measurements must preview without affecting playback");
     editor.SearchHeadphones("FiiO");
     Check(editor.Suggestions.Contains("FiiO FT1") && !editor.CanApplyHeadphones, "Incomplete model selection");
     editor.SelectHeadphone("FiiO FT1");
@@ -224,7 +231,9 @@ await following.OpenAsync();
 Check(following.Draft.CurvePoints == a.Points, "Open on actual binding.");
 DspSettings Effective() => AppSettings.ResolveResponseSettings(ipc.CurrentDspState?.State.OutputDeviceId,
     ipc.CurrentDspState?.State.OutputGeneration ?? 0);
-var bindingsVm = new DspSettingsViewModel(ipc, database);
+var bindingLicense = new LicenseService();
+var bindingsVm = new DspSettingsViewModel(ipc, database, bindingLicense, new());
+await bindingsVm.OnViewLoadedAsync();
 bindingsVm.BeginCorrectionEditing(() => following.Draft, following.LoadCorrectionDraft, following.RefreshOutputCorrection);
 following.SelectedPreset = following.Presets.First(p => p.Name == b.Name);
 Check(Effective().CurvePoints == b.Points && AppSettings.DeviceCorrections.Find("a")!.Settings.CurvePoints == a.Points,
@@ -520,11 +529,12 @@ double preservedGain = AppSettings.Dsp.HeadroomDb;
 licensedEditor.PreampDb = preservedGain + 1;
 Check(AppSettings.Dsp.HeadroomDb == preservedGain, "Curve editor bypassed the configurable preamp gate.");
 await licensedEditor.CloseAsync();
-bindingsVm.ConvolutionRestricted = true;
+bindingLicense.SetRestricted(LicenseFeature.Convolution);
 bool modeBeforeRestriction = bindingsVm.DeviceCorrectionEnabled;
 bindingsVm.DeviceCorrectionEnabled = !modeBeforeRestriction;
 Check(bindingsVm.DeviceCorrectionEnabled == modeBeforeRestriction && !bindingsVm.CanChangeCorrectionMode
     && !bindingsVm.BindCorrectionCommand.CanExecute(null), "Device binding bypassed the convolution gate.");
+await bindingsVm.StopAsync();
 Console.WriteLine("PASS: live convolution editor and device bindings follow the feature gate without changing saved settings.");
 
 // Use the production correction output publisher even while no dialog is open.
@@ -602,7 +612,8 @@ Check(!AppSettings.IsCustomCorrectionDraft && coldIpc.LastPreview?.CurvePoints =
 coldIpc.ChangeOutput("cold-b");
 coldIpc.ChangeOutput("cold-a");
 Check(cold.Draft.CurvePoints == a.Points, "Preset selection must leave subsequent automatic binding intact.");
-var coldBindings = new DspSettingsViewModel(coldIpc, coldDatabase);
+var coldBindings = new DspSettingsViewModel(coldIpc, coldDatabase, coldLicense, new());
+await coldBindings.OnViewLoadedAsync();
 coldBindings.BeginCorrectionEditing(() => cold.Draft, cold.LoadCorrectionDraft, cold.RefreshOutputCorrection);
 cold.MovePoint(0, 20, 4);
 coldBindings.SelectedCorrectionDevice = new BassOutputDevice { EndpointId = "cold-b", Name = "Speakers" };
@@ -619,6 +630,7 @@ AppSettings.DeviceCorrections = AppSettings.DeviceCorrections with { Enabled = t
 Check(!AppSettings.IsCustomCorrectionDraft && cold.Draft.CurvePoints == a.Points,
     "Toggling binding mode clears the session draft and restores the actual binding.");
 coldBindings.EndCorrectionEditing();
+await coldBindings.StopAsync();
 await cold.CloseAsync();
 
 // An offline preset applies once to the first output, then follows normal device bindings.

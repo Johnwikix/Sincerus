@@ -2466,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Liedtextdateien gespeichert:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Reihenfolge der Online-Liedtextanbieter</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Diese Reihenfolge gilt für die automatische und manuelle Suche. Aktivierte Plugins können Titel, Interpret, Album und Dauer an die angezeigte Domain senden.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (wortweise)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (wortweise)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (zeilenweise)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Plugin-Ordner</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Musikquellen, Hintergrund-Shader, Liedtexte und Audio-Plugins verwalten. Nach Änderungen an Liedtext- oder Audio-Plugin-Dateien die App neu starten.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Plugin-Ordner öffnen</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Priorität der Liedtextquellen</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Liedtextdateien</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>Datenbank</value></data>

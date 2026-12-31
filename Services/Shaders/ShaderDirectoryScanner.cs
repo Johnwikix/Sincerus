@@ -40,6 +40,8 @@ public sealed record ShaderDirectoryScanResult(
 /// </summary>
 public sealed class ShaderDirectoryScanner
 {
+    internal string? LegacyRootDirectory { get; init; }
+
     public const int MaxPluginFolders = 128;
     public const int MaxFilesPerPlugin = 32;
     public const int MaxDirsPerPlugin = 64;
@@ -72,44 +74,31 @@ public sealed class ShaderDirectoryScanner
         string rootDirectory,
         IReadOnlyDictionary<string, ScannedShaderEntry>? previousSnapshot = null,
         bool bypassCache = false,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        IReadOnlySet<string>? dirtyFolders = null)
     {
         var nextSnapshot = new Dictionary<string, ScannedShaderEntry>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<CandidateEntry>();
         bool hasRetryableIo = false;
 
-        if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory))
-        {
-            return new ShaderDirectoryScanResult([], new Dictionary<string, CompiledShaderPluginPayload>(), nextSnapshot, new HashSet<string>(), false);
-        }
-
-        string[] topDirs;
-        try
-        {
-            topDirs = Directory.GetDirectories(rootDirectory);
-        }
-        catch (IOException)
-        {
-            if (previousSnapshot is { Count: > 0 })
-            {
-                foreach (var prev in previousSnapshot.Values)
-                {
-                    candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
-                    nextSnapshot[prev.FolderPath] = prev;
-                }
-                return ResolveConflictsAndBuildResult(candidates, nextSnapshot, previousSnapshot, hasRetryableIo: true);
-            }
-            return new ShaderDirectoryScanResult([], new Dictionary<string, CompiledShaderPluginPayload>(), nextSnapshot, new HashSet<string>(), true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new ShaderDirectoryScanResult([], new Dictionary<string, CompiledShaderPluginPayload>(), nextSnapshot, new HashSet<string>(), false);
-        }
-
-        Array.Sort(topDirs, StringComparer.OrdinalIgnoreCase);
+        var roots = new PluginSearchRoots(rootDirectory, LegacyRootDirectory);
         int scanned = 0;
 
-        foreach (string topDir in topDirs)
+        void RetainBusyRoot(string root)
+        {
+            hasRetryableIo = true;
+            if (previousSnapshot is null) return;
+            foreach (var prev in previousSnapshot.Values)
+            {
+                if (scanned >= MaxPluginFolders) break;
+                if (!PluginSearchRoots.Contains(root, prev.FolderPath)) continue;
+                candidates.Add(new CandidateEntry(prev, prev.NewestWriteUtc, false));
+                nextSnapshot[prev.FolderPath] = prev;
+                scanned++;
+            }
+        }
+
+        foreach (string topDir in roots.Enumerate(Directory.GetDirectories, RetainBusyRoot))
         {
             token.ThrowIfCancellationRequested();
             if (scanned >= MaxPluginFolders)
@@ -176,7 +165,7 @@ public sealed class ShaderDirectoryScanner
                     continue;
                 }
 
-                if (!bypassCache &&
+                if (!bypassCache && dirtyFolders?.Contains(topDir) != true &&
                     previousSnapshot is not null &&
                     previousSnapshot.TryGetValue(resolvedDir, out var cached) &&
                     !cached.IsDiagnostic &&
@@ -207,6 +196,9 @@ public sealed class ShaderDirectoryScanner
                 bool wasPreviouslyReady = hasPrev && !prevEntry!.WasDuplicateLoser && prevEntry.Descriptor.Status == BackgroundShaderStatus.Ready;
                 bool changed = !hasPrev ||
                     prevEntry!.IsDiagnostic ||
+                    prevEntry.Descriptor.Id != scannedEntry.Descriptor.Id ||
+                    prevEntry.Descriptor.ContentHash != scannedEntry.Descriptor.ContentHash ||
+                    prevEntry.Descriptor.ErrorMessage != scannedEntry.Descriptor.ErrorMessage ||
                     !string.Equals(prevEntry.Fingerprint, scannedEntry.Fingerprint, StringComparison.Ordinal) ||
                     prevEntry.Descriptor.Status != scannedEntry.Descriptor.Status ||
                     (prevEntry.WasDuplicateLoser && scannedEntry.Descriptor.Status == BackgroundShaderStatus.Ready) ||
@@ -243,6 +235,19 @@ public sealed class ShaderDirectoryScanner
         IReadOnlyDictionary<string, ScannedShaderEntry>? previousSnapshot,
         bool hasRetryableIo)
     {
+        // A busy directory can retain compiled bytecode from before a render failure.
+        if (hasRetryableIo)
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var prior = candidates[i];
+                var effective = ApplyQuarantineCheck(prior.Entry);
+                if (ReferenceEquals(effective, prior.Entry)) continue;
+                candidates[i] = new(effective, prior.NewestWriteUtc, true);
+                nextSnapshot[effective.FolderPath] = effective;
+            }
+        }
+
         var finalDescriptors = new List<BackgroundShaderDescriptor>(candidates.Count);
         var payloads = new Dictionary<string, CompiledShaderPluginPayload>(StringComparer.OrdinalIgnoreCase);
         var changedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -265,9 +270,12 @@ public sealed class ShaderDirectoryScanner
                 continue;
             }
 
-            // Duplicate id裁决：文件夹名精确匹配优先，其次最新修改时间优先。
             var ordered = list
-                .OrderByDescending(c => string.Equals(Path.GetFileName(c.Entry.FolderPath), c.Entry.Descriptor.Id, StringComparison.OrdinalIgnoreCase))
+                // An incomplete copy must not hide a usable installation. A quarantined
+                // package still owns its ID so a duplicate cannot sidestep quarantine.
+                .OrderByDescending(c => c.Entry.Descriptor.Status is BackgroundShaderStatus.Ready or BackgroundShaderStatus.Quarantined)
+                .ThenBy(c => LegacyRootDirectory is { } legacy && PluginSearchRoots.Contains(legacy, c.Entry.FolderPath))
+                .ThenByDescending(c => string.Equals(Path.GetFileName(c.Entry.FolderPath), c.Entry.Descriptor.Id, StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(c => c.Entry.Descriptor.Status == BackgroundShaderStatus.Ready)
                 .ThenByDescending(c => c.NewestWriteUtc)
                 .ThenBy(c => c.Entry.FolderPath, StringComparer.OrdinalIgnoreCase)

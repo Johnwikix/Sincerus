@@ -8,6 +8,9 @@ namespace WinUIMusicPlayer.Model
     /// </summary>
     public sealed class EqBand
     {
+        internal const double PointSpacingHz = 0.05;
+        internal static bool SameFrequency(double a, double b) => Math.Abs(a - b) < PointSpacingHz - 1e-9;
+
         public BassPlayerIpc.Shared.EqPoint ToPoint() => new((float)FrequencyHz, (float)GainDb, (float)Q);
         public double FrequencyHz { get; set; }
         public double GainDb { get; set; }

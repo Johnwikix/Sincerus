@@ -2466,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Şarkı sözü dosyaları kaydedildi:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Çevrimiçi şarkı sözü kaynaklarının sırası</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Otomatik ve elle yapılan aramalar bu sırayı kullanır. Etkin eklentiler şarkı adını, sanatçıyı, albümü ve süreyi gösterilen alan adına gönderebilir.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (kelime bazında)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (kelime bazında)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (satır bazında)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Eklenti klasörü</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Müzik kaynaklarını, arka plan gölgelendiricilerini, şarkı sözü ve ses eklentilerini yönetin. Şarkı sözü veya ses eklentisi dosyalarını değiştirdikten sonra uygulamayı yeniden başlatın.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Klasörü aç</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Şarkı sözü kaynağı önceliği</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Söz dosyaları</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>Veritabanı</value></data>

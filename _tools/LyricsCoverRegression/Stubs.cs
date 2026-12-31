@@ -21,7 +21,8 @@ namespace WinUIMusicPlayer.Model
         public int CueTrackNo { get; set; }
         public string CuePath { get; set; } = "";
         public bool IsCueTrack => CueTrackNo > 0;
-        public string LocalTrackKey => IsCueTrack ? $"{CuePath}|{CueTrackNo}" : Path;
+        public string? OnlineIdentity { get; set; }
+        public string LocalTrackKey => OnlineIdentity ?? (IsCueTrack ? $"{CuePath}|{CueTrackNo}" : Path);
         public int Id { get; set; }
         public int? SourceId { get; set; }
         public string Path { get; set; } = "";
@@ -39,6 +40,7 @@ namespace WinUIMusicPlayer.Model
 {
     public static class AppSettings
     {
+        public static volatile OnlineLyricsPreference[] OnlineLyricsProviders = [];
         public static bool IsAutoLyricsEnabled = true;
         public static bool IsMandarinPronunciationEnabled => false;
         public static bool IsCantonesePronunciationEnabled => false;

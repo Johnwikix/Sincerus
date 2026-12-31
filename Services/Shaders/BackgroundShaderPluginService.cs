@@ -36,7 +36,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
     private readonly Channel<Action> _stateOps = Channel.CreateUnbounded<Action>(
         new UnboundedChannelOptions { SingleReader = true });
     private readonly SemaphoreSlim _scanGate = new(1, 1);
-    private readonly object _watcherLock = new();
+    private readonly PluginDirectoryWatchers _watchers;
     private readonly object _refreshLock = new();
     private readonly object _stateLock = new();
     private readonly HashSet<string> _runtimeQuarantinedKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -45,7 +45,6 @@ public sealed class BackgroundShaderPluginService : IDisposable
     private CancellationTokenSource? _lifetimeCts;
     private Task? _workerTask;
     private Task? _stateWorkerTask;
-    private FileSystemWatcher? _watcher;
     private IReadOnlyDictionary<string, ScannedShaderEntry>? _lastSnapshot;
     private bool _started;
     private bool _stateCompleted;
@@ -67,7 +66,8 @@ public sealed class BackgroundShaderPluginService : IDisposable
             logger,
             GetDefaultRootDirectory(),
             GetDefaultCacheDirectory(),
-            GetCurrentHostVersion())
+            GetCurrentHostVersion(),
+            PluginDirectories.LegacyShaders)
     {
     }
 
@@ -77,24 +77,36 @@ public sealed class BackgroundShaderPluginService : IDisposable
         string rootDirectory,
         string cacheDirectory,
         Version hostVersion)
+        : this(registry, logger, rootDirectory, cacheDirectory, hostVersion, null)
+    {
+    }
+
+    internal BackgroundShaderPluginService(
+        BackgroundShaderRegistry registry,
+        ILogger<BackgroundShaderPluginService> logger,
+        string rootDirectory,
+        string cacheDirectory,
+        Version hostVersion,
+        string? legacyRootDirectory)
     {
         _registry = registry;
         _logger = logger;
         _rootDirectory = rootDirectory;
         _cacheDirectory = cacheDirectory;
         _hostVersion = hostVersion;
-        _quarantineStore = new ShaderQuarantineStore(Path.Combine(_rootDirectory, ".state"));
+        var roots = new PluginSearchRoots(rootDirectory, legacyRootDirectory);
+        _watchers = new PluginDirectoryWatchers(roots, logger, ShaderDirectoryScanner.MaxPluginFolders, OnPluginChanged);
+        _quarantineStore = new ShaderQuarantineStore(roots);
         _scanner = new ShaderDirectoryScanner(
             _hostVersion,
             string.IsNullOrWhiteSpace(_cacheDirectory) ? null : new ShaderBytecodeCache(_cacheDirectory),
-            _quarantineStore);
+            _quarantineStore)
+        {
+            LegacyRootDirectory = legacyRootDirectory
+        };
     }
 
-    public static string GetDefaultRootDirectory()
-        => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "OriginalSoundPlayer",
-            "ShaderBackgrounds");
+    public static string GetDefaultRootDirectory() => PluginDirectories.Shaders;
 
     private static string GetDefaultCacheDirectory()
     {
@@ -167,7 +179,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
                 if (_disposed || token.IsCancellationRequested)
                     return;
                 EnsureRootDirectoryExists();
-                EnsureWatcherActive();
+                _watchers.EnsureActive();
                 Interlocked.Exchange(ref _retryAttempt, 0);
                 try
                 {
@@ -336,8 +348,14 @@ public sealed class BackgroundShaderPluginService : IDisposable
     {
         try
         {
-            EnsureWatcherActive();
-            await RunScanCoreAsync(token, forcePublish: true).ConfigureAwait(false);
+            _watchers.EnsureActive();
+            // Resolve overlapping installs before reporting the saved shader as missing.
+            for (int retry = 0; ; retry++)
+            {
+                if (!await RunScanCoreAsync(token, forcePublish: true).ConfigureAwait(false)) break;
+                if (retry == RetryDelaysMs.Length) break;
+                await Task.Delay(RetryDelaysMs[retry], token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -370,7 +388,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
                 await Task.Delay(delayMs, token).ConfigureAwait(false);
                 while (_reconcileSignals.Reader.TryRead(out _)) { }
 
-                EnsureWatcherActive();
+                _watchers.EnsureActive();
                 bool retryNeeded = await RunScanCoreAsync(token, forcePublish: false, bypassCache: false).ConfigureAwait(false);
                 if (retryNeeded)
                 {
@@ -403,8 +421,10 @@ public sealed class BackgroundShaderPluginService : IDisposable
         try
         {
             var previous = _lastSnapshot;
-            var result = _scanner.Scan(_rootDirectory, previous, bypassCache);
-            if (token.IsCancellationRequested)
+            var dirty = _watchers.TakeChanges(bypassCache || previous is null, out long sequence);
+            var result = _scanner.Scan(_rootDirectory, previous, dirty is null, token, dirty);
+            if (!_watchers.IsStable(sequence, result.HasRetryableIoErrors)) return true;
+            if (token.IsCancellationRequested || _disposed)
                 return false;
             _lastSnapshot = result.SnapshotByFolder;
 
@@ -437,90 +457,10 @@ public sealed class BackgroundShaderPluginService : IDisposable
         }
     }
 
-    private void EnsureWatcherActive()
+    private void OnPluginChanged(bool watcherError)
     {
-        lock (_watcherLock)
-        {
-            if (_disposed || _watcher is not null)
-                return;
-            if (!Directory.Exists(_rootDirectory))
-                return;
-
-            try
-            {
-                var watcher = new FileSystemWatcher(_rootDirectory)
-                {
-                    IncludeSubdirectories = true,
-                    InternalBufferSize = 65536,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size
-                };
-                watcher.Changed += OnWatcherEvent;
-                watcher.Created += OnWatcherEvent;
-                watcher.Deleted += OnWatcherEvent;
-                watcher.Renamed += OnWatcherRenamed;
-                watcher.Error += OnWatcherError;
-                watcher.EnableRaisingEvents = true;
-                _watcher = watcher;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "启动着色器插件目录监听失败: {Path}", _rootDirectory);
-            }
-        }
-    }
-
-    private void OnWatcherEvent(object sender, FileSystemEventArgs e)
-    {
-        if (IsStatePath(e.FullPath))
-            return;
-        Interlocked.Exchange(ref _retryAttempt, 0);
+        Interlocked.Exchange(ref _retryAttempt, watcherError ? 1 : 0);
         _reconcileSignals.Writer.TryWrite(true);
-    }
-
-    private void OnWatcherRenamed(object sender, RenamedEventArgs e)
-    {
-        if (IsStatePath(e.FullPath) && IsStatePath(e.OldFullPath))
-            return;
-        Interlocked.Exchange(ref _retryAttempt, 0);
-        _reconcileSignals.Writer.TryWrite(true);
-    }
-
-    private void OnWatcherError(object sender, ErrorEventArgs e)
-    {
-        _logger.LogWarning(e.GetException(), "着色器插件目录监听出现错误，将重建监听器");
-        DisposeWatcher();
-        Interlocked.Exchange(ref _retryAttempt, 1);
-        _reconcileSignals.Writer.TryWrite(true);
-    }
-
-    private bool IsStatePath(string path)
-    {
-        string stateDir = Path.Combine(_rootDirectory, ".state");
-        string statePrefix = stateDir.EndsWith(Path.DirectorySeparatorChar)
-            ? stateDir
-            : stateDir + Path.DirectorySeparatorChar;
-        return string.Equals(path, stateDir, StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith(statePrefix, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void DisposeWatcher()
-    {
-        FileSystemWatcher? watcher;
-        lock (_watcherLock)
-        {
-            watcher = _watcher;
-            _watcher = null;
-        }
-        if (watcher is null)
-            return;
-
-        watcher.EnableRaisingEvents = false;
-        watcher.Changed -= OnWatcherEvent;
-        watcher.Created -= OnWatcherEvent;
-        watcher.Deleted -= OnWatcherEvent;
-        watcher.Renamed -= OnWatcherRenamed;
-        watcher.Error -= OnWatcherError;
-        watcher.Dispose();
     }
 
     public async Task ShutdownAsync()
@@ -535,7 +475,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
             pendingRefreshes = [.. _activeRefreshes];
             _activeRefreshes.Clear();
         }
-        DisposeWatcher();
+        _watchers.Dispose();
         _reconcileSignals.Writer.TryComplete();
         var cts = _lifetimeCts;
         _lifetimeCts = null;
@@ -579,7 +519,7 @@ public sealed class BackgroundShaderPluginService : IDisposable
                 return;
             _disposed = true;
         }
-        DisposeWatcher();
+        _watchers.Dispose();
         _reconcileSignals.Writer.TryComplete();
         lock (_stateLock)
         {

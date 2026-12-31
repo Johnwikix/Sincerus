@@ -2466,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>歌詞ファイルを保存しました：</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>オンライン歌詞の検索順序</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>自動取得と手動検索でこの順序を使用します。有効にしたプラグインは曲名、アーティスト、アルバム、曲の長さを表示先のドメインに送信することがあります。</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music（単語単位）</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou（単語単位）</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music（行単位）</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>プラグインフォルダー</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>音楽ソース、背景シェーダー、歌詞、音響効果のプラグインを管理します。歌詞や音響効果のプラグインファイルを変更した後はアプリを再起動してください。</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>フォルダーを開く</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>歌詞ソースの優先順位</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>歌詞ファイル</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>データベース</value></data>
