@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "equalizer",
+  "equalizers": [
+    {
+      "id": "gentle-treble",
+      "name": "Gentle Treble",
+      "bands": [
+        { "frequencyHz": 2500, "gainDb": -1, "q": 1 },
+        { "frequencyHz": 6000, "gainDb": -2, "q": 1.2 },
+        { "frequencyHz": 11000, "gainDb": -1, "q": 0.8 }
+      ]
+    }
+  ]
+}

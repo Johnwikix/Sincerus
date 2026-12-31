@@ -13,7 +13,8 @@
     <Compile Include="../../Model/HeadphoneCatalog.cs" />
     <Compile Include="../../Model/DspQuickPreset.cs" />
     <Compile Include="../../Services/AudioPlugins/*.cs" />
-    <None Include="../../docs/AudioPluginSamples/studio/manifest.json" Link="sample-audio.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/AudioPluginSamples/**/manifest.json"
+          Link="AudioPluginSamples/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Model/CurvePreset.cs" />
     <Compile Include="../../Services/CurvePresetFile.cs" />
     <EmbeddedResource Include="../../Libraries/AutoEq/Headphones.tsv" LogicalName="AutoEq.Headphones.tsv" />

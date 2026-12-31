@@ -407,6 +407,7 @@ Application data is stored at:
 
 - User data: `%userprofile%\documents\OriginalSoundPlayer`
 - Install [plugins](docs/PluginGuide.md) under `%userprofile%\Documents\OriginalSoundPlayer\Plugins`. Use `Lyrics` for automatic lyrics providers, [`Audio` for sound presets and headphone correction](docs/AudioPluginGuide.md), [`Sources` for music sources](docs/MusicSourcePluginGuide.md), and [`Shaders` for background shaders](docs/ShaderBackgroundPluginGuide.md).
+  - The [audio samples](docs/AudioPluginSamples/) include four standalone plugins for headphone measurements, target curves, personal EQ and quick presets. [Studio](docs/AudioPluginSamples/studio/) combines all four features. Copy any of the five sample folders into `Plugins\Audio` and restart the player. All five can coexist.
 - The player still reads and watches `SourcePlugins` and `ShaderBackgrounds` under `OriginalSoundPlayer`. No migration is needed. If two plugins of the same type share an ID, the copy in the new location takes priority.
 - Loudness analysis cache: `%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache` (redirected by MSIX filesystem virtualization to the same folder under `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\` when installed from the Store)
 

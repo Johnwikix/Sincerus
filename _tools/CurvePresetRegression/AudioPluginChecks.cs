@@ -7,10 +7,12 @@ using WinUIMusicPlayer.ViewModel.Controls;
 
 internal static class AudioPluginChecks
 {
+    private static readonly string Samples = Path.Combine(AppContext.BaseDirectory, "AudioPluginSamples");
+
     public static async Task RunAsync()
     {
         string root = PluginDirectories.Audio;
-        string sample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "sample-audio.json"));
+        string sample = File.ReadAllText(Path.Combine(Samples, "studio", "manifest.json"));
         var before = AppSettings.Dsp;
         var oldScene = AppSettings.SceneEqualizer;
         if (Directory.Exists(root)) throw new IOException("Audio test directory already exists.");
@@ -22,7 +24,8 @@ internal static class AudioPluginChecks
                 File.WriteAllText(Path.Combine(path, "manifest.json"), contents);
             }
 
-            CheckStandaloneSamples(sample, body => Write("01-first", body));
+            CheckSamples();
+            CheckResponseBoundary(body => Write("01-first", body));
             Write("00-broken", "{");
             Write("01-first", sample);
             Write("02-duplicate", sample.Replace("studio", "STUDIO").Replace("1.1", "1.2"));
@@ -137,28 +140,78 @@ internal static class AudioPluginChecks
         }
     }
 
-    private static void CheckStandaloneSamples(string sample, Action<string> write)
+    private static void CheckSamples()
     {
-        using var document = JsonDocument.Parse(sample);
-        foreach (string key in new[] { "measurements", "targets", "equalizers", "quickPresets" })
-        {
-            string entries = document.RootElement.GetProperty(key).GetRawText();
-            write($$"""{"schemaVersion":1,"id":"studio","{{key}}":{{entries}}}""");
-            var catalog = AudioPluginCatalog.Scan(PluginDirectories.Audio);
-            Check(catalog.Responses.Count == (key is "measurements" or "targets" ? 1 : 0)
-                && catalog.Equalizers.Count == (key == "equalizers" ? 1 : 0)
-                && catalog.QuickPresets.Count == DspQuickPreset.BuiltIns.Length + (key == "quickPresets" ? 1 : 0),
-                $"Unexpected entries from standalone {key}");
-            bool usable = key switch
-            {
-                "measurements" => HeadphoneCatalog.Load(catalog).Compare("Studio Demo 01 [studio]", "Harman over-ear 2018") != null,
-                "targets" => HeadphoneCatalog.Load(catalog).Compare("FiiO FT1", "Soft Reference [studio]") != null,
-                "equalizers" => catalog.Equalizers["audio:studio/focus"].Bands[1] is { FrequencyHz: 1800, Q: 1.1 },
-                _ => catalog.QuickPresets[^1].Settings.Apply(new()).StereoWidth == 1.1
-            };
-            Check(usable, $"Standalone {key} example is unusable");
-        }
+        const string model = "Demo H1 [headphone]", target = "Warm Reference [target]";
+        const string builtInModel = "FiiO FT1", builtInTarget = "Harman over-ear 2018";
 
+        var measurement = InstallAlone("headphone", "measurements", "h1");
+        var headphones = HeadphoneCatalog.Load(measurement);
+        Check(headphones.TargetsFor(model).FirstOrDefault() == builtInTarget, "Unexpected default target for Demo H1");
+        CheckCorrection(headphones, model, builtInTarget, 1.92);
+        var reference = InstallAlone("target", "targets", "warm");
+        CheckCorrection(HeadphoneCatalog.Load(reference), builtInModel, target, -2.42);
+
+        var equalizer = InstallAlone("equalizer", "equalizers", "gentle-treble");
+        var preset = equalizer.Equalizers["audio:equalizer/gentle-treble"];
+        var saved = EqualizerHelper.Parse(EqualizerHelper.Serialize(preset));
+        Check(saved is { Name: "Gentle Treble [equalizer]", Bands: [
+            { FrequencyHz: 2500, GainDb: -1, Q: 1 },
+            { FrequencyHz: 6000, GainDb: -2, Q: 1.2 },
+            { FrequencyHz: 11000, GainDb: -1, Q: 0.8 }] }, "Standalone EQ lost its display name or bands");
+
+        var quick = InstallAlone("quick", "quickPresets", "quiet");
+        var quiet = quick.QuickPresets[DspQuickPreset.BuiltIns.Length];
+        var applied = quiet.Settings.Apply(new DspSettings());
+        Check(quiet is { Id: "audio:quick/quiet", Name: "Quiet Listening [quick]" }
+            && quiet.Settings.Equalizer == SceneEqualizer.Personal
+            && applied is { CompressorEnabled: true, CompressorThresholdDb: -22, CompressorRatio: 2.5,
+                CompressorMakeupDb: 2, StereoWidth: 1, ConcertHallEnabled: false }
+            && quick.GetQuickPresetIndex(applied, SceneEqualizer.Personal) == DspQuickPreset.BuiltIns.Length,
+            "Standalone quick preset failed to apply or round-trip");
+
+        // The production scanner sees all five unmodified folders, including the original studio package.
+        var all = AudioPluginCatalog.Scan(Samples);
+        var combined = HeadphoneCatalog.Load(all);
+        CheckCorrection(combined, model, target, 3);
+        CheckCorrection(combined, "Studio Demo 01 [studio]", "Soft Reference [studio]", -1);
+        int quietIndex = all.GetQuickPresetIndex(applied, SceneEqualizer.Personal);
+        Check(all.Equalizers.ContainsKey("audio:studio/focus") && all.Equalizers.ContainsKey("audio:equalizer/gentle-treble")
+            && all.QuickPresets.Any(p => p.Id == "audio:studio/evening")
+            && quietIndex < all.QuickPresets.Count && all.QuickPresets[quietIndex] == quiet,
+            "Installing the five samples together hid a personal EQ or quick preset");
+        Console.WriteLine("PASS: four standalone audio packages and coexistence with the original studio example.");
+    }
+
+    private static AudioPluginCatalog InstallAlone(string id, string category, string entryId)
+    {
+        string root = Path.Combine(PluginDirectories.Audio, "single-" + id);
+        string folder = Directory.CreateDirectory(Path.Combine(root, id)).FullName;
+        string manifest = Path.Combine(folder, "manifest.json");
+        File.Copy(Path.Combine(Samples, id, "manifest.json"), manifest);
+        using var json = JsonDocument.Parse(File.ReadAllBytes(manifest));
+        var package = json.RootElement;
+        Check(package.EnumerateObject().Count() == 3 && package.GetProperty("id").GetString() == id
+            && package.GetProperty(category).EnumerateArray().Single().GetProperty("id").GetString() == entryId,
+            $"Expected a single {category} example in {id}");
+        var catalog = AudioPluginCatalog.Scan(root);
+        Check(catalog.Responses.Count == (category is "measurements" or "targets" ? 1 : 0)
+            && catalog.Equalizers.Count == (category == "equalizers" ? 1 : 0)
+            && catalog.QuickPresets.Count == DspQuickPreset.BuiltIns.Length + (category == "quickPresets" ? 1 : 0),
+            $"Unexpected entries from standalone {category}");
+        return catalog;
+    }
+
+    private static void CheckCorrection(HeadphoneCatalog catalog, string model, string target, double gainAt20Hz)
+    {
+        var pair = catalog.Compare(model, target) ?? throw new Exception($"Cannot pair {model} with {target}");
+        var curve = CorrectionCurve.Parse(CorrectionCurve.Encode(pair.Correction));
+        Check(curve[0].Frequency == 20 && curve[0].GainDb == gainAt20Hz && curve.Single(p => p.Frequency == 1000).GainDb == 0,
+            $"Unexpected correction for {model} and {target}");
+    }
+
+    private static void CheckResponseBoundary(Action<string> write)
+    {
         const string boundary = """
             {"schemaVersion":1,"id":"edge","measurements":[{"id":"boundary","name":"Limit","group":"over-ear",
              "source":"fixture","samples":[[20,-80],[999.99,80],[1000,0],[1000.01,80],[20000,-80]]}]}
@@ -170,7 +223,7 @@ internal static class AudioPluginChecks
             && grid.Correction.All(p => p.GainDb is >= -12 and <= 6), "Extreme response interpolation or clamping failed");
         write(boundary.Replace("1000.01", "1000.009"));
         Check(AudioPluginCatalog.Scan(PluginDirectories.Audio).Responses.Count == 0, "Accepted sub-minimum frequency spacing");
-        Console.WriteLine("PASS: four independent studio examples, exact 0.01 Hz spacing and extreme response interpolation.");
+        Console.WriteLine("PASS: exact 0.01 Hz spacing and extreme response interpolation.");
     }
 
     private static void Check(bool ok, string message)

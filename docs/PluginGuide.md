@@ -7,9 +7,15 @@
 | `Sources` | 音乐来源 | [音乐来源指南](MusicSourcePluginGuide.md) · [OpenList](SourcePluginSamples/openlist) · [LX](SourcePluginSamples/lx-online) |
 | `Shaders` | 背景着色器 | [着色器指南](ShaderBackgroundPluginGuide.md) · [五个示例](ShaderPluginSamples) |
 | `Lyrics` | 自动匹配和手动搜索的在线歌词来源 | [清单示例](LyricsPluginSamples/lrclib-get/manifest.json) |
-| `Audio` | 耳机型号、目标曲线、均衡器和快速音效预设 | [音效指南](AudioPluginGuide.md) · [Studio 四类预设](AudioPluginSamples/studio/manifest.json) |
+| `Audio` | 耳机型号、目标曲线、均衡器和快速音效预设 | [音效开发指南与验证方法](AudioPluginGuide.md) · [全部音效示例](AudioPluginSamples/) |
 
 旧的 `OriginalSoundPlayer\SourcePlugins`、`OriginalSoundPlayer\ShaderBackgrounds` 仍可使用。应用同时扫描新旧目录，优先采用新目录的有效同 ID 插件，保留旧目录及已有隔离记录。音乐来源和背景着色器仍支持热加载。歌词和音效插件按需读取，增删或修改文件后请重启应用。
+
+## 安装音效示例
+
+单独体验一类音效时，可直接选择 [耳机测量](AudioPluginSamples/headphone/)、[目标曲线](AudioPluginSamples/target/)、[个人均衡器](AudioPluginSamples/equalizer/) 或 [快速音效](AudioPluginSamples/quick/)。[Studio 综合示例](AudioPluginSamples/studio/) 在一个包中提供全部四类数据，可以与四个独立示例同时安装。
+
+将选中的整个文件夹复制到 `Plugins\Audio` 下并重启播放器。例如，快速音效示例的清单路径是 `Plugins\Audio\quick\manifest.json`。各项验证步骤见[音效开发指南](AudioPluginGuide.md)。
 
 ## 添加自动歌词来源
 

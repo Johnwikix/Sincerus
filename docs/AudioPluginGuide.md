@@ -1,21 +1,42 @@
 # 音效数据插件
 
-在 **设置 → 常规 → 高级 → 插件目录** 打开[统一插件目录](PluginGuide.md)。把 [示例清单](AudioPluginSamples/studio/manifest.json) 所在的 `studio` 文件夹复制到 Windows 文档库下的 `OriginalSoundPlayer\Plugins\Audio\`。确认文件位于 `Audio\studio\manifest.json`。添加、替换或移除后重启播放器。若只想安装一类，删除其余三个数组即可。
+[示例目录](AudioPluginSamples/) 提供四个可独立安装的单类插件和一个 Studio 综合插件。开发单项功能时，直接复制对应的示例作为模板。需要在一个包里发布多类数据时，可参考 [Studio 清单](AudioPluginSamples/studio/manifest.json)。五个包可以同时安装，无需拆分或合并 JSON。
 
-## 分别验证四类示例
+## 安装示例
 
-四类示例共用 [studio/manifest.json](AudioPluginSamples/studio/manifest.json)。单独安装一类时，保留 `schemaVersion`、`id` 和表中对应的数组，并检查逗号。测量与目标均为演示数据。
+1. 在播放器的 **设置 → 常规 → 高级 → 插件目录 → 打开插件目录** 打开[统一插件目录](PluginGuide.md)，进入 `Audio`。
+2. 从仓库的 `docs/AudioPluginSamples/` 中选择一个或多个示例，将各自的**整个文件夹**直接复制到 `Audio` 下。例如，安装 `headphone` 后应得到 `OriginalSoundPlayer\Plugins\Audio\headphone\manifest.json`。安装全部示例时，将五个文件夹并排放在 `Audio` 下。
+3. 完全退出并重新启动播放器。以后添加、替换或移除示例也需重启。
 
-| 能力 | 清单中的示例 | 验证方法 |
+## 验证独立示例
+
+下表每行都能单独验证。耳机测量和目标曲线使用合成数据，仅用于演示。
+
+| 示例文件夹与清单 | 数据数组 | 单独安装后的验证方法 |
 | --- | --- | --- |
-| 耳机测量 | `measurements[0]`，`demo-01` | 在均衡器的耳机校正页搜索并选中 `Studio Demo 01 [studio]`，确认默认目标为内置的 `Harman over-ear 2018` |
-| 目标曲线 | `targets[0]`，`soft` | 选中内置耳机 `FiiO FT1`，然后选择 `Soft Reference [studio]` 预览校正曲线 |
-| 个人均衡器 | `equalizers[0]`，`focus` | 切回个人 EQ，选择 `Studio Focus [studio]`，确认有 90、1800、7200 Hz 三个频段，可另存为个人预设 |
-| 快速音效 | `quickPresets[0]`，`evening` | 在立体声 PCM 下关闭单声道合并，在音效设置或播放栏的更多菜单选择 `Evening [studio]`，确认宽度为 110%，压缩器已开启 |
+| [headphone](AudioPluginSamples/headphone/manifest.json) · 耳机测量 | `measurements` | 在均衡器的 **耳机校正** 页搜索并选择 `Demo H1 [headphone]`，搭配内置目标 `Harman over-ear 2018`。20 Hz 处校正量为 +1.92 dB。 |
+| [target](AudioPluginSamples/target/manifest.json) · 目标曲线 | `targets` | 在 **耳机校正** 页选择内置耳机 `FiiO FT1`，再选 `Warm Reference [target]`。20 Hz 处校正量为 −2.42 dB。 |
+| [equalizer](AudioPluginSamples/equalizer/manifest.json) · 个人均衡器 | `equalizers` | 切回个人 EQ，在内置「平调」所在的预设列表选择 `Gentle Treble [equalizer]`。2500、6000、11000 Hz 三个频段的增益依次为 −1、−2、−1 dB。 |
+| [quick](AudioPluginSamples/quick/manifest.json) · 快速音效 | `quickPresets` | 播放 PCM 音频并启用音效，在音效设置或播放栏的更多菜单中，从内置「原声」切换到 `Quiet Listening [quick]`。个人 EQ 保留，压缩器阈值为 −22 dB，压缩比为 2.5，补偿增益为 +2 dB。 |
 
-同时安装测量与目标后，将 `Studio Demo 01 [studio]` 与 `Soft Reference [studio]` 配对，20 Hz 处的校正量应为 −1 dB。
+同时安装 `headphone` 和 `target` 时，两者都属于 `over-ear` 组。将 `Demo H1 [headphone]` 与 `Warm Reference [target]` 配对，20 Hz 处校正量为 +3 dB。
 
-命令行使用 `sincerus-cli.exe dsp presets` 查看标识，使用 `sincerus-cli.exe dsp preset-apply --id audio:studio/evening --dry-run` 预览更改。应用命令需要运行中的播放器及相应授权。
+## 验证 Studio 综合示例
+
+[studio](AudioPluginSamples/studio/manifest.json) 在同一份清单中提供四类数据。它保留原有的包标识、条目和参数，与独立示例共存时可通过名称末尾的 `[studio]` 识别。
+
+- 在 **耳机校正** 页将 `Studio Demo 01 [studio]` 与 `Soft Reference [studio]` 配对，20 Hz 处校正量为 −1 dB。
+- 在个人 EQ 中选择 `Studio Focus [studio]`，确认有 90、1800、7200 Hz 三个频段。
+- 播放立体声 PCM 音频，关闭单声道合并，选择快速音效 `Evening [studio]`，确认宽度为 110%，压缩器已开启，场景均衡器为「清晰人声」。
+
+## 用命令行预览快速音效
+
+运行 `sincerus-cli.exe dsp presets` 查看快速音效标识。播放器运行且已获得相应授权时，可用以下命令预览已安装的预设。这两条命令都不会应用更改。
+
+```powershell
+sincerus-cli.exe dsp preset-apply --id audio:quick/quiet --dry-run
+sincerus-cli.exe dsp preset-apply --id audio:studio/evening --dry-run
+```
 
 插件只提供 JSON 数据，由宿主校验和计算音效。插件不能加载程序、脚本或外部文件。设备绑定、个人预设、已有 IR 文件及音效许可仍由播放器管理。
 
@@ -23,7 +44,7 @@
 
 清单为 UTF-8 JSON，属性名区分大小写。`schemaVersion` 为 `1`，`id` 为稳定的包标识。至少提供 `measurements`、`targets`、`equalizers`、`quickPresets` 四个数组中的一个，且含有有效条目。
 
-每个条目必须有 `id`、`name`。包和条目的 `id` 最长 32 个字符，首字符为 ASCII 字母或数字，后续还允许点、下划线、短横线。`name`、`source` 长度为 1 至 64，无首尾空白及控制字符。每个数组内的名称和标识分别忽略大小写去重。界面自动追加 `[包标识]`。替换版本时请保留包和条目的标识及其大小写。
+每个条目必须有 `id`、`name`。包和条目的 `id` 最长 32 个字符，首字符为 ASCII 字母或数字，后续还允许点、下划线、短横线。`name`、`source` 长度为 1 至 64，无首尾空白及控制字符。每个数组内的名称和标识分别忽略大小写去重。界面自动追加 `[包标识]`。基于示例创建新插件时，给包分配新的 `id`，并为快速音效选择与现有预设不同的参数组合。发布更新时请保留包和条目的标识及其大小写。
 
 ### 耳机测量和目标
 
@@ -65,4 +86,4 @@
 | 每包 | 512 个测量、128 个目标、128 个 EQ、64 个快速音效 |
 | 全部插件 | 测量和目标合计 4096 个、256 个 EQ、128 个快速音效 |
 
-开发时可运行仓库中的 [CurvePresetRegression](../_tools/CurvePresetRegression/AudioPluginChecks.cs) 分别验证四类独立示例、组合安装、无效包隔离、内置兼容性和快速音效的应用限制。
+开发时可运行仓库中的 [CurvePresetRegression](../_tools/CurvePresetRegression/AudioPluginChecks.cs) 分别验证四类独立示例、与 Studio 同时安装、无效包隔离、内置兼容性和快速音效的应用限制。
