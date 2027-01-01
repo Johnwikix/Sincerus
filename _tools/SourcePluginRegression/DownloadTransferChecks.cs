@@ -154,6 +154,16 @@ internal sealed class DownloadTransferChecks : IProgress<MusicDownloadProgress>
                 preserved.AlbumArtist != "周杰伦" || preserved.EmbeddedPictures.Count != 1 ||
                 preserved.Lyrics[0].SynchronizedLyrics.Count != 3)
                 throw new Exception($"Existing tags were cleared during partial update for {ext}");
+
+            preserved.EmbeddedPictures.Add(PictureInfo.fromBinaryData(MinimalPng, PictureInfo.PIC_TYPE.Back));
+            if (!preserved.Save() || !new Track(result.FilePath).EmbeddedPictures.Any(p => p.PicType == PictureInfo.PIC_TYPE.Back))
+                throw new Exception($"Missing back cover fixture for {ext}");
+            if (!MusicDownloadTagWriter.TryWriteFile(result.FilePath, ext, resolvedTags, default))
+                throw new Exception($"Cover refresh failed for {ext}");
+            var pictures = new Track(result.FilePath).EmbeddedPictures;
+            if (pictures.Count(p => p.PicType == PictureInfo.PIC_TYPE.Front) != 1 ||
+                !pictures.Any(p => p.PicType == PictureInfo.PIC_TYPE.Back))
+                throw new Exception($"Cover refresh lost other embedded pictures for {ext}");
         }
 
         // Unreadable / non-audio bytes must fail tagging cleanly without corrupting the file or leaving .tag files.
@@ -166,6 +176,21 @@ internal sealed class DownloadTransferChecks : IProgress<MusicDownloadProgress>
             !File.ReadAllBytes(syntheticWav).SequenceEqual(dummyWav) ||
             Directory.GetFiles(folder, "*.tag").Length != 0)
             throw new Exception("Invalid audio container was modified or left staging artifacts");
+
+        // Cancellation inside the copy loop happens after CreateNew but before ATL opens the stream.
+        try
+        {
+            MusicDownloadTagWriter.TryWriteFile(syntheticWav, "wav", resolvedTags, new CancellationToken(canceled: true));
+            throw new Exception("Expected tag copy cancellation");
+        }
+        catch (OperationCanceledException) { }
+        string staging = syntheticWav + ".tag";
+        if (File.Exists(staging) || !File.ReadAllBytes(syntheticWav).SequenceEqual(dummyWav))
+            throw new Exception("Canceled tag copy leaked a staging file or changed the source");
+        File.WriteAllText(staging, "other");
+        if (MusicDownloadTagWriter.TryWriteFile(syntheticWav, "wav", resolvedTags, default) ||
+            File.ReadAllText(staging) != "other") throw new Exception("Deleted a staging file owned by another operation");
+        File.Delete(staging);
 
         // Cancellation during finalize must delete temp files and commit nothing.
         int beforeCount = Directory.GetFiles(folder).Length;

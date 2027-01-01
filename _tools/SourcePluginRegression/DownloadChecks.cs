@@ -280,6 +280,13 @@ internal static class DownloadChecks
             // Tree sources without explicit resolveDownload.tags must preserve original bytes verbatim.
             var tree = new JintMusicSourceProvider(payloads["mock.tree.raw"], pool, proxy);
             var treeSession = await tree.AuthenticateAsync(Context(tree, origin + "/"), default);
+            var original = await tree.ResolveDownloadAsync(treeSession, "raw", "original", default)
+                ?? throw new Exception("Missing tree media fixture");
+            var explicitMedia = original with { DownloadTags = new DownloadTrackTags(Title: "Keep title", Lyrics: "broken") };
+            var partial = await MusicDownloadTagWriter.ResolveAsync(tree, treeSession, "raw", new DownloadTrackTags(),
+                explicitMedia, default, selectLyrics: static (_, _) => throw new FormatException("Bad inline lyrics"));
+            if (partial.Tags.Title != "Keep title" || partial.Lyrics != null)
+                throw new Exception("Invalid inline lyrics discarded valid metadata");
             var rawSaved = await MusicDownloadTransfer.SaveAsync(
                 ["original"], "original", outDir, "Original",
                 (q, ct) => tree.ResolveDownloadAsync(treeSession, "/song.mp3", q, ct),

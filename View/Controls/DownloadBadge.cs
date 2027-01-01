@@ -91,7 +91,10 @@ public sealed partial class DownloadBadge : UserControl
                 using var file = store.TryOpen();
                 return file != null;
             }, token);
-            if (revision == _revision && !token.IsCancellationRequested) SetDownloaded(exists);
+            if (revision != _revision || token.IsCancellationRequested) return;
+            if (exists && Visibility != Visibility.Visible && store.Origin != null)
+                App.Services?.GetService<DownloadLinkService>()?.Observe(store);
+            SetDownloaded(exists);
         }
         catch (Exception ex)
         {

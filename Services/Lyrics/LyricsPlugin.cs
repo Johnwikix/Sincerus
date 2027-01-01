@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -30,16 +29,28 @@ internal sealed class LyricsPlugin
         try
         {
             if (!Directory.Exists(root) || IsLink(root)) return;
-            var folders = Directory.GetDirectories(root);
-            Array.Sort(folders, static (a, b) =>
+            var order = Comparer<string>.Create(static (left, right) =>
             {
-                int order = StringComparer.OrdinalIgnoreCase.Compare(a, b);
-                return order != 0 ? order : StringComparer.Ordinal.Compare(a, b);
+                int result = StringComparer.OrdinalIgnoreCase.Compare(left, right);
+                return result != 0 ? result : StringComparer.Ordinal.Compare(left, right);
             });
-            if (folders.Length > MaxFolders)
+            // Enumeration order is unstable. Keep just the lexically first MaxFolders candidates.
+            var folders = new SortedSet<string>(order);
+            bool truncated = false;
+            foreach (var folder in Directory.EnumerateDirectories(root))
+            {
+                if (folders.Count == MaxFolders)
+                {
+                    truncated = true;
+                    if (order.Compare(folder, folders.Max) >= 0) continue;
+                    folders.Remove(folders.Max!);
+                }
+                folders.Add(folder);
+            }
+            if (truncated)
                 logger.LogWarning("Too many lyrics plugin folders in {Root}", root);
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string folder in folders.Take(MaxFolders))
+            foreach (string folder in folders)
             {
                 try
                 {

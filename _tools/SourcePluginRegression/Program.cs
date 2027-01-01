@@ -83,6 +83,15 @@ internal static class Program
                 await LoggingChecks.RunAsync(tempRoot);
                 if (args.Length != 0) return 0;
             }
+            using (var lyrics = new WinUIMusicPlayer.Services.Lyrics.LyricsPluginTransport())
+            {
+                long now = Environment.TickCount64;
+                lyrics.ExtendThrottle("lyrics.example", now + 60_000);
+                lyrics.ExtendThrottle("LYRICS.example", now - 1);
+                if (!lyrics.IsThrottled("lyrics.example") || lyrics.IsThrottled("other.example"))
+                    throw new Exception("Overlapping Retry-After windows must retain the longest deadline per host.");
+                Console.WriteLine("PASS lyrics throttle retains the longest overlapping deadline per host");
+            }
             await DiscoverDataChecks.RunAsync();
             if (args is ["--discover-data"]) return 0;
             DiscoverLayoutChecks.Run(repoRoot ?? FindRepoRoot());

@@ -1,3 +1,13 @@
+## 2027-01-01 修复下载写标中断清理、封底保留与歌词插件限流
+
+- `MusicDownloadTagWriter.cs` 在复制中断时清理本次创建的暂存文件，替换正面封面时保留其他图片，跳过不可写文件的元数据请求，隔离内嵌歌词解析失败。
+- `LyricsPlugin.cs`、`LyricsPluginTransport.cs` 按原排序只保留前 32 个候选目录，同一域名的并发限流取较晚的重试时间。
+
+## 2027-01-01 发现页与已下载的本地版本共享收藏
+
+- `PluginDownloadStore.cs`、`MusicDownloadBackend.cs`、`DownloadBadge.cs` 按点播来源和曲目 ID 核对实际下载文件，兼容旧记录，支持稍后扫描入库。
+- `DownloadLinkService.cs`、`DownloadVersionLinks.cs`、`MusicDatabaseService.OnDemand.cs` 将已入库文件与对应在线版本关联到同一首歌，保留收藏、用户首选和手动拆分。仅下载不会导入歌曲，也不修改来源账号收藏。
+
 ## 2027-01-01 在线音源下载自动写入音乐标签、封面与歌词
 
 - `Services/RemoteSources/MusicSourceModels.cs`、`Services/SourcePlugins/SourcePluginManifest.cs`、`JintMusicSourceProvider.cs`、`OnlineTrackProjection.cs`、`MusicDatabaseService.OnDemand.cs` 扩展点播条目与 `resolveDownload.tags` 的可选标签字段（专辑艺术家、流派、音轨号、碟号、年份、封面与歌词）。

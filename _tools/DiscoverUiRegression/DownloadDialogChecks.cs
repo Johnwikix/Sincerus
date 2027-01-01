@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Controls;
 using WinUIMusicPlayer.View.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Online;
+using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.View.SubView;
 using WinUIMusicPlayer.ViewModel.Pages;
 
@@ -16,7 +18,7 @@ internal sealed partial class TestApp
         var library = (WebDavLibraryService)Host.GetService(typeof(WebDavLibraryService))!;
         typeof(WebDavLibraryService).GetProperty("GetPreferredOnlineQuality", InstanceMembers)!
             .SetValue(library, (Func<string?>)(() => State.Preferences.OnlinePlaybackQuality));
-        var backend = backendType.GetConstructors().Single().Invoke([Database, library]);
+        var backend = backendType.GetConstructors().Single().Invoke([Database, library, Host.GetService(typeof(DownloadLinkService))]);
         var shutdown = new ShutdownCoordinator(State.Lifecycle, NullLogger<ShutdownCoordinator>.Instance);
         Host.Add((MusicDownloadService)type.GetConstructors(InstanceMembers).Single().Invoke([backend, State.Lifecycle, shutdown]));
         int before = Calls.Total;
@@ -123,6 +125,30 @@ internal sealed partial class TestApp
             await UntilAsync(() => matches.Append(probe).All(b => b.Visibility == Visibility.Collapsed),
                 "missing download clears badges");
             Check(true, "missing file removes downloaded icons on all occurrences");
+            if (Scenario == "matrix-active")
+            {
+                var local = MainModel.SongsSource.Single(m => m.Path == Path.Combine(folder, "9001.wav"));
+                var online = OnlineTrackProjection.ToEphemeralMusic(SourceA,
+                    new OnDemandItem("download-match", "track", "Online download", "", "", true));
+                Actions.Projection.Remember(online, SourceA);
+                try
+                {
+                    await Actions.Projection.AttachAsync(probe, new[] { online });
+                    Check(local.IsFavorite && !online.IsFavorite, "local favorite starts without an online mapping");
+                    probe.Music = online;
+                    await UntilAsync(() => field.GetValue(probe) != null, "separate downloaded track store");
+                    var origin = field.GetValue(probe)!;
+                    await File.WriteAllBytesAsync(local.Path, "RIFF1234WAVEtest"u8.ToArray());
+                    Invoke(origin, "Remember", local.Path);
+                    Invoke(library, "NotifyDownloadSaved", origin.GetType().GetProperty("ResourceId", InstanceMembers)!.GetValue(origin)!);
+                    await UntilAsync(() => probe.Visibility == Visibility.Visible && online.IsFavorite &&
+                        MainModel.SongsSource.Any(m => m.SourceId == SourceA.Id && m.SongId == local.SongId),
+                        "a visible online heart follows the verified local download");
+                    Check(MainModel.FavoriteSongs.Count == 10_000 && local.IsFavorite,
+                        "download link refresh keeps one favorite in the published UI");
+                }
+                finally { Actions.Projection.Detach(probe); }
+            }
         }
         finally { Root.Children.Remove(probe); }
     }

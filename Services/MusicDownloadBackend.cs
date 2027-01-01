@@ -19,7 +19,8 @@ internal sealed record MusicDownloadPlan(int MusicId, int SourceId, string Track
     string ProviderId, string FileName, IReadOnlyList<string> Qualities, PluginDownloadStore? Store,
     string PreferredQuality = OnlineAudioQuality.Auto, DownloadTrackTags? Tags = null);
 
-internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDavLibraryService library)
+internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDavLibraryService library,
+    DownloadLinkService links)
 {
     public async Task<MusicDownloadPlan?> PrepareAsync(Music music, CancellationToken token)
     {
@@ -63,7 +64,8 @@ internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDav
             ? music.OnlineTrack.PreferredQuality.Trim().ToLowerInvariant()
             : OnlineAudioQuality.NormalizePreference(library.GetPreferredOnlineQuality?.Invoke());
         var plan = new MusicDownloadPlan(musicId, sourceId, trackId, SourceStamp.Capture(source, descriptor),
-            source.EffectiveProviderId, title, [], PluginDownloadStore.For(source, descriptor, trackId),
+            source.EffectiveProviderId, title, [], PluginDownloadStore.For(source, descriptor, trackId,
+                coverId, music.OnlineTrack?.ExtraMetaJson ?? ""),
             preferredQuality, baseTags);
         var session = await library.ConnectPluginSessionAsync(source, provider, ct).ConfigureAwait(false);
         await VerifyAsync(plan, ct).ConfigureAwait(false);
@@ -119,7 +121,7 @@ internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDav
                     CoverEncodedData.IsDecodableAsync, SelectAndExportLyrics)).ConfigureAwait(false);
             if (plan.Store is { } store)
             {
-                store.Remember(saved.FilePath);
+                if (store.Remember(saved.FilePath)) links.Observe(store);
                 library.NotifyDownloadSaved(store.ResourceId);
             }
             return saved;

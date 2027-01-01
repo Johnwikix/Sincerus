@@ -36,11 +36,17 @@ internal sealed class LyricsPluginTransport : IDisposable
             RetryConditionHeaderValue.TryParse(value, out var retry))
         {
             var delay = retry.Delta ?? (retry.Date.GetValueOrDefault() - DateTimeOffset.UtcNow);
-            _retryAt[uri.IdnHost] = Environment.TickCount64 + Math.Max(0, (long)delay.TotalMilliseconds)
+            long until = Environment.TickCount64 + Math.Max(0, (long)delay.TotalMilliseconds)
                 + Random.Shared.Next(100, 500);
+            ExtendThrottle(uri.IdnHost, until);
         }
         return (response.Status, response.Text);
     }
+
+    // A later reply to an overlapping request must not shorten an active Retry-After window.
+    internal void ExtendThrottle(string host, long until) =>
+        _retryAt.AddOrUpdate(host, static (_, deadline) => deadline,
+            static (_, current, deadline) => Math.Max(current, deadline), until);
 
     public void Dispose()
     {

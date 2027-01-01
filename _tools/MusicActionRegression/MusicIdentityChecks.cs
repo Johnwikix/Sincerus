@@ -56,12 +56,14 @@ internal sealed partial class Fixture
             var sql = await LibraryDatabaseMigration.OpenAsync(null, root.FullName, InitializeAsync, _ => { });
             MusicActionTarget[] targets;
             int onlineId;
+            MusicActionTarget[] download;
             try
             {
                 var test = new Fixture(sql, api, root.FullName);
                 await test.library.Lyrics.InitializeAsync();
                 await sql.InsertAllAsync(new[] { test.a, test.b });
                 (targets, onlineId) = await test.VerifyIdentityMappingAsync();
+                download = await test.VerifyDownloadLinksAsync();
                 await test.VerifyPluginActivationAsync();
             }
             finally
@@ -76,6 +78,9 @@ internal sealed partial class Fixture
                 var restored = await new MusicIdentityResolver(new MusicDatabaseService(reopened)).ResolveManyAsync(targets);
                 Check(restored[0].MusicId == onlineId && restored[0].Favorite &&
                     restored[0].SongId == restored[1].SongId, "M02 reopen recovers online key, version and shared favorite");
+                var linked = await new MusicIdentityResolver(new MusicDatabaseService(reopened)).ResolveManyAsync(download);
+                Check(linked[0].MusicId > 0 && linked[0].MusicId != linked[1].MusicId && linked.All(x =>
+                    x.Favorite && x.SongId == linked[0].SongId), "Download link and both hearts survive reopen");
             }
             finally
             {

@@ -246,17 +246,20 @@ public partial class MusicDatabaseService
     }
 
     // 兼容入口和批量保存共享同一写入格式。调用方负责在同一事务中确认没有现有映射。
-    internal static Music InsertOnDemandTrack(SQLiteConnection db, WebDavSource source, Music ephemeralMusic, bool setFavorite)
+    internal static Music InsertOnDemandTrack(SQLiteConnection db, WebDavSource source, Music ephemeralMusic, bool setFavorite) =>
+        InsertOnDemandVersion(db, source, ephemeralMusic, ephemeralMusic.OnlineTrack!, setFavorite, null);
+
+    internal static Music InsertOnDemandVersion(SQLiteConnection db, WebDavSource source, Music ephemeralMusic,
+        OnlineTrackPayload online, bool setFavorite, SongRecord? downloadedSong)
     {
-        var online = ephemeralMusic.OnlineTrack!;
         string externalId = online.ExternalId.Trim();
         string providerId = source.EffectiveProviderId;
         string canonicalPath = $"online://{source.Id}/{providerId}/{externalId}";
         string resourceIdentity = $"online:{source.Id}:{providerId}:{externalId}";
-        string imageHash = !string.IsNullOrWhiteSpace(ephemeralMusic.ImageHash)
+        string imageHash = downloadedSong is null && !string.IsNullOrWhiteSpace(ephemeralMusic.ImageHash)
             ? ephemeralMusic.ImageHash
             : ComputeOnlineCoverHash(providerId, online.CoverId);
-        int favoriteOrder = setFavorite ? ComputeNextFavoriteOrder(db) : 0;
+        int favoriteOrder = downloadedSong?.FavoriteOrder ?? (setFavorite ? ComputeNextFavoriteOrder(db) : 0);
         var row = new Music
         {
             SourceId = source.Id,
@@ -275,13 +278,15 @@ public partial class MusicDatabaseService
             FolderPath = $"online://{source.Id}",
             LastLevelFolderPath = source.Name,
             ImageHash = imageHash,
-            IsFavorite = setFavorite,
+            SongId = downloadedSong?.Id ?? 0,
+            IsFavorite = downloadedSong?.IsFavorite ?? setFavorite,
             Order = favoriteOrder,
             CreateTime = DateTime.Now,
             UpdateTime = DateTime.Now
         };
         db.Insert(row);
-        MusicMetadataStorage.AttachSong(db, row);
+        if (downloadedSong is null)
+            MusicMetadataStorage.AttachSong(db, row);
 
         var remote = new RemoteTrack
         {

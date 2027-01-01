@@ -33,7 +33,7 @@ public sealed partial class WebDavLibraryService
         if (source == null || GetSourceHealth(source) != SourcePluginHealthState.Ready) return null;
         var descriptor = GetProviderDescriptor(source);
         if (!OnlineTrackAuthorization.Matches(music, source, descriptor) ||
-            PluginDownloadStore.For(source, descriptor, item.ExternalId) is not { } store) return null;
+            PluginDownloadStore.For(source, descriptor, item.ExternalId, item.CoverId, item.ExtraMetaJson) is not { } store) return null;
         return (source, store);
     }
 

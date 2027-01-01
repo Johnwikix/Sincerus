@@ -205,9 +205,12 @@ namespace WinUIMusicPlayer.ViewModel
         private readonly PlaylistCollectionChanges _playlistCollectionChanges;
 
         public MusicActionUiService MusicActions { get; }
+        private readonly DownloadLinkService _downloadLinks;
 
-        public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections, MusicActionUiService musicActions)
+        public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections, MusicActionUiService musicActions, DownloadLinkService downloadLinks)
         {
+            _downloadLinks = downloadLinks;
+            WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default.CatalogChanged += _downloadLinks.CatalogChanged;
             MusicActions = musicActions;
             State = state;
             _libraryQueries = libraryQueries;
@@ -464,6 +467,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         private void PublishSongsSourceChanged(bool reconcilePlayback, bool refreshAllViews = false)
         {
+            _downloadLinks.LibraryChanged();
             MusicActions?.Projection.LibraryChanged();
             _appendedSongIds = null;
             _appendedTrackIds = null;
@@ -838,6 +842,7 @@ namespace WinUIMusicPlayer.ViewModel
             {
                 if (_isDisposed) return;
                 _isDisposed = true;
+                WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default.CatalogChanged -= _downloadLinks.CatalogChanged;
                 _lifecycle.Changed -= OnMusicActionAvailabilityChanged;
                 MusicActions?.Projection.Detach(this);
                 StopProgressTimer();

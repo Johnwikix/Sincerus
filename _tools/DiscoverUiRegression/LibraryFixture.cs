@@ -58,7 +58,8 @@ internal sealed partial class TestApp
         Actions = CreateActions(lifecycle, tasks);
         MainModel = Host.Add(new AppViewModel(Database, null!, NullLogger<AppViewModel>.Instance,
             new(Database, NullLogger<UsbDeviceService>.Instance), new(NullLogger<LicenseService>.Instance),
-            lifecycle, State, queries, new(State, null!, NullLogger<PlaybackProgressService>.Instance), projections, Actions));
+            lifecycle, State, queries, new(State, null!, NullLogger<PlaybackProgressService>.Instance), projections, Actions,
+            Host.Add(new DownloadLinkService(Database, tasks, NullLogger<DownloadLinkService>.Instance))));
         Set(Database, "AppViewModel", MainModel);
         Log("Opening private library with published migration");
         Store = await OpenFixtureAsync(Database);

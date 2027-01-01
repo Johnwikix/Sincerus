@@ -17,7 +17,7 @@ internal sealed partial class MusicActionService(
     internal const string DisableWritesSwitch = "Sincerus.DisableMusicActionWrites";
     internal bool WritesEnabled { get; } = ReadWritePolicy();
 
-    private static bool ReadWritePolicy() =>
+    internal static bool ReadWritePolicy() =>
         !(AppContext.TryGetSwitch(DisableWritesSwitch, out var disabled) && disabled) &&
         Environment.GetEnvironmentVariable("SINCERUS_DISABLE_MUSIC_ACTION_WRITES") != "1";
 

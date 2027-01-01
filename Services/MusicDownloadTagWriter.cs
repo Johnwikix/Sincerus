@@ -45,6 +45,8 @@ internal static class MusicDownloadTagWriter
         if (!ShouldWriteTags(provider.Descriptor, media) || !CanWriteTags(extension)) return false;
         token.ThrowIfCancellationRequested();
 
+        // Avoid metadata lookups for a file that cannot be tagged.
+        if (new FileInfo(filePath) is not { Exists: true, Length: >= 12 and <= MaxTaggableBytes }) return false;
         var resolved = await ResolveAsync(provider, session, trackId, baseTags, media, token, validateCover, selectLyrics)
             .ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
@@ -133,9 +135,15 @@ internal static class MusicDownloadTagWriter
         string? lyrics = null;
         if (!string.IsNullOrWhiteSpace(tags.Lyrics))
         {
-            lyrics = selectLyrics is not null
-                ? selectLyrics([tags.Lyrics], token)
-                : SelectDefaultLyrics([tags.Lyrics]);
+            try
+            {
+                var candidates = new[] { tags.Lyrics };
+                lyrics = selectLyrics is not null
+                    ? selectLyrics(candidates, token)
+                    : SelectDefaultLyrics(candidates);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Warn("inline lyrics", ex); }
         }
         if (lyrics is null && descriptor.Capabilities.Lyrics && provider is IRemoteLyricsProvider lyricsProvider)
         {
@@ -156,8 +164,12 @@ internal static class MusicDownloadTagWriter
         bool owned = false;
         try
         {
-            CopyFile(filePath, staged, token);
-            owned = true;
+            using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                128 * 1024, FileOptions.SequentialScan))
+            {
+                owned = true;
+                CopyFile(filePath, output, token);
+            }
             token.ThrowIfCancellationRequested();
 
             Settings.UseFileNameWhenNoTitle = false;
@@ -185,8 +197,10 @@ internal static class MusicDownloadTagWriter
                     var picture = PictureInfo.fromBinaryData(cover, PictureInfo.PIC_TYPE.Front);
                     if (picture.NativeFormat != Commons.ImageFormat.Unsupported)
                     {
-                        track.EmbeddedPictures.Clear();
-                        track.EmbeddedPictures.Add(picture);
+                        var pictures = track.EmbeddedPictures;
+                        for (int i = pictures.Count - 1; i >= 0; i--)
+                            if (pictures[i].PicType == PictureInfo.PIC_TYPE.Front) pictures.RemoveAt(i);
+                        pictures.Insert(0, picture);
                         touched = true;
                     }
                 }
@@ -344,13 +358,12 @@ internal static class MusicDownloadTagWriter
         }
     }
 
-    private static void CopyFile(string sourcePath, string destinationPath, CancellationToken token)
+    private static void CopyFile(string sourcePath, Stream output, CancellationToken token)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
         try
         {
             using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.SequentialScan);
-            using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, FileOptions.SequentialScan);
             while (true)
             {
                 token.ThrowIfCancellationRequested();
