@@ -12,9 +12,9 @@ if (args.Length == 2 && args[0] == "--verify-publish")
     var metadata = pe.GetMetadataReader();
     var required = new Dictionary<string, string[]>
     {
-        ["WinUIMusicPlayer.ViewModel.MusicDetailsViewModel"] = ["get_Editor", "get_Versions", "get_SelectedVersion", "set_SelectedVersion", "get_SetPreferredCommand", "get_LinkVersionCommand", "get_SplitVersionCommand", "get_RemoveMissingVersionCommand", "get_UndoVersionCommand", "get_VersionDraftHint"],
-        ["WinUIMusicPlayer.ViewModel.MusicVersionItem"] = ["get_TechnicalInfo", "get_Path", "get_StateText", "RowOpacity"],
-        ["WinUIMusicPlayer.Model.Music"] = ["get_TitleFromFileName", "set_TitleFromFileName", "get_MetadataRevision"],
+        ["WinUIMusicPlayer.ViewModel.MusicDetailsViewModel"] = ["get_Editor", "get_Versions", "get_SelectedVersion", "set_SelectedVersion", "get_SetPreferredCommand", "get_LinkVersionCommand", "get_SplitVersionCommand", "get_RemoveMissingVersionCommand", "get_UndoVersionCommand", "get_VersionDraftHint", "get_HasUnavailableVersions", "get_ShowUnavailableVersions", "set_ShowUnavailableVersions"],
+        ["WinUIMusicPlayer.ViewModel.MusicVersionItem"] = ["get_TechnicalInfo", "get_Path", "get_StateText"],
+        ["WinUIMusicPlayer.Model.Music"] = ["get_Isrc", "set_Isrc", "get_IsRetired", "set_IsRetired", "get_TitleFromFileName", "set_TitleFromFileName", "get_MetadataRevision"],
         ["WinUIMusicPlayer.Services.SongVersionStore"] = ["ReadLibraryAsync", "GetCandidatesAsync", "IndexMemberTags", "RemoveMissingVersionAsync"],
         ["WinUIMusicPlayer.State.PlaybackQueueState"] = ["SequentialEntryIdAt", "Replace", "InsertNext"],
         ["WinUIMusicPlayer.Model.SongRecord"] = ["get_Id", "set_Id", "get_PreferredMusicId", "set_PreferredMusicId", "get_IsFavorite"],

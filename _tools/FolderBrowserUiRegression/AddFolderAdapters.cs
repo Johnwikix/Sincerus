@@ -26,7 +26,10 @@ namespace WinUIMusicPlayer.Services
             Task.FromResult(Roots.Select(folder => new Folder
             {
                 Id = folder.Id, Path = folder.Path, Name = folder.Name, Type = folder.Type,
-                SongCount = _committedSongs.Count(song => LibraryPath.IsWithin(song.Path, folder.Path))
+                IsExternalImport = folder.IsExternalImport,
+                SongCount = folder.IsExternalImport
+                    ? folder.SongCount
+                    : _committedSongs.Count(song => LibraryPath.IsWithin(song.Path, folder.Path))
             }).ToList());
         public Task<Folder?> GetFolder(int id) => Task.FromResult(Roots.Find(folder => folder.Id == id));
         public Task<int> CountSongsInFolderAsync(string path) => throw new NotSupportedException();

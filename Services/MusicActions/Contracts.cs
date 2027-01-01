@@ -29,7 +29,7 @@ public sealed record SourceStamp(int ConfigurationRevision, string ApprovedPermi
 // Snapshot data, never a live control or a mutable Music shared with the queue.
 public sealed record TrackSnapshot(string Title, string Artist, string Album, string CoverId,
     string ExtraMetaJson, long DurationMs = 0, string Codec = "", int BitRate = 0,
-    string HomepageUrl = "", string Subtitle = "", string Tags = "");
+    string HomepageUrl = "", string Subtitle = "", string Tags = "", string? Isrc = null);
 
 public sealed record MusicActionTarget(int MusicId = 0, OnlineKey? Online = null,
     SourceStamp? Stamp = null, TrackSnapshot? Track = null, bool PinCue = false);
@@ -39,7 +39,11 @@ public enum MusicActionKind { Favorite, Pin, AddToPlaylist }
 
 public sealed record MusicIdentity(MusicActionTarget Target, int MusicId, int SongId,
     bool Favorite, bool Pinned, MusicActionStatus Status = MusicActionStatus.Unchanged,
-    bool Materialized = false, string Reason = "", int EntryId = 0);
+    bool Materialized = false, string Reason = "", int EntryId = 0)
+{
+    // A read-only match shares the song, never the online version ID.
+    internal int MatchedVersionId { get; init; }
+}
 
 public sealed record PlaylistDestination(int PlaylistId = 0, string? NewName = null);
 

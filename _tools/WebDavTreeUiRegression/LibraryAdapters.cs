@@ -31,6 +31,7 @@ namespace WinUIMusicPlayer.Services
         public string? SavedPassword { get; private set; }
         public event Action? SourcesChanged;
         public event Action<int, bool>? SourceAvailabilityChanged { add { } remove { } }
+        internal void RefreshSourceAvailability(System.Collections.Generic.IReadOnlyList<WinUIMusicPlayer.Model.WebDavSource> sources) { }
         public bool IsSourceOffline(int sourceId) => false;
         public event Action<WebDavScanStatus>? StatusChanged { add { } remove { } }
         public WebDavScanStatus? GetStatus(int sourceId) => null;

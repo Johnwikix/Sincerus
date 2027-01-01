@@ -320,6 +320,14 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
                 File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "result.txt"), _results);
                 return;
             }
+            if (Environment.GetCommandLineArgs().Contains("--external-import-style"))
+            {
+                _window.AppWindow.Move(new(50, 30));
+                _window.Activate();
+                await CheckExternalImportRowStyleAsync(frame, app, db, captureScreenshot: true);
+                File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "result.txt"), _results);
+                return;
+            }
             _window.AppWindow.Move(new(50, 30));
             _window.Activate();
             await CheckIncrementalCollectionsAsync(frame);
@@ -466,6 +474,7 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             await Wait(() => sourceMenu.IsOpen);
             Check(sourceMenu.IsOpen, "The source dropdown flyout opens with the global animation style");
             sourceMenu.Hide();
+            await CheckExternalImportRowStyleAsync(frame, app, db, captureScreenshot: false);
             await CheckSiblingSelectionAsync(frame, app, db, vm, projection);
             await CheckDeepTreeRenderAsync(frame, app, db, vm, projection);
             await CheckEmptyLibraryAsync(frame, app, db, vm);
@@ -1392,6 +1401,98 @@ internal sealed partial class RegressionApp : Application, IXamlMetadataProvider
             if (child is TextBlock text && text.Text == value) return text;
             if (FindText(child, value) is { } nested) return nested;
         }
+        return null;
+    }
+
+    private async Task CheckExternalImportRowStyleAsync(BrowseHost frame, AppViewModel app, MusicDatabaseService db, bool captureScreenshot)
+    {
+        var previousRoots = new List<Folder>(db.Roots);
+        try
+        {
+            db.Roots =
+            [
+                new() { Id = 10, Name = "music", Path = @"D:\music", Type = "本地" },
+                new() { Id = 11, Name = "external", Path = "external://imports", Type = "external", IsExternalImport = true, SongCount = 1 }
+            ];
+            if (frame.Content is not AddFolderPage)
+            {
+                frame.Navigate(typeof(AddFolderPage));
+                await Wait(() => frame.Content is AddFolderPage { IsLoaded: true });
+            }
+            var page = (AddFolderPage)frame.Content;
+            app.NotifySongsSourceChanged();
+            var list = (ListView)page.FindName("FolderListView");
+            await Wait(() => page.ViewModel.FolderList.Count == 2
+                && page.ViewModel.FolderList[1].IsExternalImport
+                && list.ContainerFromIndex(0) is ListViewItem { IsLoaded: true }
+                && list.ContainerFromIndex(1) is ListViewItem { IsLoaded: true });
+            page.UpdateLayout();
+
+            var localRow = (ListViewItem)list.ContainerFromIndex(0)!;
+            var externalRow = (ListViewItem)list.ContainerFromIndex(1)!;
+
+            var localOpen = FindNamed<Button>(localRow, "OpenFolderButton") ?? throw new Exception("Missing local OpenFolderButton");
+            var localExternalIcon = FindNamed<Border>(localRow, "ExternalImportIcon") ?? throw new Exception("Missing local ExternalImportIcon");
+            var localPath = FindNamed<TextBlock>(localRow, "FolderPathText") ?? throw new Exception("Missing local FolderPathText");
+            Check(localOpen.Visibility == Visibility.Visible && localOpen.ActualWidth == 40 && localOpen.ActualHeight == 40
+                && localExternalIcon.Visibility == Visibility.Collapsed && localPath.Visibility == Visibility.Visible,
+                "Normal local folder row shows OpenFolderButton, hides external icon badge, and shows path");
+
+            var extOpen = FindNamed<Button>(externalRow, "OpenFolderButton") ?? throw new Exception("Missing external OpenFolderButton");
+            var extIcon = FindNamed<Border>(externalRow, "ExternalImportIcon") ?? throw new Exception("Missing external ExternalImportIcon");
+            var extGlyph = FindChild<FontIcon>(extIcon) ?? throw new Exception("Missing external FontIcon");
+            var extName = FindNamed<TextBlock>(externalRow, "FolderNameText") ?? throw new Exception("Missing external FolderNameText");
+            var extPath = FindNamed<TextBlock>(externalRow, "FolderPathText") ?? throw new Exception("Missing external FolderPathText");
+            var extRescan = FindNamed<Button>(externalRow, "RescanFolderButton") ?? throw new Exception("Missing external RescanFolderButton");
+
+            Check(extOpen.Visibility == Visibility.Collapsed
+                && extIcon.Visibility == Visibility.Visible && !extIcon.IsHitTestVisible
+                && extIcon.ActualWidth == 40 && extIcon.ActualHeight == 40
+                && extGlyph.Glyph == "\uE8B5",
+                "External import row replaces OpenFolderButton with a non-interactive 40x40 import icon badge");
+            var extTextStack = (FrameworkElement)extName.Parent;
+            Check(extPath.Visibility == Visibility.Collapsed
+                && Math.Abs(extTextStack.ActualHeight - extName.ActualHeight) <= 0.5,
+                $"External import row collapses the empty path TextBlock without reserving layout height (vis={extPath.Visibility}, stackH={extTextStack.ActualHeight:0.0}, nameH={extName.ActualHeight:0.0})");
+
+            double localIconX = localOpen.TransformToVisual(list).TransformPoint(new Point()).X;
+            double extIconX = extIcon.TransformToVisual(list).TransformPoint(new Point()).X;
+            double extIconMidY = extIcon.TransformToVisual(externalRow).TransformPoint(new Point(0, extIcon.ActualHeight / 2)).Y;
+            double extNameMidY = extName.TransformToVisual(externalRow).TransformPoint(new Point(0, extName.ActualHeight / 2)).Y;
+            double extRescanMidY = extRescan.TransformToVisual(externalRow).TransformPoint(new Point(0, extRescan.ActualHeight / 2)).Y;
+            Check(Math.Abs(extIconX - localIconX) <= 1.0,
+                $"External import icon aligns horizontally with local folder icon (local={localIconX:0.0}, ext={extIconX:0.0})");
+            Check(Math.Abs(extNameMidY - extIconMidY) <= 2.0 && Math.Abs(extNameMidY - extRescanMidY) <= 2.0,
+                $"External import title centers vertically with icon and actions (name={extNameMidY:0.0}, icon={extIconMidY:0.0}, rescan={extRescanMidY:0.0})");
+            Check(Math.Abs(externalRow.ActualHeight - localRow.ActualHeight) <= 1.0,
+                $"External import card matches local folder card height (local={localRow.ActualHeight:0.0}, ext={externalRow.ActualHeight:0.0})");
+
+            if (captureScreenshot)
+            {
+                await Capture(page, "external-import-style.png");
+                double scale = page.XamlRoot.RasterizationScale;
+                _window.AppWindow.Resize(new((int)(500 * scale), (int)(540 * scale)));
+                await Wait(() => page.ActualWidth <= 520);
+                page.UpdateLayout();
+                double narrowIconMidY = extIcon.TransformToVisual(externalRow).TransformPoint(new Point(0, extIcon.ActualHeight / 2)).Y;
+                double narrowNameMidY = extName.TransformToVisual(externalRow).TransformPoint(new Point(0, extName.ActualHeight / 2)).Y;
+                Check(extIcon.ActualWidth == 40 && Math.Abs(narrowNameMidY - narrowIconMidY) <= 2.0,
+                    $"Narrow 500x540 layout keeps external import badge and centered title (name={narrowNameMidY:0.0}, icon={narrowIconMidY:0.0})");
+                await Capture(page, "external-import-style-narrow.png");
+            }
+        }
+        finally
+        {
+            db.Roots = previousRoots;
+            app.NotifySongsSourceChanged();
+        }
+    }
+
+    private static T? FindNamed<T>(DependencyObject parent, string name) where T : FrameworkElement
+    {
+        if (parent is T match && match.Name == name) return match;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindNamed<T>(VisualTreeHelper.GetChild(parent, i), name) is { } child) return child;
         return null;
     }
 

@@ -117,8 +117,9 @@ public partial class MusicDatabaseService
             bool replaceExistingPath = false)
         {
             var existing = music.Id == 0
-                ? db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Path=? COLLATE NOCASE AND COALESCE(CueTrackNo,0)=0 ORDER BY IsDetached,Id LIMIT 1", music.Path)
-                : db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Id=?", music.Id);
+                ? db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Path=? COLLATE NOCASE AND IsRetired IS NOT 1 AND COALESCE(CueTrackNo,0)=0 ORDER BY IsDetached,Id LIMIT 1", music.Path)
+                : db.FindWithQuery<Music>("SELECT Id,IsDetached,IsMissing FROM Music WHERE Id=? AND IsRetired IS NOT 1", music.Id);
+            if (music.Id != 0 && existing is null) return (null, 0);
             if (music.Id == 0 && !replaceExistingPath && existing is { IsDetached: false, IsMissing: false }) return (null, 0);
             if (db.ExecuteScalar<int>(CueSuppressesWholeVersionSql, music.Path) != 0) return (null, 0);
             if (existing is not null) music.Id = existing.Id;
@@ -146,10 +147,10 @@ public partial class MusicDatabaseService
                 // Update only metadata; favorite/order/play count/lyrics offsets may change during a scan.
                 int changed = db.Execute("UPDATE Music SET Title=?, TitleFromFileName=?, Author=?, Album=?, Duration=?, FolderPath=?, LastLevelFolderPath=?, " +
                     "Path=?, LocalLocatorKey=?, Extension=?, BitDepth=?, BitRate=?, SampleRate=?, Channel=?, TrackNumber=?, DiskNumber=?, Year=?, " +
-                    "CreateTime=?, UpdateTime=?,CodecId=?,EncodingKind=?,IsDetached=0,IsMissing=0,MetadataRevision=MetadataRevision+1 WHERE Id=?",
+                    "CreateTime=?, UpdateTime=?,CodecId=?,EncodingKind=?,Isrc=?,IsDetached=0,IsMissing=0,MetadataRevision=MetadataRevision+1 WHERE Id=? AND IsRetired IS NOT 1",
                     music.Title, music.TitleFromFileName, music.Author, music.Album, music.Duration, music.FolderPath, music.LastLevelFolderPath,
                     music.Path, music.LocalLocatorKey, music.Extension, music.BitDepth, music.BitRate, music.SampleRate, music.Channel,
-                    music.TrackNumber, music.DiskNumber, music.Year, music.CreateTime, music.UpdateTime, music.CodecId, music.EncodingKind, music.Id);
+                    music.TrackNumber, music.DiskNumber, music.Year, music.CreateTime, music.UpdateTime, music.CodecId, music.EncodingKind, music.Isrc, music.Id);
                 if (music.AdditionalMetadataRead)
                     MusicMetadataStorage.Save(db, music.Id, AdditionalMusicMetadata.From(music));
                 if (existing?.IsDetached == true) added = db.Get<Music>(music.Id);

@@ -696,6 +696,9 @@ internal sealed class PluginOnDemandItemDto
     [JsonPropertyName("trackCount")]
     public int TrackCount { get; set; }
 
+    [JsonPropertyName("isrc")]
+    public string? Isrc { get; set; }
+
     [JsonPropertyName("albumArtist")]
     public string? AlbumArtist { get; set; }
 

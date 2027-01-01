@@ -489,6 +489,7 @@ namespace WinUIMusicPlayer.ViewModel
 {
     public sealed partial class AppViewModel
     {
+        internal void NotifyVersionAvailabilityChanged() { }
         public bool IsInitialized => true;
         public double Volume { get; set; }
         public List<Music> AllPlayList => throw new NotSupportedException();

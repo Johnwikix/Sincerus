@@ -189,13 +189,14 @@ Media = {url, method?, headers?:Record<string,string>, canSeek?:bool, length?:in
   isLiveStream?:bool, quality?, mimeType?, contentType?, isHls?:bool}
 Page = {title?, items?:OnDemandItem[], sections?:OnDemandSection[], nextCursor?, totalHint?:int}
 OnDemandSection = {id?, title?, style?, items:OnDemandItem[], moreNodeId?}
-OnDemandItem = {id, kind, title?, subtitle?, artist?, artists?:string[], album?, albumId?,
+OnDemandItem = {id, kind, title?, subtitle?, artist?, artists?:string[], album?, albumId?, isrc?,
   albumArtist?, genre?, trackNumber?:int, discNumber?:int, year?:int,
   durationMs?:number, coverId?, coverUrl?, isPlayable?:bool, isLiveStream?:bool,
   qualities?:string[], badges?:string[], tags?:string[], bitRate?:int, codec?,
   homepageUrl?, extraMeta?, trackCount?:int, artistLinks?:{id,name}[], details?:object}
 ```
 
+- 单曲可选填 `isrc`，接受 `USABC2600001` 或 `US-ABC-26-00001` 形式。请仅填写上游提供的录音标识，不要用平台歌曲 ID 或专辑编号代替。缺少此字段的插件仍可使用。宿主优先使用已有来源映射，对尚未入库的预览按录音标识或完整曲名、艺人、专辑与时长匹配。已知时长相差超过两秒、录音标识冲突或有多个同等候选时，宿主不会据此认定同一首歌。同一插件配置的不同来源实例相互隔离，都可以独立匹配本地文件。浏览匹配不创建曲库记录，也不发送平台收藏请求。
 - 曲库 ID 非空，最长 1024。tree 根为 `/`，相对路径附加到父目录，省略 path 时使用 name，子目录路径以 `/` 结束。同目录各页路径要唯一。扫描用空字符串、null 或省略 nextCursor 表示末页，重复或纯空白游标报错。每次枚举最多 10000 页，第 10000 页仍有后续时整次枚举失败，避免误删未扫描的曲目。
 - `lyrics:true` 对应来源自己的 `readLyrics`，包括未收藏的临时在线曲目，直播跳过搜索。每条 candidate 是独立、可解析的同步歌词（例如带时间戳的 LRC、KRC、QRC、TTML），按用户格式优先级选择，不把第二条当译文。`tree` 开启 `sidecarLyrics` 时，同目录 `Song.flac` 对应 `Song.lrc` 等，默认扩展名顺序 krc、qrc、lrc、ttml，译文和注音用 `Song_Translated.lrc`、`Song_Pronunciation.lrc` 等。目录封面识别 `cover.jpg`、`folder.jpg`、`cover.png`，忽略大小写。
 - 点播 ID 非空且不超过 512 个 UTF-16 代码单元，无首尾空白或 NUL。track/radio 的 `isPlayable:false` 会过滤整项。radio 需要 liveStreams，只有 radio 可设 isLiveStream。artist/album/playlist 需要 getCollection，node/category 需要 browse，均不可标为可播放。video 必须显式不可播放并支持 browse。非法列表项跳过。artist 优先于 artists，coverId 优先于 coverUrl。普通文本截至 512，封面 2048，codec 32，extraMeta 是最多 4096 的字符串（对象先自行序列化，避免截断），qualities 最多 16×24、badges 8×24、tags 12×48。getTrack 的 artistLinks 最多 32 项。details 见下方详情约定。

@@ -41,8 +41,8 @@ namespace WinUIMusicPlayer.Services
             SourceId = sourceId, Href = entry.Href, ETag = entry.ETag, Length = entry.Length,
             Modified = entry.Modified?.ToString("O") ?? "", Missing = missing, Extension = extension, ResourcePath = path
         };
-        internal RemoteSources.SourcePluginHealthState GetSourceHealth(WebDavSource source) =>
-            RemoteSources.SourcePluginHealthState.Ready;
+        internal RemoteSources.SourcePluginHealthState Health = RemoteSources.SourcePluginHealthState.Ready;
+        internal RemoteSources.SourcePluginHealthState GetSourceHealth(WebDavSource source) => Health;
         internal Task<bool> TryBindPluginAudioVersionAsync(WebDavSource source, WebDavEntry entry, string etag, CancellationToken token)
             => Task.FromResult(false);
         internal RemoteSources.MusicSourceProviderDescriptor? Descriptor;

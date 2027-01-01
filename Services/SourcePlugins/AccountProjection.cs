@@ -59,27 +59,13 @@ internal sealed class AccountProjection
                         return;
                     }
             writer.WriteStartObject();
-            if (_fields.Count > 0)
+            // TryGetProperty selects the last occurrence, including escaped property names.
+            // Visiting the allowlist once avoids allocating a temporary field list per record.
+            foreach (var pair in _fields)
             {
-                // Upstream APIs can emit duplicate JSON keys; keep the last value per projected field
-                // so the projected JSON passed to Jint is always duplicate-free.
-                List<(string Key, AccountProjection Field, JsonElement Value)>? entries = null;
-                foreach (var item in value.EnumerateObject())
-                {
-                    if (!_fields.TryGetValue(item.Name, out var field)) continue;
-                    entries ??= new List<(string, AccountProjection, JsonElement)>(Math.Min(_fields.Count, 8));
-                    int existing = -1;
-                    for (int i = 0; i < entries.Count; i++)
-                        if (string.Equals(entries[i].Key, item.Name, StringComparison.Ordinal)) { existing = i; break; }
-                    if (existing >= 0) entries[existing] = (item.Name, field, item.Value);
-                    else entries.Add((item.Name, field, item.Value));
-                }
-                if (entries is not null)
-                    foreach (var entry in entries)
-                    {
-                        writer.WritePropertyName(entry.Key);
-                        entry.Field.Write(writer, entry.Value);
-                    }
+                if (!value.TryGetProperty(pair.Key, out var child)) continue;
+                writer.WritePropertyName(pair.Key);
+                pair.Value.Write(writer, child);
             }
             writer.WriteEndObject();
         }

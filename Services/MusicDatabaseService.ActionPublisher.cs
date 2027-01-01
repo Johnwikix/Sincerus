@@ -39,6 +39,7 @@ public partial class MusicDatabaseService
                         ? item with { Status = MusicActionStatus.Unchanged } : item).ToArray()
                     : change.Items;
                 state.Apply(projected, change.Sequence);
+                AppViewModel.MusicActions?.Projection.VersionsAdded(projected);
                 if (kind == MusicActionKind.Pin) PinnedRadioStationsChanged?.Invoke();
                 if (kind != MusicActionKind.Pin && change.Items.Any(static item => item.Status == MusicActionStatus.Applied))
                 {

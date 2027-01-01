@@ -719,6 +719,16 @@ static async Task RunAsync()
 
     var localVersion = groupedState.Library.Songs[0];
     var remoteVersion = groupedState.Library.Songs[1];
+    var preferredLocal = localVersion with { SongPreferredMusicId = remoteVersion.Id };
+    var preferredRemote = remoteVersion with { SongPreferredMusicId = remoteVersion.Id, IsRemoteOffline = true };
+    var sourceState = new WinUIMusicPlayer.State.LibraryState();
+    sourceState.Replace([preferredLocal, preferredRemote]);
+    var availability = new LibraryQueries(sourceState);
+    Check(availability.FindDisplayVersion(71) == preferredLocal && availability.FindDisplayVersion(71, preferredRemote.SourceId) == preferredRemote,
+        "offline preference yields to a playable sibling while retaining its source-scoped representative");
+    preferredRemote.IsRemoteOffline = false;
+    availability.InvalidateVersionAvailability();
+    Check(availability.FindDisplayVersion(71) == preferredRemote, "restored provider recovers its preferred version");
     var versionQueue = new PlaybackQueueState();
     versionQueue.Replace([localVersion, localVersion]);
     long automaticEntry = versionQueue.EntryIdAt(0), fixedEntry = versionQueue.EntryIdAt(1);

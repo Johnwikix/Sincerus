@@ -648,9 +648,16 @@ namespace WinUIMusicPlayer.Utils
         {
             if (music is null || !music.CanEditFile) return false;
             using var lease = await LibraryOperationGate.EnterAsync(reportBusy: false);
-            var db = App.Services.GetRequiredService<MusicDatabaseService>().GetDbConnection();
-            if (await db.ExecuteScalarAsync<int>("SELECT EXISTS(SELECT 1 FROM Music WHERE Path=? COLLATE NOCASE AND (IsCueContainer=1 OR (CueTrackNo>0 AND IsMissing=0 AND IsDetached=0)))", music.Path) != 0) return false;
-            return DeleteFileFromDisk(music.Path);
+            var library = App.Services.GetRequiredService<MusicDatabaseService>();
+            var db = library.GetDbConnection();
+            string path = music.Path;
+            int id = music.Id;
+            if (id > 0 && await db.ExecuteScalarAsync<int>("SELECT EXISTS(SELECT 1 FROM Music WHERE Id=? AND Path=? COLLATE NOCASE AND SourceId=0 AND IsDetached=0)", id, path) == 0)
+                return false;
+            if (await db.ExecuteScalarAsync<int>("SELECT EXISTS(SELECT 1 FROM Music WHERE Path=? COLLATE NOCASE AND (IsCueContainer=1 OR (CueTrackNo>0 AND IsMissing=0 AND IsDetached=0)))", path) != 0) return false;
+            if (!DeleteFileFromDisk(path)) return false;
+            if (id > 0) await library.Versions.RetireDeletedFileAsync(id, path);
+            return true;
         }
 
         private static bool DeleteFileFromDisk(string path)
@@ -665,12 +672,9 @@ namespace WinUIMusicPlayer.Utils
                         UIOption.OnlyErrorDialogs,
                         RecycleOption.SendToRecycleBin
                     );
-                    return true;
+                    return !System.IO.File.Exists(path);
                 }
-                else
-                {
-                    return true;
-                }
+                return false;
             }
             catch (OperationCanceledException)
             {
@@ -898,6 +902,7 @@ namespace WinUIMusicPlayer.Utils
                 var music = new Music
                 {
                     Path = file.Path,
+                    Isrc = Music.NormalizeIsrc(track.ISRC),
                     TitleFromFileName = string.IsNullOrWhiteSpace(track.Title),
                     Title = title,
                     Author = artist,

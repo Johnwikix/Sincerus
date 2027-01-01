@@ -29,6 +29,8 @@ namespace WinUIMusicPlayer.Model
         public int SourceId { get; init; }
         public Music? ArtistTileSource { get; init; }
         public bool IsRemote => SourceId != 0;
+        public bool IsRemoteOffline { get; set; }
+        public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
         public string Author { get; init; } = "artist";
         public string Album { get; init; } = "album";
         public string Extension => System.IO.Path.GetExtension(Path).TrimStart('.');

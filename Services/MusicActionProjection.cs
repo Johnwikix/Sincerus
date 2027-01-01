@@ -20,6 +20,7 @@ public sealed class MusicActionProjection(MusicIdentityResolver resolver, MusicS
     private Task? _scheduled;
     private long _generation;
     private bool _libraryRefreshPending;
+    private bool _newMatchPossible;
 
     private sealed class Lease(Music[] tracks)
     {
@@ -85,6 +86,36 @@ public sealed class MusicActionProjection(MusicIdentityResolver resolver, MusicS
         foreach (var (owner, lease) in active) _ = AttachAsync(owner, lease.Tracks);
     }
 
+    // A new version may create the first alias for a visible row from a different provider.
+    // Existing SongId aliases already received the synchronous state update.
+    internal void VersionsAdded(IReadOnlyList<MusicIdentity> items)
+    {
+        if (_owners.Count == 0) return;
+        string? providerId = null;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (!items[i].Materialized || items[i].Target.Online is not { } key) continue;
+            if (providerId != null && !string.Equals(providerId, key.ProviderId, StringComparison.OrdinalIgnoreCase))
+            {
+                providerId = "";
+                break;
+            }
+            providerId = key.ProviderId;
+        }
+        if (providerId == null) return;
+        foreach (var lease in _owners.Values)
+        {
+            foreach (var music in lease.Tracks)
+            {
+                if (music.Id != 0 || music.OnlineTrack is not { IsLiveStream: false } online ||
+                    string.Equals(providerId, online.ProviderId, StringComparison.OrdinalIgnoreCase)) continue;
+                _newMatchPossible = true;
+                LibraryChanged();
+                return;
+            }
+        }
+    }
+
     public void LibraryChanged()
     {
         if (_libraryRefreshPending || _owners.Count == 0) return;
@@ -94,7 +125,9 @@ public sealed class MusicActionProjection(MusicIdentityResolver resolver, MusicS
         {
             _libraryRefreshPending = false;
             // The action publisher updates subscribers in the same Dispatcher turn as the library.
-            if (!token.IsCancellationRequested && previous == state.PublishedSequence) Invalidate();
+            bool refresh = _newMatchPossible || previous == state.PublishedSequence;
+            _newMatchPossible = false;
+            if (!token.IsCancellationRequested && refresh) Invalidate();
             return Task.CompletedTask;
         });
     }

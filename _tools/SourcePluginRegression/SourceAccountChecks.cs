@@ -89,6 +89,11 @@ internal static class SourceAccountChecks
             new Dictionary<string, string>(), "sample", "en") { AccountGrant = grant };
         Task<PluginHttpResponseDto> Read(string path) => profile.RequestAsync(http, context,
             new PluginHttpRequestDto { Method = "GET", Url = Origin + path, FollowRedirects = false }, timeout.Token);
+        using (var doc = JsonDocument.Parse("""{"items":[{"n\u0061me":"first","name":"last","discard":1,"discard":2},{"name":null}]}"""))
+            Check(AccountProjection.Create(["items.name"], null).Select(doc.RootElement) ==
+                """{"items":[{"name":"last"},{"name":null}]}""");
+        using (var doc = JsonDocument.Parse("""{"person":{"key":"a-42"},"p\u0065rson":{"key":"a-42"}}"""))
+            Check(SourceAccountProfile.ReadId(doc.RootElement, ["person.key"], requireFirst: true) == "");
         var result = await Read("/picks");
         Check(result.Headers.Count == 0 && result.Text == """{"status":1,"items":[{"name":"card"}]}""");
         Check((await Read("/picks")).Text == result.Text && fixture.Reads == 1);

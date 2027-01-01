@@ -115,8 +115,7 @@ public partial class WebDavSourcesViewModel : ObservableObject
             if (_stopped) return;
             var trackCounts = await _database.GetWebDavSourceTrackCountsAsync();
             if (_stopped) return;
-            foreach (var music in _app.SongsSource)
-                if (music.IsRemote) music.IsRemoteOffline = _library.IsSourceOffline(music.SourceId);
+            _library.RefreshSourceAvailability(sources);
             Sources.Clear();
             int selected = SelectedSource?.Id ?? -1;
             while (Choices.Count > 3) Choices.RemoveAt(Choices.Count - 1);

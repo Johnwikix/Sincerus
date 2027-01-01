@@ -1,3 +1,15 @@
+## 2027-01-01 跨来源收藏识别与歌曲版本管理
+
+- `Services/MusicActions`、`SongVersionStore.Automatic.cs` 优先沿用来源映射，按录音标识或完整标签与时长批量识别未入库单曲，写入时重新核对歌曲，尊重手动拆分，同插件的独立账号不借用对方的在线收藏。
+- `LibraryDatabaseMigration*.cs`、`Automation/Protocol.cs`、`Music.cs`、`MusicDatabaseService.Scanning.cs`、`ToolUtils.cs` 将曲库与 CLI 支持版本同步到 v35，记录可选 ISRC 和显式清理状态。同路径新文件不复用已清理版本，保留旧收藏、歌单、历史和歌词。
+- `WebDavLibraryService*.cs`、`LibraryQueries.cs`、`MusicDetailControl.xaml`、`MusicDetailsViewModel.cs` 默认隐藏不可用副本，可展开管理。来源恢复后沿用原有偏好，全部不可用时保留代表项，首次切换版本也能共享已加载的歌词草稿。
+- `SourcePlugins/AccountProjection.cs` 直接按声明字段取最后一个值，减少重复 JSON 键处理的临时分配，保留状态与账号身份字段的唯一性校验。
+
+## 2027-01-01 修复音乐来源页外部导入行图标缺失与标题偏上
+
+- `View/AddFolderPage.xaml` 为外部导入虚拟行补充与本地文件夹及远程来源一致的 40×40 非交互式导入图标徽章（`&#xE8B5;`），并通过 `BindUtils.NonEmptyTextVisibility(Path)` 折叠空路径文本，使标题在卡片内垂直居中对齐。
+- `_tools/FolderBrowserUiRegression` 补充生产 `AddFolderPage` 外部导入行图标对齐、空路径折叠、垂直居中、卡片等高及 500×540 窄窗布局回归校验。
+
 ## 2027-01-01 修复账号读取接口因上游嵌套重复 JSON 键失败
 
 - `Services/SourcePlugins/AccountApi.cs`、`SourceAccountProfile.cs`、`AccountProjection.cs`、`AccountPlaylistPicker.cs` 放宽账号读取响应的整树重复键解析，改为对状态码、身份/归属、订阅状态、写入回执与投影输出逐项执行唯一性/去重校验，避免上游非关键字段重复键（如网易云 `updateFrequency`）导致个性化推荐回退。

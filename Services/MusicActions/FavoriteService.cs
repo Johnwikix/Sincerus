@@ -67,7 +67,7 @@ internal sealed class FavoriteService(MusicDatabaseService database, LastFmServi
                 items[i] = item with { Status = MusicActionStatus.Unsupported, Reason = "NotTrack" };
                 continue;
             }
-            if (item.MusicId <= 0 || item.SongId <= 0)
+            if (item.MusicId <= 0 && item.MatchedVersionId <= 0 || item.SongId <= 0)
             {
                 if (desired) items[i] = item with { Status = MusicActionStatus.Stale, Reason = "Unmapped" };
                 continue;
@@ -85,7 +85,8 @@ internal sealed class FavoriteService(MusicDatabaseService database, LastFmServi
         int max = desired ? tx.ExecuteScalar<int>(
             "SELECT COALESCE(MAX(FavoriteOrder),0) FROM Song WHERE IsFavorite=1 AND MergedIntoSongId IS NULL") : 0;
         int order = desired ? checked(Math.Max(0, max) + positions.Count) : 0;
-        string ids = string.Join(',', positions.Select(i => items[i].MusicId));
+        static int MetadataId(MusicIdentity item) => item.MusicId > 0 ? item.MusicId : item.MatchedVersionId;
+        string ids = string.Join(',', positions.Select(i => MetadataId(items[i])));
         var tracks = tx.Query<LastFmFavoriteStore.FavoriteMusicRow>($"SELECT Id,Title,Author FROM Music WHERE Id IN ({ids})")
             .ToDictionary(row => row.Id);
 
@@ -94,7 +95,7 @@ internal sealed class FavoriteService(MusicDatabaseService database, LastFmServi
         foreach (int index in positions)
         {
             var item = items[index];
-            var track = tracks[item.MusicId];
+            var track = tracks[MetadataId(item)];
             rows[changes.Count * 2] = item.SongId;
             rows[changes.Count * 2 + 1] = order;
             changes.Add(new(track.Id, new(track.Title?.Trim() ?? "", track.Author?.Trim() ?? "", "", 0), desired, order));

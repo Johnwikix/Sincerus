@@ -31,13 +31,15 @@ internal sealed partial class TestApp
         var source = (ComboBox)Page.FindName("DiscoverSourceBox");
         var quality = (ComboBox)Page.FindName("DiscoverQualityBox");
         var original = quality.SelectedIndex;
-        double left = source.TransformToVisual(Page).TransformPoint(default).X;
+        // Opening a popup can restore the NavigationView's compact inset. Measure the
+        // on-screen position against the fixed window root, as the page origin may move.
+        double left = source.TransformToVisual(Root).TransformPoint(default).X;
         double sourceWidth = source.ActualWidth;
         double width = quality.ActualWidth;
         void Verify(string step)
         {
             Root.UpdateLayout();
-            double x = source.TransformToVisual(Page).TransformPoint(default).X;
+            double x = source.TransformToVisual(Root).TransformPoint(default).X;
             Check(Math.Abs(x - left) <= 1 && Math.Abs(source.ActualWidth - sourceWidth) <= 1 &&
                 Math.Abs(quality.ActualWidth - width) <= 1,
                 $"D05 {step} quality width={quality.ActualWidth}/{width}, source x={x}/{left}");

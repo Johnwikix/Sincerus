@@ -14,7 +14,7 @@ namespace WinUIMusicPlayer.Services;
 /// <summary>显式保存的第一阶段。只写版本和映射，不修改收藏、歌单或发布 UI 通知。</summary>
 public sealed class OnlineTrackMaterializer(MusicDatabaseService database) : ITrackMaterializer
 {
-    internal static IReadOnlyList<MusicIdentity> ResolveForWrite(
+    internal static MusicIdentity[] ResolveForWrite(
         SQLiteConnection tx, IReadOnlyList<MusicActionTarget> targets) =>
         MusicIdentityResolver.Resolve(tx, targets, out _, forWrite: true);
 
@@ -41,6 +41,7 @@ public sealed class OnlineTrackMaterializer(MusicDatabaseService database) : ITr
             {
                 token.ThrowIfCancellationRequested();
                 staged = MusicIdentityResolver.Resolve(tx, snapshot, out var sources);
+                CrossSourceMatch.Apply(tx, staged);
                 var inserted = new Dictionary<OnlineKey, MusicIdentity>();
                 for (int i = 0; i < staged.Length; i++)
                 {
@@ -137,9 +138,13 @@ public sealed class OnlineTrackMaterializer(MusicDatabaseService database) : ITr
             return identity with { Status = MusicActionStatus.Unsupported, Reason = "MissingTrackSnapshot" };
         var item = new OnDemandItem(key.ExternalId, "track", data.Title, data.Subtitle, data.CoverId,
             IsPlayable: true, Artist: data.Artist, Album: data.Album, DurationMs: data.DurationMs,
-            BitRate: data.BitRate, Codec: data.Codec, HomepageUrl: data.HomepageUrl, ExtraMetaJson: data.ExtraMetaJson);
+            BitRate: data.BitRate, Codec: data.Codec, HomepageUrl: data.HomepageUrl, ExtraMetaJson: data.ExtraMetaJson)
+            { Isrc = data.Isrc };
         var preview = OnlineTrackProjection.ToEphemeralMusic(source, item);
-        var row = MusicDatabaseService.InsertOnDemandTrack(tx, source, preview, setFavorite: false);
-        return identity with { MusicId = row.Id, SongId = row.SongId, Materialized = true };
+        var matched = identity.MatchedVersionId > 0 ? tx.Find<SongRecord>(identity.SongId) : null;
+        var row = MusicDatabaseService.InsertOnDemandVersion(tx, source, preview, preview.OnlineTrack!, false, matched);
+        if (matched != null)
+            tx.Execute("INSERT OR IGNORE INTO SongAutoLinkDirty(SongId) VALUES(?)", matched.Id);
+        return identity with { MusicId = row.Id, SongId = row.SongId, Materialized = true, MatchedVersionId = 0 };
     }
 }

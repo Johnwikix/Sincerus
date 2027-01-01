@@ -105,7 +105,8 @@ namespace WinUIMusicPlayer.Model
             get;
             set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(IsPlayable)); }
         }
-        public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
+        public bool IsSourceDisabled { get; set; }
+        public bool IsPlayable => !IsDetached && !IsSourceDisabled && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
     }
     public sealed record OnlineTrackPayload(string IdentityKey, bool RequiresMetadataResolution = false,
         int SourceId = 0, string ProviderId = "", string? SourceIdentity = null, bool IsLiveStream = false, string ExternalId = "",
@@ -476,6 +477,7 @@ namespace WinUIMusicPlayer.Services
         public WinUIMusicPlayer.Services.WebDav.WebDavAvailability Availability { get; } = new();
         public List<int> Probes { get; } = [];
         public Func<WebDavSource, CancellationToken, Task<bool>> Probe { get; set; } = (_, _) => Task.FromResult(true);
+        internal void RefreshSourceAvailability(System.Collections.Generic.IReadOnlyList<WinUIMusicPlayer.Model.WebDavSource> sources) { }
         public bool IsSourceOffline(int source) => Offline.Contains(source);
         public WebDavScanStatus? GetStatus(int sourceId) => null;
         public void PublishAvailability(int sourceId, bool offline)

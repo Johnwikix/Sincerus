@@ -51,6 +51,18 @@ internal static partial class LibraryDatabaseMigration
         }
     }
 
+    // 新库以及 v34 及以前的库。不根据历史缺失状态推断用户曾主动删除文件。
+    private static void UpgradeVersionIdentityV35(SQLiteConnection db)
+    {
+        if (!HasTable(db, "Music")) return;
+        var columns = db.GetTableInfo("Music");
+        if (!columns.Any(static c => c.Name == "Isrc"))
+            db.Execute("ALTER TABLE Music ADD COLUMN Isrc TEXT");
+        if (!columns.Any(static c => c.Name == "IsRetired"))
+            db.Execute("ALTER TABLE Music ADD COLUMN IsRetired INTEGER NOT NULL DEFAULT 0");
+        db.Execute("CREATE INDEX IF NOT EXISTS IX_Music_Isrc ON Music(Isrc) WHERE Isrc IS NOT NULL");
+    }
+
     // 新库及 v33 或更早的库。为非全量入库在线源新增独立收藏电台表与来源路由偏好列，幂等保留存量数据。
     private static void UpgradeOnDemandSourcesSchemaV34(SQLiteConnection db)
     {

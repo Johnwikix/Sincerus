@@ -30,10 +30,12 @@ internal sealed partial class MusicActionService
             : await resolver.ResolveManyAsync(request.Targets, token).ConfigureAwait(false);
         if (items.Any(static item => item.Reason == "MaterializeCommitUnknown") ||
             !items.Any(MusicRelationWrite.IsCandidate)) return new(items);
+        if (request.ToggleFrom is { MatchedVersionId: > 0 } displayed && items[0].SongId != displayed.SongId)
+            return Failure(request, MusicActionStatus.Stale, "SongChanged");
         if (request.Kind == MusicActionKind.Pin && request.Targets[0].Online?.Kind != "radio" ||
             request.Kind == MusicActionKind.Favorite && request.Targets.Length == 1 && request.Targets[0].Online?.Kind == "radio")
             return Failure(request, MusicActionStatus.Unsupported, "Kind");
-        if (request.Kind == MusicActionKind.Favorite && !request.Desired && items[0].MusicId == 0)
+        if (request.Kind == MusicActionKind.Favorite && !request.Desired && items[0] is { MusicId: 0, MatchedVersionId: 0 })
             return new(items);
 
         try

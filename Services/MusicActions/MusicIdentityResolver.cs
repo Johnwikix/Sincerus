@@ -40,7 +40,7 @@ public sealed class MusicIdentityResolver(MusicDatabaseService database)
         var key = new OnlineKey(payload.SourceId, payload.ProviderId, payload.IsLiveStream ? "radio" : "track", payload.ExternalId);
         var track = new TrackSnapshot(music.Title, music.Author, music.Album, payload.CoverId, payload.ExtraMetaJson,
             music.Duration.Ticks / TimeSpan.TicksPerMillisecond, payload.Codec, music.BitRate, payload.HomepageUrl,
-            payload.RadioSubtitle ?? "", payload.RadioTags ?? "");
+            payload.RadioSubtitle ?? "", payload.RadioTags ?? "", music.Isrc);
         return new(Online: Normalize(key), Stamp: stamp, Track: track);
     }
 
@@ -79,6 +79,7 @@ public sealed class MusicIdentityResolver(MusicDatabaseService database)
                 token.ThrowIfCancellationRequested();
                 int count = Math.Min(BatchSize, snapshot.Length - offset);
                 var batch = Resolve(tx, new ArraySegment<MusicActionTarget>(snapshot, offset, count), out _);
+                CrossSourceMatch.Apply(tx, batch);
                 batch.CopyTo(result, offset);
             }
         }).ConfigureAwait(false);
@@ -86,7 +87,7 @@ public sealed class MusicIdentityResolver(MusicDatabaseService database)
         return result;
     }
 
-    // 每批一次来源读取、一次去重后的关联查询。写路径沿用同一事务和校验，避免检查后换源。
+    // 每批读取来源和去重的关联，未入库的单曲再按索引批量匹配。写路径沿用同一事务和校验，避免检查后换源。
     internal static MusicIdentity[] Resolve(SQLiteConnection tx, IReadOnlyList<MusicActionTarget> targets,
         out Dictionary<int, WebDavSource> sources, bool forWrite = false)
     {

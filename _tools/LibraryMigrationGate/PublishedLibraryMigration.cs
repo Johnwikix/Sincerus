@@ -389,6 +389,7 @@ VerifySchemaUpgrade(31, "AutomationResource", "IX_AutomationResource_Target", Re
 VerifySchemaUpgrade(30, "SmartPlaylistRule", "IX_SmartPlaylistRule_Due", RemoveSmartSchema);
 VerifyV32SourcePluginUpgrade();
 VerifyV33OnDemandUpgrade();
+VerifyV34VersionIdentityUpgrade();
 VerifyPublishedJintSandbox();
 
 void VerifyPublishedJintSandbox()
@@ -655,6 +656,59 @@ void VerifyV33OnDemandUpgrade()
     }
     OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v34 backup")).CloseAsync().GetAwaiter().GetResult();
     Console.WriteLine($"PASS v33 on-demand schema, DDL rollback, independent backup restore, reuse, v{currentVersion} reopen");
+}
+
+void VerifyV34VersionIdentityUpgrade()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "v34-Versions")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        seed.Execute("DROP INDEX IX_Music_Isrc");
+        seed.Execute("ALTER TABLE Music DROP COLUMN Isrc");
+        seed.Execute("ALTER TABLE Music DROP COLUMN IsRetired");
+        seed.Execute("INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,IsFavorite) VALUES(81,'kept','artist','album',3,82,1)");
+        seed.Execute("INSERT INTO Music(Id,Path,Title,Author,Album,SongId,IsMissing,IsDetached,SourceId,IsCueContainer) " +
+            "VALUES(82,'kept.flac','kept','artist','album',81,1,0,0,0)");
+        seed.Execute("PRAGMA main.user_version=34");
+        seed.Execute("CREATE TABLE IX_Music_Isrc (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException("v35 interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains("IX_Music_Isrc", StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, 34);
+        failed.Execute("DROP TABLE IX_Music_Isrc");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, "v34 backup reused");
+        Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_Music_Isrc'") == 1 &&
+            db.ExecuteScalar<int>("SELECT COUNT(*) FROM Music m JOIN Song s ON m.SongId=s.Id WHERE m.Id=82 AND m.Isrc IS NULL " +
+                "AND m.IsRetired IS NOT 1 AND m.IsDetached=0 AND m.IsMissing=1 AND s.Id=81 AND s.PreferredMusicId=82 AND s.IsFavorite=1") == 1,
+            "v35 migration preserves missing files, song IDs, favorites and preferences");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, "v34-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, 34);
+        Check(restored.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info('Music') WHERE name IN ('Isrc','IsRetired')") == 0 &&
+            restored.ExecuteScalar<int>("SELECT SongId FROM Music WHERE Id=82") == 81, "independent v34 restore");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v35 backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v34 version identities, interrupted upgrade, independent backup restore, reuse, v{currentVersion} reopen");
 }
 
 void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<SQLiteConnection> remove)

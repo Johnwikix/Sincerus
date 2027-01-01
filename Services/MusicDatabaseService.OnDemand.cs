@@ -267,6 +267,7 @@ public partial class MusicDatabaseService
             Title = ephemeralMusic.Title,
             Author = ephemeralMusic.Author,
             Album = ephemeralMusic.Album,
+            Isrc = ephemeralMusic.Isrc,
             AlbumArtist = ephemeralMusic.AlbumArtist,
             Genre = ephemeralMusic.Genre,
             TrackNumber = ephemeralMusic.TrackNumber,

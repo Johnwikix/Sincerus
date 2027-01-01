@@ -18,6 +18,12 @@ internal static class MusicRelationWrite
         var targets = new MusicActionTarget[selection.Count];
         for (int i = 0; i < targets.Length; i++) targets[i] = selection[i].Target;
         var resolved = OnlineTrackMaterializer.ResolveForWrite(tx, targets);
+        for (int i = 0; i < selection.Count; i++)
+        {
+            if (selection[i].MatchedVersionId == 0) continue;
+            CrossSourceMatch.Apply(tx, resolved);
+            break;
+        }
         var results = new MusicIdentity[selection.Count];
         for (int i = 0; i < results.Length; i++)
         {
@@ -29,6 +35,8 @@ internal static class MusicRelationWrite
             }
 
             var current = resolved[i] with { Materialized = prior.Materialized };
+            if (IsCandidate(current) && prior.MatchedVersionId > 0 && current.SongId != prior.SongId)
+                current = current with { Status = MusicActionStatus.Stale, Reason = "SongChanged" };
             if (IsCandidate(current) && prior.MusicId > 0 && prior.MusicId != current.MusicId)
                 current = current with { Status = MusicActionStatus.Stale, Reason = "VersionChanged" };
             results[i] = current;

@@ -140,6 +140,7 @@ public sealed partial class WebDavLibraryService
                 if (_library.CurrentPlayingMusic is { } current) RefreshRuntimeAvailability(current, cachedIds);
                 if (playlistAvailabilityChanged)
                 {
+                    _library.NotifyVersionAvailabilityChanged();
                     _library.RefreshPlayListSummaries();
                     await _library.RefreshPlayListSongMapping();
                 }
@@ -151,10 +152,10 @@ public sealed partial class WebDavLibraryService
     private bool RefreshRuntimeAvailability(Music music, HashSet<int> cachedIds)
     {
         bool cached = music.IsRemote && cachedIds.Contains(music.Id);
-        bool playlistAvailabilityChanged = music.IsMissing && music.IsRemoteCached != cached;
+        bool wasPlayable = music.IsPlayable;
         music.IsRemoteCached = cached;
-        music.IsRemoteOffline = music.IsRemote && IsSourceOffline(music.SourceId);
-        return playlistAvailabilityChanged;
+        if (music.IsRemote) UpdateSourceState(music);
+        return wasPlayable != music.IsPlayable;
     }
     public async Task StartConfiguredScansAsync()
     {
@@ -334,10 +335,11 @@ public sealed partial class WebDavLibraryService
         List<Music> added = [];
         foreach (var item in batch)
         {
-            item.IsRemoteOffline = IsSourceOffline(item.SourceId);
+            UpdateSourceState(item);
             var current = _library.FindById(item.Id);
             if (current is null) { added.Add(item); continue; }
             current.IsRemoteOffline = item.IsRemoteOffline;
+            current.IsSourceDisabled = item.IsSourceDisabled;
             // Grouping is reconciled from the committed changes at scan completion.
             if (current.MetadataRevision >= item.MetadataRevision) continue;
             current.Title = item.Title; current.Author = item.Author; current.Album = item.Album;

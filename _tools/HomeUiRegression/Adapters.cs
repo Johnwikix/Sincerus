@@ -191,6 +191,7 @@ namespace WinUIMusicPlayer.Services.RemoteSources
 }
 namespace WinUIMusicPlayer.Model
 {
+    public enum RemoteSourceKind { Plugin = 100 }
     public sealed class WebDavSource
     {
         public int Id { get; set; }
@@ -433,6 +434,8 @@ namespace WinUIMusicPlayer.ViewModel
         public Visibility LibraryEmptyVisibility { get; set; } = Visibility.Collapsed;
         public void NotifySongsSourceChanged() => SongsSourceChanged?.Invoke();
         public event Action? SongsSourceChanged;
+        internal event Action? VersionAvailabilityChanged;
+        internal void NotifyVersionAvailabilityChanged() => VersionAvailabilityChanged?.Invoke();
         public event Action? SharedFavoriteChanged;
         public IReadOnlyList<Music>? FindMultipleVersions(int songId)
         {

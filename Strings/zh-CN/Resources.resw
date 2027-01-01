@@ -2839,6 +2839,8 @@ SHA-256：{5}
     <value>调整文件夹和歌曲区域宽度</value>
   </data>
   <data name="SongVersions" xml:space="preserve"><value>版本</value></data>
+  <data name="SongVersionsShowUnavailable" xml:space="preserve"><value>显示不可用版本</value></data>
+  <data name="SongVersionsNoneAvailable" xml:space="preserve"><value>所有版本暂时不可用。歌曲、收藏和歌单记录仍保留。</value></data>
   <data name="SongVersionsAuto" xml:space="preserve"><value>自动播放优先使用可用的本地文件，其次是完整缓存和在线版本。同类版本优先选择较高音质。</value></data>
   <data name="SongVersionsRemoveMissing" xml:space="preserve"><value>移除缺失版本</value></data>
   <data name="SongVersionsManual" xml:space="preserve"><value>已固定首选版本；不可用时普通播放可回退。</value></data>

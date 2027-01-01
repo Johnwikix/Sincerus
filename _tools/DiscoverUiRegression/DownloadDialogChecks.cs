@@ -128,6 +128,22 @@ internal sealed partial class TestApp
             if (Scenario == "matrix-active")
             {
                 var local = MainModel.SongsSource.Single(m => m.Path == Path.Combine(folder, "9001.wav"));
+                var copy = MainModel.SongsSource.Single(m => m.Path == Path.Combine(folder, "9002.wav"));
+                await Store.ExecuteAsync("UPDATE Music SET Duration=? WHERE Id=?", TimeSpan.FromMinutes(3), copy.Id);
+                await Database.Versions.ApplyAutomaticLinksAsync(Database.Lyrics);
+                var preview = OnlineTrackProjection.ToEphemeralMusic(SourceA,
+                    new OnDemandItem("unmapped-copy", "track", copy.Title, "", "", true,
+                        Artist: copy.Author, Album: copy.Album, DurationMs: 180000));
+                Actions.Projection.Remember(preview, SourceA);
+                try
+                {
+                    await Actions.Projection.AttachAsync(probe, new[] { preview });
+                    Check(preview.Id == 0 && preview.IsFavorite && !preview.IsFavoriteUnknown &&
+                        await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM RemoteTrack WHERE Href='unmapped-copy'") == 0,
+                        "an unrelated local library copy lights the online heart without any download receipt or inserted version");
+                }
+                finally { Actions.Projection.Detach(probe); }
+
                 var online = OnlineTrackProjection.ToEphemeralMusic(SourceA,
                     new OnDemandItem("download-match", "track", "Online download", "", "", true));
                 Actions.Projection.Remember(online, SourceA);

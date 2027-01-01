@@ -55,7 +55,7 @@ internal sealed partial class RegressionApplication
             var list = Descendants<ListView>(pivot).First(view => ReferenceEquals(view.ItemsSource, model.Versions));
             StackPanel? VersionPanel(int index) => list.ContainerFromIndex(index) is ListViewItem row
                 ? Descendants<StackPanel>(row).FirstOrDefault(panel => panel.Children.Count == 3 &&
-                    panel.Children[0] is Grid && panel.Children[1] is TextBlock && panel.Children[2] is TextBlock) : null;
+                    panel.Children[0] is MusicVersionHeadingPanel && panel.Children[1] is TextBlock && panel.Children[2] is TextBlock) : null;
             await Wait(() => VersionPanel(0) != null && VersionPanel(1) != null);
             Check(((TextBlock)VersionPanel(0)!.Children[1]).Text.Contains(" · 16 bit · "),
                 "the FLAC version row shows its bit depth");
@@ -94,9 +94,13 @@ internal sealed partial class RegressionApplication
                 "automatic preference selects the best available file in the open details");
             await database.ExecuteAsync("UPDATE Music SET IsMissing=1 WHERE Id=?", first.Id);
             await app.RefreshSongsSourceAsync();
-            await Wait(() => model.Music.Id == second.Id && list.SelectedIndex == 1);
-            await Wait(() => VersionPanel(0) is { Opacity: > 0.44 and < 0.46 });
-            Check(VersionPanel(1)?.Opacity == 1, "the missing version dims as a whole and the available version stays at full opacity");
+            await Wait(() => model.Music.Id == second.Id && list.SelectedIndex == 0 && model.Versions.Count == 1);
+            Check(model.HasUnavailableVersions && !model.ShowUnavailableVersions, "unavailable versions are hidden by default");
+            var reveal = Descendants<CheckBox>(control).Single(box =>
+                box.Content as string == WinUIMusicPlayer.Utils.ToolUtils.GetString("SongVersionsShowUnavailable"));
+            reveal.IsChecked = true;
+            await Wait(() => list.SelectedIndex == 1 && VersionPanel(0)?.Opacity == 1);
+            Check(VersionPanel(1)?.Opacity == 1, "explicitly displayed versions remain legible");
             list.SelectedIndex = 0;
             var remove = Descendants<Button>(control).Single(button => button.Command == model.RemoveMissingVersionCommand);
             await Wait(() => model.Music.Id == first.Id && remove.IsEnabled && remove.Visibility == Visibility.Visible);
@@ -155,6 +159,8 @@ internal sealed partial class RegressionApplication
             Check(!model.Editor.Lyrics.OriginalText.Contains("Independent override"), "merge ownership changes detach per-version override drafts");
             await database.ExecuteAsync("UPDATE Music SET IsMissing=1 WHERE Id=?", third.Id);
             await app.RefreshSongsSourceAsync();
+            await Wait(() => model.HasUnavailableVersions && model.Versions.Count == 2);
+            model.ShowUnavailableVersions = true;
             await Wait(() => model.Versions.Any(row => row.Music.Id == third.Id && row.Music.IsMissing));
             list.SelectedIndex = 2;
             await Wait(() => model.Music.Id == third.Id && !model.Editor.IsBusy);
@@ -182,6 +188,13 @@ internal sealed partial class RegressionApplication
             await database.ExecuteAsync("UPDATE Music SET IsMissing=1 WHERE SongId=?", first.SongId);
             await app.RefreshSongsSourceAsync();
             await Wait(() => model.Versions.All(row => row.Music.IsMissing) && remove.IsEnabled);
+            Check(model.Versions.Count == 1 && model.HasUnavailableVersions && !model.ShowUnavailableVersions &&
+                model.VersionSummary == WinUIMusicPlayer.Utils.ToolUtils.GetString("SongVersionsNoneAvailable"),
+                "an unavailable group keeps one representative and a reason with access to all versions");
+            reveal.IsChecked = true;
+            await Wait(() => model.Versions.Count == 2 && remove.IsEnabled);
+            reveal.IsChecked = false;
+            await Wait(() => model.Versions.Count == 1 && remove.IsEnabled);
             await model.RemoveMissingVersionCommand.ExecuteAsync(null);
             bool closeRequested = false;
             model.CloseRequested += (_, _) => closeRequested = true;

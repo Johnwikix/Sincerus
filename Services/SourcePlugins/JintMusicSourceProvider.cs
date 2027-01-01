@@ -912,6 +912,7 @@ internal sealed class JintMusicSourceProvider(
             ExtraMetaJson: extraMeta,
             TrackCount: Math.Max(0, item.TrackCount))
         {
+            Isrc = item.Isrc is { Length: <= 32 } ? item.Isrc : null,
             AlbumArtist = ClampSingleLine(item.AlbumArtist, MaxFieldChars),
             Genre = ClampSingleLine(item.Genre, MaxFieldChars),
             TrackNumber = ClampPositive(item.TrackNumber, 9999),

@@ -62,6 +62,7 @@ public static class OnlineTrackProjection
             Title = string.IsNullOrWhiteSpace(item.Title) ? item.Id : item.Title,
             Author = artist,
             Album = item.Album,
+            Isrc = Music.NormalizeIsrc(item.Isrc),
             AlbumArtist = item.AlbumArtist,
             Genre = item.Genre,
             TrackNumber = item.TrackNumber,

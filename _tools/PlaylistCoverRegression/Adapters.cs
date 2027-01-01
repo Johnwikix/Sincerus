@@ -43,6 +43,7 @@ namespace WinUIMusicPlayer.Model
         public string LastLevelFolderPath { get; set; } = "";
         public int SourceId { get; set; }
         public bool IsRemote => SourceId != 0;
+        public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing);
         public string CoverSourceStamp { get; set; } = "";
         public string CoverOverridePath { get; set; } = "";
         public long CoverAudioWriteTicks { get; set; }

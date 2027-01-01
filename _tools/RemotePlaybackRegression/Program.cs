@@ -36,6 +36,21 @@ static async Task RunAsync()
     await using var library = new WebDavLibraryService(new(), transport, cache, NullLogger<WebDavLibraryService>.Instance)
         { Root = origin.Root };
     library.Attach(state);
+    var provider = new WebDavSource { Id = 10, Enabled = true };
+    network2.IsRemoteCached = true;
+    library.Health = SourcePluginHealthState.PluginMissing;
+    library.RefreshSourceAvailability([provider]);
+    Check(!network.IsPlayable && network2.IsPlayable && local.IsPlayable && library.Connects == 0,
+        "removing a provider hides only uncached versions without starting network work");
+    provider.Enabled = false;
+    library.RefreshSourceAvailability([provider]);
+    Check(!network2.IsPlayable, "explicitly disabled sources cannot be played even with cached data");
+    provider.Enabled = true;
+    library.Health = SourcePluginHealthState.Ready;
+    library.RefreshSourceAvailability([provider]);
+    Check(network.IsPlayable && network2.IsPlayable && !library.IsSourceOffline(10),
+        "the same source and its cached version recover together after approved provider reload");
+    network2.IsRemoteCached = false;
     library.MissingAtOrigin = network.Id;
     Check(!await library.CanPlayAsync(network, true, default) && library.Connects == 0,
         "reachable server cannot make an uncached missing track playable or trigger a source probe");

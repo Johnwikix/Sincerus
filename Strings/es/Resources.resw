@@ -2840,6 +2840,8 @@ SHA-256: {5}
     <value>Ajustar el ancho de carpetas y canciones</value>
   </data>
   <data name="SongVersions" xml:space="preserve"><value>Versiones</value></data>
+  <data name="SongVersionsShowUnavailable" xml:space="preserve"><value>Mostrar versiones no disponibles</value></data>
+  <data name="SongVersionsNoneAvailable" xml:space="preserve"><value>Ninguna versión está disponible. Se conservan la canción, los favoritos y las entradas en listas.</value></data>
   <data name="SongVersionsAuto" xml:space="preserve"><value>La reproducción automática da prioridad a los archivos locales disponibles, seguidos de las versiones en caché completa y las versiones en línea. Entre versiones comparables, se elige la de mayor calidad.</value></data>
   <data name="SongVersionsRemoveMissing" xml:space="preserve"><value>Quitar versión ausente</value></data>
   <data name="SongVersionsManual" xml:space="preserve"><value>Versión preferida fijada; la reproducción normal puede usar otra si no está disponible.</value></data>

@@ -64,6 +64,7 @@ internal sealed partial class Fixture
                 await sql.InsertAllAsync(new[] { test.a, test.b });
                 (targets, onlineId) = await test.VerifyIdentityMappingAsync();
                 download = await test.VerifyDownloadLinksAsync();
+                await test.VerifyCrossSourceMatchesAsync();
                 await test.VerifyPluginActivationAsync();
             }
             finally
@@ -339,11 +340,11 @@ internal sealed partial class Fixture
             try
             {
                 var identities = await resolver.ResolveManyAsync(targets);
-                Check(reads == 2 && identities.Count == count && identities[0].MusicId > 0 &&
+                Check(reads == 3 && identities.Count == count && identities[0].MusicId > 0 &&
                     identities.Skip(1).All(x => x.MusicId == 0), $"R01 {count} rows use {reads} SELECTs, no per-row queries");
                 var index = new MusicStateIndex();
                 using var active = index.Observe(identities[0], _ => { });
-                Check(index.TryGet(first, out _) && reads == 2, "R01 active row re-read uses no SQL");
+                Check(index.TryGet(first, out _) && reads == 3, "R01 active row re-read uses no SQL");
             }
             finally
             {

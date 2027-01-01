@@ -184,7 +184,7 @@ internal sealed class AccountApi(SourceAccountProfile profile, SourceAccountGran
             token.ThrowIfCancellationRequested();
             RejectCredentialEcho(text);
             // Some upstream APIs emit duplicate keys in unused nested objects (e.g. updateFrequency).
-            // Enforce uniqueness on status code, identity, receipt and projected fields instead of failing the whole payload.
+            // Status, identity and receipt paths must be unique. Display fields use the last value.
             using var doc = JsonDocument.Parse(text);
             var root = doc.RootElement;
             int code = profile.Code(root);

@@ -15,7 +15,52 @@ public sealed partial class WebDavLibraryService
     private readonly Dictionary<int, (long Version, CancellationTokenSource Cancel, Task Work)> _probes = [];
     private readonly HashSet<Task> _probeWork = [];
     private readonly WebDavAvailability _availability = new();
-    public bool IsSourceOffline(int sourceId) => _availability.IsOffline(sourceId);
+    // A missing/disabled provider cannot be made available by a late successful network probe.
+    // Replace the set on the UI thread, never mutate a snapshot held by a background reader.
+    private volatile HashSet<int> _blockedSources = [];
+    private HashSet<int> _disabledSources = [];
+    public bool IsSourceOffline(int sourceId) => _blockedSources.Contains(sourceId) || _availability.IsOffline(sourceId);
+
+    internal void RefreshSourceAvailability(IReadOnlyList<WebDavSource> sources)
+    {
+        HashSet<int> blocked = [], disabled = [];
+        foreach (var source in sources)
+        {
+            if (!source.Enabled) disabled.Add(source.Id);
+            if (!source.Enabled || GetSourceHealth(source) != SourcePluginHealthState.Ready)
+                blocked.Add(source.Id);
+            else if (_blockedSources.Contains(source.Id))
+                _availability.Invalidate(source.Id, offline: false);
+        }
+        _disabledSources = disabled;
+        _blockedSources = blocked;
+        ApplyAvailability(null);
+    }
+
+    private void UpdateSourceState(Music music)
+    {
+        music.IsSourceDisabled = _disabledSources.Contains(music.SourceId);
+        music.IsRemoteOffline = IsSourceOffline(music.SourceId);
+    }
+
+    private void ApplyAvailability(int? sourceId)
+    {
+        if (_library == null || _stop.IsCancellationRequested) return;
+        bool changed = false;
+        foreach (var music in _library.SongsSource)
+        {
+            if (!music.IsRemote || sourceId.HasValue && music.SourceId != sourceId.Value) continue;
+            bool wasPlayable = music.IsPlayable;
+            UpdateSourceState(music);
+            changed |= wasPlayable != music.IsPlayable;
+        }
+        foreach (var music in _library.CurrentPlayingList)
+            if (music.IsRemote && (!sourceId.HasValue || music.SourceId == sourceId.Value))
+                UpdateSourceState(music);
+        if (_library.CurrentPlayingMusic is { IsRemote: true } current && (!sourceId.HasValue || current.SourceId == sourceId.Value))
+            UpdateSourceState(current);
+        if (changed) _library.NotifyVersionAvailabilityChanged();
+    }
 
     public void ReportSourceFailure(int sourceId)
     {
@@ -64,7 +109,7 @@ public sealed partial class WebDavLibraryService
             if (!token.IsCancellationRequested && !_stop.IsCancellationRequested)
             {
                 music.IsRemoteCached = cached;
-                music.IsRemoteOffline = IsSourceOffline(source.Id);
+                UpdateSourceState(music);
             }
         });
         token.ThrowIfCancellationRequested();
@@ -173,16 +218,8 @@ public sealed partial class WebDavLibraryService
         App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
         {
             if (_stop.IsCancellationRequested) return;
+            ApplyAvailability(sourceId);
             bool offline = IsSourceOffline(sourceId);
-            if (_library is not null)
-            {
-                foreach (var music in _library.SongsSource)
-                    if (music.SourceId == sourceId) music.IsRemoteOffline = offline;
-                foreach (var music in _library.CurrentPlayingList)
-                    if (music.SourceId == sourceId) music.IsRemoteOffline = offline;
-                if (_library.CurrentPlayingMusic?.SourceId == sourceId)
-                    _library.CurrentPlayingMusic.IsRemoteOffline = offline;
-            }
             SourceAvailabilityChanged?.Invoke(sourceId, offline);
         });
     }

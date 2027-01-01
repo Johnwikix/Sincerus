@@ -29,7 +29,9 @@ public sealed class MusicDetailsViewModel : ObservableObject
     private Task? _stopTask;
     private bool _started, _closing, _reloadRequested;
     private MusicVersionItem? _selectedVersion;
-    private int _inspectedMissingVersionId;
+    private readonly List<MusicVersionItem> _allVersions = [];
+    private bool _showUnavailableVersions;
+    private bool _allUnavailable;
     private MusicDetailsRequest? _playbackRequest;
     /// <summary>获取当前版本编辑器，其他版本草稿仍由会话保留。</summary>
     public MusicDetailsEditorViewModel Editor { get; private set => SetProperty(ref field, value); }
@@ -50,13 +52,24 @@ public sealed class MusicDetailsViewModel : ObservableObject
     /// <summary>获取可查看版本。</summary>
     public ObservableCollection<MusicVersionItem> Versions { get; } = [];
     /// <summary>获取或设置查看版本，不改变实际播放和首选。</summary>
+    public bool HasUnavailableVersions { get; private set => SetProperty(ref field, value); }
+    public bool ShowUnavailableVersions
+    {
+        get => _showUnavailableVersions;
+        set
+        {
+            if (_closing || !SetProperty(ref _showUnavailableVersions, value) || _allVersions.Count == 0) return;
+            ApplyVersionFilter(_selectedVersion);
+            RefreshVersionStatus();
+        }
+    }
+
     public MusicVersionItem? SelectedVersion
     {
         get => _selectedVersion;
         set
         {
             if (!ShowVersions || value is null || _closing || value == _selectedVersion) return;
-            _inspectedMissingVersionId = value.Music.IsMissing ? value.Music.Id : 0;
             ShowVersion(value);
         }
     }
@@ -127,7 +140,7 @@ public sealed class MusicDetailsViewModel : ObservableObject
         SetPreferredCommand = new AsyncRelayCommand(() => SetPreferenceAsync(automatic: false), CanManage);
         UseAutomaticCommand = new AsyncRelayCommand(() => SetPreferenceAsync(automatic: true), CanManage);
         LinkVersionCommand = new AsyncRelayCommand(() => MutateAsync(LinkAsync), () => CanRestructure() && _dialogs is not null);
-        SplitVersionCommand = new AsyncRelayCommand(() => MutateAsync(SplitAsync), () => CanRestructure() && Versions.Count > 1);
+        SplitVersionCommand = new AsyncRelayCommand(() => MutateAsync(SplitAsync), () => CanRestructure() && _allVersions.Count > 1);
         RemoveMissingVersionCommand = new AsyncRelayCommand(RemoveMissingAsync, CanRemoveMissing);
         UndoVersionCommand = new AsyncRelayCommand(() => MutateAsync(UndoAsync), CanRestructure);
         UseSharedLyricsCommand = new AsyncRelayCommand(() => MutateAsync(() => _database.Versions.UseSharedLyricsAsync(Music.Id)),
@@ -143,6 +156,7 @@ public sealed class MusicDetailsViewModel : ObservableObject
         Editor.Saved += EditorSaved;
         ObserveEditor(Editor);
         _app.SongsSourceChanged += LibraryChanged;
+        _app.VersionAvailabilityChanged += LibraryChanged;
         _app.SharedFavoriteChanged += SharedFavoriteChanged;
         _app.PropertyChanged += AppChanged;
         Editor.Start();
@@ -164,7 +178,23 @@ public sealed class MusicDetailsViewModel : ObservableObject
         editor.Metadata.Draft.PropertyChanged += DraftChanged;
         editor.Lyrics.PropertyChanged += DraftChanged;
     }
-    private void DraftChanged(object? sender, PropertyChangedEventArgs args) => NotifyVersionCommands();
+    private void DraftChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        // A newly selected editor must finish resolving its lyric source before sharing a draft.
+        if (!_closing && args.PropertyName == nameof(MusicDetailsEditorViewModel.IsLoading) &&
+            sender is MusicDetailsEditorViewModel { IsLoading: false, LoadFailed: false } loaded)
+        {
+            foreach (var session in _versionSessions.Values)
+            {
+                var sibling = session.Editor;
+                if (sibling == loaded || sibling.IsBusy || sibling.LoadFailed ||
+                    sibling.Lyrics.DocumentOwnerId != loaded.Lyrics.DocumentOwnerId) continue;
+                loaded.Lyrics.ShareDraftWith(sibling.Lyrics);
+                if (loaded.Lyrics.HasChanges) break;
+            }
+        }
+        NotifyVersionCommands();
+    }
     private void NotifyVersionCommands()
     {
         OnPropertyChanged(nameof(VersionDraftHint));
@@ -210,8 +240,13 @@ public sealed class MusicDetailsViewModel : ObservableObject
                 ? await _database.Versions.GetVersionsAsync(selected) : new List<Music> { Music };
             if (_closing) return;
             selected = Music.Id;
-            Versions.Clear();
-            if (versions.Count == 0) { CloseRequested?.Invoke(this, EventArgs.Empty); return; }
+            _allVersions.Clear();
+            if (versions.Count == 0)
+            {
+                Versions.Clear();
+                CloseRequested?.Invoke(this, EventArgs.Empty);
+                return;
+            }
             MusicVersionItem? choice = null;
             List<LyricsEditorViewModel> documentsToReload = [];
             foreach (var version in versions)
@@ -219,6 +254,7 @@ public sealed class MusicDetailsViewModel : ObservableObject
                 Music item = _app.FindById(version.Id) ?? version;
                 version.IsRemoteCached = item.IsRemoteCached;
                 version.IsRemoteOffline = item.IsRemoteOffline;
+                version.IsSourceDisabled = item.IsSourceDisabled;
                 if (_versionSessions.TryGetValue(version.Id, out var existing))
                 {
                     ApplyRefreshedFile(existing.Editor, version);
@@ -230,20 +266,15 @@ public sealed class MusicDetailsViewModel : ObservableObject
                 }
                 else item.IsMissing = version.IsMissing;
                 var row = new MusicVersionItem(item);
-                Versions.Add(row);
+                _allVersions.Add(row);
                 if (version.Id == selected) choice = row;
             }
-            if (choice?.Music.IsMissing != true) _inspectedMissingVersionId = 0;
-            else if (_selectedVersion is null && _playbackRequest?.ExactVersion == true) _inspectedMissingVersionId = selected;
-            bool followMissing = choice?.Music.IsMissing == true && versions[0].SongPreferredMusicId is null && _inspectedMissingVersionId != selected;
-            if (chooseAutomatic || choice is null || followMissing)
-            {
-                int best = SongVersionPolicy.Order(versions, versions[0].SongPreferredMusicId)[0].Id;
-                foreach (var row in Versions)
-                    if (row.Music.Id == best) { choice = row; break; }
-                _inspectedMissingVersionId = 0;
-            }
-            ShowVersion(choice!);
+            bool unavailable = _allVersions.Exists(static row => !row.Music.IsPlayable);
+            _allUnavailable = unavailable && !_allVersions.Exists(static row => row.Music.IsPlayable);
+            HasUnavailableVersions = unavailable && (!_allUnavailable || _allVersions.Count > 1);
+            bool inspect = choice?.Music.IsPlayable == false && _selectedVersion is null && _playbackRequest?.ExactVersion == true;
+            SetProperty(ref _showUnavailableVersions, HasUnavailableVersions && (inspect || _showUnavailableVersions), nameof(ShowUnavailableVersions));
+            ApplyVersionFilter(chooseAutomatic ? null : choice);
             foreach (var lyrics in documentsToReload)
             {
                 if (_closing) return;
@@ -254,6 +285,26 @@ public sealed class MusicDetailsViewModel : ObservableObject
         catch (OperationCanceledException) { }
         catch (Exception exception) { if (!_closing) ReportVersionError(exception); }
     }
+    private void ApplyVersionFilter(MusicVersionItem? choice)
+    {
+        if (choice == null || !choice.Music.IsPlayable && !ShowUnavailableVersions && !_allUnavailable)
+        {
+            var candidates = new List<Music>(_allVersions.Count);
+            foreach (var row in _allVersions)
+                if (_allUnavailable || row.Music.IsPlayable) candidates.Add(row.Music);
+            var best = SongVersionPolicy.Order(candidates, candidates[0].SongPreferredMusicId)[0];
+            foreach (var row in _allVersions)
+                if (row.Music == best) { choice = row; break; }
+        }
+
+        // Keep drafts and the user's preferred version even when only a fallback can be displayed.
+        Versions.Clear();
+        foreach (var row in _allVersions)
+            if (ShowUnavailableVersions || row.Music.IsPlayable || row == choice) Versions.Add(row);
+        if (choice == _selectedVersion) OnPropertyChanged(nameof(SelectedVersion));
+        else ShowVersion(choice!);
+    }
+
     private static void ApplyRefreshedFile(MusicDetailsEditorViewModel editor, Music latest)
     {
         editor.Metadata.ApplyReloaded(latest);
@@ -264,12 +315,14 @@ public sealed class MusicDetailsViewModel : ObservableObject
         music.IsFavorite = latest.IsFavorite;
         music.IsRemoteCached = latest.IsRemoteCached;
         music.IsRemoteOffline = latest.IsRemoteOffline;
+        music.IsSourceDisabled = latest.IsSourceDisabled;
         music.IsMissing = latest.IsMissing;
     }
     private void RefreshVersionStatus()
     {
         foreach (var row in Versions) row.Refresh(Music.SongPreferredMusicId, _app.CurrentPlayingMusic?.Id ?? 0);
-        VersionSummary = ToolUtils.GetString(Music.SongPreferredMusicId is null ? "SongVersionsAuto" : "SongVersionsManual");
+        VersionSummary = ToolUtils.GetString(_allUnavailable ? "SongVersionsNoneAvailable" :
+            Music.SongPreferredMusicId is null ? "SongVersionsAuto" : "SongVersionsManual");
         NotifyVersionCommands();
     }
     private Task SetPreferenceAsync(bool automatic)
@@ -422,7 +475,13 @@ public sealed class MusicDetailsViewModel : ObservableObject
         if (_closing) return;
         _playbackRequest = request;
         if (ShowVersions)
-            foreach (var row in Versions) if (row.Music.Id == request.Music.Id) { SelectedVersion = row; break; }
+            foreach (var row in _allVersions)
+            {
+                if (row.Music.Id != request.Music.Id) continue;
+                if (!row.Music.IsPlayable && HasUnavailableVersions) ShowUnavailableVersions = true;
+                SelectedVersion = row;
+                break;
+            }
         PlayParameter = request with { Music = Music, ExactVersion = true };
     }
     /// <summary>停止所有版本订阅，已接受写入仍由 StopAsync 等待。</summary>
@@ -432,6 +491,7 @@ public sealed class MusicDetailsViewModel : ObservableObject
         _closing = true;
         _dialogs?.Cancel();
         _app.SongsSourceChanged -= LibraryChanged;
+        _app.VersionAvailabilityChanged -= LibraryChanged;
         _app.SharedFavoriteChanged -= SharedFavoriteChanged;
         _app.PropertyChanged -= AppChanged;
         foreach (var session in _versionSessions.Values)
@@ -466,6 +526,7 @@ public sealed class MusicDetailsViewModel : ObservableObject
         finally
         {
             PlayParameter = null;
+            _allVersions.Clear();
             Versions.Clear();
             _versionSessions.Clear();
             _session?.Dispose();

@@ -70,6 +70,7 @@ namespace WinUIMusicPlayer.ViewModel
         }
 
         public event Action? SongsSourceChanged;
+        internal void NotifyVersionAvailabilityChanged() { }
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
         public TestState State { get; } = new();
         public List<Music> SongsSource { get; } = [];

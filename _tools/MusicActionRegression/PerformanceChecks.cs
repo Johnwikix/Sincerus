@@ -59,7 +59,7 @@ internal sealed partial class Fixture
                 if (resolved.Count != count || resolved[0].MusicId <= 0 ||
                     resolved.Skip(1).Any(item => item.MusicId != 0 || item.Status != MusicActionStatus.Unchanged))
                     throw new InvalidOperationException("Identity benchmark did not read the intended fixture");
-            }, expectedReads: 2);
+            }, expectedReads: 3);
 
             var identities = await resolver.ResolveManyAsync(rows);
             var index = new MusicStateIndex();

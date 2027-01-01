@@ -463,6 +463,15 @@ namespace WinUIMusicPlayer.ViewModel
         /// <summary>通知已打开详情同步共享收藏。</summary>
         public void NotifySharedFavoriteChanged() => SharedFavoriteChanged?.Invoke();
 
+        internal event Action? VersionAvailabilityChanged;
+
+        internal void NotifyVersionAvailabilityChanged()
+        {
+            _libraryQueries.InvalidateVersionAvailability();
+            VersionAvailabilityChanged?.Invoke();
+            if (IsInitialized) RefreshAllViews();
+        }
+
         public void NotifySongsSourceChanged() => PublishSongsSourceChanged(reconcilePlayback: false);
 
         private void PublishSongsSourceChanged(bool reconcilePlayback, bool refreshAllViews = false)
@@ -625,6 +634,7 @@ namespace WinUIMusicPlayer.ViewModel
             if (!current.MatchesLibraryRow(row))
             {
                 row.IsRemoteOffline = current.IsRemoteOffline;
+                row.IsSourceDisabled = current.IsSourceDisabled;
                 row.IsRemoteCached = current.IsRemoteCached;
                 return row;
             }
@@ -765,9 +775,13 @@ namespace WinUIMusicPlayer.ViewModel
 
         public void RemoveFromSongsSource(Music music)
         {
-            SongsSource.Remove(music);
-            _libraryQueries.Invalidate();
-            NotifySongsSourceChanged();
+            var removed = music.Id > 0 ? FindById(music.Id) ?? music : music;
+            if (removed.Id > 0 && _libraryQueries.GetMultipleVersions(removed.SongId) is { } siblings)
+                foreach (var sibling in siblings)
+                    if (sibling.SongPreferredMusicId == removed.Id) sibling.SongPreferredMusicId = null;
+            removed.IsDetached = true;
+            SongsSource.Remove(removed);
+            PublishSongsSourceChanged(reconcilePlayback: true);
         }
 
         public void RemoveFromPlayListSongs(Music music)

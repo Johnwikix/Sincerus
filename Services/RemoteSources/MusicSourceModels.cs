@@ -340,6 +340,7 @@ public sealed record OnDemandItem(
 {
     public IReadOnlyDictionary<string, string>? ArtistLinks { get; init; }
     public CollectionDetails? Details { get; init; }
+    public string? Isrc { get; init; }
     public string AlbumArtist { get; init; } = "";
     public string Genre { get; init; } = "";
     public int TrackNumber { get; init; }

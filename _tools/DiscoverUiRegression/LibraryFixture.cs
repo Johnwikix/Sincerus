@@ -136,8 +136,8 @@ internal sealed partial class TestApp
 
     private static async Task PopulateLibraryAsync()
     {
-        var insert = typeof(MusicDatabaseService).GetMethod("InsertOnDemandTrack", BindingFlags.Static | BindingFlags.NonPublic)!
-            .CreateDelegate<Func<SQLiteConnection, WebDavSource, Music, bool, Music>>();
+        var insert = typeof(MusicDatabaseService).GetMethod("InsertOnDemandVersion", BindingFlags.Static | BindingFlags.NonPublic)!
+            .CreateDelegate<Func<SQLiteConnection, WebDavSource, Music, OnlineTrackPayload, bool, SongRecord?, Music>>();
         await Store.RunInTransactionAsync(db =>
         {
             if (!IsMatrix)
@@ -151,11 +151,12 @@ internal sealed partial class TestApp
             {
                 db.Insert(new PlayList { Name = $"夹具歌单 {i}" });
                 var song = Track(i * 2);
-                insert(db, SourceA, new Music
+                var online = new Music
                 {
                     SourceId = SourceA.Id, Title = song.Title, Author = "林野录音室", Album = "初夏的声音",
                     OnlineTrack = new(SourceA.Id, SourceA.ProviderId, $"local{i * 2}")
-                }, true);
+                };
+                insert(db, SourceA, online, online.OnlineTrack!, true, null);
             }
             for (int i = 101; i <= 10_000; i++)
             {
