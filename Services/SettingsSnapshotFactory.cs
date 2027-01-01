@@ -19,6 +19,7 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         newSettings.DefaultPlayList = state.Preferences.DefaultPlayListComboBoxTag;
         newSettings.PlaylistViewMode = state.Preferences.PlaylistViewMode;
         newSettings.PlaylistSortMode = state.Preferences.PlaylistSortMode;
+        newSettings.OnlinePlaybackQuality = state.Preferences.OnlinePlaybackQuality;
         newSettings.AppStyle = state.Preferences.BackdropType;
         newSettings.WindowBackgroundImagePath = state.Preferences.WindowBackgroundImagePath;
         newSettings.WindowBackgroundBlurAmount = state.Preferences.WindowBackgroundBlurAmount;

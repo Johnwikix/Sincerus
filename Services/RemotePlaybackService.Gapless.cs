@@ -124,7 +124,8 @@ public sealed partial class RemotePlaybackService
                 ? RemoteReadSession.FromDownload(download, entry, cache, target.ResourceIdentity, speculative)
                 : await RemoteReadSession.CreateAsync(opener!, entry, cache, target.ResourceIdentity, probeRange, token,
                     speculative, cacheOnly: cacheOnly, allowCache: !target.IsEphemeral,
-                    bindMediaVersion: bindMediaVersion, configurationRevision: source.ConfigurationRevision).ConfigureAwait(false);
+                    bindMediaVersion: bindMediaVersion, configurationRevision: source.ConfigurationRevision,
+                    trustWebDavLength: source.Kind == RemoteSourceKind.WebDav && target.CanSeek && !target.IsLiveStream).ConfigureAwait(false);
             bridge = new WebDavPlaybackBridge(session, speculative);
             download = null; // Bridge owns the session and its file from here.
             if (!speculative && !session.HasCompleteCache && library.IsSourceOffline(source.Id) &&

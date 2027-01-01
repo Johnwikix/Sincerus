@@ -49,6 +49,9 @@ internal sealed class JintMusicSourceProvider(
 
     public MusicSourceProviderDescriptor Descriptor => payload.Descriptor;
 
+    internal AccountApi GetAccountApi(SourceConnectionContext context, SourceAccountProfile profile)
+        => profile.Client(httpProxy.AccountClient, context);
+
     public async Task<CatalogSession> AuthenticateAsync(SourceConnectionContext context, CancellationToken token)
     {
         payload.ThrowIfRetired();
@@ -111,12 +114,15 @@ internal sealed class JintMusicSourceProvider(
         string trackId)
     {
         PluginCatalogSession? latestSession = null;
+        string? lockedQuality = null;
         var expiring = new ExpiringStreamOpener(
             resolveStream: async (reason, token) =>
             {
                 var session = RequirePluginSession(await getSession(token).ConfigureAwait(false));
                 Volatile.Write(ref latestSession, session);
-                return await ResolveStreamInternalAsync(session, trackId, reason, token).ConfigureAwait(false);
+                var media = await ResolveStreamInternalAsync(session, trackId, reason, token, lockedQuality).ConfigureAwait(false);
+                lockedQuality ??= media.Quality;
+                return media;
             },
             openResolved: (media, start, end, foreground, token) =>
             {
@@ -262,10 +268,46 @@ internal sealed class JintMusicSourceProvider(
         return trimmed.TrimEnd('/');
     }
 
+    private static async Task<WebDavResponse> OpenAssetAsync(CompiledSourcePluginPayload owner, string key, CancellationToken token)
+    {
+        if (owner.Descriptor.PluginDirectory is not { } root || owner.CoverAssets == null ||
+            !owner.CoverAssets.TryGetValue(key, out string? digest)) throw new WebDavException("ResourceMissing");
+        string path = System.IO.Path.Combine(root, "covers", key + ".png");
+        if (SourcePluginScanner.HasReparsePointInPath(root, path)) throw new WebDavException("ResourceMissing");
+        // Validate exactly the bytes we return. WebDavResponse releases this rental
+        // after the content stream is closed, including on decode cancellation.
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, useAsync: true);
+        long length = file.Length;
+        if (length is < 24 or > 524288) throw new WebDavException("ResourceMissing");
+        var lease = System.Buffers.MemoryPool<byte>.Shared.Rent((int)length);
+        try
+        {
+            Memory<byte> bytes = lease.Memory[..(int)length];
+            await file.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+            if (bytes.Span is not [137, 80, 78, 71, 13, 10, 26, 10, ..] ||
+                !Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes.Span))
+                    .Equals(digest, StringComparison.OrdinalIgnoreCase))
+                throw new WebDavException("ResourceMissing");
+            token.ThrowIfCancellationRequested();
+            owner.ThrowIfRetired();
+            var content = new System.Net.Http.ReadOnlyMemoryContent(bytes);
+            content.Headers.ContentType = new("image/png");
+            var message = new System.Net.Http.HttpResponseMessage { Content = content };
+            return new WebDavResponse(message, content.ReadAsStream(), null, null, lease);
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
     public async Task<WebDavResponse> OpenCoverAsync(CatalogSession session, string coverId, string? trackId, CancellationToken token)
     {
         var pluginSession = RequirePluginSession(session);
         ResolvedMediaStream media;
+        if (payload.CoverAssets != null && coverId.StartsWith("asset:", StringComparison.Ordinal))
+            return await OpenAssetAsync(payload, coverId[6..], token).ConfigureAwait(false);
         if (runtimePool.HasExport(payload, "resolveCover"))
         {
             var envelope = CreateBaseEnvelope(pluginSession.ConnectionContext, pluginSession.SessionData);
@@ -714,7 +756,7 @@ internal sealed class JintMusicSourceProvider(
             ? new Dictionary<string, string>(dto.Headers, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        return new ResolvedMediaStream(
+        var media = new ResolvedMediaStream(
             Url: resolvedUri,
             Method: string.IsNullOrWhiteSpace(dto.Method) ? "GET" : dto.Method.Trim().ToUpperInvariant(),
             Headers: headers,
@@ -727,7 +769,10 @@ internal sealed class JintMusicSourceProvider(
             FollowRedirects: dto.FollowRedirects ?? true,
             IsLiveStream: dto.IsLiveStream,
             Quality: (dto.Quality ?? string.Empty).Trim(),
-            IsHls: dto.IsHls);
+            IsHls: dto.IsHls || ResolvedMediaStream.IsHlsMime(dto.MimeType) || ResolvedMediaStream.IsHlsMime(dto.ContentType));
+        if (dto is PluginDownloadDto && media.IsHls) throw new WebDavException("InvalidDirectoryResponse");
+        if (dto is not PluginDownloadDto) media.ValidatePlayback();
+        return media;
     }
 
     private static CatalogTrack MapCatalogTrack(PluginCatalogTrackDto dto) => new(

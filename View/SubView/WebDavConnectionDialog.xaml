@@ -103,6 +103,23 @@
                              Text="{x:Bind ViewModel.UserName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <PasswordBox x:Uid="WebDavPassword" Password="{x:Bind ViewModel.Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
+                <StackPanel Spacing="8" Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.SupportsAccount)}">
+                    <TextBlock Text="{x:Bind ViewModel.AccountHint, Mode=OneWay}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{x:Bind utils:ToolUtils.GetString('SourceAccountSignIn')}"
+                                Command="{x:Bind ViewModel.SignInCommand}" IsEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}" />
+                        <Button Content="{x:Bind utils:ToolUtils.GetString('SourceAccountCancel')}"
+                                Command="{x:Bind ViewModel.CancelSignInCommand}"
+                                Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.SigningIn), Mode=OneWay}" />
+                        <Button Content="{x:Bind utils:ToolUtils.GetString('SourceAccountSignOut')}"
+                                Command="{x:Bind ViewModel.SignOutCommand}" IsEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}"
+                                Visibility="{x:Bind utils:BindUtils.BoolToVisibilityConverter(ViewModel.HasAccount), Mode=OneWay}" />
+                    </StackPanel>
+                    <Image Width="192" Height="192" HorizontalAlignment="Left"
+                           AutomationProperties.Name="{x:Bind utils:ToolUtils.GetString('SourceAccountScan')}"
+                           Visibility="{x:Bind utils:BindUtils.NonEmptyTextVisibility(ViewModel.AccountQr), Mode=OneWay}"
+                           Source="{x:Bind local:WebDavConnectionDialog.RenderQr(ViewModel.AccountQr), Mode=OneWay}" />
+                </StackPanel>
                 <ItemsRepeater
                     ItemsSource="{x:Bind ViewModel.PluginFields}"
                     ItemTemplate="{StaticResource SourceConfigFieldSelector}"

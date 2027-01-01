@@ -22,6 +22,7 @@ namespace WinUIMusicPlayer.Model
         public string CuePath { get; set; } = "";
         public bool IsCueTrack => CueTrackNo > 0;
         public string? OnlineIdentity { get; set; }
+        public string? OnlineTrack { get => OnlineIdentity; init => OnlineIdentity = value; }
         public string LocalTrackKey => OnlineIdentity ?? (IsCueTrack ? $"{CuePath}|{CueTrackNo}" : Path);
         public int Id { get; set; }
         public int? SourceId { get; set; }

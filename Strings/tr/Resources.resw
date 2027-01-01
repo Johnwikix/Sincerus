@@ -4001,6 +4001,9 @@ Sunucu: {1}</value>
   <data name="DiscoverSource" xml:space="preserve">
     <value>Çevrimiçi kaynak</value>
   </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Ses kalitesi</value>
+  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Arama kategorisi</value>
   </data>
@@ -4042,6 +4045,9 @@ Sunucu: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Sıradaki olarak çal</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Otomatik kalite</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Yenile</value>
@@ -4183,4 +4189,16 @@ Sunucu: {1}</value>
   <data name="DownloadSaved" xml:space="preserve"><value>İndirildi · {0}&#xA;{1}</value></data>
   <data name="DownloadUnavailable" xml:space="preserve"><value>Seçilen veya daha düşük bir kalitede indirme yapılamıyor. Daha sonra tekrar deneyin.</value></data>
   <data name="DownloadFailed" xml:space="preserve"><value>İndirme başarısız oldu. Bağlantınızı ve klasöre yazma izinlerini kontrol edip tekrar deneyin.</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>Misafir · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>Oturum açıldı {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>{0} üzerindeki {1} hesabı için yeniden tarayın.</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>QR ile giriş</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>İptal</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>Çıkış</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>QR kodunu resmi uygulamayla tarayın.</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>Telefonunuzdan girişi onaylayın.</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>Bağlantıyı test edin ve değişiklikleri kaydedin.</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>QR kodunun süresi doldu. Yeniden tarayın.</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>{0} üzerinde oturum açın ve izin verilen hesap verilerini okuyun</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>Yalnızca onayınızla kendi çevrimiçi listelerinize şarkı ekleyin</value></data>
 </root>

@@ -18,11 +18,82 @@ internal sealed partial class TestApp
         Check(Model.IsLayoutActive && CurrentCustomView.State == "ready" && Model.BrowseSections.Count == 2,
             "D05 native custom home received Jint sections");
         await CheckPaneAsync();
+        await CheckQualitySelectionAsync();
         await CheckScopeLanguagesAsync();
         await ShotAsync("matrix-home", 1060, false, 780);
         await CheckSearchInputAsync();
         await CheckMatrixResultsAsync();
         await CheckInFlightSwitchAsync();
+    }
+
+    private async Task CheckQualitySelectionAsync(bool stacked = false)
+    {
+        var source = (ComboBox)Page.FindName("DiscoverSourceBox");
+        var quality = (ComboBox)Page.FindName("DiscoverQualityBox");
+        var original = quality.SelectedIndex;
+        double left = source.TransformToVisual(Page).TransformPoint(default).X;
+        double sourceWidth = source.ActualWidth;
+        double width = quality.ActualWidth;
+        void Verify(string step)
+        {
+            Root.UpdateLayout();
+            double x = source.TransformToVisual(Page).TransformPoint(default).X;
+            Check(Math.Abs(x - left) <= 1 && Math.Abs(source.ActualWidth - sourceWidth) <= 1 &&
+                Math.Abs(quality.ActualWidth - width) <= 1,
+                $"D05 {step} quality width={quality.ActualWidth}/{width}, source x={x}/{left}");
+        }
+        try
+        {
+            source.IsDropDownOpen = true;
+            await Task.Delay(100);
+            Verify("source open");
+            source.IsDropDownOpen = false;
+            await Task.Delay(100);
+            for (int i = 0; i < Model.QualityOptions.Count; ++i)
+            {
+                quality.IsDropDownOpen = true;
+                await Task.Delay(100);
+                Check(quality.IsDropDownOpen, "D05 quality popup is open");
+                Verify($"open {i}");
+                quality.SelectedIndex = i;
+                quality.IsDropDownOpen = false;
+                await Task.Delay(100);
+                Verify($"selected {i}");
+                Check(ReferenceEquals(Model.SelectedQuality, Model.QualityOptions[i]),
+                    $"D05 selected quality {i} reaches the view model");
+                var label = Visible(quality).OfType<TextBlock>().First(t =>
+                    t.Text == Model.QualityOptions[i].DisplayName && t.ActualWidth > 0);
+                Check(!label.IsTextTrimmed, $"D05 full quality label {label.Text}");
+                if (!stacked && i == 0) CheckQualityLanguages(label);
+            }
+            CheckDiscoverHeader(stacked);
+        }
+        finally
+        {
+            source.IsDropDownOpen = false;
+            quality.IsDropDownOpen = false;
+            quality.SelectedIndex = original;
+        }
+    }
+
+    private void CheckQualityLanguages(TextBlock label)
+    {
+        var manager = new ResourceManager(Path.Combine(AppContext.BaseDirectory, "resources.pri"));
+        var resources = manager.MainResourceMap.GetSubtree("Resources");
+        string original = label.Text;
+        try
+        {
+            foreach (var language in new[] { "de", "en", "es", "ja", "ru", "tr", "zh-CN" })
+            {
+                var context = manager.CreateResourceContext();
+                context.QualifierValues["Language"] = language;
+                label.Text = resources.GetValue("DiscoverQualityAuto", context).ValueAsString;
+                Root.UpdateLayout();
+                Check(!string.IsNullOrWhiteSpace(label.Text) && label.Text != "DiscoverQualityAuto" && !label.IsTextTrimmed,
+                    $"D05 full automatic quality label {language}: {label.Text}");
+            }
+        }
+        finally { label.Text = original; }
     }
 
     private async Task CheckPaneAsync()
@@ -47,23 +118,33 @@ internal sealed partial class TestApp
     private void CheckDiscoverHeader(bool stacked = false)
     {
         var source = (ComboBox)Page.FindName("DiscoverSourceBox");
+        var quality = (ComboBox)Page.FindName("DiscoverQualityBox");
         var refresh = (Button)Page.FindName("DiscoverRefreshButton");
         var layout = (Button)Page.FindName("LayoutToggle");
         var title = (TextBlock)Page.FindName("DiscoverTitle");
         Rect Bounds(FrameworkElement element) => element.TransformToVisual(Page)
             .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
         var picker = Bounds(source);
+        var qualityBox = Bounds(quality);
         var first = Bounds(refresh);
         var last = Bounds(layout);
         var label = Bounds(title);
         double center = first.Y + first.Height / 2;
-        Check(Page.FindName("DiscoverQualityBox") == null && Page.FindName("DetailSourceBox") == null &&
-            picker.Width is >= 95 and <= 169 && first.Width >= 31 && last.Width >= 31 &&
-            Math.Abs(center - picker.Y - picker.Height / 2) <= 1 && Math.Abs(center - last.Y - last.Height / 2) <= 1 &&
-            Math.Abs(first.Left - picker.Right - 8) <= 1 && Math.Abs(last.Left - first.Right - 8) <= 1 &&
+        Check(Page.FindName("DetailSourceBox") == null &&
+            picker.Width is >= 95 and <= 169 && qualityBox.Width is >= 127 and <= 185 &&
+            (Page.ActualWidth < 700 || Math.Abs(picker.Width - 168) <= 1 && Math.Abs(qualityBox.Width - 184) <= 1) &&
+            picker.Left >= 23 &&
+            first.Width >= 31 && last.Width >= 31 &&
+            Math.Abs(center - picker.Y - picker.Height / 2) <= 1 &&
+            Math.Abs(center - qualityBox.Y - qualityBox.Height / 2) <= 1 &&
+            Math.Abs(center - last.Y - last.Height / 2) <= 1 &&
+            Math.Abs(qualityBox.Left - picker.Right - 8) <= 1 &&
+            Math.Abs(first.Left - qualityBox.Right - 8) <= 1 &&
+            Math.Abs(last.Left - first.Right - 8) <= 1 &&
             Math.Abs(label.Left - 24) <= 1 && Math.Abs(Page.ActualWidth - last.Right - 24) <= 1 &&
-            (stacked ? picker.Top >= label.Bottom : label.Right < picker.Left && Math.Abs(center - label.Y - label.Height / 2) <= 1),
-            $"D05 header width={Page.ActualWidth}, stacked={stacked}, title={label}, source={picker}, refresh={first}, layout={last}");
+            (stacked ? picker.Top >= label.Bottom + 7 && qualityBox.Top >= label.Bottom + 7
+                     : label.Right + 7 <= picker.Left && Math.Abs(center - label.Y - label.Height / 2) <= 1),
+            $"D05 header width={Page.ActualWidth}, stacked={stacked}, title={label}, source={picker}, quality={qualityBox}, refresh={first}, layout={last}");
     }
 
     private async Task CheckScopeLanguagesAsync()
@@ -98,11 +179,17 @@ internal sealed partial class TestApp
             var size = title.FontSize;
             try
             {
+                Page.Width = 450;
+                title.Text = "发现";
+                Root.UpdateLayout();
+                CheckDiscoverHeader();
                 Page.Width = 397;
+                Root.UpdateLayout();
+                CheckDiscoverHeader(stacked: true);
                 title.Text = "Musik entdecken";
                 title.FontSize = 42;
                 Root.UpdateLayout();
-                CheckDiscoverHeader(stacked: true);
+                await CheckQualitySelectionAsync(stacked: true);
             }
             finally
             {
@@ -244,8 +331,14 @@ internal sealed partial class TestApp
         await CheckEntryMotionAsync("DiscoverResultsHost");
         await UntilAsync(() => Calls.Snapshot().Any(c => c.StartsWith("search|late|")), "D05 in-flight search");
         Check(Model.IsLoading && CurrentCustomView.State == "loading", "D05 loading state before switching source");
+        var source = (ComboBox)Page.FindName("DiscoverSourceBox");
+        var quality = (ComboBox)Page.FindName("DiscoverQualityBox");
+        double sourceWidth = source.ActualWidth, qualityWidth = quality.ActualWidth;
         await SelectMatrixSourceAsync(SourceB.Id);
         await ResultsAsync(1);
+        Root.UpdateLayout();
+        Check(Math.Abs(source.ActualWidth - sourceWidth) <= 1 && Math.Abs(quality.ActualWidth - qualityWidth) <= 1,
+            "D05 both pickers retain their normal width across sources");
         Check(!Model.IsLayoutActive && Model.SearchGroups[0].Source.Id == SourceB.Id &&
             Model.SearchGroups[0].Items.All(row => row.Source.Id == SourceB.Id),
             "D05 late callback cannot overwrite switched account");

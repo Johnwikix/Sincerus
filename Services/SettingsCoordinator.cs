@@ -85,6 +85,7 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
             case nameof(state.Preferences.UseIndependentDesktopLyricsFont):
             case nameof(state.Preferences.WindowBackgroundImagePath):
             case nameof(state.Preferences.WindowBackgroundBlurAmount):
+            case nameof(state.Preferences.OnlinePlaybackQuality):
                 if (state.Lifecycle.IsReady)
                 {
                     _ = database.SaveSettingAsync();

@@ -21,9 +21,9 @@ internal sealed class PluginDownloadStore(string directory, string key)
     {
         if (source is not { Id: > 0, Enabled: true, Kind: RemoteSourceKind.Plugin } ||
             descriptor is not { Status: MusicSourceProviderStatus.Ready, Capabilities.Download: true,
-                PluginDirectory: { Length: > 0 } plugin } || !descriptor.AcceptsApproval(source.ApprovedPermissionsHash) ||
+                SourcesRootDirectory: { Length: > 0 } root } || !descriptor.AcceptsApproval(source.ApprovedPermissionsHash) ||
             !descriptor.Id.Equals(source.EffectiveProviderId, StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(id) || Path.GetDirectoryName(plugin) is not { Length: > 0 } root) return null;
+            string.IsNullOrWhiteSpace(id)) return null;
         // The scanner restricts plugin IDs to lowercase ASCII letters, digits, dot, hyphen and underscore.
         string folder = Path.Combine(root, ".state", "downloads", "plugin-" + descriptor.Id + "-v1");
         string identity = OnlineCoverIdentity.CaptureSource(source) + ":" + id;

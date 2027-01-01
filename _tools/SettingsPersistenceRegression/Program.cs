@@ -30,6 +30,17 @@ try
     Check(!defaults.PlaybackHdrEnabled && defaults.PlaybackHdrReferenceWhiteNits == 300 && defaults.PlaybackHdrPeakNits == 600,
         "Missing HDR keys must preserve SDR and the default brightness values.");
     Check(defaults.OnlineLyricsProviders.Length == 0, "Legacy settings keep built-in provider defaults.");
+    Check(defaults.OnlinePlaybackQuality == OnlineAudioQuality.Auto, "Legacy settings default online playback quality to auto.");
+    foreach (string q in OnlineAudioQuality.Options)
+    {
+        var qualitySettings = new SaveSettings { OnlinePlaybackQuality = q };
+        var qualityRoundTrip = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(qualitySettings, SettingsJsonContext.Default.SaveSettings),
+            SettingsJsonContext.Default.SaveSettings)!;
+        Check(qualityRoundTrip.OnlinePlaybackQuality == q, $"Online playback quality '{q}' must survive restart.");
+    }
+    var invalidQuality = JsonSerializer.Deserialize("""{"OnlinePlaybackQuality":"unknown-tier"}""", SettingsJsonContext.Default.SaveSettings)!;
+    Check(invalidQuality.OnlinePlaybackQuality == OnlineAudioQuality.Auto, "Unknown online playback quality must fall back to auto.");
     var onlineOrder = new SaveSettings { OnlineLyricsProviders = [new("plugin.a", true, "manifest"), new("qq-word", false)] };
     var restoredOrder = JsonSerializer.Deserialize(JsonSerializer.Serialize(onlineOrder, SettingsJsonContext.Default.SaveSettings),
         SettingsJsonContext.Default.SaveSettings)!;

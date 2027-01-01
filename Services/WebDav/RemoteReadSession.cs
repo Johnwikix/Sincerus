@@ -58,8 +58,15 @@ public sealed class RemoteReadSession : IAsyncDisposable
     internal static async Task<RemoteReadSession> CreateAsync(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
         WebDavEntry entry, RemoteAudioCache cache, string resource, bool probeRange, CancellationToken token,
         bool speculative = false, bool cacheOnly = false, bool allowCache = true,
-        Func<string, CancellationToken, Task<bool>>? bindMediaVersion = null, int configurationRevision = 0)
+        Func<string, CancellationToken, Task<bool>>? bindMediaVersion = null, int configurationRevision = 0,
+        bool trustWebDavLength = false)
     {
+        // A sequential plugin stream stays sequential even if a previous version was cached.
+        if (!probeRange && !trustWebDavLength)
+        {
+            if (cacheOnly) throw new WebDavException("SourceUnavailable");
+            return new(open, entry, cache, resource, false, speculative: speculative, allowCache: false);
+        }
         if (allowCache && (speculative || probeRange || cacheOnly) && cache.AcquireCompleteRead(resource, entry) is { } complete)
             return new(open, entry, cache, resource, true, complete, speculative, allowCache);
         if (cacheOnly) throw new WebDavException("SourceUnavailable");

@@ -34,7 +34,7 @@ internal static class SampleChecks
         Check(sections.Overrides.Select(x => x.SectionId).SequenceEqual(["mixes", "fresh", "voices", "charts", "cinema", "quiet"]) &&
             layout.Pages["search"].SearchOrder.SequenceEqual(["track", "playlist", "album", "artist"]),
             "home sections and inherited search order");
-        CheckSymbols(current, ["probe", "browse", "suggest", "search", "getCollection", "getTrack", "resolveStream"], Kuwo);
+        CheckSymbols(current, ["probe", "browse", "suggest", "search", "getCollection", "getTrack", "resolveStream", "getDownloadOptions", "resolveDownload"], Kuwo);
         VerifySchema(root, scratch);
     }
 
@@ -103,7 +103,15 @@ internal static class SampleChecks
         string docs = Path.Combine(repoRoot, "docs");
         var blocks = File.ReadAllText(Path.Combine(docs, "MusicSourcePluginGuide.md")).ReplaceLineEndings("\n")
             .Split("\u0060\u0060\u0060json\n").Skip(1).Select(block => block.Split("\n\u0060\u0060\u0060")[0]).ToArray();
-        using var fragment = JsonDocument.Parse(blocks.Single(json => json.Contains("\"schemaVersion\"")));
+        var examples = blocks.Where(json => json.Contains("\"schemaVersion\"") && json.Contains("\"id\"")).ToArray();
+        Check(examples.Length == 2, "guide includes public and self-hosted manifests");
+        foreach (string json in examples)
+        {
+            var manifest = JsonSerializer.Deserialize(json, SourcePluginJsonContext.Default.SourcePluginManifest)!;
+            Check(SourcePluginManifestValidator.TryValidate(manifest, Host, out _, out var error,
+                out _, out _, out _, out _, out _), $"guide manifest {manifest.Id}: {error}");
+        }
+        using var fragment = JsonDocument.Parse(blocks.Single(json => json.Contains("\"schemaVersion\"") && json.Contains("\"ui\"")));
         string template = blocks.Single(json => json.Contains("\"pages\""));
         using var actual = JsonDocument.Parse(File.ReadAllText(Path.Combine(docs, "SourcePluginSamples", "lx-online", "manifest.json")));
         Check(fragment.RootElement.EnumerateObject().Count() == 4 &&
@@ -341,6 +349,12 @@ internal static class SampleChecks
           assert(!logs.some(line => /https?:|kuwo\.cn|\.invalid\/|private-marker/i.test(line)), "playback log privacy");
         };
         await playback({code:200,data:{url:media}}, null, "ready");
+        await playback({code:200,data:{url:media,format:"unknown"}}, "PlaybackRequestFailed");
+        for (const facts of [{br:"128kmp3"}, {bitrate:128000}, {format:"128kmp3"}]) {
+          const http = {request:async () => ({ok:true,text:JSON.stringify({code:200,data:{url:media,...facts}})})};
+          const result = await plugin.resolveDownload({...ctx,http}, {trackId:found.id,preferredQuality:"320k"});
+          assert(result === null, "download must not mislabel explicit lower bitrate");
+        }
         await playback({code:200,data:{rid:42,surl:media,isListenFee:1}}, null, "ready");
         await playback({code:200,data:{rid:43,url:media}}, "PlaybackRequestFailed", "request_failed");
         await playback({code:200,data:{url:null,surl:""}}, "TrackUnavailable", "track_unavailable");
@@ -350,6 +364,29 @@ internal static class SampleChecks
         await playback(Error("private-marker"), "PlaybackRequestFailed", "request_failed");
         await playback({code:200,data:{url:"https://kuwo.cn.invalid/file"}}, "PluginHostBlocked", "rejected_address");
         await playback(Object.assign(Error("Cancelled"), {code:"Cancelled"}), "Cancelled");
+
+        const fallbackCalls = [];
+        const fallbackHttp = {request:async ({url}) => {
+          fallbackCalls.push(url);
+          return url.includes("br=320kmp3")
+            ? {ok:true, text:JSON.stringify({code:200,data:{url:null,surl:""}})}
+            : {ok:true, text:JSON.stringify({code:200,data:{url:media}})};
+        }};
+        const autoStream = await plugin.resolveStream({...ctx, http:fallbackHttp}, {trackId:found.id, preferredQuality:"flac24bit"});
+        assert(autoStream.quality === "128k" && fallbackCalls.length === 2 &&
+          fallbackCalls[0].includes("br=320kmp3") && fallbackCalls[1].includes("br=128kmp3"),
+          "unsupported high quality falls back from 320k to 128k");
+
+        assert((await plugin.getDownloadOptions(ctx, {trackId:found.id, reason:"download"})).join() === "320k,128k",
+          "LX download options ordered highest to lowest");
+        assert((await plugin.getDownloadOptions(ctx, {trackId:"bad", reason:"download"})).length === 0,
+          "LX rejects invalid download trackId");
+        const dlFallback = await plugin.resolveDownload({...ctx, http:fallbackHttp}, {trackId:found.id, preferredQuality:"320k", reason:"download"});
+        assert(dlFallback === null, "LX unavailable 320k download returns null for host downgrade");
+        const dlOk = await plugin.resolveDownload({...ctx, http:fallbackHttp}, {trackId:found.id, preferredQuality:"128k", reason:"download"});
+        assert(dlOk.id === found.id && dlOk.quality === "128k" && dlOk.extension === "mp3" &&
+          dlOk.url === "https://test.kuwo.cn/song.mp3", "LX playback-based download resolves 128k");
+        await rejects(() => plugin.resolveDownload({...ctx, http:fallbackHttp}, {trackId:found.id, preferredQuality:"flac", reason:"download"}), "InvalidAddress");
         return true;
         """;
 }

@@ -33,6 +33,8 @@ internal static class LyricsPluginChecks
                     """);
             }
             Write("one", "a", "https://a.example/get");
+            string manifest = Path.Combine(root, "one", "manifest.json");
+            File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"data.trans\"", "null"));
             Write("two", "b", "https://b.example/get");
             Write("zzz", "a", "https://duplicate.example/get");
             Write("invalid", "bad", "http://blocked.example/get");
@@ -102,6 +104,11 @@ internal static class LyricsPluginChecks
             AppSettings.OnlineLyricsProviders = builtins;
             Check(await fresh.SearchAsync(song, true, default) is null, "explicit searches also respect disabled plugins");
             await CheckDocumentedSampleAsync(service, database, builtins);
+            for (int i = 33; i >= 0; i--) Write($"00{i:D2}", $"sorted{i}", "https://a.example/get");
+            var sorted = new List<LyricsProvider>();
+            LyricsPlugin.Load(root, Request, sorted, NullLogger.Instance);
+            Check(sorted.Select(p => p.Id).SequenceEqual(Enumerable.Range(0, 32).Select(i => $"plugin.sorted{i}")),
+                "deterministic first 32 folders");
 
             async Task Match(string expected)
             {

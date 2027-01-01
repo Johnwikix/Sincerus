@@ -16,5 +16,7 @@ public sealed partial class WebDavLibraryService
         => throw new NotSupportedException("No plugins are registered in this fixture.");
 
     internal Task TestSourceAsync(WebDavSource source, string? password, IReadOnlyDictionary<string, string>? secrets,
-        CancellationToken token) => throw new NotSupportedException("No plugins are registered in this fixture.");
+        CancellationToken token) => GetProviderDescriptor(source.EffectiveProviderId) != null
+            ? Task.Delay(10, token)
+            : throw new NotSupportedException("No plugins are registered in this fixture.");
 }

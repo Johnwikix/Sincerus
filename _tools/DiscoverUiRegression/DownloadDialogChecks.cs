@@ -13,7 +13,10 @@ internal sealed partial class TestApp
     {
         var type = typeof(MusicDownloadService);
         var backendType = type.Assembly.GetType("WinUIMusicPlayer.Services.MusicDownloadBackend", true)!;
-        var backend = backendType.GetConstructors().Single().Invoke([Database, Host.GetService(typeof(WebDavLibraryService))]);
+        var library = (WebDavLibraryService)Host.GetService(typeof(WebDavLibraryService))!;
+        typeof(WebDavLibraryService).GetProperty("GetPreferredOnlineQuality", InstanceMembers)!
+            .SetValue(library, (Func<string?>)(() => State.Preferences.OnlinePlaybackQuality));
+        var backend = backendType.GetConstructors().Single().Invoke([Database, library]);
         var shutdown = new ShutdownCoordinator(State.Lifecycle, NullLogger<ShutdownCoordinator>.Instance);
         Host.Add((MusicDownloadService)type.GetConstructors(InstanceMembers).Single().Invoke([backend, State.Lifecycle, shutdown]));
         int before = Calls.Total;
@@ -36,12 +39,15 @@ internal sealed partial class TestApp
         }
         finally { dialog.Hide(); }
         await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        Model.SelectedQuality = Model.QualityOptions.Single(q => q.Value == "320k");
+        await DrainAsync();
+        Check(State.Preferences.OnlinePlaybackQuality == "320k", "discover quality selection updates shared online preference");
         (dialog, operation) = await OpenDownloadDialogAsync(GroupA.Items[1]);
         try
         {
-            Check(dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder == folder &&
+            Check(dialog.ViewModel.SelectedIndex == 1 && dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder == folder &&
                 Visible(dialog).OfType<TextBlock>().Any(t => t.Text == folder),
-                "another track restores the plugin folder and displays it");
+                "another track defaults download quality to online playback quality and restores plugin folder");
             await ChooseAsync(null);
             Check(dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder == folder,
                 "cancelling folder picker keeps previous choice");
@@ -49,15 +55,19 @@ internal sealed partial class TestApp
         }
         finally { dialog.Hide(); }
         await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        Model.SelectedQuality = Model.QualityOptions.Single(q => q.Value == "flac24bit");
+        await DrainAsync();
         Directory.Delete(Path.Combine(LibraryRoot, "removed"));
         (dialog, operation) = await OpenDownloadDialogAsync(row);
         try
         {
-            Check(!dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder.Length == 0,
-                "missing replacement folder requires a new choice");
+            Check(dialog.ViewModel.SelectedIndex == 0 && !dialog.IsPrimaryButtonEnabled && dialog.ViewModel.Folder.Length == 0,
+                "higher online quality falls back to best available download tier and missing folder requires a new choice");
         }
         finally { dialog.Hide(); }
         await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        Model.SelectedQuality = Model.QualityOptions.Single(q => q.Value == "auto");
+        await DrainAsync();
         await CheckDownloadBadgesAsync(folder, row);
         Check(Calls.Total == before, "closing the picker never resolves or downloads audio");
 

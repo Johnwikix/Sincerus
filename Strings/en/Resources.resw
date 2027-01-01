@@ -4001,6 +4001,9 @@ Server: {1}</value>
   <data name="DiscoverSource" xml:space="preserve">
     <value>Online source</value>
   </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Audio quality</value>
+  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Search category</value>
   </data>
@@ -4042,6 +4045,9 @@ Server: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Play next</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Auto quality</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Refresh</value>
@@ -4183,4 +4189,16 @@ Server: {1}</value>
   <data name="DownloadSaved" xml:space="preserve"><value>Downloaded · {0}&#xA;{1}</value></data>
   <data name="DownloadUnavailable" xml:space="preserve"><value>No download is available at or below the selected quality. Try again later.</value></data>
   <data name="DownloadFailed" xml:space="preserve"><value>Download failed. Check your connection and folder permissions, then try again.</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>Guest · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>Signed in to {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>Scan again for account {1} on {0}.</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>Scan to sign in</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>Cancel scan</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>Sign out</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>Scan the QR code with the official app.</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>Confirm sign-in on your phone.</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>Test the connection and save to apply changes.</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>The QR code expired. Scan again.</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>Sign in to {0} and read authorized account data</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>Add songs to your own online playlists only after confirmation</value></data>
 </root>

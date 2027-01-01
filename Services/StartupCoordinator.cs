@@ -144,7 +144,8 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterCleanup(appViewModel.StopAsync);
             var remoteLibrary = App.Services.GetRequiredService<WebDavLibraryService>();
             var remotePlayback = App.Services.GetRequiredService<RemotePlaybackService>();
-            _ = App.Services.GetRequiredService<Online.OnlinePlaybackResolver>();
+            var onlinePlayback = App.Services.GetRequiredService<Online.OnlinePlaybackResolver>();
+            shutdown.RegisterCleanup(onlinePlayback.Dispose);
             var onlineDiscovery = App.Services.GetRequiredService<Online.OnlineDiscoveryService>();
             Action onSourcePluginsInitialScanFinished = () => _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
             shutdown.RegisterProviderStop(() =>

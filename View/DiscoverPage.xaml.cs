@@ -62,6 +62,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         PinnedRows.ItemsSource = null;
         DiscoverSearchBox.ItemsSource = null;
         DiscoverSourceBox.ItemsSource = null;
+        DiscoverQualityBox.ItemsSource = null;
         Loaded -= Page_Loaded;
         Unloaded -= Page_Unloaded;
     }
@@ -104,6 +105,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         StopPaging();
         ++_restoreVersion;
         ViewModel.Deactivate();
+        EndHomeReturn();
         ViewModel.LayoutChanged -= UpdateLayoutSurface;
         ReleaseLayout();
         ViewModel.CaptureRequested -= CaptureViewport;
@@ -123,6 +125,8 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     private void AnimateFrame(DiscoverEntry entry)
     {
         if (!_active || !IsLoaded) return;
+        if (entry == DiscoverEntry.Back && ViewModel.CurrentFrame is { Route: DiscoverRoute.Home, Loaded: true } home)
+            BeginHomeReturn(home);
         // A search-only home has no results surface. Its editor is part of the workspace.
         var target = ViewModel.IsInDetailMode ? DiscoverDetailHost :
             ViewModel.IsInBrowseMode ? DiscoverWorkspace : DiscoverResultsHost;
@@ -160,7 +164,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (args.Element is DiscoverShelf shelf)
         {
-            shelf.Reset();
+            shelf.BindSection(ViewModel.CurrentFrame, sender.ItemsSourceView.GetAt(args.Index) as DiscoverSectionViewModel);
             if (shelf.Rows is { } cards) ScheduleRows(cards);
         }
         else if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
@@ -235,7 +239,11 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void GroupClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
     {
-        if (args.Element is DiscoverShelf { Rows: { } cards }) RecycleRows(cards);
+        if (args.Element is DiscoverShelf { Rows: { } cards } shelf)
+        {
+            shelf.BindSection(null, null);
+            RecycleRows(cards);
+        }
         else if (args.Element is FrameworkElement group && group.FindName("GroupItems") is ItemsRepeater rows)
             RecycleRows(rows);
     }
@@ -273,13 +281,19 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading) StopPaging();
+        if (_returningHome != null && !ReferenceEquals(_returningHome, ViewModel.CurrentFrame))
+            EndHomeReturn();
+        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading)
+        {
+            StopPaging();
+            EndHomeReturn();
+            if (ViewModel.CurrentFrame is { IsDetail: false, Viewport.Offset: 0 })
+                DiscoverResults.ChangeView(null, 0, null, true);
+        }
         if (args.PropertyName == nameof(ViewModel.IsLoadingMore) && !ViewModel.IsLoadingMore) SchedulePaging(false);
         if (args.PropertyName == nameof(ViewModel.ScopeOptions)) UpdateScopeTabs();
         if (args.PropertyName == nameof(ViewModel.IsInDetailMode) && ViewModel.IsInDetailMode)
             DetailScroll.ChangeView(null, 0, null, true);
-        if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading && !ViewModel.IsInDetailMode)
-            DiscoverResults.ChangeView(null, 0, null, true);
     }
 
     // SelectorBar 只有 Items，按来源实际支持的类别更新，避免隐藏项仍可被键盘选中。

@@ -213,7 +213,7 @@ public sealed class WebDavTransport : IDisposable
 }
 
 /// <summary>响应与并发名额具有相同生命周期；调用者必须等待读取退出后再释放。</summary>
-public sealed class WebDavResponse(HttpResponseMessage message, Stream stream, SemaphoreSlim all, SemaphoreSlim? background,
+public sealed class WebDavResponse(HttpResponseMessage message, Stream stream, SemaphoreSlim? all, SemaphoreSlim? background,
     IDisposable? clientLease = null, bool isRedirected = false) : IAsyncDisposable
 {
     private int _disposed;
@@ -227,7 +227,7 @@ public sealed class WebDavResponse(HttpResponseMessage message, Stream stream, S
         {
             Message.Dispose();
             clientLease?.Dispose();
-            all.Release();
+            all?.Release();
             background?.Release();
         }
         return ValueTask.CompletedTask;

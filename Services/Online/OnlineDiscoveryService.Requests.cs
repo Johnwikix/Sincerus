@@ -72,9 +72,10 @@ public sealed partial class OnlineDiscoveryService
             !descriptor.AcceptsApproval(current.Source.ApprovedPermissionsHash)) throw new WebDavException("ResourceChanged");
         if (!caps.NativePlaylistPicker) return null;
 
-        // The manifest has already passed the loopback and field checks. Only read non-secret configuration here.
+        // Check the declared identity here. Resolve credentials only when the picker is opened.
         var config = SourceConfigJson.ParseStringMap(current.Source.ProviderConfigJson);
-        if (!config.TryGetValue("userId", out var userId) || string.IsNullOrWhiteSpace(userId))
+        if (descriptor.Permissions.Account != null && config.ContainsKey("@signedOut")) return null;
+        if (!config.TryGetValue(descriptor.Permissions.Account?.IdentityField ?? "userId", out var userId) || string.IsNullOrWhiteSpace(userId))
             return null;
         return current;
     }
@@ -100,16 +101,22 @@ public sealed partial class OnlineDiscoveryService
             throw new WebDavException("SourceUnavailable");
 
         var context = plugin.ConnectionContext;
+        var sessionRetired = context.Retirement;
+        var pluginRetired = plugin.Owner.Retirement;
         if (context.Source.Id != current.Key.Id || SourceStamp.Capture(context.Source, plugin.Owner.Descriptor) != current.Key.Stamp ||
             !string.Equals(context.Source.EffectiveProviderId, current.Key.Provider, StringComparison.OrdinalIgnoreCase))
             throw new WebDavException("ResourceChanged");
+        if (current.Provider.Descriptor.Permissions.Account is SourceAccountProfile profile &&
+            current.Provider is JintMusicSourceProvider provider)
+        {
+            return new AccountPlaylistPicker(provider.GetAccountApi(context, profile), trackId, VerifyAsync,
+                context.Retirement, plugin.Owner.Retirement);
+        }
+
         if (!context.Config.TryGetValue("userId", out var userId) || string.IsNullOrWhiteSpace(userId) ||
             !context.Secrets.TryGetValue("pairingKey", out var pairingKey) || string.IsNullOrWhiteSpace(pairingKey))
             throw new WebDavException("AuthenticationFailed");
 
-        // The picker retains just the cancellation tokens and source snapshot, never the credential-bearing session.
-        var sessionRetired = context.Retirement;
-        var pluginRetired = plugin.Owner.Retirement;
         async Task VerifyAsync(CancellationToken ct)
         {
             await VerifyCurrentAsync(current, ct).ConfigureAwait(false);

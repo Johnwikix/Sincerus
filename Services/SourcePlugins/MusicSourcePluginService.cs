@@ -340,7 +340,10 @@ public sealed class MusicSourcePluginService : IDisposable
                     // Activation and scan lifetimes differ: a duplicate loser can later be promoted again.
                     var descriptor = scanned.Descriptor with { ActivationGeneration = Interlocked.Increment(ref _nextActivation) };
                     var activation = new CompiledSourcePluginPayload(descriptor, scanned.EntryModuleKey,
-                        scanned.ModuleSources, scanned.PreparedModules, scanned.EffectiveExportedNames);
+                        scanned.ModuleSources, scanned.PreparedModules, scanned.EffectiveExportedNames)
+                    {
+                        CoverAssets = scanned.CoverAssets
+                    };
                     _published[id] = activation;
                     providers.Add(id, new JintMusicSourceProvider(activation, _runtimePool, _httpProxy));
                 }

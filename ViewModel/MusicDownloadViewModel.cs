@@ -98,7 +98,7 @@ public sealed class MusicDownloadViewModel : ObservableObject
             Qualities = _plan.Qualities.Select(QualityLabel).ToArray();
             OnPropertyChanged(nameof(HasChoices));
             OnPropertyChanged(nameof(SingleQuality));
-            SelectedIndex = 0;
+            SelectedIndex = OnlineAudioQuality.SelectDefaultDownloadIndex(_plan.Qualities, _plan.PreferredQuality);
             SetPhase(Phase.Ready, "");
         }
         catch (Exception ex) { ReportError(ex, Phase.Finished); }

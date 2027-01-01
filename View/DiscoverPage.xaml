@@ -163,6 +163,7 @@
             <local:DiscoverHeaderPanel x:Name="DiscoverHeader" Margin="24,4,24,12">
                 <TextBlock x:Name="DiscoverTitle" VerticalAlignment="Center" FontSize="28" FontWeight="SemiBold"
                     Text="{x:Bind tools:ToolUtils.GetString('DiscoverNav')}" TextWrapping="Wrap" />
+                <!-- DiscoverHeaderPanel fills these widths whenever the title and actions leave room. -->
                 <ComboBox x:Name="DiscoverSourceBox" MinWidth="96" MaxWidth="168"
                     HorizontalAlignment="Stretch" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverSource')}"
@@ -172,6 +173,20 @@
                     SelectedItem="{x:Bind ViewModel.SelectedSource, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:DiscoverSourceOption">
+                            <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis"
+                                ToolTipService.ToolTip="{x:Bind DisplayName}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox x:Name="DiscoverQualityBox" MinWidth="128" MaxWidth="184"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('DiscoverQuality')}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.SelectedQuality.DisplayName, Mode=OneWay}"
+                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasSources), Mode=OneWay}"
+                    ItemsSource="{x:Bind ViewModel.QualityOptions}"
+                    SelectedItem="{x:Bind ViewModel.SelectedQuality, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DiscoverQualityOption">
                             <TextBlock Text="{x:Bind DisplayName}" TextTrimming="CharacterEllipsis"
                                 ToolTipService.ToolTip="{x:Bind DisplayName}" />
                         </DataTemplate>

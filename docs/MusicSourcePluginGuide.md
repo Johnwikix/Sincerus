@@ -28,8 +28,9 @@ Plugins/Sources/
 
 关键字段：
 
-- `schemaVersion` 固定为 `3`，`minHostVersion` 至少为 `1.5.0`。v1、v2 和未声明版本的包在加载脚本前被拒绝。可选的 [UI v1](#6-点播来源自定义发现页包-v3布局-v1) 是独立的布局格式。
-- `id`：全局唯一标识，匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，不得以 `builtin:` 开头。
+- 常规来源使用 `schemaVersion: 3`，使用播放器内扫码账号的点播来源使用 `schemaVersion: 4`，`minHostVersion` 至少为 `1.5.0`。v1、v2 和未声明版本的包在加载脚本前被拒绝。可选的 [UI v1](#6-点播来源自定义发现页包-v3布局-v1) 是独立的布局格式。
+- `id`：全局唯一标识，匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，不能含 `..`，不得与内置 ID 冲突，也不得使用 `builtin.`、`builtin:` 前缀或 Windows 保留名（CON、PRN、AUX、NUL、COM1–9、LPT1–9）。
+
 所有来源都须导出 `probe`。按 `catalogMode` 选择其余接口。
 
 | 来源类型 | 必需导出（另加 `probe`） | 行为 |
@@ -38,6 +39,8 @@ Plugins/Sources/
 | `catalog` 媒体曲库 | `authenticate`、`enumerateCatalog`、`resolveStream` | 按游标分页返回结构化曲目并扫描入库 |
 | `ondemand` 点播或电台 | `resolveStream`，以及按能力声明的 `browse` 或 `search` | 在发现页浏览。单曲只在收藏或加入歌单时按需入库。电台须声明 `liveStreams`，返回 `kind: "radio"`，单独收藏和播放 |
 | `resolver` 直链解析 | `resolveByMetadata` | 只解析元数据请求，不注册曲库或发现页 |
+
+`ondemand` 至少声明浏览、搜索或直播中的一种。声明 browse 就必须导出 browse，有任一搜索能力或未开启 browse 就必须导出 search（包括只有直播且没有浏览的来源）。启用艺术家、专辑或歌单搜索还必须导出 getCollection。开启 suggest 必须导出 suggest。`covers` 和 `lyrics` 对应 resolveCover 与 readLyrics，直接返回封面 URL 时可省略 resolveCover。
 
 只有 `ondemand` 能声明自定义发现页。声明 `urlResolver` 还须导出 `resolveByMetadata`。插件执行前会检查权限批准记录，空批准值不能用于激活。
 
@@ -49,6 +52,50 @@ Plugins/Sources/
   - `allowedMediaHeaders`：允许附带到音频/封面直链请求的非认证请求头白名单（如 `Referer`、`User-Agent`）。
 - `capabilities`：`certificatePinning`、`covers`、`coverFallbackToOnlineMatch`、`perTrackCoverKey`、`lyrics`、`sidecarLyrics`、`rangeMetadataProbe`、`download`、`onDemand`（`nativePlaylistPicker` / `suggest` / `searchTracks` / `searchAlbums` / `searchArtists` / `searchPlaylists` / `browse` / `liveStreams` / `urlResolver` / `qualities`）。
 - `configFields`：最多 16 项，支持 `url`、`text`、`secret`、`toggle`、`choice`、`number`，支持 `required`、`immutableAfterCreate` 与 `visibleWhen` 条件显隐。
+
+### 两份最小清单
+
+公网检索示例需要在 `source.js` 中导出 `probe`、`search`、`resolveStream`。实际部署时将示例域名换成 API 和媒体服务器的域名。
+
+```json
+{
+  "schemaVersion": 3, "minHostVersion": "1.5.0", "id": "example.public",
+  "name": {"default": "Public search"}, "entry": "source.js", "catalogMode": "ondemand",
+  "permissions": {"usesUserBaseUri": false, "hosts": ["api.example.com", "cdn.example.com"]},
+  "capabilities": {"onDemand": {"searchTracks": true}}
+}
+```
+
+自建目录示例需要导出 `probe`、`authenticate`、`listDirectory`、`resolveStream`。仅在确实要连接内网时申请私网权限。
+
+```json
+{
+  "schemaVersion": 3, "minHostVersion": "1.5.0", "id": "example.tree",
+  "name": {"default": "My server"}, "entry": "source.js", "catalogMode": "tree",
+  "permissions": {"usesUserBaseUri": true, "allowPrivateNetwork": true},
+  "configFields": [
+    {"key": "baseUri", "type": "url", "required": true, "label": {"default": "Server"}},
+    {"key": "password", "type": "secret", "label": {"default": "Password"}}
+  ]
+}
+```
+
+`name` 为语言代码到文本的字典，至少一项非空，建议提供 `default`。`description` 也用字典。`version` 缺省为 `1.0.0`。`author`、`license`、`homepage` 为可选字符串。`iconGlyph` 可用单字符或四位十六进制码位。`entry` 必须是包内相对路径，扩展名 `.js` 或 `.mjs`。`catalogMode` 缺省为 `catalog`。`permissions.usesUserBaseUri` 默认 true，其余权限开关默认 false。`hosts` 最多 32 项，不写协议、端口、路径。`allowedMediaHeaders` 最多 16 项，名称只用字母、数字、短横线，最长 64，不能控制 Host、连接、传输或代理头。
+
+能力默认关闭。`searchTracks/Albums/Artists/Playlists` 分别启用对应搜索类型，`suggest` 依赖搜索。`resolver` 隐含 `urlResolver`，`tree/catalog` 不可开启它。`capabilities.deltaScan` 和 `capabilities.sync` 中的 `favorites/playlists/playback/playHistory` 均为预留布尔值，当前没有 JS 增量扫描或双向同步回调。宿主没有内置 OAuth 或扫码登录 UI。
+
+### 配置表单
+
+字段 `key` 匹配 `^[A-Za-z_][A-Za-z0-9_]{0,39}$`，忽略大小写后必须唯一。`label` 为本地化字典，缺省显示键名。`placeholder` 和 `default` 都写字符串。`required`、`immutableAfterCreate` 默认为 false，后者用于创建后不可编辑的身份字段。`visibleWhen` 引用另一个已声明的键，例如 `{"field":"mode","equals":"custom"}` 或 `{"field":"mode","in":["a","b"]}`。条件按字符串配置值判断，不能用显隐控制访问权限。
+
+| type | 表单与 JS 取值 |
+| --- | --- |
+| url | 用户服务器用固定键 `baseUri`，从 `ctx.baseUri` 读地址，和 `usesUserBaseUri` 配套 |
+| text | 普通字符串，例如 `ctx.config.username` |
+| secret | 单独保管，不进入明文配置。用 `ctx.hasSecret("password")` 判断，按下文占位符传递 |
+| toggle | 用字符串表示开关，比较 `String(ctx.config.enabled).toLowerCase() === "true"`，不要测试字符串真值 |
+| choice | `options` 至少一个 `{"value":"a","label":{"default":"A"}}`，值非空且忽略大小写唯一。传递 value 字符串 |
+| number | `min/max/step` 为有限数，max 大于 min，step 为正且默认 1。JS 收到数字字符串，检查是否缺省后再用 `Number` 转换 |
 
 ### 点播来源的账号与队列
 
@@ -69,6 +116,26 @@ Plugins/Sources/
   - 公共约束：递归深度 64、正则超时 250ms、最多 10 次 HTTP 子请求；单次响应最多保留 24 个货架分区、200 条条目。单源搜索和详情在接近列表底部时通过 `nextCursor` 自动续页，累计条数不受单次响应上限限制。末页请省略游标，同一列表不得重复返回旧游标。
 - 连续 3 次超时/超内存或进程级崩溃探针触发时，按脚本执行摘要写入 `.state/execution-v3/quarantine.json`。只修改 `ui.json` 不会让同一份故障脚本重新执行。
 
+### ctx SDK
+
+所有入口均可同步返回或返回 Promise，返回值必须能序列化为 JSON。每次调用使用传入的上下文，不能把引擎全局变量当持久状态。
+
+| 成员 | 约定 |
+| --- | --- |
+| `ctx.config` | 本次来源公开配置的字符串字典，未填写的键可能不存在 |
+| `ctx.baseUri`、`ctx.deviceId`、`ctx.locale` | 服务器地址（可空字符串）、设备标识、宿主语言，均为字符串 |
+| `ctx.hasSecret(key)` | 返回布尔值，不返回密钥原文 |
+| `await ctx.http.request(options)` | 返回 `{status:number, ok:boolean, url:string, headers:Record<string,string>, text:string}`。检查状态后自行 `JSON.parse(r.text)` |
+| `await ctx.delay(ms)` | 有限毫秒数，每次导出最多 32 次，等待窗口约 10 秒，调用结束即取消未完成延迟 |
+| `ctx.log.debug/info/warn/error(message)` | 传一个脱敏字符串，每次导出最多 16 条、每条 256 字符 |
+| `ctx.fail(code)` | 立即抛出带码错误，仅第一个参数有效。见下方错误表 |
+
+`options.url` 必填，建议用完整 HTTP(S) URL。`method` 默认 GET，支持 GET、HEAD、POST、PUT、PATCH、DELETE。`headers` 是字符串字典。除 GET/HEAD 外可传 UTF-8 字符串 `body`，JSON 请先 `JSON.stringify`。`contentType` 优先，其为空时再查找忽略大小写的 `headers["Content-Type"]`，只接受合法媒体类型，缺省 `application/json`。`timeoutMs` 默认 20000，限制到 1000–30000，外层取消仍优先。`followRedirects` 默认 true，最多 5 跳。301/302/303 改 GET，同源 307/308 保持方法并重建正文。跨源会剥离认证头和携带密钥占位符的请求头，307/308 如需重放含凭据占位符的正文则拒绝并报 InvalidRedirect。每跳重新校验目标，证书固定不会放宽最终 IP 检查。文本 API 接受 gzip、deflate，压缩数据和解压后数据分别不得超过 8 MiB。媒体、封面和文件传输固定 `Accept-Encoding: identity`，Range 始终表示原文件字节位置。
+
+`ctx.crypto` 的同步方法均返回字符串。摘要与 HMAC 对 UTF-8 文本运算，返回十六进制。`md5(text)`、`sha256(text)`、`hmacSha256(key,text)`、`base64Encode(text)`、`base64Decode(base64)` 按字面处理。`md5Secret(text)`、`sha256Secret(text)`、`hmacSha256Secret(key,text)`、`base64EncodeSecret(text)` 会先展开凭据占位符，结果同样须保密。`randomHex(byteCount=16)` 取 1–128 字节。文本输入控制在 1 Mi 字符内。
+
+没有 `ctx.storage`、`ctx.abort`、DOM、浏览器 fetch、WebCrypto、AES、RSA 或二进制 HTTP 响应接口。需要二进制文件时返回受限的媒体描述，由宿主读取。
+
 ### 导出函数签名
 
 ```js
@@ -87,32 +154,154 @@ export async function resolveCover(ctx, input)        // 可选：返回 { url, 
 export async function readLyrics(ctx, input)          // 可选：返回 { candidates: ["[00:00.00]..."] }
 ```
 
+### 输入和返回值速查
+
+下表省略共同输入 `{config,baseUri,deviceId,locale,secretKeys,session?}`。`secretKeys` 只有名称，`session` 为认证返回的对象。问号表示可省略。时间戳用 ISO 8601 字符串，时长用毫秒，文件长度用字节，游标和 ID 都用字符串。首请求的可选值可能不存在，不能依赖空字符串。
+
+| 导出 | input 的附加字段 | 返回与约束 |
+| --- | --- | --- |
+| authenticate | 无，不带旧 session | `{accountId?:string,token?:string,expiresAt?:string,state?:Record<string,string>}`。state 中不能放数字或嵌套对象。点播和解析器可省略整个导出 |
+| probe | `reason?`，后台探活为 `"availability"` | 正常返回即成功，失败抛错。返回 false 不会标记失败 |
+| enumerateCatalog | `cursor?,pageSize:200` | `{tracks:CatalogTrack[],nextCursor?}` |
+| listDirectory | `path,cursor?,pageSize:200` | `{entries:TreeEntry[],nextCursor?}` |
+| resolveStream | `trackId,path,reason,preferredQuality?,extraMeta?`，path 与 trackId 相同 | Media。`play` 起播，`expired` 续签，`file` 为没有 resolveFile 时的文件请求 |
+| resolveFile | `trackId,path,reason:"file"` | Media。tree 的封面、侧车和文件读取，按 path 返回文件本身 |
+| resolveCover | `coverId,trackId?` | Media 或 null。无此导出时可直接提供允许访问的封面 URL |
+| readLyrics | `trackId` | `{candidates:string[]}`。只返回该曲的歌词文本，不能返回 URL |
+| suggest | `query,kind,limit` | `{items:string[]}`。最多 20 条，去空、去重、过滤控制字符及超过 256 字符的候选 |
+| search | `query,kind,cursor?,pageSize` | Page。kind 为 track、album、artist 或 playlist，pageSize 1–100 |
+| browse | `nodeId?,cursor?,pageSize` | Page。首页无节点，后续用节点 ID，pageSize 1–100 |
+| getCollection | `kind,collectionId,cursor?,pageSize` | `{meta?:OnDemandItem,tracks:OnDemandItem[],nextCursor?}`。1–200 条，tracks 只收 track。meta 如提供，kind 与 id 必须逐字匹配输入，否则 PluginInvalid |
+| getTrack | `trackId` | 单个有效 track，id 必须精确匹配，查无结果返回 null |
+| resolveByMetadata | `preferredQuality?,resolverQuery:{title,artist,album?,durationMs,preferredQuality?,platformHint?,externalIdHint?,isrcHint?}` | Media 或 null。提示值仅用于匹配，务必核实歌曲身份 |
+| getDownloadOptions / resolveDownload | `trackId,path,reason:"download"`，后者另有 `preferredQuality` | 见下载协议 |
+
+以下为字段定义，除标注的数字、布尔和数组外均为字符串。
+
+```text
+CatalogTrack = {id, title?, artist?, album?, albumId?, albumArtist?, genre?,
+  trackNumber?:int, discNumber?:int, year?:int, durationMs?:number, extension?,
+  length?:int64, coverId?, coverVersion?, bitRate?:int, sampleRate?:int,
+  channels?:int, bitDepth?:int, codecId?, etag?, modifiedUtc?}
+TreeEntry = {name, isDirectory:bool, id?, path?, length?:int64, etag?, modified?, coverHint?}
+Media = {url, method?, headers?:Record<string,string>, canSeek?:bool, length?:int64,
+  etag?, modified?, extension?, expiresAt?, expiresInSeconds?:number, followRedirects?:bool,
+  isLiveStream?:bool, quality?, mimeType?, contentType?, isHls?:bool}
+Page = {title?, items?:OnDemandItem[], sections?:OnDemandSection[], nextCursor?, totalHint?:int}
+OnDemandSection = {id?, title?, style?, items:OnDemandItem[], moreNodeId?}
+OnDemandItem = {id, kind, title?, subtitle?, artist?, artists?:string[], album?, albumId?,
+  durationMs?:number, coverId?, coverUrl?, isPlayable?:bool, isLiveStream?:bool,
+  qualities?:string[], badges?:string[], tags?:string[], bitRate?:int, codec?,
+  homepageUrl?, extraMeta?, trackCount?:int, artistLinks?:{id,name}[], details?:object}
+```
+
+- 曲库 ID 非空，最长 1024。tree 根为 `/`，相对路径附加到父目录，省略 path 时使用 name，子目录路径以 `/` 结束。同目录各页路径要唯一。扫描用空字符串、null 或省略 nextCursor 表示末页，重复或纯空白游标报错。每次枚举最多 10000 页，第 10000 页仍有后续时整次枚举失败，避免误删未扫描的曲目。
+- `lyrics:true` 对应来源自己的 `readLyrics`，包括未收藏的临时在线曲目，直播跳过搜索。每条 candidate 是独立、可解析的同步歌词（例如带时间戳的 LRC、KRC、QRC、TTML），按用户格式优先级选择，不把第二条当译文。`tree` 开启 `sidecarLyrics` 时，同目录 `Song.flac` 对应 `Song.lrc` 等，默认扩展名顺序 krc、qrc、lrc、ttml，译文和注音用 `Song_Translated.lrc`、`Song_Pronunciation.lrc` 等。目录封面识别 `cover.jpg`、`folder.jpg`、`cover.png`，忽略大小写。
+- 点播 ID 非空且不超过 512 个 UTF-16 代码单元，无首尾空白或 NUL。track/radio 的 `isPlayable:false` 会过滤整项。radio 需要 liveStreams，只有 radio 可设 isLiveStream。artist/album/playlist 需要 getCollection，node/category 需要 browse，均不可标为可播放。video 必须显式不可播放并支持 browse。非法列表项跳过。artist 优先于 artists，coverId 优先于 coverUrl。普通文本截至 512，封面 2048，codec 32，extraMeta 是最多 4096 的字符串（对象先自行序列化，避免截断），qualities 最多 16×24、badges 8×24、tags 12×48。getTrack 的 artistLinks 最多 32 项。details 见下方详情约定。
+- 仅支持 GET 单媒体流。method 缺省 GET，非空且不是 GET 会失败。默认 followRedirects 和 canSeek 为 true，实际拖动须通过 Range 验证。明确 false 即使有长度也不发 Range。直播忽略长度并禁用拖动。expiresAt 优先，备选 expiresInSeconds 须大于 0 且不超过 604800。HLS 和 DASH 均不支持。`isHls:true`、.m3u8 或 HLS MIME 会报 `PluginFeatureDeferred`。
+
 ### 用户手动下载
 
 `tree`、`catalog`、`ondemand` 来源可在清单中声明 `capabilities.download: true`，并同时导出以下两个函数。默认关闭。纯 `resolver` 或缺少任一导出的插件声明下载会被拒绝。两次调用均通过后台通道传入当前会话、`input.trackId`、`input.path` 和 `input.reason === "download"`。
 
-- `getDownloadOptions(ctx, input)` 根据当前账号和单曲的下载权限，按从高到低返回可下载的档位，例如 `["lossless", "high", "standard"]`。最多 16 档，每档 1–24 个字符，无首尾空白或控制字符，忽略大小写去重。只有原文件时返回 `["original"]`，无权限时返回 `[]`。播放品质列表、试听和播放缓存均不能作为下载授权。
-- `resolveDownload(ctx, input)` 重新核实下载权限，按 `input.preferredQuality` 返回完整音频文件的 GET 下载信息。例如 `{ id: input.trackId, quality: input.preferredQuality, extension: "flac", url, length }`。前两项必须与请求完全相符，扩展名应来自实际文件。可使用媒体请求允许的请求头和重定向。禁止返回直播、HLS、试听或其他歌曲。
-- 仅当当前档不可用但仍允许尝试下一档时，显式返回 `null`。鉴权、授权、网络或数据错误必须抛出异常或调用 `ctx.fail(...)`，不能返回 `null`。宿主不会用播放接口或其他来源补全下载。
-- [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。仅下载自己有权保存的文件。
+- `getDownloadOptions(ctx, input)` 按从高到低返回可下载的档位，例如 `["flac24bit", "flac", "320k", "128k"]`。最多 16 档，每档 1–24 个字符，无首尾空白或控制字符，忽略大小写后若有重复，整组报 `InvalidDirectoryResponse`，不会保留首项。只有原文件时返回 `["original"]`，不可下载时返回 `[]`。下载弹窗会默认选中与当前全局在线播放音质匹配的档位。
+- `resolveDownload(ctx, input)` 按 `input.preferredQuality` 返回完整音频文件的 GET 下载信息。例如 `{ id: input.trackId, quality: input.preferredQuality, extension: "flac", url, length }`。前两项必须与请求完全相符，扩展名应来自实际文件。可使用媒体请求允许的请求头和重定向。禁止返回直播、HLS、试听或其他歌曲。
+- 仅当当前档不可用但仍允许尝试下一档时，显式返回 `null`。鉴权、授权、网络或数据错误必须抛出异常或调用 `ctx.fail(...)`，不能返回 `null`。
+- [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。[LX · 酷我音乐示例](SourcePluginSamples/lx-online/source.js) 复用其播放接口提供 `320k`/`128k` 下载并在单档不可用时自动降档。仅下载自己有权保存的文件。
+
+返回 `undefined`（包括漏写 return）视为 `InvalidDirectoryResponse`，抛错也终止下载。仅 `null` 允许从选中档开始沿选项数组向后尝试。`id` 和 `quality` 均逐字符匹配，含大小写。允许的 15 种扩展名为 `mp3 flac m4a aac wav aiff aif ogg oga opus ape wv dsf dff wma`。每个描述仅能在原会话消费一次。已过期或打开时遇到 410/502/503/504 最多重新解析同档一次。
+
+整文件 GET 不发 Range，必须 HTTP 200 且无 `Content-Range`。文件非空且最多 4 GiB，已知的声明长度、响应长度与实际字节数须一致。宿主读取文件头前 12 字节校验对应格式魔数，通过后才提交文件，不自动写标签或歌词。返回流式页面、错误 JSON 或虚报格式都会失败。
 
 宿主在 `Plugins/Sources/.state/downloads/plugin-<插件 ID>-v1/` 下保存该插件上次选择的目录和下载记录。下载记录按来源配置及曲目标识隔离，同一首歌多次下载时使用最近一次成功保存的文件。路径不会传给脚本，下载操作也不会写入播放器曲库。更新脚本时请保留 `.state`。清除这些记录不会删除已下载的音频文件。
 
 播放时优先读取记录中的文件。文件丢失、大小或最后修改时间改变、账号配置不匹配时，回到原有的播放流程。没有记录的历史文件不会按名称推断。
 
+### 在线音质和失败处理
+
+全局偏好为 `auto / flac24bit / flac / 320k / 128k`，曲目显式偏好优先。`capabilities.onDemand.qualities` 最多 16 个非空标签，每个 1–24 字符，清单忽略大小写保留首项。请按从高到低声明。已知档按音质排序，自定义档保留声明位置，例如 `["ultra","320k","128k"]` 自动先试 ultra。指定档先精确匹配，再向下由高到低尝试，最后尝试其余可用档。无声明时自动不传偏好，指定档不可用后再试不传偏好。直播只解析一次。
+
+返回 `quality` 应填写真实档位。起播成功后锁定实际档位，省略时使用成功候选。距到期不足约 30 秒或媒体返回 401/403/410 时只续签该档，不能换文件或改变已知长度，避免沿用错误的 Range 偏移。播放期间修改全局设置从下一曲生效。
+
+| 结果或错误 | 宿主处理 |
+| --- | --- |
+| `TrackUnavailable` | 仅此错误触发同源下一档。普通点播各档都失败才按单曲不可播处理。元数据链可继续尝试其他解析器 |
+| `PlaybackRequestFailed` | 停止本次播放请求，终止换档和跨源解析，不按单曲不可播跳歌 |
+| `AuthenticationRequired / AuthenticationFailed` | 统一为 AuthenticationFailed。播放解析清会话后原档重试一次。若重试明确报 TrackUnavailable，仍尝试同源下一档 |
+| `NotFound / ResourceMissing` | 统一为 ResourceMissing，不触发同源降档。正常非直播、非预取点播可转元数据链 |
+| `ConnectionFailed / RequestFailed / SourceUnavailable` | 网络或来源失败，不做单档回退。宿主产生的这些错误在普通点播可转元数据链 |
+| `InvalidAddress / InvalidDirectoryResponse / InvalidRedirect / TlsConnectionFailed / PluginHostBlocked` | 地址、数据、跳转、证书或网络策略失败，不以降档重试 |
+| `PluginInvalid / PluginTimeout / PluginMemoryLimit / Cancelled` | 保留错误码，不降档。宿主取消令牌触发的取消会中止整个解析链 |
+| 其他 JS 错误码或无代码异常 | 归一为 ConnectionFailed。不要自造 HTTP 数字错误码，检查响应后明确调用 fail |
+
+元数据链对单个解析器的普通失败继续找下一来源，遇到 PlaybackRequestFailed、宿主取消或不支持的 HLS 则停止。`null` 和 `undefined` 在 authenticate 表示空会话，在 probe 均为正常完成，在目录枚举表示无效响应，在检索、浏览、联想和歌词表示无结果，在 getCollection 得到空曲目和默认元信息，在 getTrack 表示未找到，在 resolveStream/resolveFile/resolveCover 表示资源缺失，在 resolveByMetadata 表示本源未匹配。下载选项必须是数组，resolveDownload 仅显式 null 可降档。抛错不会当成空结果。
+
 ### 播放错误、探活和日志
 
-- `resolveStream` 可用 `ctx.fail("TrackUnavailable")` 表示已核实当前曲目没有完整播放权限或不可用。播放器在队列内跳过该曲目。不能只凭 VIP 标签推断权限。
+- `resolveStream` 可用 `ctx.fail("TrackUnavailable")` 表示已核实当前曲目没有完整播放权限或不可用。播放器先尝试同来源的下一档，全部不可用后才按不可播曲目处理。不能只凭 VIP 标签推断权限。
 - 登录、网络、服务和响应格式问题可用 `ctx.fail("PlaybackRequestFailed")` 停止本次点播，不跳过后续曲目，也不尝试其他解析器。旧宿主未声明该能力时，请沿用原有错误码。
 - 宿主检查来源可用性时，`probe` 的 `input.reason` 为 `"availability"`。同时支持公开和账号内容的来源可只检查公共服务。添加或编辑来源时的连接测试仍应校验所填账号。
 - `ctx.log` 提供 `info`、`warn` 和新版的 `debug`、`error`。每次调用插件至多记录 16 条，每条至多 256 字符。仅使用固定的事件名称和错误类别，禁止记录凭据、请求或响应正文、媒体 URL 等敏感数据。
 - 日志文件位于系统文档目录的 `OriginalSoundPlayer\Logs`，按日期及大小滚动，主日志保留最近 30 个文件。每条记录包含时间、级别、来源类型和消息。默认级别为 Information。在启动播放器前可设置环境变量 `Logging__LogLevel__WinUIMusicPlayer.Services.SourcePlugins` 为 `Debug`，仅调整来源插件日志的详细程度。支持 Trace、Debug、Information、Warning、Error、Critical 和 None。
 
-### 在线歌单选择器
+### 播放器内账号（清单 v4）
+
+仅点播来源可以使用此协议。使用 `schemaVersion: 4`，保留 UI v1，声明 `account`，将 `usesUserBaseUri` 和 `allowPrivateNetwork` 设为 false。账号服务使用单一 HTTPS 公网域名和默认端口，`permissions.hosts` 必须包含完整域名。宿主根据声明计算权限摘要，新增账号能力或修改协议需要重新确认权限。旧播放器会在脚本执行前拒绝 v4 包。
+
+账号声明的最小示意见下方。这里使用独立的模拟服务，实际接入需按服务提供的授权协议填写。身份字段必须在 `configFields` 中声明为非必填 `text`，由宿主填入并隐藏。修改账号绑定时应另建来源，避免本地收藏与播放队列串号。
+
+```json
+{
+  "account": {
+    "origin": "https://listener.example.invalid",
+    "identityField": "listener", "cookie": "example",
+    "code": "status", "success": 1, "expired": [17], "blocked": [18],
+    "identityPath": "/me", "identityKeys": ["person.key", "other.key"],
+    "qr": {
+      "start": "/begin", "key": "key", "link": "/scan?k={key}", "poll": "/poll?k={key}",
+      "waiting": 10, "confirm": 11, "accepted": 12, "expired": 13, "deviceCookie": "challenge"
+    },
+    "reads": [
+      { "path": "/me", "fields": ["status", "person.key"] },
+      { "path": "/picks", "cacheSeconds": 60, "fields": ["status", "items.name"] },
+      { "path": "/owned", "queries": [{ "person": "identity", "limit": "range:1:30" }] }
+    ]
+  }
+}
+```
+
+- 用户在来源编辑页主动发起扫码。宿主以 GET 请求 `start`，将返回的 `key` 字段值编码后替换 `link` 和 `poll` 中的 `{key}`，本地生成二维码，每两秒查询一次，两分钟过期。可选 `deviceCookie` 仅用于本次轮询。确认后宿主校验 `identityPath` 响应，首个身份字段必需，其他存在的字段必须一致。身份值支持 1–64 位 ASCII 字母、数字、下划线和短横线。二维码、响应头和登录凭据不会交给 JS。
+- 登录与退出都需测试连接并保存。取消编辑不会改动保存的会话。宿主通过 Windows 凭据保管库保存凭据，并按来源、域名、Cookie 名和身份字段隔离。脚本从 `ctx.accountId` 获取账号标识，空字符串代表访客。手动 `probe` 应检查身份，后台可用性探测应使用公开接口。
+- 登录后使用 `ctx.http.request({ account: true, method: "GET", url, followRedirects: false })` 调用 `reads`，不可传请求头或正文。公开检索与媒体下载仍走原接口。每项 `queries` 是一组完整且精确匹配的查询字段，省略时只接受无查询参数的请求。规则支持 `identity`、`id`、`range:最小值:最大值`、`one:选项1,选项2`、单项 `idArray` 和最多 30 项的 `objects:字段名`。
+- `fields` 为返回给脚本的字段路径列表，数组自动逐项投影。需要保留状态码时应显式列入。`flatten` 可将仅含目标字段的对象数组压缩为标量数组。`cacheSeconds` 仅适用于无参数查询，最多 600 秒，每会话最多 8 项。起始间隔 `spacingMs` 默认 500 毫秒，受限响应冷却 `cooldownSeconds` 默认 60 秒。认证失败后清空该会话缓存。
+- 静态封面可在顶层 `coverAssets` 声明键名到 SHA-256 十六进制摘要的映射。文件位于包内 `covers/<键名>.png`，最多 32 项，每项最大 512 KiB。通过 `coverId: "asset:键名"` 引用，按需校验并读取。
+- 在线歌单写入必须同时声明 `capabilities.onDemand.nativePlaylistPicker` 和 `account.playlist`。下例展示所有字段。只有用户打开原生选择器才会读取候选目标。宿主根据 `owners` 核对归属，排除订阅歌单。用户确认后复核来源版本、账号及目标归属，通过同源表单 POST 提交。三分钟后失效，结果未知时不会自动重试。脚本无法指定写入目标或发起提交。
+
+```json
+{
+  "playlist": {
+    "track": "/track?id={track}", "tracks": "tracks", "artists": "artists",
+    "list": "/lists?owner={user}&limit={limit}&offset={offset}", "items": "lists", "more": "more",
+    "owners": ["owner", "creator.key"], "subscribed": "followed", "ids": ["key"], "name": "title",
+    "add": "/lists/add", "form": {"item":"{track}", "target":"{playlist}"},
+    "duplicate": 409, "receipts": ["result"], "successFlag": "accepted", "pageSize": 30
+  }
+}
+```
+
+### 在线歌单选择器（清单 v3 兼容协议）
 
 需要在线歌单的点播来源在清单中声明 `capabilities.onDemand.nativePlaylistPicker: true`，并提供文本字段 `userId`、密钥字段 `pairingKey`、私网权限和主机 `127.0.0.1`。该协议使用正整数 ID。只有已配置账号的单曲操作提供在线入口。未声明时沿用本地歌单。
 
 用户主动打开在线入口后，播放器通过名称为 `Sincerus.Playlist.v1.<插件 ID>` 的同用户 Windows 命名管道申请单曲票据，再向固定本机助手获取歌单。助手独立检查账户及歌单归属。取票和提交由播放器处理，脚本不接收票据或选择结果。用户在播放器内确认后才提交。连接失败可重试加载，写入不自动重试。
+
+#### nativePlaylistPicker v1 线协议
+
+1. 助手监听同一 Windows 用户的命名管道 `Sincerus.Playlist.v1.<pluginId>`。双向每帧均为 4 字节小端有符号长度，紧跟 1–1024 字节 UTF-8 JSON，长度不含前缀。握手限时 5 秒。请求形如 `{"userId":"42","pairingKey":"paired-secret","trackId":"9"}`。配对密钥非空且最多 512 字符。账号、曲目、歌单 ID 均为正整数的十进制字符串，仅 ASCII 数字、无前导零、最长 19 位且不超过 Int64 上限。
+2. 成功响应为 `{"state":"ready","ticket":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"}`。ticket 为 64 位大写十六进制字符串，示例值不能用于实际签发。助手应绑定账号与单曲。拒绝用 `{"state":"denied"}`，限流用 `blocked`，分别对应 AuthenticationFailed、PluginThrottled，其他失败为 ConnectionFailed。
+3. HTTP 固定单端口 `http://127.0.0.1:17639`，无端口协商。以下均为空正文 POST，发送 `Origin: http://127.0.0.1:17639` 和 `X-Sincerus-Playlist: <ticket>`。不用代理、Cookie 或重定向。返回 HTTP 200，UTF-8 JSON 不超过 128 KiB，最大深度 6，键不能重复。
+4. `/playlist/options?offset=0` 在 20 秒内返回 `{"state":"ready","title":"Song","artist":"Artist","playlists":[{"id":"7","name":"Favorites"}],"nextOffset":null}`。title 非空且最多 1024，artist 为字符串、最多 2048，name 非空且最多 512。每页最多 30 条，下一次只可用上次返回的 nextOffset，须递增且增量不超过 30，最大 100000。省略或 null 表示末页。失败状态为 denied、expired、blocked、failed。
+5. 用户确认后仅对已列出的歌单调用 `/playlist/add?pid=7`，30 秒超时，发送前即消费票据。返回 `{"state":"added"}`，可用状态为 added、duplicate、blocked、expired、denied、failed。无法确认提交结果时宿主显示 unknown，不自动重试，以免重复写入。
 
 ### 在线联想、搜索与详情
 
@@ -278,7 +467,27 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 底部播放栏按原来源实例调用可选的 `getTrack(ctx, { trackId })`。单曲可返回 `albumId` 和 `artistLinks: [{ name: "歌手名", id: "歌手 ID" }]`（至多 32 人），ID 须可直接用于该来源的 `getCollection`。多人合作时按所选歌手名称匹配，缺失或同名歧义时优先在原来源按对应类型搜索。该查询不需要返回播放地址。
 
-### 6.4 排查与运维
+### 6.4 数据预算和超时
+
+首页优先展示非空 `sections`，没有分区才使用平铺 `items`。每页最多 24 个分区，每个 items 或 tracks 集合最多保留 200 项。自定义浏览首页另有总预算 `HomeItemBudget = 200`，各分区合计超限会使布局预览失败。`overrides` 按声明顺序将匹配分区排在前面，其余保留原顺序。请给分区稳定且唯一的 id，缺省生成 section 序号，style 默认 shelf。`moreNodeId` 是点击更多时交给 browse 的节点 ID，不能用展示标题代替。返回时按来源和分区 ID 记忆最多 16 个货架位置。底栏跳转到歌曲所属艺术家或专辑需同时导出 `getTrack` 与 `getCollection`，并提供有效的 artistLinks 或 albumId。
+
+| 执行车道 | 每次语句 | JS 时间 | 托管分配 |
+| --- | ---: | ---: | ---: |
+| 后台默认，含扫描、文件、歌词、下载选项和下载解析 | 500000 | 5 秒 | 32 MiB |
+| 交互查询与点播封面 | 250000 | 8 秒 | 24 MiB |
+| 交互直链和元数据解析 | 250000 | 10 秒 | 24 MiB |
+
+车道隔离与预算独立。点播和解析器的 authenticate、probe 走交互车道但使用默认执行限额。HTTP 等待仍计入外层墙钟时间。
+
+| 链路 | 墙钟时间 |
+| --- | --- |
+| 单源发现页、浏览、搜索和详情请求 | 10 秒 |
+| 聚合搜索每源、元数据链单源 | 8 秒，元数据链总计 20 秒 |
+| 底栏获取播放实体 | 5 秒 |
+| 搜索联想每源 | 4 秒 |
+| 下载选项、下载读流空闲 | 各 30 秒，读流每次读取重新计时，并非整文件总时长 |
+
+### 6.5 排查与运维
 
 | 表现 | 检查 |
 |---|---|

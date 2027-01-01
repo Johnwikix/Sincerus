@@ -25,7 +25,8 @@
 
 - [kuwo.js](./kuwo.js) 使用 `www.kuwo.cn/search/searchMusicBykeyWord` 查询四类目录。自然声和原声分区分别检索“白噪音”和“电影原声”。联想按类型匹配和去重，搜索从第 0 页开始。
 - `wapi.kuwo.cn/api/www/` 提供热门歌单、歌手目录及详情。目录和详情从第 1 页开始。`artist/artistInfo` 是歌手目录，`artist/artist` 按 ID 查歌手。翻页保留初始页长。首页并行发出六次请求，单个分区不可用时保留其余内容。排行榜使用榜单目录的 `sourceid`，歌手专辑和榜单曲目都支持分页。
-- [source.js](./source.js) 仅在解析播放地址时发起 `musicUrl`。域名限于 `*.kuwo.cn` 和 `*.kwcdn.kuwo.cn` 单级子域。媒体地址升级到 HTTPS，不开放私网或任意跨域跳转。播放受地区、授权和上游可用性限制，目录可见不保证每首歌或每档音质可播。
+- [source.js](./source.js) 在解析播放地址及手动下载时均通过 `musicUrl` 播放接口取链（支持 `320k` 与 `128k`，缺省或不支持更高档位时自动回退到最好可用音质）。域名限于 `*.kuwo.cn` 和 `*.kwcdn.kuwo.cn` 单级子域。媒体地址升级到 HTTPS，不开放私网或任意跨域跳转。播放与下载受地区、授权和上游可用性限制，目录可见不保证每首歌或每档音质可用。
+- 下载按 320k、128k 顺序协商。br、bitrate（bps 或 kbps）或 format（如 128kmp3）明确表示较低码率时返回 null，由宿主重新请求下一档。格式支持 mp3、flac、m4a、aac，缺省时从 URL 后缀推断。未知格式、矛盾字段及非预期升档会报错。
 - 仅明确不可播或仅能试听的歌曲会被跳过。网络、服务和响应格式错误会中止当前尝试。可在播放器日志中按 `SourcePlugin[sincerus.lx.kuwo]` 查阅错误分类。
 - 连接测试只检索一条记录。开发者可运行 `SourcePluginRegression --samples` 做离线回归，或显式指定 `--lx-catalog` 联网检查真实目录。后者不发起媒体请求。两个命令均可加 `--repo-root <仓库目录>`。
 

@@ -31,7 +31,7 @@
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
     <Compile Include="../WebDavRegression/Fixture.cs;../SongVersionRegression/Stubs.cs;../FeiNiuSyncRegression/PlaylistModelFixture.cs" />
     <Compile Include="../../Services/LibraryChanges.cs;../../Services/LibraryQueries.cs;../../State/LibraryState.cs;../../Utils/ArtistHelper.cs" />
-    <Compile Include="../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/AdditionalMusicMetadata.cs;../../Model/SongRecord.cs;../../Model/PlayListMusic.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs" />
+    <Compile Include="../../Model/Music.cs;../../Model/OnlineAudioQuality.cs;../../Model/LocalMusicLocator.cs;../../Model/AdditionalMusicMetadata.cs;../../Model/SongRecord.cs;../../Model/PlayListMusic.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs" />
     <Compile Include="../../Model/BulkObservableCollection.cs;../../Model/ObservableListUpdates.cs" />
     <Compile Include="../../Services/WebDavLibraryService.cs;../../Services/WebDavLibraryService.Downloads.cs;../../Services/WebDavLibraryService.Availability.cs;../../Services/WebDavLibraryService.Providers.cs;../../Services/WebDavLibraryService.RemoteSync.cs;../../Services/WebDavLibraryService.Covers.cs" />
     <Compile Include="../../Services/WebDav/RemoteAudioCache.cs;../../Services/WebDav/RemoteTrackResource.cs;../../Services/WebDav/WebDavCachePaths.cs;../../Services/WebDav/WebDavAvailability.cs;../../Services/WebDav/HttpRangeReadStream.cs;../../Services/WebDav/RemoteResourceVersion.cs" />

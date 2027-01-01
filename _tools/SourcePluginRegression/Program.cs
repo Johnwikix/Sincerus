@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -46,6 +47,11 @@ internal static class Program
                 await DownloadTransferChecks.RunAsync(tempRoot);
                 if (args is ["--downloads"]) return 0;
             }
+            if (args is ["--pinned-https"])
+            {
+                await TestPinnedTransportAsync();
+                return 0;
+            }
             if (args is ["--media-errors"])
             {
                 await TestHostHttpProxySecurityAsync(tempRoot);
@@ -84,6 +90,7 @@ internal static class Program
             SampleChecks.Run(repoRoot ?? FindRepoRoot(), tempRoot);
             await PluginIsolationChecks.RunAsync();
             AccountPolicyChecks.Run();
+            await SourceAccountChecks.RunAsync();
             await ServiceLifetimeChecks.RunAsync(tempRoot);
             await MatrixChecks.RunAsync(tempRoot);
             if (args.Contains("--packages")) return 0;
@@ -423,8 +430,71 @@ internal static class Program
         Console.WriteLine("PASS Jint 4 sandbox isolation (No-CLR, No-eval, ES modules, statement/CPU/cancel/memory/recursion/ReDoS)");
     }
 
+    private static void TestPinnedHandler()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+        var origin = new Uri("https://localhost/");
+        string fingerprint = cert.GetCertHashString(HashAlgorithmName.SHA256);
+        foreach (bool allowPrivate in new[] { false, true })
+        foreach (string? pin in new[] { null, fingerprint, new string('0', 64) })
+        {
+            var trust = pin is null ? null : new WebDavCertificateTrust("https://localhost", pin);
+            using var handler = HostHttpProxy.CreatePinnedHandler(origin, trust, allowPrivate);
+            Assert(!handler.UseProxy && handler.ConnectCallback != null, "Pinned connections must validate the destination directly.");
+            try
+            {
+                bool accepted = handler.SslOptions.RemoteCertificateValidationCallback!(handler, cert, null,
+                    System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors);
+                Assert(accepted && pin == fingerprint, "Only the approved fingerprint can override a chain error.");
+            }
+            catch (WebDavCertificateException ex)
+            {
+                Assert(ex.Certificate.Sha256 == fingerprint && pin != fingerprint &&
+                    ex.Code == (pin == null ? "CertificateUntrusted" : "CertificateChanged"), "Pin failure lost certificate information.");
+            }
+        }
+    }
+
+    private static async Task TestPinnedTransportAsync()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(cert)));
+        await using var app = builder.Build();
+        app.MapGet("/", () => "trusted");
+        await app.StartAsync();
+        string origin = app.Urls.Single();
+        var source = new WebDavSource { BaseUri = origin };
+        var context = new SourceConnectionContext(source, new Dictionary<string, string>(),
+            new Dictionary<string, string>(), "test", "en");
+        using var proxy = new HostHttpProxy();
+        Task<PluginHttpResponseDto> Fetch(bool allowPrivate = true) => proxy.SendPluginApiRequestAsync(
+            new() { Url = origin }, new(true, allowPrivate, [], false, []), context, true, default);
+        await AssertThrowsCodeAsync(() => Fetch(false), "PluginHostBlocked", "pinning respects public-only policy");
+        try
+        {
+            await Fetch();
+            throw new Exception("Self-signed certificate accepted without trust.");
+        }
+        catch (WebDavCertificateException ex) when (ex.Code == "CertificateUntrusted")
+        {
+            Assert(ex.Certificate.Sha256 == cert.GetCertHashString(HashAlgorithmName.SHA256), "Missing rejected certificate.");
+            source.TrustedCertificateOrigin = ex.Certificate.Origin;
+            source.TrustedCertificateSha256 = ex.Certificate.Sha256;
+        }
+        Assert((await Fetch()).Text == "trusted", "Pinned certificate must be accepted.");
+        source.TrustedCertificateSha256 = new string('0', 64);
+        await AssertThrowsCodeAsync(() => Fetch(), "CertificateChanged", "changed pin must not reuse an accepted connection");
+        Console.WriteLine("PASS pinned HTTPS checks network policy, rejection, approval and pin changes");
+    }
+
     private static async Task TestHostHttpProxySecurityAsync(string tempRoot)
     {
+        TestPinnedHandler();
         // Spin up two distinct loopback origins to test cross-origin redirect header stripping & host allowlist.
         var builderA = WebApplication.CreateBuilder();
         builderA.WebHost.UseUrls("http://127.0.0.1:0");
@@ -440,6 +510,7 @@ internal static class Program
 
         appB.MapGet("/media", (HttpContext ctx) =>
         {
+            Assert(ctx.Request.Headers.AcceptEncoding.ToString() == "identity", "media must request identity");
             capturedAuthB = ctx.Request.Headers.Authorization.ToString();
             capturedCookieB = ctx.Request.Headers.Cookie.ToString();
             return Results.Bytes(Encoding.UTF8.GetBytes("AUDIO-BYTES"), "application/octet-stream");
@@ -447,13 +518,30 @@ internal static class Program
         await appB.StartAsync();
         string urlB = appB.Urls.First();
 
+        string? capturedType = null;
+        appA.MapPost("/keep/{code:int}", (int code) => Results.Redirect("/echo", code == 308, true));
+        appA.MapPost("/cross", () => Results.Redirect(urlB + "/media", false, true));
+        appA.MapGet("/compressed/{encoding}/{size:int}", async (HttpContext ctx, string encoding, int size) =>
+        {
+            var accepted = ctx.Request.Headers.AcceptEncoding.ToString();
+            Assert(accepted.Contains("gzip") && accepted.Contains("deflate"), "API did not negotiate compression");
+            ctx.Response.Headers.ContentEncoding = encoding == "raw" ? "deflate" : encoding;
+            await using Stream compressed = encoding == "gzip"
+                ? new System.IO.Compression.GZipStream(ctx.Response.Body, System.IO.Compression.CompressionMode.Compress, true)
+                : encoding == "raw"
+                    ? new System.IO.Compression.DeflateStream(ctx.Response.Body, System.IO.Compression.CompressionMode.Compress, true)
+                    : new System.IO.Compression.ZLibStream(ctx.Response.Body, System.IO.Compression.CompressionMode.Compress, true);
+            await compressed.WriteAsync(Encoding.UTF8.GetBytes(new string('a', size)));
+        });
         appA.MapPost("/echo", async (HttpContext ctx) =>
         {
             using var reader = new StreamReader(ctx.Request.Body);
+            capturedType = ctx.Request.ContentType;
             capturedBodyA = await reader.ReadToEndAsync();
             return Results.Content("{\"ok\":true}", "application/json");
         });
         appA.MapGet("/reject/{status:int}", (int status) => Results.StatusCode(status));
+        appA.MapGet("/playlist", () => Results.Text("#EXTM3U", "application/vnd.apple.mpegurl"));
         appA.MapGet("/redir", () => Results.Redirect(urlB + "/media"));
         await appA.StartAsync();
         string urlA = appA.Urls.First();
@@ -485,6 +573,30 @@ internal static class Program
         using (var parsed = JsonDocument.Parse(capturedBodyA!))
         {
             Assert(parsed.RootElement.GetProperty("password").GetString() == "p@ss\"with\\quote", "JSON secret escaping failed.");
+        }
+
+        foreach (int status in new[] { 307, 308 })
+        {
+            capturedBodyA = null;
+            await proxy.SendPluginApiRequestAsync(new()
+            {
+                Method = "POST", Url = urlA + "/keep/" + status, Body = "v={{secret:token}}",
+                Headers = new() { ["cOnTeNt-TyPe"] = "text/plain; charset=utf-8" }
+            }, permsPrivate, ctxA, false, default);
+            Assert(capturedBodyA == "v=SECRET-TOKEN-999" && capturedType == "text/plain; charset=utf-8",
+                $"{status} did not preserve POST body and media type");
+        }
+        await AssertThrowsCodeAsync(() => proxy.SendPluginApiRequestAsync(new()
+        {
+            Method = "POST", Url = urlA + "/cross", Body = "{{secretJson:password}}"
+        }, permsPrivate with { Hosts = ["127.0.0.1"] }, ctxA, false, default), "InvalidRedirect", "Secret body redirect");
+        foreach (string encoding in new[] { "gzip", "deflate", "raw" })
+        {
+            Task<PluginHttpResponseDto> Compressed(int size) => proxy.SendPluginApiRequestAsync(
+                new() { Url = $"{urlA}/compressed/{encoding}/{size}" }, permsPrivate, ctxA, false, default);
+            Assert((await Compressed(5)).Text == "aaaaa", "Unexpected decoded API response");
+            await AssertThrowsCodeAsync(() => Compressed(HostHttpProxy.MaxJsonResponseBytes + 1),
+                "InvalidDirectoryResponse", "Decompressed size limit");
         }
 
         // 2. Unauthorized external host blocked
@@ -533,6 +645,11 @@ internal static class Program
             Assert(string.IsNullOrEmpty(capturedCookieB), $"Cookie must be stripped on cross-origin redirect, got '{capturedCookieB}'.");
         }
 
+        await AssertThrowsCodeAsync(() => proxy.OpenMediaAsync(media with { Method = "POST" }, permsPrivate,
+            ctxA, false, null, null, true, default), "InvalidDirectoryResponse", "reject media POST");
+        await AssertThrowsCodeAsync(() => proxy.OpenMediaAsync(media with { Url = new Uri(urlA + "/playlist") },
+            permsPrivate, ctxA, false, null, null, true, default), "PluginFeatureDeferred", "reject HLS response MIME");
+
         foreach (int status in new[] { 401, 403 })
         {
             var authenticated = media with { Url = new Uri(urlA + "/reject/" + status) };
@@ -560,6 +677,7 @@ internal static class Program
             resolveStream: (reason, _) =>
             {
                 int n = Interlocked.Increment(ref resolveCount);
+                Assert(reason == (n == 1 ? "play" : "expired"), "Renewals must use expired, including proactive refresh.");
                 return Task.FromResult(new ResolvedMediaStream(
                     new Uri($"http://127.0.0.1/stream/{n}"),
                     "GET",
@@ -744,6 +862,10 @@ internal static class Program
         audioCache.Configure(true, cacheDir, 1024L * 1024 * 1024);
         var entry = new WebDavEntry("t1", "t1.flac", false, audioBytes.Length, strongEtag, null);
         var opener = provider.CreateAudioOpener(_ => Task.FromResult(session), () => { }, "t1");
+        await using (var sequential = await RemoteReadSession.CreateAsync(
+            (_, _, _, _) => throw new Exception("Sequential streams must not probe Range"), entry, audioCache,
+            "no-seek", probeRange: false, default))
+            Assert(!sequential.CanSeek && sequential.Entry.Length > 0, "Explicit sequential stream must stay sequential.");
         await using (var readSession = await RemoteReadSession.CreateAsync(opener, entry, audioCache, "remote://42/t1", probeRange: true, CancellationToken.None))
         {
             readSession.SetPlaying(true);

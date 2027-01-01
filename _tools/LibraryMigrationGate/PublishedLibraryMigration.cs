@@ -396,9 +396,10 @@ void VerifyPublishedJintSandbox()
     // Verify Jint 4 ES Modules + async Promise + JSON source-gen boundary + GC allocation limit under trimmed Release/x64 + Satori GC.
     string pluginRoot = Directory.CreateDirectory(Path.Combine(root, "published-jint-plugins")).FullName;
     string okDir = Directory.CreateDirectory(Path.Combine(pluginRoot, "trimmed.ok")).FullName;
-    File.WriteAllText(Path.Combine(okDir, "manifest.json"), """
+    const string manifest = """
     {
-      "schemaVersion": 1,
+      "schemaVersion": 3,
+      "minHostVersion": "1.5.0",
       "id": "trimmed.ok",
       "version": "1.0.0",
       "name": { "default": "Trimmed Probe" },
@@ -406,19 +407,37 @@ void VerifyPublishedJintSandbox()
       "catalogMode": "catalog",
       "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true }
     }
-    """);
+    """;
+    File.WriteAllText(Path.Combine(okDir, "manifest.json"), manifest);
     File.WriteAllText(Path.Combine(okDir, "helper.js"), "export const magic = 777;");
     File.WriteAllText(Path.Combine(okDir, "source.js"), """
         import { magic } from './helper.js';
         export async function probe(ctx) {
           return { ok: true, magic, sha: ctx.crypto.sha256('satori') };
         }
+        export function authenticate() { return { state: {} }; }
+        export function enumerateCatalog() { return { tracks: [] }; }
+        export function resolveStream() { return { url: "/audio" }; }
         export async function memBomb() {
           const arr = [];
           for (let i = 0; i < 40000; i++) arr.push('a'.repeat(2048) + i);
           return { n: arr.length };
         }
     """);
+
+    foreach (string id in new[] { "trimmed.legacy", "trimmed.incomplete" })
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(pluginRoot, id)).FullName;
+        string json = manifest.Replace("trimmed.ok", id);
+        if (id == "trimmed.legacy")
+            json = json.Replace("\"schemaVersion\": 3", "\"schemaVersion\": 1");
+        File.WriteAllText(Path.Combine(folder, "manifest.json"), json);
+        File.Copy(Path.Combine(okDir, "helper.js"), Path.Combine(folder, "helper.js"));
+        string script = File.ReadAllText(Path.Combine(okDir, "source.js"));
+        if (id == "trimmed.incomplete")
+            script = script.Replace("export function resolveStream", "function resolveStream");
+        File.WriteAllText(Path.Combine(folder, "source.js"), script);
+    }
 
     Type scannerType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.SourcePluginScanner", throwOnError: true)!;
     Type proxyType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.HostHttpProxy", throwOnError: true)!;
@@ -438,6 +457,15 @@ void VerifyPublishedJintSandbox()
     scannerArgs[0] = new Version(2, 0, 0, 0);
     object scanner = scannerCtor.Invoke(scannerArgs);
     object scanResult = scannerType.GetMethod("Scan")!.Invoke(scanner, new object?[] { pluginRoot, null, false, System.Threading.CancellationToken.None, null })!;
+    var descriptors = (System.Collections.IEnumerable)scanResult.GetType().GetProperty("Descriptors")!.GetValue(scanResult)!;
+    string? Status(string id)
+    {
+        var descriptor = descriptors.Cast<object>().Single(d => (string?)d.GetType().GetProperty("Id")!.GetValue(d) == id);
+        return descriptor.GetType().GetProperty("Status")!.GetValue(descriptor)?.ToString();
+    }
+    Check(Status("trimmed.ok") == "Ready", "Trimmed v3 catalog is ready");
+    Check(Status("trimmed.legacy") == "ManifestInvalid", "Reject legacy schema");
+    Check(Status("trimmed.incomplete") == "ManifestInvalid", "Reject missing catalog export");
     object payloads = scanResult.GetType().GetProperty("Payloads")!.GetValue(scanResult)!;
     object payload = payloads.GetType().GetProperty("Item")!.GetValue(payloads, new object[] { "trimmed.ok" })!;
 

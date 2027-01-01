@@ -7,11 +7,11 @@ export async function api(ctx, url, timeoutMs = 7000) {
     method: "GET", url, timeoutMs, followRedirects: false,
     headers: { "User-Agent": "Sincerus-LX/2.1 (https://github.com/Johnwikix/Sincerus)", Accept: "application/json" }
   });
-  if (!result.ok) ctx.fail("RequestFailed", "Kuwo HTTP " + result.status);
+  if (!result.ok) ctx.fail("ConnectionFailed");
   let data;
   try { data = JSON.parse(result.text); }
-  catch { ctx.fail("RequestFailed", "Invalid Kuwo JSON"); }
-  if (!data || data.success === false) ctx.fail("RequestFailed");
+  catch { ctx.fail("InvalidDirectoryResponse"); }
+  if (!data || data.success === false) ctx.fail("InvalidDirectoryResponse");
   return data;
 }
 

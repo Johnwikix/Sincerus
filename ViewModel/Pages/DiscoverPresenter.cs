@@ -21,6 +21,7 @@ public sealed record DiscoverSourceOption(int SourceId, string DisplayName, OnDe
     internal Services.SourceStamp? Stamp { get; init; }
 }
 public sealed record DiscoverScopeOption(string Kind, string DisplayName);
+public sealed record DiscoverQualityOption(string Value, string DisplayName);
 
 public sealed partial class DiscoverItemViewModel : ObservableObject
 {
@@ -66,7 +67,7 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public bool IsLiveStream => Item.IsLiveStream || string.Equals(Item.Kind, "radio", StringComparison.OrdinalIgnoreCase);
     public bool IsCollection => !IsPlayable || Item.Kind is "album" or "playlist" or "artist" or "category" or "node" or "chart";
     public bool CanFavoriteOrPin => IsPlayable && !string.IsNullOrWhiteSpace(Item.Id);
-    public bool CanDownload => CanFavoriteOrPin && !IsLiveStream && Item.Kind == "track" && !Track.RequiresMetadataResolution;
+    public bool CanDownload { get; }
     public bool CanAddToPlaylist => CanFavoriteOrPin && !IsLiveStream && Item.Kind == "track";
     public Music? DownloadMusic => CanDownload ? PreviewMusic : null;
     public string DownloadActionLabel => $"{ToolUtils.GetString("DownloadMusic")} · {Title}";
@@ -103,13 +104,14 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
         IAsyncRelayCommand<DiscoverItemViewModel> toggleFavoriteOrPinCommand,
         IAsyncRelayCommand<DiscoverItemViewModel> downloadCommand,
         IAsyncRelayCommand<DiscoverItemViewModel> addToPlaylistCommand,
-        IAsyncRelayCommand<DiscoverItemViewModel> openAlbumCommand, bool supportsAlbums)
+        IAsyncRelayCommand<DiscoverItemViewModel> openAlbumCommand, bool supportsAlbums, bool supportsDownload)
     {
         Source = source;
         Item = item;
         Track = track;
         _projection = projection;
         _pinned = isPinnedOrFav;
+        CanDownload = supportsDownload && CanAddToPlaylist && !track.RequiresMetadataResolution;
         DownloadCommand = downloadCommand;
         AddToPlaylistCommand = addToPlaylistCommand;
         OpenAlbumCommand = openAlbumCommand;
@@ -223,7 +225,7 @@ internal sealed class DiscoverPresenter(
     }
 
     public List<DiscoverItemViewModel> Map(WebDavSource source, IReadOnlyList<OnDemandItem> items,
-        bool supportsAlbums, Func<int, string, bool> pinned)
+        bool supportsAlbums, bool supportsDownload, Func<int, string, bool> pinned)
     {
         var result = new List<DiscoverItemViewModel>(items.Count);
         if (items.Count == 0) return result;
@@ -233,7 +235,7 @@ internal sealed class DiscoverPresenter(
             bool isPinned = (item.IsLiveStream || item.Kind == "radio") && pinned(source.Id, item.Id);
             var track = OnlineTrackProjection.CreatePayload(source, item, identity);
             result.Add(new DiscoverItemViewModel(source, item, track, projection, isPinned,
-                primary, next, favorite, download, playlist, album, supportsAlbums));
+                primary, next, favorite, download, playlist, album, supportsAlbums, supportsDownload));
         }
         return result;
     }

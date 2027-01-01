@@ -46,6 +46,11 @@ namespace WinUIMusicPlayer.Model
             get;
             set => field = value is "Added" or "NameAsc" or "NameDesc" ? value : "Custom";
         } = "Custom";
+        public string OnlinePlaybackQuality
+        {
+            get;
+            set => field = OnlineAudioQuality.NormalizePreference(value);
+        } = OnlineAudioQuality.Auto;
         public string AppStyle { get; set; } = "TransparentAcrylic";
         public string WindowBackgroundImagePath { get; set; } = string.Empty;
         public double WindowBackgroundBlurAmount { get; set; } = 20;

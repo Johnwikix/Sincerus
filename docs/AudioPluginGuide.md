@@ -42,7 +42,7 @@ sincerus-cli.exe dsp preset-apply --id audio:studio/evening --dry-run
 
 ## 清单
 
-清单为 UTF-8 JSON，属性名区分大小写。`schemaVersion` 为 `1`，`id` 为稳定的包标识。至少提供 `measurements`、`targets`、`equalizers`、`quickPresets` 四个数组中的一个，且含有有效条目。
+清单为 UTF-8 JSON，最大嵌套深度 12，属性名区分大小写。`schemaVersion` 为 `1`，`id` 为稳定的包标识。至少提供 `measurements`、`targets`、`equalizers`、`quickPresets` 四个数组中的一个，且含有有效条目。
 
 每个条目必须有 `id`、`name`。包和条目的 `id` 最长 32 个字符，首字符为 ASCII 字母或数字，后续还允许点、下划线、短横线。`name`、`source` 长度为 1 至 64，无首尾空白及控制字符。每个数组内的名称和标识分别忽略大小写去重。界面自动追加 `[包标识]`。基于示例创建新插件时，给包分配新的 `id`，并为快速音效选择与现有预设不同的参数组合。发布更新时请保留包和条目的标识及其大小写。
 
@@ -69,7 +69,7 @@ sincerus-cli.exe dsp preset-apply --id audio:studio/evening --dry-run
 | `stereoWidth` | 0 至 1.5，默认 1。偏离 1 时需要立体声，须先手动关闭单声道合并 |
 | `equalizer` | 默认为 `Personal`，保留个人 EQ。可选内置场景 `ConcertHall`、`ClearVocals`、`WarmBass`、`Radio`、`Club`、`Bright`，场景 EQ 仅支持单声道或立体声 |
 | `concertHallEnabled` | 布尔值，默认关闭。混响独立于场景 EQ，开启时要求单声道或立体声 |
-| `compressor` | 提供时同时填写 `thresholdDb`（−40 至 −3）、`ratio`（1 至 20）和 `makeupDb`（0 至 18）。省略时关闭压缩器并保留其详细参数 |
+| `compressor` | 提供时同时填写 `thresholdDb`（−40 至 −3）、`ratio`（1 至 20）和 `makeupDb`（0 至 18）。不启用时省略整个 `compressor` 键，不可写 null、false 或空对象。省略时压缩器关闭，预设内部默认参数为 −18 dB、4 和 0 dB |
 
 预设含多个效果时，当前声道必须同时支持这些效果。例如，六声道可使用仅含压缩器的预设，加入混响后该预设将不可选。
 

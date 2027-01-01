@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Source', 'RepeatScan', 'Publish')]
@@ -177,7 +177,8 @@ function Run-PublishedMigration {
                 DiscoveryActions = @('ExecuteAsync')
                 DiscoverPage = @('InitializeComponent','DiscoverSearchBox_QuerySubmitted','DiscoverSearchBox_SuggestionChosen')
                 DiscoverViewModel = @('get_ToggleLayoutCommand','get_DisableLayoutsCommand','get_SearchCommand',
-                    'get_OpenAlbumCommand','get_CanUseLayout','get_IsLayoutActive','get_ShowLayoutWarning','get_DefaultSearchGroups')
+                    'get_OpenAlbumCommand','get_CanUseLayout','get_IsLayoutActive','get_ShowLayoutWarning','get_DefaultSearchGroups',
+                    'get_QualityOptions','get_SelectedQuality','set_SelectedQuality')
                 DiscoverItemViewModel = @('get_PrimaryActionCommand','get_PlayNextCommand','get_AddToPlaylistCommand',
                     'get_ToggleFavoriteOrPinCommand','get_PreviewMusic','FavoriteGlyph','FavoriteActionLabel')
                 DiscoverPresenter = @('SelectLayout','Map')

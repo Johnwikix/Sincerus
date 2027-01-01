@@ -22,6 +22,7 @@ internal sealed record CompiledSourcePluginPayload(
     IReadOnlyDictionary<string, Prepared<Module>> PreparedModules,
     IReadOnlySet<string>? ExportedNames = null)
 {
+    internal IReadOnlyDictionary<string, string>? CoverAssets { get; init; }
     private IReadOnlySet<string>? _cachedExportedNames;
     private readonly CancellationTokenSource _retired = new();
 
@@ -180,7 +181,7 @@ internal sealed partial class SourcePluginScanner(
                     continue;
                 }
 
-                var scannedEntry = LoadAndPreparePlugin(resolvedDir, fingerprint, files, token, out bool ioRetry);
+                var scannedEntry = LoadAndPreparePlugin(rootDirectory, resolvedDir, fingerprint, files, token, out bool ioRetry);
                 scannedEntry = scannedEntry with { NewestWriteUtc = newestWriteUtc };
                 if (ioRetry)
                 {
@@ -353,7 +354,7 @@ internal sealed partial class SourcePluginScanner(
         return entry;
     }
 
-    private ScannedSourcePluginEntry LoadAndPreparePlugin(string pluginDir, string fingerprint,
+    private ScannedSourcePluginEntry LoadAndPreparePlugin(string sourcesRoot, string pluginDir, string fingerprint,
         string[] files, CancellationToken token, out bool ioRetry)
     {
         ioRetry = false;
@@ -502,12 +503,16 @@ internal sealed partial class SourcePluginScanner(
             ErrorMessage: null)
         {
             SchemaVersion = manifest.SchemaVersion,
+            SourcesRootDirectory = Path.GetFullPath(sourcesRoot),
             ExecutionHash = executionHash,
             Layout = layout
         };
 
         var payload = new CompiledSourcePluginPayload(descriptor, entryKey, moduleSources.ToFrozenDictionary(),
-            preparedModules.ToFrozenDictionary(), exportedNames.ToFrozenSet());
+            preparedModules.ToFrozenDictionary(), exportedNames.ToFrozenSet())
+        {
+            CoverAssets = manifest.SchemaVersion == 4 ? manifest.CoverAssets?.ToFrozenDictionary(StringComparer.Ordinal) : null
+        };
         return ApplyQuarantineCheck(new ScannedSourcePluginEntry(pluginDir, fingerprint, descriptor, payload));
     }
 
@@ -820,7 +825,7 @@ internal sealed partial class SourcePluginScanner(
         catch { return false; }
     }
 
-    private static bool HasReparsePointInPath(string rootFull, string targetFull)
+    internal static bool HasReparsePointInPath(string rootFull, string targetFull)
     {
         string? current = targetFull;
         while (!string.IsNullOrEmpty(current))

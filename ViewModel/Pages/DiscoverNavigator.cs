@@ -26,6 +26,25 @@ internal sealed class DiscoverFrame(long id, DiscoverRoute route, int sourceId, 
     public bool IsFlatRoot => Route == DiscoverRoute.Node && EntityId.Length == 0;
     public bool IsDetail => Route is DiscoverRoute.Node or DiscoverRoute.Collection;
     public DiscoverViewport Viewport { get; set; }
+    private const int MaxShelfOffsets = 16;
+    private Dictionary<(int Source, string Section), double>? _shelfOffsets;
+
+    internal double ShelfOffset(int sourceId, string section) =>
+        _shelfOffsets?.GetValueOrDefault((sourceId, section)) ?? 0;
+
+    internal void RememberShelf(int sourceId, string section, double offset)
+    {
+        if (Route != DiscoverRoute.Home) return;
+        var key = (sourceId, section);
+        if (offset <= 0 || !double.IsFinite(offset))
+        {
+            _shelfOffsets?.Remove(key);
+            return;
+        }
+        _shelfOffsets ??= [];
+        if (_shelfOffsets.Count < MaxShelfOffsets || _shelfOffsets.ContainsKey(key))
+            _shelfOffsets[key] = offset;
+    }
     public int RestorePages { get; private set; }
     public int Pages { get; private set; }
     public bool Loaded => Pages != 0;

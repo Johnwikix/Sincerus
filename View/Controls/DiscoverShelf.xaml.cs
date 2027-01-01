@@ -2,6 +2,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Diagnostics;
+using Microsoft.UI.Xaml.Media;
+using WinUIMusicPlayer.ViewModel.Pages;
 
 namespace WinUIMusicPlayer.View.Controls;
 
@@ -19,35 +22,86 @@ public sealed partial class DiscoverShelf : UserControl
 
     internal double HorizontalOffset => ShelfScroll.HorizontalOffset;
 
-    private readonly ScrollingScrollOptions _pageOptions = new(ScrollingAnimationMode.Auto);
-    private readonly ScrollingScrollOptions _restoreOptions = new(ScrollingAnimationMode.Disabled);
-    private double _target;
-    private int _scrollId = -1;
+    private double? _pageTarget;
+    private DiscoverFrame? _frame;
+    private (int Source, string Id) _section;
+    private double _pendingOffset;
+    private long _restoreStarted;
 
     public DiscoverShelf()
     {
         InitializeComponent();
-        Unloaded += (_, _) => _scrollId = -1;
+        Unloaded += (_, _) =>
+        {
+            _pageTarget = null;
+            StopRestore();
+        };
+        Loaded += (_, _) => BeginRestore();
     }
 
-    internal void Reset() => RestoreOffset(0);
-
-    internal void RestoreOffset(double offset) => ScrollTo(offset, _restoreOptions);
-
-    private void ScrollTo(double offset, ScrollingScrollOptions options)
+    internal void BindSection(DiscoverFrame? frame, DiscoverSectionViewModel? section)
     {
-        _target = Math.Clamp(offset, 0, ShelfScroll.ScrollableWidth);
-        _scrollId = ShelfScroll.ScrollTo(_target, 0, options);
+        StopRestore();
+        _frame = null;
+        RestoreOffset(0);
+        if (frame?.Route != DiscoverRoute.Home || section == null) return;
+        _frame = frame;
+        _section = (section.Source.Id, section.Id);
+        if (IsLoaded) BeginRestore();
+    }
+
+    private void BeginRestore()
+    {
+        StopRestore();
+        _pendingOffset = _frame?.ShelfOffset(_section.Source, _section.Id) ?? 0;
+        if (_pendingOffset <= 0) return;
+        _restoreStarted = Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += RestoreAfterMeasure;
+    }
+
+    internal bool Restoring => _pendingOffset > 0;
+
+    private void RestoreAfterMeasure(object? sender, object args)
+    {
+        if (!IsLoaded || FinishRestore(_pendingOffset) ||
+            Stopwatch.GetElapsedTime(_restoreStarted) >= TimeSpan.FromMilliseconds(500))
+            StopRestore();
+    }
+
+    private void StopRestore()
+    {
+        if (!Restoring) return;
+        CompositionTarget.Rendering -= RestoreAfterMeasure;
+        _pendingOffset = 0;
+    }
+
+    // ChangeView uses the measured extent immediately. A new ScrollView's composition
+    // tracker could still clamp ScrollTo to the bounds of a previous (or empty) shelf.
+    internal void RestoreOffset(double offset)
+    {
+        _pageTarget = null;
+        ShelfScroll.ChangeView(offset, null, null, true);
+    }
+
+    internal bool FinishRestore(double offset)
+    {
+        if (offset > 0 && ShelfScroll.ScrollableWidth <= 0) return false;
+        double target = Math.Clamp(offset, 0, ShelfScroll.ScrollableWidth);
+        if (Math.Abs(HorizontalOffset - target) <= 1) return true;
+        RestoreOffset(target);
+        return false;
     }
 
     private void ScrollSizeChanged(object sender, SizeChangedEventArgs args) => UpdateButtons();
 
-    private void ScrollChanged(ScrollView sender, object args) => UpdateButtons();
-
-    private void ScrollCompleted(ScrollView sender, ScrollingScrollCompletedEventArgs args)
+    private void ScrollChanged(object sender, ScrollViewerViewChangedEventArgs args)
     {
-        // A superseded scroll may complete after a subsequent click.
-        if (args.CorrelationId == _scrollId) _scrollId = -1;
+        if (!args.IsIntermediate)
+        {
+            _pageTarget = null;
+            if (IsLoaded && !Restoring && ShelfScroll.ScrollableWidth > 0)
+                _frame?.RememberShelf(_section.Source, _section.Id, HorizontalOffset);
+        }
         UpdateButtons();
     }
 
@@ -67,7 +121,9 @@ public sealed partial class DiscoverShelf : UserControl
         if (Rows?.Layout is not StackLayout layout || ShelfScroll.ScrollableWidth <= .5) return;
         double stride = CardWidth + layout.Spacing;
         double count = Math.Max(1, Math.Floor((ActualWidth + layout.Spacing) / stride));
-        double start = _scrollId >= 0 ? _target : ShelfScroll.HorizontalOffset;
-        ScrollTo(start + direction * count * stride, _pageOptions);
+        double start = _pageTarget ?? ShelfScroll.HorizontalOffset;
+        double target = Math.Clamp(start + direction * count * stride, 0, ShelfScroll.ScrollableWidth);
+        _pageTarget = target;
+        if (!ShelfScroll.ChangeView(target, null, null, false)) _pageTarget = null;
     }
 }

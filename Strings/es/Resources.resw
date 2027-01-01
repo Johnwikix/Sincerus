@@ -4001,6 +4001,9 @@ Servidor: {1}</value>
   <data name="DiscoverSource" xml:space="preserve">
     <value>Fuente en línea</value>
   </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Calidad de audio</value>
+  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Categoría de búsqueda</value>
   </data>
@@ -4042,6 +4045,9 @@ Servidor: {1}</value>
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Reproducir a continuación</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Calidad automática</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Actualizar</value>
@@ -4183,4 +4189,16 @@ Servidor: {1}</value>
   <data name="DownloadSaved" xml:space="preserve"><value>Descarga completada · {0}&#xA;{1}</value></data>
   <data name="DownloadUnavailable" xml:space="preserve"><value>No hay descargas disponibles con la calidad elegida ni con una inferior. Vuelve a intentarlo más tarde.</value></data>
   <data name="DownloadFailed" xml:space="preserve"><value>Error de descarga. Comprueba la conexión y los permisos de escritura de la carpeta y vuelve a intentarlo.</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>Invitado · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>Sesión en {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>Vuelve a escanear para la cuenta {1} en {0}.</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>Acceder con QR</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>Cerrar sesión</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>Escanea el código QR con la aplicación oficial.</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>Confirma el acceso en tu teléfono.</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>Prueba la conexión y guarda los cambios.</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>El código QR caducó. Vuelve a escanear.</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>Iniciar sesión en {0} y leer los datos autorizados</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>Añadir canciones a tus listas en línea solo tras confirmar</value></data>
 </root>

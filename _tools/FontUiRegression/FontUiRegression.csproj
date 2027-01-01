@@ -20,7 +20,7 @@
     <Compile Include="../../Helper/ThemeStyleHelper.cs;../../Helper/CustomAcrylicSystemBackdrop.cs;../../Helper/CustomMicaSystemBackdrop.cs" />
     <Compile Include="../../Helper/SolidColorSystemBackdrop.cs" />
     <Compile Include="../../State/*PreferencesState.cs;../../State/PreferencesState.cs" />
-    <Compile Include="../../Model/OnlineLyricsPreference.cs;../../Model/SaveSettings.cs;../../Model/SaveSettings.Audio.cs;../../Model/LyricsEasingJsonConverters.cs;../../Helper/SettingsJsonContext.cs" />
+    <Compile Include="../../Model/OnlineAudioQuality.cs;../../Model/OnlineLyricsPreference.cs;../../Model/SaveSettings.cs;../../Model/SaveSettings.Audio.cs;../../Model/LyricsEasingJsonConverters.cs;../../Helper/SettingsJsonContext.cs" />
     <ProjectReference Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/AnimatedWin2dControls.csproj" />
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />

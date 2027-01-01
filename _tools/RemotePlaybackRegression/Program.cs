@@ -341,7 +341,7 @@ static async Task DownloadPlaybackAsync(PlaybackPeer peer, string root)
     string plugin = Directory.CreateDirectory(Path.Combine(root, "sources", "fixture")).FullName;
     var descriptor = new MusicSourceProviderDescriptor("fixture", false, MusicSourceProviderStatus.Ready, "1", "", "",
         SourceCatalogMode.OnDemand, new Dictionary<string, string>(), new Dictionary<string, string>(),
-        MusicSourcePermissions.UserServerDefault, new(Download: true), [], plugin);
+        MusicSourcePermissions.UserServerDefault, new(Download: true), [], plugin) { SourcesRootDirectory = Path.Combine(root, "sources") };
     var source = new WebDavSource { Id = 17, Kind = RemoteSourceKind.Plugin, ProviderId = descriptor.Id,
         ApprovedPermissionsHash = descriptor.PermissionsHash };
     var store = PluginDownloadStore.For(source, descriptor, "123")!;

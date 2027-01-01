@@ -189,6 +189,16 @@ export async function listDirectory(ctx, input) {
   };
 }
 
+function mediaHeaders(data) {
+  const headers = {};
+  if (!data.header || typeof data.header !== "object") return headers;
+  for (const [key, value] of Object.entries(data.header)) {
+    if (!/^(referer|user-agent|origin)$/i.test(key)) continue;
+    if (typeof value === "string" && value.length && !/[\r\n]/.test(value)) headers[key] = value;
+  }
+  return headers;
+}
+
 // FsGet validates the user's path and directory password. Ask again at resolution
 // time so a revoked grant or a missing download URL cannot fall back to playback.
 async function downloadFile(ctx, input) {
@@ -225,6 +235,7 @@ export async function resolveDownload(ctx, input) {
     quality: "original",
     extension: data.name.slice(data.name.lastIndexOf(".") + 1),
     url: data.raw_url,
+    headers: mediaHeaders(data),
     length: data.size,
     etag: strongETag(data),
     modified: data.modified,
@@ -263,20 +274,10 @@ export async function resolveStream(ctx, input) {
     url = `${base}/d${encodeUriPath(path)}${sign}`;
   }
 
-  const headers = {};
-  if (data.header && typeof data.header === "object") {
-    for (const key of Object.keys(data.header)) {
-      const value = data.header[key];
-      if (typeof value === "string" && value.length > 0) {
-        headers[key] = value;
-      }
-    }
-  }
-
   return {
     url,
     method: "GET",
-    headers,
+    headers: mediaHeaders(data),
     canSeek: true,
     length: Number(data.size || -1),
     etag: strongETag(data),

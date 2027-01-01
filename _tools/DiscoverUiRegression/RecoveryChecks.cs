@@ -37,7 +37,13 @@ internal sealed partial class TestApp
             ("deleted", "DELETE FROM WebDavSource WHERE Id=?")
         })
         {
-            var source = new WebDavSource { Kind = RemoteSourceKind.Plugin, Name = label, ProviderId = "fixture" };
+            var source = new WebDavSource
+            {
+                Kind = RemoteSourceKind.Plugin,
+                Name = label,
+                ProviderId = "fixture",
+                ApprovedPermissionsHash = SourceA.ApprovedPermissionsHash
+            };
             await Store.InsertAsync(source);
             var card = await ShowFixtureRowAsync(source, label);
             var operation = ClickAsync(BoundButton(card.AddToPlaylistCommand, card));

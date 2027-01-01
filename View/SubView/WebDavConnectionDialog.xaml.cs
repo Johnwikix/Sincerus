@@ -2,6 +2,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using Microsoft.UI.Xaml.Media.Imaging;
+using QRCoder;
 using System.Collections.Specialized;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.ViewModel;
@@ -30,6 +33,16 @@ public sealed partial class WebDavConnectionDialog : ContentDialog
             ViewModel.Dispose();
         };
     }
+    public static BitmapImage? RenderQr(string address)
+    {
+        if (string.IsNullOrEmpty(address)) return null;
+        using var png = new MemoryStream(PngByteQRCodeHelper.GetQRCode(address, QRCodeGenerator.ECCLevel.M, 6));
+        using var stream = png.AsRandomAccessStream();
+        var bitmap = new BitmapImage();
+        bitmap.SetSource(stream);
+        return bitmap;
+    }
+
     private void Folders_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
         FolderTree.RootNodes.Clear();

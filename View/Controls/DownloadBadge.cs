@@ -10,6 +10,7 @@ using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Utils;
+using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.View.Controls;
 
@@ -22,6 +23,7 @@ public sealed partial class DownloadBadge : UserControl
     public Music? Music { get => (Music?)GetValue(MusicProperty); set => SetValue(MusicProperty, value); }
 
     private WebDavLibraryService? _library;
+    private WebDavSourcesViewModel? _sources;
     private PluginDownloadStore? _store;
     private Window? _window;
     private int _revision;
@@ -40,7 +42,8 @@ public sealed partial class DownloadBadge : UserControl
         _revision++;
         if (_library != null)
         {
-            _library.SourcesChanged -= BindTrack;
+            if (_sources != null) _sources.SourcesReloaded -= BindTrack;
+            _sources = null;
             _library.DownloadSaved -= OnSaved;
             _library = null;
         }
@@ -55,7 +58,9 @@ public sealed partial class DownloadBadge : UserControl
             music.OnlineTrack?.RequiresMetadataResolution == true ||
             App.Services?.GetService<WebDavLibraryService>() is not { } library) return;
         _library = library;
-        library.SourcesChanged += BindTrack;
+        _sources = App.Services.GetService<WebDavSourcesViewModel>();
+        if (_sources != null) _sources.SourcesReloaded += BindTrack;
+        if (!MusicDownloadService.IsCandidate(music)) return;
         library.DownloadSaved += OnSaved;
         _ = RefreshAsync(library, music, _revision);
     }

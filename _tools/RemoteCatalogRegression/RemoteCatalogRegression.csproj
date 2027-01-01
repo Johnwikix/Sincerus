@@ -13,7 +13,7 @@
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
-    <Compile Include="../../Model/WebDavSource.cs;../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/AdditionalMusicMetadata.cs;../../Model/SongRecord.cs;../../Model/LyricsDocument.cs" />
+    <Compile Include="../../Model/OnlineAudioQuality.cs;../../Model/WebDavSource.cs;../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/AdditionalMusicMetadata.cs;../../Model/SongRecord.cs;../../Model/LyricsDocument.cs" />
     <Compile Include="../../Services/SongVersionStore*.cs;../../Services/SongVersionPolicy.cs" />
     <Compile Include="../../Model/MusicLyrics.cs;../../Model/MusicLyricsRecord.cs;../../Services/Lyrics/LyricsRepository.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs;../../Services/Lyrics/LyricsParser*.cs" />
     <Compile Include="../../Services/MusicDatabaseService.RemoteCatalog.cs;../../Services/MusicMetadataStorage.cs;../../Services/LibraryDatabaseMigration*.cs;../../Services/LibraryAccess/*.cs;../../Services/MusicDatabaseService.WebDav.cs;../../Model/PlayListMusic.cs" />

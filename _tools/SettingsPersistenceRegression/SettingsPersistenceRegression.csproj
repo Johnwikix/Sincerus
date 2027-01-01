@@ -9,7 +9,7 @@
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Controls/PlaybackSpectrumOptions.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Enums/WordByWordEffectMode.cs" />
-    <Compile Include="../../Model/OnlineLyricsPreference.cs;../../Model/SaveSettings.cs" />
+    <Compile Include="../../Model/OnlineAudioQuality.cs;../../Model/OnlineLyricsPreference.cs;../../Model/SaveSettings.cs" />
     <Compile Include="../../Model/LyricsSourcePriority.cs" />
     <Compile Include="../../Model/SaveSettings.Audio.cs" />
     <Compile Include="../../Helper/SettingsJsonContext.cs" />

@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography.X509Certificates;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -32,26 +34,50 @@ internal sealed class HostHttpProxy : IDisposable
 
     private static readonly HashSet<string> BlockedPluginHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Host", "Content-Length", "Transfer-Encoding", "Connection", "Keep-Alive", "Upgrade", "TE", "Trailer", "Proxy-Connection"
+        "Host", "Accept-Encoding", "Content-Length", "Transfer-Encoding", "Connection", "Keep-Alive", "Upgrade", "TE", "Trailer", "Proxy-Connection"
     };
 
     private readonly SemaphoreSlim _all = new(8, 8);
     private readonly SemaphoreSlim _background = new(6, 6);
-    private readonly WebDavHttpClients _pinnedClients = new();
+    private readonly WebDavHttpClients _publicPinned;
+    private readonly WebDavHttpClients _privatePinned;
     private readonly HttpClient _publicOnlyClient;
+    internal HttpClient AccountClient { get; }
     private readonly HttpClient _privateAllowedClient;
 
     public HostHttpProxy() : this(HttpClient.DefaultProxy) { }
 
-    internal HostHttpProxy(IWebProxy systemProxy)
+    internal HostHttpProxy(IWebProxy systemProxy, HttpClient? accountClient = null)
     {
+        _publicPinned = new((origin, trust) => CreatePinnedHandler(origin, trust, false));
+        _privatePinned = new((origin, trust) => CreatePinnedHandler(origin, trust, true));
         _publicOnlyClient = CreateClient(systemProxy, allowPrivateNetwork: false);
+        AccountClient = accountClient ?? _publicOnlyClient;
         _privateAllowedClient = CreateClient(systemProxy, allowPrivateNetwork: true);
     }
 
-    private static HttpClient CreateClient(IWebProxy systemProxy, bool allowPrivateNetwork)
+    private static HttpClient CreateClient(IWebProxy systemProxy, bool allowPrivateNetwork) =>
+        new(CreateHandler(systemProxy, allowPrivateNetwork)) { Timeout = Timeout.InfiniteTimeSpan };
+
+    internal static SocketsHttpHandler CreatePinnedHandler(Uri origin, WebDavCertificateTrust? trust, bool allowPrivateNetwork)
     {
-        var handler = new SocketsHttpHandler
+        // Connect directly: a proxy performing DNS for CONNECT would hide the final IP.
+        var handler = CreateHandler(new WebProxy(), allowPrivateNetwork);
+        handler.UseProxy = false;
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+        {
+            if (certificate is not X509Certificate2 leaf) return false;
+            var rejected = WebDavHttpClients.CheckCertificate(origin, leaf, errors, trust);
+            if (rejected is null) return true;
+            // SocketsHttpHandler has no request argument here. Carry the rejection on this
+            // handshake's exception, never in a mutable field shared by concurrent requests.
+            throw new WebDavCertificateException(rejected, trust is not null);
+        };
+        return handler;
+    }
+
+    private static SocketsHttpHandler CreateHandler(IWebProxy systemProxy, bool allowPrivateNetwork) =>
+        new()
         {
             Proxy = systemProxy,
             AllowAutoRedirect = false,
@@ -62,8 +88,6 @@ internal sealed class HostHttpProxy : IDisposable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             ConnectCallback = (context, token) => ConnectValidatedAsync(context, systemProxy, allowPrivateNetwork, token)
         };
-        return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-    }
 
     // The socket endpoint may be the user's system proxy. Only the exact proxy
     // chosen by the host for this destination can be a private transport hop.
@@ -181,7 +205,7 @@ internal sealed class HostHttpProxy : IDisposable
                 await ValidateAddressPolicyAsync(currentTarget, permissions.AllowPrivateNetwork, deadline.Token).ConfigureAwait(false);
 
                 using var message = new HttpRequestMessage(currentMethod, currentTarget);
-                message.Headers.AcceptEncoding.ParseAdd("identity");
+                message.Headers.AcceptEncoding.ParseAdd("gzip, deflate");
 
                 if (requestDto.Headers is { Count: > 0 })
                 {
@@ -200,11 +224,12 @@ internal sealed class HostHttpProxy : IDisposable
                     }
                 }
 
-                if (redirect == 0 && requestDto.Body is not null && currentMethod != HttpMethod.Get && currentMethod != HttpMethod.Head)
+                if (requestDto.Body is not null && currentMethod != HttpMethod.Get && currentMethod != HttpMethod.Head)
                 {
+                    if (!sendAuthHeaders && HostCryptoHost.ContainsSecretPlaceholder(requestDto.Body))
+                        throw new WebDavException("InvalidRedirect");
                     string bodyText = HostCryptoHost.ExpandSecretPlaceholders(requestDto.Body, connectionContext.Secrets);
-                    string mediaType = string.IsNullOrWhiteSpace(requestDto.ContentType) ? "application/json" : requestDto.ContentType.Trim();
-                    message.Content = new StringContent(bodyText, Encoding.UTF8, mediaType);
+                    message.Content = new StringContent(bodyText, Encoding.UTF8, RequestContentType(requestDto));
                 }
 
                 HttpClient client = AcquireClient(currentTarget, baseUri, connectionContext.Source, permissions, supportsCertificatePinning, out pinnedLease);
@@ -213,9 +238,9 @@ internal sealed class HostHttpProxy : IDisposable
                 {
                     response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
                 }
-                catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError)
+                catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError || ex.GetBaseException() is WebDavCertificateException)
                 {
-                    if (message.Options.TryGetValue(WebDavHttpClients.RejectedCertificate, out var certificate))
+                    if (TryGetRejection(message, ex, out var certificate))
                         throw new WebDavCertificateException(certificate,
                             !string.IsNullOrEmpty(connectionContext.Source.TrustedCertificateSha256) &&
                             string.Equals(connectionContext.Source.TrustedCertificateOrigin, certificate.Origin, StringComparison.Ordinal) &&
@@ -250,12 +275,7 @@ internal sealed class HostHttpProxy : IDisposable
                         continue;
                     }
 
-                    foreach (string encoding in response.Content.Headers.ContentEncoding)
-                        if (!encoding.Equals("identity", StringComparison.OrdinalIgnoreCase))
-                            throw new WebDavException("UnexpectedContentEncoding");
-
-                    await using var bodyStream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-                    string text = await ReadBoundedTextAsync(bodyStream, response.Content.Headers.ContentLength, MaxJsonResponseBytes, deadline.Token).ConfigureAwait(false);
+                    string text = await ReadApiTextAsync(response.Content, deadline.Token).ConfigureAwait(false);
 
                     var responseHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var header in response.Headers)
@@ -294,6 +314,12 @@ internal sealed class HostHttpProxy : IDisposable
         CancellationToken token)
     {
         Uri? baseUri = TryParseUserBaseUri(connectionContext.Source.BaseUri);
+        media.ValidatePlayback();
+        if (!media.CanSeek && start.HasValue)
+        {
+            if (start != 0) throw new WebDavException("RangeNotSupported");
+            start = end = null;
+        }
         var origin = media.Url;
         if (origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0)
             throw new WebDavException("InvalidAddress");
@@ -358,9 +384,9 @@ internal sealed class HostHttpProxy : IDisposable
                 {
                     response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
                 }
-                catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError)
+                catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.SecureConnectionError || ex.GetBaseException() is WebDavCertificateException)
                 {
-                    if (request.Options.TryGetValue(WebDavHttpClients.RejectedCertificate, out var certificate))
+                    if (TryGetRejection(request, ex, out var certificate))
                         throw new WebDavCertificateException(certificate,
                             !string.IsNullOrEmpty(connectionContext.Source.TrustedCertificateSha256) &&
                             string.Equals(connectionContext.Source.TrustedCertificateOrigin, certificate.Origin, StringComparison.Ordinal) &&
@@ -415,6 +441,10 @@ internal sealed class HostHttpProxy : IDisposable
                 if (!encoding.Equals("identity", StringComparison.OrdinalIgnoreCase))
                     throw new WebDavException("UnexpectedContentEncoding");
 
+            if (ResolvedMediaStream.IsHlsMime(response.Content.Headers.ContentType?.MediaType) ||
+                Uri.UnescapeDataString(target.AbsolutePath).EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase))
+                throw new WebDavException("PluginFeatureDeferred");
+
             var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
             var result = new WebDavResponse(response, stream, _all, backgroundHeld ? _background : null, pinnedLease, isRedirected: redirects != 0);
             response = null;
@@ -449,7 +479,7 @@ internal sealed class HostHttpProxy : IDisposable
                 ? null
                 : new WebDavCertificateTrust(source.TrustedCertificateOrigin, source.TrustedCertificateSha256);
             var connection = new WebDavConnection(baseUri, "", "", trust);
-            pinnedLease = _pinnedClients.Acquire(connection, target);
+            pinnedLease = (permissions.AllowPrivateNetwork ? _privatePinned : _publicPinned).Acquire(connection, target);
             return pinnedLease.Client;
         }
         return permissions.AllowPrivateNetwork ? _privateAllowedClient : _publicOnlyClient;
@@ -598,12 +628,63 @@ internal sealed class HostHttpProxy : IDisposable
         return true;
     }
 
-    private static async Task<string> ReadBoundedTextAsync(Stream stream, long? contentLength, int limit, CancellationToken token)
+    private static bool TryGetRejection(HttpRequestMessage request, HttpRequestException error, out WebDavCertificate certificate)
+    {
+        if (error.GetBaseException() is WebDavCertificateException rejected)
+            request.Options.Set(WebDavHttpClients.RejectedCertificate, rejected.Certificate);
+        return request.Options.TryGetValue(WebDavHttpClients.RejectedCertificate, out certificate!);
+    }
+
+    private static MediaTypeHeaderValue RequestContentType(PluginHttpRequestDto dto)
+    {
+        string? value = dto.ContentType;
+        if (string.IsNullOrWhiteSpace(value) && dto.Headers is not null)
+        {
+            foreach (var header in dto.Headers)
+                if (header.Key.Trim().Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = header.Value;
+                    break;
+                }
+        }
+        return MediaTypeHeaderValue.TryParse(value, out var type) ? type : new("application/json");
+    }
+
+    internal static async Task<string> ReadApiTextAsync(HttpContent content, CancellationToken token)
+    {
+        string encoding = "identity";
+        foreach (string value in content.Headers.ContentEncoding)
+        {
+            if (value.Equals("identity", StringComparison.OrdinalIgnoreCase)) continue;
+            if (encoding != "identity") throw new WebDavException("UnexpectedContentEncoding");
+            encoding = value.ToLowerInvariant();
+            if (encoding is not ("gzip" or "deflate")) throw new WebDavException("UnexpectedContentEncoding");
+        }
+        await using var input = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var wire = new MemoryStream();
+        await CopyBoundedAsync(input, wire, content.Headers.ContentLength, MaxJsonResponseBytes, token).ConfigureAwait(false);
+        if (encoding == "identity") return Encoding.UTF8.GetString(wire.GetBuffer(), 0, (int)wire.Length);
+
+        wire.Position = 0;
+        using var result = new MemoryStream();
+        // HTTP deflate uses a zlib wrapper. Some older servers send a raw DEFLATE stream.
+        var bytes = wire.GetBuffer();
+        bool zlib = wire.Length >= 2 && (bytes[0] & 0x0f) == 8 && bytes[0] <= 0x78 &&
+            ((bytes[0] << 8) + bytes[1]) % 31 == 0;
+        using Stream decoded = encoding == "gzip" ? new GZipStream(wire, CompressionMode.Decompress)
+            : zlib ? new ZLibStream(wire, CompressionMode.Decompress)
+            : new DeflateStream(wire, CompressionMode.Decompress);
+        try { await CopyBoundedAsync(decoded, result, null, MaxJsonResponseBytes, token).ConfigureAwait(false); }
+        catch (InvalidDataException) { throw new WebDavException("InvalidDirectoryResponse"); }
+        return Encoding.UTF8.GetString(result.GetBuffer(), 0, (int)result.Length);
+    }
+
+    private static async Task CopyBoundedAsync(Stream stream, MemoryStream ms, long? contentLength, int limit, CancellationToken token)
     {
         if (contentLength.HasValue && contentLength.Value > limit)
             throw new WebDavException("InvalidDirectoryResponse");
 
-        using var ms = new MemoryStream(contentLength is > 0 and <= MaxJsonResponseBytes ? (int)contentLength.Value : 4096);
+        if (contentLength is > 0) ms.Capacity = (int)contentLength.Value;
         byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(16 * 1024);
         try
         {
@@ -615,7 +696,6 @@ internal sealed class HostHttpProxy : IDisposable
                     throw new WebDavException("InvalidDirectoryResponse");
                 ms.Write(buffer.AsSpan(0, read));
             }
-            return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
         }
         finally
         {
@@ -625,7 +705,8 @@ internal sealed class HostHttpProxy : IDisposable
 
     public void Dispose()
     {
-        _pinnedClients.Dispose();
+        _publicPinned.Dispose();
+        _privatePinned.Dispose();
         _publicOnlyClient.Dispose();
         _privateAllowedClient.Dispose();
         _all.Dispose();

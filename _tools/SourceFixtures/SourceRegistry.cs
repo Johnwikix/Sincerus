@@ -15,7 +15,9 @@ namespace WinUIMusicPlayer.Services.RemoteSources
     {
         public static MusicSourceProviderRegistry Default { get; } = new();
         public event Action? CatalogChanged { add { } remove { } }
-        public MusicSourceProviderDescriptor? TryGetDescriptor(string? providerId) => null;
+        internal MusicSourceProviderDescriptor? TestProvider { get; set; }
+        public MusicSourceProviderDescriptor? TryGetDescriptor(string? providerId) =>
+            TestProvider is { } descriptor && descriptor.Id == providerId ? descriptor : null;
         public IReadOnlyList<MusicSourceProviderDescriptor> GetPluginDescriptors() => [];
     }
 }

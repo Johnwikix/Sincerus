@@ -110,17 +110,18 @@ my-shader/
 
 - `schemaVersion`：固定为 `1`。
 - `id`：匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，禁止以 `builtin:` 开头或使用 Windows 保留名。
-- `entry`：入口文件相对路径，支持 `.hlsl` 源码或直接提供预编译 `.cso`。
+- 纯 HLSL 包用 `entry: "shader.hlsl"`，由宿主编译并缓存。纯 CSO 包用 `entry: "shader.cso"`，直接加载有效的 DXBC 像素着色器，没有源码回退。双文件包的 entry 仍指向 HLSL，另用 precompiled 指向 CSO。直接入口和附带文件的字节码上限均为 4 MiB。
+- `precompiledHash` 使用宿主的 SHA-256 编译键，输入包括编译签名（能力、渲染配置、纹理绑定和参数）、规范化入口源码及附加内容摘要。附加摘要覆盖目录中按顺序处理的全部 .hlsli 相对路径和规范化内容，以及纹理槽位、相对路径和原始图像字节。不直接混入 manifest.json 原文或 CSO 文件。哈希失配时走缓存或源码编译流程。
 - `precompiled` / `precompiledHash`（可选）：随插件分发预编译的 `ps_4_0` 字节码 `.cso` 及源码编译哈希（计算前会剥离 UTF-8 BOM 并将换行符归一化为 LF，确保 CRLF/LF 检出一致）；哈希匹配时免编译秒开，修改 `shader.hlsl` 或 `.hlsli` 后哈希失配会自动重新编译并热重载。
 - `render.hdrMode`：
   - `"auto-sdr"`（默认）：着色器输出 `[0, 1]` sRGB；HDR 显示器上由宿主自动包装 scRGB 映射。
   - `"native"`：着色器自行调用 `SincerusHdrBackground(srgb, crest)` 输出 HDR 线性色。
 - `render.renderScale`：`0.25 ~ 1.0`（默认 `1.0`）。高开销效果可降低渲染分辨率后由宿主线性上采样。
 - `render.postBlurRatio`：`0.0 ~ 0.15`（默认 `0.0`）。大于 `0` 时在输出后串联高斯模糊（σ 按 `sqrt(width * height) * ratio` 计算）。
-- `render.previewTime`：`0 ~ 3600` 秒，听歌报告海报离线导出时采样的静态时间点。
+- `render.previewTime`：`0 ~ 3600` 秒，缺省 `1.0` 秒，听歌报告海报离线导出时采样的静态时间点。
 - `capabilities.needsArtwork`：为 `true` 时宿主按需解码封面并托管双槽交叉淡化。
 - `capabilities.needsAudio`：为 `true` 时即使关闭可视化频谱叠加层，宿主仍会计算并注入平滑后的 `uAudio`。
-- `textures`：最多 4 张（`slot` 为 `0..3`），`filter` 支持 `linear` / `nearest`，`address` 支持 `wrap` / `clamp`。
+- `textures`：最多 4 张（`slot` 为 `0..3`），`filter` 支持 `linear` / `nearest`，`address` 支持 `wrap` / `clamp`。两者忽略大小写。nearest 或 point 选择最近邻，其余（含缺省）按 linear。wrap 或 repeat 选择重复，其余按 clamp。
 - `parameters`：最多 16 项，支持 `slider` / `toggle`（`0` 或 `1`）/ `choice`（选项下标 `0..N-1`）。
 
 ## 4. HLSL 编写契约（Shader Model 4.0 / `ps_4_0`）

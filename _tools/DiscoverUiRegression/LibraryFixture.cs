@@ -121,7 +121,12 @@ internal sealed partial class TestApp
     {
         var descriptor = new MusicSourceProviderDescriptor("fixture", false, MusicSourceProviderStatus.Ready, "1.0", "", "",
             SourceCatalogMode.OnDemand, new Dictionary<string, string>(), new Dictionary<string, string>(),
-            new(false, false, [], false, []), new(OnDemand: new(SearchTracks: true, SearchAlbums: true, SearchArtists: true, LiveStreams: true)), []);
+            new(false, false, [], false, []), new(OnDemand: new(SearchTracks: true, SearchAlbums: true, SearchArtists: true, LiveStreams: true)), [])
+        {
+            SchemaVersion = WinUIMusicPlayer.Services.SourcePlugins.SourcePluginManifestValidator.SupportedSchemaVersion
+        };
+        SourceA.ApprovedPermissionsHash = descriptor.PermissionsHash;
+        SourceB.ApprovedPermissionsHash = descriptor.PermissionsHash;
         var registry = MusicSourceProviderRegistry.Default;
         var replace = registry.GetType().GetMethod("ReplacePlugins", InstanceMembers)!;
         var providers = typeof(Dictionary<,>).MakeGenericType(replace.GetParameters()[1].ParameterType.GenericTypeArguments);

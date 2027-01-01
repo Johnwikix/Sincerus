@@ -94,6 +94,9 @@ internal static class DiscoverDataChecks
     {
         var nav = new DiscoverNavigator();
         var home = nav.Home(-1, "artist");
+        home.RememberShelf(1, "featured", 125);
+        home.RememberShelf(2, "featured", 65);
+        for (int i = 0; i < 20; i++) home.RememberShelf(1, "s" + i, 10 + i);
         var search = nav.Search(-1, "artist", "committed", false);
         search.RecordPage(false, true);
         search.RecordPage(true, true);
@@ -107,6 +110,10 @@ internal static class DiscoverDataChecks
         Check(nav.Back() == child && nav.Back() == search && search.Query == "committed" &&
             search.Draft == "draft" && search.Pages == 2, "Back restores the single-source then aggregate frame and its loaded chain");
         nav.Search(-1, "album", "committed", false);
+        Check(home.ShelfOffset(1, "featured") == 125 && home.ShelfOffset(2, "featured") == 65 &&
+            home.ShelfOffset(1, "s13") == 23 && home.ShelfOffset(1, "s14") == 0, "bounded per-source shelf offsets");
+        home.RememberShelf(1, "featured", 0);
+        Check(home.ShelfOffset(1, "featured") == 0, "reset shelf releases its slot");
         Check(nav.Back() == home && !nav.CanGoBack, "scope change replaces the current search, preserving the root");
         nav.Search(-1, "album", "q", false);
         for (int i = 0; i < 9; i++) nav.Open(2, "album", "node", i.ToString(), "node", "");

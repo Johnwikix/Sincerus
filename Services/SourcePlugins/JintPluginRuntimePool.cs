@@ -414,6 +414,8 @@ internal sealed class JintPluginRuntimePool : IDisposable
         ctx.FastSetDataProperty("baseUri", new JsString(connectionContext.Source.BaseUri ?? string.Empty));
         ctx.FastSetDataProperty("deviceId", new JsString(connectionContext.DeviceId));
         ctx.FastSetDataProperty("locale", new JsString(connectionContext.Locale));
+        if (payload.Descriptor.Permissions.Account is not null)
+            ctx.FastSetDataProperty("accountId", new JsString(connectionContext.AccountGrant?.Identity ?? ""));
         ctx.FastSetDataProperty("hasSecret", new ClrFunction(engine, "hasSecret", (_, args) =>
         {
             string key = args.Length > 0 && args[0].IsString() ? args[0].AsString() : string.Empty;
@@ -457,12 +459,10 @@ internal sealed class JintPluginRuntimePool : IDisposable
                 return manual.Promise;
             }
 
-            var task = _httpProxy.SendPluginApiRequestAsync(
-                dto,
-                payload.Descriptor.Permissions,
-                connectionContext,
-                payload.Descriptor.Capabilities.CertificatePinning,
-                token);
+            var task = dto.Account && payload.Descriptor.Permissions.Account is SourceAccountProfile profile
+                ? profile.RequestAsync(_httpProxy.AccountClient, connectionContext, dto, token)
+                : _httpProxy.SendPluginApiRequestAsync(dto, payload.Descriptor.Permissions, connectionContext,
+                    payload.Descriptor.Capabilities.CertificatePinning, token);
             pendingOps.Add(new PendingHostOp(task, manual));
             return manual.Promise;
         }));

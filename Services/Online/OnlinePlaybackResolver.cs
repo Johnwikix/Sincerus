@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -9,28 +10,30 @@ using Microsoft.Extensions.Logging;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
+using WinUIMusicPlayer.State;
 
 namespace WinUIMusicPlayer.Services.Online;
 
 /// <summary>
 /// 统一解析临时在线点播曲目、直播电台流与延迟元数据发现曲目：
-/// 负责直链续签、首选音质透传，以及主源失败或延迟发现时的多 IStreamResolverProvider 优先级回退。
+/// 负责直链续签、首选音质透传与完整音质回退，以及主源失败或延迟发现时的多 IStreamResolverProvider 优先级回退。
 /// </summary>
-public sealed class OnlinePlaybackResolver
+public sealed class OnlinePlaybackResolver : IDisposable
 {
-    public static readonly IReadOnlyList<string> QualityOptions = ["auto", "128k", "320k", "flac", "flac24bit"];
+    public static readonly IReadOnlyList<string> QualityOptions = OnlineAudioQuality.Options;
 
     private readonly MusicDatabaseService _database;
     private readonly WebDavLibraryService _library;
     private readonly ILogger<OnlinePlaybackResolver> _logger;
-    private string _preferredQuality = "auto";
+    private readonly PreferencesState? _preferences;
+    private string _preferredQuality = OnlineAudioQuality.Auto;
 
     public string PreferredQuality
     {
         get => Volatile.Read(ref _preferredQuality);
         set
         {
-            string normalized = string.IsNullOrWhiteSpace(value) ? "auto" : value.Trim().ToLowerInvariant();
+            string normalized = OnlineAudioQuality.NormalizePreference(value);
             Volatile.Write(ref _preferredQuality, normalized);
         }
     }
@@ -39,13 +42,32 @@ public sealed class OnlinePlaybackResolver
         MusicDatabaseService database,
         WebDavLibraryService library,
         RemotePlaybackService remotePlayback,
-        ILogger<OnlinePlaybackResolver> logger)
+        ILogger<OnlinePlaybackResolver> logger,
+        AppState? state = null)
     {
         _database = database;
         _library = library;
         _logger = logger;
+        _preferences = state?.Preferences;
+        if (_preferences is not null)
+        {
+            _preferredQuality = OnlineAudioQuality.NormalizePreference(_preferences.OnlinePlaybackQuality);
+            _preferences.PropertyChanged += OnPreferencesChanged;
+        }
         remotePlayback.OpenEphemeralTargetAsync = OpenEphemeralAsync;
         library.GetPreferredOnlineQuality = () => PreferredQuality;
+    }
+
+    private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PreferencesState.OnlinePlaybackQuality) && _preferences is not null)
+            PreferredQuality = _preferences.OnlinePlaybackQuality;
+    }
+
+    public void Dispose()
+    {
+        if (_preferences is not null)
+            _preferences.PropertyChanged -= OnPreferencesChanged;
     }
 
     internal async Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
@@ -95,20 +117,21 @@ public sealed class OnlinePlaybackResolver
         string? quality,
         CancellationToken token)
     {
+        var supportedQualities = provider.Descriptor.Capabilities.EffectiveOnDemand.EffectiveQualities;
         var initialSession = await _library.ConnectPluginSessionAsync(source, provider, token).ConfigureAwait(false);
-        ResolvedMediaStream initialMedia;
-        try
-        {
-            initialMedia = await provider.ResolveStreamAsync(initialSession, externalId, quality, extraMetaJson, "play", token).ConfigureAwait(false);
-        }
-        catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
-        {
-            _library.ForgetPluginSession(source);
-            initialSession = await _library.ConnectPluginSessionAsync(source, provider, token).ConfigureAwait(false);
-            initialMedia = await provider.ResolveStreamAsync(initialSession, externalId, quality, extraMetaJson, "play", token).ConfigureAwait(false);
-        }
+        var (initialMedia, resolvedQuality) = await OnlineQualityFallback.ResolveStreamAsync(
+            supportedQualities,
+            quality,
+            isLiveStream: isLiveHint,
+            (candidate, ct) => provider.ResolveStreamAsync(initialSession, externalId, candidate, extraMetaJson, "play", ct),
+            token,
+            async ct =>
+            {
+                _library.ForgetPluginSession(source);
+                initialSession = await _library.ConnectPluginSessionAsync(source, provider, ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
 
-        RejectUnsupportedHls(initialMedia);
+        initialMedia.ValidatePlayback();
         bool isLive = isLiveHint || initialMedia.IsLiveStream;
         string extension = ResolveExtension(initialMedia.Extension, music.Extension);
         CatalogSession? latestSession = initialSession;
@@ -118,9 +141,8 @@ public sealed class OnlinePlaybackResolver
             {
                 var session = await _library.ConnectPluginSessionAsync(source, provider, ct).ConfigureAwait(false);
                 Volatile.Write(ref latestSession, session);
-                var resolved = await provider.ResolveStreamAsync(session, externalId, quality, extraMetaJson, reason, ct).ConfigureAwait(false);
-                RejectUnsupportedHls(resolved);
-                return resolved;
+                return await provider.ResolveStreamAsync(session, externalId, resolvedQuality, extraMetaJson, reason, ct)
+                    .ConfigureAwait(false);
             },
             openResolved: (media, start, end, foreground, ct) =>
             {
@@ -130,7 +152,9 @@ public sealed class OnlinePlaybackResolver
             onAuthenticationFailed: () => _library.ForgetPluginSession(source),
             initialStream: initialMedia);
 
-        string qualityKey = string.IsNullOrWhiteSpace(quality) ? "auto" : quality;
+        string qualityKey = !string.IsNullOrWhiteSpace(initialMedia.Quality)
+            ? initialMedia.Quality
+            : string.IsNullOrWhiteSpace(resolvedQuality) ? OnlineAudioQuality.Auto : resolvedQuality;
         string resourceId = $"online:{source.Id}:{source.EffectiveProviderId}:{externalId}:{qualityKey}";
         var target = new RemotePlaybackTarget(
             SourceId: source.Id,
@@ -143,7 +167,7 @@ public sealed class OnlinePlaybackResolver
             Modified: isLive ? null : initialMedia.Modified,
             IsEphemeral: true,
             IsLiveStream: isLive,
-            PreferredQuality: quality ?? "",
+            PreferredQuality: resolvedQuality ?? quality ?? "",
             ExtraMetaJson: extraMetaJson,
             Title: music.Title,
             Artist: music.Author,
@@ -226,22 +250,23 @@ public sealed class OnlinePlaybackResolver
                 using var perSource = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
                 perSource.CancelAfter(TimeSpan.FromSeconds(8));
                 var session = await _library.ConnectPluginSessionAsync(source, resolver, perSource.Token).ConfigureAwait(false);
-                ResolvedMediaStream? resolved;
-                try
-                {
-                    resolved = await resolver.ResolveByMetadataAsync(session, query, perSource.Token).ConfigureAwait(false);
-                }
-                catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
-                {
-                    _library.ForgetPluginSession(source);
-                    session = await _library.ConnectPluginSessionAsync(source, resolver, perSource.Token).ConfigureAwait(false);
-                    resolved = await resolver.ResolveByMetadataAsync(session, query, perSource.Token).ConfigureAwait(false);
-                }
-                if (resolved is null || IsUnsupportedHls(resolved)) continue;
-
-                return BuildResolverPlaybackSession(source, resolver, session, resolved, music, query);
+                var (resolved, tier) = await OnlineQualityFallback.ResolveStreamAsync(
+                    resolver.Descriptor.Capabilities.EffectiveOnDemand.EffectiveQualities, quality, false,
+                    async (candidate, ct) =>
+                    {
+                        var candidateQuery = query with { PreferredQuality = candidate };
+                        return await resolver.ResolveByMetadataAsync(session, candidateQuery, ct).ConfigureAwait(false)
+                            ?? throw new WebDavException("ResourceMissing");
+                    }, perSource.Token,
+                    async ct =>
+                    {
+                        _library.ForgetPluginSession(source);
+                        session = await _library.ConnectPluginSessionAsync(source, resolver, ct).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                return BuildResolverPlaybackSession(source, resolver, session, resolved, music, query with { PreferredQuality = tier });
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { throw; }
+            catch (WebDavException ex) when (ex.Code is "PlaybackRequestFailed" or "PluginFeatureDeferred") { throw; }
             catch (Exception ex)
             {
                 _logger.LogDebug("解析器来源 {SourceId} 未匹配曲目: {Type}", source.Id, ex.GetType().Name);
@@ -285,7 +310,8 @@ public sealed class OnlinePlaybackResolver
                 return await OpenFromOnDemandProviderAsync(source, provider, music, best.Id, best.ExtraMetaJson,
                     best.IsLiveStream, quality, budget.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { throw; }
+            catch (WebDavException ex) when (ex.Code is "PlaybackRequestFailed" or "PluginFeatureDeferred") { throw; }
             catch (Exception ex)
             {
                 _logger.LogDebug("在线源 {SourceId} 搜索匹配失败: {Type}", source.Id, ex.GetType().Name);
@@ -304,7 +330,7 @@ public sealed class OnlinePlaybackResolver
         Music music,
         OnlineStreamMetadataQuery query)
     {
-        RejectUnsupportedHls(initialMedia);
+        initialMedia.ValidatePlayback();
         bool isLive = initialMedia.IsLiveStream;
         string extension = ResolveExtension(initialMedia.Extension, music.Extension);
         CatalogSession? latestSession = initialSession;
@@ -316,7 +342,7 @@ public sealed class OnlinePlaybackResolver
                 Volatile.Write(ref latestSession, session);
                 var resolved = await resolver.ResolveByMetadataAsync(session, query, ct).ConfigureAwait(false)
                     ?? throw new WebDavException("ResourceMissing");
-                RejectUnsupportedHls(resolved);
+                resolved.ValidatePlayback();
                 return resolved;
             },
             openResolved: (media, start, end, foreground, ct) =>
@@ -414,17 +440,6 @@ public sealed class OnlinePlaybackResolver
     {
         string chosen = !string.IsNullOrWhiteSpace(itemOverride) ? itemOverride.Trim().ToLowerInvariant() : PreferredQuality;
         return chosen is "" or "auto" ? null : chosen;
-    }
-
-    private static bool IsUnsupportedHls(ResolvedMediaStream media) =>
-        media.IsHls ||
-        string.Equals(media.Extension, "m3u8", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(media.Extension, ".m3u8", StringComparison.OrdinalIgnoreCase);
-
-    private static void RejectUnsupportedHls(ResolvedMediaStream media)
-    {
-        if (IsUnsupportedHls(media))
-            throw new WebDavException("PluginFeatureDeferred");
     }
 
     private static string ResolveExtension(string? streamExt, string? trackExt)

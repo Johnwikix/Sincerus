@@ -14,7 +14,8 @@ namespace WinUIMusicPlayer.Services;
 // Keep only the selection and its identity while the user chooses a destination.
 // No session, credentials or expiring URLs are retained across the dialog.
 internal sealed record MusicDownloadPlan(int MusicId, int SourceId, string TrackId, SourceStamp Stamp,
-    string ProviderId, string FileName, IReadOnlyList<string> Qualities, PluginDownloadStore? Store);
+    string ProviderId, string FileName, IReadOnlyList<string> Qualities, PluginDownloadStore? Store,
+    string PreferredQuality = OnlineAudioQuality.Auto);
 
 internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDavLibraryService library)
 {
@@ -44,8 +45,11 @@ internal sealed class MusicDownloadBackend(MusicDatabaseService database, WebDav
         else return null;
         if (string.IsNullOrWhiteSpace(trackId)) return null;
 
+        string preferredQuality = !string.IsNullOrWhiteSpace(music.OnlineTrack?.PreferredQuality)
+            ? music.OnlineTrack.PreferredQuality.Trim().ToLowerInvariant()
+            : OnlineAudioQuality.NormalizePreference(library.GetPreferredOnlineQuality?.Invoke());
         var plan = new MusicDownloadPlan(musicId, sourceId, trackId, SourceStamp.Capture(source, descriptor),
-            source.EffectiveProviderId, title, [], PluginDownloadStore.For(source, descriptor, trackId));
+            source.EffectiveProviderId, title, [], PluginDownloadStore.For(source, descriptor, trackId), preferredQuality);
         var session = await library.ConnectPluginSessionAsync(source, provider, ct).ConfigureAwait(false);
         await VerifyAsync(plan, ct).ConfigureAwait(false);
         var qualities = await provider.GetDownloadOptionsAsync(session, trackId, ct).ConfigureAwait(false);

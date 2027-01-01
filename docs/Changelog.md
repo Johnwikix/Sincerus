@@ -1,3 +1,33 @@
+## 2027-01-01 修复发现页插件插画显示为占位图
+
+- `MusicSourcePluginService.cs` 启用和重新加载来源时保留扫描阶段校验的本地封面资源表。
+
+## 2027-01-01 音乐来源支持播放器内扫码登录
+
+- `SourceAccountProfile.cs`、`AccountApi.cs`、`SourcePluginManifest.cs` 新增可选的 v4 账号声明、受限读取和会话缓存，保留 v3 插件协议。
+- `WebDavConnectionDialog.xaml`、`WebDavConnectionViewModel.cs`、`WebDavLibraryService.Providers.cs` 支持扫码、取消、退出和按来源保存凭据，旧版外部配对来源升级时需首次扫码并重新确认权限。
+- `AccountPlaylistPicker.cs`、`OnlineDiscoveryService.Requests.cs`、`JintMusicSourceProvider.cs` 支持播放器内确认并写入在线歌单，以及读取校验过的插件插画。
+
+## 2027-01-01 修复音源播放续签、下载与发现页返回
+
+- `LyricsLoader.cs`、`LyricsPlugin*.cs` 保留在线曲目身份，直播跳过搜词，稳定歌词插件扫描和并发限流。
+- `HostHttpProxy.cs`、`WebDavCertificates.cs` 统一证书固定与连接地址校验，支持有界解压、媒体类型及同源 307/308 正文重放。
+- `RemoteReadSession.cs`、`OnlinePlaybackResolver.cs`、`ExpiringStreamOpener.cs` 等区分禁用拖动与跳过探测，修复重认证降档，续签锁定原档并统一拒绝 HLS 和非 GET 媒体。
+- `OnlineAudioQuality.cs`、`PluginDownloadStore.cs`、`Discover*.cs`、`DownloadBadge.cs` 保留自定义音质排序，统一嵌套安装下载目录，按能力提供下载并恢复多个货架。
+- `docs/SourcePluginSamples`、插件指南及 `_tools` 同步示例、协议参考、发布夹具、资源门禁和回归用例。
+
+## 2026-12-31 稳定发现页顶栏和首页返回布局
+
+- `View/DiscoverPage.xaml`、`DiscoverPage.Layout.cs` 固定常规宽度下的来源和音质选择器，窄屏按可用宽度收缩、换行。
+- `View/DiscoverPage*.cs`、`View/Controls/DiscoverShelf.xaml(.cs)` 用 ScrollViewer 恢复横排位置，避免自定义首页重复构建，默认和自定义首页返回时先恢复滚动、货架和焦点再显示结果。
+- `_tools/DiscoverUiRegression/MatrixSurfaceChecks.cs`、`MatrixRouteChecks.cs`、`DiscoverRowChecks.cs` 实测菜单展开、音质切换、七语文案和滚动返回后的首帧布局。
+
+## 2026-12-31 全局在线播放音质回退与播放接口下载
+
+- `Model/OnlineAudioQuality.cs`、`SaveSettings.cs`、`State/GeneralPreferencesState.cs`、`Services/SettingsCoordinator.cs`、`Services/Online/OnlinePlaybackResolver.cs`、`Services/RemoteSources/OnlineQualityFallback.cs`、`Services/WebDavLibraryService.Providers.cs` 新增并持久化全局在线播放音质偏好（自动、FLAC 24-bit、FLAC、320 kbps、128 kbps；旧配置默认自动），在线点播、已入库点播与解析器均支持当前档位不可用时完整回退到最好可用音质。
+- `View/DiscoverPage.xaml`、`DiscoverPage.Layout.cs`、`DiscoverPage.xaml.cs`、`ViewModel/Pages/DiscoverViewModel.cs`、`Strings/*/Resources.resw` 在发现页顶栏恢复全局在线音质选择器并适配窄屏换行与七语资源。
+- `Services/MusicDownloadBackend.cs`、`ViewModel/MusicDownloadViewModel.cs` 让手动下载默认选中与当前在线播放音质匹配的档位；`docs/SourcePluginSamples/lx-online` 新增基于播放接口的 `320k`/`128k` 下载与最高可用音质回退。
+
 ## 2026-12-31 标记已下载的在线歌曲
 
 - `DownloadBadge.cs`、`DiscoverPage.xaml`、`DiscoverLayoutView.xaml`、`MusicListRowControl.xaml`、`MainPage.xaml` 在发现页、歌曲行、当前队列和播放栏显示已下载对勾，支持七种语言提示。

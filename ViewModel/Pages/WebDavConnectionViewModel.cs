@@ -219,11 +219,100 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         if (IsPlugin) InitializePluginFields(savedSecretKeys);
     }
 
+    private ISourceAccount? Account => _pluginDescriptor?.Permissions.Account;
+    private string _accountIdentity = "";
+    private bool _hasGrant, _signedOut;
+    private SourceAccountGrant? _draftGrant;
+    private bool _clearGrant;
+
+    public bool SupportsAccount => Account != null;
+    public bool HasAccount => _accountIdentity.Length > 0 && !_signedOut;
+    public string AccountHint => Account is not { } account ? "" : string.Format(
+        ToolUtils.GetString(!HasAccount ? "SourceAccountGuest" : _hasGrant ? "SourceAccountActive" : "SourceAccountRenew"),
+        account.Origin, _accountIdentity);
+
+    public string AccountQr { get; private set => SetProperty(ref field, value); } = "";
+    public bool SigningIn { get; private set => SetProperty(ref field, value); }
+
+    private void AccountChanged()
+    {
+        OnPluginFieldChanged();
+        OnPropertyChanged(nameof(HasAccount));
+        OnPropertyChanged(nameof(AccountHint));
+    }
+
+    [RelayCommand]
+    private async Task SignInAsync()
+    {
+        if (!CanSubmit || Account is not { } account) return;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        _requestCancel = cancel;
+        int revision = _revision;
+        IsConnecting = true;
+        SigningIn = true;
+        Status = ToolUtils.GetString("WebDavConnecting");
+        try
+        {
+            var grant = await account.SignInAsync(_accountIdentity, (url, confirm) =>
+            {
+                if (_disposed || revision != _revision || cancel.IsCancellationRequested) return;
+                AccountQr = url ?? "";
+                Status = ToolUtils.GetString(confirm ? "SourceAccountConfirm" : "SourceAccountScan");
+            }, cancel.Token);
+            if (_disposed || revision != _revision || cancel.IsCancellationRequested) return;
+            _requestCancel = null;
+            _draftGrant = grant;
+            _accountIdentity = grant.Identity;
+            _hasGrant = true;
+            _signedOut = false;
+            _clearGrant = false;
+            AccountChanged();
+            Status = ToolUtils.GetString("SourceAccountTest");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            if (!_disposed && revision == _revision) Status = "";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!_disposed && revision == _revision)
+                Status = ex is WebDavException { Code: "AccountQrExpired" }
+                    ? ToolUtils.GetString("SourceAccountExpired")
+                    : WebDavText.Error(ex is WebDavException dav ? dav.Code : "ConnectionFailed");
+        }
+        finally
+        {
+            AccountQr = "";
+            SigningIn = false;
+            _requestCancel = null;
+            IsConnecting = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelSignIn()
+    {
+        if (SigningIn) _requestCancel?.Cancel();
+    }
+
+    [RelayCommand]
+    private void SignOut()
+    {
+        if (!CanSubmit || !HasAccount) return;
+        _draftGrant = null;
+        _hasGrant = false;
+        _signedOut = true;
+        _clearGrant = true;
+        if (original == null) _accountIdentity = "";
+        AccountChanged();
+        Status = ToolUtils.GetString("SourceAccountTest");
+    }
+
     public RemoteSourceKind Kind { get; }
     public string? ProviderId => _providerId;
     public bool IsWebDav => Kind == RemoteSourceKind.WebDav;
     public bool ShowAccountConfirmation => IsOnDemand && _hasLinkedOnlineItems &&
-        PluginFields.Any(item => item.FieldType == SourceConfigFieldType.Secret && !string.IsNullOrEmpty(item.TextValue));
+        (_draftGrant != null || _clearGrant || PluginFields.Any(item => item.FieldType == SourceConfigFieldType.Secret && !string.IsNullOrEmpty(item.TextValue)));
     public bool ConfirmSameAccount { get; set => SetProperty(ref field, value); }
     public bool IsPlugin => Kind == RemoteSourceKind.Plugin;
     public bool IsBuiltIn => !IsPlugin;
@@ -328,8 +417,16 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         string culture = AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name;
         var savedConfig = SourceConfigJson.ParseStringMap(original?.ProviderConfigJson);
 
+        if (Account is { } account)
+        {
+            _accountIdentity = savedConfig.GetValueOrDefault(account.IdentityField)?.Trim() ?? "";
+            _hasGrant = savedSecretKeys?.Contains(account.Slot) == true;
+            _signedOut = savedConfig.ContainsKey("@signedOut");
+        }
+
         foreach (var field in _pluginDescriptor.ConfigFields)
         {
+            if (Account?.IdentityField == field.Key) continue;
             string? initialVal = null;
             if (original is not null)
             {
@@ -386,6 +483,11 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     private static string BuildPluginPermissionsSummary(MusicSourcePermissions permissions)
     {
         var lines = new List<string>(4);
+        if (permissions.Account is { } account)
+        {
+            lines.Add("• " + string.Format(ToolUtils.GetString("SourceAccountPermission"), account.Origin));
+            if (account.CanAddToPlaylist) lines.Add("• " + ToolUtils.GetString("SourceAccountPlaylist"));
+        }
         if (permissions.UsesUserBaseUri)
             lines.Add("• " + ToolUtils.GetString("SourcePluginPermissionsUserServer"));
         if (permissions.Hosts.Count > 0)
@@ -458,6 +560,13 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         var config = new Dictionary<string, string>(StringComparer.Ordinal);
         var secrets = new Dictionary<string, string>(StringComparer.Ordinal);
         string baseUri = "";
+        if (Account is { } account)
+        {
+            if (HasAccount && !_hasGrant) throw new WebDavException("AuthenticationFailed");
+            config[account.IdentityField] = _accountIdentity;
+            if (_signedOut && _accountIdentity.Length > 0) config["@signedOut"] = "1";
+            if (_draftGrant != null || _clearGrant) secrets[account.Slot] = _draftGrant?.Value ?? "";
+        }
 
         foreach (var field in PluginFields)
         {
@@ -913,6 +1022,8 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
         _stop.Cancel();
         _treeCancel.Cancel();
         Password = "";
+        _draftGrant = null;
+        AccountQr = "";
         foreach (var field in PluginFields) field.ClearSecret();
         _tested = null;
         _browseFolders = null;
@@ -922,6 +1033,7 @@ public partial class WebDavConnectionViewModel : ObservableObject, IDisposable
     {
         try
         {
+            if (SigningIn && SignInCommand.ExecutionTask is { } signIn) await signIn;
             if (ConnectCommand.ExecutionTask is { } task) await task;
             await Task.WhenAll([.. _treeLoads]);
         }

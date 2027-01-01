@@ -68,6 +68,12 @@ public sealed partial class TestApp : Application
             _window.Activate();
             await UntilAsync(() => host.XamlRoot is not null, "window root");
 
+            await CheckAccountAsync(host.XamlRoot);
+            if (Environment.GetCommandLineArgs().Contains("--account"))
+            {
+                File.WriteAllText(ResultPath, "PASS native account sign-in, QR rendering, cancellation, save and sign-out");
+                return;
+            }
             if (Environment.GetCommandLineArgs().Contains("--disk-cache"))
             {
                 await CheckLibraryAndSourcesAsync(host);

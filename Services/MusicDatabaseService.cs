@@ -1195,6 +1195,7 @@ namespace WinUIMusicPlayer.Services
                 AppSettings.BassASIODeviceId = audio.BassASIODeviceId;
                 AppViewModel.State.Preferences.PlaylistViewMode = settings.PlaylistViewMode;
                 AppViewModel.State.Preferences.PlaylistSortMode = settings.PlaylistSortMode;
+                AppViewModel.State.Preferences.OnlinePlaybackQuality = settings.OnlinePlaybackQuality;
                 AppViewModel.DefaultEntryComboBoxTag = settings.DefaultEntry;
                 AppViewModel.DefaultPlayListComboBoxTag = settings.DefaultPlayList == "folder" ? "song" : settings.DefaultPlayList;
                 if (settings.DefaultEntry == "MusicBrowse" && settings.DefaultPlayList == "folder")

@@ -17,9 +17,11 @@ foreach ($relative in $files) {
     $text = [IO.File]::ReadAllText($file)
     if ($relative.EndsWith('.xaml')) {
         if ($text -cmatch '\{Binding(?:\s|\})') { throw "Runtime binding in $relative" }
-        continue
+        $pattern = 'ToolUtils\.GetString\s*\(\s*''([^''\r\n]+)''\s*\)'
+    } else {
+        $pattern = 'ToolUtils\.GetString\s*\(\s*"([^"\r\n]+)"\s*\)'
     }
-    foreach ($call in [regex]::Matches($text, 'ToolUtils\.GetString\s*\(\s*"([^"\r\n]+)"\s*\)')) {
+    foreach ($call in [regex]::Matches($text, $pattern)) {
         $key = $call.Groups[1].Value
         if ($key.Contains('.')) { throw "$relative uses a property resource with GetString($key)" }
         [void] $keys.Add($key)

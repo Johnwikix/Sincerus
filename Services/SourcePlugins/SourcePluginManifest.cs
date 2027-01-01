@@ -55,6 +55,12 @@ public sealed class SourcePluginManifest
     [JsonPropertyName("capabilities")]
     public SourcePluginCapabilitiesManifest? Capabilities { get; set; }
 
+    [JsonPropertyName("coverAssets")]
+    public Dictionary<string, string>? CoverAssets { get; set; }
+
+    [JsonPropertyName("account")]
+    public System.Text.Json.JsonElement? Account { get; set; }
+
     [JsonPropertyName("configFields")]
     public List<SourcePluginConfigFieldManifest>? ConfigFields { get; set; }
 }
@@ -363,6 +369,9 @@ internal sealed class PluginSessionDto
 
 internal sealed class PluginHttpRequestDto
 {
+    [JsonPropertyName("account")]
+    public bool Account { get; set; }
+
     [JsonPropertyName("method")]
     public string? Method { get; set; }
 
@@ -563,6 +572,12 @@ internal class PluginMediaStreamDto
 
     [JsonPropertyName("quality")]
     public string? Quality { get; set; }
+
+    [JsonPropertyName("mimeType")]
+    public string? MimeType { get; set; }
+
+    [JsonPropertyName("contentType")]
+    public string? ContentType { get; set; }
 
     [JsonPropertyName("isHls")]
     public bool IsHls { get; set; }
@@ -771,10 +786,10 @@ public static partial class SourcePluginManifestValidator
         capabilities = new MusicSourceProviderCapabilities();
         configFields = [];
 
-        if (manifest.SchemaVersion != SupportedSchemaVersion)
+        if (manifest.SchemaVersion != SupportedSchemaVersion && !(manifest.SchemaVersion == 4 && manifest.Account.HasValue))
         {
             failureStatus = MusicSourceProviderStatus.ManifestInvalid;
-            errorMessage = $"Unsupported schemaVersion '{manifest.SchemaVersion}'. Expected {SupportedSchemaVersion}.";
+            errorMessage = $"Unsupported schemaVersion '{manifest.SchemaVersion}'. Expected {SupportedSchemaVersion} or 4 with an account declaration.";
             return false;
         }
 
@@ -925,7 +940,28 @@ public static partial class SourcePluginManifestValidator
             errorMessage = "Capabilities conflict with catalogMode or search declarations.";
             return false;
         }
-        if (onDemand.NativePlaylistPicker &&
+        if (manifest.SchemaVersion == 4 && manifest.CoverAssets is { } assets &&
+            (assets.Count > 32 || assets.Any(p => p.Key.Length is 0 or > 64 ||
+                p.Key.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) ||
+                p.Value is not { Length: 64 } || !p.Value.All(char.IsAsciiHexDigit))))
+        {
+            failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+            errorMessage = "Invalid PNG cover asset map.";
+            return false;
+        }
+        if (manifest.Account is { } declaration)
+        {
+            if (manifest.SchemaVersion != 4 || catalogMode != SourceCatalogMode.OnDemand ||
+                !SourceAccountProfile.TryCompile(id, declaration, permissions, configFields, out var account) ||
+                onDemand.NativePlaylistPicker != account.CanAddToPlaylist)
+            {
+                failureStatus = MusicSourceProviderStatus.ManifestInvalid;
+                errorMessage = "Invalid source account declaration.";
+                return false;
+            }
+            permissions = permissions with { Account = account };
+        }
+        else if (onDemand.NativePlaylistPicker &&
             (catalogMode != SourceCatalogMode.OnDemand || !permissions.AllowPrivateNetwork ||
              !permissions.Hosts.Contains("127.0.0.1") ||
              !configFields.Any(f => f is { Key: "userId", Type: SourceConfigFieldType.Text }) ||

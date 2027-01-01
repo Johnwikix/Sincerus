@@ -63,11 +63,15 @@ export async function getTrack(ctx, input) {
   return lookup(ctx, input.trackId);
 }
 
-export async function resolveStream(ctx, input) {
-  const match = /^kw:([1-9]\d{0,15})$/.exec(input.trackId);
-  if (!match) ctx.fail("InvalidAddress");
-  const type = input.preferredQuality === "320k" ? "320k" : "128k";
-  const musicInfo = { source: "kw", songmid: match[1], id: match[1], rid: match[1] };
+const supportedQualities = ["320k", "128k"];
+
+function parseRid(trackId) {
+  const match = /^kw:([1-9]\d{0,15})$/.exec(trackId);
+  return match ? match[1] : "";
+}
+
+async function fetchPlaybackUrl(ctx, rid, type) {
+  const musicInfo = { source: "kw", songmid: rid, id: rid, rid };
   const handler = initialize(ctx);
   let offer;
   try {
@@ -79,7 +83,7 @@ export async function resolveStream(ctx, input) {
   }
   const data = offer?.data;
   if (offer?.code !== 200 || !data || typeof data !== "object" ||
-      (data.rid != null && String(data.rid) !== match[1])) {
+      (data.rid != null && String(data.rid) !== rid)) {
     ctx.log.warn("playback.request_failed response");
     ctx.fail("PlaybackRequestFailed");
   }
@@ -89,7 +93,7 @@ export async function resolveStream(ctx, input) {
     [data.url, data.surl].every(value => value == null || value === "");
   if (trial || missing) {
     ctx.log.info(trial ? "playback.track_unavailable trial" : "playback.track_unavailable unavailable");
-    ctx.fail("TrackUnavailable");
+    return null;
   }
   if (typeof raw !== "string") {
     ctx.log.warn("playback.request_failed malformed");
@@ -99,10 +103,58 @@ export async function resolveStream(ctx, input) {
     ctx.log.warn("playback.rejected_address");
     ctx.fail("PluginHostBlocked");
   }
+  // Infer a missing format only from a recognized file suffix.
+  const fmt = data.format ?? raw.split(/[?#]/, 1)[0].split(".").pop();
+  const match = typeof fmt === "string" && /^(?:(\d+)k)?(mp3|flac|m4a|aac)$/i.exec(fmt);
+  if (!match) ctx.fail("PlaybackRequestFailed");
+  const extension = match[2].toLowerCase();
+  let actual = null;
+  for (const field of [data.br, data.bitrate, match[1]]) {
+    if (field == null) continue;
+    const rate = /^(\d+)(?:k(?:bps|mp3|aac|m4a)?)?$/i.exec(String(field));
+    if (!rate || !Number.isSafeInteger(+rate[1]) || +rate[1] <= 0) ctx.fail("PlaybackRequestFailed");
+    const kbps = +rate[1] >= 1000 ? Math.round(+rate[1] / 1000) : +rate[1];
+    if (actual != null && actual !== kbps) ctx.fail("PlaybackRequestFailed");
+    actual = kbps;
+  }
+  const quality = extension === "flac" ? "flac" : actual == null ? type : actual + "k";
   ctx.log.debug("playback.ready " + type);
   // JieXiang normalizes Kuwo media links to HTTPS. The host also checks every redirect.
   return {
-    url: raw.replace(/^http:/i, "https:"), quality: type, extension: "mp3",
+    url: raw.replace(/^http:/i, "https:"), quality, extension,
     canSeek: true, followRedirects: true, expiresInSeconds: 60
+  };
+}
+
+export async function resolveStream(ctx, input) {
+  const rid = parseRid(input.trackId);
+  if (!rid) ctx.fail("InvalidAddress");
+  const requested = input.preferredQuality;
+  const candidates = supportedQualities.includes(requested) ? [requested] : supportedQualities;
+  for (const type of candidates) {
+    const media = await fetchPlaybackUrl(ctx, rid, type);
+    if (media) return media;
+  }
+  ctx.fail("TrackUnavailable");
+}
+
+export async function getDownloadOptions(ctx, input) {
+  return parseRid(input.trackId) ? [...supportedQualities] : [];
+}
+
+export async function resolveDownload(ctx, input) {
+  const rid = parseRid(input.trackId);
+  const type = input.preferredQuality;
+  if (!rid || !supportedQualities.includes(type)) ctx.fail("InvalidAddress");
+  const media = await fetchPlaybackUrl(ctx, rid, type);
+  if (!media) return null;
+  if (media.quality !== type) {
+    if (parseInt(media.quality, 10) < parseInt(type, 10)) return null;
+    ctx.fail("PlaybackRequestFailed");
+  }
+  return {
+    id: input.trackId, quality: type, extension: media.extension,
+    url: media.url, followRedirects: media.followRedirects,
+    expiresInSeconds: media.expiresInSeconds
   };
 }

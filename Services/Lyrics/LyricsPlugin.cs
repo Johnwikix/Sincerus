@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -29,19 +30,16 @@ internal sealed class LyricsPlugin
         try
         {
             if (!Directory.Exists(root) || IsLink(root)) return;
-            var folders = new List<string>();
-            foreach (var folder in Directory.EnumerateDirectories(root))
+            var folders = Directory.GetDirectories(root);
+            Array.Sort(folders, static (a, b) =>
             {
-                if (folders.Count == MaxFolders)
-                {
-                    logger.LogWarning("Too many lyrics plugin folders in {Root}", root);
-                    break;
-                }
-                folders.Add(folder);
-            }
-            folders.Sort(StringComparer.OrdinalIgnoreCase);
+                int order = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                return order != 0 ? order : StringComparer.Ordinal.Compare(a, b);
+            });
+            if (folders.Length > MaxFolders)
+                logger.LogWarning("Too many lyrics plugin folders in {Root}", root);
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string folder in folders)
+            foreach (string folder in folders.Take(MaxFolders))
             {
                 try
                 {
@@ -104,7 +102,8 @@ internal sealed class LyricsPlugin
         }
         if (!_query.ContainsValue("title")) throw new InvalidDataException();
         _lyricsPath = ReadPath(data, "lyrics");
-        if (data.TryGetProperty("translation", out _)) _translationPath = ReadPath(data, "translation");
+        if (data.TryGetProperty("translation", out var translation) && translation.ValueKind != JsonValueKind.Null)
+            _translationPath = ReadPath(data, "translation");
     }
 
     private static string[] ReadPath(JsonElement data, string key)

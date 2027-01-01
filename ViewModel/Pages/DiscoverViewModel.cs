@@ -48,11 +48,23 @@ public sealed partial class DiscoverViewModel : ObservableObject
     private bool _pinsDirty;
     private bool _interrupted;
     private bool _retryAppend;
+    private bool _suppressQualitySync;
     private DateTimeOffset _loadedAt;
     private readonly HashSet<string> _pinnedKeys = new(StringComparer.Ordinal);
 
     public ObservableCollection<DiscoverSourceOption> SourceOptions { get; } = [];
     public ObservableCollection<DiscoverScopeOption> ScopeOptions { get; } = [];
+    public IReadOnlyList<DiscoverQualityOption> QualityOptions { get; }
+
+    public DiscoverQualityOption? SelectedQuality
+    {
+        get;
+        set
+        {
+            if (!SetProperty(ref field, value) || value is null || _suppressQualitySync) return;
+            _app.State.Preferences.OnlinePlaybackQuality = value.Value;
+        }
+    }
     public bool HasMultipleScopes => ScopeOptions.Count > 1;
     public bool ShowSearchScopes => HasMultipleScopes && IsInSearchMode && !string.IsNullOrWhiteSpace(SearchQuery);
     public bool CanSearch => ScopeOptions.Count > 0;
@@ -229,6 +241,15 @@ public sealed partial class DiscoverViewModel : ObservableObject
         AddToPlaylistCommand = new AsyncRelayCommand<DiscoverItemViewModel>(AddToPlaylistAsync, _ => _musicActions?.WritesEnabled == true);
         _discovery = discovery;
         _app = app;
+        QualityOptions =
+        [
+            new(OnlineAudioQuality.Auto, ToolUtils.GetString("DiscoverQualityAuto")),
+            new(OnlineAudioQuality.Flac24Bit, "FLAC 24-bit"),
+            new(OnlineAudioQuality.Flac, "FLAC"),
+            new(OnlineAudioQuality.Mp3320k, "320 kbps"),
+            new(OnlineAudioQuality.Mp3128k, "128 kbps")
+        ];
+        SyncSelectedQuality();
         _session = new DiscoverDataSession(discovery);
         _actions = new DiscoverActions(app, playback, musicActions);
         _logger = logger;
@@ -265,9 +286,11 @@ public sealed partial class DiscoverViewModel : ObservableObject
             _discovery.SourcesChanged += OnSourcesChanged;
             _discovery.PinnedRadioStationsChanged += OnPinnedStationsChanged;
             _app.PropertyChanged += OnAppPropertyChanged;
+            _app.State.Preferences.PropertyChanged += OnPreferencesChanged;
             _app.State.Lifecycle.Changed += OnLifecycleChanged;
         }
         _active = true;
+        SyncSelectedQuality();
         UpdateLayoutPlan();
         NotifyBack();
         NotifyDetailCommands();
@@ -300,6 +323,7 @@ public sealed partial class DiscoverViewModel : ObservableObject
             _discovery.SourcesChanged -= OnSourcesChanged;
             _discovery.PinnedRadioStationsChanged -= OnPinnedStationsChanged;
             _app.PropertyChanged -= OnAppPropertyChanged;
+            _app.State.Preferences.PropertyChanged -= OnPreferencesChanged;
             _app.State.Lifecycle.Changed -= OnLifecycleChanged;
             LayoutSettings.Changed -= OnLayoutSettingsChanged;
         }
@@ -309,6 +333,27 @@ public sealed partial class DiscoverViewModel : ObservableObject
     {
         if (e.PropertyName is nameof(AppViewModel.IsPlaybackEngineReady) or nameof(AppViewModel.IsInitialized))
             NotifyDetailCommands();
+    }
+
+    private void OnPreferencesChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(State.PreferencesState.OnlinePlaybackQuality)) return;
+        if (_dispatcher is { HasThreadAccess: false } queue)
+            queue.TryEnqueue(SyncSelectedQuality);
+        else
+            SyncSelectedQuality();
+    }
+
+    private void SyncSelectedQuality()
+    {
+        if (_stopped) return;
+        string normalized = OnlineAudioQuality.NormalizePreference(_app.State.Preferences.OnlinePlaybackQuality);
+        var match = QualityOptions.FirstOrDefault(q => string.Equals(q.Value, normalized, StringComparison.OrdinalIgnoreCase))
+            ?? QualityOptions[0];
+        if (ReferenceEquals(SelectedQuality, match)) return;
+        _suppressQualitySync = true;
+        try { SelectedQuality = match; }
+        finally { _suppressQualitySync = false; }
     }
 
     private void OnLifecycleChanged(object? sender, EventArgs e)

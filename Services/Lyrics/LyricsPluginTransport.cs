@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net.Http.Headers;
 using System.Threading;
@@ -12,8 +13,8 @@ namespace WinUIMusicPlayer.Services.Lyrics;
 internal sealed class LyricsPluginTransport : IDisposable
 {
     private readonly Lazy<HostHttpProxy> _proxy = new(static () => new HostHttpProxy());
-    // LyricsOnlineSearch 串行调度所有请求，限流等待不占用后续来源的时间预算。
-    private readonly Dictionary<string, long> _retryAt = new(StringComparer.OrdinalIgnoreCase);
+    // 自动搜索和手动查询可并发访问同一域名的限流状态。
+    private readonly ConcurrentDictionary<string, long> _retryAt = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, string> Headers = new()
     {
         ["User-Agent"] = $"Sincerus/{typeof(LyricsPluginTransport).Assembly.GetName().Version} (https://github.com/Johnwikix/Sincerus)",

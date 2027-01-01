@@ -263,13 +263,22 @@ public sealed partial class DiscoverLayoutView : UserControl
         rows.ItemsSource = _model == null ? content.Rows : new ObservableCollection<DiscoverPreviewRow>(content.Rows);
         if (content.View == DiscoverItemView.Shelf)
         {
-            LayoutBlocks.Children.Add(new DiscoverShelf { Header = label, Rows = rows, CardWidth = content.Size });
+            var shelf = new DiscoverShelf { Header = label, Rows = rows, CardWidth = content.Size };
+            shelf.BindSection(_model?.CurrentFrame, content.Section);
+            LayoutBlocks.Children.Add(shelf);
         }
         else
         {
             if (label != null) LayoutBlocks.Children.Add(label);
             LayoutBlocks.Children.Add(rows);
         }
+    }
+
+    internal bool HasPendingShelves()
+    {
+        foreach (var child in LayoutBlocks.Children)
+            if (child is DiscoverShelf { Restoring: true }) return true;
+        return false;
     }
 
     private void Prepare(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)

@@ -4001,6 +4001,9 @@ SHA-256: {5}
   <data name="DiscoverSource" xml:space="preserve">
     <value>Онлайн-источник</value>
   </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Качество звука</value>
+  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>Категория поиска</value>
   </data>
@@ -4042,6 +4045,9 @@ SHA-256: {5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>Воспроизвести следующим</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Автокачество</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>Обновить</value>
@@ -4183,4 +4189,16 @@ SHA-256: {5}
   <data name="DownloadSaved" xml:space="preserve"><value>Скачано · {0}&#xA;{1}</value></data>
   <data name="DownloadUnavailable" xml:space="preserve"><value>Загрузка недоступна ни в выбранном, ни в более низком качестве. Повторите попытку позже.</value></data>
   <data name="DownloadFailed" xml:space="preserve"><value>Не удалось скачать трек. Проверьте подключение к сети и права на запись в папку, затем повторите попытку.</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>Гость · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>Вход в {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>Повторите сканирование для аккаунта {1} на {0}.</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>Вход по QR</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>Выйти</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>Сканируйте QR-код в официальном приложении.</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>Подтвердите вход на телефоне.</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>Проверьте подключение и сохраните изменения.</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>Срок QR-кода истёк. Повторите сканирование.</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>Вход в {0} и чтение разрешённых данных аккаунта</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>Добавление треков в свои онлайн-плейлисты только после подтверждения</value></data>
 </root>

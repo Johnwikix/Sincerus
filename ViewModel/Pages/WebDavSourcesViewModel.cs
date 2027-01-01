@@ -27,6 +27,7 @@ public partial class WebDavSourcesViewModel : ObservableObject
     private readonly AppViewModel _app;
     private readonly LibraryQueries _queries;
     private bool _loaded, _loading, _stopped;
+    internal event Action? SourcesReloaded;
     private Task _save = Task.CompletedTask;
     private readonly HashSet<Task> _sourceSaves = [];
     private Task _sizeRefresh = Task.CompletedTask;
@@ -128,6 +129,8 @@ public partial class WebDavSourcesViewModel : ObservableObject
                 Sources.Add(item);
                 Choices.Add(new(source.Id, source.Name));
             }
+            // Notify after the entire source list is published, including the initial load.
+            SourcesReloaded?.Invoke();
             var nextSelection = Choices[0];
             foreach (var choice in Choices) if (choice.Id == selected) { nextSelection = choice; break; }
             // 移除选项时 ComboBox 会通过双向绑定写回 null，仍须恢复选择和来源过滤器。

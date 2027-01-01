@@ -94,6 +94,24 @@ public sealed record SourceConfigFieldDefinition(
     public string ResolveLabel(string? culture) => MusicSourceLocalization.Resolve(LocalizedLabels, culture, Key);
 }
 
+// Implemented by the plugin host. Neither the grant nor the login challenge goes to script.
+internal interface ISourceAccount
+{
+    string IdentityField { get; }
+    string Origin { get; }
+    string Approval { get; }
+    string Slot { get; }
+    bool CanAddToPlaylist { get; }
+    System.Threading.Tasks.Task<SourceAccountGrant> SignInAsync(string expectedIdentity,
+        Action<string?, bool> display, System.Threading.CancellationToken cancellation);
+}
+
+internal sealed class SourceAccountGrant(string identity, string value)
+{
+    internal string Identity { get; } = identity;
+    internal string Value { get; } = value;
+}
+
 public sealed record MusicSourcePermissions(
     bool UsesUserBaseUri,
     bool AllowPrivateNetwork,
@@ -101,6 +119,8 @@ public sealed record MusicSourcePermissions(
     bool AllowCrossOriginMediaRedirects,
     IReadOnlyList<string> AllowedMediaHeaders)
 {
+    internal ISourceAccount? Account { get; init; }
+
     public static MusicSourcePermissions UserServerDefault { get; } = new(
         UsesUserBaseUri: true,
         AllowPrivateNetwork: true,
@@ -120,6 +140,7 @@ public sealed record MusicSourcePermissions(
         sb.Append("|hdrs=");
         foreach (string header in AllowedMediaHeaders.Select(static h => h.Trim().ToLowerInvariant()).Where(static h => h.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(static h => h, StringComparer.Ordinal))
             sb.Append(header).Append(',');
+        if (Account is { } account) sb.Append("|account=").Append(account.Approval);
         sb.Append("|sync=").Append(sync is not null ? '1' : '0');
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
@@ -137,6 +158,7 @@ public sealed record OnDemandCapabilities(
     bool Suggest = false)
 {
     public bool SearchRadio { get; init; } = true;
+    public bool Download { get; init; }
     internal bool HasTrackExport { get; init; }
     internal bool HasCollectionExport { get; init; }
     internal bool NativePlaylistPicker { get; init; }
@@ -187,6 +209,7 @@ public sealed record MusicSourceProviderDescriptor(
     string? ErrorMessage = null)
 {
     public int SchemaVersion { get; init; }
+    public string? SourcesRootDirectory { get; init; }
     public string? ExecutionHash { get; init; }
     public IDiscoverLayout? Layout { get; init; }
     internal long ActivationGeneration { get; init; }
@@ -220,7 +243,12 @@ public sealed record ResolvedMediaStream(
     bool FollowRedirects,
     bool IsLiveStream = false,
     string Quality = "",
-    bool IsHls = false);
+    bool IsHls = false)
+{
+    internal static bool IsHlsMime(string? value) =>
+        value?.Split(';', 2)[0].Trim().ToLowerInvariant() is "application/vnd.apple.mpegurl" or
+            "application/x-mpegurl" or "audio/mpegurl" or "audio/x-mpegurl" or "application/mpegurl";
+}
 
 /// <summary>统一播放解析目标；已入库曲目与二期 ondemand 临时/电台流共用此结构。</summary>
 public sealed record RemotePlaybackTarget(
@@ -310,6 +338,7 @@ public sealed record SourceConnectionContext(
     string Locale)
 {
     // Only a saved, live authentication session can lend an engine to another invocation.
+    internal SourceAccountGrant? AccountGrant { get; init; }
     internal bool IsDraft { get; init; }
     internal System.Threading.CancellationToken Retirement { get; init; }
 }
@@ -348,7 +377,15 @@ internal static class OnlineAccountPolicy
     internal static IReadOnlyDictionary<string, string> ContextSecrets(MusicSourceProviderDescriptor descriptor,
         IReadOnlyDictionary<string, string>? supplied, Func<IReadOnlyDictionary<string, string>> read)
     {
-        if (descriptor.CatalogMode != SourceCatalogMode.OnDemand) return supplied ?? read();
+        if (descriptor.CatalogMode != SourceCatalogMode.OnDemand)
+        {
+            var secrets = supplied ?? read();
+            // A source can change catalog mode after an update. Keep host-only
+            // credentials out of legacy script contexts as well.
+            if (!secrets.Keys.Any(k => k.StartsWith("@account:", StringComparison.Ordinal))) return secrets;
+            return secrets.Where(p => !p.Key.StartsWith("@account:", StringComparison.Ordinal))
+                .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        }
 
         // An upgraded plugin can drop or rename a credential. Do not expose the previous slot
         // under its former name. Public, fieldless sources do not need a vault lookup at all.
@@ -373,7 +410,7 @@ internal static class OnlineAccountPolicy
         foreach (var field in descriptor.ConfigFields)
         {
             if (field.Type == SourceConfigFieldType.Secret ||
-                (!field.ImmutableAfterCreate && !AccountFields.Contains(field.Key))) continue;
+                (!field.ImmutableAfterCreate && !AccountFields.Contains(field.Key) && field.Key != descriptor.Permissions.Account?.IdentityField)) continue;
             if ((before.GetValueOrDefault(field.Key) ?? "") != (after.GetValueOrDefault(field.Key) ?? "")) return true;
         }
         return false;

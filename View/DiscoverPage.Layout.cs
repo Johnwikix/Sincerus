@@ -74,6 +74,13 @@ public sealed partial class DiscoverPage
         try
         {
             _layoutSource = ViewModel.SelectedSource;
+            // The visit publishes its route before the authorized browse response arrives.
+            // Retire the previous rows now, but build the home blocks and move the pins only once.
+            if (page.Id == "home" && ViewModel.IsLoading && ViewModel.BrowseSections.Count == 0)
+            {
+                SuspendLayoutHost();
+                return;
+            }
             _layoutView = ActivateLayoutHost(ViewModel.IsInDetailMode ? CustomDetailLayout : CustomLayout);
             // Parent can already be null during native unload. Use the owning collections
             // and only move the panel while the page is active.
@@ -96,15 +103,19 @@ public sealed partial class DiscoverPage
         }
     }
 
+    private void SuspendLayoutHost()
+    {
+        if (_layoutView == null) return;
+        _layoutView.Suspend();
+        if (_layoutView.Parent is Grid host) host.Visibility = Visibility.Collapsed;
+        _layoutView = null;
+    }
+
     // Match the native page's two fixed viewports. A move between XAML parents
     // unloads the ScrollViewer and delays realization until another layout pass.
     private DiscoverLayoutView ActivateLayoutHost(Grid host)
     {
-        if (_layoutView?.Parent is Grid previous && !ReferenceEquals(previous, host))
-        {
-            _layoutView.Suspend();
-            previous.Visibility = Visibility.Collapsed;
-        }
+        if (_layoutView != null && !ReferenceEquals(_layoutView.Parent, host)) SuspendLayoutHost();
         host.Visibility = Visibility.Visible;
         if (host.Children.Count > 0) return (DiscoverLayoutView)host.Children[0];
 
@@ -154,33 +165,41 @@ public sealed partial class DiscoverPage
     }
 }
 
-// The source may shrink to its minimum before the entire action group wraps.
-// Both rows stay right aligned on the action side, including at larger text scales.
+// MaxWidth is the normal slot width. Measuring the selected label must never move a neighbour.
+// Shrink the source first, then the quality, and wrap the entire group at their minimums.
 public sealed partial class DiscoverHeaderPanel : Panel
 {
     private const double Gap = 8;
     private bool _stacked;
+    private double _sourceWidth;
+    private double _qualityWidth;
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Children.Count != 3 || Children[1] is not ComboBox source) return base.MeasureOverride(availableSize);
+        if (Children.Count != 4 || Children[1] is not ComboBox source || Children[2] is not ComboBox quality)
+            return base.MeasureOverride(availableSize);
         var title = Children[0];
-        var actions = Children[2];
+        var actions = Children[3];
         title.Measure(availableSize);
         actions.Measure(new Size(double.PositiveInfinity, availableSize.Height));
         if (source.Visibility == Visibility.Collapsed)
         {
             _stacked = false;
+            _sourceWidth = _qualityWidth = 0;
             return title.DesiredSize;
         }
 
         double actionsWidth = actions.DesiredSize.Width + Gap;
+        double minPickers = source.MinWidth + Gap + quality.MinWidth;
         double inlineSpace = availableSize.Width - title.DesiredSize.Width - Gap - actionsWidth;
-        _stacked = inlineSpace < source.MinWidth;
-        double sourceSpace = _stacked ? availableSize.Width - actionsWidth : inlineSpace;
-        source.Measure(new Size(Math.Max(source.MinWidth, sourceSpace), availableSize.Height));
-        double groupWidth = source.DesiredSize.Width + actionsWidth;
-        double groupHeight = Math.Max(source.DesiredSize.Height, actions.DesiredSize.Height);
+        _stacked = inlineSpace < minPickers;
+        double pickerSpace = Math.Max(minPickers, _stacked ? availableSize.Width - actionsWidth : inlineSpace);
+        _qualityWidth = Math.Min(quality.MaxWidth, pickerSpace - Gap - source.MinWidth);
+        _sourceWidth = Math.Min(source.MaxWidth, pickerSpace - Gap - _qualityWidth);
+        quality.Measure(new Size(_qualityWidth, availableSize.Height));
+        source.Measure(new Size(_sourceWidth, availableSize.Height));
+        double groupWidth = _sourceWidth + Gap + _qualityWidth + actionsWidth;
+        double groupHeight = Math.Max(Math.Max(source.DesiredSize.Height, quality.DesiredSize.Height), actions.DesiredSize.Height);
         return _stacked
             ? new Size(Math.Max(title.DesiredSize.Width, groupWidth), title.DesiredSize.Height + Gap + groupHeight)
             : new Size(title.DesiredSize.Width + Gap + groupWidth, Math.Max(title.DesiredSize.Height, groupHeight));
@@ -188,17 +207,20 @@ public sealed partial class DiscoverHeaderPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        if (Children.Count != 3) return base.ArrangeOverride(finalSize);
+        if (Children.Count != 4) return base.ArrangeOverride(finalSize);
         var title = Children[0];
         var source = Children[1];
-        var actions = Children[2];
+        var quality = Children[2];
+        var actions = Children[3];
         double titleHeight = _stacked ? title.DesiredSize.Height : finalSize.Height;
         title.Arrange(new Rect(0, 0, title.DesiredSize.Width, titleHeight));
         double top = _stacked ? titleHeight + Gap : 0;
         double height = Math.Max(0, finalSize.Height - top);
-        double left = finalSize.Width - actions.DesiredSize.Width;
-        actions.Arrange(new Rect(left, top, actions.DesiredSize.Width, height));
-        source.Arrange(new Rect(left - Gap - source.DesiredSize.Width, top, source.DesiredSize.Width, height));
+        double actionsLeft = finalSize.Width - actions.DesiredSize.Width;
+        actions.Arrange(new Rect(actionsLeft, top, actions.DesiredSize.Width, height));
+        double qualityLeft = actionsLeft - Gap - _qualityWidth;
+        quality.Arrange(new Rect(qualityLeft, top, _qualityWidth, height));
+        source.Arrange(new Rect(qualityLeft - Gap - _sourceWidth, top, _sourceWidth, height));
         return finalSize;
     }
 }

@@ -61,6 +61,8 @@ internal sealed partial class TestApp
         var other = MatrixAggregate ? Model.SearchGroups.Single(g => g.Source.Id == SourceB.Id).Items[0].PreviewMusic :
             OnlineTrackProjection.ToEphemeralMusic(SourceB, rows[0].Item);
         if (Scenario is "matrix-active" or "matrix-off") await CheckDownloadBadgesAsync(LibraryRoot, rows[0]);
+        Check(rows[0].CanDownload == (Scenario is "matrix-active" or "matrix-off" or "matrix-bad"),
+            "D04 download follows the track source capability in default and custom layouts");
         await CheckMatrixCommandsAsync(rows);
         if (Scenario == "matrix-active")
         {

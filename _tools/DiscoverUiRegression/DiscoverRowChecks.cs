@@ -26,15 +26,15 @@ internal sealed partial class TestApp
         await DrainAsync();
         var shelf = TrackShelf();
         CheckCardTextAlignment(shelf);
-        var scroll = (ScrollView)shelf.FindName("ShelfScroll");
+        var scroll = (ScrollViewer)shelf.FindName("ShelfScroll");
         var previous = (Button)shelf.FindName("PreviousButton");
         var next = (Button)shelf.FindName("NextButton");
         Log($"Shelf viewport={scroll.ViewportWidth}, max={scroll.ScrollableWidth}, offset={scroll.HorizontalOffset}, prev={previous.IsEnabled}, next={next.IsEnabled}, width={next.ActualWidth}");
-        Check(scroll.HorizontalScrollBarVisibility == ScrollingScrollBarVisibility.Hidden &&
-            scroll.IgnoredInputKinds.HasFlag(ScrollingInputKinds.MouseWheel) &&
-            scroll.HorizontalScrollMode == ScrollingScrollMode.Disabled &&
+        Check(scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Hidden &&
+            scroll.VerticalScrollMode == ScrollMode.Disabled && scroll.IsVerticalScrollChainingEnabled &&
+            scroll.HorizontalScrollMode == ScrollMode.Disabled &&
             scroll.ScrollableWidth > 0 && !previous.IsEnabled && next.IsEnabled && next.ActualWidth > 0,
-            "D05 overflowing shelf starts with next only, ignores the mouse wheel and hides its bar");
+            "D05 overflowing shelf starts with next only, leaves vertical scrolling to its parent and hides its bar");
         InvokeNativeButton(next);
         await UntilAsync(() => previous.IsEnabled && !next.IsEnabled, "D05 last shelf page");
         Check(Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1, "D05 next reaches shelf end");

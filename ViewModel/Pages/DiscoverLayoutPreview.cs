@@ -181,10 +181,11 @@ public sealed class DiscoverPreviewRow(DiscoverItemViewModel item, int size, Imm
         if (!actions.Contains("favorite") && Available("favorite")) yield return ("favorite", 2);
         if (!actions.Contains("addToPlaylist") && Available("addToPlaylist")) yield return ("addToPlaylist", 2);
 
-        if (Item.CanDownload) yield return ("download", 2);
+        if (Available("download")) yield return ("download", 2);
 
         bool Available(string action) => action switch
         {
+            "download" => Item.CanDownload,
             "openAlbum" => Item.CanOpenAlbum,
             "queueNext" => true,
             "favorite" => Item.CanFavoriteOrPin,

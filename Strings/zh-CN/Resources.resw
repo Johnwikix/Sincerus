@@ -4000,6 +4000,9 @@ SHA-256：{5}
   <data name="DiscoverSource" xml:space="preserve">
     <value>在线来源</value>
   </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>音质</value>
+  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>搜索类别</value>
   </data>
@@ -4041,6 +4044,9 @@ SHA-256：{5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>下一首播放</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>自动音质</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>刷新</value>
@@ -4182,4 +4188,16 @@ SHA-256：{5}
   <data name="DownloadSaved" xml:space="preserve"><value>已下载 · {0}&#xA;{1}</value></data>
   <data name="DownloadUnavailable" xml:space="preserve"><value>所选音质及更低音质均不可用，请稍后再试。</value></data>
   <data name="DownloadFailed" xml:space="preserve"><value>下载失败，请检查网络连接和文件夹写入权限后重试。</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>访客模式 · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>已登录 {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>{0} 的账号 {1} 需要重新扫码。</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>扫码登录</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>取消扫码</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>退出账号</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>用来源官方应用扫描二维码。</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>请在手机上确认登录。</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>请测试连接并保存，更改才会生效。</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>二维码已过期，请重新扫码。</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>在 {0} 登录并读取已授权的账号数据</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>仅在你确认后向自己的在线歌单添加歌曲</value></data>
 </root>

@@ -28,6 +28,9 @@ internal sealed partial class TestApp
               ReferenceEquals(queue[position], tracks[2].PreviewMusic),
             "D01 real response preserves exact duplicate playback position");
         await CheckPlaybackLinksAsync(queue[position]);
+        var unsupported = Model.SearchGroups.Single(group => group.Source.Id == SourceB.Id).Items[0];
+        Check(tracks[2].CanDownload && !unsupported.CanDownload && unsupported.DownloadMusic is null &&
+            !MusicDownloadService.IsCandidate(unsupported.PreviewMusic), "D01 download capability is per source");
         await CheckDownloadDialogAsync(tracks[2]);
         Model.PlayNextItemCommand.Execute(tracks[2]);
         Check(State.Queue.Playing.Single() == tracks[2].PreviewMusic && State.Queue.EntryIdAt(0) != 0,

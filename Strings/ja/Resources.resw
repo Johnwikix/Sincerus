@@ -4001,6 +4001,9 @@ SHA-256: {5}
   <data name="DiscoverSource" xml:space="preserve">
     <value>オンラインソース</value>
   </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>音質</value>
+  </data>
   <data name="DiscoverCategory" xml:space="preserve">
     <value>検索カテゴリ</value>
   </data>
@@ -4042,6 +4045,9 @@ SHA-256: {5}
   </data>
   <data name="DiscoverPlayNext" xml:space="preserve">
     <value>次に再生</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>自動音質</value>
   </data>
   <data name="DiscoverRefresh" xml:space="preserve">
     <value>更新</value>
@@ -4183,4 +4189,16 @@ SHA-256: {5}
   <data name="DownloadSaved" xml:space="preserve"><value>ダウンロード完了 · {0}&#xA;{1}</value></data>
   <data name="DownloadUnavailable" xml:space="preserve"><value>選択した音質以下ではダウンロードできません。しばらくしてからもう一度お試しください。</value></data>
   <data name="DownloadFailed" xml:space="preserve"><value>ダウンロードできませんでした。接続とフォルダーの書き込み権限を確認し、もう一度お試しください。</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>ゲスト · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>ログイン済み {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>{0} のアカウント {1} でもう一度スキャンしてください。</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>QR ログイン</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>ログアウト</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>公式アプリで QR コードを読み取ってください。</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>スマートフォンでログインを確認してください。</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>接続テスト後に保存すると変更が反映されます。</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>QR コードの有効期限が切れました。再度スキャンしてください。</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>{0} にログインして許可されたアカウント情報を読み取ります</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>確認後にのみ自分のオンラインプレイリストに曲を追加します</value></data>
 </root>

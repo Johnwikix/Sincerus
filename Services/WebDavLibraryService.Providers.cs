@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using System.IO;
 using WinUIMusicPlayer.Helper;
 using Microsoft.Extensions.Logging;
@@ -158,10 +159,18 @@ public sealed partial class WebDavLibraryService
         IReadOnlyDictionary<string, string>? secretsOverride = null)
     {
         var config = SourceConfigJson.ParseStringMap(source.ProviderConfigJson);
+        SourceAccountGrant? grant = null;
+        if (descriptor.Permissions.Account is { } account && !config.ContainsKey("@signedOut") &&
+            config.TryGetValue(account.IdentityField, out string? identity) && !string.IsNullOrEmpty(identity))
+        {
+            secretsOverride ??= ReadPluginSecrets(source);
+            if (secretsOverride.TryGetValue(account.Slot, out string? value) && !string.IsNullOrEmpty(value))
+                grant = new SourceAccountGrant(identity, value);
+        }
         var secrets = OnlineAccountPolicy.ContextSecrets(descriptor, secretsOverride, () => ReadPluginSecrets(source));
         string deviceId = string.IsNullOrWhiteSpace(source.CredentialKey) ? "default" : source.CredentialKey;
         string locale = AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name;
-        return new SourceConnectionContext(source, config, secrets, deviceId, locale);
+        return new SourceConnectionContext(source, config, secrets, deviceId, locale) { AccountGrant = grant };
     }
 
     private void OnPluginsReloaded(IReadOnlySet<string> providerIds)
@@ -190,25 +199,37 @@ public sealed partial class WebDavLibraryService
             Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>>? cachedOpener = null;
             IMusicSourceProvider? cachedProvider = null;
             var openerGate = new object();
+            string? initialPreference = GetPreferredOnlineQuality?.Invoke();
+            if (initialPreference == OnlineAudioQuality.Auto) initialPreference = null;
             return (start, end, foreground, token) =>
             {
                 var provider = ResolvePluginProvider(source);
                 Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> opener;
                 lock (openerGate)
                 {
-                    if (cachedOpener is null || !ReferenceEquals(cachedProvider, provider))
+                    if (cachedOpener is not null && !ReferenceEquals(cachedProvider, provider))
+                        throw new WebDavException("ResourceChanged");
+                    if (cachedOpener is null)
                     {
                         cachedProvider = provider;
                         if (provider is IOnDemandSourceProvider onDemand && provider.Descriptor.CatalogMode == SourceCatalogMode.OnDemand)
                         {
                             CatalogSession? latestSession = null;
+                            var supportedQualities = provider.Descriptor.Capabilities.EffectiveOnDemand.EffectiveQualities;
                             var expiring = ExpiringStreamOpener.ForStoredTrack(source, track,
-                                () => GetPreferredOnlineQuality?.Invoke(),
+                                () => initialPreference,
                                 async (externalId, quality, metadata, reason, ct) =>
                                 {
                                     var session = await ConnectPluginAsync(source, provider, ct).ConfigureAwait(false);
                                     Volatile.Write(ref latestSession, session);
-                                    return await onDemand.ResolveStreamAsync(session, externalId, quality, metadata, reason, ct).ConfigureAwait(false);
+                                    if (reason == "expired")
+                                        return await onDemand.ResolveStreamAsync(session, externalId, quality, metadata, reason, ct)
+                                            .ConfigureAwait(false);
+                                    var (resolved, _) = await OnlineQualityFallback.ResolveStreamAsync(
+                                        supportedQualities, quality, isLiveStream: false,
+                                        (candidate, innerCt) => onDemand.ResolveStreamAsync(session, externalId, candidate, metadata, reason, innerCt),
+                                        ct).ConfigureAwait(false);
+                                    return resolved;
                                 },
                                 (media, s, e, fg, ct) =>
                                 {
@@ -408,7 +429,12 @@ public sealed partial class WebDavLibraryService
         if (allowReusePrevious && TryReadPluginSecrets(previous!) is { } saved)
         {
             foreach (var pair in saved)
+            {
+                if (descriptor.Permissions.Account is { } account && pair.Key != account.Slot &&
+                    !descriptor.ConfigFields.Any(f => f.Type == SourceConfigFieldType.Secret && f.Key == pair.Key))
+                    continue;
                 if (!string.IsNullOrEmpty(pair.Value)) merged[pair.Key] = pair.Value;
+            }
         }
 
         if (secretsOverride is not null)
@@ -418,7 +444,7 @@ public sealed partial class WebDavLibraryService
                 if (string.IsNullOrWhiteSpace(pair.Key)) continue;
                 if (string.IsNullOrEmpty(pair.Value))
                 {
-                    if (!allowReusePrevious) merged.Remove(pair.Key);
+                    if (!allowReusePrevious || pair.Key == descriptor.Permissions.Account?.Slot) merged.Remove(pair.Key);
                 }
                 else
                 {
