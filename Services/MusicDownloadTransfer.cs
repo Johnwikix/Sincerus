@@ -22,7 +22,8 @@ internal static class MusicDownloadTransfer
         IReadOnlyList<string> qualities, string requested, string folder, string title,
         Func<string, CancellationToken, Task<ResolvedMediaStream?>> resolve,
         Func<ResolvedMediaStream, CancellationToken, Task<WebDavResponse>> open,
-        Func<CancellationToken, Task> verify, IProgress<MusicDownloadProgress> progress, CancellationToken token)
+        Func<CancellationToken, Task> verify, IProgress<MusicDownloadProgress> progress, CancellationToken token,
+        Func<string, ResolvedMediaStream, CancellationToken, Task>? finalize = null)
     {
         if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) throw new DirectoryNotFoundException();
         int first = 0;
@@ -58,16 +59,8 @@ internal static class MusicDownloadTransfer
                     await Task.Delay(350, token).ConfigureAwait(false);
                     continue;
                 }
-                await using (response.ConfigureAwait(false))
-                {
-                    var headers = response.Message.Content.Headers;
-                    if (response.Message.StatusCode != HttpStatusCode.OK || headers.ContentRange is not null ||
-                        headers.ContentLength is 0 or > MaxBytes ||
-                        media.Length > 0 && headers.ContentLength is long size && size != media.Length) throw Invalid();
-                    long? total = media.Length > 0 ? media.Length : headers.ContentLength;
-                    return await WriteAsync(response.Stream, folder, title, media.Extension, quality, total,
-                        verify, progress, token).ConfigureAwait(false);
-                }
+                return await WriteAsync(response, media, folder, title, quality, verify, progress, finalize, token)
+                    .ConfigureAwait(false);
             }
         }
         throw new WebDavException("DownloadUnavailable");
@@ -80,6 +73,9 @@ internal static class MusicDownloadTransfer
         "ape" or "wv" or "dsf" or "dff" or "wma";
 
     // Error pages, playlists and JSON sometimes arrive with a 200 response.
+    internal static bool HasValidAudioHeader(ReadOnlySpan<byte> bytes, string extension) =>
+        bytes.Length >= 12 && AudioHeader(bytes, extension);
+
     private static bool AudioHeader(ReadOnlySpan<byte> bytes, string extension) => extension switch
     {
         "flac" => bytes.StartsWith("fLaC"u8) || bytes.StartsWith("ID3"u8),
@@ -96,43 +92,68 @@ internal static class MusicDownloadTransfer
         _ => false
     };
 
-    private static async Task<MusicDownloadResult> WriteAsync(Stream input, string folder, string title,
-        string extension, string quality, long? total, Func<CancellationToken, Task> verify,
-        IProgress<MusicDownloadProgress> progress, CancellationToken token)
+    private static async Task<MusicDownloadResult> WriteAsync(WebDavResponse response, ResolvedMediaStream media,
+        string folder, string title, string quality, Func<CancellationToken, Task> verify,
+        IProgress<MusicDownloadProgress> progress, Func<string, ResolvedMediaStream, CancellationToken, Task>? finalize,
+        CancellationToken token)
     {
         string temp = Path.Combine(folder, $".sincerus-{Guid.NewGuid():N}.part");
+        string extension = media.Extension;
         bool owned = false;
-        var buffer = ArrayPool<byte>.Shared.Rent(65536);
         try
         {
-            long written = 0;
-            await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (response.ConfigureAwait(false))
             {
-                owned = true;
-                using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
-                long last = Environment.TickCount64;
-                for (;;)
+                var headers = response.Message.Content.Headers;
+                if (response.Message.StatusCode != HttpStatusCode.OK || headers.ContentRange is not null ||
+                    headers.ContentLength is 0 or > MaxBytes ||
+                    media.Length > 0 && headers.ContentLength is long size && size != media.Length) throw Invalid();
+                long? total = media.Length > 0 ? media.Length : headers.ContentLength;
+
+                var buffer = ArrayPool<byte>.Shared.Rent(65536);
+                try
                 {
-                    idle.CancelAfter(TimeSpan.FromSeconds(30));
-                    int count = await input.ReadAtLeastAsync(buffer.AsMemory(0, 65536), 12,
-                        throwOnEndOfStream: false, idle.Token).ConfigureAwait(false);
-                    idle.CancelAfter(Timeout.Infinite);
-                    if (count == 0) break;
-                    if (written == 0 && (count < 12 || !AudioHeader(buffer.AsSpan(0, count), extension))) throw Invalid();
-                    written += count;
-                    if (written > MaxBytes || written > total) throw Invalid();
-                    await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
-                    long now = Environment.TickCount64;
-                    if (now - last < 120) continue;
-                    last = now;
-                    progress.Report(new(written, total, quality));
+                    long written = 0;
+                    await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write,
+                        FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                    {
+                        owned = true;
+                        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        long last = Environment.TickCount64;
+                        for (;;)
+                        {
+                            idle.CancelAfter(TimeSpan.FromSeconds(30));
+                            int count = await response.Stream.ReadAtLeastAsync(buffer.AsMemory(0, 65536), 12,
+                                throwOnEndOfStream: false, idle.Token).ConfigureAwait(false);
+                            idle.CancelAfter(Timeout.Infinite);
+                            if (count == 0) break;
+                            if (written == 0 && (count < 12 || !AudioHeader(buffer.AsSpan(0, count), extension))) throw Invalid();
+                            written += count;
+                            if (written > MaxBytes || written > total) throw Invalid();
+                            await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+                            long now = Environment.TickCount64;
+                            if (now - last < 120) continue;
+                            last = now;
+                            progress.Report(new(written, total, quality));
+                        }
+                        if (written < 12 || total.HasValue && written != total.Value) throw Invalid();
+                        await output.FlushAsync(token).ConfigureAwait(false);
+                        progress.Report(new(written, total, quality));
+                    }
                 }
-                if (written < 12 || total.HasValue && written != total.Value) throw Invalid();
-                await output.FlushAsync(token).ConfigureAwait(false);
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
             }
 
             await verify(token).ConfigureAwait(false);
+            if (finalize is not null)
+            {
+                await finalize(temp, media, token).ConfigureAwait(false);
+                await verify(token).ConfigureAwait(false);
+            }
+
             string name = SafeName(title);
             for (int index = 1; index <= 999; ++index)
             {
@@ -148,7 +169,6 @@ internal static class MusicDownloadTransfer
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
             if (owned) File.Delete(temp);
         }
     }

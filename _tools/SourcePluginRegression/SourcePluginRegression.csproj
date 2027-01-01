@@ -16,7 +16,9 @@
     <PackageReference Include="Serilog" Version="4.4.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageReference Include="z440.atl.core" Version="7.20.1" />
     <Compile Include="../../Services/ApplicationLogging.cs" />
+    <Compile Include="../../Services/MusicDownloadTagWriter.cs" />
     <Compile Include="../../Services/MusicDownloadTransfer.cs" />
     <Compile Include="../../Model/WebDavSource.cs;../../Model/OnlineAudioQuality.cs" />
     <Compile Include="../../Services/MusicActions/Contracts.cs" />

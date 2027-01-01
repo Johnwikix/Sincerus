@@ -637,6 +637,11 @@ internal sealed class JintMusicSourceProvider(
             throw new WebDavException("InvalidDirectoryResponse");
 
         var media = MapMediaStream(dto, plugin.ConnectionContext.Source.BaseUri);
+        if (dto.Tags is not null)
+        {
+            var mappedTags = MapDownloadTags(dto.Tags);
+            if (!mappedTags.IsEmpty) media = media with { DownloadTags = mappedTags };
+        }
         if (media.Method != "GET" || media.Extension is "" or "m3u" or "m3u8" ||
             !dto.Extension.AsSpan(dto.Extension.StartsWith('.') ? 1 : 0).Equals(media.Extension, StringComparison.OrdinalIgnoreCase) ||
             media.Extension.AsSpan().ContainsAnyExcept("abcdefghijklmnopqrstuvwxyz0123456789") ||
@@ -905,8 +910,53 @@ internal sealed class JintMusicSourceProvider(
             Codec: ClampText(item.Codec, 32),
             HomepageUrl: homepageUrl,
             ExtraMetaJson: extraMeta,
-            TrackCount: Math.Max(0, item.TrackCount));
+            TrackCount: Math.Max(0, item.TrackCount))
+        {
+            AlbumArtist = ClampSingleLine(item.AlbumArtist, MaxFieldChars),
+            Genre = ClampSingleLine(item.Genre, MaxFieldChars),
+            TrackNumber = ClampPositive(item.TrackNumber, 9999),
+            DiscNumber = ClampPositive(item.DiscNumber, 999),
+            Year = ClampYear(item.Year)
+        };
     }
+
+    private static DownloadTrackTags MapDownloadTags(PluginDownloadTagsDto dto)
+    {
+        string lyrics = (dto.Lyrics ?? string.Empty).Trim();
+        if (lyrics.Length > 512 * 1024) lyrics = string.Empty;
+        return new(
+            Title: ClampSingleLine(dto.Title, MaxFieldChars),
+            Artist: ClampSingleLine(dto.Artist, MaxFieldChars),
+            Album: ClampSingleLine(dto.Album, MaxFieldChars),
+            AlbumArtist: ClampSingleLine(dto.AlbumArtist, MaxFieldChars),
+            Genre: ClampSingleLine(dto.Genre, MaxFieldChars),
+            TrackNumber: ClampPositive(dto.TrackNumber, 9999),
+            DiscNumber: ClampPositive(dto.DiscNumber, 999),
+            Year: ClampYear(dto.Year),
+            CoverId: ClampSingleLine(dto.CoverId, MaxUrlChars),
+            Lyrics: lyrics);
+    }
+
+    private static string ClampSingleLine(string? value, int maxLength)
+    {
+        string text = ClampText(value, maxLength);
+        if (text.Length == 0) return string.Empty;
+        foreach (char c in text)
+        {
+            if (char.IsControl(c))
+            {
+                var buffer = new char[text.Length];
+                int n = 0;
+                foreach (char ch in text)
+                    if (!char.IsControl(ch)) buffer[n++] = ch;
+                return new string(buffer, 0, n).Trim();
+            }
+        }
+        return text;
+    }
+
+    private static int ClampPositive(int value, int max) => value > 0 && value <= max ? value : 0;
+    private static int ClampYear(int value) => value is >= 1000 and <= 9999 ? value : 0;
 
     private static string ClampText(string? value, int maxLength)
     {

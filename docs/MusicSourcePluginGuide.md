@@ -190,6 +190,7 @@ Media = {url, method?, headers?:Record<string,string>, canSeek?:bool, length?:in
 Page = {title?, items?:OnDemandItem[], sections?:OnDemandSection[], nextCursor?, totalHint?:int}
 OnDemandSection = {id?, title?, style?, items:OnDemandItem[], moreNodeId?}
 OnDemandItem = {id, kind, title?, subtitle?, artist?, artists?:string[], album?, albumId?,
+  albumArtist?, genre?, trackNumber?:int, discNumber?:int, year?:int,
   durationMs?:number, coverId?, coverUrl?, isPlayable?:bool, isLiveStream?:bool,
   qualities?:string[], badges?:string[], tags?:string[], bitRate?:int, codec?,
   homepageUrl?, extraMeta?, trackCount?:int, artistLinks?:{id,name}[], details?:object}
@@ -205,13 +206,13 @@ OnDemandItem = {id, kind, title?, subtitle?, artist?, artists?:string[], album?,
 `tree`、`catalog`、`ondemand` 来源可在清单中声明 `capabilities.download: true`，并同时导出以下两个函数。默认关闭。纯 `resolver` 或缺少任一导出的插件声明下载会被拒绝。两次调用均通过后台通道传入当前会话、`input.trackId`、`input.path` 和 `input.reason === "download"`。
 
 - `getDownloadOptions(ctx, input)` 按从高到低返回可下载的档位，例如 `["flac24bit", "flac", "320k", "128k"]`。最多 16 档，每档 1–24 个字符，无首尾空白或控制字符，忽略大小写后若有重复，整组报 `InvalidDirectoryResponse`，不会保留首项。只有原文件时返回 `["original"]`，不可下载时返回 `[]`。下载弹窗会默认选中与当前全局在线播放音质匹配的档位。
-- `resolveDownload(ctx, input)` 按 `input.preferredQuality` 返回完整音频文件的 GET 下载信息。例如 `{ id: input.trackId, quality: input.preferredQuality, extension: "flac", url, length }`。前两项必须与请求完全相符，扩展名应来自实际文件。可使用媒体请求允许的请求头和重定向。禁止返回直播、HLS、试听或其他歌曲。
+- `resolveDownload(ctx, input)` 按 `input.preferredQuality` 返回完整音频文件的 GET 下载信息。例如 `{ id: input.trackId, quality: input.preferredQuality, extension: "flac", url, length, tags? }`。前两项必须与请求完全相符，扩展名应来自实际文件。可选 `tags` 对象可提供 `title`、`artist`、`album`、`albumArtist`、`genre`、`trackNumber`、`discNumber`、`year`、`coverId`、`lyrics` 覆盖下载写入的音乐标签。可使用媒体请求允许的请求头和重定向。禁止返回直播、HLS、试听或其他歌曲。
 - 仅当当前档不可用但仍允许尝试下一档时，显式返回 `null`。鉴权、授权、网络或数据错误必须抛出异常或调用 `ctx.fail(...)`，不能返回 `null`。
 - [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。[LX · 酷我音乐示例](SourcePluginSamples/lx-online/source.js) 复用其播放接口提供 `320k`/`128k` 下载并在单档不可用时自动降档。仅下载自己有权保存的文件。
 
 返回 `undefined`（包括漏写 return）视为 `InvalidDirectoryResponse`，抛错也终止下载。仅 `null` 允许从选中档开始沿选项数组向后尝试。`id` 和 `quality` 均逐字符匹配，含大小写。允许的 15 种扩展名为 `mp3 flac m4a aac wav aiff aif ogg oga opus ape wv dsf dff wma`。每个描述仅能在原会话消费一次。已过期或打开时遇到 410/502/503/504 最多重新解析同档一次。
 
-整文件 GET 不发 Range，必须 HTTP 200 且无 `Content-Range`。文件非空且最多 4 GiB，已知的声明长度、响应长度与实际字节数须一致。宿主读取文件头前 12 字节校验对应格式魔数，通过后才提交文件，不自动写标签或歌词。返回流式页面、错误 JSON 或虚报格式都会失败。
+整文件 GET 不发 Range，必须 HTTP 200 且无 `Content-Range`。文件非空且最多 4 GiB，已知的声明长度、响应长度与实际字节数须一致。宿主读取文件头前 12 字节校验对应格式魔数，通过后才提交文件。对于 `ondemand` 来源（或显式返回 `resolveDownload.tags` 的下载），宿主在提交文件前会结合曲目信息、可选 `getTrack` / 专辑详情、封面及歌词在临时副本上写入音乐标签（标题、艺术家、专辑、专辑艺术家、流派、音轨号、碟号、年份、内嵌封面与歌词），仅写入非空字段并保留文件已有其他标签，失败或不支持的容器回退保留原音频文件；`tree` 目录来源（如 OpenList）未显式返回 `tags` 时保持原文件字节不变。返回流式页面、错误 JSON 或虚报格式都会失败。
 
 宿主在 `Plugins/Sources/.state/downloads/plugin-<插件 ID>-v1/` 下保存该插件上次选择的目录和下载记录。下载记录按来源配置及曲目标识隔离，同一首歌多次下载时使用最近一次成功保存的文件。路径不会传给脚本，下载操作也不会写入播放器曲库。更新脚本时请保留 `.state`。清除这些记录不会删除已下载的音频文件。
 

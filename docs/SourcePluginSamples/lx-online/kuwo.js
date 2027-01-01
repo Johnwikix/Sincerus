@@ -26,6 +26,20 @@ function count(value) {
   return Number.isInteger(n) && n >= 0 && n <= 2147483647 ? n : undefined;
 }
 
+function positiveInt(value, max) {
+  const n = count(value);
+  return n != null && n >= 1 && n <= max ? n : undefined;
+}
+
+function yearOf(value) {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 2999) return value;
+  if (typeof value !== "string") return undefined;
+  const match = /^\s*(\d{4})(?:[-/.]|$)/.exec(value);
+  if (!match) return undefined;
+  const n = Number(match[1]);
+  return n >= 1000 && n <= 2999 ? n : undefined;
+}
+
 function text(value, limit = 512) {
   if (typeof value !== "string") return "";
   return value.replace(/<br\s*\/?>/gi, " ").replace(/<[^<>]*>/g, "").replace(/&quot;/g, '"')
@@ -63,7 +77,7 @@ function hasVip(t) {
     enabled(t.isListenFee ?? pay.listen_fragment);
 }
 
-function track(t) {
+function track(t, defaults) {
   const raw = t?.musicrid || t?.MUSICRID || t?.rid || t?.id;
   const id = numberId(typeof raw === "string" ? raw.replace(/^MUSIC_/, "") : raw);
   const title = text(t?.name || t?.SONGNAME || t?.songname || t?.NAME);
@@ -71,7 +85,10 @@ function track(t) {
   if (!id || !title || online === false || online === 0 || online === "0") return null;
   const artist = text(t.artist || t.ARTIST);
   const seconds = count(t.duration ?? t.DURATION) || 0;
-  return {
+  const albumArtist = text(t.albumArtist || defaults?.albumArtist);
+  const trackNumber = positiveInt(t.track ?? t.TRACK, 9999);
+  const year = yearOf(t.releaseDate || t.releasedate || t.DATE) ?? defaults?.year;
+  const item = {
     id: "kw:" + id, kind: "track", title, artist, subtitle: artist,
     album: text(t.album || t.ALBUM || t.falbum || t.FALBUM),
     albumId: numberId(t.albumid || t.ALBUMID || t.albumId),
@@ -81,6 +98,10 @@ function track(t) {
     isPlayable: true, qualities: ["128k", "320k"], codec: "mp3",
     extraMeta: JSON.stringify({ lx: { source: "kw", id } })
   };
+  if (albumArtist) item.albumArtist = albumArtist;
+  if (trackNumber) item.trackNumber = trackNumber;
+  if (year) item.year = year;
+  return item;
 }
 
 function album(a) {
@@ -88,11 +109,14 @@ function album(a) {
   const title = text(a?.album || a?.name || a?.title);
   if (!id || !title) return null;
   const artist = text(a.artist);
-  return {
+  const year = yearOf(a.releaseDate);
+  const item = {
     id, kind: "album", title, artist, subtitle: artist, isPlayable: false,
     trackCount: count(a.total ?? a.musiccnt) || 0,
     coverId: cover(a.hts_img) || cover(a.pic) || cover(a.img)
   };
+  if (year) item.year = year;
+  return item;
 }
 
 function release(a) {
@@ -153,7 +177,7 @@ export async function searchPage(ctx, kind, query, page, size) {
     "&cluster=0&strategy=2012&encoding=utf8&rformat=json&mobi=1&issubtitle=1" +
     "&pn=" + page + "&rn=" + size + "&all=" + encodeURIComponent(query));
   const rows = kind === "album" ? data.albumlist || data.abslist : data.abslist;
-  const convert = kind === "artist" ? row => artist(ctx, row) : { track, album, playlist }[kind];
+  const convert = kind === "artist" ? row => artist(ctx, row) : { track: row => track(row), album, playlist }[kind];
   return result(ctx, rows, convert, page, size, data.TOTAL ?? data.total);
 }
 
@@ -184,7 +208,7 @@ function paging(page, size) {
 
 async function chartPage(ctx, id, page, size) {
   const data = await details(ctx, "bang/bang/musicList?bangId=" + id + paging(page, size));
-  return result(ctx, data.musicList, track, page, size, data.num);
+  return result(ctx, data.musicList, row => track(row), page, size, data.num);
 }
 
 async function charts(ctx, page, size) {
@@ -305,7 +329,10 @@ export async function collection(ctx, input) {
     meta.details = albumDetails(ctx, data, meta);
     rows = data.musicList;
   }
-  const { items, nextCursor } = result(ctx, rows, track, page, size, data.total);
+  const convert = input.kind === "album"
+    ? row => track(row, { albumArtist: meta.artist, year: meta.year })
+    : row => track(row);
+  const { items, nextCursor } = result(ctx, rows, convert, page, size, data.total);
   return { meta, tracks: items, nextCursor };
 }
 

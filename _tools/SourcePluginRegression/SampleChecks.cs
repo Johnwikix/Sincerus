@@ -213,7 +213,7 @@ internal static class SampleChecks
         };
         const logs = [];
         const log = message => logs.push(String(message));
-        const song = {musicrid:"MUSIC_42",name:"Rain",artist:"Forest",artistid:3,albumid:7,web_albumpic_short:"120/sky.jpg",
+        const song = {musicrid:"MUSIC_42",name:"Rain",artist:"Forest",artistid:3,albumid:7,track:4,releaseDate:"2023-01-01",web_albumpic_short:"120/sky.jpg",
           isListenFee:true,payInfo:{feeType:{vip:"1"}}};
         const artist = {id:3,name:"Forest",musicNum:25,albumNum:11,country:"CN",pic300:"300/forest.jpg",info:"<b>Biography</b>"};
         const album = {albumid:7,name:"Sky",artist:"Forest",artistid:3,pic:"500/sky.jpg",
@@ -286,6 +286,10 @@ internal static class SampleChecks
           const input = {kind,collectionId:hit.id,pageSize:10};
           const group = await plugin.getCollection(ctx,input);
           assert(group.meta.id === hit.id && group.tracks[0].id === "kw:42", kind);
+          if (kind === "album") {
+            assert(group.meta.year === 2023 && group.tracks[0].albumArtist === "Forest" &&
+              group.tracks[0].trackNumber === 4 && group.tracks[0].year === 2023, "album tag metadata");
+          }
           assert(group.tracks[0].badges?.includes("VIP") && group.tracks[0].isPlayable, "collection VIP " + kind);
           details[kind] = group.meta.details;
           await plugin.getCollection(ctx,{...input,pageSize:20,cursor:group.nextCursor});
@@ -307,7 +311,8 @@ internal static class SampleChecks
         const terms = await plugin.suggest(ctx,{kind:"playlist",query:"Rain",limit:5});
         assert(terms.items[0] === "Rain", "playlist suggestion");
         const found = await plugin.getTrack(ctx,{trackId:"kw:42"});
-        assert(found.albumId === "7" && found.artistLinks[0].id === "3" && found.artistLinks[0].name === "Forest", "track links");
+        assert(found.albumId === "7" && found.trackNumber === 4 && found.year === 2023 &&
+          found.artistLinks[0].id === "3" && found.artistLinks[0].name === "Forest", "track links and tags");
         const search = {kind:"track",query:"Rain",pageSize:50};
         const hits = await plugin.search(ctx,search);
         assert(hits.totalHint === 50 && hits.nextCursor === "1:30" && hits.items.length === 5, "track search");

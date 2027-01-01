@@ -230,6 +230,50 @@ public sealed record RemoteTreeEntry(
     DateTimeOffset? Modified,
     string CoverHint = "");
 
+public sealed record DownloadTrackTags(
+    string Title = "",
+    string Artist = "",
+    string Album = "",
+    string AlbumArtist = "",
+    string Genre = "",
+    int TrackNumber = 0,
+    int DiscNumber = 0,
+    int Year = 0,
+    string CoverId = "",
+    string Lyrics = "")
+{
+    public bool IsEmpty =>
+        string.IsNullOrWhiteSpace(Title) &&
+        string.IsNullOrWhiteSpace(Artist) &&
+        string.IsNullOrWhiteSpace(Album) &&
+        string.IsNullOrWhiteSpace(AlbumArtist) &&
+        string.IsNullOrWhiteSpace(Genre) &&
+        TrackNumber <= 0 &&
+        DiscNumber <= 0 &&
+        Year <= 0 &&
+        string.IsNullOrWhiteSpace(CoverId) &&
+        string.IsNullOrWhiteSpace(Lyrics);
+
+    public DownloadTrackTags MergeWith(DownloadTrackTags? higher)
+    {
+        if (higher is null || higher.IsEmpty) return this;
+        return new(
+            Title: Prefer(higher.Title, Title),
+            Artist: Prefer(higher.Artist, Artist),
+            Album: Prefer(higher.Album, Album),
+            AlbumArtist: Prefer(higher.AlbumArtist, AlbumArtist),
+            Genre: Prefer(higher.Genre, Genre),
+            TrackNumber: higher.TrackNumber > 0 ? higher.TrackNumber : TrackNumber,
+            DiscNumber: higher.DiscNumber > 0 ? higher.DiscNumber : DiscNumber,
+            Year: higher.Year > 0 ? higher.Year : Year,
+            CoverId: Prefer(higher.CoverId, CoverId),
+            Lyrics: Prefer(higher.Lyrics, Lyrics));
+    }
+
+    private static string Prefer(string primary, string fallback) =>
+        string.IsNullOrWhiteSpace(primary) ? fallback : primary;
+}
+
 public sealed record ResolvedMediaStream(
     Uri Url,
     string Method,
@@ -245,6 +289,8 @@ public sealed record ResolvedMediaStream(
     string Quality = "",
     bool IsHls = false)
 {
+    public DownloadTrackTags? DownloadTags { get; init; }
+
     internal static bool IsHlsMime(string? value) =>
         value?.Split(';', 2)[0].Trim().ToLowerInvariant() is "application/vnd.apple.mpegurl" or
             "application/x-mpegurl" or "audio/mpegurl" or "audio/x-mpegurl" or "application/mpegurl";
@@ -294,6 +340,11 @@ public sealed record OnDemandItem(
 {
     public IReadOnlyDictionary<string, string>? ArtistLinks { get; init; }
     public CollectionDetails? Details { get; init; }
+    public string AlbumArtist { get; init; } = "";
+    public string Genre { get; init; } = "";
+    public int TrackNumber { get; init; }
+    public int DiscNumber { get; init; }
+    public int Year { get; init; }
 }
 
 public sealed record CollectionDetails(string Facts, string Description, string ArtistId, string ArtistName,

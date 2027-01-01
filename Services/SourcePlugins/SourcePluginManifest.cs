@@ -526,10 +526,46 @@ internal sealed class PluginCatalogPageDto
     public string? NextCursor { get; set; }
 }
 
+internal sealed class PluginDownloadTagsDto
+{
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("artist")]
+    public string? Artist { get; set; }
+
+    [JsonPropertyName("album")]
+    public string? Album { get; set; }
+
+    [JsonPropertyName("albumArtist")]
+    public string? AlbumArtist { get; set; }
+
+    [JsonPropertyName("genre")]
+    public string? Genre { get; set; }
+
+    [JsonPropertyName("trackNumber")]
+    public int TrackNumber { get; set; }
+
+    [JsonPropertyName("discNumber")]
+    public int DiscNumber { get; set; }
+
+    [JsonPropertyName("year")]
+    public int Year { get; set; }
+
+    [JsonPropertyName("coverId")]
+    public string? CoverId { get; set; }
+
+    [JsonPropertyName("lyrics")]
+    public string? Lyrics { get; set; }
+}
+
 internal sealed class PluginDownloadDto : PluginMediaStreamDto
 {
     [JsonPropertyName("id")]
     public string? Id { get; set; }
+
+    [JsonPropertyName("tags")]
+    public PluginDownloadTagsDto? Tags { get; set; }
 }
 
 internal class PluginMediaStreamDto
@@ -659,6 +695,21 @@ internal sealed class PluginOnDemandItemDto
 
     [JsonPropertyName("trackCount")]
     public int TrackCount { get; set; }
+
+    [JsonPropertyName("albumArtist")]
+    public string? AlbumArtist { get; set; }
+
+    [JsonPropertyName("genre")]
+    public string? Genre { get; set; }
+
+    [JsonPropertyName("trackNumber")]
+    public int TrackNumber { get; set; }
+
+    [JsonPropertyName("discNumber")]
+    public int DiscNumber { get; set; }
+
+    [JsonPropertyName("year")]
+    public int Year { get; set; }
 }
 
 internal sealed class PluginOnDemandSectionDto
@@ -727,6 +778,7 @@ internal sealed class PluginOnDemandCollectionDto
 [JsonSerializable(typeof(PluginTreePageDto))]
 [JsonSerializable(typeof(PluginCatalogPageDto))]
 [JsonSerializable(typeof(PluginMediaStreamDto))]
+[JsonSerializable(typeof(PluginDownloadTagsDto))]
 [JsonSerializable(typeof(PluginDownloadDto))]
 [JsonSerializable(typeof(PluginLyricsResultDto))]
 [JsonSerializable(typeof(PluginOnDemandItemDto))]

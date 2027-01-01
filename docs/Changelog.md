@@ -1,3 +1,9 @@
+## 2027-01-01 在线音源下载自动写入音乐标签、封面与歌词
+
+- `Services/RemoteSources/MusicSourceModels.cs`、`Services/SourcePlugins/SourcePluginManifest.cs`、`JintMusicSourceProvider.cs`、`OnlineTrackProjection.cs`、`MusicDatabaseService.OnDemand.cs` 扩展点播条目与 `resolveDownload.tags` 的可选标签字段（专辑艺术家、流派、音轨号、碟号、年份、封面与歌词）。
+- `Services/MusicDownloadTagWriter.cs`、`MusicDownloadTransfer.cs`、`MusicDownloadBackend.cs` 在提交 `ondemand`（或显式提供 `tags`）下载前，自动合并曲目/`getTrack`/专辑详情、封面与歌词并通过 ATL 原子写入音频标签，保留 `tree` 来源（如 OpenList）原始文件不变，并由 `PluginDownloadStore` 记录写标后的文件大小与时间戳。
+- `docs/SourcePluginSamples/lx-online/kuwo.js` 补全 `trackNumber`、`year` 与专辑 `albumArtist` 提取；更新 `docs/MusicSourcePluginGuide.md` 与 `_tools/SourcePluginRegression` 回归用例。
+
 ## 2027-01-01 修复发现页插件插画显示为占位图
 
 - `MusicSourcePluginService.cs` 启用和重新加载来源时保留扫描阶段校验的本地封面资源表。
