@@ -1,3 +1,8 @@
+## 2027-01-01 修复账号读取接口因上游嵌套重复 JSON 键失败
+
+- `Services/SourcePlugins/AccountApi.cs`、`SourceAccountProfile.cs`、`AccountProjection.cs`、`AccountPlaylistPicker.cs` 放宽账号读取响应的整树重复键解析，改为对状态码、身份/归属、订阅状态、写入回执与投影输出逐项执行唯一性/去重校验，避免上游非关键字段重复键（如网易云 `updateFrequency`）导致个性化推荐回退。
+- `_tools/SourcePluginRegression/SourceAccountChecks.cs` 补充嵌套重复键兼容与状态码/身份重复键拒绝回归用例。
+
 ## 2027-01-01 修复下载写标中断清理、封底保留与歌词插件限流
 
 - `MusicDownloadTagWriter.cs` 在复制中断时清理本次创建的暂存文件，替换正面封面时保留其他图片，跳过不可写文件的元数据请求，隔离内嵌歌词解析失败。

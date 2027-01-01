@@ -35,7 +35,7 @@ internal sealed partial class SourceAccountProfile
 
     internal int Code(JsonElement root)
     {
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(Spec.Code, out var code) ||
+        if (!TryPropertyUnique(root, Spec.Code, out var code, out _) ||
             code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out int value))
             throw new WebDavException("InvalidDirectoryResponse");
         if (Spec.Blocked.Contains(value)) throw new WebDavException("PluginHostBlocked");
@@ -183,7 +183,9 @@ internal sealed class AccountApi(SourceAccountProfile profile, SourceAccountGran
             string text = await HostHttpProxy.ReadApiTextAsync(response.Content, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             RejectCredentialEcho(text);
-            using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            // Some upstream APIs emit duplicate keys in unused nested objects (e.g. updateFrequency).
+            // Enforce uniqueness on status code, identity, receipt and projected fields instead of failing the whole payload.
+            using var doc = JsonDocument.Parse(text);
             var root = doc.RootElement;
             int code = profile.Code(root);
             if (Spec.Expired.Contains(code)) throw new WebDavException("AuthenticationFailed");
@@ -238,10 +240,15 @@ internal sealed class AccountApi(SourceAccountProfile profile, SourceAccountGran
         if (code == playlist.Duplicate) throw new WebDavException("PlaylistDuplicate");
         if (Spec.Expired.Contains(code)) throw new WebDavException("AuthenticationFailed");
         if (code != Spec.Success) throw new WebDavException("PlaylistRejected");
-        if (root.TryGetProperty(playlist.SuccessFlag, out var result) && result.ValueKind != JsonValueKind.True)
+        bool hasResult = TryPropertyUnique(root, playlist.SuccessFlag, out var result, out bool resultDup);
+        if (resultDup || (hasResult && result.ValueKind != JsonValueKind.True))
             throw new JsonException();
         foreach (var name in playlist.Receipts)
-            if (root.TryGetProperty(name, out var child) && child.ValueKind != JsonValueKind.Null)
+        {
+            bool hasChild = TryPropertyUnique(root, name, out var child, out bool childDup);
+            if (childDup) throw new JsonException();
+            if (hasChild && child.ValueKind != JsonValueKind.Null)
                 CheckReceipt(child, depth + 1);
+        }
     }
 }

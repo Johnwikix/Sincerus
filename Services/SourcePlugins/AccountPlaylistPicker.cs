@@ -51,15 +51,17 @@ internal sealed class AccountPlaylistPicker(AccountApi api, string track, Func<C
         var choices = new Queue<NativePlaylistChoice>();
         foreach (var row in rows.EnumerateArray())
         {
+            bool hasSubscribed = TryAtUnique(row, _spec.Subscribed, out var subscribed, out bool subscribedDup);
             if (ReadId(row, _spec.Owners) != api.Identity ||
-                At(row, _spec.Subscribed).ValueKind is not (JsonValueKind.False or JsonValueKind.Undefined) ||
+                subscribedDup || (hasSubscribed && subscribed.ValueKind != JsonValueKind.False) ||
                 ReadId(row, _spec.Ids) is not { Length: > 0 } id ||
                 Name(row) is not { Length: > 0 } name) continue;
             choices.Enqueue(new(id, name));
         }
-        var more = At(body.RootElement, _spec.More);
+        bool hasMore = TryAtUnique(body.RootElement, _spec.More, out var more, out bool moreDup);
+        if (moreDup) throw new JsonException();
         int count = rows.GetArrayLength();
-        return new(choices, count, more.ValueKind == JsonValueKind.Undefined ? count == _spec.PageSize : more.ValueKind == JsonValueKind.True);
+        return new(choices, count, !hasMore ? count == _spec.PageSize : more.ValueKind == JsonValueKind.True);
     }
 
     public async Task<NativePlaylistPage> LoadAsync(int offset, CancellationToken token)

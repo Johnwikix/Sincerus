@@ -154,12 +154,44 @@ internal sealed partial class SourceAccountProfile : ISourceAccount
         catch (JsonException) { return false; }
     }
 
-    internal static JsonElement At(JsonElement value, string path)
+    internal static bool TryPropertyUnique(JsonElement obj, string name, out JsonElement value, out bool duplicated)
     {
-        foreach (string part in path.Split('.'))
-            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(part, out value)) return default;
-        return value;
+        value = default;
+        duplicated = false;
+        if (obj.ValueKind != JsonValueKind.Object) return false;
+        bool found = false;
+        foreach (var property in obj.EnumerateObject())
+        {
+            if (!property.NameEquals(name)) continue;
+            if (found)
+            {
+                value = default;
+                duplicated = true;
+                return false;
+            }
+            value = property.Value;
+            found = true;
+        }
+        return found;
     }
+
+    internal static bool TryAtUnique(JsonElement value, string path, out JsonElement result, out bool duplicated)
+    {
+        result = value;
+        duplicated = false;
+        foreach (string part in path.Split('.'))
+        {
+            if (!TryPropertyUnique(result, part, out result, out duplicated))
+            {
+                result = default;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    internal static JsonElement At(JsonElement value, string path) =>
+        TryAtUnique(value, path, out var result, out _) ? result : default;
 
     internal static string? Id(JsonElement value) => value.ValueKind switch
     {
@@ -173,8 +205,9 @@ internal sealed partial class SourceAccountProfile : ISourceAccount
         string? result = null;
         foreach (string path in keys)
         {
-            var value = At(row, path);
-            if (value.ValueKind == JsonValueKind.Undefined && (!requireFirst || path != keys[0])) continue;
+            bool found = TryAtUnique(row, path, out var value, out bool duplicated);
+            if (duplicated) return "";
+            if (!found && (!requireFirst || path != keys[0])) continue;
             string? id = Id(value);
             if (!IsId(id) || (result != null && result != id)) return "";
             result = id;

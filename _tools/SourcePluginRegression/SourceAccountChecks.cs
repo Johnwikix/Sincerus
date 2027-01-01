@@ -48,7 +48,7 @@ internal static class SourceAccountChecks
                     break;
                 case "/picks" when cookie == "example=dummy-session":
                     Reads++;
-                    body = """{"status":1,"items":[{"name":"card","extra":1}]}""";
+                    body = """{"status":1,"items":[{"name":"first","name":"card","extra":1,"extra":2}]}""";
                     response.Headers.Add("Set-Cookie", "example=must-not-reach-script");
                     break;
                 case "/owned?person=a-42" when cookie == "example=dummy-session":
@@ -98,10 +98,18 @@ internal static class SourceAccountChecks
         Check(fixture.Reads == 1);
         fixture.Result = """{"status":1,"note":"dummy-session"}""";
         await Expect("InvalidDirectoryResponse", () => Read("/owned?person=a-42"));
+        fixture.Result = """{"status":17,"status":1}""";
+        await Expect("InvalidDirectoryResponse", () => Read("/owned?person=a-42"));
+        fixture.Result = """{"status":1,"nested":{"dup":1,"dup":2}}""";
+        Check((await Read("/owned?person=a-42")).Text.Contains("\"dup\":2", StringComparison.Ordinal));
+        using (var dupIdDoc = JsonDocument.Parse("""{"person":{"key":"a-42","key":"b-99"}}"""))
+            Check(SourceAccountProfile.ReadId(dupIdDoc.RootElement, ["person.key"], requireFirst: true) == "");
+        using (var dupSecondaryDoc = JsonDocument.Parse("""{"person":{"key":"a-42"},"other":{"key":"a-42","key":"b-99"}}"""))
+            Check(SourceAccountProfile.ReadId(dupSecondaryDoc.RootElement, ["person.key", "other.key"], requireFirst: true) == "");
         fixture.Result = """{"status":17}""";
         await Expect("AuthenticationFailed", () => Read("/owned?person=a-42"));
         await Expect("AuthenticationFailed", () => Read("/picks"));
-        Check(fixture.Reads == 3);
+        Check(fixture.Reads == 5);
         Console.WriteLine("PASS independent account profile, QR confirmation, cancellation, restricted reads, expiry and cache retirement");
     }
 
