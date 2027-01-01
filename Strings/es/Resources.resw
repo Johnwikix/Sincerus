@@ -4178,6 +4178,7 @@ Servidor: {1}</value>
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>No se pudo confirmar si se añadió la canción. Revisa la lista en línea antes de volver a intentarlo.</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Artistas similares</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>Información</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>Biblioteca local</value></data>
   <data name="MusicDownloaded" xml:space="preserve"><value>Descargada</value></data>
   <data name="DownloadMusic" xml:space="preserve"><value>Descargar canción</value></data>
   <data name="DownloadChecking" xml:space="preserve"><value>Buscando descargas disponibles…</value></data>

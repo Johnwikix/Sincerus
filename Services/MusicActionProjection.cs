@@ -18,6 +18,8 @@ public sealed class MusicActionProjection(MusicIdentityResolver resolver, MusicS
     private readonly Dictionary<object, Lease> _owners = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Lease> _pending = [];
     private Task? _scheduled;
+    private Task? _reading;
+    internal Task PendingRead => _scheduled ?? _reading ?? Task.CompletedTask;
     private long _generation;
     private bool _libraryRefreshPending;
     private bool _newMatchPossible;
@@ -194,8 +196,10 @@ public sealed class MusicActionProjection(MusicIdentityResolver resolver, MusicS
 
     private async Task FlushAsync(CancellationToken token)
     {
+        var batch = _scheduled;
         _scheduled = null;
         if (_pending.Count == 0) return;
+        _reading = batch;
         var leases = _pending.ToArray();
         _pending.Clear();
         var generation = _generation;
@@ -233,6 +237,10 @@ public sealed class MusicActionProjection(MusicIdentityResolver resolver, MusicS
         {
             // A read failure cannot become an implicit "not liked". A click resolves the identity again.
             System.Diagnostics.Trace.TraceWarning("Music state projection failed ({0}).", e.GetType().Name);
+        }
+        finally
+        {
+            if (_reading == batch) _reading = null;
         }
     }
 

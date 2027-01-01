@@ -4177,6 +4177,7 @@ SHA-256：{5}
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>无法确认是否添加成功。请先查看在线歌单，避免重复添加。</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>相似歌手</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>简介</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>本地曲库</value></data>
   <data name="MusicDownloaded" xml:space="preserve"><value>已下载</value></data>
   <data name="DownloadMusic" xml:space="preserve"><value>下载歌曲</value></data>
   <data name="DownloadChecking" xml:space="preserve"><value>正在检查可下载的音质…</value></data>

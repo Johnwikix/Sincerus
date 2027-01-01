@@ -4178,6 +4178,7 @@ SHA-256: {5}
   <data name="NativePlaylistUnknown" xml:space="preserve"><value>Не удалось подтвердить добавление трека. Перед повторной попыткой проверьте плейлист в сервисе.</value></data>
   <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Похожие исполнители</value></data>
   <data name="DiscoverIntroduction" xml:space="preserve"><value>Описание</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>Локальная медиатека</value></data>
   <data name="MusicDownloaded" xml:space="preserve"><value>Скачано</value></data>
   <data name="DownloadMusic" xml:space="preserve"><value>Скачать трек</value></data>
   <data name="DownloadChecking" xml:space="preserve"><value>Проверяем доступные варианты загрузки…</value></data>

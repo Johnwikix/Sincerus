@@ -1,3 +1,10 @@
+## 2027-01-01 发现页识别并优先播放本地录音
+
+- `LocalRecordingResolver.cs`、`LocalRecordingMatch.cs` 在收藏关联的歌曲内按录音码或完整标签与时长筛选可用文件，排除歧义、已拆分和已退役版本。
+- `DownloadBadge.cs`、`DiscoverPresenter.cs`、`DiscoverPage.xaml`、`DiscoverLayoutView.xaml`、`MusicActionProjection.cs` 和七种语言资源复用列表查询，曲库副本显示已下载及本地音质，标记独立于来源的下载能力。
+- `PlaybackCoordinator*.cs`、`PlaybackQueueState.cs` 在自动音质下为点播、队列和智能过渡优先选用匹配录音，保留原在线出现项，文件不可用时回退原来源，尊重指定版本、来源和音质。
+- `SavePlayState.cs`、`PlaybackStatePersistence.Online.cs`、`MusicDatabaseService.cs` 在队列快照保留录音码和单曲音质，兼容旧快照，重启播放时重新匹配。
+
 ## 2027-01-01 跨来源收藏识别与歌曲版本管理
 
 - `Services/MusicActions`、`SongVersionStore.Automatic.cs` 优先沿用来源映射，按录音标识或完整标签与时长批量识别未入库单曲，写入时重新核对歌曲，尊重手动拆分，同插件的独立账号不借用对方的在线收藏。

@@ -24,7 +24,7 @@
                             Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <controls:DownloadBadge Margin="0,0,6,0" Music="{x:Bind Item.DownloadMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <controls:DownloadBadge Margin="0,0,6,0" Music="{x:Bind Item.DownloadBadgeMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                         <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Item.DurationText}" />
                     </StackPanel>
@@ -54,7 +54,7 @@
                     MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                     Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Grid>
-                    <controls:DownloadBadge HorizontalAlignment="Right" Music="{x:Bind Item.DownloadMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                    <controls:DownloadBadge HorizontalAlignment="Right" Music="{x:Bind Item.DownloadBadgeMusic}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                     <Grid x:Name="LayoutItemTools" ColumnDefinitions="32,32,32" HorizontalAlignment="Left">
                         <Button x:Name="LayoutFavorite" Visibility="Collapsed" Padding="0" Width="32" Height="32"
                             Style="{StaticResource SubtleButtonStyle}" CommandParameter="{x:Bind Item}"

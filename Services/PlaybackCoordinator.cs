@@ -13,10 +13,19 @@ using static WinUIMusicPlayer.Utils.ToolUtils;
 
 namespace WinUIMusicPlayer.Services;
 
+/// <summary>提供经过来源和录音校验的本地候选，不改变原在线队列项。</summary>
+public interface ILocalRecordingResolver
+{
+    long LibraryVersion { get; }
+    bool CanPrefer(Music music);
+    Task<List<Music>?> FindAsync(Music music, bool forPlayback, CancellationToken token);
+}
+
 /// <summary>所有选曲与失败恢复入口；立即发布待播选择，开始播放时再提交曲目展示与统计。</summary>
 public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCommandService player,
     PlaybackStatsService statistics, ApplicationTasks tasks, ShutdownCoordinator shutdown,
-    ILogger<PlaybackCoordinator> logger, RemotePlaybackService remote, WebDavLibraryService library, IpcService ipc) : IDisposable
+    ILogger<PlaybackCoordinator> logger, RemotePlaybackService remote, WebDavLibraryService library, IpcService ipc,
+    ILocalRecordingResolver? recordings = null) : IDisposable
 {
     private CancellationTokenSource? _presentation;
     private bool _disposed;
@@ -28,7 +37,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     private long _stopIntentVersion, _resumeStopIntentVersion;
     private readonly HashSet<long> _failedEntries = [];
     private (Music Music, long Generation, bool Advance)? _deferredFailure;
-    private (Music Music, long Entry, bool Exact, bool MayAdvance, bool Confirmed)? _activeIntent;
+    private (Music Music, long Entry, bool Exact, bool MayAdvance, bool Confirmed, Music Requested)? _activeIntent;
     private long _activeSelectionVersion, _activeLocalPlaybackId, _lastEndedEpoch;
     private long _failedLocalPlaybackId = -1;
     private (int Version, int Scope)? _manualQueueOptions;
@@ -366,8 +375,11 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     {
         var music = state.CurrentPlayingMusic;
         if (music is not { IsRemote: true }) return Task.FromResult(false);
-        return SelectMusicAsync(music, state.State.Queue.CurrentEntryId, resumeInterrupted: true,
-            exactVersion: !music.IsMissing && !music.IsDetached, request);
+        // Restored online rows have no interrupted stream and can resolve their recording normally.
+        bool restored = _activeIntent == null && CanUseLocalRecording(music,
+            state.State.Queue.SourceScope(state.State.Queue.CurrentEntryId));
+        return SelectMusicAsync(music, state.State.Queue.CurrentEntryId, resumeInterrupted: !restored,
+            exactVersion: !restored && !music.IsMissing && !music.IsDetached, request);
     }
 
     internal Task<bool> TryPlayAsync(Music music, long entryId, bool exactVersion, CancellationToken request)
@@ -382,6 +394,9 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         if (entryId == 0) entryId = state.State.Queue.EntryIdAt(state.State.Queue.IndexOf(music));
         if (exactVersion && !resumeInterrupted) state.State.Queue.SetRequestedVersion(entryId, music.Id);
         int requested = state.State.Queue.RequestedVersion(entryId);
+        if (!exactVersion && requested == 0 && (music.IsMissing || music.IsDetached) &&
+            _activeIntent is { Requested.IsEphemeralOnline: true } active && active.Music == music && active.Entry == entryId)
+            music = active.Requested;
         BeginVersionIntent(music, entryId, exactVersion || requested > 0, false);
         return RunSelectionAsync(async token =>
         {
@@ -458,7 +473,7 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
                 if (_activeSelectionVersion != version && _activeIntent is { } active && ReferenceEquals(state.CurrentPlayingMusic, active.Music))
                 {
                     // 新选曲未开始时，当前会话仍由原有播放意图负责失败恢复。
-                    BeginVersionIntent(active.Music, active.Entry, active.Exact, active.MayAdvance);
+                    BeginVersionIntent(active.Requested, active.Entry, active.Exact, active.MayAdvance);
                     _attemptedVersions.Add(active.Music.Id);
                     _versionConfirmed = active.Confirmed;
                 }
@@ -526,7 +541,8 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             _deferredFailure = (music, generation, advance);
             return;
         }
-        if (!_versionConfirmed && !_intentExact && _intentMusic?.SongId > 0)
+        if (!_versionConfirmed && !_intentExact && _intentMusic is { } request &&
+            (request.SongId > 0 || request.IsEphemeralOnline && !music.IsRemote))
         {
             _ = RunSelectionAsync(async token =>
             {
@@ -557,7 +573,8 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
     internal void LocalPlaybackFailed(long playbackId)
     {
         if (!CanAdvanceAfterEnd || playbackId != _activeLocalPlaybackId
-            || state.CurrentPlayingMusic is not { IsRemote: false, IsCueTrack: true } music) return;
+            || state.CurrentPlayingMusic is not { IsRemote: false } music ||
+            !music.IsCueTrack && (_versionConfirmed || _intentMusic?.IsEphemeralOnline != true)) return;
         Volatile.Write(ref _failedLocalPlaybackId, playbackId);
         _localStart?.Resume?.TrySetResult();
         if (state.State.Playback.TransitionPresentation is { IsCommitted: true, Token: 0 })
@@ -699,10 +716,34 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
         return SongVersionPolicy.Order(versions, music.SongPreferredMusicId, forPlayback: true);
     }
 
+    private bool CanUseLocalRecording(Music music, int scope) =>
+        scope == -1 && music.IsEphemeralOnline && recordings?.CanPrefer(music) == true;
+
+    private async Task<List<Music>?> LocalRecordingsAsync(Music request, CancellationToken token)
+    {
+        try { return await recordings!.FindAsync(request, forPlayback: true, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            logger.LogWarning("本地录音查找失败，继续使用原来源 ({ExceptionType})", ex.GetType().Name);
+            return null;
+        }
+    }
+
     private async Task<Music?> ResolveVersionAsync(CancellationToken token)
     {
         if (_intentMusic is not { } requested) return null;
-        List<Music> versions = _intentExact ? [requested] : OrderedVersions(requested, _intentScope);
+        List<Music> versions;
+        long? recordingLibrary = null;
+        if (!_intentExact && CanUseLocalRecording(requested, _intentScope))
+        {
+            recordingLibrary = recordings!.LibraryVersion;
+            versions = await LocalRecordingsAsync(requested, token) ?? [];
+            token.ThrowIfCancellationRequested();
+            if (!CanUseLocalRecording(requested, _intentScope)) versions.Clear();
+            versions.Add(requested);
+        }
+        else versions = _intentExact ? [requested] : OrderedVersions(requested, _intentScope);
         int pinned = state.State.Queue.RequestedVersion(_intentEntry);
         if (_intentExact && pinned > 0 && pinned != requested.Id)
         {
@@ -718,7 +759,15 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             using var probe = CancellationTokenSource.CreateLinkedTokenSource(token);
             probe.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1, _versionDeadline - Environment.TickCount64)));
             bool retryImmediately = !_intentMayAdvance && _probedVersionSources.Add(version.SourceId);
-            try { if (await IsAvailableAsync(version, probe.Token, retryImmediately)) return version; }
+            try
+            {
+                if (!await IsAvailableAsync(version, probe.Token, retryImmediately)) continue;
+                token.ThrowIfCancellationRequested();
+                if (recordingLibrary.HasValue && version != requested &&
+                    (recordingLibrary != recordings!.LibraryVersion || !version.IsPlayable ||
+                    !CanUseLocalRecording(requested, _intentScope))) continue;
+                return version;
+            }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         }
         return null;
@@ -801,8 +850,8 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
             _deferredFailure = null;
             _deferredNaturalEnd = false;
             _resumeStopIntentVersion = _stopIntentVersion;
-            state.State.Queue.SelectEntry(entryId, music);
-            _activeIntent = (music, entryId, exact, mayAdvance, false);
+            state.State.Queue.SelectEntry(entryId, music, _intentMusic);
+            _activeIntent = (music, entryId, exact, mayAdvance, false, _intentMusic ?? music);
             _activeSelectionVersion = _selectionVersion;
             bool lyricsAlreadyPresented = IsPresenting(music, entryId);
             bool keepTargetClock = lyricsAlreadyPresented || music.IsCueTrack || state.CurrentPlayingMusic?.IsCueTrack == true;
@@ -873,7 +922,11 @@ public sealed partial class PlaybackCoordinator(AppViewModel state, BassPlayerCo
                     start.Suspend();
                     continue;
                 }
-                if (_intentExact || _intentMusic?.SongId <= 0) { ShowVersionFailure(); return; }
+                if (_intentExact || _intentMusic == null || _intentMusic.SongId <= 0 && !_intentMusic.IsEphemeralOnline)
+                {
+                    ShowVersionFailure();
+                    return;
+                }
                 _ = RunSelectionAsync(async retry =>
                 {
                     if (!await PlayVersionIntentAsync(retry)) AdvanceAfterVersionFailure();

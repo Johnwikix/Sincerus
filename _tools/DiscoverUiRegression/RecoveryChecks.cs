@@ -84,11 +84,16 @@ internal sealed partial class TestApp
 
     private static void SaveQueue()
     {
+        State.Queue.Sequential[1].Isrc = "USABC2600001";
         var persistence = new PlaybackStatePersistence(Database, MainModel, NullLogger<PlaybackStatePersistence>.Instance);
         Invoke(persistence, "InitializeSelection");
         var snapshot = (SavePlayState)Invoke(persistence, "Capture", WinUIMusicPlayer.App.MainWindow)!;
         Check(snapshot.QueueOnlineItems?.Length == 4 && snapshot.CurrentQueueEntryId == State.Queue.CurrentEntryId,
             "M09 actual checkpoint captures all four non-live remote occurrences");
+        Check(snapshot.QueueOnlineItems![0].Isrc == "USABC2600001" &&
+            snapshot.QueueOnlineItems[0].PreferredQuality == State.Queue.Sequential[1].OnlineTrack!.PreferredQuality,
+            "M09 capture persists recording identity and per-track quality");
+        snapshot.QueueOnlineItems[0].PreferredQuality = "320k";
         Invoke(CheckpointStore(), "Write", snapshot);
     }
 
@@ -102,6 +107,8 @@ internal sealed partial class TestApp
         Store = await OpenFixtureAsync(Database);
         var saved = (SavePlayState)Invoke(CheckpointStore(), "Read", (object?)null)!;
         var loaded = await (Task<List<Music>>)Invoke(Database, "LoadPlayList", MainModel.SongsSource, saved)!;
+        Check(loaded[1].Isrc == "USABC2600001" && loaded[1].OnlineTrack?.PreferredQuality == "320k",
+            "M09 reopen restores recording identity and explicit quality");
         Check(loaded.Count == 6 && loaded[0].IsLocal && loaded[1].SourceId == SourceA.Id && loaded[2].SourceId == SourceA.Id &&
             loaded[3].SourceId == (IsMatrix ? SourceA.Id : SourceB.Id) && loaded[4].SourceId == SourceB.Id && loaded[5].IsCueTrack &&
             loaded.All(row => !row.IsLiveStream) && saved.QueueEntryIds![2] == saved.CurrentQueueEntryId &&

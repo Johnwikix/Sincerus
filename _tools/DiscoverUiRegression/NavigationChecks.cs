@@ -31,6 +31,9 @@ internal sealed partial class TestApp
         var unsupported = Model.SearchGroups.Single(group => group.Source.Id == SourceB.Id).Items[0];
         Check(tracks[2].CanDownload && !unsupported.CanDownload && unsupported.DownloadMusic is null &&
             !MusicDownloadService.IsCandidate(unsupported.PreviewMusic), "D01 download capability is per source");
+        Check(unsupported.DownloadBadgeMusic == unsupported.PreviewMusic &&
+            tracks[2].DownloadBadgeMusic == tracks[2].DownloadMusic,
+            "D01 availability badges can inspect library copies independently of source download support");
         await CheckDownloadDialogAsync(tracks[2]);
         Model.PlayNextItemCommand.Execute(tracks[2]);
         Check(State.Queue.Playing.Single() == tracks[2].PreviewMusic && State.Queue.EntryIdAt(0) != 0,

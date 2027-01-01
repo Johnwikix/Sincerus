@@ -60,6 +60,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton(_ => new MqaBadgeService(AudioConverters.MqaFileProbe.Detect,
                      static () => Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path));
                  services.AddSingleton<PlaybackProgressService>();
+                 services.AddSingleton<ILocalRecordingResolver, LocalRecordingResolver>();
                  services.AddSingleton<PlaybackCoordinator>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.LastFmApiClient>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.ILastFmCredentialVault, WinUIMusicPlayer.Services.LastFm.WindowsLastFmCredentialVault>();

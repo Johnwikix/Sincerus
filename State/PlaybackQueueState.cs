@@ -20,6 +20,8 @@ public sealed class PlaybackQueueState : ObservableObject
     private List<Entry> _order = [];
     private long _nextId;
     private long _currentEntryId;
+    // Only the playing occurrence can borrow a file. Never rewrite the queue or persist this association.
+    private int _resolvedFileId;
     private bool _mutating;
     private NotifyCollectionChangedEventArgs? _pendingDragEdit;
     private object? _dragOwner;
@@ -57,12 +59,20 @@ public sealed class PlaybackQueueState : ObservableObject
             if (_order[i].Id == entryId) return i;
         return -1;
     }
-    public void SelectEntry(long id, Music music)
+    public void SelectEntry(long id, Music music, Music? requested = null)
     {
         foreach (var entry in _order)
-            if (entry.Id == id && SameSong(entry.Music, music)) { _currentEntryId = id; return; }
-        int index = IndexOf(music);
-        _currentEntryId = EntryIdAt(index);
+        {
+            if (entry.Id != id) continue;
+            if (SameSong(entry.Music, music)) _resolvedFileId = 0;
+            else if (requested is { Id: 0 } && music.Id > 0 && ReferenceEquals(entry.Music, requested))
+                _resolvedFileId = music.Id;
+            else if (id != _currentEntryId || music.Id <= 0 || music.Id != _resolvedFileId) break;
+            _currentEntryId = id;
+            return;
+        }
+        _resolvedFileId = 0;
+        _currentEntryId = EntryIdAt(IndexOf(music));
     }
     // Snapshots are cold save-path allocations; playback navigation only scans the existing entry array.
     public long[] CaptureEntryIds() => _entries.Select(e => e.Id).ToArray();
@@ -159,6 +169,7 @@ public sealed class PlaybackQueueState : ObservableObject
             if (sourceScopes?.Length == ids.Length) _sourceScopes[entry.Id] = sourceScopes[i];
             if (playlistEntries?.Length == ids.Length) _playlistEntries[entry.Id] = playlistEntries[i];
         }
+        _resolvedFileId = 0;
         _currentEntryId = seen.Contains(currentId) ? currentId : 0;
         if (Mode == PlayMode.RandomLoop && !restoreRandomOrder)
         {
@@ -462,7 +473,8 @@ public sealed class PlaybackQueueState : ObservableObject
     {
         if (current is null) return -1;
         for (int i = 0; i < _order.Count; i++)
-            if (_order[i].Id == _currentEntryId && SameSong(_order[i].Music, current)) return i;
+            if (_order[i].Id == _currentEntryId &&
+                (current.Id > 0 && current.Id == _resolvedFileId || SameSong(_order[i].Music, current))) return i;
         for (int i = 0; i < Playing.Count; i++)
             if (ReferenceEquals(Playing[i], current)) return i;
         for (int i = 0; i < Playing.Count; i++)

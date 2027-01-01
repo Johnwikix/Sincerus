@@ -129,7 +129,11 @@ internal sealed partial class TestApp
             {
                 var local = MainModel.SongsSource.Single(m => m.Path == Path.Combine(folder, "9001.wav"));
                 var copy = MainModel.SongsSource.Single(m => m.Path == Path.Combine(folder, "9002.wav"));
-                await Store.ExecuteAsync("UPDATE Music SET Duration=? WHERE Id=?", TimeSpan.FromMinutes(3), copy.Id);
+                copy.Duration = TimeSpan.FromMinutes(3);
+                copy.SampleRate = 48000;
+                copy.BitDepth = 24;
+                await File.WriteAllBytesAsync(copy.Path, "RIFF1234WAVEtest"u8.ToArray());
+                await Store.ExecuteAsync("UPDATE Music SET Duration=? WHERE Id=?", copy.Duration, copy.Id);
                 await Database.Versions.ApplyAutomaticLinksAsync(Database.Lyrics);
                 var preview = OnlineTrackProjection.ToEphemeralMusic(SourceA,
                     new OnDemandItem("unmapped-copy", "track", copy.Title, "", "", true,
@@ -137,7 +141,21 @@ internal sealed partial class TestApp
                 Actions.Projection.Remember(preview, SourceA);
                 try
                 {
+                    probe.Music = preview;
                     await Actions.Projection.AttachAsync(probe, new[] { preview });
+                    var recordings = (ILocalRecordingResolver)Host.GetService(typeof(ILocalRecordingResolver))!;
+                    var candidates = await recordings.FindAsync(preview, true, CancellationToken.None);
+                    Check(candidates is [var first] && ReferenceEquals(first, copy) && MusicDownloadService.IsCandidate(preview),
+                        "published lookup selects the library file without disabling explicit download");
+                    await UntilAsync(() => probe.Visibility == Visibility.Visible, "library copy badge");
+                    Check(ToolTipService.GetToolTip(probe) is string detail && detail.Contains("WAV") &&
+                        detail.Contains("24 bit") && !detail.Contains("MusicLocalLibraryCopy"),
+                        "local availability badge identifies library format and quality");
+                    File.Delete(copy.Path);
+                    Invoke(probe, "BindTrack");
+                    await UntilAsync(() => field.GetValue(probe) != null, "rebound original source");
+                    await Task.Delay(100);
+                    Check(probe.Visibility == Visibility.Collapsed, "deleted library copy no longer shows as downloaded");
                     Check(preview.Id == 0 && preview.IsFavorite && !preview.IsFavoriteUnknown &&
                         await Store.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM RemoteTrack WHERE Href='unmapped-copy'") == 0,
                         "an unrelated local library copy lights the online heart without any download receipt or inserted version");

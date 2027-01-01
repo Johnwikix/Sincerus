@@ -397,6 +397,7 @@ namespace WinUIMusicPlayer.Services
                         ProviderId: onlineItem.ProviderId,
                         ExternalId: onlineItem.ExternalId,
                         CoverId: onlineItem.CoverId,
+                        PreferredQuality: onlineItem.PreferredQuality ?? string.Empty,
                         IsLiveStream: false,
                         ExtraMetaJson: onlineItem.ExtraMetaJson,
                         RequiresMetadataResolution: onlineItem.RequiresMetadataResolution,
@@ -414,6 +415,7 @@ namespace WinUIMusicPlayer.Services
                         OnlineTrack = payload,
                         Path = restoredPath,
                         Title = onlineItem.Title,
+                        Isrc = Music.NormalizeIsrc(onlineItem.Isrc),
                         Author = onlineItem.Author,
                         Album = onlineItem.Album,
                         Duration = onlineItem.DurationMs > 0 ? TimeSpan.FromMilliseconds(onlineItem.DurationMs) : TimeSpan.Zero,
@@ -1526,12 +1528,12 @@ namespace WinUIMusicPlayer.Services
         {
             var saved = lastPlayedMusicId is int id ? AppViewModel.FindById(id) : null;
             var queue = AppViewModel.State.Queue;
-            if (saved is { IsMissing: false } || queue.CurrentEntryId == 0 || queue.RequestedVersion(queue.CurrentEntryId) > 0)
-                return saved;
-            // 实际播放文件可能在上次退出前被移除；普通出现项已持久化同组的可用版本。
-            for (int i = 0; i < queue.Playing.Count; i++)
-                if (queue.EntryIdAt(i) == queue.CurrentEntryId) return queue.Playing[i];
-            return saved;
+            if (queue.CurrentEntryId == 0 || queue.RequestedVersion(queue.CurrentEntryId) > 0) return saved;
+            int index = queue.IndexOfEntry(queue.CurrentEntryId);
+            if (index < 0) return saved;
+            // A borrowed file belongs to the last playback session. Revalidate the online request on Play.
+            var requested = queue.Playing[index];
+            return requested.IsEphemeralOnline || saved is not { IsMissing: false } ? requested : saved;
         }
 
         public async Task<List<StorageFile>> GetAllFilesInFolderAndSubfolders(StorageFolder folder)

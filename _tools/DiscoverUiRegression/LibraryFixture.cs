@@ -70,6 +70,9 @@ internal sealed partial class TestApp
         var catalog = Host.Add(new WebDavLibraryService(Database, null!, new(),
             NullLogger<WebDavLibraryService>.Instance, MusicSourceProviderRegistry.Default));
         Host.Add(new OnlineDiscoveryService(Database, catalog, null!, NullLogger<OnlineDiscoveryService>.Instance));
+        var recordings = typeof(Product).Assembly.GetType("WinUIMusicPlayer.Services.LocalRecordingResolver", true)!;
+        Host.Add((ILocalRecordingResolver)recordings.GetConstructors(InstanceMembers).Single()
+            .Invoke([Actions.Projection, MainModel, catalog]));
         if (Scenario != "shell")
             lifecycle.TransitionTo(AppPhase.Ready);
         ((LibraryBrowseCoordinator)Host.GetService(typeof(LibraryBrowseCoordinator))!).Start();

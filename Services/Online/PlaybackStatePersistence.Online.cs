@@ -33,6 +33,8 @@ public sealed partial class PlaybackStatePersistence
                 Author = music.Author,
                 Album = music.Album,
                 DurationMs = music.Duration.TotalMilliseconds,
+                Isrc = music.Isrc,
+                PreferredQuality = online.PreferredQuality,
                 Extension = music.Extension,
                 BitRate = music.BitRate,
                 CoverId = online.CoverId,

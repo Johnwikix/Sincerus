@@ -70,6 +70,7 @@ public sealed partial class DiscoverItemViewModel : ObservableObject
     public bool CanDownload { get; }
     public bool CanAddToPlaylist => CanFavoriteOrPin && !IsLiveStream && Item.Kind == "track";
     public Music? DownloadMusic => CanDownload ? PreviewMusic : null;
+    public Music? DownloadBadgeMusic => DownloadMusic ?? (CanAddToPlaylist ? PreviewMusic : null);
     public string DownloadActionLabel => $"{ToolUtils.GetString("DownloadMusic")} · {Title}";
     public bool CanOpenAlbum { get; }
     public string AlbumActionLabel => $"{ToolUtils.GetString("AlbumDetailTitle")} · {(string.IsNullOrWhiteSpace(Item.Album) ? Title : Item.Album)}";

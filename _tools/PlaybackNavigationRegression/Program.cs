@@ -563,6 +563,7 @@ internal static partial class Regression
         PlaybackPresentationClockTests.Run();
 #endif
         await SongVersionsAsync();
+        await OnlineRecordingsAsync();
         await ConfirmedStartsAsync();
         await MqaCoreFailuresAsync();
         await RestoredMqaCoreAsync();
@@ -2319,6 +2320,123 @@ internal static partial class Regression
         }
     }
 
+    private sealed class RecordingLookup(Music local) : ILocalRecordingResolver
+    {
+        public long LibraryVersion { get; set; }
+        public bool Enabled = true;
+        public int Reads;
+        public TaskCompletionSource? Delay;
+        public bool CanPrefer(Music music) => Enabled;
+        public async Task<List<Music>?> FindAsync(Music music, bool forPlayback, CancellationToken token)
+        {
+            Reads++;
+            if (Delay != null) await Delay.Task;
+            return [local];
+        }
+    }
+
+    private static async Task OnlineRecordingsAsync()
+    {
+        var saved = AppSettings.Dsp;
+        string path = Path.GetTempFileName();
+        var local = new Music(850) { Path = path, SongId = 95 };
+        var online = new Music(0, 11) { Path = "online://11/source/abc", OnlineTrack = new("abc") };
+        var before = new Music(851);
+        var after = new Music(852);
+        try
+        {
+            AppSettings.Dsp = saved with { GaplessPlayback = false };
+            var lookup = new RecordingLookup(local);
+            using (var restored = new Scenario(lookup))
+            {
+                restored.State.CurrentPlayingList = [online];
+                var queue = restored.State.State.Queue;
+                queue.SelectEntry(queue.EntryIdAt(0), online);
+                restored.State.CurrentPlayingMusic = online;
+                await restored.Coordinator.ResumeCurrentAsync();
+                Check(restored.State.CurrentPlayingMusic == local && restored.State.GetCurrentIndex() == 0,
+                    "first Play after restoring an online selection resolves the recording again");
+                local.IsMissing = true;
+                await restored.Coordinator.PlayAsync(local, queue.CurrentEntryId);
+                Check(restored.State.CurrentPlayingMusic == online, "removed playing file recovers the original online request");
+                local.IsMissing = false;
+            }
+            using (var test = new Scenario(lookup))
+            {
+                test.State.CurrentPlayingList = [local, online, online, after];
+                var queue = test.State.State.Queue;
+                long entry = queue.EntryIdAt(2);
+                await test.Coordinator.PlayAsync(online, entry);
+                Check(test.State.CurrentPlayingMusic == local && test.State.GetCurrentIndex() == 2 &&
+                    queue.CurrentEntryId == entry && queue.CaptureMusicIds().SequenceEqual([850, 0, 0, 852]) &&
+                    queue.Playing[2] == online, "reused local recording preserves duplicate online occurrence and checkpoint identity");
+                test.Coordinator.LocalPlaybackFailed(test.Player.LastPlaybackId);
+                await WaitAsync(() => test.State.CurrentPlayingMusic == online);
+                Check(queue.CurrentEntryId == entry, "failed local opening falls back to original online occurrence");
+                await test.Coordinator.PlayAtAsync(1);
+                Check(test.State.CurrentPlayingMusic == local && test.State.GetCurrentIndex() == 1,
+                    "queue advance can reuse an unseen online item");
+                int reads = lookup.Reads;
+                await test.Coordinator.PlayAsync(online, entry, exactVersion: true);
+                Check(lookup.Reads == reads && test.State.CurrentPlayingMusic == online, "exact play bypasses recording lookup");
+                lookup.Enabled = false;
+                await test.Coordinator.PlayAsync(online, entry);
+                Check(lookup.Reads == reads && test.State.CurrentPlayingMusic == online, "forced quality bypasses local file");
+                lookup.Enabled = true;
+                queue.Replace(new([online]), 11);
+                await test.Coordinator.PlayAtAsync(0);
+                Check(lookup.Reads == reads && test.State.CurrentPlayingMusic == online, "source filter does not borrow a local file");
+            }
+            AppSettings.Dsp = saved with { GaplessPlayback = true, TransitionStyle = TrackTransitionStyle.Smart };
+            using (var test = new Scenario(lookup))
+            {
+                test.State.CurrentPlayingList = [before, online, after];
+                test.Ipc.Progress = new(1, 80, 2500, 3000, 0, true);
+                int reads = lookup.Reads;
+                await test.Coordinator.PlayAtAsync(0);
+                test.State.IsPlaying = true;
+                await WaitAsync(() => test.Ipc.Queued.Count != 0);
+                var plan = test.Ipc.Queued.Last();
+                await Task.Delay(250);
+                Check(plan.Path == local.Path && lookup.Reads == reads + 1,
+                    "smart transition resolves the same local recording once across timer ticks");
+                await Task.Run(() => test.Ipc.Transition(plan.Token, 81));
+                await WaitAsync(() => test.State.CurrentPlayingMusic == local);
+                Check(test.State.GetCurrentIndex() == 1 && test.State.State.Queue.Playing[1] == online,
+                    "smart transition commits the online occurrence with its local file");
+            }
+            using (var test = new Scenario(lookup))
+            {
+                lookup.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                test.State.CurrentPlayingList = [before, online];
+                test.Ipc.Progress = new(1, 82, 2500, 3000, 0, true);
+                int reads = lookup.Reads;
+                await test.Coordinator.PlayAtAsync(0);
+                test.State.IsPlaying = true;
+                await WaitAsync(() => lookup.Reads > reads);
+                test.State.CurrentPlayingList = [before, after];
+                lookup.Delay.SetResult();
+                await WaitAsync(() => test.Ipc.Queued.Count > 0);
+                await Task.Delay(30);
+                Check(test.Ipc.Queued.All(plan => plan.Path == after.Path), "late recording read cannot replace a new queue");
+                lookup.Delay = null;
+            }
+            File.Delete(path);
+            using (var test = new Scenario(lookup))
+            {
+                test.State.CurrentPlayingList = [online, after];
+                await test.Coordinator.PlayAtAsync(0);
+                Check(test.State.CurrentPlayingMusic == online && test.Player.Played.Count == 0,
+                    "missing recording falls back to the requested online item without skipping");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+            AppSettings.Dsp = saved;
+        }
+    }
+
     private static async Task SongVersionsAsync()
     {
         using var test = new Scenario();
@@ -2424,12 +2542,12 @@ sealed class Scenario : IDisposable
     public PlaybackCoordinator Coordinator { get; }
     public PlaybackStatsService Statistics { get; } = new();
     public ApplicationTasks Tasks { get; }
-    public Scenario()
+    public Scenario(ILocalRecordingResolver? recordings = null)
     {
         Player.State = State;
         Tasks = new ApplicationTasks(Lifecycle);
         Coordinator = new(State, Player, Statistics, Tasks,
-            new ShutdownCoordinator(Lifecycle, NullLogger<ShutdownCoordinator>.Instance), NullLogger<PlaybackCoordinator>.Instance, Remote, Library, Ipc);
+            new ShutdownCoordinator(Lifecycle, NullLogger<ShutdownCoordinator>.Instance), NullLogger<PlaybackCoordinator>.Instance, Remote, Library, Ipc, recordings);
         Player.Coordinator = Coordinator;
     }
     public void Dispose() => Coordinator.Dispose();

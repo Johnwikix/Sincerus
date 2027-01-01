@@ -14,6 +14,8 @@ namespace WinUIMusicPlayer.Model
         public string Author { get; set; } = "";
         public string Album { get; set; } = "";
         public double DurationMs { get; set; }
+        public string? Isrc { get; set; }
+        public string? PreferredQuality { get; set; }
         public string Extension { get; set; } = "";
         public int BitRate { get; set; }
         public string CoverId { get; set; } = "";

@@ -4,8 +4,56 @@ using WinUIMusicPlayer.Services.RemoteSources;
 
 internal sealed partial class Fixture
 {
+    private static void VerifyLocalRecordingChoice()
+    {
+        var track = Local("Recording");
+        Music FileVersion(int id, string? isrc = null)
+        {
+            var result = Local(track.Title);
+            result.Id = id;
+            result.SongId = 77;
+            result.Isrc = isrc;
+            return result;
+        }
+        List<Music>? Choose(params Music[] versions) => LocalRecordingMatch.Select(track, 77, versions, true);
+        var plain = FileVersion(1);
+        var a = FileVersion(2, "USABC2600001");
+        var b = FileVersion(3, "USABC2600002");
+        Check(Choose(plain) is [var copy] && copy == plain && Choose(a, plain, b) == null,
+            "identical tags can identify a single local copy but cannot choose between distinct recordings");
+        track.Isrc = "us-abc-26-00002";
+        b.Title = "Localized title";
+        Check(Choose(a, plain) == null && Choose(a, plain, b) is [var strong] && strong == b && Choose(b, plain, a) is [_],
+            "an exact recording wins across translated tags, regardless of library order");
+        b.Duration += TimeSpan.FromMilliseconds(2001);
+        Check(Choose(b) == null, "conflicting duration vetoes an ISRC hit");
+        track.Isrc = null;
+        foreach (string suffix in new[] { " (Live)", " Remix", " Remastered", " (Instrumental)" })
+        {
+            plain.Title = track.Title + suffix;
+            Check(Choose(plain) == null, $"same song ID cannot override version suffix {suffix}");
+        }
+        plain.Title = track.Title;
+        plain.Author += " / Guest";
+        Check(Choose(plain) == null, "artist subset is not enough for playback");
+        plain.Author = track.Author;
+        plain.SongPreferredMusicId = 45;
+        Check(Choose(plain) == null && LocalRecordingMatch.Select(track, 77, [plain], false) is [_],
+            "a different preferred version prevents automatic replacement but not the availability badge");
+        plain.SongPreferredMusicId = null;
+        plain.TitleFromFileName = true;
+        Check(Choose(plain) == null, "file names alone cannot supply title evidence");
+        plain.TitleFromFileName = false;
+        plain.IsRetired = true;
+        Check(Choose(plain) == null, "retired files are never reused");
+        plain.IsRetired = false;
+        plain.IsMissing = true;
+        Check(Choose(plain) == null, "missing files are not recordings available for reuse");
+    }
+
     private async Task VerifyCrossSourceMatchesAsync()
     {
+        VerifyLocalRecordingChoice();
         var resolver = new MusicIdentityResolver(library);
         async Task<MusicIdentity> Resolve(MusicActionTarget target) => (await resolver.ResolveManyAsync([target]))[0];
         var accountOne = IdentityTarget(a, "same-id-account", "Independent accounts");

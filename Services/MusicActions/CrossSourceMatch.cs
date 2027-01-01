@@ -87,8 +87,7 @@ internal static class CrossSourceMatch
         {
             int slot = hit.Slot;
             var track = items[slot].Target.Track!;
-            if (track.DurationMs > 0 && hit.Ticks > 0 &&
-                Math.Abs(track.DurationMs - hit.Ticks / TimeSpan.TicksPerMillisecond) > 2000) continue;
+            if (LocalRecordingMatch.DurationConflict(track.DurationMs, hit.Ticks)) continue;
             if (!hit.Strong)
             {
                 if (hit.Ticks <= 0 || hit.Isrc != null && Music.NormalizeIsrc(track.Isrc) is { } code && code != hit.Isrc)

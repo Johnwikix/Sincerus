@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using System.ComponentModel;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +28,10 @@ public sealed partial class DownloadBadge : UserControl
     private WebDavSourcesViewModel? _sources;
     private PluginDownloadStore? _store;
     private Window? _window;
+    private Music? _observed;
+    private bool _hasReceipt;
     private int _revision;
+    private int _checkingReceipt = -1;
 
     public DownloadBadge()
     {
@@ -47,6 +52,9 @@ public sealed partial class DownloadBadge : UserControl
             _library.DownloadSaved -= OnSaved;
             _library = null;
         }
+        if (_observed != null) _observed.PropertyChanged -= OnTrackChanged;
+        _observed = null;
+        _hasReceipt = false;
         _store = null;
         SetDownloaded(false);
     }
@@ -60,9 +68,26 @@ public sealed partial class DownloadBadge : UserControl
         _library = library;
         _sources = App.Services.GetService<WebDavSourcesViewModel>();
         if (_sources != null) _sources.SourcesReloaded += BindTrack;
-        if (!MusicDownloadService.IsCandidate(music)) return;
-        library.DownloadSaved += OnSaved;
+        if (MusicDownloadService.IsCandidate(music)) library.DownloadSaved += OnSaved;
+        else if (!music.IsEphemeralOnline) return;
+        if (music.IsEphemeralOnline)
+        {
+            _observed = music;
+            music.PropertyChanged += OnTrackChanged;
+        }
         _ = RefreshAsync(library, music, _revision);
+    }
+
+    private void OnTrackChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(Music.IsFavoriteUnknown) || _library == null ||
+            sender is not Music music || music != _observed || _hasReceipt || _checkingReceipt == _revision) return;
+        if (music.IsFavoriteUnknown)
+        {
+            ++_revision;
+            SetDownloaded(false);
+        }
+        else _ = RefreshAsync(_library, music, ++_revision);
     }
 
     private void OnSaved(string resourceId)
@@ -83,29 +108,56 @@ public sealed partial class DownloadBadge : UserControl
         {
             var token = library.StoppingToken;
             // Repeater recycling can rebind the control before either asynchronous check completes.
-            var store = _store ?? await library.FindDownloadAsync(music, token);
-            if (revision != _revision || store == null) return;
+            _checkingReceipt = revision;
+            var store = _store;
+            if (store == null && MusicDownloadService.IsCandidate(music))
+                store = await library.FindDownloadAsync(music, token);
+            if (revision != _revision || token.IsCancellationRequested) return;
             _store = store;
-            bool exists = await Task.Run(() =>
+            bool exists = store != null && await Task.Run(() =>
             {
                 using var file = store.TryOpen();
                 return file != null;
             }, token);
             if (revision != _revision || token.IsCancellationRequested) return;
-            if (exists && Visibility != Visibility.Visible && store.Origin != null)
+            if (exists && !_hasReceipt && store?.Origin != null)
                 App.Services?.GetService<DownloadLinkService>()?.Observe(store);
-            SetDownloaded(exists);
+            _hasReceipt = exists;
+            _checkingReceipt = -1;
+            if (exists || !music.IsEphemeralOnline || App.Services?.GetService<ILocalRecordingResolver>() is not { } resolver)
+            {
+                SetDownloaded(exists);
+                return;
+            }
+
+            var versions = await resolver.FindAsync(music, forPlayback: false, token);
+            if (revision != _revision || token.IsCancellationRequested) return;
+            if (versions != null)
+            {
+                foreach (var local in versions)
+                {
+                    string path = local.Path;
+                    bool available = await Task.Run(() => File.Exists(path), token);
+                    if (revision != _revision || token.IsCancellationRequested) return;
+                    if (!available || !local.IsPlayable || local.Path != path) continue;
+                    SetDownloaded(true, local);
+                    return;
+                }
+            }
+            SetDownloaded(false);
         }
         catch (Exception ex)
         {
             if (revision != _revision) return;
+            _checkingReceipt = -1;
+            _hasReceipt = false;
             SetDownloaded(false);
             if (ex is not OperationCanceledException)
                 System.Diagnostics.Trace.TraceWarning("Download status unavailable ({0}).", ex.GetType().Name);
         }
     }
 
-    private void SetDownloaded(bool downloaded)
+    private void SetDownloaded(bool downloaded, Music? local = null)
     {
         if (!downloaded)
         {
@@ -114,11 +166,16 @@ public sealed partial class DownloadBadge : UserControl
             Visibility = Visibility.Collapsed;
             return;
         }
+        string label = ToolUtils.GetString("MusicDownloaded");
+        if (local != null)
+        {
+            var version = new MusicVersionItem(local);
+            label = $"{label} · {ToolUtils.GetString("MusicLocalLibraryCopy")}\n{version.Title} · {version.TechnicalInfo}";
+        }
+        AutomationProperties.SetName(this, label);
+        ToolTipService.SetToolTip(this, label);
         if (Content == null)
         {
-            string label = ToolUtils.GetString("MusicDownloaded");
-            AutomationProperties.SetName(this, label);
-            ToolTipService.SetToolTip(this, label);
             Content = new FontIcon { Glyph = "\uE930", FontSize = 14, IsTextScaleFactorEnabled = false };
         }
         if (_window == null && App.MainWindow is { } window)
